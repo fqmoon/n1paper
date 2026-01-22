@@ -1,0 +1,6 @@
+CompileFlags:
+  Add:
+    - --target=wasm32-unknown-emscripten
+    - -D__EMSCRIPTEN__
+    - -isystem
+    - /usr/share/emscripten/cache/sysroot/include

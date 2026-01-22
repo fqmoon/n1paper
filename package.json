@@ -1,0 +1,27 @@
+{
+  "name": "wasm-webgpu-triangle",
+  "version": "1.0.0",
+  "description": "A demonstration of C WASM integration with WebGPU triangle rendering",
+  "main": "dist/index.html",
+  "scripts": {
+    "build": "build.bat",
+    "serve": "python -m http.server 8080",
+    "serve-dist": "cd dist && python -m http.server 8080"
+  },
+  "keywords": [
+    "webgpu",
+    "wasm",
+    "webassembly",
+    "triangle",
+    "graphics",
+    "gpu"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "devDependencies": {
+    "http-server": "^14.1.1"
+  },
+  "dependencies": {
+    "typescript": "^5.9.3"
+  }
+}
