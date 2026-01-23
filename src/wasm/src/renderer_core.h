@@ -29,6 +29,7 @@ typedef struct {
     uint32_t pipeline_id;   // 管线ID
     uint32_t bind_group_id; // 绑定组ID
 } SetPipelineCommand;
+// TODO 只有绘制命令完成了，别的命令没有
 
 // 设置顶点缓冲区命令
 typedef struct {

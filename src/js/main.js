@@ -178,7 +178,7 @@ class TriangleApp {
         }
         
         // 继续渲染循环
-        requestAnimationFrame(() => this.render());
+        // requestAnimationFrame(() => this.render());
     }
 
     showError(message) {
