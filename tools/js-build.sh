@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 echo 构建 WASM + WebGPU 三角形项目...
 
 dst="$PWD/dist"

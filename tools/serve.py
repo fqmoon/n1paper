@@ -57,7 +57,7 @@ if __name__ == "__main__":
     
     parser = argparse.ArgumentParser(description='WebGPU项目HTTP服务器')
     parser.add_argument('--port', type=int, default=8080, help='服务器端口 (默认: 8080)')
-    parser.add_argument('--dir', type=str, default='.', help='服务目录 (默认: 当前目录)')
+    parser.add_argument('--dir', type=str, default='./dist', help='服务目录 (默认: 当前目录)')
     
     args = parser.parse_args()
     
