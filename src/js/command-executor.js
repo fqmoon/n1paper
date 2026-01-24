@@ -186,7 +186,6 @@ export class CommandExecutor {
         const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
         const [slot, bufferId] = header;
         // offset + 8 是填充字段，跳过
-	console.log(`uint64 read at ${data.byteOffset} + ${offset} + 12`)
         const bufferOffset = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 12, 1)[0]);
         const bufferSize = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 20, 1)[0]);
         
