@@ -24,13 +24,19 @@ void reset_command_buffer(CommandBuffer* cmd_buffer) {
     }
 }
 
-// 添加命令到缓冲区
+// 添加命令到缓冲区（自动对齐到8字节边界）
 void* add_command(CommandBuffer* cmd_buffer, RenderCommandType type, uint32_t size) {
-    // 检查是否有足够空间
-    if (cmd_buffer->used + size > cmd_buffer->size) {
+    // 计算对齐偏移（8字节对齐）
+    uint32_t aligned_used = (cmd_buffer->used + 7) & ~7;
+    
+    // 计算总大小（包含命令头）
+    uint32_t total_size = sizeof(RenderCommandHeader) + size;
+    
+    // 检查是否有足够空间（使用对齐后的大小）
+    if (aligned_used + total_size > cmd_buffer->size) {
         // 扩展缓冲区
         uint32_t new_size = cmd_buffer->size * 2;
-        while (cmd_buffer->used + size > new_size) {
+        while (aligned_used + total_size > new_size) {
             new_size *= 2;
         }
         
@@ -43,17 +49,20 @@ void* add_command(CommandBuffer* cmd_buffer, RenderCommandType type, uint32_t si
         cmd_buffer->size = new_size;
     }
     
+    // 设置使用位置为对齐后的位置
+    cmd_buffer->used = aligned_used;
+    
     // 获取当前位置
     void* cmd_data = cmd_buffer->data + cmd_buffer->used;
     
     // 设置命令头
     RenderCommandHeader* header = (RenderCommandHeader*)cmd_data;
     header->type = type;
-    header->size = size;
+    header->size = total_size;  // 包含填充的命令总大小
     header->offset = cmd_buffer->used;
     
-    // 更新已使用大小
-    cmd_buffer->used += size;
+    // 更新已使用大小（跳过命令头+数据）
+    cmd_buffer->used += total_size;
     cmd_buffer->command_count++;
     
     return cmd_data;
@@ -121,6 +130,26 @@ static void add_clear_command(CommandBuffer* cmd_buffer) {
     }
 }
 
+// 生成设置管线命令
+static void add_set_pipeline_command(CommandBuffer* cmd_buffer, uint32_t pipeline_id) {
+    SetPipelineCommand* cmd = (SetPipelineCommand*)add_command(cmd_buffer, CMD_SET_PIPELINE, sizeof(SetPipelineCommand));
+    if (cmd) {
+        cmd->pipeline_id = pipeline_id;
+        cmd->bind_group_id = 0; // 暂时不使用绑定组
+    }
+}
+
+// 生成设置顶点缓冲区命令
+static void add_set_vertex_buffer_command(CommandBuffer* cmd_buffer, uint32_t slot, uint32_t buffer_id, uint64_t offset, uint64_t size) {
+    SetVertexBufferCommand* cmd = (SetVertexBufferCommand*)add_command(cmd_buffer, CMD_SET_VERTEX_BUFFER, sizeof(SetVertexBufferCommand));
+    if (cmd) {
+        cmd->slot = slot;
+        cmd->buffer_id = buffer_id;
+        cmd->offset = offset;
+        cmd->size = size;
+    }
+}
+
 // 生成绘制命令
 static void add_draw_command(CommandBuffer* cmd_buffer, uint32_t vertex_count) {
     DrawCommand* cmd = (DrawCommand*)add_command(cmd_buffer, CMD_DRAW, sizeof(DrawCommand));
@@ -140,14 +169,38 @@ void generate_render_commands(Scene* scene) {
     // 添加清除命令
     add_clear_command(scene->cmd_buffer);
     
-    // 为每个对象生成绘制命令
+    // 添加设置管线命令（使用默认管线ID 0）
+    add_set_pipeline_command(scene->cmd_buffer, 0);
+    
+    printf("生成渲染命令: 对象数量=%d\n", scene->object_count);
+    
+    // 为每个对象生成顶点缓冲区和绘制命令
     for (uint32_t i = 0; i < scene->object_count; i++) {
         SceneObject* obj = &scene->objects[i];
         if (obj->vertices && obj->vertex_count > 0) {
+            printf("  对象 %d: 顶点数=%d\n", i, obj->vertex_count);
+            
+            // 计算顶点数据大小（3个坐标 * 4字节 * 顶点数量）
+            uint64_t vertex_data_size = obj->vertex_count * 3 * sizeof(float);
+            
+            // 生成设置顶点缓冲区命令（槽位0）
+            add_set_vertex_buffer_command(scene->cmd_buffer, 0, obj->object_id, 0, vertex_data_size);
+            printf("    - SET_VERTEX_BUFFER: 槽位=0, buffer_id=%d, 大小=%llu\n", obj->object_id, vertex_data_size);
+            
+            // 如果有颜色数据，生成设置颜色缓冲区命令（槽位1）
+            if (obj->colors && obj->color_count > 0) {
+                uint64_t color_data_size = obj->color_count * 3 * sizeof(float);
+                add_set_vertex_buffer_command(scene->cmd_buffer, 1, obj->object_id + 1000, 0, color_data_size);
+                printf("    - SET_VERTEX_BUFFER: 槽位=1, buffer_id=%d, 大小=%llu\n", obj->object_id + 1000, color_data_size);
+            }
+            
             // 生成绘制命令
             add_draw_command(scene->cmd_buffer, obj->vertex_count);
+            printf("    - DRAW: 顶点数=%d\n", obj->vertex_count);
         }
     }
+    
+    printf("命令生成完成，共 %d 个命令\n", scene->cmd_buffer->command_count);
 }
 
 // 获取命令缓冲区数据

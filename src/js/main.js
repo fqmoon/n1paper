@@ -123,52 +123,65 @@ class TriangleApp {
     setupBuffers() {
         const exports = this.wasmModule.instance.exports;
         
-        // 获取场景对象数据（这里简化处理，假设只有一个三角形）
-        // 在实际应用中，需要遍历所有场景对象来创建缓冲区
+        // 获取场景对象数量
+        const objectCount = exports._get_scene_object_count();
+        console.log(`正在设置 ${objectCount} 个场景对象的GPU缓冲区...`);
         
-        // 创建示例三角形的顶点和颜色缓冲区
-        const triangleSize = 0.6;
-        const height = triangleSize * 0.866;
-        const vertices = new Float32Array([
-            // 顶点1: 顶部
-            0.0,       height/2,   0.0,
-            // 顶点2: 左下
-            -triangleSize/2,   -height/2,   0.0,
-            // 顶点3: 右下
-            triangleSize/2,    -height/2,   0.0
-        ]);
+        if (objectCount === 0) {
+            console.warn('没有场景对象需要创建缓冲区');
+            return;
+        }
         
-        const colors = new Float32Array([
-            // 红色、绿色、蓝色
-            1.0, 0.0, 0.0,
-            0.0, 1.0, 0.0,
-            0.0, 0.0, 1.0
-        ]);
+        // 为每个场景对象创建GPU缓冲区
+        for (let i = 0; i < objectCount; i++) {
+            // 获取对象的顶点数据
+            const vertexCount = exports._get_object_vertex_count(i);
+            const vertexPtr = exports._get_object_vertices(i);
+            
+            if (vertexCount > 0 && vertexPtr !== 0) {
+                // 从WASM内存读取顶点数据
+                const vertexData = new Float32Array(exports.HEAPU8.buffer, vertexPtr, vertexCount * 3);
+                
+                // 创建GPU顶点缓冲区
+                const vertexBuffer = this.renderer.device.createBuffer({
+                    size: vertexData.byteLength,
+                    usage: GPUBufferUsage.VERTEX,
+                    mappedAtCreation: true,
+                });
+                
+                new Float32Array(vertexBuffer.getMappedRange()).set(vertexData);
+                vertexBuffer.unmap();
+                
+                // 添加到命令执行器（使用对象ID作为缓冲区ID）
+                this.commandExecutor.addVertexBuffer(i, vertexBuffer);
+                console.log(`创建对象 ${i} 的顶点缓冲区: ${vertexCount} 个顶点`);
+            }
+            
+            // 获取对象的颜色数据
+            const colorCount = exports._get_object_color_count(i);
+            const colorPtr = exports._get_object_colors(i);
+            
+            if (colorCount > 0 && colorPtr !== 0) {
+                // 从WASM内存读取颜色数据
+                const colorData = new Float32Array(exports.HEAPU8.buffer, colorPtr, colorCount * 3);
+                
+                // 创建GPU颜色缓冲区
+                const colorBuffer = this.renderer.device.createBuffer({
+                    size: colorData.byteLength,
+                    usage: GPUBufferUsage.VERTEX,
+                    mappedAtCreation: true,
+                });
+                
+                new Float32Array(colorBuffer.getMappedRange()).set(colorData);
+                colorBuffer.unmap();
+                
+                // 添加到命令执行器（使用对象ID+1000作为缓冲区ID以避免冲突）
+                this.commandExecutor.addColorBuffer(i + 1000, colorBuffer);
+                console.log(`创建对象 ${i} 的颜色缓冲区: ${colorCount} 个颜色`);
+            }
+        }
         
-        // 创建GPU缓冲区
-        const vertexBuffer = this.renderer.device.createBuffer({
-            size: vertices.byteLength,
-            usage: GPUBufferUsage.VERTEX,
-            mappedAtCreation: true,
-        });
-        
-        new Float32Array(vertexBuffer.getMappedRange()).set(vertices);
-        vertexBuffer.unmap();
-        
-        const colorBuffer = this.renderer.device.createBuffer({
-            size: colors.byteLength,
-            usage: GPUBufferUsage.VERTEX,
-            mappedAtCreation: true,
-        });
-        
-        new Float32Array(colorBuffer.getMappedRange()).set(colors);
-        colorBuffer.unmap();
-        
-        // 添加到命令执行器
-        this.commandExecutor.addVertexBuffer(0, vertexBuffer);
-        this.commandExecutor.addColorBuffer(1, colorBuffer);
-        
-        console.log('GPU缓冲区创建完成');
+        console.log(`GPU缓冲区创建完成，共 ${objectCount} 个对象`);
     }
 
     render() {

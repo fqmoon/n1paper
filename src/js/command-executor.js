@@ -43,6 +43,9 @@ export class CommandExecutor {
             return;
         }
         
+        // 打印命令缓冲区原始数据（用于调试）
+        console.log('命令缓冲区数据:', commandData);
+        
         try {
             let offset = 0;
             let commandCount = 0;
@@ -55,24 +58,32 @@ export class CommandExecutor {
             
             // 解析并执行命令
             while (offset < commandData.length) {
-                const header = this.parseCommandHeader(commandData, offset);
+                // 确保偏移是8字节对齐的
+                const alignedOffset = (offset + 7) & ~7;
+                
+                // 如果不对齐，打印警告（调试用）
+                if (alignedOffset !== offset) {
+                    console.log(`跳过填充字节: ${alignedOffset - offset} 字节`);
+                }
+                
+                const header = this.parseCommandHeader(commandData, alignedOffset);
                 if (!header) break;
                 
                 console.log(`执行命令 ${commandCount + 1}: 类型=${header.type}, 大小=${header.size}, 偏移=${header.offset}`);
                 
-                // 执行具体命令
+                // 执行具体命令（从对齐后的位置+12开始）
                 switch (header.type) {
                     case this.CMD_CLEAR:
-                        this.executeClearCommand(commandData, offset + 8);
+                        this.executeClearCommand(commandData, alignedOffset + 12);
                         break;
                     case this.CMD_SET_PIPELINE:
-                        this.executeSetPipelineCommand(commandData, offset + 8);
+                        this.executeSetPipelineCommand(commandData, alignedOffset + 12);
                         break;
                     case this.CMD_SET_VERTEX_BUFFER:
-                        this.executeSetVertexBufferCommand(commandData, offset + 8);
+                        this.executeSetVertexBufferCommand(commandData, alignedOffset + 12);
                         break;
                     case this.CMD_DRAW:
-                        this.executeDrawCommand(commandData, offset + 8);
+                        this.executeDrawCommand(commandData, alignedOffset + 12);
                         break;
                     case this.CMD_PRESENT:
                         this.executePresentCommand();
@@ -81,7 +92,8 @@ export class CommandExecutor {
                         console.warn(`未知的命令类型: ${header.type}`);
                 }
                 
-                offset += header.size;
+                // 跳到下一个命令（使用header.size，它已经包含填充）
+                offset = alignedOffset + header.size;
                 commandCount++;
                 
                 // 防止无限循环
@@ -111,12 +123,11 @@ export class CommandExecutor {
     
     // 解析命令头
     parseCommandHeader(data, offset) {
-        if (offset + 8 > data.length) return null;
+        if (offset + 12 > data.length) return null;
         
         // 读取命令头 (3个uint32_t: type, size, offset)
-        const type = new Uint32Array(data.buffer, data.byteOffset + offset, 1)[0];
-        const size = new Uint32Array(data.buffer, data.byteOffset + offset + 4, 1)[0];
-        const cmdOffset = new Uint32Array(data.buffer, data.byteOffset + offset + 8, 1)[0];
+        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 3);
+        const [type, size, cmdOffset] = header;
         
         return { type, size, offset: cmdOffset };
     }
@@ -142,7 +153,7 @@ export class CommandExecutor {
         }
     }
     
-    // 执行清除命令
+    // 执行清除命令（传入的offset已跳过命令头）
     executeClearCommand(data, offset) {
         // 清除命令: 4个float颜色 + 1个float深度 + 1个uint32_t标志
         const clearColor = new Float32Array(data.buffer, data.byteOffset + offset, 4);
@@ -155,11 +166,11 @@ export class CommandExecutor {
         // 这里可以记录状态，用于后续优化
     }
     
-    // 执行设置管线命令
+    // 执行设置管线命令（传入的offset已跳过命令头）
     executeSetPipelineCommand(data, offset) {
         // 设置管线命令: 2个uint32_t (pipeline_id, bind_group_id)
-        const pipelineId = new Uint32Array(data.buffer, data.byteOffset + offset, 1)[0];
-        const bindGroupId = new Uint32Array(data.buffer, data.byteOffset + offset + 4, 1)[0];
+        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
+        const [pipelineId, bindGroupId] = header;
         
         console.log(`设置管线命令: PipelineID=${pipelineId}, BindGroupID=${bindGroupId}`);
         
@@ -169,13 +180,15 @@ export class CommandExecutor {
         }
     }
     
-    // 执行设置顶点缓冲区命令
+    // 执行设置顶点缓冲区命令（传入的offset已跳过命令头）
     executeSetVertexBufferCommand(data, offset) {
-        // 设置顶点缓冲区命令: 2个uint32_t + 2个uint64_t
-        const slot = new Uint32Array(data.buffer, data.byteOffset + offset, 1)[0];
-        const bufferId = new Uint32Array(data.buffer, data.byteOffset + offset + 4, 1)[0];
-        const bufferOffset = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 8, 1)[0]);
-        const bufferSize = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 16, 1)[0]);
+        // 设置顶点缓冲区命令: 2个uint32_t + 4字节填充 + 2个uint64_t
+        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
+        const [slot, bufferId] = header;
+        // offset + 8 是填充字段，跳过
+	console.log(`uint64 read at ${data.byteOffset} + ${offset} + 12`)
+        const bufferOffset = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 12, 1)[0]);
+        const bufferSize = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 20, 1)[0]);
         
         console.log(`设置顶点缓冲区命令: 槽位=${slot}, 缓冲区ID=${bufferId}, 偏移=${bufferOffset}, 大小=${bufferSize}`);
         
@@ -197,13 +210,11 @@ export class CommandExecutor {
         }
     }
     
-    // 执行绘制命令
+    // 执行绘制命令（传入的offset已跳过命令头）
     executeDrawCommand(data, offset) {
         // 绘制命令: 4个uint32_t
-        const vertexCount = new Uint32Array(data.buffer, data.byteOffset + offset, 1)[0];
-        const instanceCount = new Uint32Array(data.buffer, data.byteOffset + offset + 4, 1)[0];
-        const firstVertex = new Uint32Array(data.buffer, data.byteOffset + offset + 8, 1)[0];
-        const firstInstance = new Uint32Array(data.buffer, data.byteOffset + offset + 12, 1)[0];
+        const drawParams = new Uint32Array(data.buffer, data.byteOffset + offset, 4);
+        const [vertexCount, instanceCount, firstVertex, firstInstance] = drawParams;
         
         console.log(`绘制命令: 顶点数=${vertexCount}, 实例数=${instanceCount}, 起始顶点=${firstVertex}, 起始实例=${firstInstance}`);
         

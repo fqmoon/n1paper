@@ -49,6 +49,6 @@ target_link_options(app PRIVATE
 
 # web js call c-funciton
 target_link_options(app PRIVATE
-  "-sEXPORTED_FUNCTIONS=['_init_renderer', '_create_triangle', '_generate_scene_render_commands', '_get_render_commands', '_get_render_command_count', '_get_render_commands_size', '_cleanup_renderer']"
+  "-sEXPORTED_FUNCTIONS=['_init_renderer', '_create_triangle', '_generate_scene_render_commands', '_get_render_commands', '_get_render_command_count', '_get_render_commands_size', '_get_scene_object_count', '_get_object_vertices', '_get_object_colors', '_get_object_vertex_count', '_get_object_color_count', '_cleanup_renderer']"
   "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
 )

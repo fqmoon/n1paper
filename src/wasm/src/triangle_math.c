@@ -90,6 +90,56 @@ int get_render_commands_size() {
     return g_scene.cmd_buffer->used;
 }
 
+// 获取场景对象数量
+EMSCRIPTEN_KEEPALIVE
+int get_scene_object_count() {
+    if (!g_scene_initialized || !g_scene.objects) {
+        return 0;
+    }
+    
+    return g_scene.object_count;
+}
+
+// 获取对象顶点数据指针
+EMSCRIPTEN_KEEPALIVE
+float* get_object_vertices(int object_id) {
+    if (!g_scene_initialized || object_id < 0 || object_id >= g_scene.object_count) {
+        return NULL;
+    }
+    
+    return g_scene.objects[object_id].vertices;
+}
+
+// 获取对象颜色数据指针
+EMSCRIPTEN_KEEPALIVE
+float* get_object_colors(int object_id) {
+    if (!g_scene_initialized || object_id < 0 || object_id >= g_scene.object_count) {
+        return NULL;
+    }
+    
+    return g_scene.objects[object_id].colors;
+}
+
+// 获取对象顶点数量
+EMSCRIPTEN_KEEPALIVE
+int get_object_vertex_count(int object_id) {
+    if (!g_scene_initialized || object_id < 0 || object_id >= g_scene.object_count) {
+        return 0;
+    }
+    
+    return g_scene.objects[object_id].vertex_count;
+}
+
+// 获取对象颜色数量
+EMSCRIPTEN_KEEPALIVE
+int get_object_color_count(int object_id) {
+    if (!g_scene_initialized || object_id < 0 || object_id >= g_scene.object_count) {
+        return 0;
+    }
+    
+    return g_scene.objects[object_id].color_count;
+}
+
 // 清理渲染器
 EMSCRIPTEN_KEEPALIVE
 void cleanup_renderer() {

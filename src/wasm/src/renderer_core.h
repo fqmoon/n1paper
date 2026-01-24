@@ -29,13 +29,13 @@ typedef struct {
     uint32_t pipeline_id;   // 管线ID
     uint32_t bind_group_id; // 绑定组ID
 } SetPipelineCommand;
-// TODO 只有绘制命令完成了，别的命令没有
 
 // 设置顶点缓冲区命令
 typedef struct {
     RenderCommandHeader header;
     uint32_t slot;          // 缓冲区槽位
     uint32_t buffer_id;     // 缓冲区ID
+    uint32_t _padding;      // 填充以确保8字节对齐
     uint64_t offset;        // 偏移
     uint64_t size;          // 大小
 } SetVertexBufferCommand;
