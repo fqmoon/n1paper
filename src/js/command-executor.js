@@ -10,15 +10,27 @@ export class CommandExecutor {
         this.currentEncoder = null;
         this.currentPass = null;
         
-        // 命令类型定义（与C代码保持一致）
-        this.CMD_SET_PIPELINE = 1;
-        this.CMD_SET_VERTEX_BUFFER = 2;
-        this.CMD_SET_INDEX_BUFFER = 3;
-        this.CMD_DRAW = 4;
-        this.CMD_DRAW_INDEXED = 5;
-        this.CMD_SET_UNIFORM = 6;
-        this.CMD_CLEAR = 7;
-        this.CMD_PRESENT = 8;
+        // 命令大类掩码
+        this.CMD_CATEGORY_MASK = 0xFF000000;
+        this.CMD_ID_MASK = 0x00FFFFFF;
+        
+        this.CMD_CATEGORY_RENDER = 0x00;
+        this.CMD_CATEGORY_BUSINESS = 0x01;
+        
+        // 渲染命令编号（低24位，与C代码保持一致）
+        this.RENDER_CMD_SET_PIPELINE = 1;
+        this.RENDER_CMD_SET_VERTEX_BUFFER = 2;
+        this.RENDER_CMD_SET_INDEX_BUFFER = 3;
+        this.RENDER_CMD_DRAW = 4;
+        this.RENDER_CMD_DRAW_INDEXED = 5;
+        this.RENDER_CMD_SET_UNIFORM = 6;
+        this.RENDER_CMD_CLEAR = 7;
+        this.RENDER_CMD_PRESENT = 8;
+        
+        // 业务命令编号（低24位）
+        this.BUSINESS_CMD_INIT_SCENE = 1;
+        this.BUSINESS_CMD_LOAD_RESOURCE = 2;
+        this.BUSINESS_CMD_UPDATE_STATE = 3;
     }
     
     // 设置渲染管线
@@ -69,27 +81,39 @@ export class CommandExecutor {
                 const header = this.parseCommandHeader(commandData, alignedOffset);
                 if (!header) break;
                 
-                console.log(`执行命令 ${commandCount + 1}: 类型=${header.type}, 大小=${header.size}, 偏移=${header.offset}`);
+                // 解析命令大类和编号
+                const category = (header.type >>> 24) & 0xFF;
+                const cmdId = header.type & 0x00FFFFFF;
                 
-                // 执行具体命令（从对齐后的位置+12开始）
-                switch (header.type) {
-                    case this.CMD_CLEAR:
-                        this.executeClearCommand(commandData, alignedOffset + 12);
-                        break;
-                    case this.CMD_SET_PIPELINE:
-                        this.executeSetPipelineCommand(commandData, alignedOffset + 12);
-                        break;
-                    case this.CMD_SET_VERTEX_BUFFER:
-                        this.executeSetVertexBufferCommand(commandData, alignedOffset + 12);
-                        break;
-                    case this.CMD_DRAW:
-                        this.executeDrawCommand(commandData, alignedOffset + 12);
-                        break;
-                    case this.CMD_PRESENT:
-                        this.executePresentCommand();
-                        break;
-                    default:
-                        console.warn(`未知的命令类型: ${header.type}`);
+                console.log(`执行命令 ${commandCount + 1}: 类型=0x${header.type.toString(16)}, 大类=${category}, 编号=${cmdId}, 大小=${header.size}, 偏移=${header.offset}`);
+                
+                // 根据大类分发
+                if (category === this.CMD_CATEGORY_RENDER) {
+                    // 执行渲染命令（从对齐后的位置+12开始）
+                    switch (cmdId) {
+                        case this.RENDER_CMD_CLEAR:
+                            this.executeClearCommand(commandData, alignedOffset + 12);
+                            break;
+                        case this.RENDER_CMD_SET_PIPELINE:
+                            this.executeSetPipelineCommand(commandData, alignedOffset + 12);
+                            break;
+                        case this.RENDER_CMD_SET_VERTEX_BUFFER:
+                            this.executeSetVertexBufferCommand(commandData, alignedOffset + 12);
+                            break;
+                        case this.RENDER_CMD_DRAW:
+                            this.executeDrawCommand(commandData, alignedOffset + 12);
+                            break;
+                        case this.RENDER_CMD_PRESENT:
+                            this.executePresentCommand();
+                            break;
+                        default:
+                            console.warn(`未知的渲染命令编号: ${cmdId}`);
+                    }
+                } else if (category === this.CMD_CATEGORY_BUSINESS) {
+                    // 执行业务命令
+                    this.executeBusinessCommand(cmdId, commandData, alignedOffset + 12);
+                } else {
+                    console.warn(`未知的命令大类: ${category}`);
                 }
                 
                 // 跳到下一个命令（使用header.size，它已经包含填充）
@@ -225,6 +249,26 @@ export class CommandExecutor {
     executePresentCommand() {
         console.log('呈现命令: 准备显示渲染结果');
         // 呈现操作在提交命令队列时自动完成
+    }
+    
+    // 执行业务命令
+    executeBusinessCommand(cmdId, data, offset) {
+        switch (cmdId) {
+            case this.BUSINESS_CMD_INIT_SCENE:
+                console.log('业务命令: 初始化场景');
+                // TODO: 实现场景初始化
+                break;
+            case this.BUSINESS_CMD_LOAD_RESOURCE:
+                console.log('业务命令: 加载资源');
+                // TODO: 实现资源加载
+                break;
+            case this.BUSINESS_CMD_UPDATE_STATE:
+                console.log('业务命令: 更新状态');
+                // TODO: 实现状态更新
+                break;
+            default:
+                console.warn(`未知的业务命令编号: ${cmdId}`);
+        }
     }
     
     // 清理资源

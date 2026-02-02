@@ -25,12 +25,12 @@ void reset_command_buffer(CommandBuffer* cmd_buffer) {
 }
 
 // 添加命令到缓冲区（自动对齐到8字节边界）
-void* add_command(CommandBuffer* cmd_buffer, RenderCommandType type, uint32_t size) {
+void* add_command(CommandBuffer* cmd_buffer, RenderCommandId type, uint32_t size) {
     // 计算对齐偏移（8字节对齐）
     uint32_t aligned_used = (cmd_buffer->used + 7) & ~7;
     
     // 计算总大小（包含命令头）
-    uint32_t total_size = sizeof(RenderCommandHeader) + size;
+    uint32_t total_size = sizeof(CommandHeader) + size;
     
     // 检查是否有足够空间（使用对齐后的大小）
     if (aligned_used + total_size > cmd_buffer->size) {
@@ -56,8 +56,8 @@ void* add_command(CommandBuffer* cmd_buffer, RenderCommandType type, uint32_t si
     void* cmd_data = cmd_buffer->data + cmd_buffer->used;
     
     // 设置命令头
-    RenderCommandHeader* header = (RenderCommandHeader*)cmd_data;
-    header->type = type;
+    CommandHeader* header = (CommandHeader*)cmd_data;
+    header->type = MAKE_CMD_TYPE(CMD_CATEGORY_RENDER, type);
     header->size = total_size;  // 包含填充的命令总大小
     header->offset = cmd_buffer->used;
     
@@ -119,7 +119,7 @@ uint32_t add_scene_object(Scene* scene, float* vertices, uint32_t vertex_count, 
 
 // 生成清除命令
 static void add_clear_command(CommandBuffer* cmd_buffer) {
-    ClearCommand* cmd = (ClearCommand*)add_command(cmd_buffer, CMD_CLEAR, sizeof(ClearCommand));
+    ClearCommand* cmd = (ClearCommand*)add_command(cmd_buffer, RENDER_CMD_CLEAR, sizeof(ClearCommand));
     if (cmd) {
         cmd->clear_color[0] = 0.1f; // 深灰色背景
         cmd->clear_color[1] = 0.1f;
@@ -132,7 +132,7 @@ static void add_clear_command(CommandBuffer* cmd_buffer) {
 
 // 生成设置管线命令
 static void add_set_pipeline_command(CommandBuffer* cmd_buffer, uint32_t pipeline_id) {
-    SetPipelineCommand* cmd = (SetPipelineCommand*)add_command(cmd_buffer, CMD_SET_PIPELINE, sizeof(SetPipelineCommand));
+    SetPipelineCommand* cmd = (SetPipelineCommand*)add_command(cmd_buffer, RENDER_CMD_SET_PIPELINE, sizeof(SetPipelineCommand));
     if (cmd) {
         cmd->pipeline_id = pipeline_id;
         cmd->bind_group_id = 0; // 暂时不使用绑定组
@@ -141,7 +141,7 @@ static void add_set_pipeline_command(CommandBuffer* cmd_buffer, uint32_t pipelin
 
 // 生成设置顶点缓冲区命令
 static void add_set_vertex_buffer_command(CommandBuffer* cmd_buffer, uint32_t slot, uint32_t buffer_id, uint64_t offset, uint64_t size) {
-    SetVertexBufferCommand* cmd = (SetVertexBufferCommand*)add_command(cmd_buffer, CMD_SET_VERTEX_BUFFER, sizeof(SetVertexBufferCommand));
+    SetVertexBufferCommand* cmd = (SetVertexBufferCommand*)add_command(cmd_buffer, RENDER_CMD_SET_VERTEX_BUFFER, sizeof(SetVertexBufferCommand));
     if (cmd) {
         cmd->slot = slot;
         cmd->buffer_id = buffer_id;
@@ -152,7 +152,7 @@ static void add_set_vertex_buffer_command(CommandBuffer* cmd_buffer, uint32_t sl
 
 // 生成绘制命令
 static void add_draw_command(CommandBuffer* cmd_buffer, uint32_t vertex_count) {
-    DrawCommand* cmd = (DrawCommand*)add_command(cmd_buffer, CMD_DRAW, sizeof(DrawCommand));
+    DrawCommand* cmd = (DrawCommand*)add_command(cmd_buffer, RENDER_CMD_DRAW, sizeof(DrawCommand));
     if (cmd) {
         cmd->vertex_count = vertex_count;
         cmd->instance_count = 1;

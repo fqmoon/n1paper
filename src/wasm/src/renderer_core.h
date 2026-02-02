@@ -4,35 +4,52 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// 渲染命令类型
-typedef enum {
-    CMD_SET_PIPELINE = 1,
-    CMD_SET_VERTEX_BUFFER = 2,
-    CMD_SET_INDEX_BUFFER = 3,
-    CMD_DRAW = 4,
-    CMD_DRAW_INDEXED = 5,
-    CMD_SET_UNIFORM = 6,
-    CMD_CLEAR = 7,
-    CMD_PRESENT = 8
-} RenderCommandType;
+// 命令大类（高8位）
+#define CMD_CATEGORY_RENDER     0x00
+#define CMD_CATEGORY_BUSINESS   0x01
 
-// 基础渲染命令
+// 构建完整命令类型: (category << 24) | id
+#define MAKE_CMD_TYPE(category, id) (((uint32_t)(category) << 24) | ((id) & 0xFFFFFF))
+#define GET_CMD_CATEGORY(type) (((type) >> 24) & 0xFF)
+#define GET_CMD_ID(type) ((type) & 0xFFFFFF)
+
+// 渲染命令编号（低24位）
+typedef enum {
+    RENDER_CMD_SET_PIPELINE = 1,
+    RENDER_CMD_SET_VERTEX_BUFFER = 2,
+    RENDER_CMD_SET_INDEX_BUFFER = 3,
+    RENDER_CMD_DRAW = 4,
+    RENDER_CMD_DRAW_INDEXED = 5,
+    RENDER_CMD_SET_UNIFORM = 6,
+    RENDER_CMD_CLEAR = 7,
+    RENDER_CMD_PRESENT = 8
+} RenderCommandId;
+
+// 业务命令编号（低24位）
+typedef enum {
+    BUSINESS_CMD_INIT_SCENE = 1,
+    BUSINESS_CMD_LOAD_RESOURCE = 2,
+    BUSINESS_CMD_UPDATE_STATE = 3
+    // ... 后续扩展
+} BusinessCommandId;
+
+// 基础命令头
 typedef struct {
-    uint32_t type;          // RenderCommandType
+    uint32_t type;          // 命令类型（高8位: 大类, 低24位: 编号）
     uint32_t size;          // 命令数据大小
     uint32_t offset;        // 在命令缓冲区中的偏移
-} RenderCommandHeader;
+} CommandHeader;
 
 // 设置管线命令
 typedef struct {
-    RenderCommandHeader header;
+    CommandHeader header;
     uint32_t pipeline_id;   // 管线ID
     uint32_t bind_group_id; // 绑定组ID
 } SetPipelineCommand;
 
 // 设置顶点缓冲区命令
 typedef struct {
-    RenderCommandHeader header;
+    CommandHeader header;
     uint32_t slot;          // 缓冲区槽位
     uint32_t buffer_id;     // 缓冲区ID
     uint32_t _padding;      // 填充以确保8字节对齐
@@ -42,7 +59,7 @@ typedef struct {
 
 // 绘制命令
 typedef struct {
-    RenderCommandHeader header;
+    CommandHeader header;
     uint32_t vertex_count;  // 顶点数量
     uint32_t instance_count;// 实例数量
     uint32_t first_vertex;  // 起始顶点
@@ -51,7 +68,7 @@ typedef struct {
 
 // 清除命令
 typedef struct {
-    RenderCommandHeader header;
+    CommandHeader header;
     float clear_color[4];   // RGBA清除颜色
     float clear_depth;      // 深度清除值
     uint32_t clear_flags;   // 清除标志
@@ -89,7 +106,7 @@ void init_command_buffer(CommandBuffer* cmd_buffer, uint32_t initial_size);
 void reset_command_buffer(CommandBuffer* cmd_buffer);
 
 // 添加命令到缓冲区
-void* add_command(CommandBuffer* cmd_buffer, RenderCommandType type, uint32_t size);
+void* add_command(CommandBuffer* cmd_buffer, RenderCommandId type, uint32_t size);
 
 // 初始化场景
 void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size);
