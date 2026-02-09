@@ -5,9 +5,16 @@ import createWasmModule from "../wasm/wasm_core.js";
 
 class TriangleApp {
     constructor() {
+	/** @type WebGPURenderer */
         this.renderer = null;
+	/**
+	 * @type CommandExecutor
+	 */
         this.commandExecutor = null;
         this.wasmModule = null;
+	/**
+	 * @type HTMLCanvasElement
+	 */
         this.canvas = null;
         this.sceneData = null;
     }

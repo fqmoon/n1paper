@@ -16,6 +16,9 @@ export class WebGPURenderer {
 	 * @type GPURenderPipeline?
 	 */
         this.renderPipeline = null;
+	/**
+	 * @type GPUBuffer?
+	 */
         this.vertexBuffer = null;
         this.colorBuffer = null;
         this.uniformBuffer = null;
