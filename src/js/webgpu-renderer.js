@@ -1,8 +1,20 @@
 export class WebGPURenderer {
     constructor(canvas) {
+	/**
+	 * @type HTMLCanvasElement
+	 */
         this.canvas = canvas;
+	/**
+	 * @type GPUDevice?
+	 */
         this.device = null;
+	/**
+	 * @type GPUCanvasContext?
+	 */
         this.context = null;
+	/**
+	 * @type GPURenderPipeline?
+	 */
         this.renderPipeline = null;
         this.vertexBuffer = null;
         this.colorBuffer = null;
