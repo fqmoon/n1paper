@@ -13,36 +13,19 @@ import {
 } from './command-constants.js';
 
 export class RenderCommandExecutor {
-    constructor(device, context) {
-        this.device = device;
-        this.context = context;
-        this.renderPipeline = null;
-        this.vertexBuffers = new Map();
-        this.colorBuffers = new Map();
-        this.currentPipeline = null;
+    constructor(renderContext) {
+        this.renderContext = renderContext;
         this.currentEncoder = null;
         this.currentPass = null;
     }
 
-    // 设置渲染管线
-    setRenderPipeline(pipeline) {
-        this.renderPipeline = pipeline;
-    }
-
-    // 添加顶点缓冲区
-    addVertexBuffer(id, buffer) {
-        this.vertexBuffers.set(id, buffer);
-    }
-
-    // 添加颜色缓冲区
-    addColorBuffer(id, buffer) {
-        this.colorBuffers.set(id, buffer);
-    }
-
     // 开始渲染帧（创建编码器和渲染通道）
     beginFrame() {
-        this.currentEncoder = this.device.createCommandEncoder();
-        this.beginRenderPass();
+        const device = this.renderContext.getDevice();
+        const context = this.renderContext.getContext();
+        
+        this.currentEncoder = device.createCommandEncoder();
+        this.beginRenderPass(context);
     }
 
     // 结束渲染帧（提交命令）
@@ -52,16 +35,17 @@ export class RenderCommandExecutor {
         }
         
         if (this.currentEncoder) {
+            const device = this.renderContext.getDevice();
             const commandBuffer = this.currentEncoder.finish();
-            this.device.queue.submit([commandBuffer]);
+            device.queue.submit([commandBuffer]);
         }
         
         this.cleanup();
     }
 
     // 开始渲染通道
-    beginRenderPass() {
-        const canvasTexture = this.context.getCurrentTexture();
+    beginRenderPass(context) {
+        const canvasTexture = context.getCurrentTexture();
         const renderPassDescriptor = {
             colorAttachments: [{
                 view: canvasTexture.createView(),
@@ -73,10 +57,10 @@ export class RenderCommandExecutor {
         
         this.currentPass = this.currentEncoder.beginRenderPass(renderPassDescriptor);
         
-        // 默认使用第一个可用的管线
-        if (this.renderPipeline) {
-            this.currentPass.setPipeline(this.renderPipeline);
-            this.currentPipeline = this.renderPipeline;
+        // 使用默认管线
+        const defaultPipeline = this.renderContext.getDefaultPipeline();
+        if (defaultPipeline) {
+            this.currentPass.setPipeline(defaultPipeline);
         }
     }
 
@@ -124,9 +108,9 @@ export class RenderCommandExecutor {
         
         console.log(`设置管线命令: PipelineID=${pipelineId}, BindGroupID=${bindGroupId}`);
         
-        if (this.renderPipeline) {
-            this.currentPass.setPipeline(this.renderPipeline);
-            this.currentPipeline = this.renderPipeline;
+        const pipeline = this.renderContext.getPipeline(pipelineId) || this.renderContext.getDefaultPipeline();
+        if (pipeline && this.currentPass) {
+            this.currentPass.setPipeline(pipeline);
         }
     }
 
@@ -140,15 +124,15 @@ export class RenderCommandExecutor {
         console.log(`设置顶点缓冲区命令: 槽位=${slot}, 缓冲区ID=${bufferId}, 偏移=${bufferOffset}, 大小=${bufferSize}`);
         
         if (slot === 0) {
-            const vertexBuffer = this.vertexBuffers.get(bufferId);
-            if (vertexBuffer) {
+            const vertexBuffer = this.renderContext.getVertexBuffer(bufferId);
+            if (vertexBuffer && this.currentPass) {
                 this.currentPass.setVertexBuffer(slot, vertexBuffer, bufferOffset, bufferSize);
             } else {
                 console.warn(`顶点缓冲区 ${bufferId} 未找到`);
             }
         } else if (slot === 1) {
-            const colorBuffer = this.colorBuffers.get(bufferId);
-            if (colorBuffer) {
+            const colorBuffer = this.renderContext.getColorBuffer(bufferId);
+            if (colorBuffer && this.currentPass) {
                 this.currentPass.setVertexBuffer(slot, colorBuffer, bufferOffset, bufferSize);
             } else {
                 console.warn(`颜色缓冲区 ${bufferId} 未找到`);
@@ -163,7 +147,9 @@ export class RenderCommandExecutor {
         
         console.log(`绘制命令: 顶点数=${vertexCount}, 实例数=${instanceCount}, 起始顶点=${firstVertex}, 起始实例=${firstInstance}`);
         
-        this.currentPass.draw(vertexCount, instanceCount, firstVertex, firstInstance);
+        if (this.currentPass) {
+            this.currentPass.draw(vertexCount, instanceCount, firstVertex, firstInstance);
+        }
     }
 
     // 执行呈现命令
@@ -175,6 +161,5 @@ export class RenderCommandExecutor {
     cleanup() {
         this.currentEncoder = null;
         this.currentPass = null;
-        this.currentPipeline = null;
     }
 }

@@ -1,5 +1,6 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { CommandExecutor } from './command-executor.js';
+import { RenderContext } from './render-context.js';
 import createWasmModule from "../wasm/wasm_core.js";
 
 class TriangleApp {
@@ -30,9 +31,12 @@ class TriangleApp {
             this.renderer = new WebGPURenderer(this.canvas);
             await this.renderer.init();
 
+            // 创建渲染上下文并注册资源
+            this.renderContext = new RenderContext(this.renderer.device, this.renderer.context);
+            this.renderContext.registerPipeline(0, this.renderer.renderPipeline);
+            
             // 初始化命令执行器
-            this.commandExecutor = new CommandExecutor(this.renderer.device, this.renderer.context);
-            this.commandExecutor.setRenderPipeline(this.renderer.renderPipeline);
+            this.commandExecutor = new CommandExecutor(this.renderContext);
 
             // 加载WASM模块
             await this.loadWasmModule();
@@ -176,8 +180,8 @@ class TriangleApp {
                 new Float32Array(vertexBuffer.getMappedRange()).set(vertexData);
                 vertexBuffer.unmap();
 
-                // 添加到命令执行器（使用对象ID作为缓冲区ID）
-                this.commandExecutor.addVertexBuffer(i, vertexBuffer);
+                // 注册到渲染上下文（使用对象ID作为缓冲区ID）
+                this.renderContext.registerVertexBuffer(i, vertexBuffer);
                 console.log(`创建对象 ${i} 的顶点缓冲区: ${vertexCount} 个顶点 (偏移: ${offset.x}, ${offset.y})`);
             }
 
@@ -199,8 +203,8 @@ class TriangleApp {
                 new Float32Array(colorBuffer.getMappedRange()).set(colorData);
                 colorBuffer.unmap();
 
-                // 添加到命令执行器（使用对象ID+1000作为缓冲区ID以避免冲突）
-                this.commandExecutor.addColorBuffer(i + 1000, colorBuffer);
+                // 注册到渲染上下文（使用对象ID+1000作为缓冲区ID以避免冲突）
+                this.renderContext.registerColorBuffer(i + 1000, colorBuffer);
                 console.log(`创建对象 ${i} 的颜色缓冲区: ${colorCount} 个颜色`);
             }
         }

@@ -212,17 +212,23 @@ void cleanup_renderer()
 - `getRenderExecutor()` - 获取渲染命令处理器
 - `getBusinessExecutor()` - 获取业务命令处理器
 
+#### `class RenderContext` (`render-context.js`)
+- 管理渲染所需的 GPU 资源和状态
+- `registerPipeline(id, pipeline)` / `getPipeline(id)` - 管线管理
+- `registerVertexBuffer(id, buffer)` / `getVertexBuffer(id)` - 顶点缓冲区管理
+- `registerColorBuffer(id, buffer)` / `getColorBuffer(id)` - 颜色缓冲区管理
+- `getDevice()` / `getContext()` - 访问 WebGPU 对象
+
 #### `class RenderCommandExecutor` (`render-command-executor.js`)
 - 专门处理渲染类命令（`CMD_CATEGORY_RENDER`）
+- 构造函数接收 `RenderContext` 获取资源
 - `beginFrame()` / `endFrame()` - 渲染帧生命周期管理
 - `executeCommand(cmdId, data, offset)` - 执行单个渲染命令
-- 具体命令方法：`executeClearCommand`, `executeDrawCommand`, `executeSetVertexBufferCommand` 等
 
 #### `class BusinessCommandExecutor` (`business-command-executor.js`)
 - 专门处理业务类命令（`CMD_CATEGORY_BUSINESS`）
 - `executeCommand(cmdId, data, offset)` - 执行单个业务命令
 - `registerCommandHandler(cmdId, handler)` - 注册自定义业务命令处理器
-- 内置处理器：`handleInitScene`, `handleLoadResource`, `handleUpdateState`
 
 #### 命令常量 (`command-constants.js`)
 - 统一的命令类型定义和掩码常量

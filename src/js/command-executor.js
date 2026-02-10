@@ -10,12 +10,11 @@ import {
 } from './command-constants.js';
 
 export class CommandExecutor {
-    constructor(device, context) {
-        this.device = device;
-        this.context = context;
+    constructor(renderContext) {
+        this.renderContext = renderContext;
         
         // 创建专用处理器
-        this.renderExecutor = new RenderCommandExecutor(device, context);
+        this.renderExecutor = new RenderCommandExecutor(renderContext);
         this.businessExecutor = new BusinessCommandExecutor();
         
         // 统计信息
@@ -26,27 +25,12 @@ export class CommandExecutor {
         };
     }
 
-    // 设置渲染管线（透传给渲染处理器）
-    setRenderPipeline(pipeline) {
-        this.renderExecutor.setRenderPipeline(pipeline);
-    }
-
-    // 添加顶点缓冲区（透传给渲染处理器）
-    addVertexBuffer(id, buffer) {
-        this.renderExecutor.addVertexBuffer(id, buffer);
-    }
-
-    // 添加颜色缓冲区（透传给渲染处理器）
-    addColorBuffer(id, buffer) {
-        this.renderExecutor.addColorBuffer(id, buffer);
-    }
-
-    // 获取渲染处理器（供高级使用）
+    // 获取渲染命令处理器（供高级使用）
     getRenderExecutor() {
         return this.renderExecutor;
     }
 
-    // 获取业务处理器（供高级使用）
+    // 获取业务命令处理器（供高级使用）
     getBusinessExecutor() {
         return this.businessExecutor;
     }
@@ -149,5 +133,7 @@ export class CommandExecutor {
     cleanup() {
         this.renderExecutor.cleanup();
         this.businessExecutor.cleanup();
+	// TODO cleanup here?
+        this.renderContext.cleanup();
     }
 }
