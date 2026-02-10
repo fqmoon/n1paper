@@ -1,6 +1,5 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { CommandExecutor } from './command-executor.js';
-// TODO env?
 import createWasmModule from "../wasm/wasm_core.js";
 
 class TriangleApp {
