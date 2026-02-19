@@ -212,11 +212,17 @@ void cleanup_renderer()
 - `getRenderExecutor()` - 获取渲染命令处理器
 - `getBusinessExecutor()` - 获取业务命令处理器
 
+#### `class ResourceManager` (`resource-manager.js`)
+- 管理资源 ID 到 GPU 缓冲区的映射
+- `registerResource(id, type, ptr, size)` - 从 WASM 内存读取数据创建 GPU 缓冲区
+- `updateResource(id, ptr, size, version)` - 更新已有资源的数据
+- `getBuffer(id)` - 获取缓存的 GPU 缓冲区
+
 #### `class RenderContext` (`render-context.js`)
 - 管理渲染所需的 GPU 资源和状态
+- 使用 `ResourceManager` 管理顶点/颜色缓冲区
 - `registerPipeline(id, pipeline)` / `getPipeline(id)` - 管线管理
-- `registerVertexBuffer(id, buffer)` / `getVertexBuffer(id)` - 顶点缓冲区管理
-- `registerColorBuffer(id, buffer)` / `getColorBuffer(id)` - 颜色缓冲区管理
+- `registerResource()` / `getResourceBuffer()` - 资源管理委托给 ResourceManager
 - `getDevice()` / `getContext()` - 访问 WebGPU 对象
 
 #### `class RenderCommandExecutor` (`render-command-executor.js`)
@@ -224,6 +230,8 @@ void cleanup_renderer()
 - 构造函数接收 `RenderContext` 获取资源
 - `beginFrame()` / `endFrame()` - 渲染帧生命周期管理
 - `executeCommand(cmdId, data, offset)` - 执行单个渲染命令
+- `executeRegisterResource()` - 处理资源注册命令（从 WASM 内存创建 GPU 缓冲区）
+- `executeDrawObject()` - 处理绘制对象命令（使用资源 ID 而非原始数据）
 
 #### `class BusinessCommandExecutor` (`business-command-executor.js`)
 - 专门处理业务类命令（`CMD_CATEGORY_BUSINESS`）
@@ -232,6 +240,7 @@ void cleanup_renderer()
 
 #### 命令常量 (`command-constants.js`)
 - 统一的命令类型定义和掩码常量
+- 新增资源类型：`RESOURCE_TYPE_VERTEX`, `RESOURCE_TYPE_VERTEX_COLOR` 等
 - `parseCommandType(type)` - 解析命令大类和编号
 - `makeCommandType(category, cmdId)` - 构建完整命令类型
 

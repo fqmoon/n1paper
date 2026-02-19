@@ -2,14 +2,11 @@
 // 负责处理所有渲染类命令（CMD_CATEGORY_RENDER）
 
 import {
-    RENDER_CMD_SET_PIPELINE,
-    RENDER_CMD_SET_VERTEX_BUFFER,
-    RENDER_CMD_SET_INDEX_BUFFER,
-    RENDER_CMD_DRAW,
-    RENDER_CMD_DRAW_INDEXED,
-    RENDER_CMD_SET_UNIFORM,
     RENDER_CMD_CLEAR,
-    RENDER_CMD_PRESENT
+    RENDER_CMD_SET_PIPELINE,
+    RENDER_CMD_REGISTER_RESOURCE,
+    RENDER_CMD_UPDATE_RESOURCE,
+    RENDER_CMD_DRAW_OBJECT
 } from './command-constants.js';
 
 export class RenderCommandExecutor {
@@ -73,23 +70,75 @@ export class RenderCommandExecutor {
             case RENDER_CMD_SET_PIPELINE:
                 this.executeSetPipelineCommand(data, offset);
                 break;
-            case RENDER_CMD_SET_VERTEX_BUFFER:
-                this.executeSetVertexBufferCommand(data, offset);
+            case RENDER_CMD_REGISTER_RESOURCE:
+                this.executeRegisterResource(data, offset);
                 break;
-            case RENDER_CMD_DRAW:
-                this.executeDrawCommand(data, offset);
+            case RENDER_CMD_UPDATE_RESOURCE:
+                this.executeUpdateResource(data, offset);
                 break;
-            case RENDER_CMD_PRESENT:
-                this.executePresentCommand();
-                break;
-            case RENDER_CMD_SET_INDEX_BUFFER:
-            case RENDER_CMD_DRAW_INDEXED:
-            case RENDER_CMD_SET_UNIFORM:
-                console.log(`渲染命令 ${cmdId} 已预留但未实现`);
+            case RENDER_CMD_DRAW_OBJECT:
+                this.executeDrawObject(data, offset);
                 break;
             default:
                 console.warn(`未知的渲染命令编号: ${cmdId}`);
         }
+    }
+
+    // 处理资源注册
+    executeRegisterResource(data, offset) {
+        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 4);
+        const [resourceType, resourceId, dataPtr, dataSize] = header;
+        
+        console.log(`注册资源: id=${resourceId}, type=${resourceType}, ptr=${dataPtr}, size=${dataSize}`);
+        
+        this.renderContext.registerResource(resourceId, resourceType, dataPtr, dataSize);
+    }
+
+    // 处理资源更新
+    executeUpdateResource(data, offset) {
+        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 5);
+        const [resourceId, dataPtr, dataSize, version] = header;
+        
+        console.log(`更新资源: id=${resourceId}, ptr=${dataPtr}, size=${dataSize}, version=${version}`);
+        
+        this.renderContext.updateResource(resourceId, dataPtr, dataSize, version);
+    }
+
+    // 绘制对象（新的高层命令）
+    executeDrawObject(data, offset) {
+        // 解析: vertex_id(4) + color_id(4) + transform(64) + flags(4) = 76 字节
+        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
+        const [vertexResourceId, colorResourceId] = header;
+        
+        // 读取变换矩阵 (16 floats = 64 bytes)
+        const transform = new Float32Array(data.buffer, data.byteOffset + offset + 8, 16);
+        
+        console.log(`绘制对象: vertex=${vertexResourceId}, color=${colorResourceId}`);
+        
+        // 获取顶点缓冲区
+        const vertexBuffer = this.renderContext.getResourceBuffer(vertexResourceId);
+        if (!vertexBuffer) {
+            console.warn(`绘制失败: 顶点资源 ${vertexResourceId} 未找到`);
+            return;
+        }
+        
+        // 绑定顶点缓冲区（slot 0）
+        this.currentPass.setVertexBuffer(0, vertexBuffer);
+        
+        // 绑定颜色缓冲区（slot 1，如果有）
+        if (colorResourceId !== 0) {
+            const colorBuffer = this.renderContext.getResourceBuffer(colorResourceId);
+            if (colorBuffer) {
+                this.currentPass.setVertexBuffer(1, colorBuffer);
+            }
+        }
+        
+        // 设置变换矩阵（这里简化处理，实际应该通过 uniform 或 push constant）
+        // TODO: 实现 uniform 绑定来传递 transform 矩阵
+        
+        // 绘制（顶点数根据资源大小计算）
+        const vertexCount = vertexBuffer.size / (3 * 4); // 3 floats * 4 bytes
+        this.currentPass.draw(vertexCount);
     }
 
     // 执行清除命令
@@ -112,49 +161,6 @@ export class RenderCommandExecutor {
         if (pipeline && this.currentPass) {
             this.currentPass.setPipeline(pipeline);
         }
-    }
-
-    // 执行设置顶点缓冲区命令
-    executeSetVertexBufferCommand(data, offset) {
-        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
-        const [slot, bufferId] = header;
-        const bufferOffset = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 12, 1)[0]);
-        const bufferSize = Number(new BigUint64Array(data.buffer, data.byteOffset + offset + 20, 1)[0]);
-        
-        console.log(`设置顶点缓冲区命令: 槽位=${slot}, 缓冲区ID=${bufferId}, 偏移=${bufferOffset}, 大小=${bufferSize}`);
-        
-        if (slot === 0) {
-            const vertexBuffer = this.renderContext.getVertexBuffer(bufferId);
-            if (vertexBuffer && this.currentPass) {
-                this.currentPass.setVertexBuffer(slot, vertexBuffer, bufferOffset, bufferSize);
-            } else {
-                console.warn(`顶点缓冲区 ${bufferId} 未找到`);
-            }
-        } else if (slot === 1) {
-            const colorBuffer = this.renderContext.getColorBuffer(bufferId);
-            if (colorBuffer && this.currentPass) {
-                this.currentPass.setVertexBuffer(slot, colorBuffer, bufferOffset, bufferSize);
-            } else {
-                console.warn(`颜色缓冲区 ${bufferId} 未找到`);
-            }
-        }
-    }
-
-    // 执行绘制命令
-    executeDrawCommand(data, offset) {
-        const drawParams = new Uint32Array(data.buffer, data.byteOffset + offset, 4);
-        const [vertexCount, instanceCount, firstVertex, firstInstance] = drawParams;
-        
-        console.log(`绘制命令: 顶点数=${vertexCount}, 实例数=${instanceCount}, 起始顶点=${firstVertex}, 起始实例=${firstInstance}`);
-        
-        if (this.currentPass) {
-            this.currentPass.draw(vertexCount, instanceCount, firstVertex, firstInstance);
-        }
-    }
-
-    // 执行呈现命令
-    executePresentCommand() {
-        console.log('呈现命令: 准备显示渲染结果');
     }
 
     // 清理资源

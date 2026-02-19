@@ -60,6 +60,16 @@ int generate_scene_render_commands() {
     return 0;
 }
 
+// 生成资源注册命令（新增，初始化时调用一次）
+EMSCRIPTEN_KEEPALIVE
+int generate_resource_registration_commands() {
+    if (!g_scene_initialized) {
+        return -1;
+    }
+    
+    return generate_resource_registration_commands_impl(&g_scene);
+}
+
 // 获取渲染命令缓冲区
 EMSCRIPTEN_KEEPALIVE
 uint8_t* get_render_commands() {

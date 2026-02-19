@@ -6,6 +6,8 @@ import { BusinessCommandExecutor } from './business-command-executor.js';
 import {
     CMD_CATEGORY_RENDER,
     CMD_CATEGORY_BUSINESS,
+    RENDER_CMD_REGISTER_RESOURCE,
+    RENDER_CMD_UPDATE_RESOURCE,
     parseCommandType
 } from './command-constants.js';
 
@@ -33,6 +35,42 @@ export class CommandExecutor {
     // 获取业务命令处理器（供高级使用）
     getBusinessExecutor() {
         return this.businessExecutor;
+    }
+
+    // 执行资源注册命令（初始化阶段使用，不进入渲染帧）
+    executeResourceRegistration(commandData) {
+        if (!commandData || commandData.length === 0) {
+            console.warn('没有资源注册命令');
+            return;
+        }
+        
+        let offset = 0;
+        let commandCount = 0;
+        
+        while (offset < commandData.length) {
+            const alignedOffset = (offset + 7) & ~7;
+            const header = this.parseCommandHeader(commandData, alignedOffset);
+            if (!header) break;
+            
+            const { category, cmdId } = parseCommandType(header.type);
+            
+            // 只处理资源注册和更新命令
+            if (category === CMD_CATEGORY_RENDER) {
+                if (cmdId === RENDER_CMD_REGISTER_RESOURCE || cmdId === RENDER_CMD_UPDATE_RESOURCE) {
+                    this.renderExecutor.executeCommand(cmdId, commandData, alignedOffset + 12);
+                }
+            }
+            
+            offset = alignedOffset + header.size;
+            commandCount++;
+            
+            if (commandCount > 1000) {
+                console.error('命令数量过多');
+                break;
+            }
+        }
+        
+        console.log(`资源注册命令执行完成，共 ${commandCount} 个命令`);
     }
 
     // 解析命令头

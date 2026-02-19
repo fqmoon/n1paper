@@ -11,18 +11,22 @@ export const CMD_CATEGORY_BUSINESS = 0x01;
 
 // 渲染命令编号（低24位，与C代码保持一致）
 export const RENDER_CMD_SET_PIPELINE = 1;
-export const RENDER_CMD_SET_VERTEX_BUFFER = 2;
-export const RENDER_CMD_SET_INDEX_BUFFER = 3;
-export const RENDER_CMD_DRAW = 4;
-export const RENDER_CMD_DRAW_INDEXED = 5;
-export const RENDER_CMD_SET_UNIFORM = 6;
 export const RENDER_CMD_CLEAR = 7;
 export const RENDER_CMD_PRESENT = 8;
+export const RENDER_CMD_REGISTER_RESOURCE = 9;  // 新增：注册资源
+export const RENDER_CMD_UPDATE_RESOURCE = 10;   // 新增：更新资源
+export const RENDER_CMD_DRAW_OBJECT = 11;       // 新增：绘制对象
 
 // 业务命令编号（低24位）
 export const BUSINESS_CMD_INIT_SCENE = 1;
 export const BUSINESS_CMD_LOAD_RESOURCE = 2;
 export const BUSINESS_CMD_UPDATE_STATE = 3;
+
+// 资源类型
+export const RESOURCE_TYPE_VERTEX = 1;
+export const RESOURCE_TYPE_VERTEX_COLOR = 2;
+export const RESOURCE_TYPE_INDEX = 3;
+export const RESOURCE_TYPE_UNIFORM = 4;
 
 // 解析命令类型
 export function parseCommandType(type) {

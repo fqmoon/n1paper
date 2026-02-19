@@ -16,14 +16,20 @@
 // 渲染命令编号（低24位）
 typedef enum {
     RENDER_CMD_SET_PIPELINE = 1,
-    RENDER_CMD_SET_VERTEX_BUFFER = 2,
-    RENDER_CMD_SET_INDEX_BUFFER = 3,
-    RENDER_CMD_DRAW = 4,
-    RENDER_CMD_DRAW_INDEXED = 5,
-    RENDER_CMD_SET_UNIFORM = 6,
     RENDER_CMD_CLEAR = 7,
-    RENDER_CMD_PRESENT = 8
+    RENDER_CMD_PRESENT = 8,
+    RENDER_CMD_REGISTER_RESOURCE = 9,   // 新增：注册资源
+    RENDER_CMD_UPDATE_RESOURCE = 10,    // 新增：更新资源
+    RENDER_CMD_DRAW_OBJECT = 11         // 新增：绘制对象
 } RenderCommandId;
+
+// 资源类型
+typedef enum {
+    RESOURCE_TYPE_VERTEX = 1,
+    RESOURCE_TYPE_VERTEX_COLOR = 2,
+    RESOURCE_TYPE_INDEX = 3,
+    RESOURCE_TYPE_UNIFORM = 4
+} ResourceType;
 
 // 业务命令编号（低24位）
 typedef enum {
@@ -74,6 +80,33 @@ typedef struct {
     uint32_t clear_flags;   // 清除标志
 } ClearCommand;
 
+// 注册资源命令（新增）
+typedef struct {
+    CommandHeader header;
+    uint32_t resource_type;   // ResourceType
+    uint32_t resource_id;     // 逻辑资源ID（由WASM分配）
+    uint32_t data_ptr;        // WASM内存地址
+    uint32_t data_size;       // 数据大小（字节）
+} RegisterResourceCommand;
+
+// 更新资源命令（新增）
+typedef struct {
+    CommandHeader header;
+    uint32_t resource_id;
+    uint32_t data_ptr;
+    uint32_t data_size;
+    uint32_t version;         // 版本号，用于调试
+} UpdateResourceCommand;
+
+// 绘制对象命令（新增，替代SET_VERTEX_BUFFER + DRAW）
+typedef struct {
+    CommandHeader header;
+    uint32_t vertex_resource_id;    // 顶点资源ID
+    uint32_t color_resource_id;     // 颜色资源ID（0表示无）
+    float transform[16];            // 4x4模型矩阵（行优先）
+    uint32_t render_flags;          // 渲染标志（预留）
+} DrawObjectCommand;
+
 // 命令缓冲区
 typedef struct {
     uint8_t* data;          // 命令数据缓冲区
@@ -116,6 +149,9 @@ uint32_t add_scene_object(Scene* scene, float* vertices, uint32_t vertex_count, 
 
 // 生成渲染命令
 void generate_render_commands(Scene* scene);
+
+// 生成资源注册命令（新增，初始化时调用一次）
+int generate_resource_registration_commands_impl(Scene* scene);
 
 // 获取命令缓冲区数据
 uint8_t* get_command_buffer_data(CommandBuffer* cmd_buffer);

@@ -139,29 +139,39 @@ static void add_set_pipeline_command(CommandBuffer* cmd_buffer, uint32_t pipelin
     }
 }
 
-// 生成设置顶点缓冲区命令
-static void add_set_vertex_buffer_command(CommandBuffer* cmd_buffer, uint32_t slot, uint32_t buffer_id, uint64_t offset, uint64_t size) {
-    SetVertexBufferCommand* cmd = (SetVertexBufferCommand*)add_command(cmd_buffer, RENDER_CMD_SET_VERTEX_BUFFER, sizeof(SetVertexBufferCommand));
+// 生成注册资源命令（新增）
+static void add_register_resource_command(CommandBuffer* cmd_buffer, 
+                                          ResourceType type, 
+                                          uint32_t id, 
+                                          uint32_t ptr, 
+                                          uint32_t size) {
+    RegisterResourceCommand* cmd = (RegisterResourceCommand*)add_command(
+        cmd_buffer, RENDER_CMD_REGISTER_RESOURCE, sizeof(RegisterResourceCommand));
     if (cmd) {
-        cmd->slot = slot;
-        cmd->buffer_id = buffer_id;
-        cmd->offset = offset;
-        cmd->size = size;
+        cmd->resource_type = type;
+        cmd->resource_id = id;
+        cmd->data_ptr = ptr;
+        cmd->data_size = size;
     }
 }
 
-// 生成绘制命令
-static void add_draw_command(CommandBuffer* cmd_buffer, uint32_t vertex_count) {
-    DrawCommand* cmd = (DrawCommand*)add_command(cmd_buffer, RENDER_CMD_DRAW, sizeof(DrawCommand));
+// 生成绘制对象命令（新增）
+static void add_draw_object_command(CommandBuffer* cmd_buffer,
+                                    uint32_t vertex_id,
+                                    uint32_t color_id) {
+    DrawObjectCommand* cmd = (DrawObjectCommand*)add_command(
+        cmd_buffer, RENDER_CMD_DRAW_OBJECT, sizeof(DrawObjectCommand));
     if (cmd) {
-        cmd->vertex_count = vertex_count;
-        cmd->instance_count = 1;
-        cmd->first_vertex = 0;
-        cmd->first_instance = 0;
+        cmd->vertex_resource_id = vertex_id;
+        cmd->color_resource_id = color_id;
+        cmd->render_flags = 0;
+        // 简化处理：使用单位矩阵
+        memset(cmd->transform, 0, sizeof(float) * 16);
+        cmd->transform[0] = cmd->transform[5] = cmd->transform[10] = cmd->transform[15] = 1.0f;
     }
 }
 
-// 生成渲染命令
+// 生成渲染命令（使用新的 DRAW_OBJECT 命令）
 void generate_render_commands(Scene* scene) {
     // 重置命令缓冲区
     reset_command_buffer(scene->cmd_buffer);
@@ -174,33 +184,62 @@ void generate_render_commands(Scene* scene) {
     
     printf("生成渲染命令: 对象数量=%d\n", scene->object_count);
     
-    // 为每个对象生成顶点缓冲区和绘制命令
+    // 为每个对象生成绘制命令（使用 DRAW_OBJECT）
     for (uint32_t i = 0; i < scene->object_count; i++) {
         SceneObject* obj = &scene->objects[i];
         if (obj->vertices && obj->vertex_count > 0) {
             printf("  对象 %d: 顶点数=%d\n", i, obj->vertex_count);
             
-            // 计算顶点数据大小（3个坐标 * 4字节 * 顶点数量）
-            uint64_t vertex_data_size = obj->vertex_count * 3 * sizeof(float);
+            // 使用 DRAW_OBJECT 命令（替代 SET_VERTEX_BUFFER + DRAW）
+            uint32_t vertex_id = obj->object_id;
+            uint32_t color_id = (obj->colors && obj->color_count > 0) ? obj->object_id + 1000 : 0;
             
-            // 生成设置顶点缓冲区命令（槽位0）
-            add_set_vertex_buffer_command(scene->cmd_buffer, 0, obj->object_id, 0, vertex_data_size);
-            printf("    - SET_VERTEX_BUFFER: 槽位=0, buffer_id=%d, 大小=%llu\n", obj->object_id, vertex_data_size);
-            
-            // 如果有颜色数据，生成设置颜色缓冲区命令（槽位1）
-            if (obj->colors && obj->color_count > 0) {
-                uint64_t color_data_size = obj->color_count * 3 * sizeof(float);
-                add_set_vertex_buffer_command(scene->cmd_buffer, 1, obj->object_id + 1000, 0, color_data_size);
-                printf("    - SET_VERTEX_BUFFER: 槽位=1, buffer_id=%d, 大小=%llu\n", obj->object_id + 1000, color_data_size);
-            }
-            
-            // 生成绘制命令
-            add_draw_command(scene->cmd_buffer, obj->vertex_count);
-            printf("    - DRAW: 顶点数=%d\n", obj->vertex_count);
+            add_draw_object_command(scene->cmd_buffer, vertex_id, color_id);
+            printf("    - DRAW_OBJECT: vertex_id=%d, color_id=%d\n", vertex_id, color_id);
         }
     }
     
     printf("命令生成完成，共 %d 个命令\n", scene->cmd_buffer->command_count);
+}
+
+// 生成资源注册命令（新增，初始化时调用一次）
+int generate_resource_registration_commands_impl(Scene* scene) {
+    reset_command_buffer(scene->cmd_buffer);
+    
+    printf("生成资源注册命令: 对象数量=%d\n", scene->object_count);
+    
+    for (uint32_t i = 0; i < scene->object_count; i++) {
+        SceneObject* obj = &scene->objects[i];
+        
+        // 注册顶点资源
+        if (obj->vertices && obj->vertex_count > 0) {
+            uint32_t vertex_size = obj->vertex_count * 3 * sizeof(float);
+            add_register_resource_command(
+                scene->cmd_buffer,
+                RESOURCE_TYPE_VERTEX,
+                obj->object_id,  // resource_id = object_id
+                (uint32_t)obj->vertices,  // 指针作为整数传递
+                vertex_size
+            );
+            printf("  注册资源: id=%d, type=VERTEX, size=%d\n", obj->object_id, vertex_size);
+        }
+        
+        // 注册颜色资源
+        if (obj->colors && obj->color_count > 0) {
+            uint32_t color_size = obj->color_count * 3 * sizeof(float);
+            add_register_resource_command(
+                scene->cmd_buffer,
+                RESOURCE_TYPE_VERTEX_COLOR,
+                obj->object_id + 1000,  // resource_id = object_id + 1000
+                (uint32_t)obj->colors,
+                color_size
+            );
+            printf("  注册资源: id=%d, type=COLOR, size=%d\n", obj->object_id + 1000, color_size);
+        }
+    }
+    
+    printf("资源注册命令生成完成，共 %d 个命令\n", scene->cmd_buffer->command_count);
+    return scene->cmd_buffer->command_count;
 }
 
 // 获取命令缓冲区数据
