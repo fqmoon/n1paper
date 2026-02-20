@@ -4,9 +4,8 @@
     "description": "A demonstration of C WASM integration with WebGPU triangle rendering",
     "main": "dist/index.html",
     "scripts": {
-        "build": "build.bat",
-        "serve": "python -m http.server 8080",
-        "serve-dist": "cd dist && python -m http.server 8080"
+        "build": "./tools/build-all.sh",
+        "serve": "./tools/serve.py"
     },
     "keywords": [
         "webgpu",
