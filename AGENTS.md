@@ -49,38 +49,24 @@ wasm-webgpu/
 
 ### 主要构建脚本
 
-**`build.bat`** - Windows 主构建脚本
+`tools/build-all.sh` 主构建脚本
+
 - 使用 Emscripten 将 C 代码编译为 WASM
 - 复制 JavaScript 文件到 dist 目录
 - 复制 HTML 文件到 dist 目录
-- 关键编译参数：
-  ```batch
-  -O2 -s WASM=1
-  -s EXPORTED_FUNCTIONS="['_init_renderer', '_create_triangle', '_generate_scene_render_commands', '_get_render_commands', '_get_render_command_count', '_get_render_commands_size', '_cleanup_renderer']"
-  -s ALLOW_MEMORY_GROWTH=1
-  -s EXPORTED_RUNTIME_METHODS="['ccall', 'cwrap']"
-  ```
 
 ### 构建步骤
 
 1. 确保 Emscripten 4.0.23 已安装并配置
-2. 运行构建脚本：
-   ```bash
-   build.bat          # Windows
-   npm run build      # 或使用 npm
-   ```
+2. 运行构建脚本
 3. 输出到 `dist/` 目录：
-   - `dist/wasm/*.js/*.wasm` - WASM 模块
-   - `dist/js/*.js` - JavaScript 模块
+   - `dist/wasm/` - WASM 模块
+   - `dist/js/` - JavaScript 模块
    - `dist/index.html` - 主页面
 
 ### 开发服务器
 
-使用 `tools/serve.py` 启动本地 HTTP 服务器：
-
-```bash
-python tools/serve.py --dir dist --port 8082
-```
+使用 `tools/serve.py` 启动本地 HTTP 服务器
 
 特性：
 - 正确的 WASM MIME 类型（`application/wasm`）
@@ -94,6 +80,10 @@ python tools/serve.py --dir dist --port 8082
 
 #### 命令类型定义（`renderer_core.h`）
 
+定义了命令类型（32位），其中高8位是命令大类，低24位是命令子类。
+
+目前命令大类有0和1，分别是渲染命令和业务命令。
+
 ```c
 // 命令大类（高8位）
 #define CMD_CATEGORY_RENDER     0x00
@@ -103,35 +93,16 @@ python tools/serve.py --dir dist --port 8082
 #define MAKE_CMD_TYPE(category, id) (((uint32_t)(category) << 24) | ((id) & 0xFFFFFF))
 #define GET_CMD_CATEGORY(type) (((type) >> 24) & 0xFF)
 #define GET_CMD_ID(type) ((type) & 0xFFFFFF)
-
-// 渲染命令编号（低24位）
-typedef enum {
-    RENDER_CMD_SET_PIPELINE = 1,          // 设置渲染管线
-    RENDER_CMD_SET_VERTEX_BUFFER = 2,     // 设置顶点缓冲区
-    RENDER_CMD_SET_INDEX_BUFFER = 3,      // 设置索引缓冲区（预留）
-    RENDER_CMD_DRAW = 4,                  // 绘制几何体
-    RENDER_CMD_DRAW_INDEXED = 5,          // 索引绘制（预留）
-    RENDER_CMD_SET_UNIFORM = 6,           // 设置uniform（预留）
-    RENDER_CMD_CLEAR = 7,                 // 清除渲染目标
-    RENDER_CMD_PRESENT = 8                // 呈现渲染结果
-} RenderCommandId;
-
-// 业务命令编号（低24位，预留）
-typedef enum {
-    BUSINESS_CMD_INIT_SCENE = 1,
-    BUSINESS_CMD_LOAD_RESOURCE = 2,
-    BUSINESS_CMD_UPDATE_STATE = 3
-} BusinessCommandId;
 ```
 
 #### 已实现的关键命令
 
 | 命令 | 大类 | 编号 | 功能 | 数据结构 |
 |------|------|------|------|----------|
-| **ClearCommand** | 渲染(0x00) | 7 | 清除渲染目标 | `{header, clear_color[4], clear_depth, clear_flags}` (36字节) |
-| **SetPipelineCommand** | 渲染(0x00) | 1 | 设置渲染管线 | `{header, pipeline_id, bind_group_id}` (需扩展实现) |
-| **SetVertexBufferCommand** | 渲染(0x00) | 2 | 设置顶点缓冲区 | `{header, slot, buffer_id, offset, size}` (36字节) |
-| **DrawCommand** | 渲染(0x00) | 4 | 绘制调用 | `{header, vertex_count, instance_count, first_vertex, first_instance}` (28字节) |
+| **ClearCommand** | 渲染 | 7 | 清除渲染目标 | `{header, clear_color[4], clear_depth, clear_flags}` (36字节) |
+| **SetPipelineCommand** | 渲染 | 1 | 设置渲染管线 | `{header, pipeline_id, bind_group_id}` (需扩展实现) |
+| **DrawObjectCommand** | 渲染 | 11 | 绘制调用 | `{header, vertex_resource_id, color_resource_id, transform, render_flags}` (28字节) |
+| **RegisterResourceCommand** | 渲染 | 9 | 注册渲染资源 |  |
 
 ### 数据流架构
 
@@ -140,10 +111,11 @@ typedef enum {
 │   C/WASM 层     │    │   JavaScript    │    │    WebGPU GPU   │
 │                 │    │   执行器层       │    │                 │
 ├─────────────────┤    ├─────────────────┤    ├─────────────────┤
-│ triangle_math.c │    │ command-executor.js  │    │ 渲染管线         │
+│ triangle_math.c │    │ command-executor.js  │ 渲染管线         │
 │ • 场景管理器     │───▶│ • 命令解析器      │───▶│ • 缓冲区         │
 │ • 渲染命令生成   │ 二 │ • WebGPU API 调用 │    │ • 着色器         │
 │ • 对象工厂       │ 进 │ • 资源管理        │    │ • 命令编码器     │
+|                 | 制 |                 |    |                 |
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
 
@@ -439,6 +411,3 @@ void cleanup_renderer()
 ## 相关文档
 
 - `README.md` - 项目介绍和使用指南
-- `ARCHITECTURE.md` - 详细架构设计和数据流图
-- `PROJECT_STATUS.md` - 开发进度和完成状态
-- `README-NO-WASM.md` - 纯 WebGPU 实现说明
