@@ -8,6 +8,7 @@ import {
     CMD_CATEGORY_BUSINESS,
     RENDER_CMD_REGISTER_RESOURCE,
     RENDER_CMD_UPDATE_RESOURCE,
+    RENDER_CMD_DRAW_INSTANCED,
     parseCommandType
 } from './command-constants.js';
 

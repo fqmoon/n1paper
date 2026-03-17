@@ -20,15 +20,17 @@ typedef enum {
     RENDER_CMD_PRESENT = 8,
     RENDER_CMD_REGISTER_RESOURCE = 9,   // 新增：注册资源
     RENDER_CMD_UPDATE_RESOURCE = 10,    // 新增：更新资源
-    RENDER_CMD_DRAW_OBJECT = 11         // 新增：绘制对象
+    RENDER_CMD_DRAW_OBJECT = 11,        // 新增：绘制对象
+    RENDER_CMD_DRAW_INSTANCED = 12      // 新增：实例化渲染
 } RenderCommandId;
 
 // 资源类型
 typedef enum {
-    RESOURCE_TYPE_VERTEX = 1,
-    RESOURCE_TYPE_VERTEX_COLOR = 2,
-    RESOURCE_TYPE_INDEX = 3,
-    RESOURCE_TYPE_UNIFORM = 4
+    RESOURCE_TYPE_VERTEX = 1,          // 顶点数据
+    RESOURCE_TYPE_VERTEX_COLOR = 2,    // 颜色数据
+    RESOURCE_TYPE_INDEX = 3,           // 索引数据
+    RESOURCE_TYPE_UNIFORM = 4,         // Uniform数据
+    RESOURCE_TYPE_INSTANCE = 5         // 实例数据（用于实例化渲染）
 } ResourceType;
 
 // 业务命令编号（低24位）
@@ -107,6 +109,15 @@ typedef struct {
     uint32_t render_flags;          // 渲染标志（预留）
 } DrawObjectCommand;
 
+// 实例化绘制命令（新增，用于笔迹渲染）
+typedef struct {
+    CommandHeader header;
+    uint32_t vertex_resource_id;    // 顶点资源（共享的QUAD）
+    uint32_t instance_resource_id;  // 实例资源（笔迹点数据）
+    uint32_t instance_count;        // 实例数量
+    uint32_t _padding;              // 填充对齐
+} DrawInstancedCommand;
+
 // 命令缓冲区
 typedef struct {
     uint8_t* data;          // 命令数据缓冲区
@@ -124,11 +135,31 @@ typedef struct {
     uint32_t object_id;     // 对象ID
 } SceneObject;
 
+// 笔迹点结构
+typedef struct {
+    float x, y, z;          // 位置
+    float width;            // 宽度
+    float pressure;         // 压力（影响透明度）
+    float padding;          // 填充对齐
+} StrokePoint;
+
+// 笔迹结构
+typedef struct {
+    StrokePoint* points;    // 点数组
+    uint32_t point_count;   // 点的数量
+    uint32_t point_capacity; // 容量
+    float color[4];         // 颜色 RGBA
+} Stroke;
+
 // 场景管理器
 typedef struct {
-    SceneObject* objects;   // 场景对象数组
-    uint32_t object_count;  // 对象数量
-    uint32_t max_objects;   // 最大对象数量
+    SceneObject* objects;     // 场景对象数组
+    uint32_t object_count;    // 对象数量
+    uint32_t max_objects;     // 最大对象数量
+    // TODO stroke is not object?
+    Stroke* strokes;          // 笔迹数组（新增）
+    uint32_t stroke_count;    // 笔迹数量
+    uint32_t max_strokes;     // 最大笔迹数量
     CommandBuffer* cmd_buffer; // 命令缓冲区
 } Scene;
 
@@ -148,7 +179,7 @@ void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size);
 uint32_t add_scene_object(Scene* scene, float* vertices, uint32_t vertex_count, float* colors, uint32_t color_count);
 
 // 生成渲染命令
-void generate_render_commands(Scene* scene);
+void generate_scene_render_commands_impl(Scene* scene);
 
 // 生成资源注册命令（新增，初始化时调用一次）
 int generate_resource_registration_commands_impl(Scene* scene);

@@ -16,6 +16,7 @@ export const RENDER_CMD_PRESENT = 8;
 export const RENDER_CMD_REGISTER_RESOURCE = 9;  // 新增：注册资源
 export const RENDER_CMD_UPDATE_RESOURCE = 10;   // 新增：更新资源
 export const RENDER_CMD_DRAW_OBJECT = 11;       // 新增：绘制对象
+export const RENDER_CMD_DRAW_INSTANCED = 12;    // 新增：实例化渲染
 
 // 业务命令编号（低24位）
 export const BUSINESS_CMD_INIT_SCENE = 1;
@@ -27,6 +28,7 @@ export const RESOURCE_TYPE_VERTEX = 1;
 export const RESOURCE_TYPE_VERTEX_COLOR = 2;
 export const RESOURCE_TYPE_INDEX = 3;
 export const RESOURCE_TYPE_UNIFORM = 4;
+export const RESOURCE_TYPE_INSTANCE = 5;         // 新增：实例数据
 
 // 解析命令类型
 export function parseCommandType(type) {

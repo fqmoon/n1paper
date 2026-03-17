@@ -74,6 +74,11 @@ void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size) {
     scene->object_count = 0;
     scene->max_objects = max_objects;
     
+    // 初始化笔迹数组（新增）
+    scene->strokes = (Stroke*)malloc(max_objects * sizeof(Stroke));  // 复用 max_objects
+    scene->stroke_count = 0;
+    scene->max_strokes = max_objects;
+    
     // 初始化命令缓冲区
     scene->cmd_buffer = (CommandBuffer*)malloc(sizeof(CommandBuffer));
     init_command_buffer(scene->cmd_buffer, cmd_buffer_size);
@@ -85,6 +90,15 @@ void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size) {
         scene->objects[i].colors = NULL;
         scene->objects[i].color_count = 0;
         scene->objects[i].object_id = i;
+    }
+    
+    // 初始化所有笔迹（新增）
+    for (uint32_t i = 0; i < max_objects; i++) {
+        scene->strokes[i].points = NULL;
+        scene->strokes[i].point_count = 0;
+        scene->strokes[i].point_capacity = 0;
+        scene->strokes[i].color[0] = scene->strokes[i].color[1] = 
+        scene->strokes[i].color[2] = scene->strokes[i].color[3] = 1.0f;
     }
 }
 
@@ -172,7 +186,7 @@ static void add_draw_object_command(CommandBuffer* cmd_buffer,
 }
 
 // 生成渲染命令（使用新的 DRAW_OBJECT 命令）
-void generate_render_commands(Scene* scene) {
+void generate_scene_render_commands_impl(Scene* scene) {
     // 重置命令缓冲区
     reset_command_buffer(scene->cmd_buffer);
     
@@ -182,9 +196,8 @@ void generate_render_commands(Scene* scene) {
     // 添加设置管线命令（使用默认管线ID 0）
     add_set_pipeline_command(scene->cmd_buffer, 0);
     
+    // 1. 渲染三角形对象
     printf("生成渲染命令: 对象数量=%d\n", scene->object_count);
-    
-    // 为每个对象生成绘制命令（使用 DRAW_OBJECT）
     for (uint32_t i = 0; i < scene->object_count; i++) {
         SceneObject* obj = &scene->objects[i];
         if (obj->vertices && obj->vertex_count > 0) {
@@ -196,6 +209,33 @@ void generate_render_commands(Scene* scene) {
             
             add_draw_object_command(scene->cmd_buffer, vertex_id, color_id);
             printf("    - DRAW_OBJECT: vertex_id=%d, color_id=%d\n", vertex_id, color_id);
+        }
+    }
+    
+    // 2. 渲染笔迹（新增，使用实例化渲染）
+    if (scene->stroke_count > 0) {
+        printf("生成笔迹渲染命令: 笔迹数量=%d\n", scene->stroke_count);
+        
+        // 为每个笔迹生成实例化渲染命令
+        for (uint32_t i = 0; i < scene->stroke_count; i++) {
+            Stroke* stroke = &scene->strokes[i];
+            if (stroke->points && stroke->point_count > 0) {
+                printf("  笔迹 %d: 点数=%d\n", i, stroke->point_count);
+                
+                // 实例化资源ID使用笔迹ID + 2000（避免冲突）
+                uint32_t instance_id = i + 2000;
+                
+                // 使用 DRAW_INSTANCED 命令
+                DrawInstancedCommand* cmd = (DrawInstancedCommand*)add_command(
+                    scene->cmd_buffer, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
+                if (cmd) {
+                    cmd->vertex_resource_id = 0;  // 使用共享的QUAD顶点
+                    cmd->instance_resource_id = instance_id;
+                    cmd->instance_count = stroke->point_count;
+                    cmd->_padding = 0;
+                }
+                printf("    - DRAW_INSTANCED: instances=%d, vertex_id=SHARED_QUAD\n", stroke->point_count);
+            }
         }
     }
     
@@ -254,6 +294,7 @@ uint32_t get_command_count(CommandBuffer* cmd_buffer) {
 
 // 清理场景
 void cleanup_scene(Scene* scene) {
+    // 清理对象
     if (scene->objects) {
         for (uint32_t i = 0; i < scene->max_objects; i++) {
             if (scene->objects[i].vertices) {
@@ -264,6 +305,16 @@ void cleanup_scene(Scene* scene) {
             }
         }
         free(scene->objects);
+    }
+    
+    // 清理笔迹（新增）
+    if (scene->strokes) {
+        for (uint32_t i = 0; i < scene->max_strokes; i++) {
+            if (scene->strokes[i].points) {
+                free(scene->strokes[i].points);
+            }
+        }
+        free(scene->strokes);
     }
     
     if (scene->cmd_buffer) {
