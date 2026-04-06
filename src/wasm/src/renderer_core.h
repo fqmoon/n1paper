@@ -156,7 +156,6 @@ typedef struct {
     SceneObject* objects;     // 场景对象数组
     uint32_t object_count;    // 对象数量
     uint32_t max_objects;     // 最大对象数量
-    // TODO stroke is not object?
     Stroke* strokes;          // 笔迹数组（新增）
     uint32_t stroke_count;    // 笔迹数量
     uint32_t max_strokes;     // 最大笔迹数量

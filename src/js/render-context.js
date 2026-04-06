@@ -9,7 +9,7 @@ export class RenderContext {
         this.context = context;
         this.pipelines = new Map();
         this.currentPipeline = null;
-        
+
         // 使用 ResourceManager 管理资源（传入 getter 函数处理内存增长）
         this.resourceManager = new ResourceManager(device, wasmMemoryGetter);
     }
@@ -46,6 +46,8 @@ export class RenderContext {
     // 获取 WebGPU 对象
     getDevice() { return this.device; }
     getContext() { return this.context; }
+
+    getSrcMgr() { return this.resourceManager }
 
     cleanup() {
         this.resourceManager.cleanup();

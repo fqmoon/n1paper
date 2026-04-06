@@ -205,6 +205,7 @@ void generate_scene_render_commands_impl(Scene* scene) {
             
             // 使用 DRAW_OBJECT 命令（替代 SET_VERTEX_BUFFER + DRAW）
             uint32_t vertex_id = obj->object_id;
+            // TODO color id 完全是硬编码的+1000……这AI写的啥呀
             uint32_t color_id = (obj->colors && obj->color_count > 0) ? obj->object_id + 1000 : 0;
             
             add_draw_object_command(scene->cmd_buffer, vertex_id, color_id);
@@ -224,7 +225,8 @@ void generate_scene_render_commands_impl(Scene* scene) {
                 
                 // 实例化资源ID使用笔迹ID + 2000（避免冲突）
                 uint32_t instance_id = i + 2000;
-                
+
+		        // TODO 现在不是instance命令逻辑了，不过也可以临时用用…
                 // 使用 DRAW_INSTANCED 命令
                 DrawInstancedCommand* cmd = (DrawInstancedCommand*)add_command(
                     scene->cmd_buffer, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));

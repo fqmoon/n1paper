@@ -10,3 +10,4 @@ stroke need be support for redo/undo, so how can I impl it? Link list? or some a
 - [ ] sceneData的command缓冲区，设置过程存在重复，可以用函数优化
 - [ ] scene is global variable
 - [ ] stroke is not object? We need object system.
+- [ ] stroke render in webgpu by js

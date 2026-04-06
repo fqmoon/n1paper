@@ -1,0 +1,11 @@
+* stroke system
+** TODO complete add a stroke
+*** TODO complete render first (data later)
+现在js端没有对接命令，instance的都没有，更别说现在的新方法了。
+然后js端的绘制也没有，基于命令式的，不想加命令，看看能不能HACK一下了。
+** TODO virtual id, not index
+** TODO stroke shader
+*** TODO base [x,y]
+*** TODO try [x,y,z] with depth buffer
+* 不该分渲染命令和业务命令的…
+现在这个项目就很简单，哪来业务命令？不过也可以为后期扩展留着，也好。

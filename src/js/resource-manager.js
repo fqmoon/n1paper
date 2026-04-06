@@ -3,6 +3,7 @@
 
 export class ResourceManager {
     constructor(device, wasmMemoryGetter) {
+	    // @type WebGPUDevice
         this.device = device;
         this.wasmMemoryGetter = wasmMemoryGetter;  // 函数: () => HEAPU8
         this.resources = new Map();    // id -> { buffer, type, size, version }
@@ -14,6 +15,7 @@ export class ResourceManager {
     }
 
     // 注册资源（从 WASM 内存读取并创建 GPU 缓冲区）
+    // 对应命令：RESOURCE_TYPE_VERTEX
     registerResource(id, type, ptr, size) {
         const wasmMemory = this.getWasmMemory();
         if (!wasmMemory) {
@@ -27,6 +29,7 @@ export class ResourceManager {
         // 创建 GPU 缓冲区
         const buffer = this.device.createBuffer({
             size: size,
+            // TODO type apply
             usage: GPUBufferUsage.VERTEX,  // 简化处理，实际应根据 type 决定
             mappedAtCreation: true,
         });

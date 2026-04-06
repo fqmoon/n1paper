@@ -5,16 +5,16 @@ import createWasmModule from "../wasm/wasm_core.js";
 
 class TriangleApp {
     constructor() {
-	/** @type WebGPURenderer */
+        /** @type WebGPURenderer */
         this.renderer = null;
-	/**
-	 * @type CommandExecutor
-	 */
+        /**
+         * @type CommandExecutor
+         */
         this.commandExecutor = null;
         this.wasmModule = null;
-	/**
-	 * @type HTMLCanvasElement
-	 */
+        /**
+         * @type HTMLCanvasElement
+         */
         this.canvas = null;
         this.sceneData = null;
     }
@@ -36,7 +36,7 @@ class TriangleApp {
 
             // 创建渲染上下文（WASM内存引用会在需要时动态获取）
             this.renderContext = new RenderContext(
-                this.renderer.device, 
+                this.renderer.device,
                 this.renderer.context,
                 () => this.wasmModule.instance.exports.HEAPU8  // 使用 getter 函数
             );
@@ -50,6 +50,8 @@ class TriangleApp {
 
             // 创建场景对象（只创建，不生成命令）
             await this.createSceneObjects();
+
+            await this.createStrokes();
 
             // 关键：先注册资源（初始化阶段，从WASM读取数据创建GPU缓冲区）
             await this.registerResources();
@@ -119,6 +121,25 @@ class TriangleApp {
         console.log('场景对象创建完成');
     }
 
+    async createStrokes() {
+        const exports = this.wasmModule.instance.exports;
+
+        const count = 3;
+        const eleCount = 2;
+        const eleSize = eleCount * 4;
+        const size = eleSize * count;
+        const verticePtr = exports._malloc(size);
+        const view = new Float32Array(verticePtr, 0, count * eleCount);
+
+        view[0] = 0.0; view[1] = 0.0;
+        view[2] = 0.5; view[3] = 0.5;
+        view[4] = 0.8; view[5] = 1.0;
+
+        const id = exports._add_stroke(verticePtr);
+        this.renderContext.getSrcMgr().registerResource(id, 0, verticePtr, size);
+        console.log(`create strokes over, id=${id}`);
+    }
+
     // 生成渲染命令（在资源注册之后调用）
     async generateRenderCommands() {
         const exports = this.wasmModule.instance.exports;
@@ -149,32 +170,32 @@ class TriangleApp {
     // 资源注册阶段：执行 REGISTER_RESOURCE 命令，从WASM读取数据创建GPU缓冲区
     async registerResources() {
         const exports = this.wasmModule.instance.exports;
-        
+
         // 生成资源注册命令
         const commandCount = exports._generate_resource_registration_commands();
         console.log(`生成 ${commandCount} 个资源注册命令`);
-        
+
         if (commandCount === 0) {
             console.warn('没有资源注册命令');
             return;
         }
-        
+
         // 获取命令数据
         const commandPtr = exports._get_render_commands();
         const commandSize = exports._get_render_commands_size();
-        
+
         if (!commandPtr || commandSize === 0) {
             console.warn('资源注册命令数据为空');
             return;
         }
-        
+
         const commandData = new Uint8Array(exports.HEAPU8.buffer, commandPtr, commandSize);
-        
+
         // 执行资源注册命令（只执行一次，不开始渲染帧）
         this.commandExecutor.executeResourceRegistration(commandData);
-        
+
         console.log('资源注册完成');
-        
+
         // 注意：此时命令缓冲区已被重置，需要重新生成渲染命令
         // 这将在 generateRenderCommands() 中完成
     }
@@ -188,8 +209,8 @@ class TriangleApp {
             const exports = this.wasmModule.instance.exports;
             const currentHeap = exports.HEAPU8;
             const commands = new Uint8Array(
-                currentHeap.buffer, 
-                this.sceneData.commandPtr, 
+                currentHeap.buffer,
+                this.sceneData.commandPtr,
                 this.sceneData.commandSize
             );
             this.commandExecutor.executeCommands(commands);

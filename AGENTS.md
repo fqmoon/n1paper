@@ -139,6 +139,7 @@ wasm-webgpu/
 ```
 
 #### JavaScript 资源管理
+// TODO 过时
 - `WebGPURenderer.resources` - Set 跟踪所有 GPU 资源
 - `CommandExecutor.vertexBuffers` - Map 管理顶点缓冲区
 - `CommandExecutor.colorBuffers` - Map 管理颜色缓冲区
