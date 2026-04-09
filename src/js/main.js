@@ -40,7 +40,9 @@ class TriangleApp {
                 this.renderer.context,
                 () => this.wasmModule.instance.exports.HEAPU8  // 使用 getter 函数
             );
+            // TODO registerPipeline应该不需要外界来调用
             this.renderContext.registerPipeline(0, this.renderer.renderPipeline);
+            this.renderContext.registerPipeline(1, this.renderer.sdfPipeline);
 
             // 初始化命令执行器
             this.commandExecutor = new CommandExecutor(this.renderContext);
@@ -48,13 +50,13 @@ class TriangleApp {
             // 初始化WASM渲染器
             await this.initWasmRenderer();
 
-            // 创建场景对象（只创建，不生成命令）
-            await this.createSceneObjects();
+            // // 创建场景对象（只创建，不生成命令）
+            // await this.createSceneObjects();
+
+            // // 关键：先注册资源（初始化阶段，从WASM读取数据创建GPU缓冲区）
+            // await this.registerResources();
 
             await this.createStrokes();
-
-            // 关键：先注册资源（初始化阶段，从WASM读取数据创建GPU缓冲区）
-            await this.registerResources();
 
             // 最后生成渲染命令（资源注册后，避免被覆盖）
             await this.generateRenderCommands();
@@ -124,19 +126,20 @@ class TriangleApp {
     async createStrokes() {
         const exports = this.wasmModule.instance.exports;
 
-        const count = 3;
+        const pointCount = 3;
         const eleCount = 2;
         const eleSize = eleCount * 4;
-        const size = eleSize * count;
+        const size = eleSize * pointCount;
         const verticePtr = exports._malloc(size);
-        const view = new Float32Array(verticePtr, 0, count * eleCount);
+        const view = new Float32Array(exports.HEAPU8.buffer, verticePtr, pointCount * eleCount);
 
         view[0] = 0.0; view[1] = 0.0;
         view[2] = 0.5; view[3] = 0.5;
         view[4] = 0.8; view[5] = 1.0;
 
         const id = exports._add_stroke(verticePtr);
-        this.renderContext.getSrcMgr().registerResource(id, 0, verticePtr, size);
+        const layout = this.renderer.getStrokeLayout()
+        this.renderContext.getSrcMgr().registerStroke(id, view, layout);
         console.log(`create strokes over, id=${id}`);
     }
 

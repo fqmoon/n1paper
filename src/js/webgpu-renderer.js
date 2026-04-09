@@ -19,7 +19,7 @@ export class WebGPURenderer {
         /**
          * @type GPURenderPipeline
          */
-        this.quadPipeline = null;
+        this.sdfPipeline = null;
         /**
          * @type GPUBuffer?
          */
@@ -27,8 +27,17 @@ export class WebGPURenderer {
         this.colorBuffer = null;
         this.uniformBuffer = null;
         this.bindGroup = null;
-	    // 此处只是当前类自己追踪以反注册，与object id相关的在ResourceManager中
+        // 此处只是当前类自己追踪以反注册，与object id相关的在ResourceManager中
         this.resources = new Set(); // 跟踪所有GPU资源
+
+        /**
+         * @type GPUBindGroupLayout
+         */
+        this._strokeLayout = null;
+    }
+
+    getStrokeLayout() {
+        return this._strokeLayout
     }
 
     async init() {
@@ -57,6 +66,7 @@ export class WebGPURenderer {
 
         // 创建渲染管线
         await this.createRenderPipeline(canvasFormat);
+        await this.createSdfPipeline(canvasFormat);
     }
 
     async createRenderPipeline(format) {
@@ -127,42 +137,57 @@ export class WebGPURenderer {
     }
 
     async createSdfPipeline(format) {
+        this._strokeLayout = this.device.createBindGroupLayout({
+            entries: [{
+                binding: 0,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: "read-only-storage" }
+            }]
+        })
+
+        const pipelineLayout = this.device.createPipelineLayout({
+            bindGroupLayouts: [this._strokeLayout]
+        })
+
         // 着色器代码
         const shaderCode = `
-struct VertexOutput {
-    @builtin(position) Position: vec4<f32>,
-    @location(0) @inerpolate(flat) Color: vec3<f32>,
-    //@location(1) @inerpolate(flat) pos: vec2<f32>,
-}
-
-fn nearestK(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> vec2<f32>{
+fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ap = p - a;
   let ab = b - a;
 
-  let k = clmap(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+  let k = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
   return k;
 }
 
+// 硬编码图元
 @vertex
-fn vs_main(
-    @location(0) position: vec2<f32>,
-    @location(1) color: vec3<f32>
-) -> VertexOutput {
-    var output: VertexOutput;
-    output.Position = vec4<f32>(position, 0.0, 1.0);
-    output.Color = color;
-    return output;
+fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f {
+    // 没有使用QUAD，用三角形覆盖全屏会更快
+    const pos = array<vec2f, 3>(
+        vec2f(-1.0, -1.0),
+        vec2f(3.0, -1.0),
+        vec2f(-1.0, 3.0),
+    );
+    return vec4f(pos[vertexIndex], 0.0, 1.0);
 }
 
+@group(0) @binding(0) var<storage, read> points: array<vec2f>;
+
 @fragment
-fn fs_main(@location(0) color: vec3<f32>) -> @location(0) vec4<f32> {
-  f32 minDis = 9999.0f;
-  for(int i = 0; i < size-1; ++i){
-    var k = nearestK(uv, points[i], points[i+1]);
-    var q = mix(points[i], points[i+1], k);
+fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let pos = position.xy;
+
+  var minDis = 9999.0f;
+  let pointCount = arrayLength(&points);
+  for(var i = 0u; i < pointCount-1; i+=1){
+    let k = nearestK(pos, points[i], points[i+1]);
+    let q = mix(points[i], points[i+1], k);
+    let dis = length(q - pos);
+    // TODO square优化
     minDis = min(minDis, dis);
   }
-  return vec4<f32>(color, 1.0);
+  return vec4f(vec2f(minDis), 0f, 1f);
+//   return vec4f(1f);
 }
         `;
 
@@ -171,29 +196,11 @@ fn fs_main(@location(0) color: vec3<f32>) -> @location(0) vec4<f32> {
         });
 
         // 创建渲染管线
-        this.quadPipeline = this.device.createRenderPipeline({
-            layout: 'auto',
+        this.sdfPipeline = this.device.createRenderPipeline({
+            layout: pipelineLayout,
             vertex: {
                 module: shaderModule,
                 entryPoint: 'vs_main',
-                buffers: [
-                    {
-                        arrayStride: 8, // x,y
-                        attributes: [{
-                            shaderLocation: 0,
-                            offset: 0,
-                            format: 'float32x2'
-                        }]
-                    },
-                    {
-                        arrayStride: 12, // color, 3 floats * 4 bytes
-                        attributes: [{
-                            shaderLocation: 1,
-                            offset: 0,
-                            format: 'float32x3'
-                        }]
-                    }
-                ]
             },
             fragment: {
                 module: shaderModule,
@@ -203,9 +210,25 @@ fn fs_main(@location(0) color: vec3<f32>) -> @location(0) vec4<f32> {
                 }]
             },
             primitive: {
-                topology: 'quad-list'
+                topology: 'triangle-list'
             }
         });
+
+        // 让gpu报告错误
+        const compInfo = await shaderModule.getCompilationInfo();
+        if (compInfo.messages.length > 0) {
+            console.warn("WGSL 编译报告:");
+            compilationInfo.messages.forEach(msg => {
+                const type = msg.type; // 'error', 'warning', or 'info'
+                console.log(`[${type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
+
+                // 如果你想在控制台精确定位出错的代码行
+                if (type === 'error') {
+                    const lines = wgslCode.split('\n');
+                    console.log("%c 出错行内容: " + lines[msg.lineNum - 1], "color: red; font-weight: bold;");
+                }
+            });
+        }
     }
 
     // TODO 三角形用，需要删除
@@ -232,7 +255,7 @@ fn fs_main(@location(0) color: vec3<f32>) -> @location(0) vec4<f32> {
         this.colorBuffer.unmap();
         this.resources.add(this.colorBuffer);
     }
-    
+
     // 创建GPU缓冲区（供命令执行器使用）
     createBuffer(data, usage) {
         const buffer = this.device.createBuffer({

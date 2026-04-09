@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <assert.h>
 
 // 初始化命令缓冲区
 void init_command_buffer(CommandBuffer* cmd_buffer, uint32_t initial_size) {
@@ -197,6 +198,7 @@ void generate_scene_render_commands_impl(Scene* scene) {
     add_set_pipeline_command(scene->cmd_buffer, 0);
     
     // 1. 渲染三角形对象
+    // TODO 对象数量不正确
     printf("生成渲染命令: 对象数量=%d\n", scene->object_count);
     for (uint32_t i = 0; i < scene->object_count; i++) {
         SceneObject* obj = &scene->objects[i];
@@ -213,30 +215,30 @@ void generate_scene_render_commands_impl(Scene* scene) {
         }
     }
     
-    // 2. 渲染笔迹（新增，使用实例化渲染）
+    // 临时用一下，管线设置到1号上
+    add_set_pipeline_command(scene->cmd_buffer, 1);
+    // 2. 渲染笔迹
     if (scene->stroke_count > 0) {
         printf("生成笔迹渲染命令: 笔迹数量=%d\n", scene->stroke_count);
         
         // 为每个笔迹生成实例化渲染命令
         for (uint32_t i = 0; i < scene->stroke_count; i++) {
             Stroke* stroke = &scene->strokes[i];
-            if (stroke->points && stroke->point_count > 0) {
-                printf("  笔迹 %d: 点数=%d\n", i, stroke->point_count);
-                
-                // 实例化资源ID使用笔迹ID + 2000（避免冲突）
-                uint32_t instance_id = i + 2000;
-
+            // TODO 判定条件fix
+            assert(stroke->points);
+            if (stroke->points) {
 		        // TODO 现在不是instance命令逻辑了，不过也可以临时用用…
                 // 使用 DRAW_INSTANCED 命令
                 DrawInstancedCommand* cmd = (DrawInstancedCommand*)add_command(
                     scene->cmd_buffer, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
                 if (cmd) {
-                    cmd->vertex_resource_id = 0;  // 使用共享的QUAD顶点
-                    cmd->instance_resource_id = instance_id;
-                    cmd->instance_count = stroke->point_count;
+                    // 其实只要一个object id就行
+                    cmd->vertex_resource_id = i;  // 使用共享的QUAD顶点
+                    cmd->instance_resource_id = 0;
+                    cmd->instance_count = 0;
                     cmd->_padding = 0;
                 }
-                printf("    - DRAW_INSTANCED: instances=%d, vertex_id=SHARED_QUAD\n", stroke->point_count);
+                printf("    - DRAW_STROKE: object_id=%d\n", i);
             }
         }
     }

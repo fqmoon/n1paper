@@ -18,6 +18,9 @@ export class RenderCommandExecutor {
          */
         this.renderContext = renderContext;
         this.currentEncoder = null;
+        /**
+         * @type GPURenderPass
+         */
         this.currentPass = null;
     }
 
@@ -85,7 +88,6 @@ export class RenderCommandExecutor {
                 this.executeDrawObject(data, offset);
                 break;
             case RENDER_CMD_DRAW_INSTANCED:
-                // TODO 改名DRAW STROKE
                 this.executeDrawStroke(data, offset);
                 break;
             default:
@@ -150,7 +152,6 @@ export class RenderCommandExecutor {
         this.currentPass.draw(vertexCount);
     }
 
-    // TODO 绘制笔画
     executeDrawStroke(data, offset) {
         // 解析: vertex_id(4) + color_id(4) + transform(64) + flags(4) = 76 字节
         const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
@@ -159,23 +160,18 @@ export class RenderCommandExecutor {
         // 读取变换矩阵 (16 floats = 64 bytes)
         const transform = new Float32Array(data.buffer, data.byteOffset + offset + 8, 16);
 
-        console.log(`绘制对象: vertex=${vertexResourceId}, color=${colorResourceId}`);
+        console.log(`绘制笔画 id=${stroke_id}`);
 
-        // 获取顶点缓冲区
-        const vertexBuffer = this.renderContext.getResourceBuffer(vertexResourceId);
-        if (!vertexBuffer) {
-            console.warn(`绘制失败: 顶点资源 ${vertexResourceId} 未找到`);
+        const res = this.renderContext.getSrcMgr().getResource(stroke_id);
+        if (!res) {
+            console.warn(`绘制失败: resource: ${res} 未找到`);
             return;
         }
+        console.log(`bind group=${res.bindGroup}`);
 
-        // 绑定顶点缓冲区（slot 0）
-        this.currentPass.setVertexBuffer(0, vertexBuffer);
-
-        // 绘制（顶点数根据资源大小计算）
-        const vertexCount = vertexBuffer.size / (3 * 4); // 3 floats * 4 bytes
-
-        // TODO hard code bind other pipeline
-        this.currentPass.draw(vertexCount);
+        this.currentPass.setBindGroup(0, res.bindGroup);
+        // vertex在shader内是硬编码的，对应3个顶点
+        this.currentPass.draw(3);
     }
 
     // 执行清除命令
@@ -194,10 +190,12 @@ export class RenderCommandExecutor {
 
         console.log(`设置管线命令: PipelineID=${pipelineId}, BindGroupID=${bindGroupId}`);
 
-        const pipeline = this.renderContext.getPipeline(pipelineId) || this.renderContext.getDefaultPipeline();
-        if (pipeline && this.currentPass) {
-            this.currentPass.setPipeline(pipeline);
+        const pipeline = this.renderContext.getPipeline(pipelineId);
+        if (!pipeline) {
+            console.warn(`set pipeline failed! pipelineId=${pipelineId} not found`)
         }
+
+        this.currentPass.setPipeline(pipeline);
     }
 
     // 清理资源

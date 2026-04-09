@@ -3,7 +3,9 @@
 
 export class ResourceManager {
     constructor(device, wasmMemoryGetter) {
-	    // @type WebGPUDevice
+        /**
+         * @type GPUDevice
+         */
         this.device = device;
         this.wasmMemoryGetter = wasmMemoryGetter;  // 函数: () => HEAPU8
         this.resources = new Map();    // id -> { buffer, type, size, version }
@@ -25,7 +27,7 @@ export class ResourceManager {
 
         // 从 WASM 内存读取数据（使用当前内存，处理内存增长）
         const data = new Uint8Array(wasmMemory.buffer, ptr, size);
-        
+
         // 创建 GPU 缓冲区
         const buffer = this.device.createBuffer({
             size: size,
@@ -33,11 +35,11 @@ export class ResourceManager {
             usage: GPUBufferUsage.VERTEX,  // 简化处理，实际应根据 type 决定
             mappedAtCreation: true,
         });
-        
+
         // 复制数据
         new Uint8Array(buffer.getMappedRange()).set(data);
         buffer.unmap();
-        
+
         // 缓存
         this.resources.set(id, {
             buffer,
@@ -45,7 +47,7 @@ export class ResourceManager {
             size,
             version: 1
         });
-        
+
         console.log(`资源注册成功: id=${id}, type=${type}, size=${size}`);
         return buffer;
     }
@@ -70,9 +72,31 @@ export class ResourceManager {
         const data = new Uint8Array(wasmMemory.buffer, ptr, size);
         this.device.queue.writeBuffer(resource.buffer, 0, data);
         resource.version = version;
-        
+
         console.log(`资源更新成功: id=${id}, version=${version}`);
         return resource.buffer;
+    }
+
+    registerStroke(id, view, layout) {
+        let buffer = this.device.createBuffer({
+            size: view.byteLength, // webgpu规定16字节对齐
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
+        this.device.queue.writeBuffer(buffer, 0, view);
+        console.log(`create storage buffer, size=${view.byteLength}`)
+
+        const bindGroup = this.device.createBindGroup({
+            layout: layout,
+            entries: [{
+                binding: 0,
+                resource: { buffer: buffer }
+            }]
+        })
+
+        this.resources.set(id, {
+            type: 'bindGroup',
+            bindGroup: bindGroup,
+        });
     }
 
     // 获取资源
