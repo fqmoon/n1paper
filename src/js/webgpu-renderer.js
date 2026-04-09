@@ -176,17 +176,22 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let pos = position.xy;
+  let uv = pos / vec2f(1000f, 1000f);
 
-  var minDis = 9999.0f;
+  var minDis = 9999999.0f;
   let pointCount = arrayLength(&points);
   for(var i = 0u; i < pointCount-1; i+=1){
-    let k = nearestK(pos, points[i], points[i+1]);
+    let k = nearestK(uv, points[i], points[i+1]);
     let q = mix(points[i], points[i+1], k);
-    let dis = length(q - pos);
+    let dis = length(q - uv);
     // TODO square优化
     minDis = min(minDis, dis);
   }
-  return vec4f(vec2f(minDis), 0f, 1f);
+
+  var color: f32;
+  if(minDis < 0.01f) {color = 1.0f;}
+  else {color = 0.0f;}
+  return vec4f(vec2f(color), 0f, 1f);
 //   return vec4f(1f);
 }
         `;

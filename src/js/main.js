@@ -133,7 +133,7 @@ class TriangleApp {
         const verticePtr = exports._malloc(size);
         const view = new Float32Array(exports.HEAPU8.buffer, verticePtr, pointCount * eleCount);
 
-        view[0] = 0.0; view[1] = 0.0;
+        view[0] = 0.2; view[1] = 0.0;
         view[2] = 0.5; view[3] = 0.5;
         view[4] = 0.8; view[5] = 1.0;
 
