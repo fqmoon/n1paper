@@ -34,6 +34,20 @@ export class WebGPURenderer {
          * @type GPUBindGroupLayout
          */
         this._strokeLayout = null;
+        /**
+         * @type GPUBindGroupLayout
+         */
+        this._uniformLayout = null;
+
+        /**
+         * 这个buffer放renderer里，因为它和Renderer在逻辑上1对1绑定
+         * @type GPUBuffer
+         */
+        this._uniformBuffer = null;
+        /**
+         * @type GPUBindGroup
+         */
+        this._uniformBindGroup = null;
     }
 
     getStrokeLayout() {
@@ -145,12 +159,39 @@ export class WebGPURenderer {
             }]
         })
 
+        this._uniformLayout = this.device.createBindGroupLayout({
+            entries: [{
+                binding: 0,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: "uniform" }
+            }]
+        })
+
+        this._uniformBuffer = this.device.createBuffer({
+            size: 8,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        })
+
+        this._uniformBindGroup = this.device.createBindGroup({
+            layout: this._uniformLayout,
+            entries: [{
+                binding: 0,
+                resource: { buffer: this._uniformBuffer }
+            }]
+        })
+
         const pipelineLayout = this.device.createPipelineLayout({
-            bindGroupLayouts: [this._strokeLayout]
+            bindGroupLayouts: [this._strokeLayout, this._uniformLayout]
         })
 
         // 着色器代码
         const shaderCode = `
+struct SceneUniforms {
+    resolution: vec2f, // 画布的宽和高
+};
+
+@group(1) @binding(0) var<uniform> scene: SceneUniforms;
+
 fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ap = p - a;
   let ab = b - a;
@@ -176,7 +217,7 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let pos = position.xy;
-  let uv = pos / vec2f(1000f, 1000f);
+  let uv = pos / scene.resolution;
 
   var minDis = 9999999.0f;
   let pointCount = arrayLength(&points);
@@ -333,8 +374,16 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         this.canvas.width = width;
         this.canvas.height = height;
 
+        console.log(`set uniform resolution=${width},${height}`)
+        const resolution = new Float32Array([width, height])
+        this.device.queue.writeBuffer(this._uniformBuffer, 0, resolution)
+
         if (this.context) {
             this.render();
         }
+    }
+
+    getUniformBindGroup() {
+        return this._uniformBindGroup
     }
 }

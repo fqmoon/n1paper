@@ -3,8 +3,10 @@
 
 import { ResourceManager } from './resource-manager.js';
 
+// TODO 这个上下文真的需要么？还是说抽象不对
 export class RenderContext {
-    constructor(device, context, wasmMemoryGetter) {
+    constructor(renderer, device, context, wasmMemoryGetter) {
+        this.renderer = renderer;
         this.device = device;
         this.context = context;
         this.pipelines = new Map();

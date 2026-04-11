@@ -36,6 +36,7 @@ class TriangleApp {
 
             // 创建渲染上下文（WASM内存引用会在需要时动态获取）
             this.renderContext = new RenderContext(
+                this.renderer,
                 this.renderer.device,
                 this.renderer.context,
                 () => this.wasmModule.instance.exports.HEAPU8  // 使用 getter 函数
@@ -133,9 +134,9 @@ class TriangleApp {
         const verticePtr = exports._malloc(size);
         const view = new Float32Array(exports.HEAPU8.buffer, verticePtr, pointCount * eleCount);
 
-        view[0] = 0.2; view[1] = 0.0;
-        view[2] = 0.5; view[3] = 0.5;
-        view[4] = 0.8; view[5] = 1.0;
+        view[0] = 0.2; view[1] = 0.2;
+        view[2] = 0.0; view[3] = 0.5;
+        view[4] = 0.7; view[5] = 0.9;
 
         const id = exports._add_stroke(verticePtr);
         const layout = this.renderer.getStrokeLayout()

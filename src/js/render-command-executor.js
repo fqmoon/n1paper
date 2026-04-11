@@ -183,6 +183,7 @@ export class RenderCommandExecutor {
         console.log(`清除命令: 颜色=[${clearColor.join(', ')}], 深度=${clearDepth}, 标志=${clearFlags}`);
     }
 
+    // TODO 删除此命令。WASM中不应该知晓图形库相关接口
     // 执行设置管线命令
     executeSetPipelineCommand(data, offset) {
         const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
@@ -196,6 +197,7 @@ export class RenderCommandExecutor {
         }
 
         this.currentPass.setPipeline(pipeline);
+        this.currentPass.setBindGroup(1, this.renderContext.renderer.getUniformBindGroup())
     }
 
     // 清理资源
