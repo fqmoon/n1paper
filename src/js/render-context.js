@@ -1,50 +1,29 @@
 // 渲染上下文
-// 管理渲染所需的 GPU 资源和状态
+// 含有一切渲染相关资源，包括：渲染器、场景资源管理器
 
 import { ResourceManager } from './resource-manager.js';
+import { WebGPURenderer } from './webgpu-renderer.js';
 
-// TODO 这个上下文真的需要么？还是说抽象不对
 export class RenderContext {
     constructor(renderer, device, context, wasmMemoryGetter) {
-        this.renderer = renderer;
-        this.device = device;
-        this.context = context;
-        this.pipelines = new Map();
-        this.currentPipeline = null;
-
+        /**
+         * @type WebGPURenderer
+         */
+        this._renderer = renderer;
+        /**
+         * @type GPUDevice
+         */
+        this._device = device;
+        /**
+         * @type GPUContext
+         */
+        this._context = context;
         // 使用 ResourceManager 管理资源（传入 getter 函数处理内存增长）
-        this.resourceManager = new ResourceManager(device, wasmMemoryGetter);
+        this._resourceManager = new ResourceManager(device, wasmMemoryGetter);
     }
 
-    // 渲染管线管理
-    registerPipeline(id, pipeline) {
-        this.pipelines.set(id, pipeline);
-        if (this.pipelines.size === 1) {
-            this.currentPipeline = pipeline;
-        }
-    }
-
-    getPipeline(id) {
-        return this.pipelines.get(id);
-    }
-
-    getDefaultPipeline() {
-        return this.currentPipeline;
-    }
-
-    getResourceBuffer(id) {
-        return this.resourceManager.getBuffer(id);
-    }
-
-    // 获取 WebGPU 对象
-    getDevice() { return this.device; }
-    getContext() { return this.context; }
-
-    getSrcMgr() { return this.resourceManager }
-
-    cleanup() {
-        this.resourceManager.cleanup();
-        this.pipelines.clear();
-        this.currentPipeline = null;
-    }
+    getDevice() { return this._device; }
+    getContext() { return this._context; }
+    getRenderer() { return this._renderer }
+    getSrcMgr() { return this._resourceManager }
 }

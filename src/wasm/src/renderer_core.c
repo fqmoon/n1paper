@@ -103,31 +103,6 @@ static void add_clear_command(CommandBuffer* cmd_buffer) {
     }
 }
 
-// 生成设置管线命令
-static void add_set_pipeline_command(CommandBuffer* cmd_buffer, uint32_t pipeline_id) {
-    SetPipelineCommand* cmd = (SetPipelineCommand*)add_command(cmd_buffer, RENDER_CMD_SET_PIPELINE, sizeof(SetPipelineCommand));
-    if (cmd) {
-        cmd->pipeline_id = pipeline_id;
-        cmd->bind_group_id = 0; // 暂时不使用绑定组
-    }
-}
-
-// 生成绘制对象命令（新增）
-static void add_draw_object_command(CommandBuffer* cmd_buffer,
-                                    uint32_t vertex_id,
-                                    uint32_t color_id) {
-    DrawObjectCommand* cmd = (DrawObjectCommand*)add_command(
-        cmd_buffer, RENDER_CMD_DRAW_OBJECT, sizeof(DrawObjectCommand));
-    if (cmd) {
-        cmd->vertex_resource_id = vertex_id;
-        cmd->color_resource_id = color_id;
-        cmd->render_flags = 0;
-        // 简化处理：使用单位矩阵
-        memset(cmd->transform, 0, sizeof(float) * 16);
-        cmd->transform[0] = cmd->transform[5] = cmd->transform[10] = cmd->transform[15] = 1.0f;
-    }
-}
-
 // 生成渲染命令（使用新的 DRAW_OBJECT 命令）
 void generate_scene_render_commands_impl(Scene* scene) {
     // 重置命令缓冲区
@@ -136,8 +111,6 @@ void generate_scene_render_commands_impl(Scene* scene) {
     // 添加清除命令
     add_clear_command(scene->cmd_buffer);
     
-    // 临时用一下，管线设置到1号上
-    add_set_pipeline_command(scene->cmd_buffer, 1);
     // 2. 渲染笔迹
     if (scene->stroke_count > 0) {
         printf("生成笔迹渲染命令: 笔迹数量=%d\n", scene->stroke_count);

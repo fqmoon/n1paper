@@ -3,18 +3,17 @@
 
 import {
     RENDER_CMD_CLEAR,
-    RENDER_CMD_SET_PIPELINE,
-    RENDER_CMD_DRAW_OBJECT,
     RENDER_CMD_DRAW_INSTANCED
 } from './command-constants.js';
 import { RenderContext } from './render-context.js';
+import { WebGPURenderer } from './webgpu-renderer.js'
 
 export class RenderCommandExecutor {
     constructor(renderContext) {
         /**
          * @type RenderContext
          */
-        this.renderContext = renderContext;
+        this._renderContext = renderContext;
         this.currentEncoder = null;
         /**
          * @type GPURenderPass
@@ -24,8 +23,8 @@ export class RenderCommandExecutor {
 
     // 开始渲染帧（创建编码器和渲染通道）
     beginFrame() {
-        const device = this.renderContext.getDevice();
-        const context = this.renderContext.getContext();
+        const device = this._renderContext.getDevice();
+        const context = this._renderContext.getContext();
 
         this.currentEncoder = device.createCommandEncoder();
         this.beginRenderPass(context);
@@ -38,7 +37,7 @@ export class RenderCommandExecutor {
         }
 
         if (this.currentEncoder) {
-            const device = this.renderContext.getDevice();
+            const device = this._renderContext.getDevice();
             const commandBuffer = this.currentEncoder.finish();
             device.queue.submit([commandBuffer]);
         }
@@ -60,11 +59,8 @@ export class RenderCommandExecutor {
 
         this.currentPass = this.currentEncoder.beginRenderPass(renderPassDescriptor);
 
-        // 使用默认管线
-        const defaultPipeline = this.renderContext.getDefaultPipeline();
-        if (defaultPipeline) {
-            this.currentPass.setPipeline(defaultPipeline);
-        }
+        this.currentPass.setPipeline(this._renderContext.getRenderer().sdfPipeline);
+        this.currentPass.setBindGroup(1, this._renderContext.getRenderer().getUniformBindGroup())
     }
 
     // 执行单个渲染命令
@@ -73,55 +69,12 @@ export class RenderCommandExecutor {
             case RENDER_CMD_CLEAR:
                 this.executeClearCommand(data, offset);
                 break;
-            case RENDER_CMD_SET_PIPELINE:
-                this.executeSetPipelineCommand(data, offset);
-                break;
-            case RENDER_CMD_DRAW_OBJECT:
-                this.executeDrawObject(data, offset);
-                break;
             case RENDER_CMD_DRAW_INSTANCED:
                 this.executeDrawStroke(data, offset);
                 break;
             default:
                 console.warn(`未知的渲染命令编号: ${cmdId}`);
         }
-    }
-
-    // 绘制对象（新的高层命令）
-    executeDrawObject(data, offset) {
-        // 解析: vertex_id(4) + color_id(4) + transform(64) + flags(4) = 76 字节
-        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
-        const [vertexResourceId, colorResourceId] = header;
-
-        // 读取变换矩阵 (16 floats = 64 bytes)
-        const transform = new Float32Array(data.buffer, data.byteOffset + offset + 8, 16);
-
-        console.log(`绘制对象: vertex=${vertexResourceId}, color=${colorResourceId}`);
-
-        // 获取顶点缓冲区
-        const vertexBuffer = this.renderContext.getResourceBuffer(vertexResourceId);
-        if (!vertexBuffer) {
-            console.warn(`绘制失败: 顶点资源 ${vertexResourceId} 未找到`);
-            return;
-        }
-
-        // 绑定顶点缓冲区（slot 0）
-        this.currentPass.setVertexBuffer(0, vertexBuffer);
-
-        // 绑定颜色缓冲区（slot 1，如果有）
-        if (colorResourceId !== 0) {
-            const colorBuffer = this.renderContext.getResourceBuffer(colorResourceId);
-            if (colorBuffer) {
-                this.currentPass.setVertexBuffer(1, colorBuffer);
-            }
-        }
-
-        // 设置变换矩阵（这里简化处理，实际应该通过 uniform 或 push constant）
-        // TODO: 实现 uniform 绑定来传递 transform 矩阵
-
-        // 绘制（顶点数根据资源大小计算）
-        const vertexCount = vertexBuffer.size / (3 * 4); // 3 floats * 4 bytes
-        this.currentPass.draw(vertexCount);
     }
 
     executeDrawStroke(data, offset) {
@@ -134,7 +87,7 @@ export class RenderCommandExecutor {
 
         console.log(`绘制笔画 id=${stroke_id}`);
 
-        const res = this.renderContext.getSrcMgr().getResource(stroke_id);
+        const res = this._renderContext.getSrcMgr().getResource(stroke_id);
         if (!res) {
             console.warn(`绘制失败: resource: ${res} 未找到`);
             return;
@@ -153,24 +106,6 @@ export class RenderCommandExecutor {
         const clearFlags = new Uint32Array(data.buffer, data.byteOffset + offset + 20, 1)[0];
 
         console.log(`清除命令: 颜色=[${clearColor.join(', ')}], 深度=${clearDepth}, 标志=${clearFlags}`);
-    }
-
-    // TODO 删除此命令。WASM中不应该知晓图形库相关接口
-    // 执行设置管线命令
-    executeSetPipelineCommand(data, offset) {
-        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 2);
-        const [pipelineId, bindGroupId] = header;
-
-        console.log(`设置管线命令: PipelineID=${pipelineId}, BindGroupID=${bindGroupId}`);
-
-        const pipeline = this.renderContext.getPipeline(pipelineId);
-        if (!pipeline) {
-            console.warn(`set pipeline failed! pipelineId=${pipelineId} not found`)
-        }
-
-        // TODO pipeline不对？
-        this.currentPass.setPipeline(pipeline);
-        this.currentPass.setBindGroup(1, this.renderContext.renderer.getUniformBindGroup())
     }
 
     // 清理资源

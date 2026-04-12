@@ -170,7 +170,7 @@ export class CommandExecutor {
     cleanup() {
         this.renderExecutor.cleanup();
         this.businessExecutor.cleanup();
-	// TODO cleanup here?
+	    // TODO cleanup here?
         this.renderContext.cleanup();
     }
 }
