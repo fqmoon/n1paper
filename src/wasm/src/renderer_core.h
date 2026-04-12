@@ -18,15 +18,6 @@ typedef enum {
     RENDER_CMD_DRAW_INSTANCED = 12      // 新增：实例化渲染
 } RenderCommandId;
 
-// 资源类型
-typedef enum {
-    RESOURCE_TYPE_VERTEX = 1,          // 顶点数据
-    RESOURCE_TYPE_VERTEX_COLOR = 2,    // 颜色数据
-    RESOURCE_TYPE_INDEX = 3,           // 索引数据
-    RESOURCE_TYPE_UNIFORM = 4,         // Uniform数据
-    RESOURCE_TYPE_INSTANCE = 5         // 实例数据（用于实例化渲染）
-} ResourceType;
-
 // 业务命令编号（低24位）
 typedef enum {
     BUSINESS_CMD_INIT_SCENE = 1,
@@ -42,58 +33,7 @@ typedef struct {
     uint32_t offset;        // 在命令缓冲区中的偏移
 } CommandHeader;
 
-// 设置管线命令
-typedef struct {
-    CommandHeader header;
-    uint32_t pipeline_id;   // 管线ID
-    uint32_t bind_group_id; // 绑定组ID
-} SetPipelineCommand;
-
-// 设置顶点缓冲区命令
-typedef struct {
-    CommandHeader header;
-    uint32_t slot;          // 缓冲区槽位
-    uint32_t buffer_id;     // 缓冲区ID
-    uint32_t _padding;      // 填充以确保8字节对齐
-    uint64_t offset;        // 偏移
-    uint64_t size;          // 大小
-} SetVertexBufferCommand;
-
-// 绘制命令
-typedef struct {
-    CommandHeader header;
-    uint32_t vertex_count;  // 顶点数量
-    uint32_t instance_count;// 实例数量
-    uint32_t first_vertex;  // 起始顶点
-    uint32_t first_instance;// 起始实例
-} DrawCommand;
-
-// 清除命令
-typedef struct {
-    CommandHeader header;
-    float clear_color[4];   // RGBA清除颜色
-    float clear_depth;      // 深度清除值
-    uint32_t clear_flags;   // 清除标志
-} ClearCommand;
-
-// 更新资源命令（新增）
-typedef struct {
-    CommandHeader header;
-    uint32_t resource_id;
-    uint32_t data_ptr;
-    uint32_t data_size;
-    uint32_t version;         // 版本号，用于调试
-} UpdateResourceCommand;
-
-// 绘制对象命令（新增，替代SET_VERTEX_BUFFER + DRAW）
-typedef struct {
-    CommandHeader header;
-    uint32_t vertex_resource_id;    // 顶点资源ID
-    uint32_t color_resource_id;     // 颜色资源ID（0表示无）
-    float transform[16];            // 4x4模型矩阵（行优先）
-    uint32_t render_flags;          // 渲染标志（预留）
-} DrawObjectCommand;
-
+// TODO 更名
 // 实例化绘制命令（新增，用于笔迹渲染）
 typedef struct {
     CommandHeader header;
