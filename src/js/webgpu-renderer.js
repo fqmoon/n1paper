@@ -13,20 +13,10 @@ export class WebGPURenderer {
          */
         this.context = null;
         /**
-         * @type GPURenderPipeline?
-         */
-        this.renderPipeline = null;
-        /**
          * @type GPURenderPipeline
          */
         this.sdfPipeline = null;
-        /**
-         * @type GPUBuffer?
-         */
-        this.vertexBuffer = null;
-        this.colorBuffer = null;
-        this.uniformBuffer = null;
-        this.bindGroup = null;
+        // TODO 与ResourceMgr存在重复？现在没有使用
         // 此处只是当前类自己追踪以反注册，与object id相关的在ResourceManager中
         this.resources = new Set(); // 跟踪所有GPU资源
 
@@ -78,76 +68,7 @@ export class WebGPURenderer {
             format: canvasFormat,
         });
 
-        // 创建渲染管线
-        await this.createRenderPipeline(canvasFormat);
         await this.createSdfPipeline(canvasFormat);
-    }
-
-    async createRenderPipeline(format) {
-        // 着色器代码
-        const shaderCode = `
-            struct VertexOutput {
-                @builtin(position) Position: vec4<f32>,
-                @location(0) Color: vec3<f32>,
-            }
-
-            @vertex
-            fn vs_main(
-                @location(0) position: vec3<f32>,
-                @location(1) color: vec3<f32>
-            ) -> VertexOutput {
-                var output: VertexOutput;
-                output.Position = vec4<f32>(position, 1.0);
-                output.Color = color;
-                return output;
-            }
-
-            @fragment
-            fn fs_main(@location(0) color: vec3<f32>) -> @location(0) vec4<f32> {
-                return vec4<f32>(color, 1.0);
-            }
-        `;
-
-        const shaderModule = this.device.createShaderModule({
-            code: shaderCode
-        });
-
-        // 创建渲染管线
-        this.renderPipeline = this.device.createRenderPipeline({
-            layout: 'auto',
-            vertex: {
-                module: shaderModule,
-                entryPoint: 'vs_main',
-                buffers: [
-                    {
-                        arrayStride: 12, // 3 floats * 4 bytes
-                        attributes: [{
-                            shaderLocation: 0,
-                            offset: 0,
-                            format: 'float32x3'
-                        }]
-                    },
-                    {
-                        arrayStride: 12, // 3 floats * 4 bytes
-                        attributes: [{
-                            shaderLocation: 1,
-                            offset: 0,
-                            format: 'float32x3'
-                        }]
-                    }
-                ]
-            },
-            fragment: {
-                module: shaderModule,
-                entryPoint: 'fs_main',
-                targets: [{
-                    format: format
-                }]
-            },
-            primitive: {
-                topology: 'triangle-list'
-            }
-        });
     }
 
     async createSdfPipeline(format) {
@@ -277,46 +198,6 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         }
     }
 
-    // TODO 三角形用，需要删除
-    createBuffers(vertices, colors) {
-        // 创建顶点缓冲区
-        this.vertexBuffer = this.device.createBuffer({
-            size: vertices.byteLength,
-            usage: GPUBufferUsage.VERTEX,
-            mappedAtCreation: true,
-        });
-
-        new Float32Array(this.vertexBuffer.getMappedRange()).set(vertices);
-        this.vertexBuffer.unmap();
-        this.resources.add(this.vertexBuffer);
-
-        // 创建颜色缓冲区
-        this.colorBuffer = this.device.createBuffer({
-            size: colors.byteLength,
-            usage: GPUBufferUsage.VERTEX,
-            mappedAtCreation: true,
-        });
-
-        new Float32Array(this.colorBuffer.getMappedRange()).set(colors);
-        this.colorBuffer.unmap();
-        this.resources.add(this.colorBuffer);
-    }
-
-    // 创建GPU缓冲区（供命令执行器使用）
-    createBuffer(data, usage) {
-        const buffer = this.device.createBuffer({
-            size: data.byteLength,
-            usage: usage,
-            mappedAtCreation: true,
-        });
-
-        new Uint8Array(buffer.getMappedRange()).set(new Uint8Array(data));
-        buffer.unmap();
-
-        this.resources.add(buffer);
-        return buffer;
-    }
-
     // 清理所有资源
     cleanup() {
         // 销毁所有GPU资源
@@ -326,48 +207,6 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             }
         });
         this.resources.clear();
-
-        // 清理引用
-        this.vertexBuffer = null;
-        this.colorBuffer = null;
-        this.uniformBuffer = null;
-        this.bindGroup = null;
-        this.renderPipeline = null;
-    }
-
-    render() {
-        if (!this.vertexBuffer || !this.colorBuffer) {
-            return;
-        }
-
-        // 创建命令编码器
-        const commandEncoder = this.device.createCommandEncoder();
-
-        // 开始渲染通道
-        const renderPass = commandEncoder.beginRenderPass({
-            colorAttachments: [{
-                view: this.context.getCurrentTexture().createView(),
-                loadOp: 'clear',
-                storeOp: 'store',
-                clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
-            }]
-        });
-
-        // 设置渲染管线
-        renderPass.setPipeline(this.renderPipeline);
-
-        // 设置顶点缓冲区
-        renderPass.setVertexBuffer(0, this.vertexBuffer);
-        renderPass.setVertexBuffer(1, this.colorBuffer);
-
-        // 绘制三角形
-        renderPass.draw(3, 1, 0, 0);
-
-        // 结束渲染通道
-        renderPass.end();
-
-        // 提交命令
-        this.device.queue.submit([commandEncoder.finish()]);
     }
 
     resize(width, height) {
@@ -379,7 +218,7 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         this.device.queue.writeBuffer(this._uniformBuffer, 0, resolution)
 
         if (this.context) {
-            this.render();
+            // TODO 这里需要重新渲染，但可能代码结构上不放在这里
         }
     }
 

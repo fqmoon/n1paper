@@ -42,7 +42,6 @@ class TriangleApp {
                 () => this.wasmModule.instance.exports.HEAPU8  // 使用 getter 函数
             );
             // TODO registerPipeline应该不需要外界来调用
-            this.renderContext.registerPipeline(0, this.renderer.renderPipeline);
             this.renderContext.registerPipeline(1, this.renderer.sdfPipeline);
 
             // 初始化命令执行器

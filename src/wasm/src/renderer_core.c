@@ -195,7 +195,7 @@ void generate_scene_render_commands_impl(Scene* scene) {
     add_clear_command(scene->cmd_buffer);
     
     // 添加设置管线命令（使用默认管线ID 0）
-    add_set_pipeline_command(scene->cmd_buffer, 0);
+    // add_set_pipeline_command(scene->cmd_buffer, 0);
     
     // 1. 渲染三角形对象
     // TODO 对象数量不正确

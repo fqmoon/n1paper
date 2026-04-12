@@ -196,6 +196,7 @@ export class RenderCommandExecutor {
             console.warn(`set pipeline failed! pipelineId=${pipelineId} not found`)
         }
 
+        // TODO pipeline不对？
         this.currentPass.setPipeline(pipeline);
         this.currentPass.setBindGroup(1, this.renderContext.renderer.getUniformBindGroup())
     }
