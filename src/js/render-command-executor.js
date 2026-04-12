@@ -2,11 +2,9 @@
 // 负责处理所有渲染类命令（CMD_CATEGORY_RENDER）
 
 import {
-    RENDER_CMD_CLEAR,
     RENDER_CMD_DRAW_INSTANCED
 } from './command-constants.js';
 import { RenderContext } from './render-context.js';
-import { WebGPURenderer } from './webgpu-renderer.js'
 
 export class RenderCommandExecutor {
     constructor(renderContext) {
@@ -66,9 +64,6 @@ export class RenderCommandExecutor {
     // 执行单个渲染命令
     executeCommand(cmdId, data, offset) {
         switch (cmdId) {
-            case RENDER_CMD_CLEAR:
-                this.executeClearCommand(data, offset);
-                break;
             case RENDER_CMD_DRAW_INSTANCED:
                 this.executeDrawStroke(data, offset);
                 break;
@@ -97,15 +92,6 @@ export class RenderCommandExecutor {
         this.currentPass.setBindGroup(0, res.bindGroup);
         // vertex在shader内是硬编码的，对应3个顶点
         this.currentPass.draw(3);
-    }
-
-    // 执行清除命令
-    executeClearCommand(data, offset) {
-        const clearColor = new Float32Array(data.buffer, data.byteOffset + offset, 4);
-        const clearDepth = new Float32Array(data.buffer, data.byteOffset + offset + 16, 1)[0];
-        const clearFlags = new Uint32Array(data.buffer, data.byteOffset + offset + 20, 1)[0];
-
-        console.log(`清除命令: 颜色=[${clearColor.join(', ')}], 深度=${clearDepth}, 标志=${clearFlags}`);
     }
 
     // 清理资源

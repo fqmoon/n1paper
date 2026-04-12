@@ -15,7 +15,6 @@
 
 // 渲染命令编号（低24位）
 typedef enum {
-    RENDER_CMD_CLEAR = 7,
     RENDER_CMD_DRAW_INSTANCED = 12      // 新增：实例化渲染
 } RenderCommandId;
 

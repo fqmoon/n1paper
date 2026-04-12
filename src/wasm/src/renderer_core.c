@@ -90,26 +90,10 @@ void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size) {
     }
 }
 
-// 生成清除命令
-static void add_clear_command(CommandBuffer* cmd_buffer) {
-    ClearCommand* cmd = (ClearCommand*)add_command(cmd_buffer, RENDER_CMD_CLEAR, sizeof(ClearCommand));
-    if (cmd) {
-        cmd->clear_color[0] = 0.1f; // 深灰色背景
-        cmd->clear_color[1] = 0.1f;
-        cmd->clear_color[2] = 0.1f;
-        cmd->clear_color[3] = 1.0f;
-        cmd->clear_depth = 1.0f;
-        cmd->clear_flags = 0x1; // 清除颜色
-    }
-}
-
 // 生成渲染命令（使用新的 DRAW_OBJECT 命令）
 void generate_scene_render_commands_impl(Scene* scene) {
     // 重置命令缓冲区
     reset_command_buffer(scene->cmd_buffer);
-    
-    // 添加清除命令
-    add_clear_command(scene->cmd_buffer);
     
     // 2. 渲染笔迹
     if (scene->stroke_count > 0) {
