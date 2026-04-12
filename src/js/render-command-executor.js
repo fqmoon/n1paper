@@ -4,8 +4,6 @@
 import {
     RENDER_CMD_CLEAR,
     RENDER_CMD_SET_PIPELINE,
-    RENDER_CMD_REGISTER_RESOURCE,
-    RENDER_CMD_UPDATE_RESOURCE,
     RENDER_CMD_DRAW_OBJECT,
     RENDER_CMD_DRAW_INSTANCED
 } from './command-constants.js';
@@ -77,12 +75,6 @@ export class RenderCommandExecutor {
                 break;
             case RENDER_CMD_SET_PIPELINE:
                 this.executeSetPipelineCommand(data, offset);
-                break;
-            case RENDER_CMD_REGISTER_RESOURCE:
-                this.executeRegisterResource(data, offset);
-                break;
-            case RENDER_CMD_UPDATE_RESOURCE:
-                this.executeUpdateResource(data, offset);
                 break;
             case RENDER_CMD_DRAW_OBJECT:
                 this.executeDrawObject(data, offset);

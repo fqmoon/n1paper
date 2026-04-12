@@ -17,9 +17,6 @@
 typedef enum {
     RENDER_CMD_SET_PIPELINE = 1,
     RENDER_CMD_CLEAR = 7,
-    RENDER_CMD_PRESENT = 8,
-    RENDER_CMD_REGISTER_RESOURCE = 9,   // 新增：注册资源
-    RENDER_CMD_UPDATE_RESOURCE = 10,    // 新增：更新资源
     RENDER_CMD_DRAW_OBJECT = 11,        // 新增：绘制对象
     RENDER_CMD_DRAW_INSTANCED = 12      // 新增：实例化渲染
 } RenderCommandId;
@@ -126,15 +123,6 @@ typedef struct {
     uint32_t command_count; // 命令数量
 } CommandBuffer;
 
-// 场景对象
-typedef struct {
-    float* vertices;        // 顶点数据
-    uint32_t vertex_count;  // 顶点数量
-    float* colors;          // 颜色数据
-    uint32_t color_count;   // 颜色数量
-    uint32_t object_id;     // 对象ID
-} SceneObject;
-
 // 笔迹点结构
 typedef struct {
     float x, y, z;          // 位置
@@ -153,9 +141,6 @@ typedef struct {
 
 // 场景管理器
 typedef struct {
-    SceneObject* objects;     // 场景对象数组
-    uint32_t object_count;    // 对象数量
-    uint32_t max_objects;     // 最大对象数量
     Stroke* strokes;          // 笔迹数组（新增）
     uint32_t stroke_count;    // 笔迹数量
     uint32_t max_strokes;     // 最大笔迹数量
@@ -174,14 +159,8 @@ void* add_command(CommandBuffer* cmd_buffer, RenderCommandId type, uint32_t size
 // 初始化场景
 void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size);
 
-// 添加对象到场景
-uint32_t add_scene_object(Scene* scene, float* vertices, uint32_t vertex_count, float* colors, uint32_t color_count);
-
 // 生成渲染命令
 void generate_scene_render_commands_impl(Scene* scene);
-
-// 生成资源注册命令（新增，初始化时调用一次）
-int generate_resource_registration_commands_impl(Scene* scene);
 
 // 获取命令缓冲区数据
 uint8_t* get_command_buffer_data(CommandBuffer* cmd_buffer);

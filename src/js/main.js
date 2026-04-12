@@ -50,12 +50,6 @@ class TriangleApp {
             // 初始化WASM渲染器
             await this.initWasmRenderer();
 
-            // // 创建场景对象（只创建，不生成命令）
-            // await this.createSceneObjects();
-
-            // // 关键：先注册资源（初始化阶段，从WASM读取数据创建GPU缓冲区）
-            // await this.registerResources();
-
             await this.createStrokes();
 
             // 最后生成渲染命令（资源注册后，避免被覆盖）
@@ -91,36 +85,6 @@ class TriangleApp {
         }
 
         console.log('WASM renderer initialized successfully');
-    }
-
-    // 创建场景对象（只创建，不生成命令）
-    async createSceneObjects() {
-        const exports = this.wasmModule.instance.exports;
-
-        // 创建多个不同颜色的三角形
-        const triangles = [
-            { size: 0.6, r: 1.0, g: 0.0, b: 0.0 },  // 红色三角形
-            { size: 0.5, r: 0.0, g: 1.0, b: 0.0 },   // 绿色三角形
-            { size: 0.4, r: 0.0, g: 0.0, b: 1.0 },  // 蓝色三角形
-            { size: 0.3, r: 1.0, g: 1.0, b: 0.0 }, // 黄色三角形
-            { size: 0.35, r: 1.0, g: 0.0, b: 1.0 } // 紫色三角形
-        ];
-
-        console.log('创建场景对象...');
-
-        // 创建三角形对象
-        for (let i = 0; i < triangles.length; i++) {
-            const triangle = triangles[i];
-            const objectId = exports._create_triangle(triangle.size, triangle.r, triangle.g, triangle.b);
-
-            if (objectId === -1) {
-                throw new Error(`Failed to create triangle ${i}`);
-            }
-
-            console.log(`创建三角形对象 ${i}: ID=${objectId}, 大小=${triangle.size}, 颜色=(${triangle.r}, ${triangle.g}, ${triangle.b})`);
-        }
-
-        console.log('场景对象创建完成');
     }
 
     async createStrokes() {
@@ -168,39 +132,6 @@ class TriangleApp {
             commandPtr: commandPtr,
             commandSize: commandSize
         };
-    }
-
-    // 资源注册阶段：执行 REGISTER_RESOURCE 命令，从WASM读取数据创建GPU缓冲区
-    async registerResources() {
-        const exports = this.wasmModule.instance.exports;
-
-        // 生成资源注册命令
-        const commandCount = exports._generate_resource_registration_commands();
-        console.log(`生成 ${commandCount} 个资源注册命令`);
-
-        if (commandCount === 0) {
-            console.warn('没有资源注册命令');
-            return;
-        }
-
-        // 获取命令数据
-        const commandPtr = exports._get_render_commands();
-        const commandSize = exports._get_render_commands_size();
-
-        if (!commandPtr || commandSize === 0) {
-            console.warn('资源注册命令数据为空');
-            return;
-        }
-
-        const commandData = new Uint8Array(exports.HEAPU8.buffer, commandPtr, commandSize);
-
-        // 执行资源注册命令（只执行一次，不开始渲染帧）
-        this.commandExecutor.executeResourceRegistration(commandData);
-
-        console.log('资源注册完成');
-
-        // 注意：此时命令缓冲区已被重置，需要重新生成渲染命令
-        // 这将在 generateRenderCommands() 中完成
     }
 
     _renderOnce() {

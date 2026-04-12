@@ -12,8 +12,6 @@ export const CMD_CATEGORY_BUSINESS = 0x01;
 // 渲染命令编号（低24位，与C代码保持一致）
 export const RENDER_CMD_SET_PIPELINE = 1;
 export const RENDER_CMD_CLEAR = 7;
-export const RENDER_CMD_PRESENT = 8;
-export const RENDER_CMD_REGISTER_RESOURCE = 9;  // 新增：注册资源
 export const RENDER_CMD_UPDATE_RESOURCE = 10;   // 新增：更新资源
 export const RENDER_CMD_DRAW_OBJECT = 11;       // 新增：绘制对象
 // TODO 改名，不是INSTANCE，不过也可以先借这个命令？

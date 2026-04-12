@@ -50,16 +50,10 @@ target_link_options(app PRIVATE
 set(MY_EXPORTED_FUNCTIONS
   "_malloc"
   "_init_renderer"
-  "_create_triangle"
   "_generate_scene_render_commands"
   "_get_render_commands"
   "_get_render_command_count"
   "_get_render_commands_size"
-  "_get_scene_object_count"
-  "_get_object_vertices"
-  "_get_object_colors"
-  "_get_object_vertex_count"
-  "_get_object_color_count"
   "_cleanup_renderer"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)

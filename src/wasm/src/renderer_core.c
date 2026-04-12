@@ -71,10 +71,6 @@ void* add_command(CommandBuffer* cmd_buffer, RenderCommandId type, uint32_t size
 
 // 初始化场景
 void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size) {
-    scene->objects = (SceneObject*)malloc(max_objects * sizeof(SceneObject));
-    scene->object_count = 0;
-    scene->max_objects = max_objects;
-    
     // 初始化笔迹数组（新增）
     scene->strokes = (Stroke*)malloc(max_objects * sizeof(Stroke));  // 复用 max_objects
     scene->stroke_count = 0;
@@ -84,15 +80,6 @@ void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size) {
     scene->cmd_buffer = (CommandBuffer*)malloc(sizeof(CommandBuffer));
     init_command_buffer(scene->cmd_buffer, cmd_buffer_size);
     
-    // 初始化所有对象
-    for (uint32_t i = 0; i < max_objects; i++) {
-        scene->objects[i].vertices = NULL;
-        scene->objects[i].vertex_count = 0;
-        scene->objects[i].colors = NULL;
-        scene->objects[i].color_count = 0;
-        scene->objects[i].object_id = i;
-    }
-    
     // 初始化所有笔迹（新增）
     for (uint32_t i = 0; i < max_objects; i++) {
         scene->strokes[i].points = NULL;
@@ -101,35 +88,6 @@ void init_scene(Scene* scene, uint32_t max_objects, uint32_t cmd_buffer_size) {
         scene->strokes[i].color[0] = scene->strokes[i].color[1] = 
         scene->strokes[i].color[2] = scene->strokes[i].color[3] = 1.0f;
     }
-}
-
-// 添加对象到场景
-uint32_t add_scene_object(Scene* scene, float* vertices, uint32_t vertex_count, float* colors, uint32_t color_count) {
-    if (scene->object_count >= scene->max_objects) {
-        return UINT32_MAX; // 场景已满
-    }
-    
-    uint32_t object_id = scene->object_count;
-    SceneObject* obj = &scene->objects[object_id];
-    
-    // 复制顶点数据
-    if (vertices && vertex_count > 0) {
-        obj->vertices = (float*)malloc(vertex_count * 3 * sizeof(float)); // 每个顶点3个坐标
-        memcpy(obj->vertices, vertices, vertex_count * 3 * sizeof(float));
-        obj->vertex_count = vertex_count;
-    }
-    
-    // 复制颜色数据
-    if (colors && color_count > 0) {
-        obj->colors = (float*)malloc(color_count * 3 * sizeof(float)); // 每个颜色3个分量
-        memcpy(obj->colors, colors, color_count * 3 * sizeof(float));
-        obj->color_count = color_count;
-    }
-    
-    obj->object_id = object_id;
-    scene->object_count++;
-    
-    return object_id;
 }
 
 // 生成清除命令
@@ -151,22 +109,6 @@ static void add_set_pipeline_command(CommandBuffer* cmd_buffer, uint32_t pipelin
     if (cmd) {
         cmd->pipeline_id = pipeline_id;
         cmd->bind_group_id = 0; // 暂时不使用绑定组
-    }
-}
-
-// 生成注册资源命令（新增）
-static void add_register_resource_command(CommandBuffer* cmd_buffer, 
-                                          ResourceType type, 
-                                          uint32_t id, 
-                                          uint32_t ptr, 
-                                          uint32_t size) {
-    RegisterResourceCommand* cmd = (RegisterResourceCommand*)add_command(
-        cmd_buffer, RENDER_CMD_REGISTER_RESOURCE, sizeof(RegisterResourceCommand));
-    if (cmd) {
-        cmd->resource_type = type;
-        cmd->resource_id = id;
-        cmd->data_ptr = ptr;
-        cmd->data_size = size;
     }
 }
 
@@ -193,27 +135,6 @@ void generate_scene_render_commands_impl(Scene* scene) {
     
     // 添加清除命令
     add_clear_command(scene->cmd_buffer);
-    
-    // 添加设置管线命令（使用默认管线ID 0）
-    // add_set_pipeline_command(scene->cmd_buffer, 0);
-    
-    // 1. 渲染三角形对象
-    // TODO 对象数量不正确
-    printf("生成渲染命令: 对象数量=%d\n", scene->object_count);
-    for (uint32_t i = 0; i < scene->object_count; i++) {
-        SceneObject* obj = &scene->objects[i];
-        if (obj->vertices && obj->vertex_count > 0) {
-            printf("  对象 %d: 顶点数=%d\n", i, obj->vertex_count);
-            
-            // 使用 DRAW_OBJECT 命令（替代 SET_VERTEX_BUFFER + DRAW）
-            uint32_t vertex_id = obj->object_id;
-            // TODO color id 完全是硬编码的+1000……这AI写的啥呀
-            uint32_t color_id = (obj->colors && obj->color_count > 0) ? obj->object_id + 1000 : 0;
-            
-            add_draw_object_command(scene->cmd_buffer, vertex_id, color_id);
-            printf("    - DRAW_OBJECT: vertex_id=%d, color_id=%d\n", vertex_id, color_id);
-        }
-    }
     
     // 临时用一下，管线设置到1号上
     add_set_pipeline_command(scene->cmd_buffer, 1);
@@ -246,46 +167,6 @@ void generate_scene_render_commands_impl(Scene* scene) {
     printf("命令生成完成，共 %d 个命令\n", scene->cmd_buffer->command_count);
 }
 
-// 生成资源注册命令（新增，初始化时调用一次）
-int generate_resource_registration_commands_impl(Scene* scene) {
-    reset_command_buffer(scene->cmd_buffer);
-    
-    printf("生成资源注册命令: 对象数量=%d\n", scene->object_count);
-    
-    for (uint32_t i = 0; i < scene->object_count; i++) {
-        SceneObject* obj = &scene->objects[i];
-        
-        // 注册顶点资源
-        if (obj->vertices && obj->vertex_count > 0) {
-            uint32_t vertex_size = obj->vertex_count * 3 * sizeof(float);
-            add_register_resource_command(
-                scene->cmd_buffer,
-                RESOURCE_TYPE_VERTEX,
-                obj->object_id,  // resource_id = object_id
-                (uint32_t)obj->vertices,  // 指针作为整数传递
-                vertex_size
-            );
-            printf("  注册资源: id=%d, type=VERTEX, size=%d\n", obj->object_id, vertex_size);
-        }
-        
-        // 注册颜色资源
-        if (obj->colors && obj->color_count > 0) {
-            uint32_t color_size = obj->color_count * 3 * sizeof(float);
-            add_register_resource_command(
-                scene->cmd_buffer,
-                RESOURCE_TYPE_VERTEX_COLOR,
-                obj->object_id + 1000,  // resource_id = object_id + 1000
-                (uint32_t)obj->colors,
-                color_size
-            );
-            printf("  注册资源: id=%d, type=COLOR, size=%d\n", obj->object_id + 1000, color_size);
-        }
-    }
-    
-    printf("资源注册命令生成完成，共 %d 个命令\n", scene->cmd_buffer->command_count);
-    return scene->cmd_buffer->command_count;
-}
-
 // 获取命令缓冲区数据
 uint8_t* get_command_buffer_data(CommandBuffer* cmd_buffer) {
     return cmd_buffer->data;
@@ -298,19 +179,6 @@ uint32_t get_command_count(CommandBuffer* cmd_buffer) {
 
 // 清理场景
 void cleanup_scene(Scene* scene) {
-    // 清理对象
-    if (scene->objects) {
-        for (uint32_t i = 0; i < scene->max_objects; i++) {
-            if (scene->objects[i].vertices) {
-                free(scene->objects[i].vertices);
-            }
-            if (scene->objects[i].colors) {
-                free(scene->objects[i].colors);
-            }
-        }
-        free(scene->objects);
-    }
-    
     // 清理笔迹（新增）
     if (scene->strokes) {
         for (uint32_t i = 0; i < scene->max_strokes; i++) {
