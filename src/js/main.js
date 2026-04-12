@@ -65,9 +65,22 @@ class TriangleApp {
 
     async loadWasmModule() {
         try {
-            const wasmModule = await createWasmModule();
-            this.wasmModule = { instance: { exports: wasmModule } };
-            console.log('WASM module loaded successfully', this.wasmModule.instance.exports);
+            const originWasmModule = await createWasmModule();
+            this.wasmModule = {
+                instance: {
+                    // Proxy动态代理，以支持非下划线开头调用WASM里的C方法
+                    exports: new Proxy(originWasmModule, {
+                        get(target, prop) {
+                            const interName = `_${prop}`
+                            if (interName in target) {
+                                return target[interName]
+                            }
+                            return target[prop]
+                        }
+                    })
+                }
+            };
+            console.log('WASM module loaded successfully, content=', this.wasmModule);
         } catch (error) {
             throw new Error(`Failed to load WASM module: ${error.message}`);
         }
@@ -77,7 +90,7 @@ class TriangleApp {
         const exports = this.wasmModule.instance.exports;
 
         // 初始化渲染器 (最大100个对象，命令缓冲区64KB)
-        const result = exports._init_renderer(100, 65536);
+        const result = exports.init_renderer(100, 65536);
         if (result !== 0) {
             throw new Error('Failed to initialize WASM renderer');
         }
@@ -92,14 +105,14 @@ class TriangleApp {
         const eleCount = 2;
         const eleSize = eleCount * 4;
         const size = eleSize * pointCount;
-        const verticePtr = exports._malloc(size);
+        const verticePtr = exports.malloc(size);
         const view = new Float32Array(exports.HEAPU8.buffer, verticePtr, pointCount * eleCount);
 
         view[0] = 0.2; view[1] = 0.2;
         view[2] = 0.0; view[3] = 0.5;
         view[4] = 0.7; view[5] = 0.9;
 
-        const id = exports._add_stroke(verticePtr);
+        const id = exports.add_stroke(verticePtr);
         const layout = this.renderer.getStrokeLayout()
         this.renderContext.getSrcMgr().registerStroke(id, view, layout);
         console.log(`create strokes over, id=${id}`);
@@ -113,9 +126,9 @@ class TriangleApp {
         exports._generate_scene_render_commands();
 
         // 获取渲染命令数据
-        const commandCount = exports._get_render_command_count();
-        const commandSize = exports._get_render_commands_size();
-        const commandPtr = exports._get_render_commands();
+        const commandCount = exports.get_render_command_count();
+        const commandSize = exports.get_render_commands_size();
+        const commandPtr = exports.get_render_commands();
 
         if (!commandPtr || commandCount === 0) {
             throw new Error('No render commands generated');
