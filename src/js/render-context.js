@@ -5,7 +5,7 @@ import { ResourceManager } from './resource-manager.js';
 import { WebGPURenderer } from './webgpu-renderer.js';
 
 export class RenderContext {
-    constructor(renderer, device, context, wasmMemoryGetter) {
+    constructor(renderer, device, context, wasmModule) {
         /**
          * @type WebGPURenderer
          */
@@ -18,10 +18,11 @@ export class RenderContext {
          * @type GPUContext
          */
         this._context = context;
-        // 使用 ResourceManager 管理资源（传入 getter 函数处理内存增长）
-        this._resourceManager = new ResourceManager(device, wasmMemoryGetter);
+        this._resourceManager = new ResourceManager(device);
+        this._wasmModule = wasmModule;
     }
 
+    getWasmMem() { return this._wasmModule.instance.exports.HEAPU8 }
     getDevice() { return this._device; }
     getContext() { return this._context; }
     getRenderer() { return this._renderer }

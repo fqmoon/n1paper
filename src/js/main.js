@@ -39,7 +39,7 @@ class TriangleApp {
                 this.renderer,
                 this.renderer.device,
                 this.renderer.context,
-                () => this.wasmModule.instance.exports.HEAPU8  // 使用 getter 函数
+                this.wasmModule,
             );
 
             // 初始化命令执行器

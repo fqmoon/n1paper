@@ -2,18 +2,12 @@
 // 维护 resource_id -> GPU 资源的映射
 
 export class ResourceManager {
-    constructor(device, wasmMemoryGetter) {
+    constructor(device) {
         /**
          * @type GPUDevice
          */
         this.device = device;
-        this.wasmMemoryGetter = wasmMemoryGetter;  // 函数: () => HEAPU8
         this.resources = new Map();    // id -> { buffer, type, size, version }
-    }
-
-    // 获取当前 WASM 内存（自动处理内存增长）
-    getWasmMemory() {
-        return this.wasmMemoryGetter();
     }
 
     registerStroke(id, view, layout) {
@@ -41,11 +35,6 @@ export class ResourceManager {
     // 获取资源
     getResource(id) {
         return this.resources.get(id);
-    }
-
-    // 获取 GPU 缓冲区
-    getBuffer(id) {
-        return this.resources.get(id)?.buffer;
     }
 
     // 清理所有资源
