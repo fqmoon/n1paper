@@ -79,15 +79,6 @@ typedef struct {
     uint32_t clear_flags;   // 清除标志
 } ClearCommand;
 
-// 注册资源命令（新增）
-typedef struct {
-    CommandHeader header;
-    uint32_t resource_type;   // ResourceType
-    uint32_t resource_id;     // 逻辑资源ID（由WASM分配）
-    uint32_t data_ptr;        // WASM内存地址
-    uint32_t data_size;       // 数据大小（字节）
-} RegisterResourceCommand;
-
 // 更新资源命令（新增）
 typedef struct {
     CommandHeader header;

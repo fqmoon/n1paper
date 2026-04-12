@@ -32,15 +32,6 @@ export class RenderContext {
         return this.currentPipeline;
     }
 
-    // 资源管理委托给 ResourceManager
-    registerResource(id, type, ptr, size) {
-        return this.resourceManager.registerResource(id, type, ptr, size);
-    }
-
-    updateResource(id, ptr, size, version) {
-        return this.resourceManager.updateResource(id, ptr, size, version);
-    }
-
     getResourceBuffer(id) {
         return this.resourceManager.getBuffer(id);
     }

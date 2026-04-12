@@ -87,26 +87,6 @@ export class RenderCommandExecutor {
         }
     }
 
-    // 处理资源注册
-    executeRegisterResource(data, offset) {
-        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 4);
-        const [resourceType, resourceId, dataPtr, dataSize] = header;
-
-        console.log(`注册资源: id=${resourceId}, type=${resourceType}, ptr=${dataPtr}, size=${dataSize}`);
-
-        this.renderContext.registerResource(resourceId, resourceType, dataPtr, dataSize);
-    }
-
-    // 处理资源更新
-    executeUpdateResource(data, offset) {
-        const header = new Uint32Array(data.buffer, data.byteOffset + offset, 5);
-        const [resourceId, dataPtr, dataSize, version] = header;
-
-        console.log(`更新资源: id=${resourceId}, ptr=${dataPtr}, size=${dataSize}, version=${version}`);
-
-        this.renderContext.updateResource(resourceId, dataPtr, dataSize, version);
-    }
-
     // 绘制对象（新的高层命令）
     executeDrawObject(data, offset) {
         // 解析: vertex_id(4) + color_id(4) + transform(64) + flags(4) = 76 字节
