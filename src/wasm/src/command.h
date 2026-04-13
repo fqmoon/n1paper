@@ -53,5 +53,5 @@ typedef struct CommandBuffer
     uint32_t command_count; // 命令数量
 } CommandBuffer;
 
-void *add_command(CommandBuffer *cmd_buffer, RenderCommandId type, uint32_t size);
-void reset_command_buffer(CommandBuffer *cmd_buffer);
+void *CommandBuffer_add_command(CommandBuffer *cmd_buffer, RenderCommandId type, uint32_t size);
+void CommandBuffer_reset(CommandBuffer *cmd_buffer);

@@ -127,12 +127,12 @@ class TriangleApp {
         const exports = this.wasmModule.instance.exports;
 
         // 生成渲染命令
-        exports.generate_scene_render_commands(this._wasmCmdBuf);
+        exports.Scene_generate_render_commands(this._wasmCmdBuf);
 
         // 获取渲染命令数据
-        const commandCount = exports.get_render_command_count(this._wasmCmdBuf);
-        const commandSize = exports.get_render_commands_size(this._wasmCmdBuf);
-        const commandPtr = exports.get_render_commands(this._wasmCmdBuf);
+        const commandCount = exports.CommandBuffer_get_commmand_count(this._wasmCmdBuf);
+        const commandSize = exports.CommandBuffer_get_command_size(this._wasmCmdBuf);
+        const commandPtr = exports.CommandBuffer_get_data(this._wasmCmdBuf);
 
         if (!commandPtr || commandCount === 0) {
             throw new Error('No render commands generated');
@@ -211,7 +211,7 @@ class TriangleApp {
     cleanup() {
         if (this.wasmModule) {
             const exports = this.wasmModule.instance.exports;
-            exports.scene_cleanup()
+            exports.Scene_clean()
         }
 
         if (this.renderContext) {

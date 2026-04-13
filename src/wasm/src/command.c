@@ -5,7 +5,7 @@
 #include <assert.h>
 #include "command.h"
 
-void init_command_buffer(CommandBuffer *cmd_buffer, uint32_t initial_size);
+void CommandBuffer_init(CommandBuffer *cmd_buffer, uint32_t initial_size);
 
 EMSCRIPTEN_KEEPALIVE
 CommandBuffer *CommandBuffer_new(uint32_t initial_size)
@@ -15,13 +15,11 @@ CommandBuffer *CommandBuffer_new(uint32_t initial_size)
         // TODO 替换成函数
         fprintf(stderr, "NO enough memory!");
 
-    init_command_buffer(self, initial_size);
+    CommandBuffer_init(self, initial_size);
     return self;
 }
 
-// TODO 后面改名为{类型名}_{方法名}，类型名用大写开头的驼峰，而方法名用小写的SNAKE
-// 初始化命令缓冲区
-void init_command_buffer(CommandBuffer *cmd_buffer, uint32_t initial_size)
+void CommandBuffer_init(CommandBuffer *cmd_buffer, uint32_t initial_size)
 {
     cmd_buffer->data = (uint8_t *)malloc(initial_size);
     cmd_buffer->size = initial_size;
@@ -34,7 +32,7 @@ void init_command_buffer(CommandBuffer *cmd_buffer, uint32_t initial_size)
     }
 }
 
-void reset_command_buffer(CommandBuffer *cmd_buffer)
+void CommandBuffer_reset(CommandBuffer *cmd_buffer)
 {
     cmd_buffer->used = 0;
     cmd_buffer->command_count = 0;
@@ -45,7 +43,7 @@ void reset_command_buffer(CommandBuffer *cmd_buffer)
 }
 
 // 添加命令到缓冲区（自动对齐到8字节边界）
-void *add_command(CommandBuffer *cmd_buffer, RenderCommandId type, uint32_t size)
+void *CommandBuffer_add_command(CommandBuffer *cmd_buffer, RenderCommandId type, uint32_t size)
 {
     // 计算对齐偏移（8字节对齐）
     uint32_t aligned_used = (cmd_buffer->used + 7) & ~7;
@@ -92,20 +90,23 @@ void *add_command(CommandBuffer *cmd_buffer, RenderCommandId type, uint32_t size
     return cmd_data;
 }
 
-// 获取命令缓冲区数据
-uint8_t *get_command_buffer_data(const CommandBuffer *cmd_buffer)
+EMSCRIPTEN_KEEPALIVE
+uint8_t *CommandBuffer_get_data(const CommandBuffer *cmd_buffer)
 {
+    if (!cmd_buffer)
+    {
+        return NULL;
+    }
+
     return cmd_buffer->data;
 }
 
-// 获取命令数量
-uint32_t get_command_count(const CommandBuffer *cmd_buffer)
+uint32_t CommandBuffer_get_count(const CommandBuffer *cmd_buffer)
 {
     return cmd_buffer->command_count;
 }
 
-// 清理命令缓冲区
-void cleanup_command_buffer(CommandBuffer *cmd_buffer)
+void CommandBuffer_clean(CommandBuffer *cmd_buffer)
 {
     if (cmd_buffer->data)
     {
@@ -117,33 +118,19 @@ void cleanup_command_buffer(CommandBuffer *cmd_buffer)
     cmd_buffer->command_count = 0;
 }
 
-// 获取渲染命令缓冲区
 EMSCRIPTEN_KEEPALIVE
-const uint8_t *get_render_commands(const CommandBuffer *cmd_buffer)
-{
-    if (!cmd_buffer)
-    {
-        return NULL;
-    }
-
-    return get_command_buffer_data(cmd_buffer);
-}
-
-// 获取渲染命令数量
-EMSCRIPTEN_KEEPALIVE
-int get_render_command_count(const CommandBuffer *cmd_buffer)
+int CommandBuffer_get_commmand_count(const CommandBuffer *cmd_buffer)
 {
     if (!cmd_buffer)
     {
         return 0;
     }
 
-    return get_command_count(cmd_buffer);
+    return CommandBuffer_get_count(cmd_buffer);
 }
 
-// 获取命令缓冲区大小
 EMSCRIPTEN_KEEPALIVE
-int get_render_commands_size(const CommandBuffer *cmd_buffer)
+int CommandBuffer_get_command_size(const CommandBuffer *cmd_buffer)
 {
     if (!cmd_buffer)
     {

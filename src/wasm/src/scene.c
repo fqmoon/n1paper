@@ -12,9 +12,7 @@
 Scene *g_scene = NULL;
 bool g_scene_initialized = false;
 
-// TODO 更名scene_init
-// 初始化场景
-void init_scene(Scene *scene, uint32_t max_objects)
+void Scene_init(Scene *scene, uint32_t max_objects)
 {
     // 初始化笔迹数组（新增）
     scene->strokes = (Stroke *)malloc(max_objects * sizeof(Stroke)); // 复用 max_objects
@@ -33,7 +31,7 @@ void init_scene(Scene *scene, uint32_t max_objects)
 }
 
 EMSCRIPTEN_KEEPALIVE
-void scene_cleanup()
+void Scene_clean()
 {
     if (!g_scene_initialized)
         return;
@@ -56,13 +54,13 @@ void scene_cleanup()
 }
 
 // 生成渲染命令（使用新的 DRAW_OBJECT 命令）
-void generate_scene_render_commands_impl(Scene *scene, CommandBuffer *cmd_buffer)
+void Scene_generate_render_commands_impl(Scene *scene, CommandBuffer *cmd_buffer)
 {
     if (!cmd_buffer)
         return;
 
     // 重置命令缓冲区
-    reset_command_buffer(cmd_buffer);
+    CommandBuffer_reset(cmd_buffer);
 
     // 2. 渲染笔迹
     if (scene->stroke_count > 0)
@@ -79,7 +77,7 @@ void generate_scene_render_commands_impl(Scene *scene, CommandBuffer *cmd_buffer
             {
                 // TODO 现在不是instance命令逻辑了，不过也可以临时用用…
                 // 使用 DRAW_INSTANCED 命令
-                DrawInstancedCommand *cmd = (DrawInstancedCommand *)add_command(
+                DrawInstancedCommand *cmd = (DrawInstancedCommand *)CommandBuffer_add_command(
                     cmd_buffer, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
                 if (cmd)
                 {
@@ -99,14 +97,14 @@ void generate_scene_render_commands_impl(Scene *scene, CommandBuffer *cmd_buffer
 
 // 生成渲染命令
 EMSCRIPTEN_KEEPALIVE
-int generate_scene_render_commands(CommandBuffer *cmd_buf)
+int Scene_generate_render_commands(CommandBuffer *cmd_buf)
 {
     if (!g_scene_initialized)
     {
         return -1;
     }
 
-    generate_scene_render_commands_impl(g_scene, cmd_buf);
+    Scene_generate_render_commands_impl(g_scene, cmd_buf);
     return 0;
 }
 
@@ -115,11 +113,11 @@ Scene *Scene_new(int max_objects)
 {
     if (g_scene_initialized)
     {
-        scene_cleanup();
+        Scene_clean();
     }
 
     g_scene = malloc(sizeof(Scene));
-    init_scene(g_scene, max_objects);
+    Scene_init(g_scene, max_objects);
     g_scene_initialized = true;
 
     return g_scene;
