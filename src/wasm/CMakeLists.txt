@@ -5,8 +5,9 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_executable(app
-  src/renderer_core.c
-  src/triangle_math.c
+  src/command.c
+  src/stroke.c
+  src/scene.c
 )
 
 target_include_directories(app PRIVATE
@@ -49,12 +50,12 @@ target_link_options(app PRIVATE
 
 set(MY_EXPORTED_FUNCTIONS
   "_malloc"
-  "_init_renderer"
+  "_CommandBuffer_new"
+  "_Scene_new"
   "_generate_scene_render_commands"
   "_get_render_commands"
   "_get_render_command_count"
   "_get_render_commands_size"
-  "_cleanup_renderer"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

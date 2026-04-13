@@ -17,6 +17,9 @@ class TriangleApp {
          */
         this.canvas = null;
         this.sceneData = null;
+
+        this._wasmCmdBuf = null;
+        this._wasmScene = null;
     }
 
     async init() {
@@ -90,9 +93,10 @@ class TriangleApp {
         const exports = this.wasmModule.instance.exports;
 
         // 初始化渲染器 (最大100个对象，命令缓冲区64KB)
-        const result = exports.init_renderer(100, 65536);
-        if (result !== 0) {
-            throw new Error('Failed to initialize WASM renderer');
+        this._wasmCmdBuf = exports.CommandBuffer_new(1024 * 64);
+        this._wasmScene = exports.Scene_new(100);
+        if (this._wasmScene == 0) {
+            throw new Error('Failed to initialize WASM scene');
         }
 
         console.log('WASM renderer initialized successfully');
@@ -123,12 +127,12 @@ class TriangleApp {
         const exports = this.wasmModule.instance.exports;
 
         // 生成渲染命令
-        exports._generate_scene_render_commands();
+        exports.generate_scene_render_commands(this._wasmCmdBuf);
 
         // 获取渲染命令数据
-        const commandCount = exports.get_render_command_count();
-        const commandSize = exports.get_render_commands_size();
-        const commandPtr = exports.get_render_commands();
+        const commandCount = exports.get_render_command_count(this._wasmCmdBuf);
+        const commandSize = exports.get_render_commands_size(this._wasmCmdBuf);
+        const commandPtr = exports.get_render_commands(this._wasmCmdBuf);
 
         if (!commandPtr || commandCount === 0) {
             throw new Error('No render commands generated');
@@ -207,9 +211,7 @@ class TriangleApp {
     cleanup() {
         if (this.wasmModule) {
             const exports = this.wasmModule.instance.exports;
-            if (exports._cleanup_renderer) {
-                exports._cleanup_renderer();
-            }
+            exports.scene_cleanup()
         }
 
         if (this.renderContext) {
