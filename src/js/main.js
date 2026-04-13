@@ -116,7 +116,7 @@ class TriangleApp {
         view[2] = 0.0; view[3] = 0.5;
         view[4] = 0.7; view[5] = 0.9;
 
-        const id = exports.add_stroke(verticePtr);
+        const id = exports.Scene_add_stroke(verticePtr);
         const layout = this.renderer.getStrokeLayout()
         this.renderContext.getSrcMgr().registerStroke(id, view, layout);
         console.log(`create strokes over, id=${id}`);

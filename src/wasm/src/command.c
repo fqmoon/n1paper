@@ -7,6 +7,7 @@
 
 void init_command_buffer(CommandBuffer *cmd_buffer, uint32_t initial_size);
 
+EMSCRIPTEN_KEEPALIVE
 CommandBuffer *CommandBuffer_new(uint32_t initial_size)
 {
     CommandBuffer *self = malloc(sizeof(CommandBuffer));

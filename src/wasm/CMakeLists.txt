@@ -50,12 +50,6 @@ target_link_options(app PRIVATE
 
 set(MY_EXPORTED_FUNCTIONS
   "_malloc"
-  "_CommandBuffer_new"
-  "_Scene_new"
-  "_generate_scene_render_commands"
-  "_get_render_commands"
-  "_get_render_command_count"
-  "_get_render_commands_size"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

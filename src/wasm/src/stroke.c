@@ -6,9 +6,8 @@
 #include "scene.h"
 #include "stroke.h"
 
-// 创建笔迹（新增）
 EMSCRIPTEN_KEEPALIVE
-int create_stroke()
+int Stroke_new()
 {
     if (!g_scene_initialized || g_scene->stroke_count >= g_scene->max_strokes)
     {
@@ -33,9 +32,8 @@ int create_stroke()
     return stroke_id;
 }
 
-// 添加笔迹点（新增）
 EMSCRIPTEN_KEEPALIVE
-void add_stroke_point(int stroke_id, float x, float y, float width, float pressure)
+void Stroke_add_point(int stroke_id, float x, float y, float width, float pressure)
 {
     if (!g_scene_initialized || stroke_id < 0 || stroke_id >= g_scene->stroke_count)
     {
@@ -65,9 +63,8 @@ void add_stroke_point(int stroke_id, float x, float y, float width, float pressu
     stroke->point_count++;
 }
 
-// 设置笔迹颜色（新增）
 EMSCRIPTEN_KEEPALIVE
-void set_stroke_color(int stroke_id, float r, float g, float b, float a)
+void Stroke_set_color(int stroke_id, float r, float g, float b, float a)
 {
     if (!g_scene_initialized || stroke_id < 0 || stroke_id >= g_scene->stroke_count)
     {
@@ -79,34 +76,4 @@ void set_stroke_color(int stroke_id, float r, float g, float b, float a)
     stroke->color[1] = g;
     stroke->color[2] = b;
     stroke->color[3] = a;
-}
-
-EMSCRIPTEN_KEEPALIVE
-uint32_t add_stroke(const float *vertices_ptr)
-{
-    if (!g_scene_initialized)
-    {
-        return -1;
-    }
-    const uint32_t stroke_id = g_scene->stroke_count;
-    if (stroke_id >= g_scene->max_strokes)
-    {
-        return -1;
-    }
-
-    Stroke *stroke = &g_scene->strokes[stroke_id];
-
-    // TODO vertices_ptr没有应用，现在是假数据
-    // 初始容量64个点
-    stroke->point_capacity = 64;
-    stroke->points = (StrokePoint *)malloc(stroke->point_capacity * sizeof(StrokePoint));
-    stroke->point_count = 0;
-
-    // 默认黑色
-    stroke->color[0] = stroke->color[1] = stroke->color[2] = 0.0f;
-    stroke->color[3] = 1.0f;
-
-    g_scene->stroke_count++;
-    printf("add stroke: id=%d, stroke count=%d\n", stroke_id, g_scene->stroke_count);
-    return stroke_id;
 }

@@ -124,3 +124,33 @@ Scene *Scene_new(int max_objects)
 
     return g_scene;
 }
+
+EMSCRIPTEN_KEEPALIVE
+uint32_t Scene_add_stroke(const float *vertices_ptr)
+{
+    if (!g_scene_initialized)
+    {
+        return -1;
+    }
+    const uint32_t stroke_id = g_scene->stroke_count;
+    if (stroke_id >= g_scene->max_strokes)
+    {
+        return -1;
+    }
+
+    Stroke *stroke = &g_scene->strokes[stroke_id];
+
+    // TODO vertices_ptr没有应用，现在是假数据
+    // 初始容量64个点
+    stroke->point_capacity = 64;
+    stroke->points = (StrokePoint *)malloc(stroke->point_capacity * sizeof(StrokePoint));
+    stroke->point_count = 0;
+
+    // 默认黑色
+    stroke->color[0] = stroke->color[1] = stroke->color[2] = 0.0f;
+    stroke->color[3] = 1.0f;
+
+    g_scene->stroke_count++;
+    printf("add stroke: id=%d, stroke count=%d\n", stroke_id, g_scene->stroke_count);
+    return stroke_id;
+}
