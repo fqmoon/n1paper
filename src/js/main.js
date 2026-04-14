@@ -116,7 +116,7 @@ class TriangleApp {
         view[2] = 0.0; view[3] = 0.5;
         view[4] = 0.7; view[5] = 0.9;
 
-        const id = exports.Scene_add_stroke(verticePtr);
+        const id = exports.Scene_add_stroke(this._wasmScene, verticePtr);
         const layout = this.renderer.getStrokeLayout()
         this.renderContext.getSrcMgr().registerStroke(id, view, layout);
         console.log(`create strokes over, id=${id}`);
@@ -127,7 +127,7 @@ class TriangleApp {
         const exports = this.wasmModule.instance.exports;
 
         // 生成渲染命令
-        exports.Scene_generate_render_commands(this._wasmCmdBuf);
+        exports.Scene_generate_render_commands(this._wasmScene, this._wasmCmdBuf);
 
         // 获取渲染命令数据
         const commandCount = exports.CommandBuffer_get_commmand_count(this._wasmCmdBuf);
@@ -209,9 +209,10 @@ class TriangleApp {
     }
 
     cleanup() {
-        if (this.wasmModule) {
+        if (this.wasmModule && this._wasmScene) {
             const exports = this.wasmModule.instance.exports;
-            exports.Scene_clean()
+            exports.Scene_clean(this._wasmScene);
+            this._wasmScene = null;
         }
 
         if (this.renderContext) {

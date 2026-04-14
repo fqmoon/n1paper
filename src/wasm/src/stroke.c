@@ -7,15 +7,15 @@
 #include "stroke.h"
 
 EMSCRIPTEN_KEEPALIVE
-int Stroke_new()
+int Stroke_new(Scene *scene)
 {
-    if (!g_scene_initialized || g_scene->stroke_count >= g_scene->max_strokes)
+    if (!scene || scene->stroke_count >= scene->max_strokes)
     {
         return -1;
     }
 
-    int stroke_id = g_scene->stroke_count;
-    Stroke *stroke = &g_scene->strokes[stroke_id];
+    int stroke_id = scene->stroke_count;
+    Stroke *stroke = &scene->strokes[stroke_id];
 
     // 初始容量64个点
     stroke->point_capacity = 64;
@@ -26,21 +26,21 @@ int Stroke_new()
     stroke->color[0] = stroke->color[1] = stroke->color[2] = 0.0f;
     stroke->color[3] = 1.0f;
 
-    g_scene->stroke_count++;
+    scene->stroke_count++;
 
     printf("创建笔迹: id=%d\n", stroke_id);
     return stroke_id;
 }
 
 EMSCRIPTEN_KEEPALIVE
-void Stroke_add_point(int stroke_id, float x, float y, float width, float pressure)
+void Stroke_add_point(Scene *scene, int stroke_id, float x, float y, float width, float pressure)
 {
-    if (!g_scene_initialized || stroke_id < 0 || stroke_id >= g_scene->stroke_count)
+    if (!scene || stroke_id < 0 || stroke_id >= scene->stroke_count)
     {
         return;
     }
 
-    Stroke *stroke = &g_scene->strokes[stroke_id];
+    Stroke *stroke = &scene->strokes[stroke_id];
 
     // TODO replace by utarray
     // 检查容量，必要时扩展
@@ -64,14 +64,14 @@ void Stroke_add_point(int stroke_id, float x, float y, float width, float pressu
 }
 
 EMSCRIPTEN_KEEPALIVE
-void Stroke_set_color(int stroke_id, float r, float g, float b, float a)
+void Stroke_set_color(Scene *scene, int stroke_id, float r, float g, float b, float a)
 {
-    if (!g_scene_initialized || stroke_id < 0 || stroke_id >= g_scene->stroke_count)
+    if (!scene || stroke_id < 0 || stroke_id >= scene->stroke_count)
     {
         return;
     }
 
-    Stroke *stroke = &g_scene->strokes[stroke_id];
+    Stroke *stroke = &scene->strokes[stroke_id];
     stroke->color[0] = r;
     stroke->color[1] = g;
     stroke->color[2] = b;
