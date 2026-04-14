@@ -50,6 +50,7 @@ target_link_options(app PRIVATE
 
 set(MY_EXPORTED_FUNCTIONS
   "_malloc"
+  "_free"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

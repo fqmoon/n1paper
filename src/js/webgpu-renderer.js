@@ -113,6 +113,18 @@ struct SceneUniforms {
 
 @group(1) @binding(0) var<uniform> scene: SceneUniforms;
 
+struct StrokePoint {
+    x: f32,
+    y: f32,
+    z: f32,
+    width: f32,
+    color: u32,
+    pressure: f32,
+    tilt: f32,
+    ori: f32,
+    time: vec2<u32>,
+};
+
 fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ap = p - a;
   let ab = b - a;
@@ -133,7 +145,7 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
     return vec4f(pos[vertexIndex], 0.0, 1.0);
 }
 
-@group(0) @binding(0) var<storage, read> points: array<vec2f>;
+@group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -143,8 +155,10 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   var minDis = 9999999.0f;
   let pointCount = arrayLength(&points);
   for(var i = 0u; i < pointCount-1; i+=1){
-    let k = nearestK(uv, points[i], points[i+1]);
-    let q = mix(points[i], points[i+1], k);
+    let p1 = vec2f(points[i].x, points[i].y);
+    let p2 = vec2f(points[i+1].x, points[i+1].y);
+    let k = nearestK(uv, p1, p2);
+    let q = mix(p1, p2, k);
     let dis = length(q - uv);
     // TODO square优化
     minDis = min(minDis, dis);

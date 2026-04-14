@@ -5,6 +5,7 @@
 #include <malloc.h>
 #include "command.h"
 #include "scene.h"
+#include "string.h"
 #include "stroke.h"
 
 void Scene_init(Scene *scene, uint32_t max_objects)
@@ -110,29 +111,32 @@ Scene *Scene_new(int max_objects)
 }
 
 EMSCRIPTEN_KEEPALIVE
-uint32_t Scene_add_stroke(Scene *scene, const float *vertices_ptr)
+uint32_t Scene_add_stroke(Scene *scene, Stroke *new_stroke)
 {
-    if (!scene)
+    if (!scene || !new_stroke)
     {
         return -1;
     }
     const uint32_t stroke_id = scene->stroke_count;
     if (stroke_id >= scene->max_strokes)
     {
+        // 场景已满，返回错误
         return -1;
     }
 
-    Stroke *stroke = &scene->strokes[stroke_id];
+    // 从场景的笔迹数组中获取一个位置
+    Stroke *dest_stroke = &scene->strokes[stroke_id];
 
-    // TODO vertices_ptr没有应用，现在是假数据
-    // 初始容量64个点
-    stroke->point_capacity = 64;
-    stroke->points = (StrokePoint *)malloc(stroke->point_capacity * sizeof(StrokePoint));
-    stroke->point_count = 0;
+    // TODO 移动接口？还是说Stroke_new本身就不合理
+    // 采用“移动”语义，将 new_stroke 的所有权转移到 scene 中
+    // 转移 points 缓冲区的所有权
+    dest_stroke->points = new_stroke->points;
+    dest_stroke->point_count = new_stroke->point_count;
+    dest_stroke->point_capacity = new_stroke->point_capacity;
+    memcpy(dest_stroke->color, new_stroke->color, sizeof(dest_stroke->color));
 
-    // 默认黑色
-    stroke->color[0] = stroke->color[1] = stroke->color[2] = 0.0f;
-    stroke->color[3] = 1.0f;
+    // 将 new_stroke 的指针置空，防止JS端释放时造成 double free
+    new_stroke->points = NULL;
 
     scene->stroke_count++;
     printf("add stroke: id=%d, stroke count=%d\n", stroke_id, scene->stroke_count);

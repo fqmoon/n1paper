@@ -15,6 +15,7 @@ export class ResourceManager {
             size: view.byteLength, // webgpu规定16字节对齐
             usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
         });
+        // TODO 可用map优化
         this.device.queue.writeBuffer(buffer, 0, view);
         console.log(`create storage buffer, size=${view.byteLength}`)
 

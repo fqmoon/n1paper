@@ -105,21 +105,31 @@ class TriangleApp {
     async createStrokes() {
         const exports = this.wasmModule.instance.exports;
 
-        const pointCount = 3;
-        const eleCount = 2;
-        const eleSize = eleCount * 4;
-        const size = eleSize * pointCount;
-        const verticePtr = exports.malloc(size);
-        const view = new Float32Array(exports.HEAPU8.buffer, verticePtr, pointCount * eleCount);
+        const strokePtr = exports.Stroke_new();
+        
+        // 利用我们在 C 里定义好的 API 填充真实数据
+        // void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
+        exports.Stroke_add_point(strokePtr, 0.2, 0.2, 0.0, 5.0, 0xFFFFFFFF, 1.0, 0.0, 0.0, 0);
+        exports.Stroke_add_point(strokePtr, 0.0, 0.5, 0.0, 5.0, 0xFFFFFFFF, 1.0, 0.0, 0.0, 0);
+        exports.Stroke_add_point(strokePtr, 0.7, 0.9, 0.0, 5.0, 0xFFFFFFFF, 1.0, 0.0, 0.0, 0);
 
-        view[0] = 0.2; view[1] = 0.2;
-        view[2] = 0.0; view[3] = 0.5;
-        view[4] = 0.7; view[5] = 0.9;
+        // 从 WASM 内存中提取出真实的点数据 Buffer
+        // 在 32位 WASM 中，Stroke 结构体的前两个成员是：[0-3] points 指针, [4-7] point_count
+        const wasmMemoryInfo = new Uint32Array(exports.HEAPU8.buffer, strokePtr, 2);
+        const pointsPtr = wasmMemoryInfo[0];
+        const pointCount = wasmMemoryInfo[1];
+        
+        // 取出整块数据 (每个 StrokePoint 是 40 字节)
+        // 注意这里用 Uint8Array，因为它混合了浮点和整型，我们将其作为纯粹的字节流发给 WebGPU
+        const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
 
-        const id = exports.Scene_add_stroke(this._wasmScene, verticePtr);
+        const id = exports.Scene_add_stroke(this._wasmScene, strokePtr);
         const layout = this.renderer.getStrokeLayout()
         this.renderContext.getSrcMgr().registerStroke(id, view, layout);
         console.log(`create strokes over, id=${id}`);
+        
+        // 笔迹数据已经被 Scene_add_stroke 接管，释放掉临时的包裹对象
+        exports.free(strokePtr);
     }
 
     // 生成渲染命令（在资源注册之后调用）
