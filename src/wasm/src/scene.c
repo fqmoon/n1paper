@@ -10,19 +10,15 @@
 
 void Scene_init(Scene *scene, uint32_t max_objects)
 {
-    // 初始化笔迹数组（新增）
     scene->strokes = (Stroke *)malloc(max_objects * sizeof(Stroke)); // 复用 max_objects
     scene->stroke_count = 0;
     scene->max_strokes = max_objects;
 
-    // 初始化所有笔迹（新增）
     for (uint32_t i = 0; i < max_objects; i++)
     {
         scene->strokes[i].points = NULL;
         scene->strokes[i].point_count = 0;
         scene->strokes[i].point_capacity = 0;
-        scene->strokes[i].color[0] = scene->strokes[i].color[1] =
-            scene->strokes[i].color[2] = scene->strokes[i].color[3] = 1.0f;
     }
 }
 

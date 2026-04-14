@@ -15,9 +15,6 @@ void Stroke_init(Stroke *stroke)
     stroke->points = (StrokePoint *)malloc(stroke->point_capacity * sizeof(StrokePoint));
     assert(stroke->points && "OOM!");
     stroke->point_count = 0;
-
-    stroke->color[0] = stroke->color[1] = stroke->color[2] = 0.0f;
-    stroke->color[3] = 1.0f;
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -47,15 +44,4 @@ void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, ui
     point->time = time;
 
     stroke->point_count++;
-}
-
-EMSCRIPTEN_KEEPALIVE
-void Stroke_set_color(Stroke *stroke, float r, float g, float b, float a)
-{
-    if (!stroke)
-        return;
-    stroke->color[0] = r;
-    stroke->color[1] = g;
-    stroke->color[2] = b;
-    stroke->color[3] = a;
 }
