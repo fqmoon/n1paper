@@ -30,6 +30,10 @@ class TriangleApp {
                 throw new Error('Canvas element not found');
             }
 
+            this.canvas.addEventListener('resize', ()=>{
+                this.handleResize();
+            })
+
             // 初始化WebGPU渲染器
             this.renderer = new WebGPURenderer(this.canvas);
             await this.renderer.init();
@@ -207,6 +211,7 @@ class TriangleApp {
             const width = Math.min(window.innerWidth * 0.8, 800);
             const height = Math.min(window.innerHeight * 0.6, 600);
             this.renderer.resize(width, height);
+            this.requestRenderOnce();
         }
     }
 
