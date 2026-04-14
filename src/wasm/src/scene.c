@@ -111,9 +111,9 @@ Scene *Scene_new(int max_objects)
 }
 
 EMSCRIPTEN_KEEPALIVE
-uint32_t Scene_add_stroke(Scene *scene, Stroke *new_stroke)
+uint32_t Scene_create_stroke(Scene *scene)
 {
-    if (!scene || !new_stroke)
+    if (!scene)
     {
         return -1;
     }
@@ -125,20 +125,20 @@ uint32_t Scene_add_stroke(Scene *scene, Stroke *new_stroke)
     }
 
     // 从场景的笔迹数组中获取一个位置
-    Stroke *dest_stroke = &scene->strokes[stroke_id];
-
-    // TODO 移动接口？还是说Stroke_new本身就不合理
-    // 采用“移动”语义，将 new_stroke 的所有权转移到 scene 中
-    // 转移 points 缓冲区的所有权
-    dest_stroke->points = new_stroke->points;
-    dest_stroke->point_count = new_stroke->point_count;
-    dest_stroke->point_capacity = new_stroke->point_capacity;
-    memcpy(dest_stroke->color, new_stroke->color, sizeof(dest_stroke->color));
-
-    // 将 new_stroke 的指针置空，防止JS端释放时造成 double free
-    new_stroke->points = NULL;
+    Stroke *stroke = &scene->strokes[stroke_id];
+    Stroke_init(stroke);
 
     scene->stroke_count++;
-    printf("add stroke: id=%d, stroke count=%d\n", stroke_id, scene->stroke_count);
+    printf("create stroke: id=%d, stroke count=%d\n", stroke_id, scene->stroke_count);
     return stroke_id;
+}
+
+EMSCRIPTEN_KEEPALIVE
+Stroke *Scene_get_stroke(Scene *scene, uint32_t stroke_id)
+{
+    if (!scene)
+        return NULL;
+    if (stroke_id >= scene->max_strokes)
+        return NULL;
+    return &scene->strokes[stroke_id];
 }

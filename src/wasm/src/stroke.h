@@ -23,6 +23,6 @@ typedef struct Stroke
     float color[4];          // 颜色 RGBA TODO 删除
 } Stroke;
 
-Stroke *Stroke_new();
+void Stroke_init(Stroke *stroke);
 void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
 void Stroke_set_color(Stroke *stroke, float r, float g, float b, float a);
