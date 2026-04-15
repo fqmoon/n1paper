@@ -5,6 +5,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_executable(app
+  src/context.c
   src/command.c
   src/stroke.c
   src/scene.c
