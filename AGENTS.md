@@ -75,3 +75,16 @@
 3. **架构纪律**: 严禁将本该由 WASM 处理的重度计算（如顶点生成、几何变换）泄露到 JS 层。JS 层只负责“解析命令”和“提交渲染”。
 4. **日志与调试**: 在 WASM 中使用 `printf` 会被 Emscripten 桥接到 JS 的 `console.log`。但在每帧执行的渲染循环中，严禁留下未经节流的 `printf`，以免引发严重的性能衰退。
 5. **代码注释**: 除非特别要求，否则在代码中不要添加注释。
+
+## 9. 核心代码路径
+
+### JavaScript (JS)
+- `/home/fqmoon/code/wasm-webgpu/src/js/main.js` (主应用逻辑, `TriangleApp`)
+- `/home/fqmoon/code/wasm-webgpu/src/js/drawing-interaction-manager.js` (鼠标交互管理)
+- `/home/fqmoon/code/wasm-webgpu/src/js/webgpu-renderer.js` (WebGPU 渲染器)
+- `/home/fqmoon/code/wasm-webgpu/src/js/resource-manager.js` (WebGPU 资源管理)
+
+### WebAssembly (WASM) C 语言
+- `/home/fqmoon/code/wasm-webgpu/src/wasm/src/stroke.c` (笔画数据结构与操作)
+- `/home/fqmoon/code/wasm-webgpu/src/wasm/src/scene.c` (场景管理，包含笔画集合)
+- `/home/fqmoon/code/wasm-webgpu/src/wasm/src/command_buffer.c` (渲染命令缓冲区)
