@@ -22,7 +22,6 @@ void Scene_init(Scene *scene, uint32_t max_objects)
     }
 }
 
-EMSCRIPTEN_KEEPALIVE
 void Scene_clean(Scene *scene)
 {
     if (!scene)
@@ -86,7 +85,6 @@ void Scene_generate_render_commands_impl(Scene *scene, CommandBuffer *cmd_buffer
 }
 
 // 生成渲染命令
-EMSCRIPTEN_KEEPALIVE
 int Scene_generate_render_commands(Scene *scene, CommandBuffer *cmd_buf)
 {
     if (!scene)
@@ -98,7 +96,6 @@ int Scene_generate_render_commands(Scene *scene, CommandBuffer *cmd_buf)
     return 0;
 }
 
-EMSCRIPTEN_KEEPALIVE
 Scene *Scene_new(int max_objects)
 {
     Scene *scene = malloc(sizeof(Scene));
@@ -106,7 +103,6 @@ Scene *Scene_new(int max_objects)
     return scene;
 }
 
-EMSCRIPTEN_KEEPALIVE
 uint32_t Scene_create_stroke(Scene *scene)
 {
     if (!scene)
@@ -129,7 +125,6 @@ uint32_t Scene_create_stroke(Scene *scene)
     return stroke_id;
 }
 
-EMSCRIPTEN_KEEPALIVE
 Stroke *Scene_get_stroke(Scene *scene, uint32_t stroke_id)
 {
     if (!scene)

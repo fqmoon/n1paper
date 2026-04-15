@@ -49,8 +49,17 @@ target_link_options(app PRIVATE
 )
 
 set(MY_EXPORTED_FUNCTIONS
-  "_malloc"
-  "_free"
+  "_CommandBuffer_new"
+  "_CommandBuffer_get_data"
+  "_CommandBuffer_get_commmand_count"
+  "_CommandBuffer_get_command_size"
+  "_Stroke_init"
+  "_Stroke_add_point"
+  "_Scene_clean"
+  "_Scene_generate_render_commands"
+  "_Scene_new"
+  "_Scene_create_stroke"
+  "_Scene_get_stroke"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

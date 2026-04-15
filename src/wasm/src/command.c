@@ -7,7 +7,6 @@
 
 void CommandBuffer_init(CommandBuffer *cmd_buffer, uint32_t initial_size);
 
-EMSCRIPTEN_KEEPALIVE
 CommandBuffer *CommandBuffer_new(uint32_t initial_size)
 {
     CommandBuffer *self = malloc(sizeof(CommandBuffer));
@@ -90,7 +89,6 @@ void *CommandBuffer_add_command(CommandBuffer *cmd_buffer, RenderCommandId type,
     return cmd_data;
 }
 
-EMSCRIPTEN_KEEPALIVE
 uint8_t *CommandBuffer_get_data(const CommandBuffer *cmd_buffer)
 {
     if (!cmd_buffer)
@@ -118,7 +116,6 @@ void CommandBuffer_clean(CommandBuffer *cmd_buffer)
     cmd_buffer->command_count = 0;
 }
 
-EMSCRIPTEN_KEEPALIVE
 int CommandBuffer_get_commmand_count(const CommandBuffer *cmd_buffer)
 {
     if (!cmd_buffer)
@@ -129,7 +126,6 @@ int CommandBuffer_get_commmand_count(const CommandBuffer *cmd_buffer)
     return CommandBuffer_get_count(cmd_buffer);
 }
 
-EMSCRIPTEN_KEEPALIVE
 int CommandBuffer_get_command_size(const CommandBuffer *cmd_buffer)
 {
     if (!cmd_buffer)

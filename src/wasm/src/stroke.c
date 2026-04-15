@@ -5,7 +5,6 @@
 #include <assert.h>
 #include "stroke.h"
 
-EMSCRIPTEN_KEEPALIVE
 void Stroke_init(Stroke *stroke)
 {
     if (!stroke)
@@ -17,7 +16,6 @@ void Stroke_init(Stroke *stroke)
     stroke->point_count = 0;
 }
 
-EMSCRIPTEN_KEEPALIVE
 void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
 {
     if (!stroke)
