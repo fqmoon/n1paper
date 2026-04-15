@@ -229,6 +229,12 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
         console.log(`set uniform resolution=${width},${height}`)
         const resolution = new Float32Array([width, height])
+
+        if (!this.device) {
+            console.warn("device未初始化")
+            return
+        }
+
         this.device.queue.writeBuffer(this._uniformBuffer, 0, resolution)
 
         if (this.context) {
