@@ -166,7 +166,9 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
   var color: f32;
   if(minDis < 0.01f) {color = 1.0f;}
-  else {color = 0.0f;}
+  else {
+    discard;
+  }
   return vec4f(vec2f(color), 0f, 1f);
 //   return vec4f(1f);
 }
