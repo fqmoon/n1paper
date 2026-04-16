@@ -4,7 +4,7 @@ import { RenderContext } from './render-context.js';
 import { DrawingInteractionManager } from './drawing-interaction-manager.js'; // Import the new class
 import createWasmModule from "../wasm/wasm_core.js";
 
-class TriangleApp {
+class App {
     constructor() {
         /** @type WebGPURenderer */
         this.renderer = null;
@@ -251,7 +251,7 @@ class TriangleApp {
 let app;
 
 document.addEventListener('DOMContentLoaded', async () => {
-    app = new TriangleApp();
+    app = new App();
 
     await app.init();
 
@@ -275,4 +275,4 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // 导出给HTML使用
-window.TriangleApp = TriangleApp;
+window.App = App;
