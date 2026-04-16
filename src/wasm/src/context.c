@@ -101,7 +101,7 @@ int Context_generate_render_commands(Context *ctx)
             Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
             // TODO 判定条件fix
             // assert(stroke->points); // 假设 stroke->points 在 stroke_count > 0 时总是有效
-            if (stroke->points) // 检查笔画是否已初始化并有点
+            if (utarray_len(&stroke->points) > 0) // 检查笔画是否已初始化并有点
             {
                 DrawInstancedCommand *cmd = (DrawInstancedCommand *)CommandBuffer_add_command(
                     &ctx->cmd_buf, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
@@ -146,7 +146,7 @@ uint8_t *Context_get_stroke_points_ptr(Context *ctx, uint32_t stroke_id)
         return NULL;
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
     if (stroke)
-        return (uint8_t *)stroke->points;
+        return (uint8_t *)stroke->points.d;
     return NULL;
 }
 
@@ -155,5 +155,5 @@ uint32_t Context_get_stroke_point_count(Context *ctx, uint32_t stroke_id)
     if (!ctx)
         return 0;
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    return stroke ? stroke->point_count : 0;
+    return stroke ? utarray_len(&stroke->points) : 0;
 }

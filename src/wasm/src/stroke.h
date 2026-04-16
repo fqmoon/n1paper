@@ -1,4 +1,5 @@
 #pragma once
+#include "utarray.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -15,9 +16,7 @@ typedef struct StrokePoint
 
 typedef struct Stroke
 {
-    StrokePoint *points;     // 点数组
-    uint32_t point_count;    // 点的数量
-    uint32_t point_capacity; // 容量
+    UT_array points;
 } Stroke;
 
 void Stroke_init(Stroke *stroke);

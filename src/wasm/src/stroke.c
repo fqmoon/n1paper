@@ -4,25 +4,25 @@
 #include <assert.h>
 #include "stroke.h"
 
+static const UT_icd strokepoint_icd = {
+    .sz = sizeof(StrokePoint),
+    .init = NULL,
+    .copy = NULL,
+    .dtor = NULL,
+};
+
 void Stroke_init(Stroke *stroke)
 {
     if (!stroke)
         return;
 
-    stroke->point_capacity = 64;
-    stroke->points = (StrokePoint *)malloc(stroke->point_capacity * sizeof(StrokePoint));
-    assert(stroke->points && "OOM!");
-    stroke->point_count = 0;
+    utarray_init(&stroke->points, &strokepoint_icd);
+    utarray_reserve(&stroke->points, 64);
 }
 
 void Stroke_destroy(Stroke *stroke)
 {
-    if (stroke->points)
-    {
-        free(stroke->points);
-    }
-    stroke->point_count = 0;
-    stroke->point_capacity = 0;
+    utarray_done(&stroke->points);
 }
 
 void Stroke_copy(Stroke *dst, const Stroke *src)
@@ -30,12 +30,8 @@ void Stroke_copy(Stroke *dst, const Stroke *src)
     if (!dst || !src)
         return;
 
-    dst->point_count = src->point_count;
-    dst->point_capacity = src->point_capacity;
-
-    dst->points = (StrokePoint *)malloc(src->point_capacity * sizeof(StrokePoint));
-    assert(dst->points && "OOM!");
-    memcpy(dst->points, src->points, src->point_count * sizeof(StrokePoint));
+    utarray_init(&dst->points, &strokepoint_icd);
+    utarray_concat(&dst->points, (UT_array *)&src->points);
 }
 
 void stroke_utarray_init(void *elt)
@@ -58,25 +54,16 @@ void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, ui
     if (!stroke)
         return;
 
-    // TODO replace by utarray
-    // 检查容量，必要时扩展
-    if (stroke->point_count >= stroke->point_capacity)
-    {
-        stroke->point_capacity *= 2;
-        stroke->points = (StrokePoint *)realloc(stroke->points,
-                                                stroke->point_capacity * sizeof(StrokePoint));
-    }
+    StrokePoint point;
+    point.x = x;
+    point.y = y;
+    point.z = z;
+    point.width = width;
+    point.color = color;
+    point.pressure = pressure;
+    point.tilt = tilt;
+    point.ori = ori;
+    point.time = time;
 
-    StrokePoint *point = &stroke->points[stroke->point_count];
-    point->x = x;
-    point->y = y;
-    point->z = z;
-    point->width = width;
-    point->color = color;
-    point->pressure = pressure;
-    point->tilt = tilt;
-    point->ori = ori;
-    point->time = time;
-
-    stroke->point_count++;
+    utarray_push_back(&stroke->points, &point);
 }
