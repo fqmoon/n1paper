@@ -1,10 +1,13 @@
 #pragma once
-#include "scene.h"
 #include "command.h"
+
+typedef struct Stroke Stroke;
 
 typedef struct Context
 {
-    Scene scene;
+    Stroke *strokes;
+    uint32_t stroke_count;
+    uint32_t max_strokes;
     CommandBuffer cmd_buf;
 } Context;
 
@@ -14,7 +17,7 @@ void Context_reset(Context *ctx);
 void Context_clean(Context *ctx);
 void Context_free(Context *ctx);
 
-// --- JS 端统一调用的接口 ---
+Stroke *Context_get_stroke_internal(Context *ctx, uint32_t stroke_id);
 
 uint32_t Context_create_stroke(Context *ctx);
 void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);

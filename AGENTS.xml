@@ -51,7 +51,7 @@
       <task category="渲染与架构重构">
         <subtask>实例渲染：实现 Instance Render 提升海量笔画对象渲染性能</subtask>
         <subtask>命令缓冲优化：封装重复劳动，修复普通命令与注册命令混淆导致缓冲区错误清理的 Bug</subtask>
-        <subtask>全局状态消灭：重构 scene 全局变量为上下文模块</subtask>
+        <subtask>全局状态消灭：重构 scene 全局变量为上下文模块 (已完成)</subtask>
         <subtask>实现 Square vertex buffer 等基础图形完备支持</subtask>
       </task>
     </todo>
@@ -89,7 +89,7 @@
     <directive id="2" title="API 前瞻性">使用最新的 W3C WebGPU 标准 API，遇到废弃警告主动实施重构替换</directive>
     <directive id="3" title="架构纪律">严禁将 WASM 重度计算泄露到 JS 层。JS 只负责解析命令和提交渲染</directive>
     <directive id="4" title="日志与调试">严禁在每帧渲染循环中留下未经节流的 printf 以防性能衰退</directive>
-    <directive id="5" title="代码注释">除非特别要求，否则在代码中不要添加注释</directive>
+    <directive id="5" title="代码注释">代码中不要写注释</directive>
   </ai_directives>
 
   <core_code_paths>
@@ -101,7 +101,8 @@
     </javascript>
     <wasm>
       <file path="src/wasm/src/stroke.c">笔画数据结构与操作</file>
-      <file path="src/wasm/src/scene.c">场景管理，包含笔画集合</file>
+      <file path="src/wasm/src/context.h">核心上下文定义</file>
+      <file path="src/wasm/src/context.c">核心上下文管理，包含笔画集合和命令缓冲区</file>
       <file path="src/wasm/src/command_buffer.c">渲染命令缓冲区</file>
     </wasm>
   </core_code_paths>

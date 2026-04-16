@@ -8,7 +8,6 @@ add_executable(app
   src/context.c
   src/command.c
   src/stroke.c
-  src/scene.c
 )
 
 target_include_directories(app PRIVATE
