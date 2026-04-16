@@ -56,3 +56,7 @@ typedef struct CommandBuffer
 void CommandBuffer_init(CommandBuffer *cmd_buffer, uint32_t initial_size);
 void *CommandBuffer_add_command(CommandBuffer *cmd_buffer, RenderCommandId type, uint32_t size);
 void CommandBuffer_reset(CommandBuffer *cmd_buffer);
+void CommandBuffer_clean(CommandBuffer *cmd_buffer);
+uint8_t *CommandBuffer_get_data(const CommandBuffer *cmd_buffer);
+int CommandBuffer_get_commmand_count(const CommandBuffer *cmd_buffer);
+int CommandBuffer_get_command_size(const CommandBuffer *cmd_buffer);

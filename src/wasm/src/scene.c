@@ -26,7 +26,6 @@ void Scene_clean(Scene *scene)
     if (!scene)
         return;
 
-    // 清理笔迹（新增）
     if (scene->strokes)
     {
         for (uint32_t i = 0; i < scene->max_strokes; i++)
@@ -37,8 +36,8 @@ void Scene_clean(Scene *scene)
             }
         }
         free(scene->strokes);
+        scene->strokes = NULL;
     }
-    free(scene);
 }
 
 // 生成渲染命令（使用新的 DRAW_OBJECT 命令）
@@ -83,7 +82,6 @@ void Scene_generate_render_commands_impl(Scene *scene, CommandBuffer *cmd_buffer
     printf("命令生成完成，共 %d 个命令\n", cmd_buffer->command_count);
 }
 
-// 生成渲染命令
 int Scene_generate_render_commands(Scene *scene, CommandBuffer *cmd_buf)
 {
     if (!scene)

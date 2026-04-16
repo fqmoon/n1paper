@@ -1,0 +1,108 @@
+<agent_guidelines project="WASM + WebGPU 电子手写笔记项目">
+  <overview>
+    <description>基于 WebAssembly (WASM) 和 WebGPU 的高性能电子手写笔记应用程序</description>
+    <architecture>严格的前后端分离架构设计（WASM 充当本地后端，JS 充当执行前端），图形计算与业务渲染解耦。当前基于 SDF (Signed Distance Field) 实现单笔画渲染逻辑。</architecture>
+  </overview>
+
+  <layers>
+    <layer name="WASM" language="C">
+      <role>核心驱动和“重逻辑”处理层</role>
+      <responsibilities>
+        <responsibility>笔画数据的状态管理与维护</responsibility>
+        <responsibility>对象系统 (Object System) 和生命周期管理</responsibility>
+        <responsibility>图形相关的复杂数学计算（生成 SDF 顶点等数据）</responsibility>
+        <responsibility>打包计算结果为二进制渲染和业务命令，下发给 JS 层</responsibility>
+      </responsibilities>
+    </layer>
+    <layer name="JavaScript" language="JS">
+      <role>薄层执行器 (Thin Proxy)，纯业务逻辑与环境交互</role>
+      <responsibilities>
+        <responsibility>接收并解析 WASM 传递的二进制命令</responsibility>
+        <responsibility>包装和调用对应的 WebGPU API 提交渲染</responsibility>
+        <responsibility>处理宿主浏览器环境事件（指针、DOM 事件转换）</responsibility>
+      </responsibilities>
+    </layer>
+    <layer name="WebGPU">
+      <role>现代图形渲染后端</role>
+      <technology>核心技术点：SDF 实现高质量、无锯齿、支持无限放缩的笔画渲染</technology>
+    </layer>
+  </layers>
+
+  <data_flow_and_resource_management>
+    <binary_command_architecture>
+      <description>WASM 将场景状态打包成紧凑的二进制命令缓冲区传输给 JS，区分渲染命令和业务命令，避免频繁跨域调用和序列化开销。</description>
+    </binary_command_architecture>
+    <resource_mapping>
+      <description>WASM 生成顶点后通过指令调用 JS 的 registerResource 创建与绑定 WebGPU 缓冲区。</description>
+      <cache>缓存在 Map 中 (this.resources.set(...))，Key 为资源 ID。</cache>
+      <legacy_rules>注册时 vertex 是 object id，color 为 id + 1000。正随笔画架构演化中。</legacy_rules>
+    </resource_mapping>
+  </data_flow_and_resource_management>
+
+  <milestones>
+    <completed>
+      <item>确立基础命令架构：分离 Render Commands 和 Business Commands</item>
+      <item>完成基础 SDF 笔画渲染在 WebGPU 的单例绘制逻辑</item>
+    </completed>
+    <todo>
+      <task category="数据结构与撤销系统">为 stroke 设计高级数据结构支持 Redo/Undo</task>
+      <task category="对象系统建立">确立完整的 Object System，支持添加 Model Matrix 完成空间变换</task>
+      <task category="内存共享优化">实现 JS 和 WASM 间零开销或低开销共享 Vertex Buffer Data</task>
+      <task category="渲染与架构重构">
+        <subtask>实例渲染：实现 Instance Render 提升海量笔画对象渲染性能</subtask>
+        <subtask>命令缓冲优化：封装重复劳动，修复普通命令与注册命令混淆导致缓冲区错误清理的 Bug</subtask>
+        <subtask>全局状态消灭：重构 scene 全局变量为上下文模块</subtask>
+        <subtask>实现 Square vertex buffer 等基础图形完备支持</subtask>
+      </task>
+    </todo>
+  </milestones>
+
+  <best_practices>
+    <c_wasm>
+      <memory_management>严格避免内存泄漏，所有 malloc/calloc 必须有 free。多用栈内存。</memory_management>
+      <data_structures>优先使用 third_party/uthash 宏实现哈希表、链表和动态数组。</data_structures>
+      <safety>严格检查数组与缓冲区边界，避免 WASM 内存越界。</safety>
+      <encapsulation>避免全局变量。状态封装在上下文结构体中 (如 SceneContext, StrokeContext)，通过指针传递。</encapsulation>
+    </c_wasm>
+    <javascript>
+      <performance>在 requestAnimationFrame 驱动循环中严禁高开销对象创建 (new Array, 闭包, 字面量)，必须复用对象防 GC 卡顿。</performance>
+      <type_safety>严谨使用 TypedArray (Float32Array, Uint32Array, DataView) 处理 WASM 二进制数据。建议 JSDoc 注释。</type_safety>
+      <webgpu>避免每帧频繁创建 Buffer/BindGroup。尽早初始化，需要时 writeBuffer 更新或采用动态偏移量。</webgpu>
+    </javascript>
+  </best_practices>
+
+  <cross_language_communication>
+    <zero_copy>JS 层通过 WASM 内存缓冲区视图直接读取顶点和命令数据，绝对禁止不必要的数据复制。</zero_copy>
+    <memory_growth_warning>WASM 分配内存导致底层的 WebAssembly Memory grow 时，所有 TypedArray 视图会失效 (Detached)。JS 层必须处理，重新获取视图。</memory_growth_warning>
+    <serialization_contract>WASM command.h 和 JS command-constants.js 必须严格同步。</serialization_contract>
+  </cross_language_communication>
+
+  <toolchain>
+    <script path="tools/wasm-compile.sh">调用 CMake 和 Emscripten 编译 C 代码并生成 WASM 模块</script>
+    <script path="tools/js-build.sh">调用 CMake 和 Emscripten 编译 C 代码并生成 WASM 模块</script>
+    <script path="tools/build-all.sh">全量构建脚本</script>
+    <script path="tools/serve.py">本地简易 HTTP 服务器（规避 CORS 和 WASM MIME 限制）</script>
+  </toolchain>
+
+  <ai_directives>
+    <directive id="1" title="构建意识">修改 src/wasm/ 下的 .c 或 .h 文件后，必须执行 tools/wasm-compile.sh</directive>
+    <directive id="2" title="API 前瞻性">使用最新的 W3C WebGPU 标准 API，遇到废弃警告主动实施重构替换</directive>
+    <directive id="3" title="架构纪律">严禁将 WASM 重度计算泄露到 JS 层。JS 只负责解析命令和提交渲染</directive>
+    <directive id="4" title="日志与调试">严禁在每帧渲染循环中留下未经节流的 printf 以防性能衰退</directive>
+    <directive id="5" title="代码注释">除非特别要求，否则在代码中不要添加注释</directive>
+  </ai_directives>
+
+  <core_code_paths>
+    <javascript>
+      <file path="src/js/main.js">主应用逻辑, TriangleApp</file>
+      <file path="src/js/drawing-interaction-manager.js">鼠标交互管理</file>
+      <file path="src/js/webgpu-renderer.js">WebGPU 渲染器</file>
+      <file path="src/js/resource-manager.js">WebGPU 资源管理</file>
+    </javascript>
+    <wasm>
+      <file path="src/wasm/src/stroke.c">笔画数据结构与操作</file>
+      <file path="src/wasm/src/scene.c">场景管理，包含笔画集合</file>
+      <file path="src/wasm/src/command_buffer.c">渲染命令缓冲区</file>
+    </wasm>
+  </core_code_paths>
+</agent_guidelines>

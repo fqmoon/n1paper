@@ -18,8 +18,7 @@ class TriangleApp {
          */
         this.canvas = null;
 
-        this._wasmCmdBuf = null;
-        this._wasmScene = null;
+        this._wasmCtx = null;
     }
 
     async init() {
@@ -92,11 +91,8 @@ class TriangleApp {
     async initWasmRenderer() {
         const exports = this.wasmModule.instance.exports;
 
-        // TODO 这2个都必须是方法，不然会有引用失效问题
-        // 初始化渲染器 (最大100个对象，命令缓冲区64KB)
-        this._wasmCmdBuf = exports.CommandBuffer_new(1024 * 64);
-        this._wasmScene = exports.Scene_new(100);
-        if (this._wasmScene == 0) {
+        this._wasmCtx = exports.Context_new();
+        if (this._wasmCtx == 0) {
             throw new Error('Failed to initialize WASM scene');
         }
 
@@ -114,19 +110,16 @@ class TriangleApp {
     startStroke(x, y, pressure, tilt, ori) {
         const exports = this.wasmModule.instance.exports;
 
-        const strokeId = exports.Scene_create_stroke(this._wasmScene);
-        const strokePtr = exports.Scene_get_stroke(this._wasmScene, strokeId);
+        const strokeId = exports.Context_create_stroke(this._wasmCtx);
 
         this._currentDrawingStrokeId = strokeId;
-        // TODO wasm是不是应该对JS端接口，全部用id访问，而指针是作为内部的接口
-        this._currentDrawingStrokePtr = strokePtr;
 
         // void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
-        exports.Stroke_add_point(strokePtr, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        exports.Context_add_stroke_point(this._wasmCtx, strokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
-        const wasmMemoryInfo = new Uint32Array(exports.HEAPU8.buffer, strokePtr, 2);
-        const pointsPtr = wasmMemoryInfo[0];
-        const pointCount = wasmMemoryInfo[1];
+        // 获取笔画点数据，用于注册WebGPU资源
+        const pointsPtr = exports.Context_get_stroke_points_ptr(this._wasmCtx, strokeId);
+        const pointCount = exports.Context_get_stroke_point_count(this._wasmCtx, strokeId);
         const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
 
         const layout = this.renderer.getStrokeLayout()
@@ -143,18 +136,16 @@ class TriangleApp {
      * @param {number} ori Orientation value.
      */
     addPointToStroke(x, y, pressure, tilt, ori) {
-        if (this._currentDrawingStrokePtr === null) {
+        if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
             return;
         }
 
         const exports = this.wasmModule.instance.exports;
 
-        exports.Stroke_add_point(this._currentDrawingStrokePtr, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-
-        const wasmMemoryInfo = new Uint32Array(exports.HEAPU8.buffer, this._currentDrawingStrokePtr, 2);
-        const pointsPtr = wasmMemoryInfo[0];
-        const pointCount = wasmMemoryInfo[1];
+        exports.Context_add_stroke_point(this._wasmCtx, this._currentDrawingStrokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        const pointsPtr = exports.Context_get_stroke_points_ptr(this._wasmCtx, this._currentDrawingStrokeId);
+        const pointCount = exports.Context_get_stroke_point_count(this._wasmCtx, this._currentDrawingStrokeId);
         const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
 
         this.renderContext.getSrcMgr().updateStroke(this._currentDrawingStrokeId, view);
@@ -163,10 +154,8 @@ class TriangleApp {
     /**
      * Ends the current stroke.
      */
-    endStroke() {
-        if (this._currentDrawingStrokePtr === null) return;
+    endStroke() { // TODO: WASM侧是否需要一个end_stroke来做清理？
         this._currentDrawingStrokeId = null;
-        this._currentDrawingStrokePtr = null;
         console.log('Stroke ended.');
     }
 
@@ -181,11 +170,11 @@ class TriangleApp {
         const exports = this.wasmModule.instance.exports;
 
         // 有没有办法多线程
-        console.log('生成渲染命令...');
-        exports.Scene_generate_render_commands(this._wasmScene, this._wasmCmdBuf);
-        const commandCount = exports.CommandBuffer_get_commmand_count(this._wasmCmdBuf);
-        const commandSize = exports.CommandBuffer_get_command_size(this._wasmCmdBuf);
-        const commandPtr = exports.CommandBuffer_get_data(this._wasmCmdBuf);
+        console.log('生成渲染和业务命令...');
+        exports.Context_generate_render_commands(this._wasmCtx);
+        const commandCount = exports.Context_get_command_count(this._wasmCtx);
+        const commandSize = exports.Context_get_command_buffer_size(this._wasmCtx);
+        const commandPtr = exports.Context_get_command_buffer_data(this._wasmCtx);
         if (!commandPtr) {
             throw new Error('No render commands generated');
         }
@@ -242,10 +231,10 @@ class TriangleApp {
     }
 
     cleanup() {
-        if (this.wasmModule && this._wasmScene) {
+        if (this.wasmModule && this._wasmCtx) {
             const exports = this.wasmModule.instance.exports;
-            exports.Scene_clean(this._wasmScene);
-            this._wasmScene = null;
+            exports.Context_free(this._wasmCtx);
+            this._wasmCtx = null;
         }
 
         if (this.renderContext) {

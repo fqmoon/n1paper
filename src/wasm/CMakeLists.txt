@@ -50,17 +50,16 @@ target_link_options(app PRIVATE
 )
 
 set(MY_EXPORTED_FUNCTIONS
-  "_CommandBuffer_new"
-  "_CommandBuffer_get_data"
-  "_CommandBuffer_get_commmand_count"
-  "_CommandBuffer_get_command_size"
-  "_Stroke_init"
-  "_Stroke_add_point"
-  "_Scene_clean"
-  "_Scene_generate_render_commands"
-  "_Scene_new"
-  "_Scene_create_stroke"
-  "_Scene_get_stroke"
+  "_Context_new"
+  "_Context_free"
+  "_Context_generate_render_commands"
+  "_Context_get_command_buffer_data"
+  "_Context_get_command_buffer_size"
+  "_Context_create_stroke"
+  "_Context_add_stroke_point"
+  "_Context_get_stroke_points_ptr"
+  "_Context_get_stroke_point_count"
+  "_Context_get_command_count"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton
