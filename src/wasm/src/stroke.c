@@ -15,6 +15,16 @@ void Stroke_init(Stroke *stroke)
     stroke->point_count = 0;
 }
 
+void Stroke_destroy(Stroke *stroke)
+{
+    if (stroke->points)
+    {
+        free(stroke->points);
+    }
+    stroke->point_count = 0;
+    stroke->point_capacity = 0;
+}
+
 void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
 {
     if (!stroke)

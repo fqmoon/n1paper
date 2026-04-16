@@ -103,7 +103,7 @@ uint32_t CommandBuffer_get_count(const CommandBuffer *cmd_buffer)
     return cmd_buffer->command_count;
 }
 
-void CommandBuffer_clean(CommandBuffer *cmd_buffer)
+void CommandBuffer_destroy(CommandBuffer *cmd_buffer)
 {
     if (cmd_buffer->data)
     {

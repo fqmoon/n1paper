@@ -2,7 +2,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// 笔迹点结构
 typedef struct StrokePoint
 {
     float x, y, z;
@@ -14,7 +13,6 @@ typedef struct StrokePoint
     uint64_t time;
 } StrokePoint;
 
-// 笔迹结构
 typedef struct Stroke
 {
     StrokePoint *points;     // 点数组
@@ -23,4 +21,6 @@ typedef struct Stroke
 } Stroke;
 
 void Stroke_init(Stroke *stroke);
+void Stroke_destroy(Stroke *stroke);
+
 void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);

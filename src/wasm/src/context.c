@@ -41,7 +41,7 @@ void Context_reset(Context *ctx)
     // TODO
 }
 
-void Context_clean(Context *ctx)
+void Context_destroy(Context *ctx)
 {
     if (!ctx)
         return;
@@ -50,16 +50,14 @@ void Context_clean(Context *ctx)
     {
         for (uint32_t i = 0; i < ctx->max_strokes; i++)
         {
-            if (ctx->strokes[i].points)
-            {
-                free(ctx->strokes[i].points);
-            }
+            Stroke_destroy(&ctx->strokes[i]);
         }
         free(ctx->strokes);
         ctx->strokes = NULL;
     }
     ctx->stroke_count = 0;
-    CommandBuffer_clean(&ctx->cmd_buf);
+    ctx->max_strokes = 0;
+    CommandBuffer_destroy(&ctx->cmd_buf);
 }
 
 void Context_free(Context *ctx)
@@ -67,11 +65,11 @@ void Context_free(Context *ctx)
     if (!ctx)
         return;
 
-    Context_clean(ctx);
+    Context_destroy(ctx);
     free(ctx);
 }
 
-Stroke *Context_get_stroke_internal(Context *ctx, uint32_t stroke_id)
+Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id)
 {
     if (!ctx || stroke_id >= ctx->max_strokes)
         return NULL;
@@ -95,7 +93,7 @@ void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y
     if (!ctx)
         return;
 
-    Stroke *stroke = Context_get_stroke_internal(ctx, stroke_id);
+    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
     if (stroke)
     {
         Stroke_add_point(stroke, x, y, z, width, color, pressure, tilt, ori, time);
@@ -161,7 +159,7 @@ uint8_t *Context_get_stroke_points_ptr(Context *ctx, uint32_t stroke_id)
 {
     if (!ctx)
         return NULL;
-    Stroke *stroke = Context_get_stroke_internal(ctx, stroke_id);
+    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
     if (stroke)
         return (uint8_t *)stroke->points;
     return NULL;
@@ -171,6 +169,6 @@ uint32_t Context_get_stroke_point_count(Context *ctx, uint32_t stroke_id)
 {
     if (!ctx)
         return 0;
-    Stroke *stroke = Context_get_stroke_internal(ctx, stroke_id);
+    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
     return stroke ? stroke->point_count : 0;
 }
