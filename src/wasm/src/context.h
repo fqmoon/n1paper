@@ -1,13 +1,12 @@
 #pragma once
 #include "command.h"
+#include "utarray.h"
 
 typedef struct Stroke Stroke;
 
 typedef struct Context
 {
-    Stroke *strokes;
-    uint32_t stroke_count;
-    uint32_t max_strokes;
+    UT_array strokes;
     CommandBuffer cmd_buf;
 } Context;
 

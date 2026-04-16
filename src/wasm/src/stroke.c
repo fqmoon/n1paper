@@ -25,6 +25,34 @@ void Stroke_destroy(Stroke *stroke)
     stroke->point_capacity = 0;
 }
 
+void Stroke_copy(Stroke *dst, const Stroke *src)
+{
+    if (!dst || !src)
+        return;
+
+    dst->point_count = src->point_count;
+    dst->point_capacity = src->point_capacity;
+
+    dst->points = (StrokePoint *)malloc(src->point_capacity * sizeof(StrokePoint));
+    assert(dst->points && "OOM!");
+    memcpy(dst->points, src->points, src->point_count * sizeof(StrokePoint));
+}
+
+void stroke_utarray_init(void *elt)
+{
+    Stroke_init((Stroke *)elt);
+}
+
+void stroke_utarray_dtor(void *elt)
+{
+    Stroke_destroy((Stroke *)elt);
+}
+
+void stroke_utarray_copy(void *dst, const void *src)
+{
+    Stroke_copy((Stroke *)dst, (const Stroke *)src);
+}
+
 void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
 {
     if (!stroke)

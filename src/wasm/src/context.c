@@ -5,8 +5,14 @@
 #include <assert.h>
 #include <stdlib.h>
 
-#define DEFAULT_MAX_SCENE_OBJECTS 1024
 #define DEFAULT_CMD_BUFFER_SIZE (1024 * 1024) // 1MB 初始命令缓冲区大小
+
+static const UT_icd stroke_icd = {
+    .sz = sizeof(Stroke),
+    .init = stroke_utarray_init,
+    .copy = stroke_utarray_copy,
+    .dtor = stroke_utarray_dtor,
+};
 
 Context *Context_new()
 {
@@ -23,16 +29,8 @@ void Context_init(Context *ctx)
     if (!ctx)
         return;
 
-    ctx->max_strokes = DEFAULT_MAX_SCENE_OBJECTS;
-    ctx->strokes = (Stroke *)malloc(ctx->max_strokes * sizeof(Stroke));
-    ctx->stroke_count = 0;
-
-    for (uint32_t i = 0; i < ctx->max_strokes; i++)
-    {
-        ctx->strokes[i].points = NULL;
-        ctx->strokes[i].point_count = 0;
-        ctx->strokes[i].point_capacity = 0;
-    }
+    utarray_init(&ctx->strokes, &stroke_icd);
+    utarray_reserve(&ctx->strokes, 100);
     CommandBuffer_init(&ctx->cmd_buf, DEFAULT_CMD_BUFFER_SIZE);
 }
 
@@ -46,17 +44,7 @@ void Context_destroy(Context *ctx)
     if (!ctx)
         return;
 
-    if (ctx->strokes)
-    {
-        for (uint32_t i = 0; i < ctx->max_strokes; i++)
-        {
-            Stroke_destroy(&ctx->strokes[i]);
-        }
-        free(ctx->strokes);
-        ctx->strokes = NULL;
-    }
-    ctx->stroke_count = 0;
-    ctx->max_strokes = 0;
+    utarray_done(&ctx->strokes);
     CommandBuffer_destroy(&ctx->cmd_buf);
 }
 
@@ -71,20 +59,17 @@ void Context_free(Context *ctx)
 
 Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id)
 {
-    if (!ctx || stroke_id >= ctx->max_strokes)
+    if (!ctx || stroke_id >= utarray_len(&ctx->strokes))
         return NULL;
-    return &ctx->strokes[stroke_id];
+    return (Stroke *)utarray_eltptr(&ctx->strokes, stroke_id);
 }
 
 uint32_t Context_create_stroke(Context *ctx)
 {
     if (!ctx)
         return -1;
-    const uint32_t stroke_id = ctx->stroke_count;
-    if (stroke_id >= ctx->max_strokes)
-        return -1; // Context 已满
-    Stroke_init(&ctx->strokes[stroke_id]);
-    ctx->stroke_count++;
+    const uint32_t stroke_id = utarray_len(&ctx->strokes);
+    utarray_extend_back(&ctx->strokes);
     return stroke_id;
 }
 
@@ -107,13 +92,13 @@ int Context_generate_render_commands(Context *ctx)
 
     CommandBuffer_reset(&ctx->cmd_buf);
 
-    if (ctx->stroke_count > 0)
+    if (utarray_len(&ctx->strokes) > 0)
     {
-        printf("生成笔迹渲染命令: 笔迹数量=%d\n", ctx->stroke_count);
+        printf("生成笔迹渲染命令: 笔迹数量=%u\n", utarray_len(&ctx->strokes));
 
-        for (uint32_t i = 0; i < ctx->stroke_count; i++)
+        for (uint32_t i = 0; i < utarray_len(&ctx->strokes); i++)
         {
-            Stroke *stroke = &ctx->strokes[i];
+            Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
             // TODO 判定条件fix
             // assert(stroke->points); // 假设 stroke->points 在 stroke_count > 0 时总是有效
             if (stroke->points) // 检查笔画是否已初始化并有点

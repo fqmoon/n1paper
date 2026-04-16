@@ -52,7 +52,6 @@ void *CommandBuffer_add_command(CommandBuffer *cmd_buffer, RenderCommandId type,
     // 检查是否有足够空间（使用对齐后的大小）
     if (aligned_used + total_size > cmd_buffer->size)
     {
-        // 扩展缓冲区
         uint32_t new_size = cmd_buffer->size * 2;
         while (aligned_used + total_size > new_size)
         {

@@ -22,5 +22,10 @@ typedef struct Stroke
 
 void Stroke_init(Stroke *stroke);
 void Stroke_destroy(Stroke *stroke);
+void Stroke_copy(Stroke *dst, const Stroke *src);
+
+void stroke_utarray_init(void *elt);
+void stroke_utarray_dtor(void *elt);
+void stroke_utarray_copy(void *dst, const void *src);
 
 void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
