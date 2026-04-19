@@ -11,7 +11,7 @@ add_executable(app
 )
 
 target_include_directories(app PRIVATE
-  third_party/uthash
+  third_party
 )
 
 if(NOT DEFINED EMSCRIPTEN)

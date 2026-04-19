@@ -1,6 +1,6 @@
 #pragma once
 #include "command.h"
-#include "utarray.h"
+#include "uthash/utarray.h"
 
 typedef struct Stroke Stroke;
 

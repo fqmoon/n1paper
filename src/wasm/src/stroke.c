@@ -18,11 +18,15 @@ void Stroke_init(Stroke *stroke)
 
     utarray_init(&stroke->points, &strokepoint_icd);
     utarray_reserve(&stroke->points, 64);
+
+    glm_aabb2d_invalidate(stroke->aabb);
 }
 
 void Stroke_destroy(Stroke *stroke)
 {
     utarray_done(&stroke->points);
+
+    glm_aabb2d_invalidate(stroke->aabb);
 }
 
 void Stroke_copy(Stroke *dst, const Stroke *src)
@@ -32,6 +36,8 @@ void Stroke_copy(Stroke *dst, const Stroke *src)
 
     utarray_init(&dst->points, &strokepoint_icd);
     utarray_concat(&dst->points, (UT_array *)&src->points);
+
+    glm_aabb2d_copy(src->aabb, dst->aabb);
 }
 
 void stroke_utarray_init(void *elt)
@@ -66,4 +72,16 @@ void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, ui
     point.time = time;
 
     utarray_push_back(&stroke->points, &point);
+
+    vec2 pos2d = {x, y};
+    glm_vec2_minv(stroke->aabb[0], pos2d, stroke->aabb[0]);
+    glm_vec2_maxv(stroke->aabb[1], pos2d, stroke->aabb[1]);
+    // printf("aabb:[%f, %f, %f, %f]\n",
+    //        stroke->aabb[0][0], stroke->aabb[0][1],
+    //        stroke->aabb[1][0], stroke->aabb[1][1]);
+}
+
+const vec2 *Stroke_get_aabb(const Stroke *stroke)
+{
+    return stroke->aabb;
 }
