@@ -6,7 +6,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_executable(app
   src/context.c
-  src/command.c
   src/stroke.c
   src/strokepoint.c
 )
@@ -52,14 +51,10 @@ target_link_options(app PRIVATE
 set(MY_EXPORTED_FUNCTIONS
   "_Context_new"
   "_Context_free"
-  "_Context_generate_render_commands"
-  "_Context_get_command_buffer_data"
-  "_Context_get_command_buffer_size"
   "_Context_create_stroke"
   "_Context_add_stroke_point"
   "_Context_get_all_points_ptr"
   "_Context_get_all_points_count"
-  "_Context_get_command_count"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

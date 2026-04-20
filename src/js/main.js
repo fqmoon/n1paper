@@ -8,10 +8,6 @@ class App {
     constructor() {
         /** @type WebGPURenderer */
         this.renderer = null;
-        /**
-         * @type CommandExecutor
-         */
-        this.commandExecutor = null;
         this.wasmModule = null;
         /**
          * @type HTMLCanvasElement
@@ -53,7 +49,6 @@ class App {
                 this.wasmModule,
             );
 
-            this.commandExecutor = new CommandExecutor(this.renderContext);
             await this.initWasmRenderer();
             this.drawingManager = new DrawingInteractionManager(this.canvas, this);
             this.requestRenderOnce();
@@ -165,36 +160,6 @@ class App {
         this.renderer.beginFrame();
         this.renderer.drawStrokes(this.renderContext.getSrcMgr().getResource(0).bindGroup)
         this.renderer.endFrame();
-
-        // 弃用命令
-
-        // if (!this.commandExecutor) {
-            // console.log('_renderOnce failed, commandExecutor:', this.commandExecutor);
-            // return;
-        // }
-
-        // const exports = this.wasmModule.instance.exports;
-
-        // // 有没有办法多线程
-        // console.log('生成渲染和业务命令...');
-        // exports.Context_generate_render_commands(this._wasmCtx);
-        // const commandCount = exports.Context_get_command_count(this._wasmCtx);
-        // const commandSize = exports.Context_get_command_buffer_size(this._wasmCtx);
-        // const commandPtr = exports.Context_get_command_buffer_data(this._wasmCtx);
-        // if (!commandPtr) {
-        //     throw new Error('No render commands generated');
-        // }
-        // console.log(`生成了 ${commandCount} 个渲染命令，总大小 ${commandSize} 字节`);
-
-        // console.log('执行渲染命令...');
-        // const currentHeap = exports.HEAPU8;
-        // const commands = new Uint8Array(
-        //     currentHeap.buffer,
-        //     commandPtr,
-        //     commandSize,
-        // );
-        // this.commandExecutor.executeCommands(commands);
-        // console.log('命令执行完成');
     }
 
     requestRenderOnce() {
@@ -281,4 +246,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // 导出给HTML使用
+window.App = App;
+
 window.App = App;
