@@ -8,6 +8,7 @@ add_executable(app
   src/context.c
   src/command.c
   src/stroke.c
+  src/strokepoint.c
 )
 
 target_include_directories(app PRIVATE

@@ -7,15 +7,18 @@
 
 typedef struct Stroke
 {
-    UT_array points;
+    uint32_t point_idx;
+    uint32_t point_count;
     vec2 aabb[2];
 } Stroke;
+
+extern const UT_icd stroke_icd;
 
 void Stroke_init(Stroke *stroke);
 void Stroke_destroy(Stroke *stroke);
 void Stroke_copy(Stroke *dst, const Stroke *src);
 
-void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
+void Stroke_add_point(Stroke *stroke, float x, float y);
 
 const vec2 *Stroke_get_aabb(const Stroke *stroke);
 

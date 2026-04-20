@@ -6,6 +6,7 @@ typedef struct Stroke Stroke;
 
 typedef struct Context
 {
+    UT_array stroke_points;
     UT_array strokes;
     CommandBuffer cmd_buf;
 } Context;

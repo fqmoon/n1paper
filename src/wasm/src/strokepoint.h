@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "uthash/utarray.h"
 
 typedef struct StrokePoint
 {
@@ -12,3 +13,5 @@ typedef struct StrokePoint
     float ori;
     uint64_t time;
 } StrokePoint;
+
+extern const UT_icd strokepoint_icd;

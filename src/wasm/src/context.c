@@ -7,13 +7,6 @@
 
 #define DEFAULT_CMD_BUFFER_SIZE (1024 * 1024) // 1MB 初始命令缓冲区大小
 
-static const UT_icd stroke_icd = {
-    .sz = sizeof(Stroke),
-    .init = stroke_utarray_init,
-    .copy = stroke_utarray_copy,
-    .dtor = stroke_utarray_dtor,
-};
-
 Context *Context_new()
 {
     Context *ctx = (Context *)malloc(sizeof(Context));
@@ -28,6 +21,9 @@ void Context_init(Context *ctx)
 {
     if (!ctx)
         return;
+
+    utarray_init(&ctx->stroke_points, &strokepoint_icd);
+    utarray_reserve(&ctx->stroke_points, 1024);
 
     utarray_init(&ctx->strokes, &stroke_icd);
     utarray_reserve(&ctx->strokes, 100);
@@ -44,6 +40,7 @@ void Context_destroy(Context *ctx)
     if (!ctx)
         return;
 
+    utarray_done(&ctx->stroke_points);
     utarray_done(&ctx->strokes);
     CommandBuffer_destroy(&ctx->cmd_buf);
 }
@@ -70,6 +67,13 @@ uint32_t Context_create_stroke(Context *ctx)
         return -1;
     const uint32_t stroke_id = utarray_len(&ctx->strokes);
     utarray_extend_back(&ctx->strokes);
+
+    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    if (stroke) {
+        stroke->point_idx = utarray_len(&ctx->stroke_points);
+        stroke->point_count = 0;
+    }
+
     return stroke_id;
 }
 
@@ -78,10 +82,23 @@ void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y
     if (!ctx)
         return;
 
+    StrokePoint point;
+    point.x = x;
+    point.y = y;
+    point.z = z;
+    point.width = width;
+    point.color = color;
+    point.pressure = pressure;
+    point.tilt = tilt;
+    point.ori = ori;
+    point.time = time;
+
+    utarray_push_back(&ctx->stroke_points, &point);
+
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
     if (stroke)
     {
-        Stroke_add_point(stroke, x, y, z, width, color, pressure, tilt, ori, time);
+        Stroke_add_point(stroke, x, y);
     }
 }
 
@@ -101,7 +118,7 @@ int Context_generate_render_commands(Context *ctx)
             Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
             // TODO 判定条件fix
             // assert(stroke->points); // 假设 stroke->points 在 stroke_count > 0 时总是有效
-            if (utarray_len(&stroke->points) > 0) // 检查笔画是否已初始化并有点
+            if (stroke->point_count > 0) // 检查笔画是否已初始化并有点
             {
                 DrawInstancedCommand *cmd = (DrawInstancedCommand *)CommandBuffer_add_command(
                     &ctx->cmd_buf, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
@@ -145,8 +162,9 @@ uint8_t *Context_get_stroke_points_ptr(Context *ctx, uint32_t stroke_id)
     if (!ctx)
         return NULL;
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    if (stroke)
-        return (uint8_t *)stroke->points.d;
+    if (stroke && stroke->point_count > 0) {
+        return (uint8_t *)utarray_eltptr(&ctx->stroke_points, stroke->point_idx);
+    }
     return NULL;
 }
 
@@ -155,5 +173,5 @@ uint32_t Context_get_stroke_point_count(Context *ctx, uint32_t stroke_id)
     if (!ctx)
         return 0;
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    return stroke ? utarray_len(&stroke->points) : 0;
+    return stroke ? stroke->point_count : 0;
 }
