@@ -38,6 +38,8 @@ export class WebGPURenderer {
          * @type GPUBindGroup
          */
         this._uniformBindGroup = null;
+
+        this.inited = false
     }
 
     getStrokeLayout() {
@@ -69,6 +71,8 @@ export class WebGPURenderer {
         });
 
         await this.createSdfPipeline(canvasFormat);
+
+        this.inited = true
     }
 
     async createSdfPipeline(format) {
@@ -250,12 +254,16 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
     // 开始渲染帧（创建编码器和渲染通道）
     beginFrame() {
+        if (!this.inited) return
+
         this.currentEncoder = this.device.createCommandEncoder();
         this.beginRenderPass(this.context);
     }
 
     // 结束渲染帧（提交命令）
     endFrame() {
+        if (!this.inited) return
+
         if (this.currentPass) {
             this.currentPass.end();
         }

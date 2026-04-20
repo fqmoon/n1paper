@@ -15,6 +15,8 @@ class App {
         this.canvas = null;
 
         this._wasmCtx = null;
+
+        this.inited = false
     }
 
     async init() {
@@ -53,7 +55,8 @@ class App {
             this.drawingManager = new DrawingInteractionManager(this.canvas, this);
             this.requestRenderOnce();
 
-            console.log('Triangle app with command-based rendering initialized successfully');
+            console.log('App initialized successfully');
+            this.inited = true
         } catch (error) {
             console.error('Failed to initialize triangle app:', error);
             this.showError(error.message);
@@ -156,9 +159,15 @@ class App {
 
     _renderOnce() {
         console.log('=== renderOnce() 被调用 ===');
+        if (!this.inited) return
 
         this.renderer.beginFrame();
-        this.renderer.drawStrokes(this.renderContext.getSrcMgr().getResource(0).bindGroup)
+
+        let res = this.renderContext.getSrcMgr().getResource(0)
+        if (res)
+            this.renderer.drawStrokes(res.bindGroup)
+        else
+            console.warn(`Get resource failed with id=${0}`)
         this.renderer.endFrame();
     }
 
