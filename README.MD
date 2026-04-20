@@ -20,3 +20,20 @@
 - [ ] 笔画渲染优化，支持笔锋、颜色等
 - [ ] 画布缩放、移动
 - [ ] 笔记数据导入、导出
+
+# 项目编译
+执行 `./tools/build-all.sh` 一键编译脚本，即可在`./dist/`目录打包好WEB网站。开发中可以用`./tools/serve.py` 运行开发服务器的脚本。
+
+# 代码目录
+
+- `./` 项目根目录，是一个NPM模块
+- `./src/` 整体源码目录
+- `./src/js/` JS源码目录
+- `./src/wasm/` WASM的CMAKE模块目录
+- `./src/wasm/src/` WASM的C语言源码
+- `./src/wasm/third_party/` WASM的三方库
+- `./src/wasm/build/` WASM模块编译目录
+- `./dist/` 打包的目标目录
+- `./tools/` 工具脚本目录
+- `./tools/build-all.sh` 一键编译脚本
+- `./tools/serve.py` 运行开发服务器的脚本
