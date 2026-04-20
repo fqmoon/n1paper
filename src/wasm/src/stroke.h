@@ -1,19 +1,9 @@
 #pragma once
+#include "strokepoint.h"
 #include "uthash/utarray.h"
 #include "cglm/cglm.h"
 #include <stdint.h>
 #include <stdbool.h>
-
-typedef struct StrokePoint
-{
-    float x, y, z;
-    float width; // 宽度（类似半径）
-    uint32_t color;
-    float pressure;
-    float tilt;
-    float ori;
-    uint64_t time;
-} StrokePoint;
 
 typedef struct Stroke
 {
