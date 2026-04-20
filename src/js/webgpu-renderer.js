@@ -5,11 +5,11 @@ export class WebGPURenderer {
          */
         this.canvas = canvas;
         /**
-         * @type GPUDevice?
+         * @type GPUDevice
          */
         this.device = null;
         /**
-         * @type GPUCanvasContext?
+         * @type GPUCanvasContext
          */
         this.context = null;
         /**
@@ -246,5 +246,51 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
     getUniformBindGroup() {
         return this._uniformBindGroup
+    }
+
+    // 开始渲染帧（创建编码器和渲染通道）
+    beginFrame() {
+        this.currentEncoder = this.device.createCommandEncoder();
+        this.beginRenderPass(this.context);
+    }
+
+    // 结束渲染帧（提交命令）
+    endFrame() {
+        if (this.currentPass) {
+            this.currentPass.end();
+        }
+
+        if (this.currentEncoder) {
+            const commandBuffer = this.currentEncoder.finish();
+            this.device.queue.submit([commandBuffer]);
+        }
+
+        this.currentEncoder = null;
+        this.currentPass = null;
+    }
+
+    // 开始渲染通道
+    beginRenderPass(context) {
+        const canvasTexture = context.getCurrentTexture();
+        const renderPassDescriptor = {
+            colorAttachments: [{
+                view: canvasTexture.createView(),
+                loadOp: 'clear',
+                storeOp: 'store',
+                clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
+            }]
+        };
+
+        this.currentPass = this.currentEncoder.beginRenderPass(renderPassDescriptor);
+
+        this.currentPass.setPipeline(this.sdfPipeline);
+        this.currentPass.setBindGroup(1, this.getUniformBindGroup())
+    }
+
+    drawStrokes(bindGroup) {
+        console.log(`bind group=${bindGroup}`);
+        this.currentPass.setBindGroup(0, bindGroup);
+        // vertex在shader内是硬编码的，对应3个顶点
+        this.currentPass.draw(3);
     }
 }

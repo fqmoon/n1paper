@@ -4,11 +4,11 @@
 export class DrawingInteractionManager {
     /**
      * @param {HTMLCanvasElement} canvas The canvas element to listen for events on.
-     * @param {object} triangleApp The TriangleApp instance to call drawing methods on.
+     * @param {App} app The TriangleApp instance to call drawing methods on.
      */
-    constructor(canvas, triangleApp) {
+    constructor(canvas, app) {
         this._canvas = canvas;
-        this._app = triangleApp;
+        this._app = app;
         this._isDrawing = false;
 
         this._canvas.addEventListener('mousedown', this._onMouseDown.bind(this));

@@ -54,6 +54,16 @@ void Context_free(Context *ctx)
     free(ctx);
 }
 
+uint8_t *Context_get_all_points_ptr(Context *ctx)
+{
+    return utarray_eltptr(&ctx->stroke_points, 0);
+}
+
+uint32_t Context_get_all_points_count(Context *ctx)
+{
+    return utarray_len(&ctx->stroke_points);
+}
+
 Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id)
 {
     if (!ctx || stroke_id >= utarray_len(&ctx->strokes))
@@ -69,7 +79,8 @@ uint32_t Context_create_stroke(Context *ctx)
     utarray_extend_back(&ctx->strokes);
 
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    if (stroke) {
+    if (stroke)
+    {
         stroke->point_idx = utarray_len(&ctx->stroke_points);
         stroke->point_count = 0;
     }
@@ -120,14 +131,14 @@ int Context_generate_render_commands(Context *ctx)
             // assert(stroke->points); // 假设 stroke->points 在 stroke_count > 0 时总是有效
             if (stroke->point_count > 0) // 检查笔画是否已初始化并有点
             {
-                DrawInstancedCommand *cmd = (DrawInstancedCommand *)CommandBuffer_add_command(
-                    &ctx->cmd_buf, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
-                if (cmd)
-                {
+        DrawInstancedCommand *cmd = (DrawInstancedCommand *)CommandBuffer_add_command(
+            &ctx->cmd_buf, RENDER_CMD_DRAW_INSTANCED, sizeof(DrawInstancedCommand));
+        if (cmd)
+        {
                     cmd->vertex_resource_id = i; // 暂时使用笔画 ID 作为资源 ID
-                    cmd->instance_resource_id = 0;
-                    cmd->instance_count = 0;
-                    cmd->_padding = 0;
+            cmd->instance_resource_id = 0;
+            cmd->instance_count = 0;
+            cmd->_padding = 0;
                 }
             }
         }
@@ -155,23 +166,4 @@ int Context_get_command_count(const Context *ctx)
     if (!ctx)
         return 0;
     return CommandBuffer_get_commmand_count(&ctx->cmd_buf);
-}
-
-uint8_t *Context_get_stroke_points_ptr(Context *ctx, uint32_t stroke_id)
-{
-    if (!ctx)
-        return NULL;
-    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    if (stroke && stroke->point_count > 0) {
-        return (uint8_t *)utarray_eltptr(&ctx->stroke_points, stroke->point_idx);
-    }
-    return NULL;
-}
-
-uint32_t Context_get_stroke_point_count(Context *ctx, uint32_t stroke_id)
-{
-    if (!ctx)
-        return 0;
-    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    return stroke ? stroke->point_count : 0;
 }

@@ -26,5 +26,6 @@ export class RenderContext {
     getDevice() { return this._device; }
     getContext() { return this._context; }
     getRenderer() { return this._renderer }
+    // TOOD 写许该实现成不同内容的对象不共用？比如stroke专用啥的
     getSrcMgr() { return this._resourceManager }
 }

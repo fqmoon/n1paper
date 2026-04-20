@@ -118,12 +118,12 @@ class App {
         exports.Context_add_stroke_point(this._wasmCtx, strokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
         // 获取笔画点数据，用于注册WebGPU资源
-        const pointsPtr = exports.Context_get_stroke_points_ptr(this._wasmCtx, strokeId);
-        const pointCount = exports.Context_get_stroke_point_count(this._wasmCtx, strokeId);
+        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx, strokeId);
+        const pointCount = exports.Context_get_all_points_count(this._wasmCtx, strokeId);
         const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
 
         const layout = this.renderer.getStrokeLayout()
-        this.renderContext.getSrcMgr().registerStroke(strokeId, view, layout);
+        this.renderContext.getSrcMgr().registerStroke(0, view, layout);
         console.log(`Started stroke with ID: ${strokeId}`);
     }
 
@@ -144,11 +144,11 @@ class App {
         const exports = this.wasmModule.instance.exports;
 
         exports.Context_add_stroke_point(this._wasmCtx, this._currentDrawingStrokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-        const pointsPtr = exports.Context_get_stroke_points_ptr(this._wasmCtx, this._currentDrawingStrokeId);
-        const pointCount = exports.Context_get_stroke_point_count(this._wasmCtx, this._currentDrawingStrokeId);
+        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx, this._currentDrawingStrokeId);
+        const pointCount = exports.Context_get_all_points_count(this._wasmCtx, this._currentDrawingStrokeId);
         const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
 
-        this.renderContext.getSrcMgr().updateStroke(this._currentDrawingStrokeId, view);
+        this.renderContext.getSrcMgr().updateStroke(0, view);
     }
 
     /**
@@ -162,33 +162,39 @@ class App {
     _renderOnce() {
         console.log('=== renderOnce() 被调用 ===');
 
-        if (!this.commandExecutor) {
-            console.log('_renderOnce failed, commandExecutor:', this.commandExecutor);
-            return;
-        }
+        this.renderer.beginFrame();
+        this.renderer.drawStrokes(this.renderContext.getSrcMgr().getResource(0).bindGroup)
+        this.renderer.endFrame();
 
-        const exports = this.wasmModule.instance.exports;
+        // 弃用命令
 
-        // 有没有办法多线程
-        console.log('生成渲染和业务命令...');
-        exports.Context_generate_render_commands(this._wasmCtx);
-        const commandCount = exports.Context_get_command_count(this._wasmCtx);
-        const commandSize = exports.Context_get_command_buffer_size(this._wasmCtx);
-        const commandPtr = exports.Context_get_command_buffer_data(this._wasmCtx);
-        if (!commandPtr) {
-            throw new Error('No render commands generated');
-        }
-        console.log(`生成了 ${commandCount} 个渲染命令，总大小 ${commandSize} 字节`);
+        // if (!this.commandExecutor) {
+            // console.log('_renderOnce failed, commandExecutor:', this.commandExecutor);
+            // return;
+        // }
 
-        console.log('执行渲染命令...');
-        const currentHeap = exports.HEAPU8;
-        const commands = new Uint8Array(
-            currentHeap.buffer,
-            commandPtr,
-            commandSize,
-        );
-        this.commandExecutor.executeCommands(commands);
-        console.log('命令执行完成');
+        // const exports = this.wasmModule.instance.exports;
+
+        // // 有没有办法多线程
+        // console.log('生成渲染和业务命令...');
+        // exports.Context_generate_render_commands(this._wasmCtx);
+        // const commandCount = exports.Context_get_command_count(this._wasmCtx);
+        // const commandSize = exports.Context_get_command_buffer_size(this._wasmCtx);
+        // const commandPtr = exports.Context_get_command_buffer_data(this._wasmCtx);
+        // if (!commandPtr) {
+        //     throw new Error('No render commands generated');
+        // }
+        // console.log(`生成了 ${commandCount} 个渲染命令，总大小 ${commandSize} 字节`);
+
+        // console.log('执行渲染命令...');
+        // const currentHeap = exports.HEAPU8;
+        // const commands = new Uint8Array(
+        //     currentHeap.buffer,
+        //     commandPtr,
+        //     commandSize,
+        // );
+        // this.commandExecutor.executeCommands(commands);
+        // console.log('命令执行完成');
     }
 
     requestRenderOnce() {

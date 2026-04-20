@@ -57,8 +57,8 @@ set(MY_EXPORTED_FUNCTIONS
   "_Context_get_command_buffer_size"
   "_Context_create_stroke"
   "_Context_add_stroke_point"
-  "_Context_get_stroke_points_ptr"
-  "_Context_get_stroke_point_count"
+  "_Context_get_all_points_ptr"
+  "_Context_get_all_points_count"
   "_Context_get_command_count"
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
