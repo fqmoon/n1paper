@@ -18,7 +18,7 @@ void Stroke_init(Stroke *stroke);
 void Stroke_destroy(Stroke *stroke);
 void Stroke_copy(Stroke *dst, const Stroke *src);
 
-void Stroke_add_point(Stroke *stroke, float x, float y);
+void Stroke_add_point(Stroke *stroke, float x, float y, float width);
 
 const vec2 *Stroke_get_aabb(const Stroke *stroke);
 

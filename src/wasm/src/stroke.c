@@ -56,17 +56,19 @@ void stroke_utarray_copy(void *dst, const void *src)
     Stroke_copy((Stroke *)dst, (const Stroke *)src);
 }
 
-void Stroke_add_point(Stroke *stroke, float x, float y)
+void Stroke_add_point(Stroke *stroke, float x, float y, float width)
 {
     if (!stroke)
         return;
 
     stroke->point_count++;
 
-    vec2 pos2d = {x, y};
-    // TODO fix 应该考虑size
-    glm_vec2_minv(stroke->aabb[0], pos2d, stroke->aabb[0]);
-    glm_vec2_maxv(stroke->aabb[1], pos2d, stroke->aabb[1]);
+    // left-bottom
+    vec2 lb = {x - width, y - width};
+    // right-top
+    vec2 rt = {x + width, y + width};
+    glm_vec2_minv(stroke->aabb[0], lb, stroke->aabb[0]);
+    glm_vec2_maxv(stroke->aabb[1], rt, stroke->aabb[1]);
 }
 
 const vec2 *Stroke_get_aabb(const Stroke *stroke)

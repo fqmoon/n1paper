@@ -114,6 +114,6 @@ void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y
     Stroke *stroke = Context_get_stroke(ctx, stroke_id);
     if (stroke)
     {
-        Stroke_add_point(stroke, x, y);
+        Stroke_add_point(stroke, x, y, width);
     }
 }
