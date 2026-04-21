@@ -20,11 +20,10 @@ export class ResourceManager {
             let buffer = this.device.createBuffer({
                 size: bufferSize, // webgpu规定16字节对齐
                 usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+                mappedAtCreation: true,
             });
-            // TODO 可用map优化
-            if (view.byteLength > 0) {
-                this.device.queue.writeBuffer(buffer, 0, view);
-            }
+            new Uint8Array(buffer.getMappedRange()).set(view);
+            buffer.unmap();
             console.log(`create storage buffer, size=${bufferSize}`)
 
             return buffer;
@@ -76,8 +75,11 @@ export class ResourceManager {
                 const buffer = this.device.createBuffer({
                     size: bufferSize,
                     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+                    mappedAtCreation: true,
                 });
-                this.device.queue.writeBuffer(buffer, 0, view);
+                new Uint8Array(buffer.getMappedRange()).set(view);
+                buffer.unmap();
+
                 bufferRecreated = true;
                 return buffer;
             } else {
