@@ -17,8 +17,10 @@
 - [x] JS和WASM框架打通
 - [x] 支持笔画绘制
 - [x] 笔画BATCH渲染
+- [ ] 绘制过程中的笔画增量渲染
 - [ ] 笔画渲染优化，支持笔锋、颜色等
 - [ ] 画布缩放、移动
+- [ ] 图层叠加
 - [ ] 笔记数据导入、导出
 
 # 项目编译
@@ -26,13 +28,14 @@
 
 # 代码目录
 
-- `./` 项目根目录，是一个NPM模块
+- `./` 项目根目录，是一个NPM模块，所以含有package.json、node_modules等文件
 - `./src/` 整体源码目录
 - `./src/js/` JS源码目录
 - `./src/wasm/` WASM的CMAKE模块目录
 - `./src/wasm/src/` WASM的C语言源码
 - `./src/wasm/third_party/` WASM的三方库
 - `./src/wasm/build/` WASM模块编译目录
+- `./build/` CMAKE缓存目录
 - `./dist/` 打包的目标目录
 - `./tools/` 工具脚本目录
 - `./tools/build-all.sh` 一键编译脚本
