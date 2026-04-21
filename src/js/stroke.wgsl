@@ -1,0 +1,85 @@
+struct SceneUniforms {
+    resolution: vec2f, // 画布的宽和高
+};
+
+@group(1) @binding(0) var<uniform> scene: SceneUniforms;
+
+struct StrokePoint {
+    x: f32,
+    y: f32,
+    z: f32,
+    width: f32,
+    color: u32,
+    pressure: f32,
+    tilt: f32,
+    ori: f32,
+    time: vec2<u32>,
+};
+
+struct Stroke {
+    point_idx: u32,
+    point_count: u32,
+    aabb_min: vec2f,
+    aabb_max: vec2f,
+};
+
+fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+  let ap = p - a;
+  let ab = b - a;
+
+  let k = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
+  return k;
+}
+
+// 硬编码图元
+@vertex
+fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f {
+    // 没有使用QUAD，用三角形覆盖全屏会更快
+    const pos = array<vec2f, 3>(
+        vec2f(-1.0, -1.0),
+        vec2f(3.0, -1.0),
+        vec2f(-1.0, 3.0),
+    );
+    return vec4f(pos[vertexIndex], 0.0, 1.0);
+}
+
+@group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
+@group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
+
+@fragment
+fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let pos = position.xy;
+  let uv = pos / scene.resolution;
+
+  var minDis = 9999999.0f;
+  let strokesCount = arrayLength(&strokes);
+  for(var s = 0u; s < strokesCount; s+=1){
+    let stroke = strokes[s];
+    if (stroke.point_count < 2) {
+        continue;
+    }
+    
+    let p_min = stroke.aabb_min;
+    let p_max = stroke.aabb_max;
+    if (uv.x < p_min.x || uv.x > p_max.x || uv.y < p_min.y || uv.y > p_max.y) {
+        continue;
+    }
+
+    let end_idx = stroke.point_idx + stroke.point_count - 1;
+    for(var i = stroke.point_idx; i < end_idx; i+=1){
+        let p1 = vec2f(points[i].x, points[i].y);
+        let p2 = vec2f(points[i+1].x, points[i+1].y);
+        let k = nearestK(uv, p1, p2);
+        let q = mix(p1, p2, k);
+        let dis = length(q - uv);
+        minDis = min(minDis, dis);
+    }
+  }
+
+  var color: f32;
+  if(minDis < 0.01f) {color = 1.0f;}
+  else {
+    discard;
+  }
+  return vec4f(vec2f(color), 0f, 1f);
+}
