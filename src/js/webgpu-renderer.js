@@ -81,6 +81,10 @@ export class WebGPURenderer {
                 binding: 0,
                 visibility: GPUShaderStage.FRAGMENT,
                 buffer: { type: "read-only-storage" }
+            }, {
+                binding: 1,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: "read-only-storage" }
             }]
         })
 
@@ -129,6 +133,13 @@ struct StrokePoint {
     time: vec2<u32>,
 };
 
+struct Stroke {
+    point_idx: u32,
+    point_count: u32,
+    aabb_min: vec2f,
+    aabb_max: vec2f,
+};
+
 fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ap = p - a;
   let ab = b - a;
@@ -150,6 +161,7 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
 }
 
 @group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
+@group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -157,15 +169,28 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let uv = pos / scene.resolution;
 
   var minDis = 9999999.0f;
-  let pointCount = arrayLength(&points);
-  for(var i = 0u; i < pointCount-1; i+=1){
-    let p1 = vec2f(points[i].x, points[i].y);
-    let p2 = vec2f(points[i+1].x, points[i+1].y);
-    let k = nearestK(uv, p1, p2);
-    let q = mix(p1, p2, k);
-    let dis = length(q - uv);
-    // TODO square优化
-    minDis = min(minDis, dis);
+  let strokesCount = arrayLength(&strokes);
+  for(var s = 0u; s < strokesCount; s+=1){
+    let stroke = strokes[s];
+    if (stroke.point_count < 2) {
+        continue;
+    }
+    
+    let p_min = stroke.aabb_min;
+    let p_max = stroke.aabb_max;
+    if (uv.x < p_min.x || uv.x > p_max.x || uv.y < p_min.y || uv.y > p_max.y) {
+        continue;
+    }
+
+    let end_idx = stroke.point_idx + stroke.point_count - 1;
+    for(var i = stroke.point_idx; i < end_idx; i+=1){
+        let p1 = vec2f(points[i].x, points[i].y);
+        let p2 = vec2f(points[i+1].x, points[i+1].y);
+        let k = nearestK(uv, p1, p2);
+        let q = mix(p1, p2, k);
+        let dis = length(q - uv);
+        minDis = min(minDis, dis);
+    }
   }
 
   var color: f32;
@@ -174,7 +199,6 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     discard;
   }
   return vec4f(vec2f(color), 0f, 1f);
-//   return vec4f(1f);
 }
         `;
 

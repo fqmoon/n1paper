@@ -116,12 +116,17 @@ class App {
         exports.Context_add_stroke_point(this._wasmCtx, strokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
         // 获取笔画点数据，用于注册WebGPU资源
-        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx, strokeId);
-        const pointCount = exports.Context_get_all_points_count(this._wasmCtx, strokeId);
-        const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
+        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx);
+        const pointCount = exports.Context_get_all_points_count(this._wasmCtx);
+        // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
+        const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
+
+        const strokesPtr = exports.Context_get_strokes_ptr(this._wasmCtx);
+        const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
+        const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
         const layout = this.renderer.getStrokeLayout()
-        this.renderContext.getSrcMgr().registerStroke(0, view, layout);
+        this.renderContext.getSrcMgr().registerStroke(0, pointsView, strokesView, layout);
         console.log(`Started stroke with ID: ${strokeId}`);
     }
 
@@ -142,11 +147,15 @@ class App {
         const exports = this.wasmModule.instance.exports;
 
         exports.Context_add_stroke_point(this._wasmCtx, this._currentDrawingStrokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx, this._currentDrawingStrokeId);
-        const pointCount = exports.Context_get_all_points_count(this._wasmCtx, this._currentDrawingStrokeId);
-        const view = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
+        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx);
+        const pointCount = exports.Context_get_all_points_count(this._wasmCtx);
+        const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
 
-        this.renderContext.getSrcMgr().updateStroke(0, view);
+        const strokesPtr = exports.Context_get_strokes_ptr(this._wasmCtx);
+        const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
+        const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
+
+        this.renderContext.getSrcMgr().updateStroke(0, pointsView, strokesView);
     }
 
     /**

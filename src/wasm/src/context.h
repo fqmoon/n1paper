@@ -19,6 +19,9 @@ void Context_free(Context *ctx);
 uint8_t *Context_get_all_points_ptr(Context *ctx);
 uint32_t Context_get_all_points_count(Context *ctx);
 
+uint8_t *Context_get_strokes_ptr(Context *ctx);
+uint32_t Context_get_strokes_count(Context *ctx);
+
 Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id);
 
 uint32_t Context_create_stroke(Context *ctx);

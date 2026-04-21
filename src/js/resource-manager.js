@@ -10,27 +10,45 @@ export class ResourceManager {
         this.resources = new Map();    // id -> { buffer, type, size, version }
     }
 
-    registerStroke(id, view, layout) {
-        let buffer = this.device.createBuffer({
-            size: view.byteLength, // webgpu规定16字节对齐
-            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-        // TODO 可用map优化
-        this.device.queue.writeBuffer(buffer, 0, view);
-        console.log(`create storage buffer, size=${view.byteLength}`)
+    // TODO 应该不叫stroke这个名字的
+    registerStroke(id, pointsView, strokeView, layout) {
+        const createBuffer = (view) => {
+            // 最少4字节
+            let bufferSize = Math.max(view.byteLength, 4);
+            // 4字节对齐
+            bufferSize = Math.ceil(bufferSize / 4) * 4;
+            let buffer = this.device.createBuffer({
+                size: bufferSize, // webgpu规定16字节对齐
+                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+            });
+            // TODO 可用map优化
+            if (view.byteLength > 0) {
+                this.device.queue.writeBuffer(buffer, 0, view);
+            }
+            console.log(`create storage buffer, size=${bufferSize}`)
+
+            return buffer;
+        }
+
+        let pointsBuffer = createBuffer(pointsView)
+        let strokesBuffer = createBuffer(strokeView)
 
         const bindGroup = this.device.createBindGroup({
             layout: layout,
             entries: [{
                 binding: 0,
-                resource: { buffer: buffer }
+                resource: { buffer: pointsBuffer }
+            }, {
+                binding: 1,
+                resource: { buffer: strokesBuffer }
             }]
         })
 
         this.resources.set(id, {
             type: 'bindGroup',
             bindGroup: bindGroup,
-            buffer: buffer, 
+            pointsBuffer: pointsBuffer,
+            strokesBuffer: strokesBuffer,
             layout: layout,
         });
     }
@@ -39,38 +57,50 @@ export class ResourceManager {
      * Updates an existing stroke's GPU buffer with new data.
      * If the new data view is larger than the current buffer, the buffer is recreated.
      * @param {number} id The ID of the stroke to update.
-     * @param {Uint8Array} view The new data view for the stroke points.
+     * @param {Uint8Array} pointsView The new data view for the stroke points.
+     * @param {Uint8Array} strokesView The new data view for the strokes info.
      */
-    updateStroke(id, view) {
+    updateStroke(id, pointsView, strokesView) {
         const resource = this.resources.get(id);
         if (!resource || resource.type !== 'bindGroup') { // Check type 'bindGroup' as it's what's stored
             console.warn(`Cannot update stroke ${id}: resource not found or not a stroke.`);
             return;
         }
 
-        const oldBuffer = resource.buffer;
-        if (oldBuffer.size < view.byteLength) {
-            console.warn(`Stroke buffer for ID ${id} needs to be resized from ${oldBuffer.size} to ${view.byteLength}. Recreating buffer.`);
-            oldBuffer.destroy(); // Destroy old buffer
+        let bufferRecreated = false;
+        const tryRecreateBuffer = (oldBuffer, view) => {
+            if (oldBuffer.size < view.byteLength) {
+                oldBuffer.destroy();
+                // 4字节对齐
+                let bufferSize = Math.ceil(view.byteLength / 4) * 4;
+                const buffer = this.device.createBuffer({
+                    size: bufferSize,
+                    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+                });
+                this.device.queue.writeBuffer(buffer, 0, view);
+                bufferRecreated = true;
+                return buffer;
+            } else {
+                if (view.byteLength > 0) {
+                    this.device.queue.writeBuffer(oldBuffer, 0, view);
+                }
+                return oldBuffer;
+            }
+        };
+        resource.pointsBuffer = tryRecreateBuffer(resource.pointsBuffer, pointsView);
+        resource.strokesBuffer = tryRecreateBuffer(resource.strokesBuffer, strokesView);
 
-            // 重复代码
-            const newBuffer = this.device.createBuffer({
-                size: view.byteLength,
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-            });
-            this.device.queue.writeBuffer(newBuffer, 0, view);
-
-            // Update the resource object with the new buffer and bindGroup
-            resource.buffer = newBuffer;
+        if (bufferRecreated) {
             resource.bindGroup = this.device.createBindGroup({
                 layout: resource.layout,
                 entries: [{
                     binding: 0,
-                    resource: { buffer: newBuffer }
+                    resource: { buffer: resource.pointsBuffer }
+                }, {
+                    binding: 1,
+                    resource: { buffer: resource.strokesBuffer }
                 }]
             });
-        } else {
-            this.device.queue.writeBuffer(oldBuffer, 0, view);
         }
     }
 
@@ -82,8 +112,14 @@ export class ResourceManager {
     // 清理所有资源
     cleanup() {
         for (const resource of this.resources.values()) {
-            if (resource.buffer && typeof resource.buffer.destroy === 'function') {
-                resource.buffer.destroy();
+            let pointsBuffer = resource.pointsBuffer;
+            let strokesBuffer = resource.strokesBuffer;
+
+            if (pointsBuffer && typeof pointsBuffer.destroy === 'function') {
+                pointsBuffer.destroy();
+            }
+            if (strokesBuffer && typeof strokesBuffer.destroy === 'function') {
+                strokesBuffer.destroy();
             }
         }
         this.resources.clear();

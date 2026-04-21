@@ -59,6 +59,16 @@ uint32_t Context_get_all_points_count(Context *ctx)
     return utarray_len(&ctx->stroke_points);
 }
 
+uint8_t *Context_get_strokes_ptr(Context *ctx)
+{
+    return utarray_eltptr(&ctx->strokes, 0);
+}
+
+uint32_t Context_get_strokes_count(Context *ctx)
+{
+    return utarray_len(&ctx->strokes);
+}
+
 Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id)
 {
     if (!ctx || stroke_id >= utarray_len(&ctx->strokes))
