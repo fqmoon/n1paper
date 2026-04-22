@@ -1,3 +1,10 @@
+// 有没有更好的方法来设置字节长
+const BYTESIZE_STROKE_POINT = 40;
+const BYTESIZE_STROKE = 24;
+
+const STEP_BYTESIZE_STROKE_POINT = 10000 * BYTESIZE_STROKE_POINT;
+const STEP_BYTESIZE_STROKE = 1000 * BYTESIZE_STROKE;
+
 /**
  * Handle strokes gpu data
  */
@@ -6,7 +13,7 @@ export class StrokesGpuObject {
      * @param {GPUDevice} device 
      */
     constructor(device) {
-        console.assert(device, "Devi")
+        console.assert(device, "device is null")
 
         this._device = device;
         this._layout = this._device.createBindGroupLayout({
@@ -33,9 +40,9 @@ export class StrokesGpuObject {
         })
         this._bindGroup = null;
 
-        let points = new Uint8Array(1000 * 10);
-        let strokes = new Uint8Array(1000);
-        this.uploadWholeData(points, strokes)
+        let points = new Uint8Array(STEP_BYTESIZE_STROKE_POINT);
+        let strokes = new Uint8Array(STEP_BYTESIZE_STROKE);
+        this.rewriteWholeData(points, strokes)
     }
 
     _recreateBindGroup() {
@@ -55,54 +62,59 @@ export class StrokesGpuObject {
     }
 
     /**
-     * Updates an existing stroke's GPU buffer with new data.
-     * If the new data view is larger than the current buffer, the buffer is recreated.
      * @param {Uint8Array} pointsView The new data view for the stroke points.
      * @param {Uint8Array} strokesView The new data view for the strokes info.
      */
-    uploadWholeData(pointsView, strokesView) {
+    rewriteWholeData(pointsView, strokesView) {
         let pointsRecreated, strokesRecreated;
-        ({ buffer: this._pointsBuffer, recreated: pointsRecreated } = this._overriteData(this._pointsBuffer, pointsView));
-        ({ buffer: this._strokesBuffer, recreated: strokesRecreated } = this._overriteData(this._strokesBuffer, strokesView));
+        ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
+            overriteData(this._device, this._pointsBuffer, pointsView, STEP_BYTESIZE_STROKE_POINT));
+        ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
+            overriteData(this._device, this._strokesBuffer, strokesView, STEP_BYTESIZE_STROKE));
 
-        // TODO 24硬编码
-        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokesView.byteLength / 24]));
-        console.debug(`write uniform stroke_cnt = ${strokesView.byteLength / 24}`)
+        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokesView.byteLength / BYTESIZE_STROKE]));
+        console.debug(`write uniform stroke_cnt = ${strokesView.byteLength / BYTESIZE_STROKE}`)
 
         if (pointsRecreated || strokesRecreated) {
             this._recreateBindGroup()
         }
     }
 
-    /**
-     * @param {GPUBuffer?} oldBuffer 
-     * @param {Uint8Array} view 
-     */
-    _overriteData(oldBuffer, view) {
-        if (!oldBuffer || oldBuffer.size < view.byteLength) {
-            if (oldBuffer) oldBuffer.destroy()
-
-            // 4字节对齐
-            let bufferSize = Math.ceil(view.byteLength / 4) * 4;
-            const buffer = this._device.createBuffer({
-                size: bufferSize,
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-                mappedAtCreation: true,
-            });
-            new Uint8Array(buffer.getMappedRange()).set(view);
-            buffer.unmap();
-            console.debug(`recreated buffer with size ${bufferSize}`)
-
-            return { buffer: buffer, recreated: true }
-        } else {
-            if (view.byteLength > 0) {
-                this._device.queue.writeBuffer(oldBuffer, 0, view);
-            }
-            return { buffer: oldBuffer, recreated: false };
-        }
-    }
-
     getBindGroup() {
         return this._bindGroup
+    }
+}
+
+/**
+ * @param {GPUDevice} device 
+ * @param {GPUBuffer?} oldBuffer 
+ * @param {Uint8Array} view 
+ */
+function overriteData(device, oldBuffer, view, expandStep) {
+    console.assert(device, "device is null")
+    console.assert(view, "view is null")
+    console.assert(expandStep > 0, "expandStep wrong", expandStep)
+
+    if (!oldBuffer || oldBuffer.size < view.byteLength) {
+        if (oldBuffer) oldBuffer.destroy()
+
+        let bufferSize = Math.ceil(view.byteLength / expandStep) * expandStep;
+        // 4字节对齐
+        bufferSize = Math.ceil(bufferSize / 4) * 4;
+        const buffer = device.createBuffer({
+            size: bufferSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+            mappedAtCreation: true,
+        });
+        new Uint8Array(buffer.getMappedRange()).set(view);
+        buffer.unmap();
+        console.debug(`recreated buffer with size ${bufferSize}`)
+
+        return { buffer: buffer, recreated: true }
+    } else {
+        if (view.byteLength > 0) {
+            device.queue.writeBuffer(oldBuffer, 0, view);
+        }
+        return { buffer: oldBuffer, recreated: false };
     }
 }

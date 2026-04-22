@@ -126,7 +126,7 @@ class App {
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
         // TODO 总是重新创建全部的数据
-        this.renderContext.getStrokeGpuObj().uploadWholeData(pointsView, strokesView);
+        this.renderContext.getStrokeGpuObj().rewriteWholeData(pointsView, strokesView);
         console.log(`Started stroke with ID: ${strokeId}`);
     }
 
@@ -155,7 +155,7 @@ class App {
         const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
 
-        this.renderContext.getStrokeGpuObj().uploadWholeData(pointsView, strokesView);
+        this.renderContext.getStrokeGpuObj().rewriteWholeData(pointsView, strokesView);
     }
 
     /**
