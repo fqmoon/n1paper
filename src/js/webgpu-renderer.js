@@ -76,6 +76,7 @@ export class WebGPURenderer {
     }
 
     async createSdfPipeline(format) {
+        // TODO 删除，借用别处
         this._strokeLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
@@ -239,7 +240,6 @@ export class WebGPURenderer {
     }
 
     drawStrokes(bindGroup) {
-        console.log(`bind group=${bindGroup}`);
         this.currentPass.setBindGroup(0, bindGroup);
         // vertex在shader内是硬编码的，对应3个顶点
         this.currentPass.draw(3);

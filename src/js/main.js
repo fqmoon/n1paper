@@ -125,9 +125,8 @@ class App {
         const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
-        const layout = this.renderer.getStrokeLayout()
         // TODO 总是重新创建全部的数据
-        this.renderContext.getSrcMgr().registerStroke(0, pointsView, strokesView, layout);
+        this.renderContext.getStrokeGpuObj().uploadWholeData(pointsView, strokesView);
         console.log(`Started stroke with ID: ${strokeId}`);
     }
 
@@ -156,7 +155,7 @@ class App {
         const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
 
-        this.renderContext.getSrcMgr().updateStroke(0, pointsView, strokesView);
+        this.renderContext.getStrokeGpuObj().uploadWholeData(pointsView, strokesView);
     }
 
     /**
@@ -168,16 +167,16 @@ class App {
     }
 
     _renderOnce() {
-        console.log('=== renderOnce() 被调用 ===');
+        console.debug('render once');
         if (!this.inited) return
 
         this.renderer.beginFrame();
 
-        let res = this.renderContext.getSrcMgr().getResource(0)
-        if (res)
-            this.renderer.drawStrokes(res.bindGroup)
+        let bindGroup = this.renderContext.getStrokeGpuObj().getBindGroup()
+        if (bindGroup)
+            this.renderer.drawStrokes(bindGroup)
         else
-            console.warn(`Get resource failed with id=${0}`)
+            console.warn(`bindGroup is null!`)
         this.renderer.endFrame();
     }
 
