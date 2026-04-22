@@ -4,6 +4,9 @@
 #include <assert.h>
 #include <stdlib.h>
 
+#define DEFAULT_STROKE_CNT (1000)
+#define DEFAULT_STROKE_POINT_CNT (1000 * 10)
+
 Context *Context_new()
 {
     Context *ctx = (Context *)malloc(sizeof(Context));
@@ -16,19 +19,21 @@ Context *Context_new()
 
 void Context_init(Context *ctx)
 {
+    // TODO assert, no return
     if (!ctx)
         return;
 
     utarray_init(&ctx->stroke_points, &strokepoint_icd);
-    utarray_reserve(&ctx->stroke_points, 1024);
+    utarray_reserve(&ctx->stroke_points, DEFAULT_STROKE_POINT_CNT);
 
     utarray_init(&ctx->strokes, &stroke_icd);
-    utarray_reserve(&ctx->strokes, 100);
+    utarray_reserve(&ctx->strokes, DEFAULT_STROKE_CNT);
 }
 
 void Context_reset(Context *ctx)
 {
     // TODO
+    assert(false && "not implemented");
 }
 
 void Context_destroy(Context *ctx)
