@@ -126,6 +126,7 @@ class App {
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
         const layout = this.renderer.getStrokeLayout()
+        // TODO 总是重新创建全部的数据
         this.renderContext.getSrcMgr().registerStroke(0, pointsView, strokesView, layout);
         console.log(`Started stroke with ID: ${strokeId}`);
     }

@@ -29,8 +29,17 @@ export class ResourceManager {
             return buffer;
         }
 
+        // TODO 40与24需要从WASM中取
         let pointsBuffer = createBuffer(pointsView)
         let strokesBuffer = createBuffer(strokeView)
+
+        let strokeCntBuffer = this.device.createBuffer({
+            size: 4,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            mappedAtCreation: true,
+        })
+        new Uint32Array(strokeCntBuffer.getMappedRange()).set([strokeView.byteLength / 24])
+        strokeCntBuffer.unmap()
 
         const bindGroup = this.device.createBindGroup({
             layout: layout,
@@ -40,6 +49,9 @@ export class ResourceManager {
             }, {
                 binding: 1,
                 resource: { buffer: strokesBuffer }
+            }, {
+                binding: 2,
+                resource: { buffer: strokeCntBuffer }
             }]
         })
 
@@ -48,6 +60,7 @@ export class ResourceManager {
             bindGroup: bindGroup,
             pointsBuffer: pointsBuffer,
             strokesBuffer: strokesBuffer,
+            strokeCntBuffer: strokeCntBuffer,
             layout: layout,
         });
     }
@@ -92,6 +105,10 @@ export class ResourceManager {
         resource.pointsBuffer = tryRecreateBuffer(resource.pointsBuffer, pointsView);
         resource.strokesBuffer = tryRecreateBuffer(resource.strokesBuffer, strokesView);
 
+        // TODO 24硬编码
+        this.device.queue.writeBuffer(resource.strokeCntBuffer, 0, new Uint32Array([strokesView.byteLength / 24]));
+        console.log(`write uniform stroke_cnt = ${strokesView.byteLength / 24}`)
+
         if (bufferRecreated) {
             resource.bindGroup = this.device.createBindGroup({
                 layout: resource.layout,
@@ -101,6 +118,9 @@ export class ResourceManager {
                 }, {
                     binding: 1,
                     resource: { buffer: resource.strokesBuffer }
+                }, {
+                    binding: 2,
+                    resource: { buffer: resource.strokeCntBuffer }
                 }]
             });
         }
@@ -115,13 +135,16 @@ export class ResourceManager {
     cleanup() {
         for (const resource of this.resources.values()) {
             let pointsBuffer = resource.pointsBuffer;
-            let strokesBuffer = resource.strokesBuffer;
-
             if (pointsBuffer && typeof pointsBuffer.destroy === 'function') {
                 pointsBuffer.destroy();
             }
+            let strokesBuffer = resource.strokesBuffer;
             if (strokesBuffer && typeof strokesBuffer.destroy === 'function') {
                 strokesBuffer.destroy();
+            }
+            let strokeCntBuffer = resource.strokeCntBuffer;
+            if (strokeCntBuffer && typeof strokeCntBuffer.destroy === 'function') {
+                strokeCntBuffer.destroy();
             }
         }
         this.resources.clear();

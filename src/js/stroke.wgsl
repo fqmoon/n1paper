@@ -45,6 +45,7 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
 
 @group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
 @group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
+@group(0) @binding(2) var<uniform> stroke_cnt: u32;
 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -52,8 +53,7 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let uv = pos / scene.resolution;
 
   var minDis = 9999999.0f;
-  let strokesCount = arrayLength(&strokes);
-  for(var s = 0u; s < strokesCount; s+=1){
+  for(var s = 0u; s < stroke_cnt; s+=1){
     let stroke = strokes[s];
     if (stroke.point_count < 2) {
         continue;
