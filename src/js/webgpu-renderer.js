@@ -242,6 +242,7 @@ export class WebGPURenderer {
     drawStrokes(bindGroup) {
         this.currentPass.setBindGroup(0, bindGroup);
         // vertex在shader内是硬编码的，对应3个顶点
+        // TODO 后期实现包围盒来限制fragment生成范围
         this.currentPass.draw(3);
     }
 }

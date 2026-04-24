@@ -98,6 +98,7 @@ uint32_t Context_create_stroke(Context *ctx)
     return stroke_id;
 }
 
+// TODO 不能有stroke_id，只能是最后一个笔画
 void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
 {
     if (!ctx)

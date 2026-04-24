@@ -29,6 +29,7 @@ export class DrawingInteractionManager {
 
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
         this._app.startStroke(x, y, 1.0, 0.0, 0.0);
+        // TODO 不总是清屏才可以追加渲染
         this._app.requestRenderOnce();
         console.log(`Mouse down at (${x}, ${y})`);
     }
@@ -47,6 +48,7 @@ export class DrawingInteractionManager {
 
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
         this._app.addPointToStroke(x, y, 1.0, 0.0, 0.0);
+        // TODO app内部调用渲染
         this._app.requestRenderOnce();
     }
 
