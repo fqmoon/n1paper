@@ -1,5 +1,4 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
-import { CommandExecutor } from './command-executor.js';
 import { RenderContext } from './render-context.js';
 import { DrawingInteractionManager } from './drawing-interaction-manager.js'; // Import the new class
 import createWasmModule from "../wasm/wasm_core.js";
