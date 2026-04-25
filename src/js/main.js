@@ -117,7 +117,7 @@ class App {
         const strokeId = exports.Context_create_stroke(ctx);
         this._currentDrawingStrokeId = strokeId;
 
-        exports.Context_add_stroke_point(ctx, strokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
         const pointsPtr = exports.Context_get_all_points_ptr(ctx);
         const pointCount = exports.Context_get_all_points_count(ctx);
@@ -150,7 +150,7 @@ class App {
         const exports = this.wasmModule.instance.exports;
         const ctx = this._wasmDrawingCtx
 
-        exports.Context_add_stroke_point(ctx, this._currentDrawingStrokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
         const pointsPtr = exports.Context_get_all_points_ptr(ctx);
         const pointCount = exports.Context_get_all_points_count(ctx);

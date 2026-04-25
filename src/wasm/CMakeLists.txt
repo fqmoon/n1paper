@@ -53,7 +53,7 @@ set(MY_EXPORTED_FUNCTIONS
   "_Context_free"
   "_Context_clear"
   "_Context_create_stroke"
-  "_Context_add_stroke_point"
+  "_Context_last_stroke_add_point"
   "_Context_get_all_points_ptr"
   "_Context_get_all_points_count"
   "_Context_get_strokes_ptr"

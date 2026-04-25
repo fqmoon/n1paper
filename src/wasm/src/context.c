@@ -107,11 +107,22 @@ uint32_t Context_create_stroke(Context *ctx)
     return stroke_id;
 }
 
-// TODO 不能有stroke_id，只能是最后一个笔画
-void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
+void Context_last_stroke_add_point(Context *ctx, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
 {
     if (!ctx)
         return;
+
+    uint32_t stroke_count = Context_get_strokes_count(ctx);
+    if (stroke_count == 0)
+    {
+        return;
+    }
+    uint32_t stroke_id = stroke_count - 1;
+    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    if (stroke)
+    {
+        Stroke_add_point(stroke, x, y, width);
+    }
 
     StrokePoint point;
     point.x = x;
@@ -123,14 +134,7 @@ void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y
     point.tilt = tilt;
     point.ori = ori;
     point.time = time;
-
     utarray_push_back(&ctx->stroke_points, &point);
-
-    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
-    if (stroke)
-    {
-        Stroke_add_point(stroke, x, y, width);
-    }
 }
 
 uint32_t Context_get_stroke_point_idx(const Context *ctx, uint32_t stroke_id)

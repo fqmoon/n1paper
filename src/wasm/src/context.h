@@ -31,7 +31,9 @@ uint8_t *Context_get_strokes_ptr(Context *ctx);
 uint32_t Context_get_strokes_count(Context *ctx);
 
 uint32_t Context_create_stroke(Context *ctx);
-void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
+// TODO 光Context抽象不够，需要专门添加一个js interface层
+//  这样该函数就可以用StrokePoint结构体了，且接口数量明显减少
+void Context_last_stroke_add_point(Context *ctx, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
 
 Stroke *Context_get_stroke(const Context *ctx, uint32_t stroke_id);
 // TODO 返回值中告诉错误：下面这些方法会静默错误，没有一个明确的错误标识
