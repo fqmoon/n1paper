@@ -13,11 +13,14 @@ typedef struct Context
     UT_array strokes;
 } Context;
 
+// TODO 缺少个性化初始参数
 Context *Context_new();
 void Context_init(Context *ctx);
 void Context_reset(Context *ctx);
 void Context_destroy(Context *ctx);
 void Context_free(Context *ctx);
+
+void Context_clear(Context *ctx);
 
 // TODO 去掉ptr：使名称统一
 // TODO const化

@@ -14,6 +14,8 @@ class App {
         this.canvas = null;
 
         this._wasmCtx = null;
+        // 后期JS端对context二次封装更合理
+        this._wasmDrawingCtx = null;
 
         this.inited = false
     }
@@ -107,21 +109,23 @@ class App {
     startStroke(x, y, pressure, tilt, ori) {
         const exports = this.wasmModule.instance.exports;
 
-        const strokeId = exports.Context_create_stroke(this._wasmCtx);
+        if (!this._wasmDrawingCtx) {
+            this._wasmDrawingCtx = exports.Context_new();
+        }
+        const ctx = this._wasmDrawingCtx
 
+        const strokeId = exports.Context_create_stroke(ctx);
         this._currentDrawingStrokeId = strokeId;
 
-        // void Stroke_add_point(Stroke *stroke, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
-        exports.Context_add_stroke_point(this._wasmCtx, strokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        exports.Context_add_stroke_point(ctx, strokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
-        // 获取笔画点数据，用于注册WebGPU资源
-        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx);
-        const pointCount = exports.Context_get_all_points_count(this._wasmCtx);
+        const pointsPtr = exports.Context_get_all_points_ptr(ctx);
+        const pointCount = exports.Context_get_all_points_count(ctx);
         // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
         const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
 
-        const strokesPtr = exports.Context_get_strokes_ptr(this._wasmCtx);
-        const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
+        const strokesPtr = exports.Context_get_strokes_ptr(ctx);
+        const strokesCount = exports.Context_get_strokes_count(ctx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
         // TODO 总是重新创建全部的数据
@@ -144,14 +148,16 @@ class App {
         }
 
         const exports = this.wasmModule.instance.exports;
+        const ctx = this._wasmDrawingCtx
 
-        exports.Context_add_stroke_point(this._wasmCtx, this._currentDrawingStrokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-        const pointsPtr = exports.Context_get_all_points_ptr(this._wasmCtx);
-        const pointCount = exports.Context_get_all_points_count(this._wasmCtx);
+        exports.Context_add_stroke_point(ctx, this._currentDrawingStrokeId, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+
+        const pointsPtr = exports.Context_get_all_points_ptr(ctx);
+        const pointCount = exports.Context_get_all_points_count(ctx);
         const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
 
-        const strokesPtr = exports.Context_get_strokes_ptr(this._wasmCtx);
-        const strokesCount = exports.Context_get_strokes_count(this._wasmCtx);
+        const strokesPtr = exports.Context_get_strokes_ptr(ctx);
+        const strokesCount = exports.Context_get_strokes_count(ctx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
 
         this.renderContext.getStrokeGpuObj().rewriteWholeData(pointsView, strokesView);
@@ -160,9 +166,15 @@ class App {
     /**
      * Ends the current stroke.
      */
-    endStroke() { // TODO: WASM侧是否需要一个end_stroke来做清理？
-        this._currentDrawingStrokeId = null;
+    endStroke() {
         console.log('Stroke ended.');
+
+        const exports = this.wasmModule.instance.exports;
+        const ctx = this._wasmDrawingCtx
+
+        // TODO 将context间的数据拷贝
+        this._currentDrawingStrokeId = null;
+        exports.Context_clear(ctx)
     }
 
     _renderOnce() {

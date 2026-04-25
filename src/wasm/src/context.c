@@ -54,6 +54,15 @@ void Context_free(Context *ctx)
     free(ctx);
 }
 
+void Context_clear(Context *ctx)
+{
+    if (!ctx)
+        return;
+
+    utarray_clear(&ctx->stroke_points);
+    utarray_clear(&ctx->strokes);
+}
+
 uint8_t *Context_get_all_points_ptr(Context *ctx)
 {
     return utarray_eltptr(&ctx->stroke_points, 0);
