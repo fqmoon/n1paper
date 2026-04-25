@@ -20,6 +20,8 @@ void Stroke_copy(Stroke *dst, const Stroke *src);
 
 void Stroke_add_point(Stroke *stroke, float x, float y, float width);
 
+uint32_t Stroke_get_point_idx(const Stroke *stroke);
+uint32_t Stroke_get_point_count(const Stroke *stroke);
 const vec2 *Stroke_get_aabb(const Stroke *stroke);
 
 void stroke_utarray_init(void *elt);

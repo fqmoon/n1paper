@@ -1,9 +1,12 @@
 #pragma once
 #include "uthash/utarray.h"
+#include "cglm/cglm.h"
 #include <stdint.h>
 
 typedef struct Stroke Stroke;
 
+// 是否需要改名StrokesContext什么的
+//  即把上下文拆细一些，方便后期拓展
 typedef struct Context
 {
     UT_array stroke_points;
@@ -16,13 +19,19 @@ void Context_reset(Context *ctx);
 void Context_destroy(Context *ctx);
 void Context_free(Context *ctx);
 
+// TODO 去掉ptr：使名称统一
+// TODO const化
 uint8_t *Context_get_all_points_ptr(Context *ctx);
 uint32_t Context_get_all_points_count(Context *ctx);
 
 uint8_t *Context_get_strokes_ptr(Context *ctx);
 uint32_t Context_get_strokes_count(Context *ctx);
 
-Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id);
-
 uint32_t Context_create_stroke(Context *ctx);
 void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time);
+
+Stroke *Context_get_stroke(const Context *ctx, uint32_t stroke_id);
+// TODO 返回值中告诉错误：下面这些方法会静默错误，没有一个明确的错误标识
+uint32_t Context_get_stroke_point_idx(const Context *ctx, uint32_t stroke_id);
+uint32_t Context_get_stroke_point_count(const Context *ctx, uint32_t stroke_id);
+const vec2 *Context_get_stroke_aabb(const Context *ctx, uint32_t stroke_id);

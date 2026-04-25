@@ -74,11 +74,11 @@ uint32_t Context_get_strokes_count(Context *ctx)
     return utarray_len(&ctx->strokes);
 }
 
-Stroke *Context_get_stroke(Context *ctx, uint32_t stroke_id)
+Stroke *Context_get_stroke(const Context *ctx, uint32_t stroke_id)
 {
     if (!ctx || stroke_id >= utarray_len(&ctx->strokes))
         return NULL;
-    return (Stroke *)utarray_eltptr(&ctx->strokes, stroke_id);
+    return utarray_eltptr(&ctx->strokes, stroke_id);
 }
 
 uint32_t Context_create_stroke(Context *ctx)
@@ -122,4 +122,37 @@ void Context_add_stroke_point(Context *ctx, uint32_t stroke_id, float x, float y
     {
         Stroke_add_point(stroke, x, y, width);
     }
+}
+
+uint32_t Context_get_stroke_point_idx(const Context *ctx, uint32_t stroke_id)
+{
+    const Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    if (stroke == NULL)
+    {
+        fprintf(stderr, "stroke_id %u not exist\n", stroke_id);
+        return -1;
+    }
+    return stroke->point_idx;
+}
+
+uint32_t Context_get_stroke_point_count(const Context *ctx, uint32_t stroke_id)
+{
+    const Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    if (stroke == NULL)
+    {
+        fprintf(stderr, "stroke_id %u not exist\n", stroke_id);
+        return -1;
+    }
+    return stroke->point_count;
+}
+
+const vec2 *Context_get_stroke_aabb(const Context *ctx, uint32_t stroke_id)
+{
+    const Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    if (stroke == NULL)
+    {
+        fprintf(stderr, "stroke_id %u not exist\n", stroke_id);
+        return NULL;
+    }
+    return Stroke_get_aabb(stroke);
 }

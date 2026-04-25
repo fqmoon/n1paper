@@ -71,7 +71,20 @@ void Stroke_add_point(Stroke *stroke, float x, float y, float width)
     glm_vec2_maxv(stroke->aabb[1], rt, stroke->aabb[1]);
 }
 
+uint32_t Stroke_get_point_idx(const Stroke *stroke)
+{
+    assert(stroke && "stroke is null");
+    return stroke->point_idx;
+}
+
+uint32_t Stroke_get_point_count(const Stroke *stroke)
+{
+    assert(stroke && "stroke is null");
+    return stroke->point_count;
+}
+
 const vec2 *Stroke_get_aabb(const Stroke *stroke)
 {
+    assert(stroke && "stroke is null");
     return stroke->aabb;
 }

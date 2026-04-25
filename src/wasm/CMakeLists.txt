@@ -57,6 +57,9 @@ set(MY_EXPORTED_FUNCTIONS
   "_Context_get_all_points_count"
   "_Context_get_strokes_ptr"
   "_Context_get_strokes_count"
+  "_Context_get_stroke_point_idx"
+  "_Context_get_stroke_point_count"
+  "_Context_get_stroke_aabb" 
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton
