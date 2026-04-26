@@ -17,6 +17,8 @@ class App {
         // 后期JS端对context二次封装更合理
         this._wasmDrawingCtx = null;
 
+        this._curRenderType = 'history'
+
         this.inited = false
     }
 
@@ -116,6 +118,7 @@ class App {
 
         const strokeId = exports.Context_create_stroke(ctx);
         this._currentDrawingStrokeId = strokeId;
+        console.log(`Start stroke with ID: ${strokeId}`);
 
         exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
@@ -128,9 +131,12 @@ class App {
         const strokesCount = exports.Context_get_strokes_count(ctx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
-        // TODO 总是重新创建全部的数据
-        this.renderContext.getStrokeGpuObj().rewriteWholeData(pointsView, strokesView);
-        console.log(`Started stroke with ID: ${strokeId}`);
+        this._curRenderType = 'drawing'
+        this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+    }
+
+    _getCurStrokesGpuObj() {
+        return this.renderContext.getStrokesGpuObj(this._curRenderType)
     }
 
     /**
@@ -160,7 +166,7 @@ class App {
         const strokesCount = exports.Context_get_strokes_count(ctx);
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
 
-        this.renderContext.getStrokeGpuObj().rewriteWholeData(pointsView, strokesView);
+        this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
     }
 
     /**
@@ -183,7 +189,7 @@ class App {
 
         this.renderer.beginFrame();
 
-        let bindGroup = this.renderContext.getStrokeGpuObj().getBindGroup()
+        let bindGroup = this._getCurStrokesGpuObj().getBindGroup()
         if (bindGroup)
             this.renderer.drawStrokes(bindGroup)
         else

@@ -18,7 +18,8 @@ export class RenderContext {
          * @type GPUContext
          */
         this._context = context;
-        this._strokeGpuObj = new StrokesGpuObject(device);
+        this._historyStrokesGpuObj = new StrokesGpuObject(device);
+        this._drawingStrokesGpuObj = new StrokesGpuObject(device);
         this._wasmModule = wasmModule;
     }
 
@@ -26,5 +27,9 @@ export class RenderContext {
     getDevice() { return this._device; }
     getContext() { return this._context; }
     getRenderer() { return this._renderer }
-    getStrokeGpuObj() { return this._strokeGpuObj }
+    getStrokesGpuObj(type) {
+        if (type === 'history') return this._historyStrokesGpuObj;
+        else if (type === 'drawing') return this._drawingStrokesGpuObj;
+        else throw new Error(`Unknown StrokesGpuObject type: ${type}`);
+    }
 }
