@@ -55,9 +55,6 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   var minDis = 9999999.0f;
   for(var s = 0u; s < stroke_cnt; s+=1){
     let stroke = strokes[s];
-    if (stroke.point_count < 2) {
-        continue;
-    }
     
     let p_min = stroke.aabb_min;
     let p_max = stroke.aabb_max;
@@ -65,14 +62,20 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         continue;
     }
 
-    let end_idx = stroke.point_idx + stroke.point_count - 1;
-    for(var i = stroke.point_idx; i < end_idx; i+=1){
-        let p1 = vec2f(points[i].x, points[i].y);
-        let p2 = vec2f(points[i+1].x, points[i+1].y);
-        let k = nearestK(uv, p1, p2);
-        let q = mix(p1, p2, k);
-        let dis = length(q - uv);
-        minDis = min(minDis, dis);
+    if (stroke.point_count == 1u){ // point distance
+        let point = points[stroke.point_idx];
+        let q = vec2f(point.x, point.y);
+        minDis = min(minDis, length(q - uv));
+    } else { // line distance
+        let end_idx = stroke.point_idx + stroke.point_count - 1;
+        for(var i = stroke.point_idx; i < end_idx; i+=1){
+            let p1 = vec2f(points[i].x, points[i].y);
+            let p2 = vec2f(points[i+1].x, points[i+1].y);
+            let k = nearestK(uv, p1, p2);
+            let q = mix(p1, p2, k);
+            let dis = length(q - uv);
+            minDis = min(minDis, dis);
+        }
     }
   }
 
