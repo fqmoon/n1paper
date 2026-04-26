@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 typedef struct Stroke Stroke;
+typedef struct StrokePoint StrokePoint;
 
 // 是否需要改名StrokesContext什么的
 //  即把上下文拆细一些，方便后期拓展
@@ -28,7 +29,7 @@ uint8_t *Context_get_all_points_ptr(Context *ctx);
 uint32_t Context_get_all_points_count(Context *ctx);
 
 uint8_t *Context_get_strokes_ptr(Context *ctx);
-uint32_t Context_get_strokes_count(Context *ctx);
+uint32_t Context_get_strokes_count(const Context *ctx);
 
 uint32_t Context_create_stroke(Context *ctx);
 // TODO 光Context抽象不够，需要专门添加一个js interface层
@@ -40,3 +41,7 @@ Stroke *Context_get_stroke(const Context *ctx, uint32_t stroke_id);
 uint32_t Context_get_stroke_point_idx(const Context *ctx, uint32_t stroke_id);
 uint32_t Context_get_stroke_point_count(const Context *ctx, uint32_t stroke_id);
 const vec2 *Context_get_stroke_aabb(const Context *ctx, uint32_t stroke_id);
+
+StrokePoint *Context_get_point(const Context *ctx, uint32_t point_idx);
+
+void Context_concat(Context *dst, const Context *src);

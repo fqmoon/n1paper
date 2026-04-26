@@ -176,11 +176,33 @@ class App {
         console.log('Stroke ended.');
 
         const exports = this.wasmModule.instance.exports;
-        const ctx = this._wasmDrawingCtx
 
-        // TODO 将context间的数据拷贝
-        this._currentDrawingStrokeId = null;
-        exports.Context_clear(ctx)
+        // copy drawing stroke data to history area
+        {
+            exports.Context_concat(this._wasmCtx, this._wasmDrawingCtx);
+            const strokesCnt = exports.Context_get_strokes_count(this._wasmCtx);
+            console.log(`history strokes count = ${strokesCnt}`);
+
+            this._currentDrawingStrokeId = null;
+            exports.Context_clear(this._wasmDrawingCtx)
+        }
+        // cpu data -> gpu data
+        {
+            const ctx = this._wasmCtx
+
+            // TODO refile 重复代码
+            const pointsPtr = exports.Context_get_all_points_ptr(ctx);
+            const pointCount = exports.Context_get_all_points_count(ctx);
+            // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
+            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
+
+            const strokesPtr = exports.Context_get_strokes_ptr(ctx);
+            const strokesCount = exports.Context_get_strokes_count(ctx);
+            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
+
+            this._curRenderType = 'history'
+            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+        }
     }
 
     _renderOnce() {
@@ -226,6 +248,7 @@ class App {
             const displayWidth = this.canvas.clientWidth;
             const displayHeight = this.canvas.clientHeight;
             this.renderer.resize(displayWidth, displayHeight);
+            this._curRenderType = 'history'
             this.requestRenderOnce();
         }
     }

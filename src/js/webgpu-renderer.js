@@ -216,10 +216,6 @@ export class WebGPURenderer {
 
         this.device.queue.writeBuffer(this._uniformBuffer, 0, resolution)
         this.recreatePersistTex()
-
-        if (this.context) {
-            // TODO 这里需要重新渲染，但可能代码结构上不放在这里
-        }
     }
 
     getUniformBindGroup() {

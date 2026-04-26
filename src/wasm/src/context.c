@@ -1,5 +1,7 @@
 #include "context.h"
 #include "stroke.h"
+#include "strokepoint.h"
+#include "util.h"
 #include <stdio.h>
 #include <assert.h>
 #include <stdlib.h>
@@ -78,7 +80,7 @@ uint8_t *Context_get_strokes_ptr(Context *ctx)
     return utarray_eltptr(&ctx->strokes, 0);
 }
 
-uint32_t Context_get_strokes_count(Context *ctx)
+uint32_t Context_get_strokes_count(const Context *ctx)
 {
     return utarray_len(&ctx->strokes);
 }
@@ -168,4 +170,31 @@ const vec2 *Context_get_stroke_aabb(const Context *ctx, uint32_t stroke_id)
         return NULL;
     }
     return Stroke_get_aabb(stroke);
+}
+
+StrokePoint *Context_get_point(const Context *ctx, uint32_t point_idx)
+{
+    if (!ctx || point_idx >= utarray_len(&ctx->stroke_points))
+        return NULL;
+    return utarray_eltptr(&ctx->stroke_points, point_idx);
+}
+
+void Context_concat(Context *dst, const Context *src)
+{
+    CHECK(dst && src);
+
+    uint32_t src_strokes_cnt = Context_get_strokes_count(src);
+    for (uint32_t i = 0; i < src_strokes_cnt; i++)
+    {
+        Stroke *src_stroke = Context_get_stroke(src, i);
+        CHECK(src_stroke);
+        Context_create_stroke(dst);
+
+        for (uint32_t j = 0; j < src_stroke->point_count; j++)
+        {
+            StrokePoint *src_point = Context_get_point(src, src_stroke->point_idx + j);
+            CHECK(src_point);
+            Context_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->z, src_point->width, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->time);
+        }
+    }
 }
