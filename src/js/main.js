@@ -143,6 +143,8 @@ class App {
             this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
         }
         this.requestRenderOnce();
+
+        this._lastTouchPoint = { x, y, pressure, tilt, ori };
     }
 
     _getCurStrokesGpuObj() {
@@ -173,6 +175,10 @@ class App {
         // drawing stroke
         {
             const ctx = this._wasmDrawingCtx
+            exports.Context_clear(ctx)
+            exports.Context_create_stroke(ctx)
+            const lst = this._lastTouchPoint
+            exports.Context_last_stroke_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
             exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
             const pointsPtr = exports.Context_get_all_points_ptr(ctx);
@@ -186,6 +192,8 @@ class App {
             this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
         }
         this.requestRenderOnce();
+
+        this._lastTouchPoint = { x, y, pressure, tilt, ori };
     }
 
     /**
@@ -216,6 +224,8 @@ class App {
             this._curRenderType = 'history'
             this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
         }
+
+        this._lastTouchPoint = null
     }
 
     _renderOnce() {
