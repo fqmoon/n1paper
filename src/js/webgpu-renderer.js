@@ -21,6 +21,11 @@ export class WebGPURenderer {
         this.resources = new Set(); // 跟踪所有GPU资源
 
         /**
+         * @type GPUTexture
+         */
+        this.persistTex = null;
+
+        /**
          * @type GPUBindGroupLayout
          */
         this._strokeLayout = null;
@@ -68,11 +73,35 @@ export class WebGPURenderer {
         this.context.configure({
             device: this.device,
             format: canvasFormat,
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
         });
 
         await this.createSdfPipeline(canvasFormat);
 
+        this.recreatePersistTex();
+
         this.inited = true
+    }
+
+    recreatePersistTex() {
+        if (this.persistTex
+            && this.persistTex.width == this.canvas.width
+            && this.persistTex.height == this.canvas.height) {
+            return
+        }
+
+        if (this.persistTex) {
+            this.persistTex.destroy()
+        }
+
+        const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
+        this.persistTex = this.device.createTexture({
+            label: 'persistTexture',
+            size: { width: this.canvas.width, height: this.canvas.height },
+            format: canvasFormat,
+            usage: GPUTextureUsage.RENDER_ATTACHMENT
+                | GPUTextureUsage.COPY_SRC,
+        })
     }
 
     async createSdfPipeline(format) {
@@ -186,6 +215,7 @@ export class WebGPURenderer {
         }
 
         this.device.queue.writeBuffer(this._uniformBuffer, 0, resolution)
+        this.recreatePersistTex()
 
         if (this.context) {
             // TODO 这里需要重新渲染，但可能代码结构上不放在这里
@@ -212,6 +242,14 @@ export class WebGPURenderer {
             this.currentPass.end();
         }
 
+        this.currentEncoder.copyTextureToTexture(
+            { texture: this.persistTex },
+            { texture: this.context.getCurrentTexture() },
+            {
+                width: this.canvas.width,
+                height: this.canvas.height,
+            });
+
         if (this.currentEncoder) {
             const commandBuffer = this.currentEncoder.finish();
             this.device.queue.submit([commandBuffer]);
@@ -223,17 +261,14 @@ export class WebGPURenderer {
 
     // 开始渲染通道
     beginRenderPass(context) {
-        const canvasTexture = context.getCurrentTexture();
-        const renderPassDescriptor = {
+        this.currentPass = this.currentEncoder.beginRenderPass({
             colorAttachments: [{
-                view: canvasTexture.createView(),
-                loadOp: 'clear',
+                view: this.persistTex.createView(),
+                loadOp: 'load',
                 storeOp: 'store',
                 clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
             }]
-        };
-
-        this.currentPass = this.currentEncoder.beginRenderPass(renderPassDescriptor);
+        });
 
         this.currentPass.setPipeline(this.sdfPipeline);
         this.currentPass.setBindGroup(1, this.getUniformBindGroup())
