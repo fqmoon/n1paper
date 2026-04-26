@@ -26,12 +26,10 @@ export class DrawingInteractionManager {
         const rect = this._canvas.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width; // Normalize to [0, 1]
         const y = (event.clientY - rect.top) / rect.height; // Normalize to [0, 1]
+        console.log(`Mouse down at (${x}, ${y})`);
 
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
-        this._app.startStroke(x, y, 1.0, 0.0, 0.0);
-        // TODO 不总是清屏才可以追加渲染
-        this._app.requestRenderOnce();
-        console.log(`Mouse down at (${x}, ${y})`);
+        this._app.strokeStart(x, y, 1.0, 0.0, 0.0);
     }
 
     /**
@@ -47,9 +45,7 @@ export class DrawingInteractionManager {
         const y = (event.clientY - rect.top) / rect.height; // Normalize to [0, 1]
 
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
-        this._app.addPointToStroke(x, y, 1.0, 0.0, 0.0);
-        // TODO app内部调用渲染
-        this._app.requestRenderOnce();
+        this._app.strokeDrawing(x, y, 1.0, 0.0, 0.0);
     }
 
     /**
@@ -59,9 +55,8 @@ export class DrawingInteractionManager {
     _onMouseUp(event) {
         if (!this._isDrawing) return;
         this._isDrawing = false;
-        this._app.endStroke();
-        this._app.requestRenderOnce();
         console.log('Mouse up, stroke ended.');
+        this._app.strokeEnd();
     }
 
     /**
@@ -72,7 +67,7 @@ export class DrawingInteractionManager {
         if (!this._isDrawing) return;
         // If mouse leaves canvas while drawing, end the stroke
         this._isDrawing = false;
-        this._app.endStroke();
         console.log('Mouse left canvas, stroke ended.');
+        this._app.strokeEnd();
     }
 }

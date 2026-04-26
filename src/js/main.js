@@ -108,7 +108,7 @@ class App {
      * @param {number} tilt Tilt value.
      * @param {number} ori Orientation value.
      */
-    startStroke(x, y, pressure, tilt, ori) {
+    strokeStart(x, y, pressure, tilt, ori) {
         const exports = this.wasmModule.instance.exports;
 
         if (!this._wasmDrawingCtx) {
@@ -133,6 +133,7 @@ class App {
 
         this._curRenderType = 'drawing'
         this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+        this.requestRenderOnce();
     }
 
     _getCurStrokesGpuObj() {
@@ -147,7 +148,7 @@ class App {
      * @param {number} tilt Tilt value.
      * @param {number} ori Orientation value.
      */
-    addPointToStroke(x, y, pressure, tilt, ori) {
+    strokeDrawing(x, y, pressure, tilt, ori) {
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
             return;
@@ -167,12 +168,13 @@ class App {
         const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
 
         this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+        this.requestRenderOnce();
     }
 
     /**
      * Ends the current stroke.
      */
-    endStroke() {
+    strokeEnd() {
         console.log('Stroke ended.');
 
         const exports = this.wasmModule.instance.exports;
@@ -304,6 +306,4 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // 导出给HTML使用
-window.App = App;
-
 window.App = App;
