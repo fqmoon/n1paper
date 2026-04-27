@@ -102,6 +102,11 @@ class App {
             throw new Error('Failed to initialize WASM context');
         }
 
+        // TODO wasm应该有专用的对象来管理了
+        this._sizeofStroke = exports.sd_sizeof_stroke();
+        this._sizeofPoint = exports.sd_sizeof_point();
+        console.log(`in wasm: sizeofStroke=${this._sizeofStroke}, sizeofPoint=${this._sizeofPoint}`)
+
         console.log('WASM renderer initialized successfully');
     }
 
@@ -132,15 +137,14 @@ class App {
 
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
-            // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
+            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
 
             const strokesPtr = exports.sd_get_strokes(ctx);
             const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
+            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
             this._curRenderType = 'drawing'
-            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView, strokesCount);
         }
         this.requestRenderOnce();
 
@@ -183,13 +187,13 @@ class App {
 
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
+            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
 
             const strokesPtr = exports.sd_get_strokes(ctx);
             const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
+            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
-            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView, strokesCount);
         }
         this.requestRenderOnce();
 
@@ -214,15 +218,16 @@ class App {
             // TODO refile 重复代码
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
-            // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
+            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
 
             const strokesPtr = exports.sd_get_strokes(ctx);
             const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
+            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
+``
+            console.log(`strokeEnd pointCnt=${pointCount}, strokeCnt=${strokesCount}`)
 
             this._curRenderType = 'history'
-            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
+            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView, strokesCount);
         }
 
         this._lastTouchPoint = null

@@ -1,10 +1,3 @@
-// 有没有更好的方法来设置字节长
-const BYTESIZE_STROKE_POINT = 40;
-const BYTESIZE_STROKE = 24;
-
-const STEP_BYTESIZE_STROKE_POINT = 10000 * BYTESIZE_STROKE_POINT;
-const STEP_BYTESIZE_STROKE = 1000 * BYTESIZE_STROKE;
-
 /**
  * Handle strokes gpu data
  */
@@ -12,8 +5,13 @@ export class StrokesGpuObject {
     /**
      * @param {GPUDevice} device 
      */
-    constructor(device) {
+    constructor(device, pointIncStep, strokeIncStep) {
         console.assert(device, "device is null")
+        console.assert(pointIncStep > 0, "pointIncStep wrong")
+        console.assert(strokeIncStep > 0, "strokeIncStep wrong")
+
+        this._pointIncStep = pointIncStep;
+        this._strokeIncStep = strokeIncStep;
 
         this._device = device;
         this._layout = this._device.createBindGroupLayout({
@@ -40,9 +38,11 @@ export class StrokesGpuObject {
         })
         this._bindGroup = null;
 
-        let points = new Uint8Array(STEP_BYTESIZE_STROKE_POINT);
-        let strokes = new Uint8Array(STEP_BYTESIZE_STROKE);
-        this.rewriteWholeData(points, strokes)
+        let points = new Uint8Array(this._pointIncStep);
+        points.fill(0)
+        let strokes = new Uint8Array(this._strokeIncStep);
+        strokes.fill(0)
+        this.rewriteWholeData(points, strokes, 0)
     }
 
     _recreateBindGroup() {
@@ -65,15 +65,14 @@ export class StrokesGpuObject {
      * @param {Uint8Array} pointsView The new data view for the stroke points.
      * @param {Uint8Array} strokesView The new data view for the strokes info.
      */
-    rewriteWholeData(pointsView, strokesView) {
+    rewriteWholeData(pointsView, strokesView, strokeCount) {
         let pointsRecreated, strokesRecreated;
         ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
-            overriteData(this._device, this._pointsBuffer, pointsView, STEP_BYTESIZE_STROKE_POINT));
+            overriteData(this._device, this._pointsBuffer, pointsView, this._pointIncStep));
         ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
-            overriteData(this._device, this._strokesBuffer, strokesView, STEP_BYTESIZE_STROKE));
+            overriteData(this._device, this._strokesBuffer, strokesView, this._strokeIncStep));
 
-        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokesView.byteLength / BYTESIZE_STROKE]));
-        console.debug(`write uniform stroke_cnt = ${strokesView.byteLength / BYTESIZE_STROKE}`)
+        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
 
         if (pointsRecreated || strokesRecreated) {
             this._recreateBindGroup()
@@ -90,15 +89,15 @@ export class StrokesGpuObject {
  * @param {GPUBuffer?} oldBuffer 
  * @param {Uint8Array} view 
  */
-function overriteData(device, oldBuffer, view, expandStep) {
+function overriteData(device, oldBuffer, view, incStep) {
     console.assert(device, "device is null")
     console.assert(view, "view is null")
-    console.assert(expandStep > 0, "expandStep wrong", expandStep)
+    console.assert(incStep > 0, "incStep wrong", incStep)
 
     if (!oldBuffer || oldBuffer.size < view.byteLength) {
         if (oldBuffer) oldBuffer.destroy()
 
-        let bufferSize = Math.ceil(view.byteLength / expandStep) * expandStep;
+        let bufferSize = Math.ceil(view.byteLength / incStep) * incStep;
         // 4字节对齐
         bufferSize = Math.ceil(bufferSize / 4) * 4;
         const buffer = device.createBuffer({

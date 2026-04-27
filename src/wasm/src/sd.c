@@ -1,5 +1,7 @@
 #include "sd.h"
 #include "stroke_context.h"
+#include "stroke.h"
+#include "stroke_point.h"
 #include <stdint.h>
 
 StrokeContext *sd_new_strokecontext()
@@ -40,4 +42,14 @@ Stroke *sd_get_strokes(StrokeContext *ctx)
 uint32_t sd_get_stroke_count(const StrokeContext *ctx)
 {
     return StrokeContext_get_stroke_count(ctx);
+}
+
+SD_API uint32_t sd_sizeof_stroke()
+{
+    return sizeof(Stroke);
+}
+
+SD_API uint32_t sd_sizeof_point()
+{
+    return sizeof(StrokePoint);
 }

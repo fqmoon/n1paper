@@ -42,6 +42,9 @@ extern "C"
     SD_API Stroke *sd_get_strokes(StrokeContext *ctx);
     SD_API uint32_t sd_get_stroke_count(const StrokeContext *ctx);
 
+    SD_API uint32_t sd_sizeof_stroke();
+    SD_API uint32_t sd_sizeof_point();
+
 #ifdef __cplusplus
 }
 #endif

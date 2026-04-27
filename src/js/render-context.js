@@ -18,8 +18,14 @@ export class RenderContext {
          * @type GPUContext
          */
         this._context = context;
-        this._historyStrokesGpuObj = new StrokesGpuObject(device);
-        this._drawingStrokesGpuObj = new StrokesGpuObject(device);
+
+        const sizeofPoint = wasmModule.instance.exports.sd_sizeof_point();
+        const sizeofStroke = wasmModule.instance.exports.sd_sizeof_stroke();
+        const pointIncStep = 10000 * sizeofPoint;
+        const strokeIncStep = 1000 * sizeofStroke;
+        this._historyStrokesGpuObj = new StrokesGpuObject(device, pointIncStep, strokeIncStep);
+        // TODO 这个要小一些
+        this._drawingStrokesGpuObj = new StrokesGpuObject(device, pointIncStep, strokeIncStep);
         this._wasmModule = wasmModule;
     }
 
