@@ -5,7 +5,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_executable(app
-  src/context.c
+  src/stroke_context.c
+  src/interface.c
   src/stroke.c
   src/strokepoint.c
 )
@@ -49,19 +50,19 @@ target_link_options(app PRIVATE
 )
 
 set(MY_EXPORTED_FUNCTIONS
-  "_Context_new"
-  "_Context_free"
-  "_Context_clear"
-  "_Context_concat"
-  "_Context_create_stroke"
-  "_Context_last_stroke_add_point"
-  "_Context_get_all_points_ptr"
-  "_Context_get_all_points_count"
-  "_Context_get_strokes_ptr"
-  "_Context_get_strokes_count"
-  "_Context_get_stroke_point_idx"
-  "_Context_get_stroke_point_count"
-  "_Context_get_stroke_aabb" 
+  "_sd_new"
+  "_sd_free"
+  "_sd_clear"
+  "_sd_concat"
+  "_sd_create_stroke"
+  "_sd_last_stroke_add_point"
+  "_sd_get_all_points_ptr"
+  "_sd_get_all_points_count"
+  "_sd_get_strokes_ptr"
+  "_sd_get_strokes_count"
+  "_sd_get_stroke_point_idx"
+  "_sd_get_stroke_point_count"
+  "_sd_get_stroke_aabb" 
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

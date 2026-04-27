@@ -92,12 +92,12 @@ class App {
     async initWasmRenderer() {
         const exports = this.wasmModule.instance.exports;
 
-        this._wasmCtx = exports.Context_new();
+        this._wasmCtx = exports.sd_new();
         if (this._wasmCtx == 0) {
             throw new Error('Failed to initialize WASM context');
         }
 
-        this._wasmDrawingCtx = exports.Context_new();
+        this._wasmDrawingCtx = exports.sd_new();
         if (this._wasmDrawingCtx == 0) {
             throw new Error('Failed to initialize WASM context');
         }
@@ -119,24 +119,24 @@ class App {
         // history strokes
         {
             const ctx = this._wasmCtx
-            const strokeId = exports.Context_create_stroke(ctx);
+            const strokeId = exports.sd_create_stroke(ctx);
             this._currentDrawingStrokeId = strokeId;
             console.log(`Start stroke with ID: ${strokeId}`);
-            exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            exports.sd_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
         }
         // drawing stroke
         {
             const ctx = this._wasmDrawingCtx
-            const strokeId = exports.Context_create_stroke(ctx);
-            exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            const strokeId = exports.sd_create_stroke(ctx);
+            exports.sd_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
-            const pointsPtr = exports.Context_get_all_points_ptr(ctx);
-            const pointCount = exports.Context_get_all_points_count(ctx);
+            const pointsPtr = exports.sd_get_all_points_ptr(ctx);
+            const pointCount = exports.sd_get_all_points_count(ctx);
             // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
             const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
 
-            const strokesPtr = exports.Context_get_strokes_ptr(ctx);
-            const strokesCount = exports.Context_get_strokes_count(ctx);
+            const strokesPtr = exports.sd_get_strokes_ptr(ctx);
+            const strokesCount = exports.sd_get_strokes_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
             this._curRenderType = 'drawing'
@@ -170,23 +170,23 @@ class App {
         // history strokes
         {
             const ctx = this._wasmCtx;
-            exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            exports.sd_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
         }
         // drawing stroke
         {
             const ctx = this._wasmDrawingCtx
-            exports.Context_clear(ctx)
-            exports.Context_create_stroke(ctx)
+            exports.sd_clear(ctx)
+            exports.sd_create_stroke(ctx)
             const lst = this._lastTouchPoint
-            exports.Context_last_stroke_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
-            exports.Context_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            exports.sd_last_stroke_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
+            exports.sd_last_stroke_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
 
-            const pointsPtr = exports.Context_get_all_points_ptr(ctx);
-            const pointCount = exports.Context_get_all_points_count(ctx);
+            const pointsPtr = exports.sd_get_all_points_ptr(ctx);
+            const pointCount = exports.sd_get_all_points_count(ctx);
             const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40); // 40 bytes per StrokePoint
 
-            const strokesPtr = exports.Context_get_strokes_ptr(ctx);
-            const strokesCount = exports.Context_get_strokes_count(ctx);
+            const strokesPtr = exports.sd_get_strokes_ptr(ctx);
+            const strokesCount = exports.sd_get_strokes_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24); // 24 bytes per Stroke
 
             this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView);
@@ -205,20 +205,20 @@ class App {
         const exports = this.wasmModule.instance.exports;
 
         this._currentDrawingStrokeId = null;
-        exports.Context_clear(this._wasmDrawingCtx)
+        exports.sd_clear(this._wasmDrawingCtx)
 
         // cpu data -> gpu data
         {
             const ctx = this._wasmCtx
 
             // TODO refile 重复代码
-            const pointsPtr = exports.Context_get_all_points_ptr(ctx);
-            const pointCount = exports.Context_get_all_points_count(ctx);
+            const pointsPtr = exports.sd_get_all_points_ptr(ctx);
+            const pointCount = exports.sd_get_all_points_count(ctx);
             // TODO 应该直接取字节长，或者至少从WASM中取到元素字节长度
             const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * 40);
 
-            const strokesPtr = exports.Context_get_strokes_ptr(ctx);
-            const strokesCount = exports.Context_get_strokes_count(ctx);
+            const strokesPtr = exports.sd_get_strokes_ptr(ctx);
+            const strokesCount = exports.sd_get_strokes_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * 24);
 
             this._curRenderType = 'history'
@@ -285,7 +285,7 @@ class App {
     cleanup() {
         if (this.wasmModule && this._wasmCtx) {
             const exports = this.wasmModule.instance.exports;
-            exports.Context_free(this._wasmCtx);
+            exports.sd_free(this._wasmCtx);
             this._wasmCtx = null;
         }
 

@@ -1,4 +1,4 @@
-#include "strokepoint.h"
+#include "stroke_point.h"
 
 const UT_icd strokepoint_icd = {
     .sz = sizeof(StrokePoint),

@@ -1,5 +1,5 @@
 #pragma once
-#include "strokepoint.h"
+#include "stroke_point.h"
 #include "uthash/utarray.h"
 #include "cglm/cglm.h"
 #include <stdint.h>

@@ -1,6 +1,6 @@
-#include "context.h"
+#include "stroke_context.h"
 #include "stroke.h"
-#include "strokepoint.h"
+#include "stroke_point.h"
 #include "util.h"
 #include <stdio.h>
 #include <assert.h>
@@ -9,17 +9,17 @@
 #define DEFAULT_STROKE_CNT (1000)
 #define DEFAULT_STROKE_POINT_CNT (1000 * 10)
 
-Context *Context_new()
+StrokeContext *StrokeContext_new()
 {
-    Context *ctx = (Context *)malloc(sizeof(Context));
+    StrokeContext *ctx = (StrokeContext *)malloc(sizeof(StrokeContext));
     if (ctx)
     {
-        Context_init(ctx);
+        StrokeContext_init(ctx);
     }
     return ctx;
 }
 
-void Context_init(Context *ctx)
+void StrokeContext_init(StrokeContext *ctx)
 {
     // TODO assert, no return
     if (!ctx)
@@ -32,13 +32,13 @@ void Context_init(Context *ctx)
     utarray_reserve(&ctx->strokes, DEFAULT_STROKE_CNT);
 }
 
-void Context_reset(Context *ctx)
+void StrokeContext_reset(StrokeContext *ctx)
 {
     // TODO
     assert(false && "not implemented");
 }
 
-void Context_destroy(Context *ctx)
+void StrokeContext_destroy(StrokeContext *ctx)
 {
     if (!ctx)
         return;
@@ -47,16 +47,16 @@ void Context_destroy(Context *ctx)
     utarray_done(&ctx->strokes);
 }
 
-void Context_free(Context *ctx)
+void StrokeContext_free(StrokeContext *ctx)
 {
     if (!ctx)
         return;
 
-    Context_destroy(ctx);
+    StrokeContext_destroy(ctx);
     free(ctx);
 }
 
-void Context_clear(Context *ctx)
+void StrokeContext_clear(StrokeContext *ctx)
 {
     if (!ctx)
         return;
@@ -65,41 +65,41 @@ void Context_clear(Context *ctx)
     utarray_clear(&ctx->strokes);
 }
 
-uint8_t *Context_get_all_points_ptr(Context *ctx)
+uint8_t *StrokeContext_get_all_points_ptr(StrokeContext *ctx)
 {
     return utarray_eltptr(&ctx->stroke_points, 0);
 }
 
-uint32_t Context_get_all_points_count(Context *ctx)
+uint32_t StrokeContext_get_all_points_count(StrokeContext *ctx)
 {
     return utarray_len(&ctx->stroke_points);
 }
 
-uint8_t *Context_get_strokes_ptr(Context *ctx)
+uint8_t *StrokeContext_get_strokes_ptr(StrokeContext *ctx)
 {
     return utarray_eltptr(&ctx->strokes, 0);
 }
 
-uint32_t Context_get_strokes_count(const Context *ctx)
+uint32_t StrokeContext_get_strokes_count(const StrokeContext *ctx)
 {
     return utarray_len(&ctx->strokes);
 }
 
-Stroke *Context_get_stroke(const Context *ctx, uint32_t stroke_id)
+Stroke *StrokeContext_get_stroke(const StrokeContext *ctx, uint32_t stroke_id)
 {
     if (!ctx || stroke_id >= utarray_len(&ctx->strokes))
         return NULL;
     return utarray_eltptr(&ctx->strokes, stroke_id);
 }
 
-uint32_t Context_create_stroke(Context *ctx)
+uint32_t StrokeContext_create_stroke(StrokeContext *ctx)
 {
     if (!ctx)
         return -1;
     const uint32_t stroke_id = utarray_len(&ctx->strokes);
     utarray_extend_back(&ctx->strokes);
 
-    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    Stroke *stroke = StrokeContext_get_stroke(ctx, stroke_id);
     if (stroke)
     {
         stroke->point_idx = utarray_len(&ctx->stroke_points);
@@ -109,18 +109,18 @@ uint32_t Context_create_stroke(Context *ctx)
     return stroke_id;
 }
 
-void Context_last_stroke_add_point(Context *ctx, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
+void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, float z, float width, uint32_t color, float pressure, float tilt, float ori, uint64_t time)
 {
     if (!ctx)
         return;
 
-    uint32_t stroke_count = Context_get_strokes_count(ctx);
+    uint32_t stroke_count = StrokeContext_get_strokes_count(ctx);
     if (stroke_count == 0)
     {
         return;
     }
     uint32_t stroke_id = stroke_count - 1;
-    Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    Stroke *stroke = StrokeContext_get_stroke(ctx, stroke_id);
     if (stroke)
     {
         Stroke_add_point(stroke, x, y, width);
@@ -139,9 +139,9 @@ void Context_last_stroke_add_point(Context *ctx, float x, float y, float z, floa
     utarray_push_back(&ctx->stroke_points, &point);
 }
 
-uint32_t Context_get_stroke_point_idx(const Context *ctx, uint32_t stroke_id)
+uint32_t StrokeContext_get_stroke_point_idx(const StrokeContext *ctx, uint32_t stroke_id)
 {
-    const Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    const Stroke *stroke = StrokeContext_get_stroke(ctx, stroke_id);
     if (stroke == NULL)
     {
         fprintf(stderr, "stroke_id %u not exist\n", stroke_id);
@@ -150,9 +150,9 @@ uint32_t Context_get_stroke_point_idx(const Context *ctx, uint32_t stroke_id)
     return stroke->point_idx;
 }
 
-uint32_t Context_get_stroke_point_count(const Context *ctx, uint32_t stroke_id)
+uint32_t StrokeContext_get_stroke_point_count(const StrokeContext *ctx, uint32_t stroke_id)
 {
-    const Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    const Stroke *stroke = StrokeContext_get_stroke(ctx, stroke_id);
     if (stroke == NULL)
     {
         fprintf(stderr, "stroke_id %u not exist\n", stroke_id);
@@ -161,9 +161,9 @@ uint32_t Context_get_stroke_point_count(const Context *ctx, uint32_t stroke_id)
     return stroke->point_count;
 }
 
-const vec2 *Context_get_stroke_aabb(const Context *ctx, uint32_t stroke_id)
+const vec2 *StrokeContext_get_stroke_aabb(const StrokeContext *ctx, uint32_t stroke_id)
 {
-    const Stroke *stroke = Context_get_stroke(ctx, stroke_id);
+    const Stroke *stroke = StrokeContext_get_stroke(ctx, stroke_id);
     if (stroke == NULL)
     {
         fprintf(stderr, "stroke_id %u not exist\n", stroke_id);
@@ -172,29 +172,29 @@ const vec2 *Context_get_stroke_aabb(const Context *ctx, uint32_t stroke_id)
     return Stroke_get_aabb(stroke);
 }
 
-StrokePoint *Context_get_point(const Context *ctx, uint32_t point_idx)
+StrokePoint *StrokeContext_get_point(const StrokeContext *ctx, uint32_t point_idx)
 {
     if (!ctx || point_idx >= utarray_len(&ctx->stroke_points))
         return NULL;
     return utarray_eltptr(&ctx->stroke_points, point_idx);
 }
 
-void Context_concat(Context *dst, const Context *src)
+void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
 {
     CHECK(dst && src);
 
-    uint32_t src_strokes_cnt = Context_get_strokes_count(src);
+    uint32_t src_strokes_cnt = StrokeContext_get_strokes_count(src);
     for (uint32_t i = 0; i < src_strokes_cnt; i++)
     {
-        Stroke *src_stroke = Context_get_stroke(src, i);
+        Stroke *src_stroke = StrokeContext_get_stroke(src, i);
         CHECK(src_stroke);
-        Context_create_stroke(dst);
+        StrokeContext_create_stroke(dst);
 
         for (uint32_t j = 0; j < src_stroke->point_count; j++)
         {
-            StrokePoint *src_point = Context_get_point(src, src_stroke->point_idx + j);
+            StrokePoint *src_point = StrokeContext_get_point(src, src_stroke->point_idx + j);
             CHECK(src_point);
-            Context_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->z, src_point->width, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->time);
+            StrokeContext_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->z, src_point->width, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->time);
         }
     }
 }
