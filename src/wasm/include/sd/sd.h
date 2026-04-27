@@ -27,21 +27,20 @@ extern "C"
 #endif
 
     typedef struct StrokeContext StrokeContext;
+    typedef struct StrokePoint StrokePoint;
+    typedef struct Stroke Stroke;
 
-    SD_API StrokeContext *sd_new();
-    SD_API void sd_free(StrokeContext *ctx);
-    SD_API void sd_clear(StrokeContext *ctx);
-    SD_API void sd_concat(StrokeContext *dst, const StrokeContext *src);
+    SD_API StrokeContext *sd_StrokeContext_new();
+    SD_API void sd_StrokeContext_delete(StrokeContext *ctx);
+    SD_API void sd_StrokeContext_clear(StrokeContext *ctx);
     SD_API uint32_t sd_create_stroke(StrokeContext *ctx);
-    SD_API void sd_last_stroke_add_point(
+    SD_API void sd_add_point(
         StrokeContext *ctx, float x, float y, float z, float width, uint32_t color,
         float pressure, float tilt, float ori, uint64_t time);
-    SD_API uint8_t *sd_get_all_points_ptr(StrokeContext *ctx);
-    SD_API uint32_t sd_get_all_points_count(StrokeContext *ctx);
-    SD_API uint8_t *sd_get_strokes_ptr(StrokeContext *ctx);
-    SD_API uint32_t sd_get_strokes_count(const StrokeContext *ctx);
-    SD_API uint32_t sd_get_stroke_point_idx(const StrokeContext *ctx, uint32_t stroke_id);
-    SD_API uint32_t sd_get_stroke_point_count(const StrokeContext *ctx, uint32_t stroke_id);
+    SD_API StrokePoint *sd_get_points(StrokeContext *ctx);
+    SD_API uint32_t sd_get_point_count(StrokeContext *ctx);
+    SD_API Stroke *sd_get_strokes(StrokeContext *ctx);
+    SD_API uint32_t sd_get_stroke_count(const StrokeContext *ctx);
 
 #ifdef __cplusplus
 }
