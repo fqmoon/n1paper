@@ -5,13 +5,14 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_executable(app
+  src/sd.c
   src/stroke_context.c
-  src/interface.c
   src/stroke.c
-  src/strokepoint.c
+  src/stroke_point.c
 )
 
 target_include_directories(app PRIVATE
+  include/sd
   third_party
 )
 
@@ -50,19 +51,6 @@ target_link_options(app PRIVATE
 )
 
 set(MY_EXPORTED_FUNCTIONS
-  "_sd_new"
-  "_sd_free"
-  "_sd_clear"
-  "_sd_concat"
-  "_sd_create_stroke"
-  "_sd_last_stroke_add_point"
-  "_sd_get_all_points_ptr"
-  "_sd_get_all_points_count"
-  "_sd_get_strokes_ptr"
-  "_sd_get_strokes_count"
-  "_sd_get_stroke_point_idx"
-  "_sd_get_stroke_point_count"
-  "_sd_get_stroke_aabb" 
 )
 list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton

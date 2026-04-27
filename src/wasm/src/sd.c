@@ -1,3 +1,4 @@
+#include "sd.h"
 #include "stroke_context.h"
 #include <stdint.h>
 
@@ -51,8 +52,4 @@ uint32_t sd_get_stroke_point_idx(const StrokeContext *ctx, uint32_t stroke_id)
 uint32_t sd_get_stroke_point_count(const StrokeContext *ctx, uint32_t stroke_id)
 {
     return StrokeContext_get_stroke_point_count(ctx, stroke_id);
-}
-const vec2 *sd_get_stroke_aabb(const StrokeContext *ctx, uint32_t stroke_id)
-{
-    return StrokeContext_get_stroke_aabb(ctx, stroke_id);
 }
