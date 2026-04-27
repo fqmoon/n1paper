@@ -59,17 +59,17 @@ void StrokeContext_clear(StrokeContext *ctx)
     utarray_clear(&ctx->strokes);
 }
 
-StrokePoint *StrokeContext_get_points(StrokeContext *ctx)
+StrokePoint *StrokeContext_get_points(const StrokeContext *ctx)
 {
     return utarray_eltptr(&ctx->points, 0);
 }
 
-uint32_t StrokeContext_get_point_count(StrokeContext *ctx)
+uint32_t StrokeContext_get_point_count(const StrokeContext *ctx)
 {
     return utarray_len(&ctx->points);
 }
 
-Stroke *StrokeContext_get_strokes(StrokeContext *ctx)
+Stroke *StrokeContext_get_strokes(const StrokeContext *ctx)
 {
     return utarray_eltptr(&ctx->strokes, 0);
 }
