@@ -4,6 +4,21 @@
 #include <assert.h>
 #include "stroke.h"
 
+static void stroke_utarray_init(void *elt)
+{
+    Stroke_init((Stroke *)elt);
+}
+
+static void stroke_utarray_dtor(void *elt)
+{
+    Stroke_deinit((Stroke *)elt);
+}
+
+static void stroke_utarray_copy(void *dst, const void *src)
+{
+    Stroke_copy((Stroke *)dst, (const Stroke *)src);
+}
+
 const UT_icd stroke_icd = {
     .sz = sizeof(Stroke),
     .init = stroke_utarray_init,
@@ -22,7 +37,7 @@ void Stroke_init(Stroke *stroke)
     glm_aabb2d_invalidate(stroke->aabb);
 }
 
-void Stroke_destroy(Stroke *stroke)
+void Stroke_deinit(Stroke *stroke)
 {
     if (!stroke)
         return;
@@ -39,21 +54,6 @@ void Stroke_copy(Stroke *dst, const Stroke *src)
     dst->point_count = src->point_count;
 
     glm_aabb2d_copy((vec2 *)src->aabb, dst->aabb);
-}
-
-void stroke_utarray_init(void *elt)
-{
-    Stroke_init((Stroke *)elt);
-}
-
-void stroke_utarray_dtor(void *elt)
-{
-    Stroke_destroy((Stroke *)elt);
-}
-
-void stroke_utarray_copy(void *dst, const void *src)
-{
-    Stroke_copy((Stroke *)dst, (const Stroke *)src);
 }
 
 void Stroke_add_point(Stroke *stroke, float x, float y, float width)
