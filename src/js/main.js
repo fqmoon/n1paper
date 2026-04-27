@@ -92,12 +92,12 @@ class App {
     async initWasmRenderer() {
         const exports = this.wasmModule.instance.exports;
 
-        this._wasmCtx = exports.sd_StrokeContext_new();
+        this._wasmCtx = exports.sd_new_strokecontext();
         if (this._wasmCtx == 0) {
             throw new Error('Failed to initialize WASM context');
         }
 
-        this._wasmDrawingCtx = exports.sd_StrokeContext_new();
+        this._wasmDrawingCtx = exports.sd_new_strokecontext();
         if (this._wasmDrawingCtx == 0) {
             throw new Error('Failed to initialize WASM context');
         }
@@ -175,7 +175,7 @@ class App {
         // drawing stroke
         {
             const ctx = this._wasmDrawingCtx
-            exports.sd_StrokeContext_clear(ctx)
+            exports.sd_clear_strokecontext(ctx)
             exports.sd_create_stroke(ctx)
             const lst = this._lastTouchPoint
             exports.sd_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
@@ -205,7 +205,7 @@ class App {
         const exports = this.wasmModule.instance.exports;
 
         this._currentDrawingStrokeId = null;
-        exports.sd_StrokeContext_clear(this._wasmDrawingCtx)
+        exports.sd_clear_strokecontext(this._wasmDrawingCtx)
 
         // cpu data -> gpu data
         {
@@ -285,7 +285,7 @@ class App {
     cleanup() {
         if (this.wasmModule && this._wasmCtx) {
             const exports = this.wasmModule.instance.exports;
-            exports.sd_StrokeContext_delete(this._wasmCtx);
+            exports.sd_delete_strokecontext(this._wasmCtx);
             this._wasmCtx = null;
         }
 

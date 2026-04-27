@@ -30,9 +30,9 @@ extern "C"
     typedef struct StrokePoint StrokePoint;
     typedef struct Stroke Stroke;
 
-    SD_API StrokeContext *sd_StrokeContext_new();
-    SD_API void sd_StrokeContext_delete(StrokeContext *ctx);
-    SD_API void sd_StrokeContext_clear(StrokeContext *ctx);
+    SD_API StrokeContext *sd_new_strokecontext();
+    SD_API void sd_delete_strokecontext(StrokeContext *ctx);
+    SD_API void sd_clear_strokecontext(StrokeContext *ctx);
     SD_API uint32_t sd_create_stroke(StrokeContext *ctx);
     SD_API void sd_add_point(
         StrokeContext *ctx, float x, float y, float z, float width, uint32_t color,

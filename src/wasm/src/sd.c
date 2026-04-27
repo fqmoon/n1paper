@@ -2,15 +2,15 @@
 #include "stroke_context.h"
 #include <stdint.h>
 
-StrokeContext *sd_StrokeContext_new()
+StrokeContext *sd_new_strokecontext()
 {
     return StrokeContext_new();
 }
-void sd_StrokeContext_delete(StrokeContext *ctx)
+void sd_delete_strokecontext(StrokeContext *ctx)
 {
     StrokeContext_delete(ctx);
 }
-void sd_StrokeContext_clear(StrokeContext *ctx)
+void sd_clear_strokecontext(StrokeContext *ctx)
 {
     StrokeContext_clear(ctx);
 }
