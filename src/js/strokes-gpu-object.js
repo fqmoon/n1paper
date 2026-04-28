@@ -42,7 +42,7 @@ export class StrokesGpuObject {
         points.fill(0)
         let strokes = new Uint8Array(this._strokeIncStep);
         strokes.fill(0)
-        this.rewriteWholeData(points, strokes, 0)
+        this.writeData(points, strokes, 0)
     }
 
     _recreateBindGroup() {
@@ -65,12 +65,20 @@ export class StrokesGpuObject {
      * @param {Uint8Array} pointsView The new data view for the stroke points.
      * @param {Uint8Array} strokesView The new data view for the strokes info.
      */
-    rewriteWholeData(pointsView, strokesView, strokeCount) {
+    writeData(pointsView, strokesView, strokeCount) {
         let pointsRecreated, strokesRecreated;
         ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
-            overriteData(this._device, this._pointsBuffer, pointsView, this._pointIncStep));
+            uploadGpuData({
+                device: this._device, buffer: this._pointsBuffer, bufferOffset: 0,
+                data: pointsView,
+                incStep: this._pointIncStep
+            }));
         ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
-            overriteData(this._device, this._strokesBuffer, strokesView, this._strokeIncStep));
+            uploadGpuData({
+                device: this._device, buffer: this._strokesBuffer, bufferOffset: 0,
+                data: strokesView,
+                incStep: this._strokeIncStep
+            }));
 
         this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
 
@@ -85,35 +93,70 @@ export class StrokesGpuObject {
 }
 
 /**
- * @param {GPUDevice} device 
- * @param {GPUBuffer?} oldBuffer 
- * @param {Uint8Array} view 
+ * @param {Object} opts 
+ * @param {GPUDevice} opts.device 
+ * @param {GPUBuffer?} opts.buffer 
  */
-function overriteData(device, oldBuffer, view, incStep) {
+function expandGpuBuffer(device, buffer, size) {
     console.assert(device, "device is null")
-    console.assert(view, "view is null")
+    console.assert(buffer, "buffer is null")
+    console.assert(size > 0 && size % 4 === 0, "size wrong")
+    console.assert(buffer.size < size, "no need to expand")
+
+    const newBuffer = device.createBuffer({
+        size: size,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+
+    const cmdEnc = device.createCommandEncoder();
+    cmdEnc.copyBufferToBuffer(buffer, 0, newBuffer, 0, buffer.size);
+    device.queue.submit([cmdEnc.finish()]);
+
+    buffer.destroy();
+    return newBuffer;
+}
+
+/**
+ * @param {Object} opts 
+ * @param {GPUDevice} opts.device 
+ * @param {GPUBuffer?} opts.buffer 
+ * @param {Uint8Array} opts.data
+ */
+function uploadGpuData({
+    device,
+    buffer, bufferOffset, data,
+    incStep,
+}) {
+    console.assert(device, "device is null")
+    console.assert(data, "view is null")
     console.assert(incStep > 0, "incStep wrong", incStep)
 
-    if (!oldBuffer || oldBuffer.size < view.byteLength) {
-        if (oldBuffer) oldBuffer.destroy()
-
-        let bufferSize = Math.ceil(view.byteLength / incStep) * incStep;
-        // 4字节对齐
+    const dstByteRange = [
+        bufferOffset,
+        bufferOffset + data.byteLength,
+    ]
+    if (!buffer || dstByteRange[1] > buffer.size) {
+        let bufferSize = Math.ceil(dstByteRange[1] / incStep) * incStep;
         bufferSize = Math.ceil(bufferSize / 4) * 4;
-        const buffer = device.createBuffer({
-            size: bufferSize,
-            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-            mappedAtCreation: true,
-        });
-        new Uint8Array(buffer.getMappedRange()).set(view);
-        buffer.unmap();
+        const newBuffer = buffer ?
+            expandGpuBuffer(device, buffer, bufferSize)
+            : createGpuBuffer(device, bufferSize);
         console.debug(`recreated buffer with size ${bufferSize}`)
 
-        return { buffer: buffer, recreated: true }
+        device.queue.writeBuffer(newBuffer, bufferOffset, data);
+        return { buffer: newBuffer, recreated: true }
     } else {
-        if (view.byteLength > 0) {
-            device.queue.writeBuffer(oldBuffer, 0, view);
-        }
-        return { buffer: oldBuffer, recreated: false };
+        device.queue.writeBuffer(buffer, bufferOffset, data);
+        return { buffer: buffer, recreated: false };
     }
+}
+
+function createGpuBuffer(device, size = 4) {
+    console.assert(device, "device is null")
+    console.assert(size > 0 && size % 4 === 0, "size wrong")
+
+    return device.createBuffer({
+        size: size,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
 }

@@ -144,7 +144,7 @@ class App {
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
             this._curRenderType = 'drawing'
-            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView, strokesCount);
+            this._getCurStrokesGpuObj().writeData(pointsView, strokesView, strokesCount);
         }
         this.requestRenderOnce();
 
@@ -193,7 +193,7 @@ class App {
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
-            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView, strokesCount);
+            this._getCurStrokesGpuObj().writeData(pointsView, strokesView, strokesCount);
         }
         this.requestRenderOnce();
 
@@ -215,7 +215,7 @@ class App {
         {
             const ctx = this._wasmCtx
 
-            // TODO refile 重复代码
+            // TODO refine 重复代码
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
             const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
@@ -227,7 +227,7 @@ class App {
             console.log(`strokeEnd pointCnt=${pointCount}, strokeCnt=${strokesCount}`)
 
             this._curRenderType = 'history'
-            this._getCurStrokesGpuObj().rewriteWholeData(pointsView, strokesView, strokesCount);
+            this._getCurStrokesGpuObj().writeData(pointsView, strokesView, strokesCount);
         }
 
         this._lastTouchPoint = null
