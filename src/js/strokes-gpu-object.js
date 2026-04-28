@@ -42,7 +42,10 @@ export class StrokesGpuObject {
         points.fill(0)
         let strokes = new Uint8Array(this._strokeIncStep);
         strokes.fill(0)
-        this.writeData(points, strokes, 0)
+        this.writeData({
+            pointsData: points, pointOffset: 0,
+            strokesData: strokes, strokeOffset: 0, strokeCount: 0
+        })
     }
 
     _recreateBindGroup() {
@@ -62,21 +65,28 @@ export class StrokesGpuObject {
     }
 
     /**
-     * @param {Uint8Array} pointsView The new data view for the stroke points.
-     * @param {Uint8Array} strokesView The new data view for the strokes info.
+     * @param {Object} opts 
+     * @param {Uint8Array} opts.pointsData 
+     * @param {Uint8Array} opts.strokesData 
      */
-    writeData(pointsView, strokesView, strokeCount) {
+    writeData({ pointsData, pointOffset, strokesData, strokeOffset, strokeCount }) {
+        console.assert(pointsData, "pointsData is null")
+        console.assert(strokesData, "strokesData is null")
+        console.assert(pointOffset >= 0, "pointOffset wrong")
+        console.assert(strokeOffset >= 0, "strokeOffset wrong")
+        console.assert(strokeCount >= 0, "strokeCount wrong")
+
         let pointsRecreated, strokesRecreated;
         ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
             uploadGpuData({
-                device: this._device, buffer: this._pointsBuffer, bufferOffset: 0,
-                data: pointsView,
+                device: this._device, buffer: this._pointsBuffer, bufferOffset: pointOffset,
+                data: pointsData,
                 incStep: this._pointIncStep
             }));
         ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
             uploadGpuData({
-                device: this._device, buffer: this._strokesBuffer, bufferOffset: 0,
-                data: strokesView,
+                device: this._device, buffer: this._strokesBuffer, bufferOffset: strokeOffset,
+                data: strokesData,
                 incStep: this._strokeIncStep
             }));
 
@@ -95,7 +105,7 @@ export class StrokesGpuObject {
 /**
  * @param {Object} opts 
  * @param {GPUDevice} opts.device 
- * @param {GPUBuffer?} opts.buffer 
+ * @param {GPUBuffer} opts.buffer 
  */
 function expandGpuBuffer(device, buffer, size) {
     console.assert(device, "device is null")

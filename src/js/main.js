@@ -144,7 +144,13 @@ class App {
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
             this._curRenderType = 'drawing'
-            this._getCurStrokesGpuObj().writeData(pointsView, strokesView, strokesCount);
+            this._getCurStrokesGpuObj().writeData({
+                pointsData: pointsView,
+                pointOffset: 0,
+                strokesData: strokesView,
+                strokeOffset: 0,
+                strokeCount: strokesCount
+            });
         }
         this.requestRenderOnce();
 
@@ -193,7 +199,13 @@ class App {
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
-            this._getCurStrokesGpuObj().writeData(pointsView, strokesView, strokesCount);
+            this._getCurStrokesGpuObj().writeData({
+                pointsData: pointsView,
+                pointOffset: 0,
+                strokesData: strokesView,
+                strokeOffset: 0,
+                strokeCount: strokesCount
+            });
         }
         this.requestRenderOnce();
 
@@ -223,11 +235,17 @@ class App {
             const strokesPtr = exports.sd_get_strokes(ctx);
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
-``
+
             console.log(`strokeEnd pointCnt=${pointCount}, strokeCnt=${strokesCount}`)
 
             this._curRenderType = 'history'
-            this._getCurStrokesGpuObj().writeData(pointsView, strokesView, strokesCount);
+            this._getCurStrokesGpuObj().writeData({
+                pointsData: pointsView,
+                pointOffset: 0,
+                strokesData: strokesView,
+                strokeOffset: 0,
+                strokeCount: strokesCount
+            });
         }
 
         this._lastTouchPoint = null
