@@ -115,7 +115,7 @@ function expandGpuBuffer(device, buffer, size) {
 
     const newBuffer = device.createBuffer({
         size: size,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        usage: getStorageBufferUsage(),
     });
 
     const cmdEnc = device.createCommandEncoder();
@@ -151,7 +151,7 @@ function uploadGpuData({
         const newBuffer = buffer ?
             expandGpuBuffer(device, buffer, bufferSize)
             : createGpuBuffer(device, bufferSize);
-        console.debug(`recreated buffer with size ${bufferSize}`)
+        console.log(`recreated buffer with size ${bufferSize}`)
 
         device.queue.writeBuffer(newBuffer, bufferOffset, data);
         return { buffer: newBuffer, recreated: true }
@@ -167,6 +167,11 @@ function createGpuBuffer(device, size = 4) {
 
     return device.createBuffer({
         size: size,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        usage: getStorageBufferUsage(),
     });
+}
+
+function getStorageBufferUsage() {
+    // COPY_SRC for expanding
+    return GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
 }
