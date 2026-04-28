@@ -43,8 +43,8 @@ export class StrokesGpuObject {
         let strokes = new Uint8Array(this._strokeIncStep);
         strokes.fill(0)
         this.writeData({
-            pointsData: points, pointOffset: 0,
-            strokesData: strokes, strokeOffset: 0, strokeCount: 0
+            pointsData: points, pointBufferOffset: 0,
+            strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0
         })
     }
 
@@ -69,23 +69,23 @@ export class StrokesGpuObject {
      * @param {Uint8Array} opts.pointsData 
      * @param {Uint8Array} opts.strokesData 
      */
-    writeData({ pointsData, pointOffset, strokesData, strokeOffset, strokeCount }) {
+    writeData({ pointsData, pointBufferOffset, strokesData, strokeBufferOffset, strokeCount }) {
         console.assert(pointsData, "pointsData is null")
         console.assert(strokesData, "strokesData is null")
-        console.assert(pointOffset >= 0, "pointOffset wrong")
-        console.assert(strokeOffset >= 0, "strokeOffset wrong")
+        console.assert(pointBufferOffset >= 0, "pointBufferOffset wrong")
+        console.assert(strokeBufferOffset >= 0, "strokeBufferOffset wrong")
         console.assert(strokeCount >= 0, "strokeCount wrong")
 
         let pointsRecreated, strokesRecreated;
         ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
             uploadGpuData({
-                device: this._device, buffer: this._pointsBuffer, bufferOffset: pointOffset,
+                device: this._device, buffer: this._pointsBuffer, bufferOffset: pointBufferOffset,
                 data: pointsData,
                 incStep: this._pointIncStep
             }));
         ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
             uploadGpuData({
-                device: this._device, buffer: this._strokesBuffer, bufferOffset: strokeOffset,
+                device: this._device, buffer: this._strokesBuffer, bufferOffset: strokeBufferOffset,
                 data: strokesData,
                 incStep: this._strokeIncStep
             }));

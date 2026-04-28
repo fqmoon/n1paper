@@ -146,9 +146,9 @@ class App {
             this._curRenderType = 'drawing'
             this._getCurStrokesGpuObj().writeData({
                 pointsData: pointsView,
-                pointOffset: 0,
+                pointBufferOffset: 0,
                 strokesData: strokesView,
-                strokeOffset: 0,
+                strokeBufferOffset: 0,
                 strokeCount: strokesCount
             });
         }
@@ -201,9 +201,9 @@ class App {
 
             this._getCurStrokesGpuObj().writeData({
                 pointsData: pointsView,
-                pointOffset: 0,
+                pointBufferOffset: 0,
                 strokesData: strokesView,
-                strokeOffset: 0,
+                strokeBufferOffset: 0,
                 strokeCount: strokesCount
             });
         }
@@ -219,34 +219,39 @@ class App {
         console.log('Stroke ended.');
 
         const exports = this.wasmModule.instance.exports;
-
-        this._currentDrawingStrokeId = null;
-        exports.sd_clear_strokecontext(this._wasmDrawingCtx)
-
         // cpu data -> gpu data
         {
             const ctx = this._wasmCtx
 
             // TODO refine 重复代码
-            const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
+            const strokeCount = exports.sd_get_stroke_count(ctx);
+            console.log(`strokeEnd, whole history data: pointCnt=${pointCount}, strokeCnt=${strokeCount}`)
 
-            const strokesPtr = exports.sd_get_strokes(ctx);
-            const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
+            const stroke = exports.sd_get_stroke_at(ctx, this._currentDrawingStrokeId);
+            console.assert(stroke, "stroke is null");
+            const strokeCnt = 1;
 
-            console.log(`strokeEnd pointCnt=${pointCount}, strokeCnt=${strokesCount}`)
+            const pointIdx = exports.sd_stroke_get_point_idx(stroke);
+            const pointCnt = exports.sd_stroke_get_point_count(stroke);
+            const point = exports.sd_get_point_at(ctx, pointIdx);
+            console.assert(point, "point is null");
+
+            const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
+            const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
 
             this._curRenderType = 'history'
             this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsView,
-                pointOffset: 0,
-                strokesData: strokesView,
-                strokeOffset: 0,
-                strokeCount: strokesCount
+                pointsData: pointsData,
+                pointBufferOffset: pointIdx * this._sizeofPoint,
+                strokesData: strokesData,
+                strokeBufferOffset: this._currentDrawingStrokeId * this._sizeofStroke,
+                strokeCount: strokeCount
             });
         }
+
+        this._currentDrawingStrokeId = null;
+        exports.sd_clear_strokecontext(this._wasmDrawingCtx)
 
         this._lastTouchPoint = null
     }

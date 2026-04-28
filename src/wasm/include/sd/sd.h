@@ -37,10 +37,17 @@ extern "C"
     SD_API void sd_add_point(
         StrokeContext *ctx, float x, float y, float z, float width, uint32_t color,
         float pressure, float tilt, float ori, uint64_t time);
+
     SD_API StrokePoint *sd_get_points(StrokeContext *ctx);
     SD_API uint32_t sd_get_point_count(StrokeContext *ctx);
+    SD_API StrokePoint *sd_get_point_at(StrokeContext *ctx, uint32_t point_idx);
+
     SD_API Stroke *sd_get_strokes(StrokeContext *ctx);
     SD_API uint32_t sd_get_stroke_count(const StrokeContext *ctx);
+    SD_API Stroke *sd_get_stroke_at(StrokeContext *ctx, uint32_t stroke_id);
+
+    SD_API uint32_t sd_stroke_get_point_idx(const Stroke *stroke);
+    SD_API uint32_t sd_stroke_get_point_count(const Stroke *stroke);
 
     SD_API uint32_t sd_sizeof_stroke();
     SD_API uint32_t sd_sizeof_point();

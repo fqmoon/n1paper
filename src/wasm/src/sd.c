@@ -27,6 +27,12 @@ void sd_add_point(
 {
     StrokeContext_last_stroke_add_point(ctx, x, y, z, width, color, pressure, tilt, ori, time);
 }
+
+SD_API StrokePoint *sd_get_point_at(StrokeContext *ctx, uint32_t point_idx)
+{
+    return StrokeContext_get_point_at(ctx, point_idx);
+}
+
 StrokePoint *sd_get_points(StrokeContext *ctx)
 {
     return StrokeContext_get_points(ctx);
@@ -35,6 +41,22 @@ uint32_t sd_get_point_count(StrokeContext *ctx)
 {
     return StrokeContext_get_point_count(ctx);
 }
+
+SD_API Stroke *sd_get_stroke_at(StrokeContext *ctx, uint32_t stroke_id)
+{
+    return StrokeContext_get_stroke_at(ctx, stroke_id);
+}
+
+SD_API uint32_t sd_stroke_get_point_idx(const Stroke *stroke)
+{
+    return Stroke_get_point_idx(stroke);
+}
+
+SD_API uint32_t sd_stroke_get_point_count(const Stroke *stroke)
+{
+    return Stroke_get_point_count(stroke);
+}
+
 Stroke *sd_get_strokes(StrokeContext *ctx)
 {
     return StrokeContext_get_strokes(ctx);
