@@ -23,11 +23,8 @@ export class DrawingInteractionManager {
      */
     _onMouseDown(event) {
         this._isDrawing = true;
-        const rect = this._canvas.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width; // Normalize to [0, 1]
-        const y = (event.clientY - rect.top) / rect.height; // Normalize to [0, 1]
+        const [x, y] = this._getCoord(event)
         console.log(`Mouse down at (${x}, ${y})`);
-
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
         this._app.strokeStart(x, y, 1.0, 0.0, 0.0);
     }
@@ -40,10 +37,7 @@ export class DrawingInteractionManager {
         if (!this._isDrawing) {
             return;
         }
-        const rect = this._canvas.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width; // Normalize to [0, 1]
-        const y = (event.clientY - rect.top) / rect.height; // Normalize to [0, 1]
-
+        const [x, y] = this._getCoord(event)
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
         this._app.strokeDrawing(x, y, 1.0, 0.0, 0.0);
     }
@@ -69,5 +63,19 @@ export class DrawingInteractionManager {
         this._isDrawing = false;
         console.log('Mouse left canvas, stroke ended.');
         this._app.strokeEnd();
+    }
+
+    /**
+     * Coordinate transformation:
+     * - X is positive to the right, normalized to [0, 1]
+     * - Y is positive upwards, normalized relative to the width (maintaining aspect ratio)
+     * - top-left corner of the canvas as the origin
+     * @param {MouseEvent} event
+     */
+    _getCoord(event) {
+        const rect = this._canvas.getBoundingClientRect();
+        const x = event.offsetX / rect.width; // Normalize to [0, 1]
+        const y = -event.offsetY / rect.width; // Y increase by up, align aspect to width
+        return [x, y]
     }
 }

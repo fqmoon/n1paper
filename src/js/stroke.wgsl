@@ -50,7 +50,8 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let pos = position.xy;
-  let uv = pos / scene.resolution;
+  // apply coord transform
+  let uv = pos / vec2f(scene.resolution.x, -scene.resolution.x);
 
   var minDis = 9999999.0f;
   for(var s = 0u; s < stroke_cnt; s+=1){
