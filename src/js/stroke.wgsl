@@ -34,11 +34,11 @@ fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
 // 硬编码图元
 @vertex
 fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f {
-    // 没有使用QUAD，用三角形覆盖全屏会更快
-    const pos = array<vec2f, 3>(
+    const pos = array<vec2f, 4>(
         vec2f(-1.0, -1.0),
-        vec2f(3.0, -1.0),
-        vec2f(-1.0, 3.0),
+        vec2f(1.0, -1.0),
+        vec2f(-1.0, 1.0),
+        vec2f(1.0, 1.0),
     );
     return vec4f(pos[vertexIndex], 0.0, 1.0);
 }
