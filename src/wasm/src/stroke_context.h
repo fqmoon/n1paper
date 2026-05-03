@@ -10,6 +10,7 @@ typedef struct StrokeContext
 {
     UT_array points;
     UT_array strokes;
+    vec2 aabb[2];
 } StrokeContext;
 
 // TODO 缺少个性化初始参数
@@ -28,6 +29,8 @@ Stroke *StrokeContext_get_strokes(const StrokeContext *ctx);
 uint32_t StrokeContext_get_stroke_count(const StrokeContext *ctx);
 Stroke *StrokeContext_get_stroke_at(const StrokeContext *ctx, uint32_t stroke_id);
 const vec2 *StrokeContext_get_stroke_aabb(const StrokeContext *ctx, uint32_t stroke_id);
+
+const vec2 *StrokeContext_get_aabb(const StrokeContext *ctx);
 
 uint32_t StrokeContext_create_stroke(StrokeContext *ctx);
 // TODO 简化参数

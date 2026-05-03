@@ -30,6 +30,8 @@ void StrokeContext_init(StrokeContext *ctx)
 
     utarray_init(&ctx->strokes, &stroke_icd);
     utarray_reserve(&ctx->strokes, DEFAULT_STROKE_CNT);
+
+    glm_aabb2d_invalidate(ctx->aabb);
 }
 
 void StrokeContext_deinit(StrokeContext *ctx)
@@ -39,6 +41,7 @@ void StrokeContext_deinit(StrokeContext *ctx)
 
     utarray_done(&ctx->points);
     utarray_done(&ctx->strokes);
+    glm_aabb2d_invalidate(ctx->aabb);
 }
 
 void StrokeContext_delete(StrokeContext *ctx)
@@ -57,6 +60,7 @@ void StrokeContext_clear(StrokeContext *ctx)
 
     utarray_clear(&ctx->points);
     utarray_clear(&ctx->strokes);
+    glm_aabb2d_invalidate(ctx->aabb);
 }
 
 StrokePoint *StrokeContext_get_points(const StrokeContext *ctx)
@@ -131,6 +135,8 @@ void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, f
     point.ori = ori;
     point.time = time;
     utarray_push_back(&ctx->points, &point);
+
+    glm_aabb2d_merge(ctx->aabb, stroke->aabb, ctx->aabb);
 }
 
 uint32_t StrokeContext_get_point_idx(const StrokeContext *ctx, uint32_t stroke_id)
@@ -153,6 +159,11 @@ const vec2 *StrokeContext_get_stroke_aabb(const StrokeContext *ctx, uint32_t str
         return NULL;
     }
     return Stroke_get_aabb(stroke);
+}
+
+const vec2 *StrokeContext_get_aabb(const StrokeContext *ctx)
+{
+    return ctx->aabb;
 }
 
 StrokePoint *StrokeContext_get_point_at(const StrokeContext *ctx, uint32_t point_idx)

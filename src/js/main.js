@@ -143,10 +143,7 @@ class App {
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
-            const strokeAABB = exports.sd_get_stroke_aabb(ctx, 0);
-            if (strokeAABB == 0) {
-                throw new Error('Failed to get stroke AABB');
-            }
+            const strokeAABB = exports.sd_get_aabb(ctx);
             // TODO WASM模块需要单独封装一层，处理指针和异常？
             const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
             const [minX, minY, maxX, maxY] = aabbView;
@@ -209,10 +206,7 @@ class App {
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
-            const strokeAABB = exports.sd_get_stroke_aabb(ctx, 0);
-            if (strokeAABB == 0) {
-                throw new Error('Failed to get stroke AABB');
-            }
+            const strokeAABB = exports.sd_get_aabb(ctx);
             // TODO WASM模块需要单独封装一层，处理指针和异常？
             const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
             const [minX, minY, maxX, maxY] = aabbView;
@@ -260,10 +254,8 @@ class App {
             const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
             const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
 
-            const strokeAABB = exports.sd_get_stroke_aabb(ctx, this._currentDrawingStrokeId);
-            if (strokeAABB == 0) {
-                throw new Error('Failed to get stroke AABB');
-            }
+            // TODO wrong aabb, it's should be whole stroke
+            const strokeAABB = exports.sd_get_aabb(ctx);
             // TODO WASM模块需要单独封装一层，处理指针和异常？
             const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
             const [minX, minY, maxX, maxY] = aabbView;
