@@ -119,13 +119,17 @@ export class WebGPURenderer {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT,
                 buffer: { type: "uniform" }
+            }, {
+                binding: 3,
+                visibility: GPUShaderStage.VERTEX,
+                buffer: { type: "uniform" }
             }]
         })
 
         this._uniformLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: "uniform" }
             }]
         })
@@ -273,7 +277,6 @@ export class WebGPURenderer {
     drawStrokes(bindGroup) {
         this.currentPass.setBindGroup(0, bindGroup);
         // vertex在shader内是硬编码的，对应4个顶点
-        // TODO 后期实现包围盒来限制fragment生成范围
         this.currentPass.draw(4);
     }
 }

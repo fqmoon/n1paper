@@ -27,6 +27,10 @@ export class StrokesGpuObject {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT,
                 buffer: { type: "uniform" }
+            }, {
+                binding: 3,
+                visibility: GPUShaderStage.VERTEX,
+                buffer: { type: "uniform" }
             }]
         })
 
@@ -34,6 +38,10 @@ export class StrokesGpuObject {
         this._strokesBuffer = null;
         this._strokeCntBuffer = this._device.createBuffer({
             size: 4,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        })
+        this._strokeAabbBuffer = this._device.createBuffer({
+            size: 16,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         })
         this._bindGroup = null;
@@ -44,7 +52,8 @@ export class StrokesGpuObject {
         strokes.fill(0)
         this.writeData({
             pointsData: points, pointBufferOffset: 0,
-            strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0
+            strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0,
+            strokeAabbData: new Float32Array([0, 0, 0, 0]),
         })
     }
 
@@ -60,6 +69,9 @@ export class StrokesGpuObject {
             }, {
                 binding: 2,
                 resource: { buffer: this._strokeCntBuffer }
+            }, {
+                binding: 3,
+                resource: { buffer: this._strokeAabbBuffer }
             }]
         })
     }
@@ -69,7 +81,10 @@ export class StrokesGpuObject {
      * @param {Uint8Array} opts.pointsData 
      * @param {Uint8Array} opts.strokesData 
      */
-    writeData({ pointsData, pointBufferOffset, strokesData, strokeBufferOffset, strokeCount }) {
+    writeData({ pointsData, pointBufferOffset,
+        strokesData, strokeBufferOffset, strokeCount,
+        strokeAabbData,
+    }) {
         console.assert(pointsData, "pointsData is null")
         console.assert(strokesData, "strokesData is null")
         console.assert(pointBufferOffset >= 0, "pointBufferOffset wrong")
@@ -91,6 +106,9 @@ export class StrokesGpuObject {
             }));
 
         this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
+        console.assert(strokeAabbData, "strokeAabbData is null")
+        console.assert(strokeAabbData.byteLength == 16, "strokeAabbData wrong size")
+        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, strokeAabbData);
 
         if (pointsRecreated || strokesRecreated) {
             this._recreateBindGroup()

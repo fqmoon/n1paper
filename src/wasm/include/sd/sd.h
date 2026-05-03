@@ -1,4 +1,5 @@
 #pragma once
+#include "cglm/types.h"
 #include <stdint.h>
 
 #ifndef SD_API
@@ -45,6 +46,7 @@ extern "C"
     SD_API Stroke *sd_get_strokes(StrokeContext *ctx);
     SD_API uint32_t sd_get_stroke_count(const StrokeContext *ctx);
     SD_API Stroke *sd_get_stroke_at(StrokeContext *ctx, uint32_t stroke_id);
+    SD_API vec2 *sd_get_stroke_aabb(const StrokeContext *ctx, uint32_t stroke_id);
 
     SD_API uint32_t sd_stroke_get_point_idx(const Stroke *stroke);
     SD_API uint32_t sd_stroke_get_point_count(const Stroke *stroke);

@@ -47,6 +47,11 @@ SD_API Stroke *sd_get_stroke_at(StrokeContext *ctx, uint32_t stroke_id)
     return StrokeContext_get_stroke_at(ctx, stroke_id);
 }
 
+SD_API vec2 *sd_get_stroke_aabb(const StrokeContext *ctx, uint32_t stroke_id)
+{
+    return (vec2 *)StrokeContext_get_stroke_aabb(ctx, stroke_id);
+}
+
 SD_API uint32_t sd_stroke_get_point_idx(const Stroke *stroke)
 {
     return Stroke_get_point_idx(stroke);

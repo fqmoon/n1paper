@@ -143,13 +143,23 @@ class App {
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
+            const strokeAABB = exports.sd_get_stroke_aabb(ctx, 0);
+            if (strokeAABB == 0) {
+                throw new Error('Failed to get stroke AABB');
+            }
+            // TODO WASM模块需要单独封装一层，处理指针和异常？
+            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+            const [minX, minY, maxX, maxY] = aabbView;
+            console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
+
             this._curRenderType = 'drawing'
             this._getCurStrokesGpuObj().writeData({
                 pointsData: pointsView,
                 pointBufferOffset: 0,
                 strokesData: strokesView,
                 strokeBufferOffset: 0,
-                strokeCount: strokesCount
+                strokeCount: strokesCount,
+                strokeAabbData: aabbView,
             });
         }
         this.requestRenderOnce();
@@ -199,12 +209,22 @@ class App {
             const strokesCount = exports.sd_get_stroke_count(ctx);
             const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
+            const strokeAABB = exports.sd_get_stroke_aabb(ctx, 0);
+            if (strokeAABB == 0) {
+                throw new Error('Failed to get stroke AABB');
+            }
+            // TODO WASM模块需要单独封装一层，处理指针和异常？
+            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+            const [minX, minY, maxX, maxY] = aabbView;
+            console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
+
             this._getCurStrokesGpuObj().writeData({
                 pointsData: pointsView,
                 pointBufferOffset: 0,
                 strokesData: strokesView,
                 strokeBufferOffset: 0,
-                strokeCount: strokesCount
+                strokeCount: strokesCount,
+                strokeAabbData: aabbView,
             });
         }
         this.requestRenderOnce();
@@ -240,13 +260,23 @@ class App {
             const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
             const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
 
+            const strokeAABB = exports.sd_get_stroke_aabb(ctx, this._currentDrawingStrokeId);
+            if (strokeAABB == 0) {
+                throw new Error('Failed to get stroke AABB');
+            }
+            // TODO WASM模块需要单独封装一层，处理指针和异常？
+            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+            const [minX, minY, maxX, maxY] = aabbView;
+            console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
+
             this._curRenderType = 'history'
             this._getCurStrokesGpuObj().writeData({
                 pointsData: pointsData,
                 pointBufferOffset: pointIdx * this._sizeofPoint,
                 strokesData: strokesData,
                 strokeBufferOffset: this._currentDrawingStrokeId * this._sizeofStroke,
-                strokeCount: strokeCount
+                strokeCount: strokeCount,
+                strokeAabbData: aabbView,
             });
         }
 

@@ -3,6 +3,10 @@ struct SceneUniforms {
 };
 
 @group(1) @binding(0) var<uniform> scene: SceneUniforms;
+@group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
+@group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
+@group(0) @binding(2) var<uniform> stroke_cnt: u32;
+@group(0) @binding(3) var<uniform> stroke_aabb: vec4f;
 
 struct StrokePoint {
     x: f32,
@@ -40,12 +44,18 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
         vec2f(-1.0, 1.0),
         vec2f(1.0, 1.0),
     );
-    return vec4f(pos[vertexIndex], 0.0, 1.0);
-}
 
-@group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
-@group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
-@group(0) @binding(2) var<uniform> stroke_cnt: u32;
+    let aspect = scene.resolution.x / scene.resolution.y;
+
+    // align to NDC
+    let aabb = stroke_aabb * vec4f(1.0f, aspect, 1.0f, aspect)
+        + vec4(0.0f, 1.0f, 0.0f, 1.0f);
+    var lb = aabb.xy * 2.0f - 1.0f;
+    var rt = aabb.zw * 2.0f - 1.0f;
+
+    let vertex = clamp(pos[vertexIndex], lb, rt);
+    return vec4f(vertex, 0.0, 1.0);
+}
 
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
