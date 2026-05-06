@@ -2,11 +2,13 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import { RenderContext } from './render-context.js';
 import { DrawingInteractionManager } from './drawing-interaction-manager.js'; // Import the new class
 import createWasmModule from "../wasm/wasm_core.js";
+import { Viewer } from './viewer.js';
 
 class App {
     constructor() {
         /** @type WebGPURenderer */
         this.renderer = null;
+        this._viewer = new Viewer();
         this.wasmModule = null;
         /**
          * @type HTMLCanvasElement
@@ -120,6 +122,9 @@ class App {
      */
     strokeStart(x, y, pressure, tilt, ori) {
         const exports = this.wasmModule.instance.exports;
+
+        // TODO 下方的变换不对
+        // [x, y] = this._viewer.viewToWorld([x, y]);
 
         // history strokes
         {
@@ -283,6 +288,9 @@ class App {
         if (!this.inited) return
 
         this.renderer.beginFrame();
+
+        // 临时用，设置一下view矩阵
+        this.renderer.updateViewer(this._viewer.array);
 
         let bindGroup = this._getCurStrokesGpuObj().getBindGroup()
         if (bindGroup)

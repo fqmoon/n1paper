@@ -35,10 +35,13 @@ export class WebGPURenderer {
         this._uniformLayout = null;
 
         /**
-         * 这个buffer放renderer里，因为它和Renderer在逻辑上1对1绑定
          * @type GPUBuffer
          */
-        this._uniformBuffer = null;
+        this._sceneUniBuf = null;
+        /**
+         * @type GPUBuffer
+         */
+        this._viewUniBuf = null;
         /**
          * @type GPUBindGroup
          */
@@ -131,11 +134,19 @@ export class WebGPURenderer {
                 binding: 0,
                 visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: "uniform" }
+            }, {
+                binding: 1,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
+                buffer: { type: "uniform" }
             }]
         })
 
-        this._uniformBuffer = this.device.createBuffer({
+        this._sceneUniBuf = this.device.createBuffer({
             size: 8,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        })
+        this._viewUniBuf = this.device.createBuffer({
+            size: 4 * 3,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         })
 
@@ -143,7 +154,10 @@ export class WebGPURenderer {
             layout: this._uniformLayout,
             entries: [{
                 binding: 0,
-                resource: { buffer: this._uniformBuffer }
+                resource: { buffer: this._sceneUniBuf }
+            }, {
+                binding: 1,
+                resource: { buffer: this._viewUniBuf }
             }]
         })
 
@@ -218,8 +232,13 @@ export class WebGPURenderer {
             return
         }
 
-        this.device.queue.writeBuffer(this._uniformBuffer, 0, resolution)
+        this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution)
         this.recreatePersistTex()
+    }
+
+    updateViewer(view) {
+        console.assert(view.byteLength == 12, "view wrong size")
+        this.device.queue.writeBuffer(this._viewUniBuf, 0, view)
     }
 
     getUniformBindGroup() {
