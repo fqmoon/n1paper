@@ -60,9 +60,9 @@ export class Viewer {
      * 注意view space 是以左上角为原点的，而非中心点
      */
     worldToView(pos) {
-        const x = (pos[0] - this.left) / this.scaling;
-        const y = (pos[1] - this.top) / this.scaling;
-        return [x, y];
+        console.assert(pos.length === 2, "pos must be [x, y]");
+        pos[0] = (pos[0] - this.left) / this.scaling;
+        pos[1] = (pos[1] - this.top) / this.scaling;
     }
 
     /**
@@ -70,8 +70,8 @@ export class Viewer {
      * 注意view space 是以左上角为原点的，而非中心点
      */
     viewToWorld(pos) {
-        const x = pos[0] * this.scaling + this.left;
-        const y = pos[1] * this.scaling + this.top;
-        return [x, y];
+        console.assert(pos.length === 2, "pos must be [x, y]");
+        pos[0] = pos[0] * this.scaling + this.left;
+        pos[1] = pos[1] * this.scaling + this.top;
     }
 }

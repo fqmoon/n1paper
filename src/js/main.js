@@ -123,8 +123,10 @@ class App {
     strokeStart(x, y, pressure, tilt, ori) {
         const exports = this.wasmModule.instance.exports;
 
-        // TODO 下方的变换不对
-        // [x, y] = this._viewer.viewToWorld([x, y]);
+        let pos = [x, y]
+        this._viewer.viewToWorld(pos);
+        x = pos[0]
+        y = pos[1]
 
         // history strokes
         {
@@ -188,6 +190,11 @@ class App {
         }
 
         const exports = this.wasmModule.instance.exports;
+
+        let pos = [x, y]
+        this._viewer.viewToWorld(pos);
+        x = pos[0]
+        y = pos[1]
 
         // history strokes
         {
