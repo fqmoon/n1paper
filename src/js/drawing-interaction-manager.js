@@ -11,16 +11,16 @@ export class DrawingInteractionManager {
         this._app = app;
         this._isDrawing = false;
 
-        this._canvas.addEventListener('mousedown', this._onMouseDown.bind(this));
-        this._canvas.addEventListener('mousemove', this._onMouseMove.bind(this));
-        this._canvas.addEventListener('mouseup', this._onMouseUp.bind(this));
+        this._canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
+        this._canvas.addEventListener('pointermove', this._onPointerMove.bind(this));
+        this._canvas.addEventListener('pointerup', this._onPointerUp.bind(this));
     }
 
     /**
      * Handles the mousedown event.
      * @param {MouseEvent} event
      */
-    _onMouseDown(event) {
+    _onPointerDown(event) {
         this._isDrawing = true;
 
         this._canvas.setPointerCapture(event.pointerId);
@@ -34,7 +34,7 @@ export class DrawingInteractionManager {
      * Handles the mousemove event.
      * @param {MouseEvent} event
      */
-    _onMouseMove(event) {
+    _onPointerMove(event) {
         if (!this._isDrawing) {
             return;
         }
@@ -47,7 +47,7 @@ export class DrawingInteractionManager {
      * Handles the mouseup event.
      * @param {MouseEvent} event
      */
-    _onMouseUp(event) {
+    _onPointerUp(event) {
         if (!this._isDrawing) return;
         this._isDrawing = false;
         console.log('Mouse up, stroke ended.');
