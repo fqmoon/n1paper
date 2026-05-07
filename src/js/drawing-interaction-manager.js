@@ -14,7 +14,6 @@ export class DrawingInteractionManager {
         this._canvas.addEventListener('mousedown', this._onMouseDown.bind(this));
         this._canvas.addEventListener('mousemove', this._onMouseMove.bind(this));
         this._canvas.addEventListener('mouseup', this._onMouseUp.bind(this));
-        this._canvas.addEventListener('mouseleave', this._onMouseLeave.bind(this));
     }
 
     /**
@@ -23,6 +22,8 @@ export class DrawingInteractionManager {
      */
     _onMouseDown(event) {
         this._isDrawing = true;
+
+        this._canvas.setPointerCapture(event.pointerId);
         const [x, y] = this._getCoord(event)
         console.log(`Mouse down at (${x}, ${y})`);
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
@@ -50,18 +51,6 @@ export class DrawingInteractionManager {
         if (!this._isDrawing) return;
         this._isDrawing = false;
         console.log('Mouse up, stroke ended.');
-        this._app.strokeEnd();
-    }
-
-    /**
-     * Handles the mouseleave event.
-     * @param {MouseEvent} event
-     */
-    _onMouseLeave(event) {
-        if (!this._isDrawing) return;
-        // If mouse leaves canvas while drawing, end the stroke
-        this._isDrawing = false;
-        console.log('Mouse left canvas, stroke ended.');
         this._app.strokeEnd();
     }
 
