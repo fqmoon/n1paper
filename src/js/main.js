@@ -1,6 +1,6 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { RenderContext } from './render-context.js';
-import { DrawingInteractionManager } from './drawing-interaction-manager.js'; // Import the new class
+import { TouchManager } from './touch-manager.js'; // Import the new class
 import createWasmModule from "../wasm/wasm_core.js";
 import { Viewer } from './viewer.js';
 
@@ -57,7 +57,7 @@ class App {
             );
 
             await this.initWasmRenderer();
-            this.drawingManager = new DrawingInteractionManager(this.canvas);
+            this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
                 if (evtName === 'strokeStart') {
                     const { x, y, pressure, tilt, ori } = evt;

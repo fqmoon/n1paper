@@ -1,7 +1,7 @@
 /**
  * Manages mouse interactions for drawing on a canvas.
  */
-export class DrawingInteractionManager {
+export class TouchManager {
     /**
      * @param {HTMLCanvasElement} canvas The canvas element to listen for events on.
      */
