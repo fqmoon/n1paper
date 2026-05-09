@@ -57,9 +57,20 @@ class App {
             );
 
             await this.initWasmRenderer();
-            this.drawingManager = new DrawingInteractionManager(this.canvas, this);
-            this.requestRenderOnce();
+            this.drawingManager = new DrawingInteractionManager(this.canvas);
+            this.drawingManager.addEventListener((evtName, evt) => {
+                if (evtName === 'strokeStart') {
+                    const { x, y, pressure, tilt, ori } = evt;
+                    this.strokeStart(x, y, pressure, tilt, ori);
+                } else if (evtName === 'strokeDrawing') {
+                    const { x, y, pressure, tilt, ori } = evt;
+                    this.strokeDrawing(x, y, pressure, tilt, ori);
+                } else if (evtName === 'strokeEnd') {
+                    this.strokeEnd();
+                }
+            });
 
+            this.requestRenderOnce();
             console.log('App initialized successfully');
             this.inited = true
         } catch (error) {

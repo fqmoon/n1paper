@@ -4,16 +4,32 @@
 export class DrawingInteractionManager {
     /**
      * @param {HTMLCanvasElement} canvas The canvas element to listen for events on.
-     * @param {App} app The TriangleApp instance to call drawing methods on.
      */
-    constructor(canvas, app) {
+    constructor(canvas) {
         this._canvas = canvas;
-        this._app = app;
         this._isDrawing = false;
+        /**
+         * @type {Function[]}
+         */
+        this._listeners = []
 
         this._canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
         this._canvas.addEventListener('pointermove', this._onPointerMove.bind(this));
         this._canvas.addEventListener('pointerup', this._onPointerUp.bind(this));
+    }
+
+    /**
+     * Registers an event listener.
+     * @param {Function} listener The function to call when the event is dispatched.
+     */
+    addEventListener(listener) {
+        this._listeners.push(listener);
+    }
+
+    _dispatchEvent(eventName, detail = {}) {
+        for (const l of this._listeners) {
+            l(eventName, detail);
+        }
     }
 
     /**
@@ -27,7 +43,7 @@ export class DrawingInteractionManager {
         const [x, y] = this._getCoord(event)
         console.log(`Mouse down at (${x}, ${y})`);
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
-        this._app.strokeStart(x, y, 1.0, 0.0, 0.0);
+        this._dispatchEvent('strokeStart', { x, y, pressure: 1.0, tilt: 0.0, ori: 0.0 });
     }
 
     /**
@@ -40,7 +56,7 @@ export class DrawingInteractionManager {
         }
         const [x, y] = this._getCoord(event)
         // TODO: Pass actual pressure, tilt, orientation if available from pointer events
-        this._app.strokeDrawing(x, y, 1.0, 0.0, 0.0);
+        this._dispatchEvent('strokeDrawing', { x, y, pressure: 1.0, tilt: 0.0, ori: 0.0 });
     }
 
     /**
@@ -51,7 +67,7 @@ export class DrawingInteractionManager {
         if (!this._isDrawing) return;
         this._isDrawing = false;
         console.log('Mouse up, stroke ended.');
-        this._app.strokeEnd();
+        this._dispatchEvent('strokeEnd');
     }
 
     /**
