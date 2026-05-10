@@ -60,16 +60,22 @@ class App {
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
                 if (evtName === 'strokeStart') {
-                    const { x, y, pressure, tilt, ori } = evt;
-                    this.strokeStart(x, y, pressure, tilt, ori);
+                    // evt 是一个 TouchPoint 数组。对于 strokeStart，通常只关心第一个触点。
+                    if (evt.length > 0) {
+                        const { x, y, pressure, tilt, ori } = evt[0];
+                        this.strokeStart(x, y, pressure, tilt, ori);
+                    }
                 } else if (evtName === 'strokeDrawing') {
-                    const { x, y, pressure, tilt, ori } = evt;
-                    this.strokeDrawing(x, y, pressure, tilt, ori);
+                    // evt 是一个 TouchPoint 数组。对于 strokeDrawing，可以处理所有触点。
+                    // 当前实现只处理第一个触点，如果需要多指手势，这里需要更复杂的逻辑。
+                    if (evt.length > 0) {
+                        const { x, y, pressure, tilt, ori } = evt[0];
+                        this.strokeDrawing(x, y, pressure, tilt, ori);
+                    }
                 } else if (evtName === 'strokeEnd') {
                     this.strokeEnd();
                 }
             });
-
             this.requestRenderOnce();
             console.log('App initialized successfully');
             this.inited = true

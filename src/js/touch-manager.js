@@ -1,3 +1,58 @@
+class TouchPoint {
+    /**
+     * Coordinate transformation:
+     * - X is positive to the right, normalized to [0, 1]
+     * - Y is positive upwards, normalized relative to the width (maintaining aspect ratio)
+     * - top-left corner of the canvas as the origin
+     * @param {PointerEvent} event 
+     * @param {Element} element 
+     */
+    constructor(event, element) {
+        const rect = element.getBoundingClientRect();
+        const x = event.offsetX / rect.width; // Normalize to [0, 1]
+        const y = -event.offsetY / rect.width; // Y increase by up, align aspect to width
+
+        this.type = event.pointerType;
+        this.id = event.pointerId;
+        this.isPrimary = event.isPrimary;
+        this.x = x;
+        this.y = y;
+        this.pressure = event.pressure;
+        this.tilt = event.altitudeAngle;
+        this.ori = event.azimuthAngle;
+        this.time = event.timeStamp;
+    }
+}
+
+class TouchPointContainer {
+    constructor() {
+        /** @type {Map<number, TouchPoint>} */
+        this._points = new Map();
+    }
+
+    /**
+     * @param {TouchPoint} touchPoint 
+     */
+    store(touchPoint) {
+        this._points.set(touchPoint.id, touchPoint);
+    }
+
+    getPoints() {
+        return Array.from(this._points.values());
+    }
+
+    /**
+     * @param {number} id
+     */
+    remove(id) {
+        this._points.delete(id);
+    }
+
+    isEmpty() {
+        return this._points.size === 0;
+    }
+}
+
 /**
  * Manages mouse interactions for drawing on a canvas.
  */
@@ -8,6 +63,7 @@ export class TouchManager {
     constructor(canvas) {
         this._canvas = canvas;
         this._isDrawing = false;
+        this._tpContainer = new TouchPointContainer();
         /**
          * @type {Function[]}
          */
@@ -33,54 +89,43 @@ export class TouchManager {
     }
 
     /**
-     * Handles the mousedown event.
-     * @param {MouseEvent} event
+     * @param {PointerEvent} event
      */
     _onPointerDown(event) {
         this._isDrawing = true;
-
         this._canvas.setPointerCapture(event.pointerId);
-        const [x, y] = this._getCoord(event)
-        console.log(`Mouse down at (${x}, ${y})`);
-        // TODO: Pass actual pressure, tilt, orientation if available from pointer events
-        this._dispatchEvent('strokeStart', { x, y, pressure: 1.0, tilt: 0.0, ori: 0.0 });
+        console.log(`Pointer down at (${event.offsetX}, ${event.offsetY})`);
+
+        this._tpContainer.store(new TouchPoint(event, this._canvas));
+        this._dispatchEvent('strokeStart', this._tpContainer.getPoints());
     }
 
     /**
-     * Handles the mousemove event.
-     * @param {MouseEvent} event
+     * @param {PointerEvent} event
      */
     _onPointerMove(event) {
         if (!this._isDrawing) {
             return;
         }
-        const [x, y] = this._getCoord(event)
-        // TODO: Pass actual pressure, tilt, orientation if available from pointer events
-        this._dispatchEvent('strokeDrawing', { x, y, pressure: 1.0, tilt: 0.0, ori: 0.0 });
+
+        this._tpContainer.store(new TouchPoint(event, this._canvas));
+        this._dispatchEvent('strokeDrawing', this._tpContainer.getPoints());
     }
 
     /**
-     * Handles the mouseup event.
-     * @param {MouseEvent} event
+     * @param {PointerEvent} event
      */
     _onPointerUp(event) {
         if (!this._isDrawing) return;
-        this._isDrawing = false;
-        console.log('Mouse up, stroke ended.');
-        this._dispatchEvent('strokeEnd');
-    }
+        this._canvas.releasePointerCapture(event.pointerId);
+        this._tpContainer.remove(event.pointerId);
 
-    /**
-     * Coordinate transformation:
-     * - X is positive to the right, normalized to [0, 1]
-     * - Y is positive upwards, normalized relative to the width (maintaining aspect ratio)
-     * - top-left corner of the canvas as the origin
-     * @param {MouseEvent} event
-     */
-    _getCoord(event) {
-        const rect = this._canvas.getBoundingClientRect();
-        const x = event.offsetX / rect.width; // Normalize to [0, 1]
-        const y = -event.offsetY / rect.width; // Y increase by up, align aspect to width
-        return [x, y]
+        if (this._tpContainer.isEmpty()) {
+            this._isDrawing = false;
+            console.log('Mouse up, stroke ended.');
+            this._dispatchEvent('strokeEnd', this._tpContainer.getPoints());
+        } else {
+            this._dispatchEvent('strokeDrawing', this._tpContainer.getPoints());
+        }
     }
 }
