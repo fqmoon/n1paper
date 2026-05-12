@@ -324,8 +324,8 @@ class App {
             const strokeAABB = exports.sd_get_aabb(ctx);
             // TODO WASM模块需要单独封装一层，处理指针和异常？
             const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-            const [minX, minY, maxX, maxY] = aabbView;
-            console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
+            // const [minX, minY, maxX, maxY] = aabbView;
+            // console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
 
             this._getCurStrokesGpuObj().writeData({
                 pointsData: pointsView,
