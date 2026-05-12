@@ -3,6 +3,88 @@ import { RenderContext } from './render-context.js';
 import { TouchManager } from './touch-manager.js'; // Import the new class
 import createWasmModule from "../wasm/wasm_core.js";
 import { Viewer } from './viewer.js';
+import { TouchState, TouchStateMachine } from './operation-state.js';
+
+class NoneTouchState extends TouchState {
+    /**
+     * @param {App} app 
+     */
+    constructor(app) {
+        super();
+        this._app = app
+    }
+
+    onEntry(event) {
+        console.log('Entering NoneTouchState');
+    }
+
+    onExit(event) {
+        console.log('Exiting NoneTouchState');
+    }
+}
+
+class DrawingTouchState extends TouchState {
+    /**
+     * @param {App} app 
+     */
+    constructor(app) {
+        super();
+        this._app = app
+    }
+
+    onEntry(event) {
+        console.log('Entering DrawingTouchState');
+        if (event && event.length === 1) {
+            const { x, y, pressure, tilt, ori } = event[0];
+            this._app.strokeStart(x, y, pressure, tilt, ori);
+        } else {
+            console.warn("DrawingTouchState entered without a single touch point.");
+        }
+    }
+
+    onExit(event) {
+        console.log('Exiting DrawingTouchState');
+        this._app.strokeEnd();
+    }
+}
+
+class Dragging1PointerTouchState extends TouchState {
+    /**
+     * @param {App} app 
+     */
+    constructor(app) {
+        super();
+        this._app = app
+    }
+
+    onEntry(event) {
+        console.log('Entering Dragging1PointerTouchState');
+        // TODO: Implement dragging logic for 1 pointer
+    }
+
+    onExit(event) {
+        console.log('Exiting Dragging1PointerTouchState');
+    }
+}
+
+class Dragging2PointerTouchState extends TouchState {
+    /**
+     * @param {App} app 
+     */
+    constructor(app) {
+        super();
+        this._app = app
+    }
+
+    onEntry(event) {
+        console.log('Entering Dragging2PointerTouchState');
+        // TODO: Implement dragging logic for 2 pointers
+    }
+
+    onExit(event) {
+        console.log('Exiting Dragging2PointerTouchState');
+    }
+}
 
 class App {
     constructor() {
@@ -20,6 +102,16 @@ class App {
         this._wasmDrawingCtx = null;
 
         this._curRenderType = 'history'
+
+        /**
+         * @type {TouchStateMachine}
+         */
+        this._touchStateMachine = new TouchStateMachine({
+            noneState: new NoneTouchState(this),
+            drawingState: new DrawingTouchState(this),
+            dragging1PointerTouchState: new Dragging1PointerTouchState(this),
+            dragging2PointerTouchState: new Dragging2PointerTouchState(this),
+        })
 
         this.inited = false
     }
@@ -59,21 +151,15 @@ class App {
             await this.initWasmRenderer();
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
-                if (evtName === 'strokeStart') {
-                    // evt 是一个 TouchPoint 数组。对于 strokeStart，通常只关心第一个触点。
-                    if (evt.length > 0) {
-                        const { x, y, pressure, tilt, ori } = evt[0];
-                        this.strokeStart(x, y, pressure, tilt, ori);
-                    }
-                } else if (evtName === 'strokeDrawing') {
-                    // evt 是一个 TouchPoint 数组。对于 strokeDrawing，可以处理所有触点。
-                    // 当前实现只处理第一个触点，如果需要多指手势，这里需要更复杂的逻辑。
-                    if (evt.length > 0) {
+                this._touchStateMachine.dispatch(evtName, evt)
+
+                const state = this._touchStateMachine.currentState
+                // 单独处理move事件是不是有点……
+                if (state instanceof DrawingTouchState) {
+                    if (evtName === "touchMove") {
                         const { x, y, pressure, tilt, ori } = evt[0];
                         this.strokeDrawing(x, y, pressure, tilt, ori);
                     }
-                } else if (evtName === 'strokeEnd') {
-                    this.strokeEnd();
                 }
             });
             this.requestRenderOnce();

@@ -41,11 +41,17 @@ class TouchPointContainer {
         return Array.from(this._points.values());
     }
 
+    getPointCount() {
+        return this._points.size;
+    }
+
     /**
      * @param {number} id
      */
     remove(id) {
+        const touchPoint = this._points.get(id);
         this._points.delete(id);
+        return touchPoint;
     }
 
     isEmpty() {
@@ -62,7 +68,7 @@ export class TouchManager {
      */
     constructor(canvas) {
         this._canvas = canvas;
-        this._isDrawing = false;
+        this._isTouching = false;
         this._tpContainer = new TouchPointContainer();
         /**
          * @type {Function[]}
@@ -92,40 +98,39 @@ export class TouchManager {
      * @param {PointerEvent} event
      */
     _onPointerDown(event) {
-        this._isDrawing = true;
+        this._isTouching = true;
         this._canvas.setPointerCapture(event.pointerId);
-        console.log(`Pointer down at (${event.offsetX}, ${event.offsetY})`);
+        const touchPoint = new TouchPoint(event, this._canvas);
+        this._tpContainer.store(touchPoint);
+        console.log(`Pointer down at (${touchPoint.x}, ${touchPoint.y})`
+            + `, cur point count=${this._tpContainer.getPointCount()}`);
 
-        this._tpContainer.store(new TouchPoint(event, this._canvas));
-        this._dispatchEvent('strokeStart', this._tpContainer.getPoints());
+        this._dispatchEvent('touchDown', this._tpContainer.getPoints());
     }
 
     /**
      * @param {PointerEvent} event
      */
     _onPointerMove(event) {
-        if (!this._isDrawing) {
+        if (!this._isTouching) {
             return;
         }
 
         this._tpContainer.store(new TouchPoint(event, this._canvas));
-        this._dispatchEvent('strokeDrawing', this._tpContainer.getPoints());
+        this._dispatchEvent('touchMove', this._tpContainer.getPoints());
     }
 
     /**
      * @param {PointerEvent} event
      */
     _onPointerUp(event) {
-        if (!this._isDrawing) return;
+        if (!this._isTouching) return;
         this._canvas.releasePointerCapture(event.pointerId);
-        this._tpContainer.remove(event.pointerId);
+        const touchPoint = this._tpContainer.remove(event.pointerId);
+        console.log(`Pointer up at (${touchPoint.x}, ${touchPoint.y})`
+            + `, cur point count=${this._tpContainer.getPointCount()}`);
 
-        if (this._tpContainer.isEmpty()) {
-            this._isDrawing = false;
-            console.log('Mouse up, stroke ended.');
-            this._dispatchEvent('strokeEnd', this._tpContainer.getPoints());
-        } else {
-            this._dispatchEvent('strokeDrawing', this._tpContainer.getPoints());
-        }
+        this._dispatchEvent('touchUp', this._tpContainer.getPoints());
+        this._isTouching = false;
     }
 }
