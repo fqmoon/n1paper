@@ -1,6 +1,10 @@
 export class TouchState {
     onEntry(event) { }
     onExit(event) { }
+    /**
+     * @param {TouchPoint[]} event 
+     */
+    onTouch(event) { }
 }
 
 const transitionMap = {
@@ -55,10 +59,14 @@ export class TouchStateMachine {
         }
 
         const nextStateName = transitions[eventName];
-        if (nextStateName !== this._currentStateName) {
+        if (nextStateName === this._currentStateName) {
+            this._states[this._currentStateName].onTouch(event);
+        } else {
+            this._states[this._currentStateName].onTouch(event);
             this._states[this._currentStateName].onExit(event);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
+            this._states[this._currentStateName].onTouch(event);
         }
     }
 }

@@ -46,6 +46,22 @@ class DrawingTouchState extends TouchState {
         console.log('Exiting DrawingTouchState');
         this._app.strokeEnd();
     }
+
+    /**
+     * @param {TouchPoint[]} event 
+     */
+    onTouch(event) {
+        if (!(event && event.length === 1))
+            return;
+
+        const pointer = event[0];
+        if (pointer.type !== 'pointermove') {
+            return
+        }
+
+        const { x, y, pressure, tilt, ori } = pointer;  
+        this._app.strokeDrawing(x, y, pressure, tilt, ori);
+    }
 }
 
 class Dragging1PointerTouchState extends TouchState {
@@ -152,15 +168,6 @@ class App {
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
                 this._touchStateMachine.dispatch(evtName, evt)
-
-                const state = this._touchStateMachine.currentState
-                // 单独处理move事件是不是有点……
-                if (state instanceof DrawingTouchState) {
-                    if (evtName === "touchMove") {
-                        const { x, y, pressure, tilt, ori } = evt[0];
-                        this.strokeDrawing(x, y, pressure, tilt, ori);
-                    }
-                }
             });
             this.requestRenderOnce();
             console.log('App initialized successfully');

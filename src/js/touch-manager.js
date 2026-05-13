@@ -12,7 +12,8 @@ class TouchPoint {
         const x = event.offsetX / rect.width; // Normalize to [0, 1]
         const y = -event.offsetY / rect.width; // Y increase by up, align aspect to width
 
-        this.type = event.pointerType;
+        this.type = event.type;
+        this.pointerType = event.pointerType;
         this.id = event.pointerId;
         this.isPrimary = event.isPrimary;
         this.x = x;
