@@ -1,4 +1,4 @@
-class TouchPoint {
+export class TouchPoint {
     /**
      * Coordinate transformation:
      * - X is positive to the right, normalized to [0, 1]
@@ -79,6 +79,7 @@ export class TouchManager {
         this._canvas.addEventListener('pointerdown', this._onPointerDown.bind(this));
         this._canvas.addEventListener('pointermove', this._onPointerMove.bind(this));
         this._canvas.addEventListener('pointerup', this._onPointerUp.bind(this));
+        this._canvas.addEventListener('pointercancel', this._onPointerCancel.bind(this));
     }
 
     /**
@@ -132,6 +133,25 @@ export class TouchManager {
             + `, cur point count=${this._tpContainer.getPointCount()}`);
 
         this._dispatchEvent('touchUp', this._tpContainer.getPoints());
-        this._isTouching = false;
+        if (this._tpContainer.isEmpty()) {
+            this._isTouching = false;
+        }
+    }
+
+    /**
+     * @param {PointerEvent} event
+     */
+    _onPointerCancel(event) {
+        if (!this._isTouching) return;
+        this._canvas.releasePointerCapture(event.pointerId);
+        const touchPoint = this._tpContainer.remove(event.pointerId);
+        console.log(`Pointer cancel at (${touchPoint.x}, ${touchPoint.y})`
+            + `, cur point count=${this._tpContainer.getPointCount()}`);
+
+        // FIXME 暂时用touchUp替代，链路未实现cancel
+        this._dispatchEvent('touchUp', this._tpContainer.getPoints());
+        if (this._tpContainer.isEmpty()) {
+            this._isTouching = false;
+        }
     }
 }
