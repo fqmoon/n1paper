@@ -7,6 +7,7 @@
 import http.server
 import socketserver
 import os
+import ssl
 import sys
 from pathlib import Path
 
@@ -23,7 +24,7 @@ class WebGPUHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return 'application/wasm'
         return super().guess_type(path)
 
-def run_server(port=8080, directory=None):
+def run_server(port=8080, directory=None, certfile=None):
     if directory:
         os.chdir(directory)
     
@@ -36,7 +37,13 @@ def run_server(port=8080, directory=None):
     
     try:
         with socketserver.TCPServer(("", port), Handler) as httpd:
-            print(f"服务器运行在 http://localhost:{port}")
+            if certfile:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(certfile)
+                httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+                print(f"服务器运行在 https://localhost:{port}")
+            else:
+                print(f"服务器运行在 http://localhost:{port}")
             print(f"服务目录: {os.getcwd()}")
             print("按 Ctrl+C 停止服务器")
             httpd.serve_forever()
@@ -57,7 +64,8 @@ if __name__ == "__main__":
     
     parser = argparse.ArgumentParser(description='WebGPU项目HTTP服务器')
     parser.add_argument('--port', type=int, default=8080, help='服务器端口 (默认: 8080)')
-    parser.add_argument('--dir', type=str, default='./dist', help='服务目录 (默认: 当前目录)')
+    parser.add_argument('--dir', type=str, default='./dist', help='服务目录 (默认: dist)')
+    parser.add_argument('--ssl', type=str, help='SSL证书文件路径 (例如: cert.pem)')
     
     args = parser.parse_args()
     
@@ -68,5 +76,5 @@ if __name__ == "__main__":
             sys.exit(1)
         os.chdir(args.dir)
     
-    success = run_server(args.port)
+    success = run_server(args.port, certfile=args.ssl)
     sys.exit(0 if success else 1)
