@@ -62,11 +62,9 @@ export class TouchStateMachine {
         if (nextStateName === this._currentStateName) {
             this._states[this._currentStateName].onTouch(event);
         } else {
-            this._states[this._currentStateName].onTouch(event);
             this._states[this._currentStateName].onExit(event);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
-            this._states[this._currentStateName].onTouch(event);
         }
     }
 }
