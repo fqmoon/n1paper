@@ -57,7 +57,10 @@ export class WebGPURenderer {
     async init() {
         // 检查WebGPU支持
         if (!navigator.gpu) {
-            throw new Error('WebGPU not supported');
+            if (!window.isSecureContext) {
+                throw new Error('WebGPU requires a secure context (HTTPS/localhost)');
+            }
+            throw new Error('WebGPU not supported by this browser or device');
         }
 
         // 请求适配器
