@@ -18,10 +18,12 @@ const transitionMap = {
     },
     dragging_2_pointer: {
         touchDown: 'none',
+        touchMove: 'dragging_2_pointer',
         touchUp: 'dragging_1_pointer',
     },
     dragging_1_pointer: {
         touchDown: 'dragging_2_pointer',
+        touchMove: 'dragging_1_pointer',
         touchUp: 'none',
     },
 }
