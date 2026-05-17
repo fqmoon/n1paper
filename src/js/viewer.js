@@ -41,20 +41,6 @@ export class Viewer {
         this._arr[2] = value;
     }
 
-    move(offset) {
-        this.left += offset[0];
-        this.top += offset[1];
-    }
-
-    // TODO 根据某个位置（如鼠标）进行zoom才有意义
-    zoom(factor) {
-        if (factor <= 0) {
-            console.warn("Zoom factor must be positive.");
-            return;
-        }
-        this.scaling *= 1.0 / factor;
-    }
-
     /**
      * world space -> view space
      * 注意view space 是以左上角为原点的，而非中心点

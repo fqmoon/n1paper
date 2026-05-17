@@ -6,6 +6,8 @@ import { Viewer } from './viewer.js';
 import { TouchState, TouchStateMachine } from './operation-state.js';
 import { TouchPoint } from './touch-manager.js'
 
+const EPSILON = 1e-6;
+
 class NoneTouchState extends TouchState {
     /**
      * @param {App} app 
@@ -94,6 +96,7 @@ class Dragging2PointerTouchState extends TouchState {
 
         this._working = false;
         this._lstCenter = null;
+        this._lstSpan = 0.0
     }
 
     /**
@@ -107,6 +110,7 @@ class Dragging2PointerTouchState extends TouchState {
         }
 
         this._lstCenter = this._getCenter(event)
+        this._lstSpan = this._getSpan(event, this._lstCenter)
         this._working = true;
     }
 
@@ -120,6 +124,7 @@ class Dragging2PointerTouchState extends TouchState {
          * @type {[number,number]?}
          */
         this._lstCenter = null
+        this._lstSpan = 0.0
         this._working = false;
     }
 
@@ -147,13 +152,23 @@ class Dragging2PointerTouchState extends TouchState {
         }
 
         const center = this._getCenter(event);
+        const span = this._getSpan(event, center);
+
+        if (span < EPSILON) {
+            return;
+        }
+
         const viewer = this._app.viewer
-        // TODO 校正移动速度，应该在任何缩放比下都和pointer保持同步
-        //  实现缩放
-        viewer.left = viewer.left + (this._lstCenter[0] - center[0])
-        viewer.top = viewer.top + (this._lstCenter[1] - center[1]);
+        let worldCenter = [...this._lstCenter]
+        viewer.viewToWorld(worldCenter);
+
+        viewer.scaling = viewer.scaling * (this._lstSpan / span);
+        viewer.left = worldCenter[0] - center[0] * viewer.scaling;
+        viewer.top = worldCenter[1] - center[1] * viewer.scaling;
+
         this._lstCenter = center;
-        // TODO 临时用，有残影？
+        this._lstSpan = span;
+
         this._app.requestRenderOnce();
     }
 
@@ -169,6 +184,23 @@ class Dragging2PointerTouchState extends TouchState {
             return [acc[0] + tp.x, acc[1] + tp.y];
         }, [0.0, 0.0]);
         return [sum[0] / points.length, sum[1] / points.length];
+    }
+
+    /**
+     * @param {TouchPoint[]} points
+     * @param {[number,number]} center
+     * @returns {number}
+     */
+    _getSpan(points, center) {
+        if (!points || points.length === 0 || !center) {
+            return 0.0
+        }
+        console.assert(center.length == 2, "center wrong size")
+
+        const sum = points.reduce((acc, tp) => {
+            return acc + Math.sqrt(Math.pow(tp.x - center[0], 2) + Math.pow(tp.y - center[1], 2));
+        }, 0.0);
+        return sum / points.length * 2.0;
     }
 }
 
