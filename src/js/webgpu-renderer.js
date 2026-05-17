@@ -249,11 +249,11 @@ export class WebGPURenderer {
     }
 
     // 开始渲染帧（创建编码器和渲染通道）
-    beginFrame() {
+    beginFrame(clear = false) {
         if (!this.inited) return
 
         this.currentEncoder = this.device.createCommandEncoder();
-        this.beginRenderPass(this.context);
+        this.beginRenderPass(this.context, clear);
     }
 
     // 结束渲染帧（提交命令）
@@ -282,11 +282,11 @@ export class WebGPURenderer {
     }
 
     // 开始渲染通道
-    beginRenderPass(context) {
+    beginRenderPass(context, clear = false) {
         this.currentPass = this.currentEncoder.beginRenderPass({
             colorAttachments: [{
                 view: this.persistTex.createView(),
-                loadOp: 'load',
+                loadOp: clear ? 'clear' : 'load',
                 storeOp: 'store',
                 clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
             }]

@@ -4,6 +4,7 @@ import { TouchManager } from './touch-manager.js'; // Import the new class
 import createWasmModule from "../wasm/wasm_core.js";
 import { Viewer } from './viewer.js';
 import { TouchState, TouchStateMachine } from './operation-state.js';
+import { TouchPoint } from './touch-manager.js'
 
 class NoneTouchState extends TouchState {
     /**
@@ -59,7 +60,7 @@ class DrawingTouchState extends TouchState {
             return
         }
 
-        const { x, y, pressure, tilt, ori } = pointer;  
+        const { x, y, pressure, tilt, ori } = pointer;
         this._app.strokeDrawing(x, y, pressure, tilt, ori);
     }
 }
@@ -90,15 +91,84 @@ class Dragging2PointerTouchState extends TouchState {
     constructor(app) {
         super();
         this._app = app
+
+        this._working = false;
+        this._lstCenter = null;
     }
 
+    /**
+     * @param {TouchPoint[]} event 
+     */
     onEntry(event) {
         console.log('Entering Dragging2PointerTouchState');
-        // TODO: Implement dragging logic for 2 pointers
+        if (!event || event.length === 0) {
+            console.warn("Dragging2PointerTouchState entered without any touch points.");
+            return;
+        }
+
+        this._lstCenter = this._getCenter(event)
+        this._working = true;
     }
 
+    /**
+     * @param {TouchPoint[]} event 
+     */
     onExit(event) {
         console.log('Exiting Dragging2PointerTouchState');
+
+        /**
+         * @type {[number,number]?}
+         */
+        this._lstCenter = null
+        this._working = false;
+    }
+
+    /**
+     * @param {TouchPoint[]} event 
+     */
+    onTouch(event) {
+        if (!(event && event.length >= 1))
+            return;
+
+        if (!this._working) {
+            console.warn("Dragging2PointerTouchState onTouch called but not working.");
+            return;
+        }
+
+        const pointer = event[0];
+        if (pointer.type !== 'pointermove') {
+            console.warn("Dragging2PointerTouchState onTouch called with non-pointermove event");
+            return;
+        }
+
+        if (!this._lstCenter) {
+            console.warn("Dragging2PointerTouchState onTouch called but _lstCenter is null.");
+            return;
+        }
+
+        const center = this._getCenter(event);
+        const viewer = this._app.viewer
+        // TODO 校正移动速度，应该在任何缩放比下都和pointer保持同步
+        //  实现缩放
+        viewer.left = viewer.left + (this._lstCenter[0] - center[0])
+        viewer.top = viewer.top + (this._lstCenter[1] - center[1]);
+        this._lstCenter = center;
+        // TODO 临时用，有残影？
+        this._app.requestRenderOnce();
+    }
+
+    /**
+     * @param {TouchPoint[]} points
+     * @returns {[number,number]?}
+     */
+    _getCenter(points) {
+        if (!points || points.length === 0) {
+            return null;
+        }
+        const sum = points.reduce((acc, tp) => {
+            return [acc[0] + tp.x, acc[1] + tp.y];
+        }, [0.0, 0.0]);
+        return [sum[0] / points.length, sum[1] / points.length];
     }
 }
 
@@ -107,6 +177,7 @@ class App {
         /** @type WebGPURenderer */
         this.renderer = null;
         this._viewer = new Viewer();
+        this._lastViewer = new Viewer();
         this.wasmModule = null;
         /**
          * @type HTMLCanvasElement
@@ -400,11 +471,19 @@ class App {
         this._lastTouchPoint = null
     }
 
+    get viewer() {
+        return this._viewer
+    }
+
     _renderOnce() {
         console.debug('render once');
         if (!this.inited) return
 
-        this.renderer.beginFrame();
+        const needsClear = Viewer.isEqual(this._viewer, this._lastViewer);
+        if (needsClear) {
+            this._lastViewer.copyFrom(this._viewer)
+        }
+        this.renderer.beginFrame(needsClear);
 
         // 临时用，设置一下view矩阵
         this.renderer.updateViewer(this._viewer.array);

@@ -74,4 +74,20 @@ export class Viewer {
         pos[0] = pos[0] * this.scaling + this.left;
         pos[1] = pos[1] * this.scaling + this.top;
     }
+
+    /**
+     * @param {Viewer} v1 
+     * @param {Viewer}} v2 
+     * @returns boolean
+     */
+    static isEqual(v1, v2) {
+        return v1.left !== v2.left || v1.top !== v2.top || v1.scaling !== v2.scaling;
+    }
+
+    /**
+     * @param {Viewer} other 
+     */
+    copyFrom(other) {
+        this._arr.set(other._arr);
+    }
 }
