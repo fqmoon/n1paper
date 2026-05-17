@@ -162,9 +162,9 @@ class Dragging2PointerTouchState extends TouchState {
         let worldCenter = [...this._lstCenter]
         viewer.viewToWorld(worldCenter);
 
-        viewer.scaling = viewer.scaling * (this._lstSpan / span);
-        viewer.left = worldCenter[0] - center[0] * viewer.scaling;
-        viewer.top = worldCenter[1] - center[1] * viewer.scaling;
+        viewer.zoom = viewer.zoom * (span / this._lstSpan);
+        viewer.left = worldCenter[0] - center[0] / viewer.zoom;
+        viewer.top = worldCenter[1] - center[1] / viewer.zoom;
 
         this._lstCenter = center;
         this._lstSpan = span;

@@ -5,17 +5,17 @@ struct SceneUniforms {
 struct Viewer {
     x: f32,
     y: f32,
-    s: f32,
+    zoom: f32,
 };
 
 fn worldToView(pos: vec2f, viewer: Viewer) -> vec2f {
   let offset = vec2f(viewer.x, viewer.y);
-  return (pos - offset) / viewer.s;
+  return (pos - offset) * viewer.zoom;
 }
 
 fn viewToWorld(pos: vec2f, viewer: Viewer) -> vec2f {
   let offset = vec2f(viewer.x, viewer.y);
-  return pos * viewer.s + offset;
+  return pos / viewer.zoom + offset;
 }
 
 // view space: origin at top-left, range is x=[0, 1] y=[0, -n]

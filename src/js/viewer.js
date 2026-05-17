@@ -26,11 +26,11 @@ export class Viewer {
         this._arr[1] = value;
     }
 
-    get scaling() {
+    get zoom() {
         return this._arr[2];
     }
 
-    set scaling(value) {
+    set zoom(value) {
         if (value <= this._minScaling) {
             console.warn(`Scaling too small, fallback to ${this._minScaling}`);
             value = this._minScaling
@@ -47,8 +47,8 @@ export class Viewer {
      */
     worldToView(pos) {
         console.assert(pos.length === 2, "pos must be [x, y]");
-        pos[0] = (pos[0] - this.left) / this.scaling;
-        pos[1] = (pos[1] - this.top) / this.scaling;
+        pos[0] = (pos[0] - this.left) * this.zoom;
+        pos[1] = (pos[1] - this.top) * this.zoom;
     }
 
     /**
@@ -57,8 +57,8 @@ export class Viewer {
      */
     viewToWorld(pos) {
         console.assert(pos.length === 2, "pos must be [x, y]");
-        pos[0] = pos[0] * this.scaling + this.left;
-        pos[1] = pos[1] * this.scaling + this.top;
+        pos[0] = pos[0] / this.zoom + this.left;
+        pos[1] = pos[1] / this.zoom + this.top;
     }
 
     /**
@@ -67,7 +67,7 @@ export class Viewer {
      * @returns boolean
      */
     static isEqual(v1, v2) {
-        return v1.left !== v2.left || v1.top !== v2.top || v1.scaling !== v2.scaling;
+        return v1.left !== v2.left || v1.top !== v2.top || v1.zoom !== v2.zoom;
     }
 
     /**
