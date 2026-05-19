@@ -1,10 +1,10 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
-import { RenderContext } from './render-context.js';
-import { TouchManager } from './touch-manager.js'; // Import the new class
+import { TouchManager } from './touch-manager.js';
 import createWasmModule from "../wasm/wasm_core.js";
-import { Viewer } from './viewer.js';
 import { TouchState, TouchStateMachine } from './operation-state.js';
 import { TouchPoint } from './touch-manager.js'
+import { Layer } from './layer.js';
+import { Viewer } from './viewer.js';
 
 const EPSILON = 1e-6;
 
@@ -159,6 +159,8 @@ class Dragging2PointerTouchState extends TouchState {
         }
 
         const viewer = this._app.viewer
+        if (!viewer) return;
+
         let worldCenter = [...this._lstCenter]
         viewer.viewToWorld(worldCenter);
 
@@ -208,19 +210,14 @@ class App {
     constructor() {
         /** @type WebGPURenderer */
         this.renderer = null;
-        this._viewer = new Viewer();
-        this._lastViewer = new Viewer();
         this.wasmModule = null;
         /**
          * @type HTMLCanvasElement
          */
         this.canvas = null;
 
-        this._wasmCtx = null;
-        // 后期JS端对context二次封装更合理
-        this._wasmDrawingCtx = null;
-
-        this._curRenderType = 'history'
+        this.layers = [];
+        this.activeLayerIndex = -1;
 
         /**
          * @type {TouchStateMachine}
@@ -233,6 +230,13 @@ class App {
         })
 
         this.inited = false
+    }
+
+    get activeLayer() {
+        if (this.activeLayerIndex >= 0 && this.activeLayerIndex < this.layers.length) {
+            return this.layers[this.activeLayerIndex];
+        }
+        return null;
     }
 
     async init() {
@@ -259,15 +263,10 @@ class App {
             // 加载WASM模块
             await this.loadWasmModule();
 
-            // 创建渲染上下文（WASM内存引用会在需要时动态获取）
-            this.renderContext = new RenderContext(
-                this.renderer,
-                this.renderer.device,
-                this.renderer.context,
-                this.wasmModule,
-            );
+            const initialLayer = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+            this.layers.push(initialLayer);
+            this.activeLayerIndex = 0;
 
-            await this.initWasmRenderer();
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
                 this._touchStateMachine.dispatch(evtName, evt)
@@ -304,27 +303,6 @@ class App {
         }
     }
 
-    async initWasmRenderer() {
-        const exports = this.wasmModule.instance.exports;
-
-        this._wasmCtx = exports.sd_new_strokecontext();
-        if (this._wasmCtx == 0) {
-            throw new Error('Failed to initialize WASM context');
-        }
-
-        this._wasmDrawingCtx = exports.sd_new_strokecontext();
-        if (this._wasmDrawingCtx == 0) {
-            throw new Error('Failed to initialize WASM context');
-        }
-
-        // TODO wasm应该有专用的对象来管理了
-        this._sizeofStroke = exports.sd_sizeof_stroke();
-        this._sizeofPoint = exports.sd_sizeof_point();
-        console.log(`in wasm: sizeofStroke=${this._sizeofStroke}, sizeofPoint=${this._sizeofPoint}`)
-
-        console.log('WASM renderer initialized successfully');
-    }
-
     /**
      * Starts a new stroke.
      * @param {number} x Normalized X coordinate [0, 1].
@@ -334,58 +312,10 @@ class App {
      * @param {number} ori Orientation value.
      */
     strokeStart(x, y, pressure, tilt, ori) {
-        const exports = this.wasmModule.instance.exports;
-
-        let pos = [x, y]
-        this._viewer.viewToWorld(pos);
-        x = pos[0]
-        y = pos[1]
-
-        // history strokes
-        {
-            const ctx = this._wasmCtx
-            const strokeId = exports.sd_create_stroke(ctx);
-            this._currentDrawingStrokeId = strokeId;
-            console.log(`Start stroke with ID: ${strokeId}`);
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        if (this.activeLayer) {
+            this.activeLayer.strokeStart(x, y, pressure, tilt, ori);
+            this.requestRenderOnce();
         }
-        // drawing stroke
-        {
-            const ctx = this._wasmDrawingCtx
-            const strokeId = exports.sd_create_stroke(ctx);
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-
-            const pointsPtr = exports.sd_get_points(ctx);
-            const pointCount = exports.sd_get_point_count(ctx);
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
-
-            const strokesPtr = exports.sd_get_strokes(ctx);
-            const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
-
-            const strokeAABB = exports.sd_get_aabb(ctx);
-            // TODO WASM模块需要单独封装一层，处理指针和异常？
-            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-            const [minX, minY, maxX, maxY] = aabbView;
-            console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
-
-            this._curRenderType = 'drawing'
-            this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsView,
-                pointBufferOffset: 0,
-                strokesData: strokesView,
-                strokeBufferOffset: 0,
-                strokeCount: strokesCount,
-                strokeAabbData: aabbView,
-            });
-        }
-        this.requestRenderOnce();
-
-        this._lastTouchPoint = { x, y, pressure, tilt, ori };
-    }
-
-    _getCurStrokesGpuObj() {
-        return this.renderContext.getStrokesGpuObj(this._curRenderType)
     }
 
     /**
@@ -397,134 +327,45 @@ class App {
      * @param {number} ori Orientation value.
      */
     strokeDrawing(x, y, pressure, tilt, ori) {
-        if (this._currentDrawingStrokeId === null) {
-            console.warn('No stroke is currently being drawn.');
-            return;
+        if (this.activeLayer) {
+            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori);
+            this.requestRenderOnce();
         }
-
-        const exports = this.wasmModule.instance.exports;
-
-        let pos = [x, y]
-        this._viewer.viewToWorld(pos);
-        x = pos[0]
-        y = pos[1]
-
-        // history strokes
-        {
-            const ctx = this._wasmCtx;
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-        }
-        // drawing stroke
-        {
-            const ctx = this._wasmDrawingCtx
-            exports.sd_clear_strokecontext(ctx)
-            exports.sd_create_stroke(ctx)
-            const lst = this._lastTouchPoint
-            exports.sd_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
-
-            const pointsPtr = exports.sd_get_points(ctx);
-            const pointCount = exports.sd_get_point_count(ctx);
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
-
-            const strokesPtr = exports.sd_get_strokes(ctx);
-            const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
-
-            const strokeAABB = exports.sd_get_aabb(ctx);
-            // TODO WASM模块需要单独封装一层，处理指针和异常？
-            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-            // const [minX, minY, maxX, maxY] = aabbView;
-            // console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
-
-            this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsView,
-                pointBufferOffset: 0,
-                strokesData: strokesView,
-                strokeBufferOffset: 0,
-                strokeCount: strokesCount,
-                strokeAabbData: aabbView,
-            });
-        }
-        this.requestRenderOnce();
-
-        this._lastTouchPoint = { x, y, pressure, tilt, ori };
     }
 
     /**
      * Ends the current stroke.
      */
     strokeEnd() {
-        console.log('Stroke ended.');
-
-        const exports = this.wasmModule.instance.exports;
-        // cpu data -> gpu data
-        {
-            const ctx = this._wasmCtx
-
-            // TODO refine 重复代码
-            const pointCount = exports.sd_get_point_count(ctx);
-            const strokeCount = exports.sd_get_stroke_count(ctx);
-            console.log(`strokeEnd, whole history data: pointCnt=${pointCount}, strokeCnt=${strokeCount}`)
-
-            const stroke = exports.sd_get_stroke_at(ctx, this._currentDrawingStrokeId);
-            console.assert(stroke, "stroke is null");
-            const strokeCnt = 1;
-
-            const pointIdx = exports.sd_stroke_get_point_idx(stroke);
-            const pointCnt = exports.sd_stroke_get_point_count(stroke);
-            const point = exports.sd_get_point_at(ctx, pointIdx);
-            console.assert(point, "point is null");
-
-            const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
-            const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
-
-            // TODO wrong aabb, it's should be whole stroke
-            const strokeAABB = exports.sd_get_aabb(ctx);
-            // TODO WASM模块需要单独封装一层，处理指针和异常？
-            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-            const [minX, minY, maxX, maxY] = aabbView;
-            console.log(`Stroke AABB: min(${minX}, ${minY}), max(${maxX}, ${maxY})`);
-
-            this._curRenderType = 'history'
-            this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsData,
-                pointBufferOffset: pointIdx * this._sizeofPoint,
-                strokesData: strokesData,
-                strokeBufferOffset: this._currentDrawingStrokeId * this._sizeofStroke,
-                strokeCount: strokeCount,
-                strokeAabbData: aabbView,
-            });
+        if (this.activeLayer) {
+            this.activeLayer.strokeEnd();
+            this.requestRenderOnce();
         }
-
-        this._currentDrawingStrokeId = null;
-        exports.sd_clear_strokecontext(this._wasmDrawingCtx)
-
-        this._lastTouchPoint = null
     }
 
     get viewer() {
-        return this._viewer
+        return this.activeLayer ? this.activeLayer.viewer : null;
     }
 
     _renderOnce() {
         console.debug('render once');
         if (!this.inited) return
 
-        const needsClear = Viewer.isEqual(this._viewer, this._lastViewer);
-        if (needsClear) {
-            this._lastViewer.copyFrom(this._viewer)
+        let needsClear = false;
+        for (const layer of this.layers) {
+            // Viewer.isEqual returns true if NOT equal
+            if (Viewer.isEqual(layer.viewer, layer.lastViewer)) {
+                needsClear = true;
+                layer.lastViewer.copyFrom(layer.viewer);
+            }
         }
+
         this.renderer.beginFrame(needsClear);
 
-        // 临时用，设置一下view矩阵
-        this.renderer.updateViewer(this._viewer.array);
+        for (const layer of this.layers) {
+            layer.render();
+        }
 
-        let bindGroup = this._getCurStrokesGpuObj().getBindGroup()
-        if (bindGroup)
-            this.renderer.drawStrokes(bindGroup)
-        else
-            console.warn(`bindGroup is null!`)
         this.renderer.endFrame();
     }
 
@@ -557,7 +398,6 @@ class App {
             const displayWidth = this.canvas.clientWidth;
             const displayHeight = this.canvas.clientHeight;
             this.renderer.resize(displayWidth, displayHeight);
-            this._curRenderType = 'history'
             this.requestRenderOnce();
         }
     }
@@ -569,15 +409,11 @@ class App {
     }
 
     cleanup() {
-        if (this.wasmModule && this._wasmCtx) {
-            const exports = this.wasmModule.instance.exports;
-            exports.sd_delete_strokecontext(this._wasmCtx);
-            this._wasmCtx = null;
+        for (const layer of this.layers) {
+            layer.cleanup();
         }
-
-        if (this.renderContext) {
-            this.renderContext.cleanup();
-        }
+        this.layers = [];
+        this.activeLayerIndex = -1;
 
         if (this.renderer) {
             this.renderer.cleanup();
