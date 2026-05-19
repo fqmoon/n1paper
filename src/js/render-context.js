@@ -35,4 +35,15 @@ export class RenderContext {
         else if (type === 'drawing') return this._drawingStrokesGpuObj;
         else throw new Error(`Unknown StrokesGpuObject type: ${type}`);
     }
+
+    cleanup() {
+        if (this._historyStrokesGpuObj) {
+            this._historyStrokesGpuObj.destroy();
+            this._historyStrokesGpuObj = null;
+        }
+        if (this._drawingStrokesGpuObj) {
+            this._drawingStrokesGpuObj.destroy();
+            this._drawingStrokesGpuObj = null;
+        }
+    }
 }

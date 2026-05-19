@@ -1,0 +1,214 @@
+import { Viewer } from './viewer.js';
+import { RenderContext } from './render-context.js';
+
+export class Layer {
+    constructor(renderer, device, context, wasmModule) {
+        this.renderer = renderer;
+        this.wasmModule = wasmModule;
+
+        this._viewer = new Viewer();
+        this._lastViewer = new Viewer();
+
+        // 为该图层创建独立的 RenderContext
+        this.renderContext = new RenderContext(renderer, device, context, wasmModule);
+
+        this._curRenderType = 'history';
+        this._currentDrawingStrokeId = null;
+        this._lastTouchPoint = null;
+
+        const exports = this.wasmModule.instance.exports;
+        
+        this._wasmCtx = exports.sd_new_strokecontext();
+        if (this._wasmCtx === 0) {
+            throw new Error('Failed to initialize WASM context');
+        }
+
+        this._wasmDrawingCtx = exports.sd_new_strokecontext();
+        if (this._wasmDrawingCtx === 0) {
+            throw new Error('Failed to initialize WASM drawing context');
+        }
+
+        this._sizeofStroke = exports.sd_sizeof_stroke();
+        this._sizeofPoint = exports.sd_sizeof_point();
+        this.inited = true;
+    }
+
+    get viewer() {
+        return this._viewer;
+    }
+
+    get lastViewer() {
+        return this._lastViewer;
+    }
+
+    _getCurStrokesGpuObj() {
+        return this.renderContext.getStrokesGpuObj(this._curRenderType);
+    }
+
+    strokeStart(x, y, pressure, tilt, ori) {
+        const exports = this.wasmModule.instance.exports;
+
+        let pos = [x, y];
+        this._viewer.viewToWorld(pos);
+        x = pos[0];
+        y = pos[1];
+
+        // history strokes
+        {
+            const ctx = this._wasmCtx;
+            const strokeId = exports.sd_create_stroke(ctx);
+            this._currentDrawingStrokeId = strokeId;
+            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        }
+        // drawing stroke
+        {
+            const ctx = this._wasmDrawingCtx;
+            const strokeId = exports.sd_create_stroke(ctx);
+            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+
+            const pointsPtr = exports.sd_get_points(ctx);
+            const pointCount = exports.sd_get_point_count(ctx);
+            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
+
+            const strokesPtr = exports.sd_get_strokes(ctx);
+            const strokesCount = exports.sd_get_stroke_count(ctx);
+            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
+
+            const strokeAABB = exports.sd_get_aabb(ctx);
+            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+
+            this._curRenderType = 'drawing';
+            this._getCurStrokesGpuObj().writeData({
+                pointsData: pointsView,
+                pointBufferOffset: 0,
+                strokesData: strokesView,
+                strokeBufferOffset: 0,
+                strokeCount: strokesCount,
+                strokeAabbData: aabbView,
+            });
+        }
+
+        this._lastTouchPoint = { x, y, pressure, tilt, ori };
+    }
+
+    strokeDrawing(x, y, pressure, tilt, ori) {
+        if (this._currentDrawingStrokeId === null) {
+            console.warn('No stroke is currently being drawn.');
+            return;
+        }
+
+        const exports = this.wasmModule.instance.exports;
+
+        let pos = [x, y];
+        this._viewer.viewToWorld(pos);
+        x = pos[0];
+        y = pos[1];
+
+        // history strokes
+        {
+            const ctx = this._wasmCtx;
+            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+        }
+        // drawing stroke
+        {
+            const ctx = this._wasmDrawingCtx;
+            exports.sd_clear_strokecontext(ctx);
+            exports.sd_create_stroke(ctx);
+            const lst = this._lastTouchPoint;
+            exports.sd_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
+            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+
+            const pointsPtr = exports.sd_get_points(ctx);
+            const pointCount = exports.sd_get_point_count(ctx);
+            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
+
+            const strokesPtr = exports.sd_get_strokes(ctx);
+            const strokesCount = exports.sd_get_stroke_count(ctx);
+            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
+
+            const strokeAABB = exports.sd_get_aabb(ctx);
+            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+
+            this._getCurStrokesGpuObj().writeData({
+                pointsData: pointsView,
+                pointBufferOffset: 0,
+                strokesData: strokesView,
+                strokeBufferOffset: 0,
+                strokeCount: strokesCount,
+                strokeAabbData: aabbView,
+            });
+        }
+
+        this._lastTouchPoint = { x, y, pressure, tilt, ori };
+    }
+
+    strokeEnd() {
+        if (this._currentDrawingStrokeId === null) return;
+
+        const exports = this.wasmModule.instance.exports;
+        // cpu data -> gpu data
+        {
+            const ctx = this._wasmCtx;
+
+            const pointCount = exports.sd_get_point_count(ctx);
+            const strokeCount = exports.sd_get_stroke_count(ctx);
+
+            const stroke = exports.sd_get_stroke_at(ctx, this._currentDrawingStrokeId);
+            const strokeCnt = 1;
+
+            const pointIdx = exports.sd_stroke_get_point_idx(stroke);
+            const pointCnt = exports.sd_stroke_get_point_count(stroke);
+            const point = exports.sd_get_point_at(ctx, pointIdx);
+
+            const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
+            const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
+
+            const strokeAABB = exports.sd_get_aabb(ctx);
+            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+
+            this._curRenderType = 'history';
+            this._getCurStrokesGpuObj().writeData({
+                pointsData: pointsData,
+                pointBufferOffset: pointIdx * this._sizeofPoint,
+                strokesData: strokesData,
+                strokeBufferOffset: this._currentDrawingStrokeId * this._sizeofStroke,
+                strokeCount: strokeCount,
+                strokeAabbData: aabbView,
+            });
+        }
+
+        this._currentDrawingStrokeId = null;
+        exports.sd_clear_strokecontext(this._wasmDrawingCtx);
+
+        this._lastTouchPoint = null;
+    }
+
+    render() {
+        if (!this.inited) return;
+
+        this.renderer.updateViewer(this._viewer.array);
+
+        let bindGroup = this._getCurStrokesGpuObj().getBindGroup();
+        if (bindGroup) {
+            this.renderer.drawStrokes(bindGroup);
+        } else {
+            console.warn(`bindGroup is null!`);
+        }
+    }
+
+    cleanup() {
+        const exports = this.wasmModule.instance.exports;
+        if (this._wasmCtx) {
+            exports.sd_delete_strokecontext(this._wasmCtx);
+            this._wasmCtx = null;
+        }
+        if (this._wasmDrawingCtx) {
+            exports.sd_delete_strokecontext(this._wasmDrawingCtx);
+            this._wasmDrawingCtx = null;
+        }
+        if (this.renderContext) {
+            this.renderContext.cleanup();
+            this.renderContext = null;
+        }
+    }
+}

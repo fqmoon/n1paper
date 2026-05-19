@@ -118,6 +118,25 @@ export class StrokesGpuObject {
     getBindGroup() {
         return this._bindGroup
     }
+
+    destroy() {
+        if (this._pointsBuffer) {
+            this._pointsBuffer.destroy();
+            this._pointsBuffer = null;
+        }
+        if (this._strokesBuffer) {
+            this._strokesBuffer.destroy();
+            this._strokesBuffer = null;
+        }
+        if (this._strokeCntBuffer) {
+            this._strokeCntBuffer.destroy();
+            this._strokeCntBuffer = null;
+        }
+        if (this._strokeAabbBuffer) {
+            this._strokeAabbBuffer.destroy();
+            this._strokeAabbBuffer = null;
+        }
+    }
 }
 
 /**
