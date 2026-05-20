@@ -6,7 +6,7 @@
     "scripts": {
         "build": "./tools/build-all.sh",
         "serve": "./tools/serve.py --ssl ~/cert.pem",
-        "test": "node src/js/layer.test.mjs"
+        "test": "vitest"
     },
     "keywords": [
         "webgpu",
@@ -19,7 +19,10 @@
     "author": "Your Name",
     "license": "MIT",
     "devDependencies": {
+        "@vitest/browser": "^2.1.9",
         "@webgpu/types": "^0.1.69",
-        "typescript": "^5.9.3"
+        "playwright": "^1.60.0",
+        "typescript": "^5.9.3",
+        "vitest": "^2.1.9"
     }
 }
