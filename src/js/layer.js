@@ -16,6 +16,8 @@ export class Layer {
         this._currentDrawingStrokeId = null;
         this._lastTouchPoint = null;
 
+        this._opacity = 1.0;
+
         const exports = this.wasmModule.instance.exports;
         
         this._wasmCtx = exports.sd_new_strokecontext();
@@ -39,6 +41,14 @@ export class Layer {
 
     get lastViewer() {
         return this._lastViewer;
+    }
+
+    getOpacity() {
+        return this._opacity;
+    }
+
+    setOpacity(opacity) {
+        this._opacity = opacity;
     }
 
     _getCurStrokesGpuObj() {

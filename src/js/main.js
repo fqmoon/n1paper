@@ -263,9 +263,15 @@ class App {
             // 加载WASM模块
             await this.loadWasmModule();
 
-            const initialLayer = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
-            this.layers.push(initialLayer);
+            // 初始化2个图层
+            const layer0 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+            const layer1 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+            this.layers.push(layer0, layer1);
             this.activeLayerIndex = 0;
+
+            // 初始设置非激活层的透明度为 0.5
+            layer0.setOpacity(1.0);
+            layer1.setOpacity(0.5);
 
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
@@ -402,6 +408,39 @@ class App {
         }
     }
 
+    switchLayer(index) {
+        if (index < 0 || index >= this.layers.length) return;
+        this.activeLayerIndex = index;
+
+        // 重置触摸状态机以避免状态残留混乱
+        if (this._touchStateMachine) {
+            this._touchStateMachine.reset();
+        }
+
+        // 遍历所有图层并设置透明度（激活层 1.0，非激活层 0.5）
+        for (let i = 0; i < this.layers.length; i++) {
+            if (i === this.activeLayerIndex) {
+                this.layers[i].setOpacity(1.0);
+            } else {
+                this.layers[i].setOpacity(0.5);
+            }
+        }
+
+        // 更新工具栏按钮样式
+        for (let i = 0; i < this.layers.length; i++) {
+            const btn = document.getElementById(`layer-${i}-btn`);
+            if (btn) {
+                if (i === this.activeLayerIndex) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            }
+        }
+
+        this.requestRenderOnce();
+    }
+
     reload() {
         console.log('重新加载应用...');
         this.cleanup();
@@ -444,6 +483,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (resizeBtn) {
         resizeBtn.addEventListener('click', () => {
             app.handleResize();
+        });
+    }
+
+    const layer0Btn = document.getElementById('layer-0-btn');
+    const layer1Btn = document.getElementById('layer-1-btn');
+
+    if (layer0Btn) {
+        layer0Btn.addEventListener('click', () => {
+            app.switchLayer(0);
+        });
+    }
+
+    if (layer1Btn) {
+        layer1Btn.addEventListener('click', () => {
+            app.switchLayer(1);
         });
     }
 });

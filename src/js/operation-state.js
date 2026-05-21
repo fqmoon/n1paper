@@ -1,6 +1,14 @@
 export class TouchState {
+    /**
+     * @param {TouchPoint[]|null} event 
+     */
     onEntry(event) { }
+
+    /**
+     * @param {TouchPoint[]|null} event 
+     */
     onExit(event) { }
+
     /**
      * @param {TouchPoint[]} event 
      */
@@ -67,6 +75,14 @@ export class TouchStateMachine {
             this._states[this._currentStateName].onExit(event);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
+        }
+    }
+
+    reset() {
+        if (this._currentStateName !== 'none') {
+            this._states[this._currentStateName].onExit(null);
+            this._currentStateName = 'none';
+            this._states[this._currentStateName].onEntry(null);
         }
     }
 }

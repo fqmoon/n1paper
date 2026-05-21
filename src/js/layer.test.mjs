@@ -53,7 +53,11 @@ beforeAll(async () => {
 
 afterAll(() => {
     if (device) {
-        device.destroy();
+        try {
+            device.destroy();
+        } catch (e) {
+            console.warn('Device destroy failed:', e);
+        }
     }
 });
 
