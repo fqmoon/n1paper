@@ -4,6 +4,7 @@ import { RenderContext } from './render-context.js';
 export class Layer {
     constructor(renderer, device, context, wasmModule) {
         this.renderer = renderer;
+        this.device = device;
         this.wasmModule = wasmModule;
 
         this._viewer = new Viewer();
@@ -19,7 +20,7 @@ export class Layer {
         this._opacity = 1.0;
 
         const exports = this.wasmModule.instance.exports;
-        
+
         this._wasmCtx = exports.sd_new_strokecontext();
         if (this._wasmCtx === 0) {
             throw new Error('Failed to initialize WASM context');
@@ -32,6 +33,12 @@ export class Layer {
 
         this._sizeofStroke = exports.sd_sizeof_stroke();
         this._sizeofPoint = exports.sd_sizeof_point();
+
+        const width = (renderer && renderer.canvas) ? renderer.canvas.width : 800;
+        const height = (renderer && renderer.canvas) ? renderer.canvas.height : 600;
+        this.persistTex = null;
+        this.resize(width, height);
+
         this.inited = true;
     }
 
@@ -193,14 +200,38 @@ export class Layer {
         this._lastTouchPoint = null;
     }
 
-    render() {
+    resize(width, height) {
+        if (this.persistTex
+            && this.persistTex.width === width
+            && this.persistTex.height === height) {
+            return;
+        }
+
+        if (this.persistTex) {
+            this.persistTex.destroy();
+        }
+
+        const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
+        this.persistTex = this.device.createTexture({
+            label: 'layerPersistTexture',
+            size: { width: width, height: height },
+            format: canvasFormat,
+            usage: GPUTextureUsage.RENDER_ATTACHMENT
+                | GPUTextureUsage.COPY_SRC
+                | GPUTextureUsage.COPY_DST,
+        });
+    }
+
+    render(clear = false) {
         if (!this.inited) return;
 
         this.renderer.updateViewer(this._viewer.array);
 
         let bindGroup = this._getCurStrokesGpuObj().getBindGroup();
         if (bindGroup) {
+            this.renderer.beginRenderPass(this.persistTex, clear);
             this.renderer.drawStrokes(bindGroup);
+            this.renderer.endRenderPass();
         } else {
             console.warn(`bindGroup is null!`);
         }
@@ -219,6 +250,10 @@ export class Layer {
         if (this.renderContext) {
             this.renderContext.cleanup();
             this.renderContext = null;
+        }
+        if (this.persistTex) {
+            this.persistTex.destroy();
+            this.persistTex = null;
         }
     }
 }

@@ -45,7 +45,9 @@ beforeAll(async () => {
 
     mockRenderer = {
         updateViewer: () => {},
-        drawStrokes: () => {}
+        drawStrokes: () => {},
+        beginRenderPass: () => {},
+        endRenderPass: () => {}
     };
 
     mockContext = {};

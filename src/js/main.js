@@ -369,10 +369,10 @@ class App {
         this.renderer.beginFrame(needsClear);
 
         for (const layer of this.layers) {
-            layer.render();
+            layer.render(needsClear);
         }
 
-        this.renderer.endFrame();
+        this.renderer.endFrame(this.activeLayer ? this.activeLayer.persistTex : null);
     }
 
     requestRenderOnce() {
@@ -404,6 +404,9 @@ class App {
             const displayWidth = this.canvas.clientWidth;
             const displayHeight = this.canvas.clientHeight;
             this.renderer.resize(displayWidth, displayHeight);
+            for (const layer of this.layers) {
+                layer.resize(displayWidth, displayHeight);
+            }
             this.requestRenderOnce();
         }
     }

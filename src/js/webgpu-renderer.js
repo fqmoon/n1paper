@@ -21,11 +21,6 @@ export class WebGPURenderer {
         this.resources = new Set(); // 跟踪所有GPU资源
 
         /**
-         * @type GPUTexture
-         */
-        this.persistTex = null;
-
-        /**
          * @type GPUBindGroupLayout
          */
         this._strokeLayout = null;
@@ -84,30 +79,7 @@ export class WebGPURenderer {
 
         await this.createSdfPipeline(canvasFormat);
 
-        this.recreatePersistTex();
-
         this.inited = true
-    }
-
-    recreatePersistTex() {
-        if (this.persistTex
-            && this.persistTex.width == this.canvas.width
-            && this.persistTex.height == this.canvas.height) {
-            return
-        }
-
-        if (this.persistTex) {
-            this.persistTex.destroy()
-        }
-
-        const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
-        this.persistTex = this.device.createTexture({
-            label: 'persistTexture',
-            size: { width: this.canvas.width, height: this.canvas.height },
-            format: canvasFormat,
-            usage: GPUTextureUsage.RENDER_ATTACHMENT
-                | GPUTextureUsage.COPY_SRC,
-        })
     }
 
     async createSdfPipeline(format) {
@@ -236,7 +208,6 @@ export class WebGPURenderer {
         }
 
         this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution)
-        this.recreatePersistTex()
     }
 
     updateViewer(view) {
@@ -253,24 +224,27 @@ export class WebGPURenderer {
         if (!this.inited) return
 
         this.currentEncoder = this.device.createCommandEncoder();
-        this.beginRenderPass(this.context, clear);
     }
 
     // 结束渲染帧（提交命令）
-    endFrame() {
+    endFrame(activeTex = null) {
         if (!this.inited) return
 
         if (this.currentPass) {
             this.currentPass.end();
+            console.warn("Render pass was not ended explicitly before endFrame.");
+            this.currentPass = null;
         }
 
-        this.currentEncoder.copyTextureToTexture(
-            { texture: this.persistTex },
-            { texture: this.context.getCurrentTexture() },
-            {
-                width: this.canvas.width,
-                height: this.canvas.height,
-            });
+        if (activeTex) {
+            this.currentEncoder.copyTextureToTexture(
+                { texture: activeTex },
+                { texture: this.context.getCurrentTexture() },
+                {
+                    width: this.canvas.width,
+                    height: this.canvas.height,
+                });
+        }
 
         if (this.currentEncoder) {
             const commandBuffer = this.currentEncoder.finish();
@@ -282,10 +256,10 @@ export class WebGPURenderer {
     }
 
     // 开始渲染通道
-    beginRenderPass(context, clear = false) {
+    beginRenderPass(texture, clear = false) {
         this.currentPass = this.currentEncoder.beginRenderPass({
             colorAttachments: [{
-                view: this.persistTex.createView(),
+                view: texture.createView(),
                 loadOp: clear ? 'clear' : 'load',
                 storeOp: 'store',
                 clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
@@ -294,6 +268,13 @@ export class WebGPURenderer {
 
         this.currentPass.setPipeline(this.sdfPipeline);
         this.currentPass.setBindGroup(1, this.getUniformBindGroup())
+    }
+
+    endRenderPass() {
+        if (this.currentPass) {
+            this.currentPass.end();
+            this.currentPass = null;
+        }
     }
 
     drawStrokes(bindGroup) {
