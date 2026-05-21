@@ -19,6 +19,22 @@ export class Layer {
 
         this._opacity = 1.0;
 
+        // 创建图层专属的 Uniform 资源
+        this._viewUniBuf = this.device.createBuffer({
+            size: 12, // 4 * 3
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(this._viewUniBuf);
+
+        this._opacityBuf = this.device.createBuffer({
+            size: 4,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        this.setOpacity(1.0);
+
+        this._compositeBindGroup = null;
+        this._lastPersistTex = null;
+
         const exports = this.wasmModule.instance.exports;
 
         this._wasmCtx = exports.sd_new_strokecontext();
@@ -56,6 +72,31 @@ export class Layer {
 
     setOpacity(opacity) {
         this._opacity = opacity;
+        if (this.device && this._opacityBuf) {
+            this.device.queue.writeBuffer(this._opacityBuf, 0, new Float32Array([opacity]));
+        }
+    }
+
+    getCompositeBindGroup(layout, sampler) {
+        if (!this.persistTex) return null;
+
+        if (!this._compositeBindGroup || this._lastPersistTex !== this.persistTex) {
+            this._compositeBindGroup = this.device.createBindGroup({
+                layout: layout,
+                entries: [{
+                    binding: 0,
+                    resource: sampler
+                }, {
+                    binding: 1,
+                    resource: this.persistTex.createView()
+                }, {
+                    binding: 2,
+                    resource: { buffer: this._opacityBuf }
+                }]
+            });
+            this._lastPersistTex = this.persistTex;
+        }
+        return this._compositeBindGroup;
     }
 
     _getCurStrokesGpuObj() {
@@ -225,11 +266,11 @@ export class Layer {
     render(clear = false) {
         if (!this.inited) return;
 
-        this.renderer.updateViewer(this._viewer.array);
+        this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array);
 
         let bindGroup = this._getCurStrokesGpuObj().getBindGroup();
         if (bindGroup) {
-            this.renderer.beginRenderPass(this.persistTex, clear);
+            this.renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, clear);
             this.renderer.drawStrokes(bindGroup);
             this.renderer.endRenderPass();
         } else {
@@ -254,6 +295,14 @@ export class Layer {
         if (this.persistTex) {
             this.persistTex.destroy();
             this.persistTex = null;
+        }
+        if (this._viewUniBuf) {
+            this._viewUniBuf.destroy();
+            this._viewUniBuf = null;
+        }
+        if (this._opacityBuf) {
+            this._opacityBuf.destroy();
+            this._opacityBuf = null;
         }
     }
 }

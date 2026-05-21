@@ -33,14 +33,6 @@ export class WebGPURenderer {
          * @type GPUBuffer
          */
         this._sceneUniBuf = null;
-        /**
-         * @type GPUBuffer
-         */
-        this._viewUniBuf = null;
-        /**
-         * @type GPUBindGroup
-         */
-        this._uniformBindGroup = null;
 
         this.inited = false
     }
@@ -82,6 +74,19 @@ export class WebGPURenderer {
         this.inited = true
     }
 
+    createLayerUniformBindGroup(viewBuffer) {
+        return this.device.createBindGroup({
+            layout: this._uniformLayout,
+            entries: [{
+                binding: 0,
+                resource: { buffer: this._sceneUniBuf }
+            }, {
+                binding: 1,
+                resource: { buffer: viewBuffer }
+            }]
+        });
+    }
+
     async createSdfPipeline(format) {
         // TODO 删除，借用别处
         this._strokeLayout = this.device.createBindGroupLayout({
@@ -120,21 +125,6 @@ export class WebGPURenderer {
             size: 8,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         })
-        this._viewUniBuf = this.device.createBuffer({
-            size: 4 * 3,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        })
-
-        this._uniformBindGroup = this.device.createBindGroup({
-            layout: this._uniformLayout,
-            entries: [{
-                binding: 0,
-                resource: { buffer: this._sceneUniBuf }
-            }, {
-                binding: 1,
-                resource: { buffer: this._viewUniBuf }
-            }]
-        })
 
         const pipelineLayout = this.device.createPipelineLayout({
             bindGroupLayouts: [this._strokeLayout, this._uniformLayout]
@@ -167,6 +157,101 @@ export class WebGPURenderer {
             }
         });
 
+        // 创建图层混合/合成管线
+        const compositeShaderCode = `
+            struct VertexOutput {
+                @builtin(position) Position : vec4<f32>,
+                @location(0) fragUV : vec2<f32>,
+            }
+
+            @vertex
+            fn vs_main(@builtin(vertex_index) VertexIndex : u32) -> VertexOutput {
+                var pos = array<vec2<f32>, 4>(
+                    vec2<f32>(-1.0,  1.0),
+                    vec2<f32>( 1.0,  1.0),
+                    vec2<f32>(-1.0, -1.0),
+                    vec2<f32>( 1.0, -1.0)
+                );
+                var uv = array<vec2<f32>, 4>(
+                    vec2<f32>(0.0, 0.0),
+                    vec2<f32>(1.0, 0.0),
+                    vec2<f32>(0.0, 1.0),
+                    vec2<f32>(1.0, 1.0)
+                );
+                var output : VertexOutput;
+                output.Position = vec4<f32>(pos[VertexIndex], 0.0, 1.0);
+                output.fragUV = uv[VertexIndex];
+                return output;
+            }
+
+            @group(0) @binding(0) var mySampler: sampler;
+            @group(0) @binding(1) var myTexture: texture_2d<f32>;
+            @group(0) @binding(2) var<uniform> opacity: f32;
+
+            @fragment
+            fn fs_main(@location(0) fragUV: vec2<f32>) -> @location(0) vec4<f32> {
+                let color = textureSample(myTexture, mySampler, fragUV);
+                return vec4<f32>(color.rgb, color.a * opacity);
+            }
+        `;
+
+        const compositeShaderModule = this.device.createShaderModule({
+            code: compositeShaderCode
+        });
+
+        this._compositeLayout = this.device.createBindGroupLayout({
+            entries: [{
+                binding: 0,
+                visibility: GPUShaderStage.FRAGMENT,
+                sampler: {}
+            }, {
+                binding: 1,
+                visibility: GPUShaderStage.FRAGMENT,
+                texture: {}
+            }, {
+                binding: 2,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: "uniform" }
+            }]
+        });
+
+        this._compositePipeline = this.device.createRenderPipeline({
+            layout: this.device.createPipelineLayout({
+                bindGroupLayouts: [this._compositeLayout]
+            }),
+            vertex: {
+                module: compositeShaderModule,
+                entryPoint: 'vs_main',
+            },
+            fragment: {
+                module: compositeShaderModule,
+                entryPoint: 'fs_main',
+                targets: [{
+                    format: format,
+                    blend: {
+                        color: {
+                            srcFactor: 'src-alpha',
+                            dstFactor: 'one-minus-src-alpha',
+                            operation: 'add',
+                        },
+                        alpha: {
+                            srcFactor: 'one',
+                            dstFactor: 'one-minus-src-alpha',
+                            operation: 'add',
+                        }
+                    }
+                }]
+            },
+            primitive: {
+                topology: 'triangle-strip'
+            }
+        });
+
+        this._sampler = this.device.createSampler({
+            magFilter: 'linear',
+            minFilter: 'linear',
+        });
+
         // 让gpu报告错误
         const compInfo = await shaderModule.getCompilationInfo();
         if (compInfo.messages.length > 0) {
@@ -193,6 +278,7 @@ export class WebGPURenderer {
             }
         });
         this.resources.clear();
+        this._sampler = null;
     }
 
     resize(width, height) {
@@ -208,15 +294,6 @@ export class WebGPURenderer {
         }
 
         this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution)
-    }
-
-    updateViewer(view) {
-        console.assert(view.byteLength == 12, "view wrong size")
-        this.device.queue.writeBuffer(this._viewUniBuf, 0, view)
-    }
-
-    getUniformBindGroup() {
-        return this._uniformBindGroup
     }
 
     // 开始渲染帧（创建编码器和渲染通道）
@@ -256,18 +333,18 @@ export class WebGPURenderer {
     }
 
     // 开始渲染通道
-    beginRenderPass(texture, clear = false) {
+    beginRenderPass(texture, uniformBindGroup, clear = false) {
         this.currentPass = this.currentEncoder.beginRenderPass({
             colorAttachments: [{
                 view: texture.createView(),
                 loadOp: clear ? 'clear' : 'load',
                 storeOp: 'store',
-                clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
+                clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
             }]
         });
 
         this.currentPass.setPipeline(this.sdfPipeline);
-        this.currentPass.setBindGroup(1, this.getUniformBindGroup())
+        this.currentPass.setBindGroup(1, uniformBindGroup)
     }
 
     endRenderPass() {
@@ -281,5 +358,33 @@ export class WebGPURenderer {
         this.currentPass.setBindGroup(0, bindGroup);
         // vertex在shader内是硬编码的，对应4个顶点
         this.currentPass.draw(4);
+    }
+
+    compositeLayers(layers) {
+        if (!this.inited) return;
+
+        const canvasTexture = this.context.getCurrentTexture();
+        const passEncoder = this.currentEncoder.beginRenderPass({
+            colorAttachments: [{
+                view: canvasTexture.createView(),
+                loadOp: 'clear',
+                storeOp: 'store',
+                clearValue: { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }
+            }]
+        });
+
+        passEncoder.setPipeline(this._compositePipeline);
+
+        for (const layer of layers) {
+            if (!layer.persistTex) continue;
+
+            const bindGroup = layer.getCompositeBindGroup(this._compositeLayout, this._sampler);
+            if (bindGroup) {
+                passEncoder.setBindGroup(0, bindGroup);
+                passEncoder.draw(4);
+            }
+        }
+
+        passEncoder.end();
     }
 }

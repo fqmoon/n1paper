@@ -372,7 +372,10 @@ class App {
             layer.render(needsClear);
         }
 
-        this.renderer.endFrame(this.activeLayer ? this.activeLayer.persistTex : null);
+        // 合成所有图层到 Canvas
+        this.renderer.compositeLayers(this.layers);
+
+        this.renderer.endFrame(null);
     }
 
     requestRenderOnce() {
