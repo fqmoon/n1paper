@@ -157,43 +157,9 @@ export class WebGPURenderer {
             }
         });
 
-        // 创建图层混合/合成管线
-        const compositeShaderCode = `
-            struct VertexOutput {
-                @builtin(position) Position : vec4<f32>,
-                @location(0) fragUV : vec2<f32>,
-            }
-
-            @vertex
-            fn vs_main(@builtin(vertex_index) VertexIndex : u32) -> VertexOutput {
-                var pos = array<vec2<f32>, 4>(
-                    vec2<f32>(-1.0,  1.0),
-                    vec2<f32>( 1.0,  1.0),
-                    vec2<f32>(-1.0, -1.0),
-                    vec2<f32>( 1.0, -1.0)
-                );
-                var uv = array<vec2<f32>, 4>(
-                    vec2<f32>(0.0, 0.0),
-                    vec2<f32>(1.0, 0.0),
-                    vec2<f32>(0.0, 1.0),
-                    vec2<f32>(1.0, 1.0)
-                );
-                var output : VertexOutput;
-                output.Position = vec4<f32>(pos[VertexIndex], 0.0, 1.0);
-                output.fragUV = uv[VertexIndex];
-                return output;
-            }
-
-            @group(0) @binding(0) var mySampler: sampler;
-            @group(0) @binding(1) var myTexture: texture_2d<f32>;
-            @group(0) @binding(2) var<uniform> opacity: f32;
-
-            @fragment
-            fn fs_main(@location(0) fragUV: vec2<f32>) -> @location(0) vec4<f32> {
-                let color = textureSample(myTexture, mySampler, fragUV);
-                return vec4<f32>(color.rgb, color.a * opacity);
-            }
-        `;
+        // 从外部文件加载图层混合/合成着色器
+        const compositeResponse = await fetch("./js/texture.wgsl")
+        const compositeShaderCode = await compositeResponse.text()
 
         const compositeShaderModule = this.device.createShaderModule({
             code: compositeShaderCode
@@ -203,11 +169,11 @@ export class WebGPURenderer {
             entries: [{
                 binding: 0,
                 visibility: GPUShaderStage.FRAGMENT,
-                sampler: {}
+                texture: {}
             }, {
                 binding: 1,
                 visibility: GPUShaderStage.FRAGMENT,
-                texture: {}
+                sampler: {}
             }, {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT,

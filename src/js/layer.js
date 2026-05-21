@@ -85,10 +85,10 @@ export class Layer {
                 layout: layout,
                 entries: [{
                     binding: 0,
-                    resource: sampler
+                    resource: this.persistTex.createView()
                 }, {
                     binding: 1,
-                    resource: this.persistTex.createView()
+                    resource: sampler
                 }, {
                     binding: 2,
                     resource: { buffer: this._opacityBuf }
