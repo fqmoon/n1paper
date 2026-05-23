@@ -47,7 +47,8 @@ beforeAll(async () => {
         updateViewer: () => {},
         drawStrokes: () => {},
         beginRenderPass: () => {},
-        endRenderPass: () => {}
+        endRenderPass: () => {},
+        createLayerUniformBindGroup: () => ({})
     };
 
     mockContext = {};

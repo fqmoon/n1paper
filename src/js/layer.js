@@ -33,7 +33,6 @@ export class Layer {
         this.setOpacity(1.0);
 
         this._compositeBindGroup = null;
-        this._lastPersistTex = null;
 
         const exports = this.wasmModule.instance.exports;
 
@@ -80,7 +79,7 @@ export class Layer {
     getCompositeBindGroup(layout, sampler) {
         if (!this.persistTex) return null;
 
-        if (!this._compositeBindGroup || this._lastPersistTex !== this.persistTex) {
+        if (!this._compositeBindGroup) {
             this._compositeBindGroup = this.device.createBindGroup({
                 layout: layout,
                 entries: [{
@@ -94,7 +93,6 @@ export class Layer {
                     resource: { buffer: this._opacityBuf }
                 }]
             });
-            this._lastPersistTex = this.persistTex;
         }
         return this._compositeBindGroup;
     }
@@ -250,10 +248,9 @@ export class Layer {
 
         if (this.persistTex) {
             this.persistTex.destroy();
+            // 一并清除绑定
+            this._compositeBindGroup = null;
         }
-
-        this._compositeBindGroup = null;
-        this._lastPersistTex = null;
 
         const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
         this.persistTex = this.device.createTexture({
