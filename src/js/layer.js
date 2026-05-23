@@ -21,7 +21,7 @@ export class Layer {
 
         // 创建图层专属的 Uniform 资源
         this._viewUniBuf = this.device.createBuffer({
-            size: 12, // 4 * 3
+            size: 16, // GPU规范16字节对齐
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
         this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(this._viewUniBuf);
