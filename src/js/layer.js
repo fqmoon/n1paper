@@ -259,7 +259,8 @@ export class Layer {
             format: canvasFormat,
             usage: GPUTextureUsage.RENDER_ATTACHMENT
                 | GPUTextureUsage.COPY_SRC
-                | GPUTextureUsage.COPY_DST,
+                | GPUTextureUsage.COPY_DST
+                | GPUTextureUsage.TEXTURE_BINDING,
         });
     }
 
