@@ -252,6 +252,9 @@ export class Layer {
             this.persistTex.destroy();
         }
 
+        this._compositeBindGroup = null;
+        this._lastPersistTex = null;
+
         const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
         this.persistTex = this.device.createTexture({
             label: 'layerPersistTexture',
