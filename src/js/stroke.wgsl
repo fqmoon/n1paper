@@ -57,6 +57,26 @@ fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   return k;
 }
 
+fn getEllipticalRadius(d_dir: vec2f, w: f32, tilt: f32, ori: f32) -> f32 {
+    if (tilt < 0.0 || ori < 0.0) {
+        return w; // Circular brush fallback
+    }
+
+    // Calculate ellipse axes
+    let w_major = w;
+    // As tilt (altitudeAngle in radians) goes from 0 to pi/2, scale minor axis from 0.3 * w to w
+    let w_minor = w * (0.3 + 0.7 * sin(tilt));
+
+    let u = vec2f(cos(ori), sin(ori));
+    let v = vec2f(-sin(ori), cos(ori));
+
+    let cos_theta = dot(d_dir, u);
+    let sin_theta = dot(d_dir, v);
+
+    let invR2 = (cos_theta * cos_theta) / (w_major * w_major) + (sin_theta * sin_theta) / (w_minor * w_minor);
+    return 1.0 / sqrt(invR2);
+}
+
 fn getVertex(aabb: vec4f, index: u32) -> vec2f {
     if (index == 0u) { return aabb.xy; }
     else if (index == 1u) { return aabb.zy; }
@@ -92,7 +112,16 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     if (stroke.point_count == 1u){ // point distance
         let point = points[stroke.point_idx];
         let q = vec2f(point.x, point.y);
-        minDis = min(minDis, length(q - worldPos));
+        let dis = length(worldPos - q);
+        var dis_rel = dis - point.width;
+        
+        if (point.tilt >= 0.0 && point.ori >= 0.0 && dis > 1e-6) {
+            let d_dir = (worldPos - q) / dis;
+            let R = getEllipticalRadius(d_dir, point.width, point.tilt, point.ori);
+            dis_rel = dis - R;
+        }
+        
+        minDis = min(minDis, dis_rel);
     } else { // line distance
         let end_idx = stroke.point_idx + stroke.point_count - 1u;
         for(var i = stroke.point_idx; i < end_idx; i+=1){
@@ -100,14 +129,26 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             let p2 = vec2f(points[i+1].x, points[i+1].y);
             let k = nearestK(worldPos, p1, p2);
             let q = mix(p1, p2, k);
-            let dis = length(q - worldPos);
-            minDis = min(minDis, dis);
+            let w = mix(points[i].width, points[i+1].width, k);
+            
+            let dis = length(worldPos - q);
+            var dis_rel = dis - w;
+            
+            let tilt = mix(points[i].tilt, points[i+1].tilt, k);
+            let ori = mix(points[i].ori, points[i+1].ori, k);
+            if (tilt >= 0.0 && ori >= 0.0 && dis > 1e-6) {
+                let d_dir = (worldPos - q) / dis;
+                let R = getEllipticalRadius(d_dir, w, tilt, ori);
+                dis_rel = dis - R;
+            }
+            
+            minDis = min(minDis, dis_rel);
         }
     }
   }
 
   var color: f32;
-  if(minDis < 0.01f) {color = 1.0f;}
+  if(minDis < 0.0f) {color = 1.0f;}
   else {
     discard;
   }

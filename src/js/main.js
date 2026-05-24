@@ -38,8 +38,8 @@ class DrawingTouchState extends TouchState {
     onEntry(event) {
         console.log('Entering DrawingTouchState');
         if (event && event.length === 1) {
-            const { x, y, pressure, tilt, ori } = event[0];
-            this._app.strokeStart(x, y, pressure, tilt, ori);
+            const { x, y, pressure, tilt, ori, time } = event[0];
+            this._app.strokeStart(x, y, pressure, tilt, ori, time);
         } else {
             console.warn("DrawingTouchState entered without a single touch point.");
         }
@@ -62,8 +62,8 @@ class DrawingTouchState extends TouchState {
             return
         }
 
-        const { x, y, pressure, tilt, ori } = pointer;
-        this._app.strokeDrawing(x, y, pressure, tilt, ori);
+        const { x, y, pressure, tilt, ori, time } = pointer;
+        this._app.strokeDrawing(x, y, pressure, tilt, ori, time);
     }
 }
 
@@ -316,10 +316,11 @@ class App {
      * @param {number} pressure Pressure value.
      * @param {number} tilt Tilt value.
      * @param {number} ori Orientation value.
+     * @param {number} time Timestamp value.
      */
-    strokeStart(x, y, pressure, tilt, ori) {
+    strokeStart(x, y, pressure, tilt, ori, time) {
         if (this.activeLayer) {
-            this.activeLayer.strokeStart(x, y, pressure, tilt, ori);
+            this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time);
             this.requestRenderOnce();
         }
     }
@@ -331,10 +332,11 @@ class App {
      * @param {number} pressure Pressure value.
      * @param {number} tilt Tilt value.
      * @param {number} ori Orientation value.
+     * @param {number} time Timestamp value.
      */
-    strokeDrawing(x, y, pressure, tilt, ori) {
+    strokeDrawing(x, y, pressure, tilt, ori, time) {
         if (this.activeLayer) {
-            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori);
+            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time);
             this.requestRenderOnce();
         }
     }

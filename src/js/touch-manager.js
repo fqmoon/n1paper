@@ -18,9 +18,28 @@ export class TouchPoint {
         this.isPrimary = event.isPrimary;
         this.x = x;
         this.y = y;
-        this.pressure = event.pressure;
-        this.tilt = event.altitudeAngle;
-        this.ori = event.azimuthAngle;
+
+        // Sanitize pressure: mouse events have standard pressure of 0.5 when pressed, which isn't real pressure
+        let pressure = event.pressure;
+        if (event.pointerType === 'mouse' || pressure === undefined || pressure === null) {
+            pressure = -1.0;
+        }
+        this.pressure = pressure;
+
+        // Sanitize tilt: altitudeAngle is stylus tilt angle
+        let tilt = event.altitudeAngle;
+        if (tilt === undefined || tilt === null) {
+            tilt = -1.0;
+        }
+        this.tilt = tilt;
+
+        // Sanitize orientation: azimuthAngle is stylus orientation angle
+        let ori = event.azimuthAngle;
+        if (ori === undefined || ori === null) {
+            ori = -1.0;
+        }
+        this.ori = ori;
+
         this.time = event.timeStamp;
     }
 }

@@ -6,6 +6,7 @@ export class Layer {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
+        this.baseWidth = 0.01;
 
         this._viewer = new Viewer();
         this._lastViewer = new Viewer();
@@ -101,26 +102,63 @@ export class Layer {
         return this.renderContext.getStrokesGpuObj(this._curRenderType);
     }
 
-    strokeStart(x, y, pressure, tilt, ori) {
+    calculateDynamicWidth(pressure, dist, dt) {
+        // 1. Determine pressure factor
+        let pressureFactor = 1.0;
+        if (pressure !== undefined && pressure !== null && pressure >= 0.0) {
+            // Map pressure from [0, 1] to [0.4, 1.6]
+            pressureFactor = 0.4 + 1.2 * pressure;
+        }
+
+        // 2. Determine speed factor
+        let speedFactor = 1.0;
+        if (dt > 0 && dist > 0) {
+            const speed = dist / dt; // screen coordinate units per millisecond
+            // Map speed to factor from 1.0 (slow) to 0.3 (fast)
+            speedFactor = Math.max(0.3, 1.0 - speed * 100.0);
+        }
+
+        return this.baseWidth * pressureFactor * speedFactor;
+    }
+
+    strokeStart(x, y, pressure, tilt, ori, time) {
         const exports = this.wasmModule.instance.exports;
+
+        // Sanitize input attributes
+        if (pressure === undefined || pressure === null || pressure < 0) {
+            pressure = -1.0;
+        }
+        if (tilt === undefined || tilt === null) {
+            tilt = -1.0;
+        }
+        if (ori === undefined || ori === null) {
+            ori = -1.0;
+        }
+        const actualTime = (time !== undefined) ? time : 0;
+
+        const viewX = x;
+        const viewY = y;
 
         let pos = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
 
+        // Compute dynamic width for start point (speed = 0)
+        const width = this.calculateDynamicWidth(pressure, 0, 0);
+
         // history strokes
         {
             const ctx = this._wasmCtx;
             const strokeId = exports.sd_create_stroke(ctx);
             this._currentDrawingStrokeId = strokeId;
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
         }
         // drawing stroke
         {
             const ctx = this._wasmDrawingCtx;
             const strokeId = exports.sd_create_stroke(ctx);
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
 
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
@@ -144,10 +182,10 @@ export class Layer {
             });
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori };
+        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width };
     }
 
-    strokeDrawing(x, y, pressure, tilt, ori) {
+    strokeDrawing(x, y, pressure, tilt, ori, time) {
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
             return;
@@ -155,15 +193,44 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
+        // Sanitize input attributes
+        if (pressure === undefined || pressure === null || pressure < 0) {
+            pressure = -1.0;
+        }
+        if (tilt === undefined || tilt === null) {
+            tilt = -1.0;
+        }
+        if (ori === undefined || ori === null) {
+            ori = -1.0;
+        }
+        const actualTime = (time !== undefined) ? time : 0;
+
+        const viewX = x;
+        const viewY = y;
+
         let pos = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
 
+        // Compute distance and time delta in view space
+        const lst = this._lastTouchPoint;
+        let dist = 0;
+        let dt = 0;
+        if (lst) {
+            const dx = viewX - lst.viewX;
+            const dy = viewY - lst.viewY;
+            dist = Math.sqrt(dx * dx + dy * dy);
+            dt = actualTime - lst.time;
+        }
+
+        // Compute dynamic width
+        const width = this.calculateDynamicWidth(pressure, dist, dt);
+
         // history strokes
         {
             const ctx = this._wasmCtx;
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
         }
         // drawing stroke
         {
@@ -171,8 +238,10 @@ export class Layer {
             exports.sd_clear_strokecontext(ctx);
             exports.sd_create_stroke(ctx);
             const lst = this._lastTouchPoint;
-            exports.sd_add_point(ctx, lst.x, lst.y, 0.0, 0.01, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, 0);
-            exports.sd_add_point(ctx, x, y, 0.0, 0.01, 0xFFFFFFFF, pressure, tilt, ori, 0);
+            if (lst) {
+                exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, lst.time);
+            }
+            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
 
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
@@ -195,7 +264,7 @@ export class Layer {
             });
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori };
+        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width };
     }
 
     strokeEnd() {
