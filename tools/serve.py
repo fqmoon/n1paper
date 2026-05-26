@@ -24,6 +24,10 @@ class WebGPUHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             return 'application/wasm'
         return super().guess_type(path)
 
+class ReuseAddressTCPServer(socketserver.TCPServer):
+    """自定义TCPServer，支持端口立即复用"""
+    allow_reuse_address = True
+
 def run_server(port=8080, directory=None, certfile=None):
     if directory:
         os.chdir(directory)
@@ -36,7 +40,7 @@ def run_server(port=8080, directory=None, certfile=None):
     Handler = WebGPUHTTPRequestHandler
     
     try:
-        with socketserver.TCPServer(("", port), Handler) as httpd:
+        with ReuseAddressTCPServer(("", port), Handler) as httpd:
             if certfile:
                 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 context.load_cert_chain(certfile)
