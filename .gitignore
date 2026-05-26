@@ -1,0 +1,11 @@
+/.*
+!.gitignore
+/node_modules/
+/dist/
+/build/
+
+/TAGS
+/tags
+/tmp
+
+__pycache__/
