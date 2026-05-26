@@ -1,3 +1,5 @@
+import { TouchManager } from "./touch-manager";
+
 export class TouchState {
     /**
      * @param {TouchPoint[]|null} event 
@@ -53,6 +55,8 @@ export class TouchStateMachine {
         };
         this._currentStateName = 'none';
         this._states[this._currentStateName].onEntry(null);
+        /** @type {TouchManager} */
+        this.touchManager = null;
     }
 
     /**
@@ -63,18 +67,45 @@ export class TouchStateMachine {
     }
 
     dispatch(eventName, event) {
-        const transitions = transitionMap[this._currentStateName];
-        if (!transitions || !transitions[eventName]) {
+        if (eventName === 'spaceKeyChange') {
+            this.updateCursor();
             return;
         }
 
-        const nextStateName = transitions[eventName];
+        let nextStateName = null;
+
+        if (this._currentStateName === 'none' && eventName === 'touchDown') {
+            if (this.touchManager && this.touchManager.isSpacePressed) {
+                nextStateName = 'dragging_1_pointer';
+            } else {
+                nextStateName = 'drawing';
+            }
+        } else {
+            const transitions = transitionMap[this._currentStateName];
+            if (!transitions || !transitions[eventName]) {
+                return;
+            }
+            nextStateName = transitions[eventName];
+        }
+
         if (nextStateName === this._currentStateName) {
             this._states[this._currentStateName].onTouch(event);
         } else {
             this._states[this._currentStateName].onExit(event);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
+            this.updateCursor();
+        }
+    }
+
+    updateCursor() {
+        if (!this.touchManager) return;
+        if (this._currentStateName === 'dragging_1_pointer' || this._currentStateName === 'dragging_2_pointer') {
+            this.touchManager.setCursor('grabbing');
+        } else if (this._currentStateName === 'none' && this.touchManager.isSpacePressed) {
+            this.touchManager.setCursor('grab');
+        } else {
+            this.touchManager.setCursor('default');
         }
     }
 
@@ -83,6 +114,7 @@ export class TouchStateMachine {
             this._states[this._currentStateName].onExit(null);
             this._currentStateName = 'none';
             this._states[this._currentStateName].onEntry(null);
+            this.updateCursor();
         }
     }
 }

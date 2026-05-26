@@ -99,6 +99,52 @@ export class TouchManager {
         this._canvas.addEventListener('pointermove', this._onPointerMove.bind(this));
         this._canvas.addEventListener('pointerup', this._onPointerUp.bind(this));
         this._canvas.addEventListener('pointercancel', this._onPointerCancel.bind(this));
+
+        this.isSpacePressed = false;
+
+        // Smart global key listeners
+        this._onKeyDown = (event) => {
+            if (event.code === 'Space') {
+                // Smart check: ignore if user is currently inside an input/textarea/contenteditable
+                const activeEl = document.activeElement;
+                if (activeEl && (
+                    activeEl.tagName === 'INPUT' ||
+                    activeEl.tagName === 'TEXTAREA' ||
+                    activeEl.isContentEditable
+                )) {
+                    return;
+                }
+
+                event.preventDefault();
+                if (!this.isSpacePressed) {
+                    this.isSpacePressed = true;
+                    this._dispatchEvent('spaceKeyChange', this.isSpacePressed);
+                }
+            }
+        };
+
+        this._onKeyUp = (event) => {
+            if (event.code === 'Space') {
+                if (this.isSpacePressed) {
+                    this.isSpacePressed = false;
+                    this._dispatchEvent('spaceKeyChange', this.isSpacePressed);
+                }
+            }
+        };
+
+        this._onBlur = () => {
+            if (this.isSpacePressed) {
+                this.isSpacePressed = false;
+                this._dispatchEvent('spaceKeyChange', this.isSpacePressed);
+            }
+        };
+
+        window.addEventListener('keydown', this._onKeyDown);
+        window.addEventListener('keyup', this._onKeyUp);
+        window.addEventListener('blur', this._onBlur);
+
+        // Wheel listener with passive: false to allow preventDefault
+        this._canvas.addEventListener('wheel', this._onWheel.bind(this), { passive: false });
     }
 
     /**
@@ -172,5 +218,20 @@ export class TouchManager {
         if (this._tpContainer.isEmpty()) {
             this._isTouching = false;
         }
+    }
+
+    /**
+     * @param {WheelEvent} event
+     */
+    _onWheel(event) {
+        event.preventDefault();
+        this._dispatchEvent('wheel', event);
+    }
+
+    /**
+     * @param {string} cursorStyle
+     */
+    setCursor(cursorStyle) {
+        this._canvas.style.cursor = cursorStyle;
     }
 }

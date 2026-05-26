@@ -73,16 +73,42 @@ class Dragging1PointerTouchState extends TouchState {
      */
     constructor(app) {
         super();
-        this._app = app
+        this._app = app;
+        this._lstPoint = null;
     }
 
     onEntry(event) {
         console.log('Entering Dragging1PointerTouchState');
-        // TODO: Implement dragging logic for 1 pointer
+        if (event && event.length > 0) {
+            this._lstPoint = [event[0].x, event[0].y];
+        }
     }
 
     onExit(event) {
         console.log('Exiting Dragging1PointerTouchState');
+        this._lstPoint = null;
+    }
+
+    /**
+     * @param {TouchPoint[]} event 
+     */
+    onTouch(event) {
+        if (!(event && event.length >= 1)) return;
+
+        const pointer = event[0];
+        if (pointer.type !== 'pointermove') return;
+
+        const viewer = this._app.viewer;
+        if (!viewer || !this._lstPoint) return;
+
+        const dx = pointer.x - this._lstPoint[0];
+        const dy = pointer.y - this._lstPoint[1];
+
+        viewer.left -= dx / viewer.zoom;
+        viewer.top -= dy / viewer.zoom;
+
+        this._lstPoint = [pointer.x, pointer.y];
+        this._app.requestRenderOnce();
     }
 }
 
@@ -274,8 +300,13 @@ class App {
             layer1.setOpacity(0.5);
 
             this.drawingManager = new TouchManager(this.canvas);
+            this._touchStateMachine.touchManager = this.drawingManager;
             this.drawingManager.addEventListener((evtName, evt) => {
-                this._touchStateMachine.dispatch(evtName, evt)
+                if (evtName === 'wheel') {
+                    this.handleWheel(evt);
+                } else {
+                    this._touchStateMachine.dispatch(evtName, evt)
+                }
             });
             this.requestRenderOnce();
             console.log('App initialized successfully');
@@ -382,6 +413,36 @@ class App {
 
     requestRenderOnce() {
         requestAnimationFrame(() => this._renderOnce());
+    }
+
+    /**
+     * Handles mouse wheel and trackpad pinch zooming.
+     * @param {WheelEvent} event 
+     */
+    handleWheel(event) {
+        const viewer = this.viewer;
+        if (!viewer) return;
+
+        // Ignore wheel zooming while actively drawing to prevent stroke distortion
+        if (this._touchStateMachine._currentStateName === 'drawing') {
+            return;
+        }
+
+        const rect = this.canvas.getBoundingClientRect();
+        const x = event.offsetX / rect.width;
+        const y = -event.offsetY / rect.width;
+
+        const worldMouse = [x, y];
+        viewer.viewToWorld(worldMouse);
+
+        // Smooth zoom factor based on deltaY (works beautifully for trackpad pinch too!)
+        const zoomFactor = Math.pow(0.999, event.deltaY);
+        viewer.zoom = viewer.zoom * zoomFactor;
+
+        viewer.left = worldMouse[0] - x / viewer.zoom;
+        viewer.top = worldMouse[1] - y / viewer.zoom;
+
+        this.requestRenderOnce();
     }
 
     _renderLoop() {

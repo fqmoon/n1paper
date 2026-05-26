@@ -31,6 +31,10 @@
           touch-action: none;
       }
       
+      #webgpu-canvas:focus {
+          outline: none;
+      }
+      
       #info {
           margin-top: 20px;
           text-align: center;
@@ -116,7 +120,7 @@
   <body>
     <div id="container">
       <h1>WASM + WebGPU 三角形演示</h1>
-      <canvas id="webgpu-canvas"></canvas>
+      <canvas id="webgpu-canvas" tabindex="0"></canvas>
       <div class="toolbar">
         <button id="layer-0-btn" class="active">图层 1</button>
         <button id="layer-1-btn">图层 2</button>
