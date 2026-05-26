@@ -1,4 +1,4 @@
-import { TouchManager } from "./touch-manager";
+import { TouchManager } from "./touch-manager.js";
 
 export class TouchState {
     /**
@@ -19,7 +19,10 @@ export class TouchState {
 
 const transitionMap = {
     none: {
-        touchDown: 'drawing',
+        touchDown: [
+            { target: 'dragging_1_pointer', cond: (event, sm) => sm.touchManager && sm.touchManager.isSpacePressed },
+            { target: 'drawing' }
+        ],
     },
     drawing: {
         touchDown: 'dragging_2_pointer',
@@ -72,20 +75,23 @@ export class TouchStateMachine {
             return;
         }
 
+        const transitions = transitionMap[this._currentStateName];
+        if (!transitions || !transitions[eventName]) {
+            return;
+        }
+
+        const transitionRule = transitions[eventName];
         let nextStateName = null;
 
-        if (this._currentStateName === 'none' && eventName === 'touchDown') {
-            if (this.touchManager && this.touchManager.isSpacePressed) {
-                nextStateName = 'dragging_1_pointer';
-            } else {
-                nextStateName = 'drawing';
-            }
+        if (Array.isArray(transitionRule)) {
+            const matched = transitionRule.find(rule => !rule.cond || rule.cond(event, this));
+            nextStateName = matched ? matched.target : null;
         } else {
-            const transitions = transitionMap[this._currentStateName];
-            if (!transitions || !transitions[eventName]) {
-                return;
-            }
-            nextStateName = transitions[eventName];
+            nextStateName = transitionRule;
+        }
+
+        if (!nextStateName) {
+            return;
         }
 
         if (nextStateName === this._currentStateName) {
