@@ -32,13 +32,14 @@
 
 - `./` 项目根目录，是一个NPM模块，所以含有package.json、node_modules等文件
 - `./src/` 整体源码目录
-- `./src/js/` JS源码目录
-- `./src/wasm/` WASM的CMAKE模块目录
-- `./src/wasm/src/` WASM的C语言源码
-- `./src/wasm/third_party/` WASM的三方库
-- `./src/wasm/build/` WASM模块编译目录
+  - `./src/js/` JS源码目录
+  - `./src/wasm/` WASM的CMAKE模块目录
+    - `./src/wasm/src/` WASM的C语言源码
+    - `./src/wasm/third_party/` WASM的三方库
+      - `./src/wasm/third_party/cglm/` C语言数学库
+    - `./src/wasm/build/` WASM模块编译目录
 - `./build/` CMAKE缓存目录
 - `./dist/` 打包的目标目录
 - `./tools/` 工具脚本目录
-- `./tools/build-all.sh` 一键编译脚本
-- `./tools/serve.py` 运行开发服务器的脚本
+  - `./tools/build-all.sh` 一键编译脚本
+  - `./tools/serve.py` 运行开发服务器的脚本
