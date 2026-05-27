@@ -19,10 +19,22 @@ class NoneTouchState extends TouchState {
 
     onEntry(event) {
         console.log('Entering NoneTouchState');
+        const isSpace = this._app.drawingManager?.isSpacePressed || false;
+        this.onSpaceKeyChange(isSpace);
     }
 
     onExit(event) {
         console.log('Exiting NoneTouchState');
+    }
+
+    /**
+     * @param {boolean} isSpacePressed
+     */
+    onSpaceKeyChange(isSpacePressed) {
+        const tm = this._app.drawingManager;
+        if (tm) {
+            tm.setCursor(isSpacePressed ? 'grab' : 'default');
+        }
     }
 }
 
@@ -37,6 +49,7 @@ class DrawingTouchState extends TouchState {
 
     onEntry(event) {
         console.log('Entering DrawingTouchState');
+        this._app.drawingManager?.setCursor('default');
         if (event && event.length === 1) {
             const { x, y, pressure, tilt, ori, time } = event[0];
             this._app.strokeStart(x, y, pressure, tilt, ori, time);
@@ -79,6 +92,7 @@ class Dragging1PointerTouchState extends TouchState {
 
     onEntry(event) {
         console.log('Entering Dragging1PointerTouchState');
+        this._app.drawingManager?.setCursor('grabbing');
         if (event && event.length > 0) {
             this._lstPoint = [event[0].x, event[0].y];
         }
@@ -130,6 +144,7 @@ class Dragging2PointerTouchState extends TouchState {
      */
     onEntry(event) {
         console.log('Entering Dragging2PointerTouchState');
+        this._app.drawingManager?.setCursor('grabbing');
         if (!event || event.length === 0) {
             console.warn("Dragging2PointerTouchState entered without any touch points.");
             return;
@@ -300,12 +315,13 @@ class App {
             layer1.setOpacity(0.5);
 
             this.drawingManager = new TouchManager(this.canvas);
-            this._touchStateMachine.touchManager = this.drawingManager;
             this.drawingManager.addEventListener((evtName, evt) => {
                 if (evtName === 'wheel') {
                     this.handleWheel(evt);
                 } else {
-                    this._touchStateMachine.dispatch(evtName, evt)
+                    this._touchStateMachine.dispatch(evtName, evt, {
+                        isSpacePressed: this.drawingManager.isSpacePressed
+                    });
                 }
             });
             this.requestRenderOnce();

@@ -1,5 +1,3 @@
-import { TouchManager } from "./touch-manager.js";
-
 export class TouchState {
     /**
      * @param {TouchPoint[]|null} event 
@@ -15,14 +13,20 @@ export class TouchState {
      * @param {TouchPoint[]} event 
      */
     onTouch(event) { }
+
+    /**
+     * @param {boolean} isSpacePressed
+     */
+    onSpaceKeyChange(isSpacePressed) { }
 }
 
 const transitionMap = {
     none: {
         touchDown: [
-            { target: 'dragging_1_pointer', cond: (event, sm) => sm.touchManager && sm.touchManager.isSpacePressed },
+            { target: 'dragging_1_pointer', cond: (event, context) => context && context.isSpacePressed },
             { target: 'drawing' }
         ],
+        spaceKeyChange: 'none'
     },
     drawing: {
         touchDown: 'dragging_2_pointer',
@@ -58,8 +62,6 @@ export class TouchStateMachine {
         };
         this._currentStateName = 'none';
         this._states[this._currentStateName].onEntry(null);
-        /** @type {TouchManager} */
-        this.touchManager = null;
     }
 
     /**
@@ -69,12 +71,12 @@ export class TouchStateMachine {
         return this._states[this._currentStateName];
     }
 
-    dispatch(eventName, event) {
-        if (eventName === 'spaceKeyChange') {
-            this.updateCursor();
-            return;
-        }
-
+    /**
+     * @param {string} eventName
+     * @param {any} event
+     * @param {object} [context]
+     */
+    dispatch(eventName, event, context) {
         const transitions = transitionMap[this._currentStateName];
         if (!transitions || !transitions[eventName]) {
             return;
@@ -84,7 +86,7 @@ export class TouchStateMachine {
         let nextStateName = null;
 
         if (Array.isArray(transitionRule)) {
-            const matched = transitionRule.find(rule => !rule.cond || rule.cond(event, this));
+            const matched = transitionRule.find(rule => !rule.cond || rule.cond(event, context));
             nextStateName = matched ? matched.target : null;
         } else {
             nextStateName = transitionRule;
@@ -95,23 +97,15 @@ export class TouchStateMachine {
         }
 
         if (nextStateName === this._currentStateName) {
-            this._states[this._currentStateName].onTouch(event);
+            if (eventName === 'spaceKeyChange') {
+                this._states[this._currentStateName].onSpaceKeyChange(event);
+            } else {
+                this._states[this._currentStateName].onTouch(event);
+            }
         } else {
             this._states[this._currentStateName].onExit(event);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
-            this.updateCursor();
-        }
-    }
-
-    updateCursor() {
-        if (!this.touchManager) return;
-        if (this._currentStateName === 'dragging_1_pointer' || this._currentStateName === 'dragging_2_pointer') {
-            this.touchManager.setCursor('grabbing');
-        } else if (this._currentStateName === 'none' && this.touchManager.isSpacePressed) {
-            this.touchManager.setCursor('grab');
-        } else {
-            this.touchManager.setCursor('default');
         }
     }
 
@@ -120,7 +114,7 @@ export class TouchStateMachine {
             this._states[this._currentStateName].onExit(null);
             this._currentStateName = 'none';
             this._states[this._currentStateName].onEntry(null);
-            this.updateCursor();
         }
     }
 }
+
