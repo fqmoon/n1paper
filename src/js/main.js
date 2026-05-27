@@ -326,8 +326,8 @@ class App {
             layer0.setOpacity(1.0);
             layer1.setOpacity(0.5);
 
-            // mutableViewer 始终指向顶层图层 (layer0) 的 viewer，只有它可被操作
-            this.mutableViewer = layer0.viewer;
+            // mutableViewer 始终指向顶层图层 (layer1) 的 viewer，只有它可被操作
+            this.mutableViewer = layer1.viewer;
 
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
