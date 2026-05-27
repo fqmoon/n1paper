@@ -13,11 +13,6 @@ export class TouchState {
      * @param {TouchPoint[]} event 
      */
     onTouch(event) { }
-
-    /**
-     * @param {boolean} isSpacePressed
-     */
-    onSpaceKeyChange(isSpacePressed) { }
 }
 
 const transitionMap = {
@@ -26,7 +21,6 @@ const transitionMap = {
             { target: 'dragging_1_pointer', cond: (event, context) => context && context.isSpacePressed },
             { target: 'drawing' }
         ],
-        spaceKeyChange: 'none'
     },
     drawing: {
         touchDown: 'dragging_2_pointer',
@@ -52,8 +46,9 @@ export class TouchStateMachine {
      * @param {TouchState} options.drawingState
      * @param {TouchState} options.dragging1PointerTouchState
      * @param {TouchState} options.dragging2PointerTouchState
+     * @param {Function} [options.onStateChange]
      */
-    constructor({ noneState, drawingState, dragging1PointerTouchState, dragging2PointerTouchState }) {
+    constructor({ noneState, drawingState, dragging1PointerTouchState, dragging2PointerTouchState, onStateChange }) {
         this._states = {
             none: noneState,
             drawing: drawingState,
@@ -61,7 +56,10 @@ export class TouchStateMachine {
             dragging_2_pointer: dragging2PointerTouchState
         };
         this._currentStateName = 'none';
+        this.onStateChange = onStateChange;
         this._states[this._currentStateName].onEntry(null);
+        // Dispatch initial state trigger to set the default cursor
+        this.onStateChange?.(null, 'none', { isSpacePressed: false });
     }
 
     /**
@@ -77,6 +75,11 @@ export class TouchStateMachine {
      * @param {object} [context]
      */
     dispatch(eventName, event, context) {
+        if (eventName === 'spaceKeyChange') {
+            this.onStateChange?.(this._currentStateName, this._currentStateName, context);
+            return;
+        }
+
         const transitions = transitionMap[this._currentStateName];
         if (!transitions || !transitions[eventName]) {
             return;
@@ -97,24 +100,25 @@ export class TouchStateMachine {
         }
 
         if (nextStateName === this._currentStateName) {
-            if (eventName === 'spaceKeyChange') {
-                this._states[this._currentStateName].onSpaceKeyChange(event);
-            } else {
-                this._states[this._currentStateName].onTouch(event);
-            }
+            this._states[this._currentStateName].onTouch(event);
         } else {
+            const oldState = this._currentStateName;
             this._states[this._currentStateName].onExit(event);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
+            this.onStateChange?.(oldState, nextStateName, context);
         }
     }
 
     reset() {
         if (this._currentStateName !== 'none') {
+            const oldState = this._currentStateName;
             this._states[this._currentStateName].onExit(null);
             this._currentStateName = 'none';
             this._states[this._currentStateName].onEntry(null);
+            this.onStateChange?.(oldState, 'none', { isSpacePressed: false });
         }
     }
 }
+
 
