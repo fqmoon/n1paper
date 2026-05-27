@@ -28,9 +28,9 @@
 # 项目编译
 执行 `./tools/build-all.sh` 一键编译脚本，即可在`./dist/`目录打包好WEB网站。开发中可以用`./tools/serve.py` 运行开发服务器的脚本。
 
-# 代码目录
+# 代码地图
 
-- `./` 项目根目录，是一个NPM模块，所以含有package.json、node_modules等文件
+- `./` 项目根目录，是一个NPM模块，含有package.json、node_modules等文件
 - `./src/` 整体源码目录
   - `./src/js/` JS源码目录
   - `./src/wasm/` WASM的CMAKE模块目录
