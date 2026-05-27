@@ -253,6 +253,12 @@ class App {
         this.mutableViewer = null;
 
         /**
+         * @type {boolean}
+         * Deduplication flag: ensures only one _renderOnce per animation frame.
+         */
+        this._renderOver = false;
+
+        /**
          * @type {TouchStateMachine}
          */
         this._touchStateMachine = new TouchStateMachine({
@@ -439,7 +445,12 @@ class App {
     }
 
     requestRenderOnce() {
-        requestAnimationFrame(() => this._renderOnce());
+        if (this._renderOver) return;
+        this._renderOver = true;
+        requestAnimationFrame(() => {
+            this._renderOnce();
+            this._renderOver = false;
+        });
     }
 
     /**
