@@ -413,10 +413,6 @@ class App {
         }
     }
 
-    get viewer() {
-        return this.activeLayer ? this.activeLayer.viewer : null;
-    }
-
     _renderOnce() {
         console.debug('render once');
         if (!this.inited) return
