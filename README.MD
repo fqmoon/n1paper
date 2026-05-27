@@ -33,6 +33,18 @@
 - `./` 项目根目录，是一个NPM模块，含有package.json、node_modules等文件
 - `./src/` 整体源码目录
   - `./src/js/` JS源码目录
+    - `main.js`: 应用程序入口，负责初始化和启动。
+    - `layer.js`: 实现图层数据与状态管理，处理笔画绘制逻辑。
+    - `layer.test.mjs`: `layer.js` 的单元测试文件。
+    - `operation-state.js`: 管理操作（如绘制、平移、缩放）的状态。
+    - `render-context.js`: 封装 WebGPU 渲染所需的上下文和核心对象。
+    - `strokes-gpu-object.js`: 管理笔画数据在 GPU 端的缓冲区与资源。
+    - `touch-manager.js`: 处理来自触摸板和鼠标的输入事件。
+    - `viewer.js`: 管理视图状态（如位置、缩放）和坐标变换。
+    - `webgpu-renderer.js`: 实现基于 WebGPU 的核心渲染逻辑。
+    - `stroke.wgsl`: 定义笔画顶点处理的着色器代码。
+    - `texture.wgsl`: 定义纹理处理的着色器代码。
+    - `package.json`: 此目录的 NPM 配置文件。
   - `./src/wasm/` WASM的CMAKE模块目录
     - `./src/wasm/src/` WASM的C语言源码
     - `./src/wasm/third_party/` WASM的三方库
