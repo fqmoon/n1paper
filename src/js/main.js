@@ -98,7 +98,7 @@ class Dragging1PointerTouchState extends TouchState {
         const pointer = event[0];
         if (pointer.type !== 'pointermove') return;
 
-        const viewer = this._app.viewer;
+        const viewer = this._app.mutableViewer;
         if (!viewer || !this._lstPoint) return;
 
         const dx = pointer.x - this._lstPoint[0];
@@ -184,7 +184,7 @@ class Dragging2PointerTouchState extends TouchState {
             return;
         }
 
-        const viewer = this._app.viewer
+        const viewer = this._app.mutableViewer;
         if (!viewer) return;
 
         let worldCenter = [...this._lstCenter]
@@ -244,6 +244,13 @@ class App {
 
         this.layers = [];
         this.activeLayerIndex = -1;
+
+        /**
+         * @type {Viewer?}
+         * The viewer that can be mutated by touch/wheel operations.
+         * Always points to the top layer's viewer.
+         */
+        this.mutableViewer = null;
 
         /**
          * @type {TouchStateMachine}
@@ -318,6 +325,9 @@ class App {
             // 初始设置非激活层的透明度为 0.5
             layer0.setOpacity(1.0);
             layer1.setOpacity(0.5);
+
+            // mutableViewer 始终指向顶层图层 (layer0) 的 viewer，只有它可被操作
+            this.mutableViewer = layer0.viewer;
 
             this.drawingManager = new TouchManager(this.canvas);
             this.drawingManager.addEventListener((evtName, evt) => {
@@ -441,7 +451,7 @@ class App {
      * @param {WheelEvent} event 
      */
     handleWheel(event) {
-        const viewer = this.viewer;
+        const viewer = this.mutableViewer;
         if (!viewer) return;
 
         // Ignore wheel zooming while actively drawing to prevent stroke distortion
@@ -543,6 +553,7 @@ class App {
         }
         this.layers = [];
         this.activeLayerIndex = -1;
+        this.mutableViewer = null;
 
         if (this.renderer) {
             this.renderer.cleanup();
