@@ -101,6 +101,11 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   
   var minDis = 9999999.0f;
   for(var s = 0u; s < stroke_cnt; s+=1){
+    // 早期退出：如果像素已经确认在某个笔画内部，直接终止笔画遍历
+    if (minDis < 0.0f) {
+        break;
+    }
+    
     let stroke = strokes[s];
     
     let p_min = stroke.aabb_min;
@@ -127,9 +132,20 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         for(var i = stroke.point_idx; i < end_idx; i+=1){
             let p1 = vec2f(points[i].x, points[i].y);
             let p2 = vec2f(points[i+1].x, points[i+1].y);
+            let w1 = points[i].width;
+            let w2 = points[i+1].width;
+            let max_w = max(w1, w2);
+            
+            // 加强局部剔除：线段级 AABB 筛除
+            let seg_min = min(p1, p2) - vec2f(max_w);
+            let seg_max = max(p1, p2) + vec2f(max_w);
+            if (worldPos.x < seg_min.x || worldPos.x > seg_max.x || worldPos.y < seg_min.y || worldPos.y > seg_max.y) {
+                continue;
+            }
+            
             let k = nearestK(worldPos, p1, p2);
             let q = mix(p1, p2, k);
-            let w = mix(points[i].width, points[i+1].width, k);
+            let w = mix(w1, w2, k);
             
             let dis = length(worldPos - q);
             var dis_rel = dis - w;
@@ -143,6 +159,11 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             }
             
             minDis = min(minDis, dis_rel);
+            
+            // 早期退出：如果该像素已在线段内部，停止当前笔画的其他线段遍历
+            if (minDis < 0.0f) {
+                break;
+            }
         }
     }
   }
