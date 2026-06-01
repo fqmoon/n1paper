@@ -46,6 +46,7 @@
     - `package.json`: 此目录的 NPM 配置文件。
     - `touch/`: 触摸与手势操作状态目录。
       - `operation-state.js`: 管理操作（如绘制、平移、缩放）的状态机。
+      - `touch-state.js`: 触摸状态基类（定义了生命周期钩子）。
       - `none-touch-state.js`: 无操作时的默认状态。
       - `drawing-touch-state.js`: 绘制笔画时的操作状态。
       - `dragging-1-pointer-touch-state.js`: 单指/鼠标拖动画布操作状态。

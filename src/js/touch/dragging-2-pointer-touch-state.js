@@ -1,4 +1,4 @@
-import { TouchState } from './operation-state.js';
+import { TouchState } from './touch-state.js';
 
 const EPSILON = 1e-6;
 

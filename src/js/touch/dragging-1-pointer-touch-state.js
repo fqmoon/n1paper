@@ -1,4 +1,4 @@
-import { TouchState } from './operation-state.js';
+import { TouchState } from './touch-state.js';
 
 export class Dragging1PointerTouchState extends TouchState {
     /**

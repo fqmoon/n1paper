@@ -1,19 +1,5 @@
-export class TouchState {
-    /**
-     * @param {TouchPoint[]|null} event 
-     */
-    onEntry(event) { }
+import { TouchState } from './touch-state.js';
 
-    /**
-     * @param {TouchPoint[]|null} event 
-     */
-    onExit(event) { }
-
-    /**
-     * @param {TouchPoint[]} event 
-     */
-    onTouch(event) { }
-}
 
 const transitionMap = {
     none: {
