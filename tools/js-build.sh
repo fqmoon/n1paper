@@ -10,6 +10,6 @@ cp ./src/index.html "$dst"
 
 echo generate js files...
 mkdir "$dst/js" -p
-cp ./src/js/* "$dst/js"
+cp -r ./src/js "$dst"
 
 echo Build html and js files over.
