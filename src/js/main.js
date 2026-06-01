@@ -77,6 +77,7 @@ class App {
 
     async init() {
         try {
+            // 获取canvas元素
             this.canvas = document.getElementById('webgpu-canvas');
             if (!this.canvas) {
                 throw new Error('Canvas element not found');
@@ -91,19 +92,24 @@ class App {
             });
             this.resizeObserver.observe(this.canvas);
 
+            // 初始化WebGPU渲染器
             this.renderer = new WebGPURenderer(this.canvas);
             await this.renderer.init();
 
+            // 加载WASM模块
             await this.loadWasmModule();
 
+            // 初始化2个图层
             const layer0 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
             const layer1 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
             this.layers.push(layer0, layer1);
             this.activeLayerIndex = 0;
 
+            // 初始设置非激活层的透明度为 0.5
             layer0.setOpacity(1.0);
             layer1.setOpacity(0.5);
 
+            // mutableViewer 始终指向顶层图层 (layer1) 的 viewer，只有它可被操作
             this.mutableViewer = layer1.viewer;
 
             this.drawingManager = new TouchManager(this.canvas);
@@ -130,6 +136,7 @@ class App {
             const originWasmModule = await createWasmModule();
             this.wasmModule = {
                 instance: {
+                    // Proxy动态代理，以支持非下划线开头调用WASM里的C方法
                     exports: new Proxy(originWasmModule, {
                         get(target, prop) {
                             const interName = `_${prop}`
@@ -195,6 +202,7 @@ class App {
 
         let needsClear = false;
         for (const layer of this.layers) {
+            // Viewer.isEqual returns true if NOT equal
             if (Viewer.isEqual(layer.viewer, layer.lastViewer)) {
                 needsClear = true;
                 layer.lastViewer.copyFrom(layer.viewer);
@@ -207,6 +215,7 @@ class App {
             layer.render(needsClear);
         }
 
+        // 合成所有图层到 Canvas
         this.renderer.compositeLayers(this.layers);
 
         this.renderer.endFrame(null);
@@ -229,6 +238,7 @@ class App {
         const viewer = this.mutableViewer;
         if (!viewer) return;
 
+        // Ignore wheel zooming while actively drawing to prevent stroke distortion
         if (this._touchStateMachine._currentStateName === 'drawing') {
             return;
         }
@@ -240,6 +250,7 @@ class App {
         const worldMouse = [x, y];
         viewer.viewToWorld(worldMouse);
 
+        // Smooth zoom factor based on deltaY (works beautifully for trackpad pinch too!)
         const zoomFactor = Math.pow(0.999, event.deltaY);
         viewer.zoom = viewer.zoom * zoomFactor;
 
@@ -252,6 +263,7 @@ class App {
     _renderLoop() {
         this._renderOnce();
 
+        // 继续渲染循环
         requestAnimationFrame(() => this._renderLoop());
     }
 
@@ -269,6 +281,7 @@ class App {
 
     handleResize() {
         if (this.canvas && this.renderer) {
+            // canvas 元素的实际显示尺寸
             const displayWidth = this.canvas.clientWidth;
             const displayHeight = this.canvas.clientHeight;
             this.renderer.resize(displayWidth, displayHeight);
@@ -283,10 +296,12 @@ class App {
         if (index < 0 || index >= this.layers.length) return;
         this.activeLayerIndex = index;
 
+        // 重置触摸状态机以避免状态残留混乱
         if (this._touchStateMachine) {
             this._touchStateMachine.reset();
         }
 
+        // 遍历所有图层并设置透明度（激活层 1.0，非激活层 0.5）
         for (let i = 0; i < this.layers.length; i++) {
             if (i === this.activeLayerIndex) {
                 this.layers[i].setOpacity(1.0);
@@ -295,6 +310,7 @@ class App {
             }
         }
 
+        // 更新工具栏按钮样式
         for (let i = 0; i < this.layers.length; i++) {
             const btn = document.getElementById(`layer-${i}-btn`);
             if (btn) {
@@ -329,6 +345,7 @@ class App {
     }
 }
 
+// 页面加载完成后初始化应用
 let app;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -336,6 +353,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await app.init();
 
+    // 初始化后手动resize下
     app.handleResize();
 
     const reloadBtn = document.getElementById('reload-btn');
@@ -369,4 +387,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+// 导出给HTML使用
 window.App = App;
