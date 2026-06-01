@@ -1,236 +1,13 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { TouchManager } from './touch-manager.js';
 import createWasmModule from "../wasm/wasm_core.js";
-import { TouchState, TouchStateMachine } from './operation-state.js';
-import { TouchPoint } from './touch-manager.js'
+import { TouchStateMachine } from './operation-state.js';
 import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
-
-const EPSILON = 1e-6;
-
-class NoneTouchState extends TouchState {
-    /**
-     * @param {App} app 
-     */
-    constructor(app) {
-        super();
-        this._app = app
-    }
-
-    onEntry(event) {
-        console.log('Entering NoneTouchState');
-    }
-
-    onExit(event) {
-        console.log('Exiting NoneTouchState');
-    }
-}
-
-class DrawingTouchState extends TouchState {
-    /**
-     * @param {App} app 
-     */
-    constructor(app) {
-        super();
-        this._app = app
-    }
-
-    onEntry(event) {
-        console.log('Entering DrawingTouchState');
-        if (event && event.length === 1) {
-            const { x, y, pressure, tilt, ori, time } = event[0];
-            this._app.strokeStart(x, y, pressure, tilt, ori, time);
-        } else {
-            console.warn("DrawingTouchState entered without a single touch point.");
-        }
-    }
-
-    onExit(event) {
-        console.log('Exiting DrawingTouchState');
-        this._app.strokeEnd();
-    }
-
-    /**
-     * @param {TouchPoint[]} event 
-     */
-    onTouch(event) {
-        if (!(event && event.length === 1))
-            return;
-
-        const pointer = event[0];
-        if (pointer.type !== 'pointermove') {
-            return
-        }
-
-        const { x, y, pressure, tilt, ori, time } = pointer;
-        this._app.strokeDrawing(x, y, pressure, tilt, ori, time);
-    }
-}
-
-class Dragging1PointerTouchState extends TouchState {
-    /**
-     * @param {App} app 
-     */
-    constructor(app) {
-        super();
-        this._app = app;
-        this._lstPoint = null;
-    }
-
-    onEntry(event) {
-        console.log('Entering Dragging1PointerTouchState');
-        if (event && event.length > 0) {
-            this._lstPoint = [event[0].x, event[0].y];
-        }
-    }
-
-    onExit(event) {
-        console.log('Exiting Dragging1PointerTouchState');
-        this._lstPoint = null;
-    }
-
-    /**
-     * @param {TouchPoint[]} event 
-     */
-    onTouch(event) {
-        if (!(event && event.length >= 1)) return;
-
-        const pointer = event[0];
-        if (pointer.type !== 'pointermove') return;
-
-        const viewer = this._app.mutableViewer;
-        if (!viewer || !this._lstPoint) return;
-
-        const dx = pointer.x - this._lstPoint[0];
-        const dy = pointer.y - this._lstPoint[1];
-
-        viewer.left -= dx / viewer.zoom;
-        viewer.top -= dy / viewer.zoom;
-
-        this._lstPoint = [pointer.x, pointer.y];
-        this._app.requestRenderOnce();
-    }
-}
-
-class Dragging2PointerTouchState extends TouchState {
-    /**
-     * @param {App} app 
-     */
-    constructor(app) {
-        super();
-        this._app = app
-
-        this._working = false;
-        this._lstCenter = null;
-        this._lstSpan = 0.0
-    }
-
-    /**
-     * @param {TouchPoint[]} event 
-     */
-    onEntry(event) {
-        console.log('Entering Dragging2PointerTouchState');
-        if (!event || event.length === 0) {
-            console.warn("Dragging2PointerTouchState entered without any touch points.");
-            return;
-        }
-
-        this._lstCenter = this._getCenter(event)
-        this._lstSpan = this._getSpan(event, this._lstCenter)
-        this._working = true;
-    }
-
-    /**
-     * @param {TouchPoint[]} event 
-     */
-    onExit(event) {
-        console.log('Exiting Dragging2PointerTouchState');
-
-        /**
-         * @type {[number,number]?}
-         */
-        this._lstCenter = null
-        this._lstSpan = 0.0
-        this._working = false;
-    }
-
-    /**
-     * @param {TouchPoint[]} event 
-     */
-    onTouch(event) {
-        if (!(event && event.length >= 1))
-            return;
-
-        if (!this._working) {
-            console.warn("Dragging2PointerTouchState onTouch called but not working.");
-            return;
-        }
-
-        const pointer = event[0];
-        if (pointer.type !== 'pointermove') {
-            console.warn("Dragging2PointerTouchState onTouch called with non-pointermove event");
-            return;
-        }
-
-        if (!this._lstCenter) {
-            console.warn("Dragging2PointerTouchState onTouch called but _lstCenter is null.");
-            return;
-        }
-
-        const center = this._getCenter(event);
-        const span = this._getSpan(event, center);
-
-        if (span < EPSILON) {
-            return;
-        }
-
-        const viewer = this._app.mutableViewer;
-        if (!viewer) return;
-
-        let worldCenter = [...this._lstCenter]
-        viewer.viewToWorld(worldCenter);
-
-        viewer.zoom = viewer.zoom * (span / this._lstSpan);
-        viewer.left = worldCenter[0] - center[0] / viewer.zoom;
-        viewer.top = worldCenter[1] - center[1] / viewer.zoom;
-
-        this._lstCenter = center;
-        this._lstSpan = span;
-
-        this._app.requestRenderOnce();
-    }
-
-    /**
-     * @param {TouchPoint[]} points
-     * @returns {[number,number]?}
-     */
-    _getCenter(points) {
-        if (!points || points.length === 0) {
-            return null;
-        }
-        const sum = points.reduce((acc, tp) => {
-            return [acc[0] + tp.x, acc[1] + tp.y];
-        }, [0.0, 0.0]);
-        return [sum[0] / points.length, sum[1] / points.length];
-    }
-
-    /**
-     * @param {TouchPoint[]} points
-     * @param {[number,number]} center
-     * @returns {number}
-     */
-    _getSpan(points, center) {
-        if (!points || points.length === 0 || !center) {
-            return 0.0
-        }
-        console.assert(center.length == 2, "center wrong size")
-
-        const sum = points.reduce((acc, tp) => {
-            return acc + Math.sqrt(Math.pow(tp.x - center[0], 2) + Math.pow(tp.y - center[1], 2));
-        }, 0.0);
-        return sum / points.length * 2.0;
-    }
-}
+import { NoneTouchState } from './touch/none-touch-state.js';
+import { DrawingTouchState } from './touch/drawing-touch-state.js';
+import { Dragging1PointerTouchState } from './touch/dragging-1-pointer-touch-state.js';
+import { Dragging2PointerTouchState } from './touch/dragging-2-pointer-touch-state.js';
 
 class App {
     constructor() {
@@ -300,7 +77,6 @@ class App {
 
     async init() {
         try {
-            // 获取canvas元素
             this.canvas = document.getElementById('webgpu-canvas');
             if (!this.canvas) {
                 throw new Error('Canvas element not found');
@@ -315,24 +91,19 @@ class App {
             });
             this.resizeObserver.observe(this.canvas);
 
-            // 初始化WebGPU渲染器
             this.renderer = new WebGPURenderer(this.canvas);
             await this.renderer.init();
 
-            // 加载WASM模块
             await this.loadWasmModule();
 
-            // 初始化2个图层
             const layer0 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
             const layer1 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
             this.layers.push(layer0, layer1);
             this.activeLayerIndex = 0;
 
-            // 初始设置非激活层的透明度为 0.5
             layer0.setOpacity(1.0);
             layer1.setOpacity(0.5);
 
-            // mutableViewer 始终指向顶层图层 (layer1) 的 viewer，只有它可被操作
             this.mutableViewer = layer1.viewer;
 
             this.drawingManager = new TouchManager(this.canvas);
@@ -359,7 +130,6 @@ class App {
             const originWasmModule = await createWasmModule();
             this.wasmModule = {
                 instance: {
-                    // Proxy动态代理，以支持非下划线开头调用WASM里的C方法
                     exports: new Proxy(originWasmModule, {
                         get(target, prop) {
                             const interName = `_${prop}`
@@ -425,7 +195,6 @@ class App {
 
         let needsClear = false;
         for (const layer of this.layers) {
-            // Viewer.isEqual returns true if NOT equal
             if (Viewer.isEqual(layer.viewer, layer.lastViewer)) {
                 needsClear = true;
                 layer.lastViewer.copyFrom(layer.viewer);
@@ -438,7 +207,6 @@ class App {
             layer.render(needsClear);
         }
 
-        // 合成所有图层到 Canvas
         this.renderer.compositeLayers(this.layers);
 
         this.renderer.endFrame(null);
@@ -461,7 +229,6 @@ class App {
         const viewer = this.mutableViewer;
         if (!viewer) return;
 
-        // Ignore wheel zooming while actively drawing to prevent stroke distortion
         if (this._touchStateMachine._currentStateName === 'drawing') {
             return;
         }
@@ -473,7 +240,6 @@ class App {
         const worldMouse = [x, y];
         viewer.viewToWorld(worldMouse);
 
-        // Smooth zoom factor based on deltaY (works beautifully for trackpad pinch too!)
         const zoomFactor = Math.pow(0.999, event.deltaY);
         viewer.zoom = viewer.zoom * zoomFactor;
 
@@ -486,7 +252,6 @@ class App {
     _renderLoop() {
         this._renderOnce();
 
-        // 继续渲染循环
         requestAnimationFrame(() => this._renderLoop());
     }
 
@@ -504,7 +269,6 @@ class App {
 
     handleResize() {
         if (this.canvas && this.renderer) {
-            // canvas 元素的实际显示尺寸
             const displayWidth = this.canvas.clientWidth;
             const displayHeight = this.canvas.clientHeight;
             this.renderer.resize(displayWidth, displayHeight);
@@ -519,12 +283,10 @@ class App {
         if (index < 0 || index >= this.layers.length) return;
         this.activeLayerIndex = index;
 
-        // 重置触摸状态机以避免状态残留混乱
         if (this._touchStateMachine) {
             this._touchStateMachine.reset();
         }
 
-        // 遍历所有图层并设置透明度（激活层 1.0，非激活层 0.5）
         for (let i = 0; i < this.layers.length; i++) {
             if (i === this.activeLayerIndex) {
                 this.layers[i].setOpacity(1.0);
@@ -533,7 +295,6 @@ class App {
             }
         }
 
-        // 更新工具栏按钮样式
         for (let i = 0; i < this.layers.length; i++) {
             const btn = document.getElementById(`layer-${i}-btn`);
             if (btn) {
@@ -568,7 +329,6 @@ class App {
     }
 }
 
-// 页面加载完成后初始化应用
 let app;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -576,7 +336,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await app.init();
 
-    // 初始化后手动resize下
     app.handleResize();
 
     const reloadBtn = document.getElementById('reload-btn');
@@ -610,5 +369,4 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
-// 导出给HTML使用
 window.App = App;

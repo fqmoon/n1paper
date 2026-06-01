@@ -1,0 +1,46 @@
+import { TouchState } from '../operation-state.js';
+
+export class Dragging1PointerTouchState extends TouchState {
+    /**
+     * @param {App} app 
+     */
+    constructor(app) {
+        super();
+        this._app = app;
+        this._lstPoint = null;
+    }
+
+    onEntry(event) {
+        console.log('Entering Dragging1PointerTouchState');
+        if (event && event.length > 0) {
+            this._lstPoint = [event[0].x, event[0].y];
+        }
+    }
+
+    onExit(event) {
+        console.log('Exiting Dragging1PointerTouchState');
+        this._lstPoint = null;
+    }
+
+    /**
+     * @param {TouchPoint[]} event 
+     */
+    onTouch(event) {
+        if (!(event && event.length >= 1)) return;
+
+        const pointer = event[0];
+        if (pointer.type !== 'pointermove') return;
+
+        const viewer = this._app.mutableViewer;
+        if (!viewer || !this._lstPoint) return;
+
+        const dx = pointer.x - this._lstPoint[0];
+        const dy = pointer.y - this._lstPoint[1];
+
+        viewer.left -= dx / viewer.zoom;
+        viewer.top -= dy / viewer.zoom;
+
+        this._lstPoint = [pointer.x, pointer.y];
+        this._app.requestRenderOnce();
+    }
+}
