@@ -1,7 +1,7 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { TouchManager } from './touch-manager.js';
 import createWasmModule from "../wasm/wasm_core.js";
-import { TouchStateMachine } from './operation-state.js';
+import { TouchStateMachine } from './touch/operation-state.js';
 import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
 import { NoneTouchState } from './touch/none-touch-state.js';

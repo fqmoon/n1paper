@@ -1,4 +1,4 @@
-import { TouchState } from '../operation-state.js';
+import { TouchState } from './operation-state.js';
 
 export class NoneTouchState extends TouchState {
     /**
