@@ -13,7 +13,7 @@ export class NoneTouchState extends TouchState {
         console.log('Entering NoneTouchState');
     }
 
-    onExit(event) {
-        console.log('Exiting NoneTouchState');
+    onExit(event, nextStateName) {
+        console.log(`Exiting NoneTouchState, nextStateName = ${nextStateName}`);
     }
 }

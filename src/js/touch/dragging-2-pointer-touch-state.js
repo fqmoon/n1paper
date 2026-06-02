@@ -32,9 +32,10 @@ export class Dragging2PointerTouchState extends TouchState {
 
     /**
      * @param {TouchPoint[]} event 
+     * @param {string} [nextStateName]
      */
-    onExit(event) {
-        console.log('Exiting Dragging2PointerTouchState');
+    onExit(event, nextStateName) {
+        console.log(`Exiting Dragging2PointerTouchState, nextStateName = ${nextStateName}`);
 
         /**
          * @type {[number,number]?}

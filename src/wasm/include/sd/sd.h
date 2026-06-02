@@ -56,6 +56,8 @@ extern "C"
     SD_API uint32_t sd_sizeof_stroke();
     SD_API uint32_t sd_sizeof_point();
 
+    SD_API void sd_concat_strokecontext(StrokeContext *dst, const StrokeContext *src);
+
 #ifdef __cplusplus
 }
 #endif

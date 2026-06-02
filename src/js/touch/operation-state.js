@@ -89,7 +89,7 @@ export class TouchStateMachine {
             this._states[this._currentStateName].onTouch(event);
         } else {
             const oldState = this._currentStateName;
-            this._states[this._currentStateName].onExit(event);
+            this._states[this._currentStateName].onExit(event, nextStateName);
             this._currentStateName = nextStateName;
             this._states[this._currentStateName].onEntry(event);
             this.onStateChange?.(oldState, nextStateName, context);
@@ -99,7 +99,7 @@ export class TouchStateMachine {
     reset() {
         if (this._currentStateName !== 'none') {
             const oldState = this._currentStateName;
-            this._states[this._currentStateName].onExit(null);
+            this._states[this._currentStateName].onExit(null, 'none');
             this._currentStateName = 'none';
             this._states[this._currentStateName].onEntry(null);
             this.onStateChange?.(oldState, 'none', { isSpacePressed: false });

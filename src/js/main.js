@@ -196,6 +196,16 @@ class App {
         }
     }
 
+    /**
+     * Cancels/discards the current stroke.
+     */
+    strokeCancel() {
+        if (this.activeLayer) {
+            this.activeLayer.strokeCancel();
+            this.requestRenderOnce();
+        }
+    }
+
     _renderOnce() {
         console.debug('render once');
         if (!this.inited) return

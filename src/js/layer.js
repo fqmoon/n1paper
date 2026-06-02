@@ -47,6 +47,11 @@ export class Layer {
             throw new Error('Failed to initialize WASM drawing context');
         }
 
+        this._wasmSegmentCtx = exports.sd_new_strokecontext();
+        if (this._wasmSegmentCtx === 0) {
+            throw new Error('Failed to initialize WASM segment context');
+        }
+
         this._sizeofStroke = exports.sd_sizeof_stroke();
         this._sizeofPoint = exports.sd_sizeof_point();
 
@@ -147,16 +152,19 @@ export class Layer {
         // Compute dynamic width for start point (speed = 0)
         const width = this.calculateDynamicWidth(pressure, 0, 0);
 
-        // history strokes
+        // drawing stroke
         {
-            const ctx = this._wasmCtx;
+            // 1. Initialize _wasmDrawingCtx to accumulate all points of the stroke
+            const ctx = this._wasmDrawingCtx;
+            exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             this._currentDrawingStrokeId = strokeId;
             exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
         }
-        // drawing stroke
         {
-            const ctx = this._wasmDrawingCtx;
+            // 2. Initialize _wasmSegmentCtx to hold only the current drawing segment for GPU update
+            const ctx = this._wasmSegmentCtx;
+            exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
 
@@ -227,14 +235,15 @@ export class Layer {
         // Compute dynamic width
         const width = this.calculateDynamicWidth(pressure, dist, dt);
 
-        // history strokes
-        {
-            const ctx = this._wasmCtx;
-            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
-        }
         // drawing stroke
         {
+            // 1. Accumulate point into _wasmDrawingCtx
             const ctx = this._wasmDrawingCtx;
+            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
+        }
+        {
+            // 2. Write only the single latest segment into _wasmSegmentCtx for ultra-fast GPU updates
+            const ctx = this._wasmSegmentCtx;
             exports.sd_clear_strokecontext(ctx);
             exports.sd_create_stroke(ctx);
             const lst = this._lastTouchPoint;
@@ -271,41 +280,59 @@ export class Layer {
         if (this._currentDrawingStrokeId === null) return;
 
         const exports = this.wasmModule.instance.exports;
-        // cpu data -> gpu data
-        {
-            const ctx = this._wasmCtx;
 
-            const pointCount = exports.sd_get_point_count(ctx);
-            const strokeCount = exports.sd_get_stroke_count(ctx);
+        // 1. Concat/append the drawing stroke to the history context
+        exports.sd_concat_strokecontext(this._wasmCtx, this._wasmDrawingCtx);
 
-            const stroke = exports.sd_get_stroke_at(ctx, this._currentDrawingStrokeId);
-            const strokeCnt = 1;
+        // 2. Get the index of the newly added stroke in history context
+        const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
+        const newStrokeId = strokeCount - 1;
 
-            const pointIdx = exports.sd_stroke_get_point_idx(stroke);
-            const pointCnt = exports.sd_stroke_get_point_count(stroke);
-            const point = exports.sd_get_point_at(ctx, pointIdx);
+        // 3. Get the stroke and point data from history context to upload to GPU
+        const stroke = exports.sd_get_stroke_at(this._wasmCtx, newStrokeId);
+        const strokeCnt = 1;
 
-            const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
-            const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
+        const pointIdx = exports.sd_stroke_get_point_idx(stroke);
+        const pointCnt = exports.sd_stroke_get_point_count(stroke);
+        const point = exports.sd_get_point_at(this._wasmCtx, pointIdx);
 
-            const strokeAABB = exports.sd_get_aabb(ctx);
-            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+        const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
+        const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
 
-            this._curRenderType = 'history';
-            this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsData,
-                pointBufferOffset: pointIdx * this._sizeofPoint,
-                strokesData: strokesData,
-                strokeBufferOffset: this._currentDrawingStrokeId * this._sizeofStroke,
-                strokeCount: strokeCount,
-                strokeAabbData: aabbView,
-            });
-        }
+        const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
+        const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
 
+        // 4. Update the history render state and GPU buffers
+        this._curRenderType = 'history';
+        this._getCurStrokesGpuObj().writeData({
+            pointsData: pointsData,
+            pointBufferOffset: pointIdx * this._sizeofPoint,
+            strokesData: strokesData,
+            strokeBufferOffset: newStrokeId * this._sizeofStroke,
+            strokeCount: strokeCount,
+            strokeAabbData: aabbView,
+        });
+
+        // 5. Clean up
         this._currentDrawingStrokeId = null;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
-
+        exports.sd_clear_strokecontext(this._wasmSegmentCtx);
         this._lastTouchPoint = null;
+    }
+
+    strokeCancel() {
+        if (this._currentDrawingStrokeId === null) return;
+
+        const exports = this.wasmModule.instance.exports;
+
+        // Reset drawing state
+        this._currentDrawingStrokeId = null;
+        this._curRenderType = 'history';
+        this._lastTouchPoint = null;
+
+        // Clear drawing WASM contexts
+        exports.sd_clear_strokecontext(this._wasmDrawingCtx);
+        exports.sd_clear_strokecontext(this._wasmSegmentCtx);
     }
 
     resize(width, height) {
@@ -357,6 +384,10 @@ export class Layer {
         if (this._wasmDrawingCtx) {
             exports.sd_delete_strokecontext(this._wasmDrawingCtx);
             this._wasmDrawingCtx = null;
+        }
+        if (this._wasmSegmentCtx) {
+            exports.sd_delete_strokecontext(this._wasmSegmentCtx);
+            this._wasmSegmentCtx = null;
         }
         if (this.renderContext) {
             this.renderContext.cleanup();

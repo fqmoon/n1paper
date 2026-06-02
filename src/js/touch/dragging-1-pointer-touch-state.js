@@ -17,8 +17,8 @@ export class Dragging1PointerTouchState extends TouchState {
         }
     }
 
-    onExit(event) {
-        console.log('Exiting Dragging1PointerTouchState');
+    onExit(event, nextStateName) {
+        console.log(`Exiting Dragging1PointerTouchState, nextStateName = ${nextStateName}`);
         this._lstPoint = null;
     }
 

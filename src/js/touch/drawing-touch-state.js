@@ -19,9 +19,13 @@ export class DrawingTouchState extends TouchState {
         }
     }
 
-    onExit(event) {
-        console.log('Exiting DrawingTouchState');
-        this._app.strokeEnd();
+    onExit(event, nextStateName) {
+        console.log(`Exiting DrawingTouchState, nextStateName = ${nextStateName}`);
+        if (nextStateName === 'dragging_2_pointer' || !event) {
+            this._app.strokeCancel();
+        } else {
+            this._app.strokeEnd();
+        }
     }
 
     /**

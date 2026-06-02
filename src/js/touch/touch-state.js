@@ -6,8 +6,9 @@ export class TouchState {
 
     /**
      * @param {TouchPoint[]|null} event 
+     * @param {string} [nextStateName]
      */
-    onExit(event) { }
+    onExit(event, nextStateName) { }
 
     /**
      * @param {TouchPoint[]} event 

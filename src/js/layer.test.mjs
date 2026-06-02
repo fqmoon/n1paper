@@ -38,6 +38,7 @@ beforeAll(async () => {
                 sd_stroke_get_point_count: () => 1,
                 sd_get_point_at: () => 0,
                 sd_delete_strokecontext: () => {},
+                sd_concat_strokecontext: () => {},
                 HEAPU8: new Uint8Array(1024)
             }
         }
@@ -95,4 +96,27 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     layer.cleanup();
     expect(layer._wasmCtx).toBeNull();
     expect(layer._wasmDrawingCtx).toBeNull();
+});
+
+test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    
+    // 开始绘制一笔
+    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0);
+    expect(layer._curRenderType).toBe('drawing');
+    expect(layer._currentDrawingStrokeId).not.toBeNull();
+    expect(layer._lastTouchPoint).toBeDefined();
+
+    // 绘制中
+    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0);
+    expect(layer._curRenderType).toBe('drawing');
+
+    // 触发取消
+    layer.strokeCancel();
+    expect(layer._curRenderType).toBe('history');
+    expect(layer._currentDrawingStrokeId).toBeNull();
+    expect(layer._lastTouchPoint).toBeNull();
+
+    // 清理
+    layer.cleanup();
 });

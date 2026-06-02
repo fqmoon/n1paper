@@ -85,3 +85,8 @@ SD_API uint32_t sd_sizeof_point()
 {
     return sizeof(StrokePoint);
 }
+
+SD_API void sd_concat_strokecontext(StrokeContext *dst, const StrokeContext *src)
+{
+    StrokeContext_concat(dst, src);
+}
