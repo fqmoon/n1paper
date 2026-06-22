@@ -110,13 +110,13 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   var minDis = 9999999.0f;
   var finalColor = vec4f(1.0, 1.0, 1.0, 1.0);
 
-  for(var s = 0u; s < stroke_cnt; s+=1){
+  for(var s = stroke_cnt; s > 0u; s-=1){
     // 早期退出：如果像素已经确认在某个笔画内部，直接终止笔画遍历
     if (minDis < 0.0f) {
         break;
     }
     
-    let stroke = strokes[s];
+    let stroke = strokes[s - 1u];
     
     let p_min = stroke.aabb_min;
     let p_max = stroke.aabb_max;
