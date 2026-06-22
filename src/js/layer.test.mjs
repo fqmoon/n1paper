@@ -6,6 +6,12 @@ let mockWasmModule;
 let mockRenderer;
 let mockContext;
 
+const mockBrush = {
+    calculateWidth: () => 0.01,
+    color: 0xFFFFFFFF
+};
+
+
 beforeAll(async () => {
     if (!navigator.gpu) {
         throw new Error('当前环境不支持 WebGPU');
@@ -71,13 +77,13 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(layer._curRenderType).toBe('history');
     
     // 开始绘制一笔
-    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0);
+    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._lastTouchPoint).toBeDefined();
     expect(layer._lastTouchPoint.x).toBe(0.5);
 
     // 绘制中
-    layer.strokeDrawing(0.6, 0.6, 0.5, 0.0, 0.0);
+    layer.strokeDrawing(0.6, 0.6, 0.5, 0.0, 0.0, 0, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._lastTouchPoint.x).toBe(0.6);
 
@@ -102,13 +108,13 @@ test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     
     // 开始绘制一笔
-    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0);
+    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0, 0, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._currentDrawingStrokeId).not.toBeNull();
     expect(layer._lastTouchPoint).toBeDefined();
 
     // 绘制中
-    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0);
+    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0, 0, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
 
     // 触发取消

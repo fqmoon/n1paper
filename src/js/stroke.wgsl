@@ -94,12 +94,22 @@ fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f 
     return vec4f(projPos, 0.0, 1.0);
 }
 
+fn unpackColor(color: u32) -> vec4f {
+    let r = f32((color >> 24u) & 0xFFu) / 255.0;
+    let g = f32((color >> 16u) & 0xFFu) / 255.0;
+    let b = f32((color >> 8u) & 0xFFu) / 255.0;
+    let a = f32(color & 0xFFu) / 255.0;
+    return vec4f(r, g, b, a);
+}
+
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let viewPos = position.xy / vec2f(scene.resolution.x, -scene.resolution.x);
   let worldPos = viewToWorld(viewPos, viewer);
   
   var minDis = 9999999.0f;
+  var finalColor = vec4f(1.0, 1.0, 1.0, 1.0);
+
   for(var s = 0u; s < stroke_cnt; s+=1){
     // 早期退出：如果像素已经确认在某个笔画内部，直接终止笔画遍历
     if (minDis < 0.0f) {
@@ -126,7 +136,10 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             dis_rel = dis - R;
         }
         
-        minDis = min(minDis, dis_rel);
+        if (dis_rel < minDis) {
+            minDis = dis_rel;
+            finalColor = unpackColor(point.color);
+        }
     } else { // line distance
         let end_idx = stroke.point_idx + stroke.point_count - 1u;
         for(var i = stroke.point_idx; i < end_idx; i+=1){
@@ -158,7 +171,12 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
                 dis_rel = dis - R;
             }
             
-            minDis = min(minDis, dis_rel);
+            if (dis_rel < minDis) {
+                minDis = dis_rel;
+                let c1 = unpackColor(points[i].color);
+                let c2 = unpackColor(points[i+1].color);
+                finalColor = mix(c1, c2, k);
+            }
             
             // 早期退出：如果该像素已在线段内部，停止当前笔画的其他线段遍历
             if (minDis < 0.0f) {
@@ -168,10 +186,8 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     }
   }
 
-  var color: f32;
-  if(minDis < 0.0f) {color = 1.0f;}
-  else {
-    discard;
+  if (minDis >= 0.0f) {
+      discard;
   }
-  return vec4f(vec2f(color), 0f, 1f);
+  return finalColor;
 }

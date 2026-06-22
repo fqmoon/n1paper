@@ -8,6 +8,7 @@ import { NoneTouchState } from './touch/none-touch-state.js';
 import { DrawingTouchState } from './touch/drawing-touch-state.js';
 import { Dragging1PointerTouchState } from './touch/dragging-1-pointer-touch-state.js';
 import { Dragging2PointerTouchState } from './touch/dragging-2-pointer-touch-state.js';
+import { Brush, hexToU32RGBA } from './brush.js';
 
 class App {
     constructor() {
@@ -21,6 +22,13 @@ class App {
 
         this.layers = [];
         this.activeLayerIndex = -1;
+
+        this.brushes = [];
+        this.activeBrushIndex = -1;
+
+        // Bidirectional mapping table
+        this._brushToLayerMap = new Map();
+        this._layerToLastBrushMap = new Map();
 
         /**
          * @type {Viewer?}
@@ -75,6 +83,13 @@ class App {
         return null;
     }
 
+    get activeBrush() {
+        if (this.activeBrushIndex >= 0 && this.activeBrushIndex < this.brushes.length) {
+            return this.brushes[this.activeBrushIndex];
+        }
+        return null;
+    }
+
     async init() {
         try {
             // 获取canvas元素
@@ -104,6 +119,21 @@ class App {
             const layer1 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
             this.layers.push(layer0, layer1);
             this.activeLayerIndex = 0;
+
+            // 初始化画笔预设及层级映射
+            const brush0 = new Brush({ name: 'Red Brush (Layer 1)', baseWidth: 0.005, color: hexToU32RGBA('#FF0000') });
+            const brush1 = new Brush({ name: 'Blue Brush (Layer 1)', baseWidth: 0.015, color: hexToU32RGBA('#0000FF') });
+            const brush2 = new Brush({ name: 'Yellow Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FFFF00') });
+            this.brushes.push(brush0, brush1, brush2);
+
+            this._brushToLayerMap.set(0, 0); // Red Brush -> Layer 0
+            this._brushToLayerMap.set(1, 0); // Blue Brush -> Layer 0
+            this._brushToLayerMap.set(2, 1); // Yellow Brush -> Layer 1
+
+            this._layerToLastBrushMap.set(0, 0); // Layer 0 defaults to Brush 0
+            this._layerToLastBrushMap.set(1, 2); // Layer 1 defaults to Brush 2
+
+            this.activeBrushIndex = 0;
 
             // 初始设置非激活层的透明度为 0.5
             layer0.setOpacity(1.0);
@@ -164,8 +194,8 @@ class App {
      * @param {number} time Timestamp value.
      */
     strokeStart(x, y, pressure, tilt, ori, time) {
-        if (this.activeLayer) {
-            this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time);
+        if (this.activeLayer && this.activeBrush) {
+            this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time, this.activeBrush);
             this.requestRenderOnce();
         }
     }
@@ -180,8 +210,8 @@ class App {
      * @param {number} time Timestamp value.
      */
     strokeDrawing(x, y, pressure, tilt, ori, time) {
-        if (this.activeLayer) {
-            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time);
+        if (this.activeLayer && this.activeBrush) {
+            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time, this.activeBrush);
             this.requestRenderOnce();
         }
     }
@@ -320,19 +350,43 @@ class App {
             }
         }
 
-        // 更新工具栏按钮样式
-        for (let i = 0; i < this.layers.length; i++) {
-            const btn = document.getElementById(`layer-${i}-btn`);
+        // Bidirectional update: update active brush when active layer changes
+        const targetBrushIndex = this._layerToLastBrushMap.get(index);
+        if (targetBrushIndex !== undefined && this.activeBrushIndex !== targetBrushIndex) {
+            this.switchBrush(targetBrushIndex);
+        }
+
+        this.requestRenderOnce();
+    }
+
+    switchBrush(index) {
+        if (index < 0 || index >= this.brushes.length) return;
+        this.activeBrushIndex = index;
+        console.log(`Switched to brush: ${this.brushes[index].name}`);
+
+        // Get the layer bound to this brush
+        const targetLayerIndex = this._brushToLayerMap.get(index);
+        if (targetLayerIndex !== undefined) {
+            // Update the last active brush record for this layer
+            this._layerToLastBrushMap.set(targetLayerIndex, index);
+
+            // If the active layer is not the target layer, switch it programmatically
+            if (this.activeLayerIndex !== targetLayerIndex) {
+                this.switchLayer(targetLayerIndex);
+            }
+        }
+
+        // Update toolbar brush buttons active status styles
+        for (let i = 0; i < this.brushes.length; i++) {
+            const btn = document.getElementById(`brush-${i}-btn`);
             if (btn) {
-                if (i === this.activeLayerIndex) {
+                if (i === this.activeBrushIndex) {
                     btn.classList.add('active');
                 } else {
                     btn.classList.remove('active');
                 }
             }
         }
-
-        this.requestRenderOnce();
     }
 
     reload() {
@@ -381,18 +435,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    const layer0Btn = document.getElementById('layer-0-btn');
-    const layer1Btn = document.getElementById('layer-1-btn');
+    const brush0Btn = document.getElementById('brush-0-btn');
+    const brush1Btn = document.getElementById('brush-1-btn');
+    const brush2Btn = document.getElementById('brush-2-btn');
 
-    if (layer0Btn) {
-        layer0Btn.addEventListener('click', () => {
-            app.switchLayer(0);
+    if (brush0Btn) {
+        brush0Btn.addEventListener('click', () => {
+            app.switchBrush(0);
         });
     }
 
-    if (layer1Btn) {
-        layer1Btn.addEventListener('click', () => {
-            app.switchLayer(1);
+    if (brush1Btn) {
+        brush1Btn.addEventListener('click', () => {
+            app.switchBrush(1);
+        });
+    }
+
+    if (brush2Btn) {
+        brush2Btn.addEventListener('click', () => {
+            app.switchBrush(2);
         });
     }
 });

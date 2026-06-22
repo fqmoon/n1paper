@@ -222,13 +222,13 @@ export class WebGPURenderer {
         const compInfo = await shaderModule.getCompilationInfo();
         if (compInfo.messages.length > 0) {
             console.warn("WGSL 编译报告:");
-            compilationInfo.messages.forEach(msg => {
+            compInfo.messages.forEach(msg => {
                 const type = msg.type; // 'error', 'warning', or 'info'
                 console.log(`[${type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
 
                 // 如果你想在控制台精确定位出错的代码行
                 if (type === 'error') {
-                    const lines = wgslCode.split('\n');
+                    const lines = shaderCode.split('\n');
                     console.log("%c 出错行内容: " + lines[msg.lineNum - 1], "color: red; font-weight: bold;");
                 }
             });

@@ -107,26 +107,7 @@ export class Layer {
         return this.renderContext.getStrokesGpuObj(this._curRenderType);
     }
 
-    calculateDynamicWidth(pressure, dist, dt) {
-        // 1. Determine pressure factor
-        let pressureFactor = 1.0;
-        if (pressure !== undefined && pressure !== null && pressure >= 0.0) {
-            // Map pressure from [0, 1] to [0.4, 1.6]
-            pressureFactor = 0.4 + 1.2 * pressure;
-        }
-
-        // 2. Determine speed factor
-        let speedFactor = 1.0;
-        if (dt > 0 && dist > 0) {
-            const speed = dist / dt; // screen coordinate units per millisecond
-            // Map speed to factor from 1.0 (slow) to 0.3 (fast)
-            speedFactor = Math.max(0.3, 1.0 - speed * 100.0);
-        }
-
-        return this.baseWidth * pressureFactor * speedFactor;
-    }
-
-    strokeStart(x, y, pressure, tilt, ori, time) {
+    strokeStart(x, y, pressure, tilt, ori, time, brush) {
         const exports = this.wasmModule.instance.exports;
 
         // Sanitize input attributes
@@ -149,8 +130,12 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
-        // Compute dynamic width for start point (speed = 0)
-        const width = this.calculateDynamicWidth(pressure, 0, 0);
+        // Compute dynamic width for start point (speed = 0) using brush
+        if (!brush) {
+            throw new Error('Brush is required for strokeStart');
+        }
+        const width = brush.calculateWidth(pressure, 0, 0);
+        const color = brush.color;
 
         // drawing stroke
         {
@@ -159,14 +144,14 @@ export class Layer {
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             this._currentDrawingStrokeId = strokeId;
-            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
         }
         {
             // 2. Initialize _wasmSegmentCtx to hold only the current drawing segment for GPU update
             const ctx = this._wasmSegmentCtx;
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
-            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
 
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
@@ -190,10 +175,10 @@ export class Layer {
             });
         }
 
-        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width };
+        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
-    strokeDrawing(x, y, pressure, tilt, ori, time) {
+    strokeDrawing(x, y, pressure, tilt, ori, time, brush) {
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
             return;
@@ -232,14 +217,18 @@ export class Layer {
             dt = actualTime - lst.time;
         }
 
-        // Compute dynamic width
-        const width = this.calculateDynamicWidth(pressure, dist, dt);
+        // Compute dynamic width using brush
+        if (!brush) {
+            throw new Error('Brush is required for strokeDrawing');
+        }
+        const width = brush.calculateWidth(pressure, dist, dt);
+        const color = brush.color;
 
         // drawing stroke
         {
             // 1. Accumulate point into _wasmDrawingCtx
             const ctx = this._wasmDrawingCtx;
-            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
         }
         {
             // 2. Write only the single latest segment into _wasmSegmentCtx for ultra-fast GPU updates
@@ -248,9 +237,9 @@ export class Layer {
             exports.sd_create_stroke(ctx);
             const lst = this._lastTouchPoint;
             if (lst) {
-                exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, 0xFFFFFFFF, lst.pressure, lst.tilt, lst.ori, lst.time);
+                exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);
             }
-            exports.sd_add_point(ctx, x, y, 0.0, width, 0xFFFFFFFF, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
 
             const pointsPtr = exports.sd_get_points(ctx);
             const pointCount = exports.sd_get_point_count(ctx);
@@ -273,7 +262,7 @@ export class Layer {
             });
         }
 
-        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width };
+        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
     strokeEnd() {
