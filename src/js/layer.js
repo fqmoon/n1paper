@@ -147,32 +147,13 @@ export class Layer {
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
         }
         {
-            // 2. Initialize _wasmSegmentCtx to hold only the current drawing segment for GPU update
+            // 2. Initialize _wasmSegmentCtx to accumulate points since last render
             const ctx = this._wasmSegmentCtx;
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
 
-            const pointsPtr = exports.sd_get_points(ctx);
-            const pointCount = exports.sd_get_point_count(ctx);
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
-
-            const strokesPtr = exports.sd_get_strokes(ctx);
-            const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
-
-            const strokeAABB = exports.sd_get_aabb(ctx);
-            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-
             this._curRenderType = 'drawing';
-            this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsView,
-                pointBufferOffset: 0,
-                strokesData: strokesView,
-                strokeBufferOffset: 0,
-                strokeCount: strokesCount,
-                strokeAabbData: aabbView,
-            });
         }
 
         this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
@@ -231,35 +212,9 @@ export class Layer {
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
         }
         {
-            // 2. Write only the single latest segment into _wasmSegmentCtx for ultra-fast GPU updates
+            // 2. Accumulate point into _wasmSegmentCtx for frame-rate rendering
             const ctx = this._wasmSegmentCtx;
-            exports.sd_clear_strokecontext(ctx);
-            exports.sd_create_stroke(ctx);
-            const lst = this._lastTouchPoint;
-            if (lst) {
-                exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);
-            }
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
-
-            const pointsPtr = exports.sd_get_points(ctx);
-            const pointCount = exports.sd_get_point_count(ctx);
-            const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
-
-            const strokesPtr = exports.sd_get_strokes(ctx);
-            const strokesCount = exports.sd_get_stroke_count(ctx);
-            const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
-
-            const strokeAABB = exports.sd_get_aabb(ctx);
-            const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-
-            this._getCurStrokesGpuObj().writeData({
-                pointsData: pointsView,
-                pointBufferOffset: 0,
-                strokesData: strokesView,
-                strokeBufferOffset: 0,
-                strokeCount: strokesCount,
-                strokeAabbData: aabbView,
-            });
         }
 
         this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
@@ -353,6 +308,42 @@ export class Layer {
         if (!this.inited) return;
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array);
+
+        // If currently drawing, write the accumulated drawing segment data to GPU
+        // and clear/seed it for the next frame
+        if (this._curRenderType === 'drawing' && this._currentDrawingStrokeId !== null) {
+            const exports = this.wasmModule.instance.exports;
+            const ctx = this._wasmSegmentCtx;
+            const pointCount = exports.sd_get_point_count(ctx);
+            if (pointCount > 0) {
+                const pointsPtr = exports.sd_get_points(ctx);
+                const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
+
+                const strokesPtr = exports.sd_get_strokes(ctx);
+                const strokesCount = exports.sd_get_stroke_count(ctx);
+                const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
+
+                const strokeAABB = exports.sd_get_aabb(ctx);
+                const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+
+                this._getCurStrokesGpuObj().writeData({
+                    pointsData: pointsView,
+                    pointBufferOffset: 0,
+                    strokesData: strokesView,
+                    strokeBufferOffset: 0,
+                    strokeCount: strokesCount,
+                    strokeAabbData: aabbView,
+                });
+
+                // Reset segment context and seed it with the last point for the next frame
+                exports.sd_clear_strokecontext(ctx);
+                exports.sd_create_stroke(ctx);
+                const lst = this._lastTouchPoint;
+                if (lst) {
+                    exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);
+                }
+            }
+        }
 
         let bindGroup = this._getCurStrokesGpuObj().getBindGroup();
         if (bindGroup) {
