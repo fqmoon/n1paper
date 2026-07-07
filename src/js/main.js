@@ -121,8 +121,8 @@ class App {
             this.activeLayerIndex = 0;
 
             // 初始化画笔预设及层级映射
-            const brush0 = new Brush({ name: 'Red Brush (Layer 1)', baseWidth: 0.005, color: hexToU32RGBA('#FF0000') });
-            const brush1 = new Brush({ name: 'Yellow Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FFFF00') });
+            const brush0 = new Brush({ name: 'Black Brush (Layer 1)', baseWidth: 0.005, color: hexToU32RGBA('#000000') });
+            const brush1 = new Brush({ name: 'Red Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FF0000') });
             this.brushes.push(brush0, brush1);
 
             this._brushToLayerMap.set(0, 0); // Red Brush -> Layer 0

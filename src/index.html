@@ -8,7 +8,7 @@
       body {
           margin: 0;
           padding: 0;
-          background-color: #111;
+          background-color: #ffffff;
           color: white;
           font-family: Arial, sans-serif;
           overflow: hidden;
@@ -29,7 +29,7 @@
           left: 0;
           width: 100%;
           height: 100%;
-          background-color: #111;
+          background-color: #ffffff;
           touch-action: none;
           display: block;
       }
@@ -63,12 +63,12 @@
           gap: 16px;
           padding: 0 24px;
           height: 52px;
-          background: rgba(30, 30, 30, 0.7);
+          background: rgba(255, 255, 255, 0.75);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
           border-radius: 16px;
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+          border: 1px solid rgba(0, 0, 0, 0.08);
+          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
           overflow: visible;
           position: fixed;
           bottom: 24px;
@@ -80,9 +80,9 @@
       .toolbar button {
           display: flex;
           align-items: center;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          color: #b0b0b0;
+          background: rgba(0, 0, 0, 0.04);
+          border: 1px solid rgba(0, 0, 0, 0.06);
+          color: #444444;
           padding: 8px 18px;
           border-radius: 12px;
           cursor: pointer;
@@ -110,11 +110,11 @@
       }
       
       .toolbar button:hover {
-          background: rgba(255, 255, 255, 0.1);
-          border-color: rgba(255, 255, 255, 0.25);
-          color: #ffffff;
+          background: rgba(0, 0, 0, 0.08);
+          border-color: rgba(0, 0, 0, 0.15);
+          color: #111111;
           transform: translateY(-6px);
-          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
       }
       
       .toolbar button:hover::before {
@@ -122,11 +122,11 @@
       }
       
       .toolbar button.active {
-          background: rgba(255, 255, 255, 0.12);
+          background: rgba(0, 0, 0, 0.1);
           border-color: var(--brush-color);
-          color: #ffffff;
+          color: #000000;
           transform: translateY(-15px) scale(1.05);
-          box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4), 
+          box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15), 
                       0 0 20px color-mix(in srgb, var(--brush-color) 45%, transparent);
           z-index: 11;
       }
@@ -160,8 +160,8 @@
     <div id="container">
       <canvas id="webgpu-canvas" tabindex="0"></canvas>
       <div class="toolbar">
-        <button id="brush-0-btn" class="active" style="--brush-color: #ff453a;">画笔 1 (红)</button>
-        <button id="brush-1-btn" style="--brush-color: #ffd60a;">画笔 3 (黄)</button>
+        <button id="brush-0-btn" class="active" style="--brush-color: #000000;">画笔 1 (黑)</button>
+        <button id="brush-1-btn" style="--brush-color: #ff3b30;">画笔 2 (红)</button>
       </div>
       <div id="error-message"></div>
     </div>
