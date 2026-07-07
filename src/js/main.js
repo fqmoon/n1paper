@@ -122,16 +122,14 @@ class App {
 
             // 初始化画笔预设及层级映射
             const brush0 = new Brush({ name: 'Red Brush (Layer 1)', baseWidth: 0.005, color: hexToU32RGBA('#FF0000') });
-            const brush1 = new Brush({ name: 'Blue Brush (Layer 1)', baseWidth: 0.015, color: hexToU32RGBA('#0000FF') });
-            const brush2 = new Brush({ name: 'Yellow Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FFFF00') });
-            this.brushes.push(brush0, brush1, brush2);
+            const brush1 = new Brush({ name: 'Yellow Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FFFF00') });
+            this.brushes.push(brush0, brush1);
 
             this._brushToLayerMap.set(0, 0); // Red Brush -> Layer 0
-            this._brushToLayerMap.set(1, 0); // Blue Brush -> Layer 0
-            this._brushToLayerMap.set(2, 1); // Yellow Brush -> Layer 1
+            this._brushToLayerMap.set(1, 1); // Yellow Brush -> Layer 1
 
             this._layerToLastBrushMap.set(0, 0); // Layer 0 defaults to Brush 0
-            this._layerToLastBrushMap.set(1, 2); // Layer 1 defaults to Brush 2
+            this._layerToLastBrushMap.set(1, 1); // Layer 1 defaults to Brush 1
 
             this.activeBrushIndex = 0;
 
@@ -437,7 +435,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const brush0Btn = document.getElementById('brush-0-btn');
     const brush1Btn = document.getElementById('brush-1-btn');
-    const brush2Btn = document.getElementById('brush-2-btn');
 
     if (brush0Btn) {
         brush0Btn.addEventListener('click', () => {
@@ -448,12 +445,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (brush1Btn) {
         brush1Btn.addEventListener('click', () => {
             app.switchBrush(1);
-        });
-    }
-
-    if (brush2Btn) {
-        brush2Btn.addEventListener('click', () => {
-            app.switchBrush(2);
         });
     }
 });
