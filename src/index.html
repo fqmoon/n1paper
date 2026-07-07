@@ -8,72 +8,52 @@
       body {
           margin: 0;
           padding: 0;
-          background-color: #222;
+          background-color: #111;
           color: white;
           font-family: Arial, sans-serif;
           overflow: hidden;
-      }
-      
-      #container {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
+          width: 100vw;
           height: 100vh;
       }
       
+      #container {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+      }
+      
       #webgpu-canvas {
-          border: 2px solid #444;
-          border-radius: 8px;
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
           background-color: #111;
-          width:90vw;
-          height:80vh;
           touch-action: none;
+          display: block;
       }
       
       #webgpu-canvas:focus {
           outline: none;
       }
       
-      #info {
-          margin-top: 20px;
-          text-align: center;
-          font-size: 14px;
-      }
-      
       #error-message {
           display: none;
+          position: fixed;
+          top: 20px;
+          left: 50%;
+          transform: translateX(-50%);
           color: #ff4444;
-          background-color: #330000;
-          padding: 10px;
-          border-radius: 4px;
-          margin: 10px;
+          background-color: rgba(51, 0, 0, 0.95);
+          border: 1px solid #ff4444;
+          padding: 12px 24px;
+          border-radius: 8px;
           font-family: monospace;
-      }
-      
-      .controls {
-          margin-top: 15px;
-      }
-      
-      button {
-          background-color: #444;
-          color: white;
-          border: 1px solid #666;
-          padding: 8px 16px;
-          margin: 0 5px;
-          border-radius: 4px;
-          cursor: pointer;
-          font-size: 12px;
-      }
-      
-      button:hover {
-          background-color: #555;
-      }
-      
-      button:disabled {
-          background-color: #333;
-          color: #888;
-          cursor: not-allowed;
+          z-index: 1000;
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+          text-align: center;
+          max-width: 80%;
       }
       
       .toolbar {
@@ -81,18 +61,20 @@
           justify-content: center;
           align-items: center;
           gap: 16px;
-          margin-top: 25px;
           padding: 0 24px;
           height: 52px;
-          background: rgba(30, 30, 30, 0.65);
+          background: rgba(30, 30, 30, 0.7);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
           border-radius: 16px;
-          border: 1px solid rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.1);
           box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
           overflow: visible;
-          position: relative;
-          z-index: 10;
+          position: fixed;
+          bottom: 24px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 100;
       }
       
       .toolbar button {
@@ -176,7 +158,6 @@
   </head>
   <body>
     <div id="container">
-      <h1>WASM + WebGPU 三角形演示</h1>
       <canvas id="webgpu-canvas" tabindex="0"></canvas>
       <div class="toolbar">
         <button id="brush-0-btn" class="active" style="--brush-color: #ff453a;">画笔 1 (红)</button>
@@ -184,13 +165,6 @@
         <button id="brush-2-btn" style="--brush-color: #ffd60a;">画笔 3 (黄)</button>
       </div>
       <div id="error-message"></div>
-      <div id="info">
-        <p>这是一个使用C语言编译为WASM计算顶点数据，WebGPU渲染的彩色三角形演示</p>
-        <div class="controls">
-          <button id="reload-btn">重新加载</button>
-          <button id="resize-btn">调整大小</button>
-        </div>
-      </div>
     </div>
 
     <script type="module" src="js/main.js">
