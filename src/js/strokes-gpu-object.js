@@ -50,7 +50,7 @@ export class StrokesGpuObject {
         points.fill(0)
         let strokes = new Uint8Array(this._strokeIncStep);
         strokes.fill(0)
-        this.writeData({
+        this.writeAllData({
             pointsData: points, pointBufferOffset: 0,
             strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0,
             strokeAabbData: new Float32Array([0, 0, 0, 0]),
@@ -79,25 +79,63 @@ export class StrokesGpuObject {
     /**
      * @param {Object} opts 
      * @param {Uint8Array} opts.pointsData 
+     * @param {number} opts.pointBufferOffset 
      * @param {Uint8Array} opts.strokesData 
+     * @param {number} opts.strokeBufferOffset 
+     * @param {number} opts.strokeCount 
+     * @param {Float32Array} opts.strokeAabbData 
      */
-    writeData({ pointsData, pointBufferOffset,
+    writeAllData({ pointsData, pointBufferOffset,
         strokesData, strokeBufferOffset, strokeCount,
         strokeAabbData,
     }) {
         console.assert(pointsData, "pointsData is null")
-        console.assert(strokesData, "strokesData is null")
         console.assert(pointBufferOffset >= 0, "pointBufferOffset wrong")
+        this._writeData({
+            pointsData, pointBufferOffset,
+            strokesData, strokeBufferOffset, strokeCount,
+            strokeAabbData
+        });
+    }
+
+    /**
+     * @param {Object} opts 
+     * @param {Uint8Array} opts.strokesData 
+     * @param {number} opts.strokeBufferOffset 
+     * @param {number} opts.strokeCount 
+     * @param {Float32Array} opts.strokeAabbData 
+     */
+    writeStrokesOnlyData({
+        strokesData, strokeBufferOffset, strokeCount,
+        strokeAabbData,
+    }) {
+        this._writeData({
+            strokesData, strokeBufferOffset, strokeCount,
+            strokeAabbData
+        });
+    }
+
+    _writeData({ pointsData, pointBufferOffset,
+        strokesData, strokeBufferOffset, strokeCount,
+        strokeAabbData,
+    }) {
+        if (pointsData !== undefined && pointsData !== null) {
+            console.assert(pointBufferOffset >= 0, "pointBufferOffset wrong")
+        }
+        console.assert(strokesData, "strokesData is null")
         console.assert(strokeBufferOffset >= 0, "strokeBufferOffset wrong")
         console.assert(strokeCount >= 0, "strokeCount wrong")
 
-        let pointsRecreated, strokesRecreated;
-        ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
-            uploadGpuData({
-                device: this._device, buffer: this._pointsBuffer, bufferOffset: pointBufferOffset,
-                data: pointsData,
-                incStep: this._pointIncStep
-            }));
+        let pointsRecreated = false;
+        let strokesRecreated = false;
+        if (pointsData !== undefined && pointsData !== null) {
+            ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
+                uploadGpuData({
+                    device: this._device, buffer: this._pointsBuffer, bufferOffset: pointBufferOffset,
+                    data: pointsData,
+                    incStep: this._pointIncStep
+                }));
+        }
         ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
             uploadGpuData({
                 device: this._device, buffer: this._strokesBuffer, bufferOffset: strokeBufferOffset,

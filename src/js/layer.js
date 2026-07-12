@@ -276,7 +276,7 @@ export class Layer {
 
         // 4. Update the history render state and GPU buffers
         this._curRenderType = 'history';
-        this._getCurStrokesGpuObj().writeData({
+        this._getCurStrokesGpuObj().writeAllData({
             pointsData: pointsData,
             pointBufferOffset: pointIdx * this._sizeofPoint,
             strokesData: strokesData,
@@ -341,21 +341,15 @@ export class Layer {
             this.setNeedsRedraw(true);
             // Full GPU buffer update with modified stroke visibility
             const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
-            const pointCount = exports.sd_get_point_count(this._wasmCtx);
 
             if (strokeCount > 0) {
-                const pointsPtr = exports.sd_get_points(this._wasmCtx);
                 const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
-
-                const pointsData = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
                 const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
 
                 const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
                 const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
 
-                this._getCurStrokesGpuObj().writeData({
-                    pointsData: pointsData,
-                    pointBufferOffset: 0,
+                this._getCurStrokesGpuObj().writeStrokesOnlyData({
                     strokesData: strokesData,
                     strokeBufferOffset: 0,
                     strokeCount: strokeCount,
@@ -363,11 +357,8 @@ export class Layer {
                 });
             } else {
                 // Write empty buffers
-                const emptyPoints = new Uint8Array(this._sizeofPoint);
                 const emptyStrokes = new Uint8Array(this._sizeofStroke);
-                this._getCurStrokesGpuObj().writeData({
-                    pointsData: emptyPoints,
-                    pointBufferOffset: 0,
+                this._getCurStrokesGpuObj().writeStrokesOnlyData({
                     strokesData: emptyStrokes,
                     strokeBufferOffset: 0,
                     strokeCount: 0,
@@ -429,7 +420,7 @@ export class Layer {
                 const strokeAABB = exports.sd_get_aabb(ctx);
                 const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
 
-                this._getCurStrokesGpuObj().writeData({
+                this._getCurStrokesGpuObj().writeAllData({
                     pointsData: pointsView,
                     pointBufferOffset: 0,
                     strokesData: strokesView,
