@@ -25,6 +25,7 @@ class App {
 
         this.brushes = [];
         this.activeBrushIndex = -1;
+        this.activeTool = 'brush';
 
         // Bidirectional mapping table
         this._brushToLayerMap = new Map();
@@ -192,8 +193,12 @@ class App {
      * @param {number} time Timestamp value.
      */
     strokeStart(x, y, pressure, tilt, ori, time) {
-        if (this.activeLayer && this.activeBrush) {
-            this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time, this.activeBrush);
+        if (this.activeLayer) {
+            if (this.activeTool === 'eraser') {
+                this.activeLayer.eraseStrokes(x, y, 0.02);
+            } else if (this.activeBrush) {
+                this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time, this.activeBrush);
+            }
             this.requestRenderOnce();
         }
     }
@@ -208,8 +213,12 @@ class App {
      * @param {number} time Timestamp value.
      */
     strokeDrawing(x, y, pressure, tilt, ori, time) {
-        if (this.activeLayer && this.activeBrush) {
-            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time, this.activeBrush);
+        if (this.activeLayer) {
+            if (this.activeTool === 'eraser') {
+                this.activeLayer.eraseStrokes(x, y, 0.02);
+            } else if (this.activeBrush) {
+                this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time, this.activeBrush);
+            }
             this.requestRenderOnce();
         }
     }
@@ -219,7 +228,11 @@ class App {
      */
     strokeEnd() {
         if (this.activeLayer) {
-            this.activeLayer.strokeEnd();
+            if (this.activeTool === 'eraser') {
+                this.activeLayer.eraseEnd();
+            } else {
+                this.activeLayer.strokeEnd();
+            }
             this.requestRenderOnce();
         }
     }
@@ -229,7 +242,11 @@ class App {
      */
     strokeCancel() {
         if (this.activeLayer) {
-            this.activeLayer.strokeCancel();
+            if (this.activeTool === 'eraser') {
+                this.activeLayer.eraseEnd();
+            } else {
+                this.activeLayer.strokeCancel();
+            }
             this.requestRenderOnce();
         }
     }
@@ -250,7 +267,9 @@ class App {
         this.renderer.beginFrame(needsClear);
 
         for (const layer of this.layers) {
-            layer.render(needsClear);
+            const clearLayer = needsClear || layer.getNeedsRedraw();
+            layer.render(clearLayer);
+            layer.setNeedsRedraw(false);
         }
 
         // 合成所有图层到 Canvas
@@ -357,6 +376,46 @@ class App {
         this.requestRenderOnce();
     }
 
+    switchTool(tool) {
+        if (tool === 'eraser') {
+            this.activeTool = 'eraser';
+            const eraserBtn = document.getElementById('eraser-btn');
+            if (eraserBtn) eraserBtn.classList.add('active');
+            for (let i = 0; i < this.brushes.length; i++) {
+                const btn = document.getElementById(`brush-${i}-btn`);
+                if (btn) btn.classList.remove('active');
+            }
+            
+            // Fixedly activate the bottom layer (index 0)
+            this.activeLayerIndex = 0;
+            if (this._touchStateMachine) {
+                this._touchStateMachine.reset();
+            }
+            for (let i = 0; i < this.layers.length; i++) {
+                if (i === this.activeLayerIndex) {
+                    this.layers[i].setOpacity(1.0);
+                } else {
+                    this.layers[i].setOpacity(0.5);
+                }
+            }
+            this.requestRenderOnce();
+        } else if (tool === 'brush') {
+            this.activeTool = 'brush';
+            const eraserBtn = document.getElementById('eraser-btn');
+            if (eraserBtn) eraserBtn.classList.remove('active');
+            for (let i = 0; i < this.brushes.length; i++) {
+                const btn = document.getElementById(`brush-${i}-btn`);
+                if (btn) {
+                    if (i === this.activeBrushIndex) {
+                        btn.classList.add('active');
+                    } else {
+                        btn.classList.remove('active');
+                    }
+                }
+            }
+        }
+    }
+
     switchBrush(index) {
         if (index < 0 || index >= this.brushes.length) return;
         this.activeBrushIndex = index;
@@ -374,17 +433,7 @@ class App {
             }
         }
 
-        // Update toolbar brush buttons active status styles
-        for (let i = 0; i < this.brushes.length; i++) {
-            const btn = document.getElementById(`brush-${i}-btn`);
-            if (btn) {
-                if (i === this.activeBrushIndex) {
-                    btn.classList.add('active');
-                } else {
-                    btn.classList.remove('active');
-                }
-            }
-        }
+        this.switchTool('brush');
     }
 
     reload() {
@@ -445,6 +494,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (brush1Btn) {
         brush1Btn.addEventListener('click', () => {
             app.switchBrush(1);
+        });
+    }
+
+    const eraserBtn = document.getElementById('eraser-btn');
+    if (eraserBtn) {
+        eraserBtn.addEventListener('click', () => {
+            app.switchTool('eraser');
         });
     }
 });

@@ -1,6 +1,7 @@
 #pragma once
 #include "cglm/types.h"
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifndef SD_API
 
@@ -57,6 +58,8 @@ extern "C"
     SD_API uint32_t sd_sizeof_point();
 
     SD_API void sd_concat_strokecontext(StrokeContext *dst, const StrokeContext *src);
+
+    SD_API bool sd_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
 
 #ifdef __cplusplus
 }

@@ -33,6 +33,8 @@ void Stroke_init(Stroke *stroke)
 
     stroke->point_idx = 0;
     stroke->point_count = 0;
+    stroke->visible = 1;
+    stroke->padding = 0;
 
     glm_aabb2d_invalidate(stroke->aabb);
 }
@@ -52,6 +54,8 @@ void Stroke_copy(Stroke *dst, const Stroke *src)
 
     dst->point_idx = src->point_idx;
     dst->point_count = src->point_count;
+    dst->visible = src->visible;
+    dst->padding = src->padding;
 
     glm_aabb2d_copy((vec2 *)src->aabb, dst->aabb);
 }

@@ -45,6 +45,7 @@ beforeAll(async () => {
                 sd_get_point_at: () => 0,
                 sd_delete_strokecontext: () => {},
                 sd_concat_strokecontext: () => {},
+                sd_erase_stroke: () => true,
                 HEAPU8: new Uint8Array(1024)
             }
         }
@@ -124,5 +125,21 @@ test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     expect(layer._lastTouchPoint).toBeNull();
 
     // 清理
+    layer.cleanup();
+});
+
+test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    expect(layer.inited).toBe(true);
+
+    // 开始擦除
+    const erased = layer.eraseStrokes(0.5, 0.5, 0.02);
+    expect(erased).toBe(true);
+    expect(layer._lastEraserPoint).toEqual({ x: 0.5, y: 0.5 });
+
+    // 结束擦除，重置状态
+    layer.eraseEnd();
+    expect(layer._lastEraserPoint).toBeNull();
+
     layer.cleanup();
 });

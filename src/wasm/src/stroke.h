@@ -10,6 +10,8 @@ typedef struct Stroke
     uint32_t point_idx;
     uint32_t point_count;
     vec2 aabb[2];
+    uint32_t visible;
+    uint32_t padding;
 } Stroke;
 
 extern const UT_icd stroke_icd;

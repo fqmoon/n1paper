@@ -90,3 +90,8 @@ SD_API void sd_concat_strokecontext(StrokeContext *dst, const StrokeContext *src
 {
     StrokeContext_concat(dst, src);
 }
+
+SD_API bool sd_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius)
+{
+    return StrokeContext_erase_stroke(ctx, x1, y1, x2, y2, radius);
+}

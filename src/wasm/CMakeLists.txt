@@ -9,6 +9,7 @@ add_executable(app
   src/stroke_context.c
   src/stroke.c
   src/stroke_point.c
+  src/algorithm.c
 )
 
 target_include_directories(app PRIVATE

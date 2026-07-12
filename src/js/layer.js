@@ -17,6 +17,7 @@ export class Layer {
         this._curRenderType = 'history';
         this._currentDrawingStrokeId = null;
         this._lastTouchPoint = null;
+        this._lastEraserPoint = null;
 
         this._opacity = 1.0;
 
@@ -59,6 +60,7 @@ export class Layer {
         const height = (renderer && renderer.canvas) ? renderer.canvas.height : 600;
         this.persistTex = null;
         this.resize(width, height);
+        this._needsRedraw = false;
 
         this.inited = true;
     }
@@ -80,6 +82,14 @@ export class Layer {
         if (this.device && this._opacityBuf) {
             this.device.queue.writeBuffer(this._opacityBuf, 0, new Float32Array([opacity]));
         }
+    }
+
+    getNeedsRedraw() {
+        return this._needsRedraw;
+    }
+
+    setNeedsRedraw(value) {
+        this._needsRedraw = value;
     }
 
     getCompositeBindGroup(layout, sampler) {
@@ -277,6 +287,76 @@ export class Layer {
         // Clear drawing WASM contexts
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         exports.sd_clear_strokecontext(this._wasmSegmentCtx);
+    }
+
+    eraseStrokes(x, y, radius) {
+        const exports = this.wasmModule.instance.exports;
+
+        // Convert coordinates from view space to world space
+        let pos = [x, y];
+        this._viewer.viewToWorld(pos);
+        const worldX = pos[0];
+        const worldY = pos[1];
+
+        let erased = false;
+        if (this._lastEraserPoint) {
+            const x1 = this._lastEraserPoint.x;
+            const y1 = this._lastEraserPoint.y;
+            if (exports.sd_erase_stroke(this._wasmCtx, x1, y1, worldX, worldY, radius)) {
+                erased = true;
+            }
+        } else {
+            // First point
+            if (exports.sd_erase_stroke(this._wasmCtx, worldX, worldY, worldX, worldY, radius)) {
+                erased = true;
+            }
+        }
+
+        this._lastEraserPoint = { x: worldX, y: worldY };
+
+        if (erased) {
+            this.setNeedsRedraw(true);
+            // Full GPU buffer update with modified stroke visibility
+            const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
+            const pointCount = exports.sd_get_point_count(this._wasmCtx);
+
+            if (strokeCount > 0) {
+                const pointsPtr = exports.sd_get_points(this._wasmCtx);
+                const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
+
+                const pointsData = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
+                const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
+
+                const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
+                const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
+
+                this._getCurStrokesGpuObj().writeData({
+                    pointsData: pointsData,
+                    pointBufferOffset: 0,
+                    strokesData: strokesData,
+                    strokeBufferOffset: 0,
+                    strokeCount: strokeCount,
+                    strokeAabbData: aabbView,
+                });
+            } else {
+                // Write empty buffers
+                const emptyPoints = new Uint8Array(this._sizeofPoint);
+                const emptyStrokes = new Uint8Array(this._sizeofStroke);
+                this._getCurStrokesGpuObj().writeData({
+                    pointsData: emptyPoints,
+                    pointBufferOffset: 0,
+                    strokesData: emptyStrokes,
+                    strokeBufferOffset: 0,
+                    strokeCount: 0,
+                    strokeAabbData: new Float32Array([0, 0, 0, 0]),
+                });
+            }
+        }
+        return erased;
+    }
+
+    eraseEnd() {
+        this._lastEraserPoint = null;
     }
 
     resize(width, height) {

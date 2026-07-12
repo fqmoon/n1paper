@@ -37,3 +37,5 @@ uint32_t StrokeContext_create_stroke(StrokeContext *ctx);
 void StrokeContext_last_stroke_add_point(
     StrokeContext *ctx, float x, float y, float z, float width, uint32_t color,
     float pressure, float tilt, float ori, uint64_t time);
+
+bool StrokeContext_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);

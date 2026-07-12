@@ -2,6 +2,7 @@
 #include "stroke.h"
 #include "stroke_point.h"
 #include "util.h"
+#include "algorithm.h"
 #include <stdio.h>
 #include <assert.h>
 #include <stdlib.h>
@@ -191,4 +192,39 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
             StrokeContext_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->z, src_point->width, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->time);
         }
     }
+}
+
+bool StrokeContext_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius)
+{
+    if (!ctx)
+        return false;
+
+    bool erased_any = false;
+    uint32_t stroke_count = utarray_len(&ctx->strokes);
+    for (uint32_t i = 0; i < stroke_count; i++)
+    {
+        Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
+        if (check_stroke_segment_collision(ctx, stroke, x1, y1, x2, y2, radius))
+        {
+            stroke->visible = 0;
+            erased_any = true;
+        }
+    }
+
+    // 如果发生了擦除，这里会把笔画包围盒缩小，比较浪费性能
+    // LATER 目前是合理的，但后面实现了UNDO/REDO之后应该有一个tree结构来存
+    if (erased_any)
+    {
+        glm_aabb2d_invalidate(ctx->aabb);
+        for (uint32_t i = 0; i < stroke_count; i++)
+        {
+            Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
+            if (s->visible)
+            {
+                glm_aabb2d_merge(ctx->aabb, s->aabb, ctx->aabb);
+            }
+        }
+    }
+
+    return erased_any;
 }

@@ -47,6 +47,8 @@ struct Stroke {
     point_count: u32,
     aabb_min: vec2f,
     aabb_max: vec2f,
+    visible: u32,
+    padding: u32,
 };
 
 fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
@@ -117,6 +119,9 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     }
     
     let stroke = strokes[s - 1u];
+    if (stroke.visible == 0u) {
+        continue;
+    }
     
     let p_min = stroke.aabb_min;
     let p_max = stroke.aabb_max;
