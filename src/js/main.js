@@ -25,11 +25,9 @@ class App {
 
         this.brushes = [];
         this.activeBrushIndex = -1;
-        this.activeTool = 'brush';
 
-        // Bidirectional mapping table
+        // Brush to Layer mapping table
         this._brushToLayerMap = new Map();
-        this._layerToLastBrushMap = new Map();
 
         /**
          * @type {Viewer?}
@@ -124,13 +122,12 @@ class App {
             // 初始化画笔预设及层级映射
             const brush0 = new Brush({ name: 'Black Brush (Layer 1)', baseWidth: 0.005, color: hexToU32RGBA('#000000') });
             const brush1 = new Brush({ name: 'Red Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FF0000') });
-            this.brushes.push(brush0, brush1);
+            const eraserBrush = new Brush({ name: 'Eraser', baseWidth: 0.02, type: 'eraser' });
+            this.brushes.push(brush0, brush1, eraserBrush);
 
-            this._brushToLayerMap.set(0, 0); // Red Brush -> Layer 0
-            this._brushToLayerMap.set(1, 1); // Yellow Brush -> Layer 1
-
-            this._layerToLastBrushMap.set(0, 0); // Layer 0 defaults to Brush 0
-            this._layerToLastBrushMap.set(1, 1); // Layer 1 defaults to Brush 1
+            this._brushToLayerMap.set(0, 0); // Black Brush -> Layer 0
+            this._brushToLayerMap.set(1, 1); // Red Brush -> Layer 1
+            this._brushToLayerMap.set(2, 0); // Eraser -> Layer 0 (Bottom layer)
 
             this.activeBrushIndex = 0;
 
@@ -193,12 +190,8 @@ class App {
      * @param {number} time Timestamp value.
      */
     strokeStart(x, y, pressure, tilt, ori, time) {
-        if (this.activeLayer) {
-            if (this.activeTool === 'eraser') {
-                this.activeLayer.eraseStrokes(x, y, 0.02);
-            } else if (this.activeBrush) {
-                this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time, this.activeBrush);
-            }
+        if (this.activeLayer && this.activeBrush) {
+            this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time, this.activeBrush);
             this.requestRenderOnce();
         }
     }
@@ -213,12 +206,8 @@ class App {
      * @param {number} time Timestamp value.
      */
     strokeDrawing(x, y, pressure, tilt, ori, time) {
-        if (this.activeLayer) {
-            if (this.activeTool === 'eraser') {
-                this.activeLayer.eraseStrokes(x, y, 0.02);
-            } else if (this.activeBrush) {
-                this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time, this.activeBrush);
-            }
+        if (this.activeLayer && this.activeBrush) {
+            this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time, this.activeBrush);
             this.requestRenderOnce();
         }
     }
@@ -227,12 +216,8 @@ class App {
      * Ends the current stroke.
      */
     strokeEnd() {
-        if (this.activeLayer) {
-            if (this.activeTool === 'eraser') {
-                this.activeLayer.eraseEnd();
-            } else {
-                this.activeLayer.strokeEnd();
-            }
+        if (this.activeLayer && this.activeBrush) {
+            this.activeLayer.strokeEnd(this.activeBrush);
             this.requestRenderOnce();
         }
     }
@@ -241,12 +226,8 @@ class App {
      * Cancels/discards the current stroke.
      */
     strokeCancel() {
-        if (this.activeLayer) {
-            if (this.activeTool === 'eraser') {
-                this.activeLayer.eraseEnd();
-            } else {
-                this.activeLayer.strokeCancel();
-            }
+        if (this.activeLayer && this.activeBrush) {
+            this.activeLayer.strokeCancel(this.activeBrush);
             this.requestRenderOnce();
         }
     }
@@ -367,53 +348,7 @@ class App {
             }
         }
 
-        // Bidirectional update: update active brush when active layer changes
-        const targetBrushIndex = this._layerToLastBrushMap.get(index);
-        if (targetBrushIndex !== undefined && this.activeBrushIndex !== targetBrushIndex) {
-            this.switchBrush(targetBrushIndex);
-        }
-
         this.requestRenderOnce();
-    }
-
-    switchTool(tool) {
-        if (tool === 'eraser') {
-            this.activeTool = 'eraser';
-            const eraserBtn = document.getElementById('eraser-btn');
-            if (eraserBtn) eraserBtn.classList.add('active');
-            for (let i = 0; i < this.brushes.length; i++) {
-                const btn = document.getElementById(`brush-${i}-btn`);
-                if (btn) btn.classList.remove('active');
-            }
-            
-            // Fixedly activate the bottom layer (index 0)
-            this.activeLayerIndex = 0;
-            if (this._touchStateMachine) {
-                this._touchStateMachine.reset();
-            }
-            for (let i = 0; i < this.layers.length; i++) {
-                if (i === this.activeLayerIndex) {
-                    this.layers[i].setOpacity(1.0);
-                } else {
-                    this.layers[i].setOpacity(0.5);
-                }
-            }
-            this.requestRenderOnce();
-        } else if (tool === 'brush') {
-            this.activeTool = 'brush';
-            const eraserBtn = document.getElementById('eraser-btn');
-            if (eraserBtn) eraserBtn.classList.remove('active');
-            for (let i = 0; i < this.brushes.length; i++) {
-                const btn = document.getElementById(`brush-${i}-btn`);
-                if (btn) {
-                    if (i === this.activeBrushIndex) {
-                        btn.classList.add('active');
-                    } else {
-                        btn.classList.remove('active');
-                    }
-                }
-            }
-        }
     }
 
     switchBrush(index) {
@@ -424,16 +359,23 @@ class App {
         // Get the layer bound to this brush
         const targetLayerIndex = this._brushToLayerMap.get(index);
         if (targetLayerIndex !== undefined) {
-            // Update the last active brush record for this layer
-            this._layerToLastBrushMap.set(targetLayerIndex, index);
-
             // If the active layer is not the target layer, switch it programmatically
             if (this.activeLayerIndex !== targetLayerIndex) {
                 this.switchLayer(targetLayerIndex);
             }
         }
 
-        this.switchTool('brush');
+        // Update toolbar brush buttons active status styles
+        for (let i = 0; i < this.brushes.length; i++) {
+            const btn = document.getElementById(i === 2 ? 'eraser-btn' : `brush-${i}-btn`);
+            if (btn) {
+                if (i === this.activeBrushIndex) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            }
+        }
     }
 
     reload() {
@@ -500,7 +442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const eraserBtn = document.getElementById('eraser-btn');
     if (eraserBtn) {
         eraserBtn.addEventListener('click', () => {
-            app.switchTool('eraser');
+            app.switchBrush(2);
         });
     }
 });

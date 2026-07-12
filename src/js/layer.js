@@ -118,6 +118,14 @@ export class Layer {
     }
 
     strokeStart(x, y, pressure, tilt, ori, time, brush) {
+        if (!brush) {
+            throw new Error('Brush is required for strokeStart');
+        }
+        if (brush.type === 'eraser') {
+            this.eraseStrokes(x, y, brush.baseWidth);
+            return;
+        }
+
         const exports = this.wasmModule.instance.exports;
 
         // Sanitize input attributes
@@ -141,9 +149,6 @@ export class Layer {
         y = pos[1];
 
         // Compute dynamic width for start point (speed = 0) using brush
-        if (!brush) {
-            throw new Error('Brush is required for strokeStart');
-        }
         const width = brush.calculateWidth(pressure, 0, 0);
         const color = brush.color;
 
@@ -170,6 +175,14 @@ export class Layer {
     }
 
     strokeDrawing(x, y, pressure, tilt, ori, time, brush) {
+        if (!brush) {
+            throw new Error('Brush is required for strokeDrawing');
+        }
+        if (brush.type === 'eraser') {
+            this.eraseStrokes(x, y, brush.baseWidth);
+            return;
+        }
+
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
             return;
@@ -230,7 +243,12 @@ export class Layer {
         this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
-    strokeEnd() {
+    strokeEnd(brush) {
+        if (brush && brush.type === 'eraser') {
+            this.eraseEnd();
+            return;
+        }
+
         if (this._currentDrawingStrokeId === null) return;
 
         const exports = this.wasmModule.instance.exports;
@@ -274,7 +292,12 @@ export class Layer {
         this._lastTouchPoint = null;
     }
 
-    strokeCancel() {
+    strokeCancel(brush) {
+        if (brush && brush.type === 'eraser') {
+            this.eraseEnd();
+            return;
+        }
+
         if (this._currentDrawingStrokeId === null) return;
 
         const exports = this.wasmModule.instance.exports;

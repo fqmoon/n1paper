@@ -5,10 +5,11 @@ export class Brush {
      * @param {number} [options.baseWidth]
      * @param {number} [options.color]
      */
-    constructor({ name = 'Default Brush', baseWidth = 0.01, color = 0xFFFFFFFF } = {}) {
+    constructor({ name = 'Default Brush', baseWidth = 0.01, color = 0xFFFFFFFF, type = 'brush' } = {}) {
         this.name = name;
         this.baseWidth = baseWidth;
         this.color = color;
+        this.type = type;
     }
 
     /**
