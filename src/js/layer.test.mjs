@@ -143,3 +143,16 @@ test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', (
 
     layer.cleanup();
 });
+
+test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    expect(layer.inited).toBe(true);
+
+    layer.clear();
+    expect(layer._currentDrawingStrokeId).toBeNull();
+    expect(layer._lastTouchPoint).toBeNull();
+    expect(layer._lastEraserPoint).toBeNull();
+    expect(layer.getNeedsRedraw()).toBe(true);
+
+    layer.cleanup();
+});

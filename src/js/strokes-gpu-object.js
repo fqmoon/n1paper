@@ -115,6 +115,18 @@ export class StrokesGpuObject {
         });
     }
 
+    clear() {
+        const emptyData = new Uint8Array(4);
+        this.writeAllData({
+            pointsData: emptyData,
+            pointBufferOffset: 0,
+            strokesData: emptyData,
+            strokeBufferOffset: 0,
+            strokeCount: 0,
+            strokeAabbData: new Float32Array([0, 0, 0, 0]),
+        });
+    }
+
     _writeData({ pointsData, pointBufferOffset,
         strokesData, strokeBufferOffset, strokeCount,
         strokeAabbData,

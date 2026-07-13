@@ -356,14 +356,7 @@ export class Layer {
                     strokeAabbData: aabbView,
                 });
             } else {
-                // Write empty buffers
-                const emptyStrokes = new Uint8Array(this._sizeofStroke);
-                this._getCurStrokesGpuObj().writeStrokesOnlyData({
-                    strokesData: emptyStrokes,
-                    strokeBufferOffset: 0,
-                    strokeCount: 0,
-                    strokeAabbData: new Float32Array([0, 0, 0, 0]),
-                });
+                this._getCurStrokesGpuObj().clear();
             }
         }
         return erased;
@@ -371,6 +364,22 @@ export class Layer {
 
     eraseEnd() {
         this._lastEraserPoint = null;
+    }
+
+    clear() {
+        const exports = this.wasmModule.instance.exports;
+        if (this._wasmCtx) exports.sd_clear_strokecontext(this._wasmCtx);
+        if (this._wasmDrawingCtx) exports.sd_clear_strokecontext(this._wasmDrawingCtx);
+        if (this._wasmSegmentCtx) exports.sd_clear_strokecontext(this._wasmSegmentCtx);
+
+        this._currentDrawingStrokeId = null;
+        this._lastTouchPoint = null;
+        this._lastEraserPoint = null;
+
+        this.renderContext.getStrokesGpuObj('history').clear();
+        this.renderContext.getStrokesGpuObj('drawing').clear();
+
+        this.setNeedsRedraw(true);
     }
 
     resize(width, height) {

@@ -355,6 +355,20 @@ class App {
 
     switchBrush(index) {
         if (index < 0 || index >= this.brushes.length) return;
+
+        // 橡皮擦已经激活，二次点击触发清空逻辑
+        const isEraser = this.brushes[index].type === 'eraser';
+        if (isEraser && this.activeBrushIndex === index) {
+            if (confirm('是否清空对应图层的画布内容？')) {
+                const targetLayerIndex = this._brushToLayerMap.get(index);
+                if (targetLayerIndex !== undefined && this.layers[targetLayerIndex]) {
+                    this.layers[targetLayerIndex].clear();
+                    this.requestRenderOnce();
+                }
+            }
+            return;
+        }
+
         this.activeBrushIndex = index;
         console.log(`Switched to brush: ${this.brushes[index].name}`);
 
