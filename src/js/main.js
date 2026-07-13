@@ -161,7 +161,9 @@ class App {
 
     async loadWasmModule() {
         try {
-            const originWasmModule = await createWasmModule();
+            const originWasmModule = await createWasmModule({
+                locateFile: () => '/wasm/wasm_core.wasm'
+            });
             this.wasmModule = {
                 instance: {
                     // Proxy动态代理，以支持非下划线开头调用WASM里的C方法

@@ -1,3 +1,6 @@
+import strokeShaderCode from './stroke.wgsl?raw';
+import textureShaderCode from './texture.wgsl?raw';
+
 export class WebGPURenderer {
     constructor(canvas) {
         /**
@@ -131,8 +134,7 @@ export class WebGPURenderer {
         })
 
         // TODO 路径后期需要提取
-        const response = await fetch("./js/stroke.wgsl")
-        const shaderCode = await response.text()
+        const shaderCode = strokeShaderCode;
 
         const shaderModule = this.device.createShaderModule({
             code: shaderCode
@@ -158,8 +160,7 @@ export class WebGPURenderer {
         });
 
         // 从外部文件加载图层混合/合成着色器
-        const compositeResponse = await fetch("./js/texture.wgsl")
-        const compositeShaderCode = await compositeResponse.text()
+        const compositeShaderCode = textureShaderCode;
 
         const compositeShaderModule = this.device.createShaderModule({
             code: compositeShaderCode

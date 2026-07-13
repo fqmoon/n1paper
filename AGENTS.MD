@@ -9,11 +9,10 @@
 
 # 构建与开发
 
-- 全量构建: `./tools/build-all.sh` (先 JS 拷贝再 Emscripten 编译 WASM，输出到 `./dist/`)
-- 开发服务器: `./tools/serve.py --ssl ~/cert.pem` (WebGPU 要求 HTTPS/localhost)
+- 全量构建: `./tools/build-all.sh` (先编译 WASM，然后自动运行 `vite build` 生产打包，输出到 `./dist/`)
+- 开发服务器: `npm run dev` (使用本地 Vite 开发服务器，支持跨域隔离响应头以满足高性能计算模块与 WebGPU 的运行安全上下文)
 - WASM 需要 Emscripten 工具链 (`emcmake cmake`)，配置在 `src/wasm/CMakeLists.txt`
-- WASM 构建: `cd src/wasm && emcmake cmake -B build && cmake --build build`
-- JS 部分只是直接拷贝到 `dist/js/`，无打包器
+- WASM 构建: `./tools/wasm-compile.sh` (执行 cmake 编译，并将 JS 胶水代码输出至 `src/wasm/wasm_core.js`，将 `.wasm` 二进制模块输出至 `public/wasm/wasm_core.wasm`)
 
 # 测试
 
@@ -24,14 +23,15 @@
 # 架构要点
 
 - 双图层设计: 正文层 (bottom, 固定画布) + 草稿层 (top, 无限画布)
+- HTML 入口: 项目根目录下的 `index.html`
 - JS 入口: `src/js/main.js`
 - WASM C 代码: `src/wasm/src/` (stroke_context, stroke, stroke_point, sd)
 - C 通过 `ccall`/`cwrap` 暴露函数给 JS，导出列表见 `CMakeLists.txt`
 - 着色器: `src/js/stroke.wgsl`, `src/js/texture.wgsl`
-- WASM 使用 ES6 module 导出 (`-sMODULARIZE=1 -sEXPORT_ES6=1`)
+- WASM 使用 ES6 module 导出 (`-sMODULARIZE=1 -sEXPORT_ES6=1`)，加载时需传入 `locateFile` 映射到 `/wasm/wasm_core.wasm`
 
 # 注意事项
 
-- `src/js/package.json` 设置了 `"type": "module"`，JS 文件使用 ES module 语法
+- `package.json` 包含了前端打包和本地服务依赖配置
 - 没有 lint/typecheck 脚本，提交前需自行确认代码质量
 - 项目仍在中期开发，功能和接口可能频繁变动

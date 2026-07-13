@@ -2,15 +2,14 @@
 
 echo Build wasm files...
 
-dst="$PWD/dist"
 
-cd src/wasm
+# build using the sub-directory build path
+cmake --build src/wasm/build
 
-# make
-cmake --build build
+echo Copy wasm_core.js to src/wasm
+cp src/wasm/build/wasm_core.js src/wasm/
 
-echo Copy wasm_core files to "$dst/wasm"
-mkdir "$dst/wasm" -p
-cp build/wasm_core.* "$dst/wasm"
+echo Copy wasm_core.wasm to public/wasm
+cp src/wasm/build/wasm_core.wasm public/wasm/
 
 echo Build wasm files over.

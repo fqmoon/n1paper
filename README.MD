@@ -28,11 +28,13 @@
 - [ ] 笔画支持redo/undo
 
 # 项目编译
-执行 `./tools/build-all.sh` 一键编译脚本，即可在`./dist/`目录打包好WEB网站。开发中可以用`./tools/serve.py` 运行开发服务器的脚本。
+
+执行 `./tools/build-all.sh` 一键编译脚本，即可将项目打包编译至 `./dist/` 目录。开发中，运行 `npm run dev` 来启动 Vite 本地开发服务器。
 
 # 代码地图
 
-- `./` 项目根目录，是一个NPM模块，含有package.json、node_modules等文件
+- `./` 项目根目录
+  - `index.html`: 全局网页入口文件
 - `./src/` 整体源码目录
   - `./src/js/` JS源码目录
     - `main.js`: 应用程序入口，负责初始化和启动。
@@ -45,7 +47,6 @@
     - `webgpu-renderer.js`: 实现基于 WebGPU 的核心渲染逻辑。
     - `stroke.wgsl`: 定义笔画顶点处理的着色器代码。
     - `texture.wgsl`: 定义纹理处理的着色器代码。
-    - `package.json`: 此目录的 NPM 配置文件。
     - `touch/`: 触摸与手势操作状态目录。
       - `operation-state.js`: 管理操作（如绘制、平移、缩放）的状态机。
       - `touch-state.js`: 触摸状态基类（定义了生命周期钩子）。
@@ -53,13 +54,15 @@
       - `drawing-touch-state.js`: 绘制笔画时的操作状态。
       - `dragging-1-pointer-touch-state.js`: 单指/鼠标拖动画布操作状态。
       - `dragging-2-pointer-touch-state.js`: 双指缩放与平移画布操作状态。
-  - `./src/wasm/` WASM的CMAKE模块目录
-    - `./src/wasm/src/` WASM的C语言源码
-    - `./src/wasm/third_party/` WASM的三方库
-      - `./src/wasm/third_party/cglm/` C语言数学库
-    - `./src/wasm/build/` WASM模块编译目录
-- `./build/` CMAKE缓存目录
-- `./dist/` 打包的目标目录
+  - `./src/wasm/` 底层计算模块的 C++ 源码及胶水模块生成目录
+    - `wasm_core.js`: 编译自动生成的 JS 胶水脚本，作为前端与二进制交互的接口。
+    - `./src/wasm/src/` WASM 的 C 语言源码。
+    - `./src/wasm/third_party/` WASM 的三方库（如数学库 cglm、 数据结构库 uthash）。
+    - `./src/wasm/build/` WASM 编译的本地工作目录。
+- `./public/` 公共静态托管目录
+  - `./public/wasm/wasm_core.wasm` 编译自动生成的二进制文件，由网页动态加载请求。
+- `./dist/` 打包生成的最终生产环境目标目录。
 - `./tools/` 工具脚本目录
-  - `./tools/build-all.sh` 一键编译脚本
-  - `./tools/serve.py` 运行开发服务器的脚本
+  - `./tools/build-all.sh` 一键编译与打包脚本。
+  - `./tools/wasm-compile.sh` 编译底层计算模块并将产物拷贝到对应目录的脚本。
+  - `./tools/serve.py` （备用）支持 HTTPS 的开发测试服务器。
