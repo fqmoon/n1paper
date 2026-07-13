@@ -123,11 +123,13 @@ class App {
             const brush0 = new Brush({ name: 'Black Brush (Layer 1)', baseWidth: 0.005, color: hexToU32RGBA('#000000') });
             const brush1 = new Brush({ name: 'Red Brush (Layer 2)', baseWidth: 0.010, color: hexToU32RGBA('#FF0000') });
             const eraserBrush = new Brush({ name: 'Eraser', baseWidth: 0.02, type: 'eraser' });
-            this.brushes.push(brush0, brush1, eraserBrush);
+            const eraserBrush2 = new Brush({ name: 'Eraser 2', baseWidth: 0.02, type: 'eraser' });
+            this.brushes.push(brush0, brush1, eraserBrush, eraserBrush2);
 
             this._brushToLayerMap.set(0, 0); // Black Brush -> Layer 0
             this._brushToLayerMap.set(1, 1); // Red Brush -> Layer 1
             this._brushToLayerMap.set(2, 0); // Eraser -> Layer 0 (Bottom layer)
+            this._brushToLayerMap.set(3, 1); // Eraser 2 -> Layer 1 (Upper layer)
 
             this.activeBrushIndex = 0;
 
@@ -366,8 +368,9 @@ class App {
         }
 
         // Update toolbar brush buttons active status styles
+        const btnIds = ['brush-0-btn', 'brush-1-btn', 'eraser-btn', 'eraser-2-btn'];
         for (let i = 0; i < this.brushes.length; i++) {
-            const btn = document.getElementById(i === 2 ? 'eraser-btn' : `brush-${i}-btn`);
+            const btn = document.getElementById(btnIds[i]);
             if (btn) {
                 if (i === this.activeBrushIndex) {
                     btn.classList.add('active');
@@ -443,6 +446,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (eraserBtn) {
         eraserBtn.addEventListener('click', () => {
             app.switchBrush(2);
+        });
+    }
+
+    const eraser2Btn = document.getElementById('eraser-2-btn');
+    if (eraser2Btn) {
+        eraser2Btn.addEventListener('click', () => {
+            app.switchBrush(3);
         });
     }
 });
