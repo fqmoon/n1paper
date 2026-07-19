@@ -149,6 +149,30 @@
           box-shadow: 0 0 8px var(--brush-color);
           animation: active-pulse 2s infinite ease-in-out;
       }
+
+      .toolbar .undo-btn,
+      .toolbar .redo-btn {
+          font-size: 18px;
+          padding: 8px 14px;
+      }
+
+      .toolbar .undo-btn::before,
+      .toolbar .redo-btn::before {
+          display: none;
+      }
+
+      .toolbar .undo-btn:disabled,
+      .toolbar .redo-btn:disabled {
+          opacity: 0.3;
+          cursor: not-allowed;
+      }
+
+      .toolbar .separator {
+          width: 1px;
+          height: 28px;
+          background: rgba(0, 0, 0, 0.1);
+          margin: 0 4px;
+      }
       
       @keyframes active-pulse {
           0%, 100% { opacity: 0.6; transform: translateX(-50%) scaleX(1); }
@@ -160,6 +184,9 @@
     <div id="container">
       <canvas id="webgpu-canvas" tabindex="0"></canvas>
       <div class="toolbar">
+        <button id="undo-btn" class="undo-btn" style="--brush-color: #555555;">↩</button>
+        <button id="redo-btn" class="redo-btn" style="--brush-color: #555555;">↪</button>
+        <div class="separator"></div>
         <button id="brush-0-btn" class="active" style="--brush-color: #000000;">画笔 1 (黑)</button>
         <button id="eraser-btn" style="--brush-color: #007aff;">橡皮擦</button>
         <button id="brush-1-btn" style="--brush-color: #ff3b30;">画笔 2 (红)</button>

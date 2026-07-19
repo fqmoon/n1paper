@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 #pragma once
+#include "timeline.h"
 #include "uthash/utarray.h"
 #include "cglm/cglm.h"
 #include <stdint.h>
@@ -14,6 +15,7 @@ typedef struct StrokeContext
     UT_array points;
     UT_array strokes;
     vec2 aabb[2];
+    Timeline timeline;
 } StrokeContext;
 
 // TODO 缺少个性化初始参数
@@ -42,3 +44,12 @@ void StrokeContext_last_stroke_add_point(
     float pressure, float tilt, float ori, uint64_t time);
 
 bool StrokeContext_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
+void StrokeContext_recompute_aabb(StrokeContext *ctx);
+
+uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx);
+uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx);
+void StrokeContext_timeline_commit_stroke(StrokeContext *ctx);
+void StrokeContext_timeline_undo(StrokeContext *ctx);
+void StrokeContext_timeline_redo(StrokeContext *ctx);
+bool StrokeContext_timeline_can_undo(const StrokeContext *ctx);
+bool StrokeContext_timeline_can_redo(const StrokeContext *ctx);

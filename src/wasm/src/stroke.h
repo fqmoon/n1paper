@@ -3,6 +3,7 @@
 
 #pragma once
 #include "stroke_point.h"
+#include "timeline.h"
 #include "uthash/utarray.h"
 #include "cglm/cglm.h"
 #include <stdint.h>
@@ -13,8 +14,8 @@ typedef struct Stroke
     uint32_t point_idx;
     uint32_t point_count;
     vec2 aabb[2];
-    uint32_t visible;
-    uint32_t padding;
+    uint32_t created_at;
+    uint32_t erased_at;
 } Stroke;
 
 extern const UT_icd stroke_icd;

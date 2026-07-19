@@ -5,6 +5,7 @@
 #include "stroke_context.h"
 #include "stroke.h"
 #include "stroke_point.h"
+#include "timeline.h"
 
 float point_to_segment_dist_sq(float px, float py, float x1, float y1, float x2, float y2)
 {
@@ -32,9 +33,9 @@ float point_to_segment_dist_sq(float px, float py, float x1, float y1, float x2,
     return dx * dx + dy * dy;
 }
 
-bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stroke, float x1, float y1, float x2, float y2, float radius)
+bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stroke, uint32_t current_pos, float x1, float y1, float x2, float y2, float radius)
 {
-    if (!stroke->visible)
+    if (!timeline_stroke_is_visible(stroke->created_at, stroke->erased_at, current_pos))
     {
         return false;
     }

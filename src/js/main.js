@@ -358,6 +358,20 @@ class App {
         this.requestRenderOnce();
     }
 
+    undo() {
+        if (this.activeLayer) {
+            this.activeLayer.undo();
+            this.requestRenderOnce();
+        }
+    }
+
+    redo() {
+        if (this.activeLayer) {
+            this.activeLayer.redo();
+            this.requestRenderOnce();
+        }
+    }
+
     switchBrush(index) {
         if (index < 0 || index >= this.brushes.length) return;
 
@@ -443,6 +457,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (resizeBtn) {
         resizeBtn.addEventListener('click', () => {
             app.handleResize();
+        });
+    }
+
+    const undoBtn = document.getElementById('undo-btn');
+    const redoBtn = document.getElementById('redo-btn');
+
+    if (undoBtn) {
+        undoBtn.addEventListener('click', () => {
+            app.undo();
+        });
+    }
+
+    if (redoBtn) {
+        redoBtn.addEventListener('click', () => {
+            app.redo();
         });
     }
 

@@ -120,6 +120,41 @@ export class Layer {
         return this.renderContext.getStrokesGpuObj(this._curRenderType);
     }
 
+    _syncTimelinePos() {
+        const exports = this.wasmModule.instance.exports;
+        const pos = exports.sd_timeline_get_pos(this._wasmCtx);
+        this.renderContext.getStrokesGpuObj('history').setTimelinePos(pos);
+    }
+
+    undo() {
+        const exports = this.wasmModule.instance.exports;
+        if (!exports.sd_timeline_can_undo(this._wasmCtx)) return;
+        exports.sd_timeline_undo(this._wasmCtx);
+        exports.sd_recompute_aabb(this._wasmCtx);
+
+        this._syncTimelinePos();
+        this._syncAABB();
+        this.setNeedsRedraw(true);
+    }
+
+    redo() {
+        const exports = this.wasmModule.instance.exports;
+        if (!exports.sd_timeline_can_redo(this._wasmCtx)) return;
+        exports.sd_timeline_redo(this._wasmCtx);
+        exports.sd_recompute_aabb(this._wasmCtx);
+
+        this._syncTimelinePos();
+        this._syncAABB();
+        this.setNeedsRedraw(true);
+    }
+
+    _syncAABB() {
+        const exports = this.wasmModule.instance.exports;
+        const aabbPtr = exports.sd_get_aabb(this._wasmCtx);
+        const aabbView = new Float32Array(exports.HEAPU8.buffer, aabbPtr, 4);
+        this.renderContext.getStrokesGpuObj('history').writeAabb(aabbView);
+    }
+
     strokeStart(x, y, pressure, tilt, ori, time, brush) {
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
@@ -259,7 +294,11 @@ export class Layer {
         // 1. Concat/append the drawing stroke to the history context
         exports.sd_concat_strokecontext(this._wasmCtx, this._wasmDrawingCtx);
 
-        // 2. Get the index of the newly added stroke in history context
+        // 2. Commit to timeline (advance pos, set created_at on the new stroke)
+        exports.sd_timeline_commit_stroke(this._wasmCtx);
+        this._syncTimelinePos();
+
+        // 3. Get the index of the newly added stroke in history context
         const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
         const newStrokeId = strokeCount - 1;
 
@@ -342,7 +381,8 @@ export class Layer {
 
         if (erased) {
             this.setNeedsRedraw(true);
-            // Full GPU buffer update with modified stroke visibility
+            this._syncTimelinePos();
+            // Full GPU buffer update with modified stroke erased_at
             const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
 
             if (strokeCount > 0) {
@@ -382,6 +422,7 @@ export class Layer {
         this.renderContext.getStrokesGpuObj('history').clear();
         this.renderContext.getStrokesGpuObj('drawing').clear();
 
+        this._syncTimelinePos();
         this.setNeedsRedraw(true);
     }
 

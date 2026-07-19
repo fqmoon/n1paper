@@ -8,7 +8,7 @@ export class StrokesGpuObject {
     /**
      * @param {GPUDevice} device 
      */
-    constructor(device, pointIncStep, strokeIncStep) {
+    constructor(device, pointIncStep, strokeIncStep, initialTimelinePos = 0) {
         console.assert(device, "device is null")
         console.assert(pointIncStep > 0, "pointIncStep wrong")
         console.assert(strokeIncStep > 0, "strokeIncStep wrong")
@@ -34,6 +34,10 @@ export class StrokesGpuObject {
                 binding: 3,
                 visibility: GPUShaderStage.VERTEX,
                 buffer: { type: "uniform" }
+            }, {
+                binding: 4,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: "uniform" }
             }]
         })
 
@@ -47,6 +51,11 @@ export class StrokesGpuObject {
             size: 16,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         })
+        this._timelinePosBuf = this._device.createBuffer({
+            size: 4,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        })
+        this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([initialTimelinePos]));
         this._bindGroup = null;
 
         let points = new Uint8Array(this._pointIncStep);
@@ -75,6 +84,9 @@ export class StrokesGpuObject {
             }, {
                 binding: 3,
                 resource: { buffer: this._strokeAabbBuffer }
+            }, {
+                binding: 4,
+                resource: { buffer: this._timelinePosBuf }
             }]
         })
     }
@@ -118,6 +130,14 @@ export class StrokesGpuObject {
         });
     }
 
+    setTimelinePos(pos) {
+        this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([pos]));
+    }
+
+    writeAabb(aabbData) {
+        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, aabbData);
+    }
+
     clear() {
         const emptyData = new Uint8Array(4);
         this.writeAllData({
@@ -128,6 +148,7 @@ export class StrokesGpuObject {
             strokeCount: 0,
             strokeAabbData: new Float32Array([0, 0, 0, 0]),
         });
+        this.setTimelinePos(0);
     }
 
     _writeData({ pointsData, pointBufferOffset,
@@ -188,6 +209,10 @@ export class StrokesGpuObject {
         if (this._strokeAabbBuffer) {
             this._strokeAabbBuffer.destroy();
             this._strokeAabbBuffer = null;
+        }
+        if (this._timelinePosBuf) {
+            this._timelinePosBuf.destroy();
+            this._timelinePosBuf = null;
         }
     }
 }

@@ -35,6 +35,9 @@ void StrokeContext_init(StrokeContext *ctx)
     utarray_init(&ctx->strokes, &stroke_icd);
     utarray_reserve(&ctx->strokes, DEFAULT_STROKE_CNT);
 
+    ctx->timeline.pos = 0;
+    ctx->timeline.end = 0;
+
     glm_aabb2d_invalidate(ctx->aabb);
 }
 
@@ -64,6 +67,8 @@ void StrokeContext_clear(StrokeContext *ctx)
 
     utarray_clear(&ctx->points);
     utarray_clear(&ctx->strokes);
+    ctx->timeline.pos = 0;
+    ctx->timeline.end = 0;
     glm_aabb2d_invalidate(ctx->aabb);
 }
 
@@ -106,6 +111,8 @@ uint32_t StrokeContext_create_stroke(StrokeContext *ctx)
     {
         stroke->point_idx = utarray_len(&ctx->points);
         stroke->point_count = 0;
+        stroke->created_at = 1;  // visible by default (overwritten by timeline_commit for history)
+        stroke->erased_at = TIMELINE_NONE;
     }
 
     return stroke_id;
@@ -197,32 +204,55 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
     }
 }
 
+static void clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max)
+{
+    uint32_t count = utarray_len(&ctx->strokes);
+    for (uint32_t i = 0; i < count; i++)
+    {
+        Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
+        if (old_c < s->created_at && s->created_at <= old_max)
+            s->created_at = TIMELINE_NONE;
+        if (old_c < s->erased_at && s->erased_at <= old_max)
+            s->erased_at = TIMELINE_NONE;
+    }
+}
+
 bool StrokeContext_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius)
 {
     if (!ctx)
         return false;
 
+    uint32_t current_pos = ctx->timeline.pos;
     bool erased_any = false;
     uint32_t stroke_count = utarray_len(&ctx->strokes);
+
     for (uint32_t i = 0; i < stroke_count; i++)
     {
         Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
-        if (check_stroke_segment_collision(ctx, stroke, x1, y1, x2, y2, radius))
+        if (!timeline_stroke_is_visible(stroke->created_at, stroke->erased_at, current_pos))
+            continue;
+        if (check_stroke_segment_collision(ctx, stroke, current_pos, x1, y1, x2, y2, radius))
         {
-            stroke->visible = 0;
-            erased_any = true;
+            if (!erased_any)
+            {
+                erased_any = true;
+                if (current_pos < ctx->timeline.end)
+                    clean_stale_range(ctx, current_pos, ctx->timeline.end);
+                ctx->timeline.pos++;
+                ctx->timeline.end = ctx->timeline.pos;
+            }
+            stroke->erased_at = ctx->timeline.pos;
         }
     }
 
-    // 如果发生了擦除，这里会把笔画包围盒缩小，比较浪费性能
-    // LATER 目前是合理的，但后面实现了UNDO/REDO之后应该有一个tree结构来存
     if (erased_any)
     {
         glm_aabb2d_invalidate(ctx->aabb);
+        uint32_t new_pos = ctx->timeline.pos;
         for (uint32_t i = 0; i < stroke_count; i++)
         {
             Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
-            if (s->visible)
+            if (timeline_stroke_is_visible(s->created_at, s->erased_at, new_pos))
             {
                 glm_aabb2d_merge(ctx->aabb, s->aabb, ctx->aabb);
             }
@@ -230,4 +260,73 @@ bool StrokeContext_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2
     }
 
     return erased_any;
+}
+
+void StrokeContext_recompute_aabb(StrokeContext *ctx)
+{
+    if (!ctx) return;
+    glm_aabb2d_invalidate(ctx->aabb);
+    uint32_t count = utarray_len(&ctx->strokes);
+    for (uint32_t i = 0; i < count; i++)
+    {
+        Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
+        if (timeline_stroke_is_visible(s->created_at, s->erased_at, ctx->timeline.pos))
+        {
+            glm_aabb2d_merge(ctx->aabb, s->aabb, ctx->aabb);
+        }
+    }
+}
+
+uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx)
+{
+    return ctx->timeline.pos;
+}
+
+uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx)
+{
+    return ctx->timeline.end;
+}
+
+void StrokeContext_timeline_commit_stroke(StrokeContext *ctx)
+{
+    if (!ctx) return;
+
+    uint32_t old_c = ctx->timeline.pos;
+    uint32_t old_max = ctx->timeline.end;
+
+    if (old_c < old_max)
+        clean_stale_range(ctx, old_c, old_max);
+
+    ctx->timeline.pos++;
+    ctx->timeline.end = ctx->timeline.pos;
+
+    uint32_t count = utarray_len(&ctx->strokes);
+    if (count > 0)
+    {
+        Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, count - 1);
+        s->created_at = ctx->timeline.pos;
+        s->erased_at = TIMELINE_NONE;
+    }
+}
+
+void StrokeContext_timeline_undo(StrokeContext *ctx)
+{
+    if (!ctx || ctx->timeline.pos == 0) return;
+    ctx->timeline.pos--;
+}
+
+void StrokeContext_timeline_redo(StrokeContext *ctx)
+{
+    if (!ctx || ctx->timeline.pos >= ctx->timeline.end) return;
+    ctx->timeline.pos++;
+}
+
+bool StrokeContext_timeline_can_undo(const StrokeContext *ctx)
+{
+    return ctx && ctx->timeline.pos > 0;
+}
+
+bool StrokeContext_timeline_can_redo(const StrokeContext *ctx)
+{
+    return ctx && ctx->timeline.pos < ctx->timeline.end;
 }

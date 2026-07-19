@@ -32,6 +32,7 @@ fn viewToProj(pos: vec2f, aspect: f32) -> vec2f {
 @group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
 @group(0) @binding(2) var<uniform> stroke_cnt: u32;
 @group(0) @binding(3) var<uniform> stroke_aabb: vec4f;
+@group(0) @binding(4) var<uniform> timeline_pos: u32;
 
 struct StrokePoint {
     x: f32,
@@ -50,8 +51,8 @@ struct Stroke {
     point_count: u32,
     aabb_min: vec2f,
     aabb_max: vec2f,
-    visible: u32,
-    padding: u32,
+    created_at: u32,
+    erased_at: u32,
 };
 
 fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
@@ -122,7 +123,7 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     }
     
     let stroke = strokes[s - 1u];
-    if (stroke.visible == 0u) {
+    if (stroke.created_at == 0u || stroke.created_at > timeline_pos || (stroke.erased_at != 0u && stroke.erased_at <= timeline_pos)) {
         continue;
     }
     

@@ -98,3 +98,43 @@ SD_API bool sd_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, fl
 {
     return StrokeContext_erase_stroke(ctx, x1, y1, x2, y2, radius);
 }
+
+SD_API void sd_recompute_aabb(StrokeContext *ctx)
+{
+    StrokeContext_recompute_aabb(ctx);
+}
+
+SD_API uint32_t sd_timeline_get_pos(const StrokeContext *ctx)
+{
+    return StrokeContext_timeline_get_pos(ctx);
+}
+
+SD_API uint32_t sd_timeline_get_end(const StrokeContext *ctx)
+{
+    return StrokeContext_timeline_get_end(ctx);
+}
+
+SD_API void sd_timeline_commit_stroke(StrokeContext *ctx)
+{
+    StrokeContext_timeline_commit_stroke(ctx);
+}
+
+SD_API void sd_timeline_undo(StrokeContext *ctx)
+{
+    StrokeContext_timeline_undo(ctx);
+}
+
+SD_API void sd_timeline_redo(StrokeContext *ctx)
+{
+    StrokeContext_timeline_redo(ctx);
+}
+
+SD_API bool sd_timeline_can_undo(const StrokeContext *ctx)
+{
+    return StrokeContext_timeline_can_undo(ctx);
+}
+
+SD_API bool sd_timeline_can_redo(const StrokeContext *ctx)
+{
+    return StrokeContext_timeline_can_redo(ctx);
+}

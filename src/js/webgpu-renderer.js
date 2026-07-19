@@ -112,6 +112,10 @@ export class WebGPURenderer {
                 binding: 3,
                 visibility: GPUShaderStage.VERTEX,
                 buffer: { type: "uniform" }
+            }, {
+                binding: 4,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: "uniform" }
             }]
         })
 

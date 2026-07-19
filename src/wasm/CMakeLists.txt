@@ -10,6 +10,7 @@ add_executable(app
   src/stroke.c
   src/stroke_point.c
   src/algorithm.c
+  src/timeline.c
 )
 
 target_include_directories(app PRIVATE
