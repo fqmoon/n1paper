@@ -1,3 +1,6 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
 # 架构决策记录 (ADR)：橡皮擦擦除时 GPU 缓冲区的精细化更新策略
 
 ## 状态

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 export class Viewer {
     constructor() {
         this._arr = new Float32Array([0, 0, 1.0]);

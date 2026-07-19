@@ -1,3 +1,6 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
 # 架构决策记录 (ADR)：支持笔触取消的三上下文（Triple Context）架构设计
 
 ## 状态

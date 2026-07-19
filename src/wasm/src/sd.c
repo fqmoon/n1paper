@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 #include "sd.h"
 #include "stroke_context.h"
 #include "stroke.h"

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 // 渲染上下文
 // 含有一切渲染相关资源，包括：渲染器、场景资源管理器
 

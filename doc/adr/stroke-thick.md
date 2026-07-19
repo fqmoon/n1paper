@@ -1,3 +1,6 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
 # 架构决策记录 (ADR)：基于视口相对速度的动态笔触粗细设计
 
 ## 状态

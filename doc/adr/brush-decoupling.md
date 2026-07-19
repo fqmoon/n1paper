@@ -1,3 +1,6 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
 # 架构决策记录 (ADR)：画笔工具解耦与动态颜色管线设计
 
 ## 状态

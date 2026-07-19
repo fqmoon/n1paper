@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 struct SceneUniforms {
     resolution: vec2f, // 画布的宽和高
 };

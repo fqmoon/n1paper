@@ -1,5 +1,7 @@
 # 简述
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 这是一个WebGPU+WASM（C语言）的电子手写笔记项目，起因在于我想学习WebGPU和C语言，以及市面上没有一个如我所想的特定功能的软件。
 
 特色功能：与一般的笔记不同，该项目的灵魂在于双图层叠加。
@@ -65,3 +67,7 @@
   - `./tools/build-all.sh` 一键编译与打包脚本。
   - `./tools/wasm-compile.sh` 编译底层计算模块并将产物拷贝到对应目录的脚本。
   - `./tools/serve.py` （备用）支持 HTTPS 的开发测试服务器。
+
+# License
+
+MIT License © 2026 [fqmoon](https://github.com/fqmoon)
