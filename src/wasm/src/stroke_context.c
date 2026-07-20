@@ -257,6 +257,9 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
         for (uint32_t i = 0; i < stroke_count; i++)
         {
             Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
+            if (ctx->timeline.pos < ctx->timeline.end &&
+                s->created_at > ctx->timeline.pos && s->created_at <= ctx->timeline.end)
+                continue;
             if (timeline_stroke_is_visible(s->created_at, s->erased_at, gp))
                 glm_aabb2d_merge(ctx->aabb, s->aabb, ctx->aabb);
         }
