@@ -410,8 +410,22 @@ export class Layer {
         this._lastEraserPoint = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
+            // erase_flush 中执行了 clean_stale_range, 可能修改了 stale 笔画的
+            // created_at/erased_at, 需要重新上传完整 strokes 数组到 GPU
+            const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
+            if (strokeCount > 0) {
+                const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
+                const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
+                const aabbPtr = exports.sd_get_aabb(this._wasmCtx);
+                const aabbView = new Float32Array(exports.HEAPU8.buffer, aabbPtr, 4);
+                this._getCurStrokesGpuObj().writeStrokesOnlyData({
+                    strokesData,
+                    strokeBufferOffset: 0,
+                    strokeCount,
+                    strokeAabbData: aabbView,
+                });
+            }
             this._syncTimelinePos();
-            this._syncAABB();
             this.setNeedsRedraw(true);
         }
     }

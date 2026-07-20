@@ -223,12 +223,10 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
 {
     if (!ctx) return false;
 
-    // 首次调用:预占位 gesture_pos, 必要时清理 stale 数据
+    // 首次调用:预占位 gesture_pos (stale 清理延迟到 erase_flush 执行)
     if (ctx->timeline.gesture_pos == 0)
     {
         ctx->timeline.gesture_pos = ctx->timeline.pos + 1;
-        if (ctx->timeline.pos < ctx->timeline.end)
-            clean_stale_range(ctx, ctx->timeline.pos, ctx->timeline.end);
     }
 
     uint32_t gp = ctx->timeline.gesture_pos;
@@ -238,6 +236,12 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
     for (uint32_t i = 0; i < stroke_count; i++)
     {
         Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
+
+        // 跳过 stale 笔画(undo 后被跳过的未来 action),它们将在 erase_flush 中被清理
+        if (ctx->timeline.pos < ctx->timeline.end &&
+            stroke->created_at > ctx->timeline.pos && stroke->created_at <= ctx->timeline.end)
+            continue;
+
         if (!timeline_stroke_is_visible(stroke->created_at, stroke->erased_at, gp))
             continue;
         if (check_stroke_segment_collision(ctx, stroke, gp, x1, y1, x2, y2, radius))
@@ -286,6 +290,10 @@ bool StrokeContext_erase_flush(StrokeContext *ctx)
         ctx->timeline.gesture_pos = 0;
         return false;
     }
+
+    // 确认有笔画被标记后才执行 stale 清理并推进时间线
+    if (ctx->timeline.pos < ctx->timeline.end)
+        clean_stale_range(ctx, ctx->timeline.pos, ctx->timeline.end);
 
     ctx->timeline.pos = gp;
     ctx->timeline.end = gp;
