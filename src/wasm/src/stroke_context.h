@@ -43,11 +43,13 @@ void StrokeContext_last_stroke_add_point(
     StrokeContext *ctx, float x, float y, float z, float width, uint32_t color,
     float pressure, float tilt, float ori, uint64_t time);
 
-bool StrokeContext_erase_stroke(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
+bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
+bool StrokeContext_erase_flush(StrokeContext *ctx);
 void StrokeContext_recompute_aabb(StrokeContext *ctx);
 
 uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx);
 uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx);
+uint32_t StrokeContext_timeline_get_visible_pos(const StrokeContext *ctx);
 void StrokeContext_timeline_commit_stroke(StrokeContext *ctx);
 void StrokeContext_timeline_undo(StrokeContext *ctx);
 void StrokeContext_timeline_redo(StrokeContext *ctx);

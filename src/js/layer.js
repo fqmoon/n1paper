@@ -122,7 +122,7 @@ export class Layer {
 
     _syncTimelinePos() {
         const exports = this.wasmModule.instance.exports;
-        const pos = exports.sd_timeline_get_pos(this._wasmCtx);
+        const pos = exports.sd_timeline_get_visible_pos(this._wasmCtx);
         this.renderContext.getStrokesGpuObj('history').setTimelinePos(pos);
     }
 
@@ -368,12 +368,12 @@ export class Layer {
         if (this._lastEraserPoint) {
             const x1 = this._lastEraserPoint.x;
             const y1 = this._lastEraserPoint.y;
-            if (exports.sd_erase_stroke(this._wasmCtx, x1, y1, worldX, worldY, radius)) {
+            if (exports.sd_erase_mark(this._wasmCtx, x1, y1, worldX, worldY, radius)) {
                 erased = true;
             }
         } else {
             // First point
-            if (exports.sd_erase_stroke(this._wasmCtx, worldX, worldY, worldX, worldY, radius)) {
+            if (exports.sd_erase_mark(this._wasmCtx, worldX, worldY, worldX, worldY, radius)) {
                 erased = true;
             }
         }
@@ -408,6 +408,12 @@ export class Layer {
 
     eraseEnd() {
         this._lastEraserPoint = null;
+        const exports = this.wasmModule.instance.exports;
+        if (exports.sd_erase_flush(this._wasmCtx)) {
+            this._syncTimelinePos();
+            this._syncAABB();
+            this.setNeedsRedraw(true);
+        }
     }
 
     clear() {
