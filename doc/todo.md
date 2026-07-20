@@ -1,19 +1,10 @@
 # TODO
 
-## 撤销新笔画BUG
+~~## 撤销新笔画BUG~~ (已修复)
 
-功能BUG：undo撤销新的笔画，再画笔画，被撤销的笔画会重新出现
-
-bug 原因已确认: timeline_commit_stroke 中的 clean_stale_range 会将废弃时间线上的 stroke 的 created_at/erased_at 清零(TIMELINE_NONE),但 这些改动只在 C 侧 WASM memory 中,未被同步到 GPU buffer。strokeEnd 只上传了新 stroke 的数据(offset = newStrokeId),旧的 GPU buffer 中仍保留着旧的 created_at/erased_at,导致 shader 认为 stroke 可见。
-修复方案: strokeEnd 中,如果 timeline_commit_stroke 触发了 stale cleanup(即 old_c < old_max),需要重新上传完整的 strokes buffer 到 GPU,而不仅仅上传新增的那一条。
-layer.js:strokeEnd 中,在 sd_timeline_commit_stroke 之后加上:
-const fullStrokesPtr = exports.sd_get_strokes(this._wasmCtx);
-const fullStrokesData = new Uint8Array(exports.HEAPU8.buffer, fullStrokesPtr, strokeCount * this._sizeofStroke);
-// 用 writeStrokesOnlyData 上传完整 strokes buffer + AABB
-this._getCurStrokesGpuObj().writeStrokesOnlyData({
-    strokesData: fullStrokesData, strokeBufferOffset: 0,
-    strokeCount, strokeAabbData: aabbView,
-});
+~~功能BUG：undo撤销新的笔画，再画笔画，被撤销的笔画会重新出现~~
+~~原因: timeline_commit_stroke 的 clean_stale_range 修改了C侧多个 stroke 的 created_at/erased_at,但 strokeEnd 只上传了新 stroke 到 GPU,旧数据未同步。~~
+~~修复: strokeEnd 改为上传完整 strokes buffer (offset=0),而非只传单条 (offset=newStrokeId)。~~
 
 ## 快捷键
 

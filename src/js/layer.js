@@ -302,27 +302,28 @@ export class Layer {
         const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
         const newStrokeId = strokeCount - 1;
 
-        // 3. Get the stroke and point data from history context to upload to GPU
+        // 4. Get point data from history context (new points only)
         const stroke = exports.sd_get_stroke_at(this._wasmCtx, newStrokeId);
-        const strokeCnt = 1;
-
         const pointIdx = exports.sd_stroke_get_point_idx(stroke);
         const pointCnt = exports.sd_stroke_get_point_count(stroke);
         const point = exports.sd_get_point_at(this._wasmCtx, pointIdx);
-
         const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
-        const strokesData = new Uint8Array(exports.HEAPU8.buffer, stroke, strokeCnt * this._sizeofStroke);
+
+        // 5. Upload ALL strokes from offset 0 (timeline_commit_stroke may have
+        //    modified old strokes' created_at/erased_at via stale cleanup)
+        const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
+        const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
 
         const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
         const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
 
-        // 4. Update the history render state and GPU buffers
+        // 6. Update the history render state and GPU buffers
         this._curRenderType = 'history';
         this._getCurStrokesGpuObj().writeAllData({
             pointsData: pointsData,
             pointBufferOffset: pointIdx * this._sizeofPoint,
             strokesData: strokesData,
-            strokeBufferOffset: newStrokeId * this._sizeofStroke,
+            strokeBufferOffset: 0,
             strokeCount: strokeCount,
             strokeAabbData: aabbView,
         });
