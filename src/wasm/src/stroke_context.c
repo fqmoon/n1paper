@@ -206,6 +206,12 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
     }
 }
 
+static bool timeline_stroke_is_stale(const StrokeContext *ctx, const Stroke *s)
+{
+    return ctx->timeline.pos < ctx->timeline.end &&
+           s->created_at > ctx->timeline.pos && s->created_at <= ctx->timeline.end;
+}
+
 static void clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max)
 {
     uint32_t count = utarray_len(&ctx->strokes);
@@ -223,7 +229,6 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
 {
     if (!ctx) return false;
 
-    // 首次调用:预占位 gesture_pos (stale 清理延迟到 erase_flush 执行)
     if (ctx->timeline.gesture_pos == 0)
     {
         ctx->timeline.gesture_pos = ctx->timeline.pos + 1;
@@ -237,9 +242,7 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
     {
         Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
 
-        // 跳过 stale 笔画(undo 后被跳过的未来 action),它们将在 erase_flush 中被清理
-        if (ctx->timeline.pos < ctx->timeline.end &&
-            stroke->created_at > ctx->timeline.pos && stroke->created_at <= ctx->timeline.end)
+        if (timeline_stroke_is_stale(ctx, stroke))
             continue;
 
         if (!timeline_stroke_is_visible(stroke->created_at, stroke->erased_at, gp))
@@ -257,8 +260,7 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
         for (uint32_t i = 0; i < stroke_count; i++)
         {
             Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
-            if (ctx->timeline.pos < ctx->timeline.end &&
-                s->created_at > ctx->timeline.pos && s->created_at <= ctx->timeline.end)
+            if (timeline_stroke_is_stale(ctx, s))
                 continue;
             if (timeline_stroke_is_visible(s->created_at, s->erased_at, gp))
                 glm_aabb2d_merge(ctx->aabb, s->aabb, ctx->aabb);
