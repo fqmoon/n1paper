@@ -24,8 +24,8 @@ export class RenderContext {
 
         const sizeofPoint = wasmModule.instance.exports.sd_sizeof_point();
         const sizeofStroke = wasmModule.instance.exports.sd_sizeof_stroke();
-        this._historyStrokesGpuObj = new StrokesGpuObject(device, 10000 * sizeofPoint, 1000 * sizeofStroke, 0);
-        this._drawingStrokesGpuObj = new StrokesGpuObject(device, 2 * sizeofPoint, sizeofStroke, 0xFFFFFFFF);
+        this._historyStrokesGpuObj = new StrokesGpuObject(device, 10000 * sizeofPoint, 1000 * sizeofStroke);
+        this._drawingStrokesGpuObj = new StrokesGpuObject(device, 2 * sizeofPoint, sizeofStroke);
         this._wasmModule = wasmModule;
     }
 

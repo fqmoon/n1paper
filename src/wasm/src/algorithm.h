@@ -7,6 +7,7 @@
 
 typedef struct StrokeContext StrokeContext;
 typedef struct Stroke Stroke;
+typedef struct Timeline Timeline;
 
 float point_to_segment_dist_sq(float px, float py, float x1, float y1, float x2, float y2);
-bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stroke, uint32_t current_pos, float x1, float y1, float x2, float y2, float radius);
+bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stroke, const Timeline *tl, float x1, float y1, float x2, float y2, float radius);

@@ -8,7 +8,7 @@ export class StrokesGpuObject {
     /**
      * @param {GPUDevice} device 
      */
-    constructor(device, pointIncStep, strokeIncStep, initialTimelinePos = 0) {
+    constructor(device, pointIncStep, strokeIncStep) {
         console.assert(device, "device is null")
         console.assert(pointIncStep > 0, "pointIncStep wrong")
         console.assert(strokeIncStep > 0, "strokeIncStep wrong")
@@ -55,7 +55,7 @@ export class StrokesGpuObject {
             size: 4,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         })
-        this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([initialTimelinePos]));
+        this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([0]));
         this._bindGroup = null;
 
         let points = new Uint8Array(this._pointIncStep);

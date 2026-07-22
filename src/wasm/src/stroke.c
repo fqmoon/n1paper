@@ -36,8 +36,8 @@ void Stroke_init(Stroke *stroke)
 
     stroke->point_idx = 0;
     stroke->point_count = 0;
-    stroke->created_at = TIMELINE_NONE;
-    stroke->erased_at = TIMELINE_NONE;
+    stroke->created_at = UINT32_MAX;
+    stroke->erased_at = UINT32_MAX;
 
     glm_aabb2d_invalidate(stroke->aabb);
 }

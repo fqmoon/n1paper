@@ -123,7 +123,7 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     }
     
     let stroke = strokes[s - 1u];
-    if (stroke.created_at == 0u || stroke.created_at > timeline_pos || (stroke.erased_at != 0u && stroke.erased_at <= timeline_pos)) {
+    if (stroke.created_at == 0xFFFFFFFFu || stroke.created_at > timeline_pos || stroke.erased_at <= timeline_pos) {
         continue;
     }
     

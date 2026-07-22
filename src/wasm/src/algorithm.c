@@ -33,12 +33,10 @@ float point_to_segment_dist_sq(float px, float py, float x1, float y1, float x2,
     return dx * dx + dy * dy;
 }
 
-bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stroke, uint32_t current_pos, float x1, float y1, float x2, float y2, float radius)
+bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stroke, const Timeline *tl, float x1, float y1, float x2, float y2, float radius)
 {
-    if (!timeline_stroke_is_visible(stroke->created_at, stroke->erased_at, current_pos))
-    {
+    if (!timeline_stroke_is_visible(tl, stroke->created_at, stroke->erased_at))
         return false;
-    }
 
     float eraser_min_x = (x1 < x2 ? x1 : x2) - radius;
     float eraser_max_x = (x1 > x2 ? x1 : x2) + radius;
