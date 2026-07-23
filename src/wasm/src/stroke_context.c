@@ -109,8 +109,6 @@ uint32_t StrokeContext_create_stroke(StrokeContext *ctx)
     {
         stroke->point_idx = utarray_len(&ctx->points);
         stroke->point_count = 0;
-        stroke->created_at = 0;  // timeline_commit 会覆写; 0 = 自始存在(预览/未提交)
-        stroke->erased_at = UINT32_MAX;
     }
 
     return stroke_id;
@@ -187,11 +185,22 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
     CHECK(dst && src);
 
     uint32_t src_strokes_cnt = StrokeContext_get_stroke_count(src);
+    if (src_strokes_cnt == 0)
+        return;
+
+    if (dst->timeline.pos < dst->timeline.end)
+        StrokeContext_clean_stale_range(dst, dst->timeline.pos, dst->timeline.end);
+
     for (uint32_t i = 0; i < src_strokes_cnt; i++)
     {
         Stroke *src_stroke = StrokeContext_get_stroke_at(src, i);
         CHECK(src_stroke);
         StrokeContext_create_stroke(dst);
+
+        Stroke *dst_stroke = StrokeContext_get_stroke_at(dst, StrokeContext_get_stroke_count(dst) - 1);
+        CHECK(dst_stroke);
+        dst_stroke->created_at = dst->timeline.pos + 1;
+        dst_stroke->erased_at = UINT32_MAX;
 
         for (uint32_t j = 0; j < src_stroke->point_count; j++)
         {
@@ -200,6 +209,9 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
             StrokeContext_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->z, src_point->width, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->time);
         }
     }
+
+    dst->timeline.pos += 1;
+    dst->timeline.end = dst->timeline.pos;
 }
 
 void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max)
@@ -319,26 +331,14 @@ uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx)
     return ctx->timeline.end;
 }
 
-void StrokeContext_timeline_commit_stroke(StrokeContext *ctx)
+void StrokeContext_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id)
 {
     if (!ctx) return;
 
-    uint32_t old_c = ctx->timeline.pos;
-    uint32_t old_max = ctx->timeline.end;
+    Stroke *s = StrokeContext_get_stroke_at(ctx, stroke_id);
+    if (!s) return;
 
-    if (old_c < old_max)
-        StrokeContext_clean_stale_range(ctx, old_c, old_max);
-
-    ctx->timeline.pos++;
-    ctx->timeline.end = ctx->timeline.pos;
-
-    uint32_t count = utarray_len(&ctx->strokes);
-    if (count > 0)
-    {
-        Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, count - 1);
-        s->created_at = ctx->timeline.pos;
-        s->erased_at = UINT32_MAX;
-    }
+    s->created_at = 0;
 }
 
 void StrokeContext_timeline_undo(StrokeContext *ctx)

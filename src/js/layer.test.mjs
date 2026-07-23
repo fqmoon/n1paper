@@ -35,6 +35,7 @@ beforeAll(async () => {
                 sd_sizeof_stroke: () => 32,
                 sd_sizeof_point: () => 16,
                 sd_create_stroke: () => 0,
+                sd_set_stroke_always_visible: () => {},
                 sd_add_point: () => {},
                 sd_get_points: () => 0,
                 sd_get_point_count: () => 1,
@@ -48,7 +49,9 @@ beforeAll(async () => {
                 sd_get_point_at: () => 0,
                 sd_delete_strokecontext: () => {},
                 sd_concat_strokecontext: () => {},
-                sd_erase_stroke: () => true,
+                sd_erase_mark: () => true,
+                sd_erase_flush: () => false,
+                sd_timeline_get_visible_pos: () => 0,
                 HEAPU8: new Uint8Array(1024)
             }
         }

@@ -196,6 +196,7 @@ export class Layer {
             const ctx = this._wasmDrawingCtx;
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
+            exports.sd_set_stroke_always_visible(ctx, strokeId);
             this._currentDrawingStrokeId = strokeId;
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
         }
@@ -204,6 +205,7 @@ export class Layer {
             const ctx = this._wasmSegmentCtx;
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
+            exports.sd_set_stroke_always_visible(ctx, strokeId);
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
 
             this._curRenderType = 'drawing';
@@ -293,12 +295,9 @@ export class Layer {
 
         // 1. Concat/append the drawing stroke to the history context
         exports.sd_concat_strokecontext(this._wasmCtx, this._wasmDrawingCtx);
-
-        // 2. Commit to timeline (advance pos, set created_at on the new stroke)
-        exports.sd_timeline_commit_stroke(this._wasmCtx);
         this._syncTimelinePos();
 
-        // 3. Get the index of the newly added stroke in history context
+        // 2. Get the index of the newly added stroke in history context
         const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
         const newStrokeId = strokeCount - 1;
 
@@ -505,7 +504,8 @@ export class Layer {
 
                 // Reset segment context and seed it with the last point for the next frame
                 exports.sd_clear_strokecontext(ctx);
-                exports.sd_create_stroke(ctx);
+                const reseedStrokeId = exports.sd_create_stroke(ctx);
+                exports.sd_set_stroke_always_visible(ctx, reseedStrokeId);
                 const lst = this._lastTouchPoint;
                 if (lst) {
                     exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);

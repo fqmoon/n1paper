@@ -124,9 +124,9 @@ SD_API uint32_t sd_timeline_get_end(const StrokeContext *ctx)
     return StrokeContext_timeline_get_end(ctx);
 }
 
-SD_API void sd_timeline_commit_stroke(StrokeContext *ctx)
+SD_API void sd_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id)
 {
-    StrokeContext_timeline_commit_stroke(ctx);
+    StrokeContext_set_stroke_always_visible(ctx, stroke_id);
 }
 
 SD_API void sd_timeline_undo(StrokeContext *ctx)

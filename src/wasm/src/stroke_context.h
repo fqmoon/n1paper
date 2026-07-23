@@ -38,6 +38,7 @@ const vec2 *StrokeContext_get_stroke_aabb(const StrokeContext *ctx, uint32_t str
 const vec2 *StrokeContext_get_aabb(const StrokeContext *ctx);
 
 uint32_t StrokeContext_create_stroke(StrokeContext *ctx);
+void StrokeContext_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id);
 // TODO 简化参数
 void StrokeContext_last_stroke_add_point(
     StrokeContext *ctx, float x, float y, float z, float width, uint32_t color,
@@ -51,7 +52,6 @@ void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_
 uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx);
 uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx);
 uint32_t StrokeContext_timeline_get_visible_pos(const StrokeContext *ctx);
-void StrokeContext_timeline_commit_stroke(StrokeContext *ctx);
 void StrokeContext_timeline_undo(StrokeContext *ctx);
 void StrokeContext_timeline_redo(StrokeContext *ctx);
 bool StrokeContext_timeline_can_undo(const StrokeContext *ctx);
