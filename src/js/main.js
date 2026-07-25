@@ -12,6 +12,7 @@ import { DrawingTouchState } from './touch/drawing-touch-state.js';
 import { Dragging1PointerTouchState } from './touch/dragging-1-pointer-touch-state.js';
 import { Dragging2PointerTouchState } from './touch/dragging-2-pointer-touch-state.js';
 import { Brush, hexToU32RGBA } from './brush.js';
+import { shouldRequestRenderForStroke } from './render-scheduling.js';
 
 class App {
     constructor() {
@@ -199,7 +200,7 @@ class App {
     strokeStart(x, y, pressure, tilt, ori, time) {
         if (this.activeLayer && this.activeBrush) {
             this.activeLayer.strokeStart(x, y, pressure, tilt, ori, time, this.activeBrush);
-            this.requestRenderOnce();
+            this._requestRenderAfterStrokeInput();
         }
     }
 
@@ -215,7 +216,7 @@ class App {
     strokeDrawing(x, y, pressure, tilt, ori, time) {
         if (this.activeLayer && this.activeBrush) {
             this.activeLayer.strokeDrawing(x, y, pressure, tilt, ori, time, this.activeBrush);
-            this.requestRenderOnce();
+            this._requestRenderAfterStrokeInput();
         }
     }
 
@@ -225,7 +226,7 @@ class App {
     strokeEnd() {
         if (this.activeLayer && this.activeBrush) {
             this.activeLayer.strokeEnd(this.activeBrush);
-            this.requestRenderOnce();
+            this._requestRenderAfterStrokeInput();
         }
     }
 
@@ -235,6 +236,12 @@ class App {
     strokeCancel() {
         if (this.activeLayer && this.activeBrush) {
             this.activeLayer.strokeCancel(this.activeBrush);
+            this._requestRenderAfterStrokeInput();
+        }
+    }
+
+    _requestRenderAfterStrokeInput() {
+        if (shouldRequestRenderForStroke(this.activeBrush, this.activeLayer)) {
             this.requestRenderOnce();
         }
     }
