@@ -227,6 +227,7 @@ class App {
         if (this.activeLayer && this.activeBrush) {
             this.activeLayer.strokeEnd(this.activeBrush);
             this._requestRenderAfterStrokeInput();
+            this.updateUndoRedoButtons();
         }
     }
 
@@ -363,6 +364,7 @@ class App {
         }
 
         this.requestRenderOnce();
+        this.updateUndoRedoButtons();
     }
 
     undo() {
@@ -370,6 +372,7 @@ class App {
             this.activeLayer.undo();
             this.requestRenderOnce();
         }
+        this.updateUndoRedoButtons();
     }
 
     redo() {
@@ -377,6 +380,20 @@ class App {
             this.activeLayer.redo();
             this.requestRenderOnce();
         }
+        this.updateUndoRedoButtons();
+    }
+
+    updateUndoRedoButtons() {
+        const undoBtn = document.getElementById('undo-btn');
+        const redoBtn = document.getElementById('redo-btn');
+        const exports = this.activeLayer?.wasmModule?.instance?.exports;
+        const ctx = this.activeLayer?._wasmCtx;
+
+        const canUndo = Boolean(ctx && exports?.sd_timeline_can_undo?.(ctx));
+        const canRedo = Boolean(ctx && exports?.sd_timeline_can_redo?.(ctx));
+
+        if (undoBtn) undoBtn.disabled = !canUndo;
+        if (redoBtn) redoBtn.disabled = !canRedo;
     }
 
     switchBrush(index) {
@@ -390,6 +407,7 @@ class App {
                 if (targetLayerIndex !== undefined && this.layers[targetLayerIndex]) {
                     this.layers[targetLayerIndex].clear();
                     this.requestRenderOnce();
+                    this.updateUndoRedoButtons();
                 }
             }
             return;
@@ -481,6 +499,29 @@ document.addEventListener('DOMContentLoaded', async () => {
             app.redo();
         });
     }
+
+    app.updateUndoRedoButtons();
+
+    document.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.isComposing || event.altKey) return;
+        if (!event.ctrlKey && !event.metaKey) return;
+        if (event.key.toLowerCase() !== 'z') return;
+
+        const target = event.target;
+        if (target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement ||
+            target instanceof HTMLSelectElement ||
+            target?.isContentEditable) {
+            return;
+        }
+
+        event.preventDefault();
+        if (event.shiftKey) {
+            app.redo();
+        } else {
+            app.undo();
+        }
+    });
 
     const brush0Btn = document.getElementById('brush-0-btn');
     const brush1Btn = document.getElementById('brush-1-btn');
