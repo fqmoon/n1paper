@@ -58,5 +58,5 @@ list(JOIN MY_EXPORTED_FUNCTIONS "," EXPORTED_FUNCTIONS_STR)
 # web js call c-funciton
 target_link_options(app PRIVATE
   "-sEXPORTED_FUNCTIONS=[${EXPORTED_FUNCTIONS_STR}]"
-  "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
+  "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','UTF8ToString']"
 )
