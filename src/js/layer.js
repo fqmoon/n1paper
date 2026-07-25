@@ -130,7 +130,6 @@ export class Layer {
         const exports = this.wasmModule.instance.exports;
         if (!exports.sd_timeline_can_undo(this._wasmCtx)) return;
         exports.sd_timeline_undo(this._wasmCtx);
-        exports.sd_recompute_aabb(this._wasmCtx);
 
         this._syncTimelinePos();
         this._syncAABB();
@@ -141,7 +140,6 @@ export class Layer {
         const exports = this.wasmModule.instance.exports;
         if (!exports.sd_timeline_can_redo(this._wasmCtx)) return;
         exports.sd_timeline_redo(this._wasmCtx);
-        exports.sd_recompute_aabb(this._wasmCtx);
 
         this._syncTimelinePos();
         this._syncAABB();

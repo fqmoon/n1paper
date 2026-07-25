@@ -49,8 +49,6 @@ bool StrokeContext_erase_flush(StrokeContext *ctx);
 void StrokeContext_recompute_aabb(StrokeContext *ctx);
 void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max);
 
-uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx);
-uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx);
 uint32_t StrokeContext_timeline_get_visible_pos(const StrokeContext *ctx);
 void StrokeContext_timeline_undo(StrokeContext *ctx);
 void StrokeContext_timeline_redo(StrokeContext *ctx);

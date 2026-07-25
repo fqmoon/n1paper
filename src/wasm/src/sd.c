@@ -104,24 +104,9 @@ SD_API bool sd_erase_flush(StrokeContext *ctx)
     return StrokeContext_erase_flush(ctx);
 }
 
-SD_API void sd_recompute_aabb(StrokeContext *ctx)
-{
-    StrokeContext_recompute_aabb(ctx);
-}
-
-SD_API uint32_t sd_timeline_get_pos(const StrokeContext *ctx)
-{
-    return StrokeContext_timeline_get_pos(ctx);
-}
-
 SD_API uint32_t sd_timeline_get_visible_pos(const StrokeContext *ctx)
 {
     return StrokeContext_timeline_get_visible_pos(ctx);
-}
-
-SD_API uint32_t sd_timeline_get_end(const StrokeContext *ctx)
-{
-    return StrokeContext_timeline_get_end(ctx);
 }
 
 SD_API void sd_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id)

@@ -300,6 +300,7 @@ bool StrokeContext_erase_flush(StrokeContext *ctx)
     ctx->timeline.pos = gp;
     ctx->timeline.end = gp;
     ctx->timeline.gesture_pos = 0;
+    StrokeContext_recompute_aabb(ctx);
     return true;
 }
 
@@ -316,19 +317,9 @@ void StrokeContext_recompute_aabb(StrokeContext *ctx)
     }
 }
 
-uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx)
-{
-    return ctx->timeline.pos;
-}
-
 uint32_t StrokeContext_timeline_get_visible_pos(const StrokeContext *ctx)
 {
     return timeline_visible_pos(&ctx->timeline);
-}
-
-uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx)
-{
-    return ctx->timeline.end;
 }
 
 void StrokeContext_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id)
@@ -345,12 +336,14 @@ void StrokeContext_timeline_undo(StrokeContext *ctx)
 {
     if (!ctx || ctx->timeline.pos == 0) return;
     ctx->timeline.pos--;
+    StrokeContext_recompute_aabb(ctx);
 }
 
 void StrokeContext_timeline_redo(StrokeContext *ctx)
 {
     if (!ctx || ctx->timeline.pos >= ctx->timeline.end) return;
     ctx->timeline.pos++;
+    StrokeContext_recompute_aabb(ctx);
 }
 
 bool StrokeContext_timeline_can_undo(const StrokeContext *ctx)
