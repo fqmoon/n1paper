@@ -7,6 +7,13 @@
 #include "stroke_point.h"
 #include <stdint.h>
 
+#define SD_APP_VERSION "0.8.0"
+
+SD_API const char *sd_get_version(void)
+{
+    return SD_APP_VERSION;
+}
+
 StrokeContext *sd_new_strokecontext()
 {
     return StrokeContext_new();

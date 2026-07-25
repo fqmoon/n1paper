@@ -35,6 +35,8 @@ extern "C"
     typedef struct StrokePoint StrokePoint;
     typedef struct Stroke Stroke;
 
+    SD_API const char *sd_get_version(void);
+
     SD_API StrokeContext *sd_new_strokecontext();
     SD_API void sd_delete_strokecontext(StrokeContext *ctx);
     SD_API void sd_clear_strokecontext(StrokeContext *ctx);

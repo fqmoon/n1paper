@@ -155,7 +155,7 @@ class App {
                 }
             });
             this.requestRenderOnce();
-            console.log('App initialized successfully');
+            console.info(`App initialized successfully (v${this.version})`);
             this.inited = true
         } catch (error) {
             console.error('Failed to initialize triangle app:', error);
@@ -182,7 +182,9 @@ class App {
                     })
                 }
             };
-            console.log('WASM module loaded successfully, content=', this.wasmModule);
+            const wasmVersion = originWasmModule.UTF8ToString(originWasmModule._sd_get_version());
+            this.version = wasmVersion;
+            console.info(`WASM module loaded successfully (v${wasmVersion})`);
         } catch (error) {
             throw new Error(`Failed to load WASM module: ${error.message}`);
         }

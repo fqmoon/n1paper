@@ -36,5 +36,6 @@
 # 注意事项
 
 - `package.json` 包含了前端打包和本地服务依赖配置
+- 运行时版本号硬编码在 `src/wasm/src/sd.c` 的 `SD_APP_VERSION`，并通过 `sd_get_version()` 供 JS 读取。发布时须同步更新该常量、`package.json` 的 `version` 和 `package-lock.json` 的根包版本。
 - 没有 lint/typecheck 脚本，提交前需自行确认代码质量
 - 项目仍在中期开发，功能和接口可能频繁变动

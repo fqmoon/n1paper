@@ -1,6 +1,6 @@
 {
     "name": "wasm-webgpu-triangle",
-    "version": "1.0.0",
+    "version": "0.8.0",
     "description": "A demonstration of C WASM integration with WebGPU triangle rendering",
     "main": "dist/index.html",
     "type": "module",
