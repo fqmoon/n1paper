@@ -8,7 +8,7 @@
         "dev": "vite",
         "build": "./tools/build-all.sh",
         "serve": "./tools/serve.py --ssl ~/cert.pem",
-        "test": "vitest"
+        "test": "vitest run"
     },
     "keywords": [
         "webgpu",
