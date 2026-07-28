@@ -7,16 +7,6 @@
 
 设计依据见 [笔记文件的数据协议 ADR](adr/note-file-format.md)。以下项按可交付功能拆分；每项完成后都应有独立测试，不以“已开始下一项”作为验收条件。
 
-### TODO 1：实现 NOTE/LAYER 容器编解码
-
-在 JS 实现固定容器头、chunk 固定前缀、Header TLV 以及 JSON/BIN chunk 的读写和边界校验。该项只负责字节容器，不访问 WASM 数据模型，也不接入文件选择或界面。
-
-验收：
-
-- 能将给定的 JSON payload 与 BIN payload 编码为 NOTE 或 LAYER 容器，并可无损解析回来。
-- 拒绝错误 magic、版本不支持、`totalLength` 或 payload 越界、过短 headerLength 的输入。
-- 单元测试覆盖空 payload、多个 chunk、带未知可选 Header TLV 的容器。
-
 ### TODO 2：实现 WASM Stroke data chunk 编解码
 
 在 WASM 侧实现笔画、点和时间线权威状态的稳定二进制编码、解码和模型校验；记录布局严格按 ADR，不依赖 C 结构体内存布局。该项不处理 NOTE/LAYER 头、JSON 或浏览器文件 I/O。
@@ -47,12 +37,20 @@
 - 少于或多于两个 LAYER 的 NOTE 文件被拒绝，且当前笔记和 GPU 可见结果不变。
 - 任一图层解析或 WASM 校验失败时，整个导入回滚；成功导入后不恢复进行中的绘制或擦除手势。
 
-### TODO 5：实现 chunk 兼容性与保留策略
+### TODO 5：实现描述块驱动的未知 CHUNK 保留
 
-在容器读写路径中实现 `REQUIRED`、`PRESERVE_IF_UNKNOWN` 与未知 chunk 的处理。此项只定义扩展兼容行为，不改变编辑核心数据的编码。
+实现描述块 JSON 的 `chunks` 数组：每项直接描述一个对应的 CHUNK，并以 `preserveIfUnknown: true` 声明未知 CHUNK 可在再次导出时原样保留；未声明的未知 CHUNK 不保留。
 
 验收：
 
-- 遇到未知 `REQUIRED` chunk 时拒绝加载。
-- 未知可选 chunk 在再次导出时默认移除；同时带 `PRESERVE_IF_UNKNOWN` 的自包含 chunk 按原始字节保留。
-- 针对未知 chunk 的保留、移除和拒绝行为均有自动化测试，且不会改变 JSON 或 Stroke data chunk 的内容。
+- `chunks` 项中 `preserveIfUnknown: true` 的未知 CHUNK 往返后 prefix、payload 与位置不变；同 TYPE 的多个 CHUNK 可分别控制。
+- 未列出的未知 CHUNK 在再次导出时被移除。
+- 写入方保证被保留的未知 CHUNK 不引用可编辑的笔画、时间线或其他核心数据；读取方不尝试验证未知 CHUNK 的语义。
+
+### TODO 6：增加 CHUNK 校验支持
+
+为 CHUNK 增加完整性校验；校验算法、校验值存放位置、覆盖范围及失败处理方法待定。方案确定后实现编码、验证与损坏输入测试。
+
+### TODO 7：定义 CHUNK 版本
+
+为各类 CHUNK 定义独立版本语义、版本字段的存放位置以及与容器 `major.minor` 的兼容关系；方案确定后更新 ADR、编码器和兼容性测试。
