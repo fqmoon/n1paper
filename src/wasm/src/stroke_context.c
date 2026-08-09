@@ -229,7 +229,8 @@ void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_
 
 bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius)
 {
-    if (!ctx) return false;
+    if (!ctx)
+        return false;
 
     if (ctx->timeline.gesture_pos == 0)
         ctx->timeline.gesture_pos = ctx->timeline.pos + 1;
@@ -306,7 +307,8 @@ bool StrokeContext_erase_flush(StrokeContext *ctx)
 
 void StrokeContext_recompute_aabb(StrokeContext *ctx)
 {
-    if (!ctx) return;
+    if (!ctx)
+        return;
     glm_aabb2d_invalidate(ctx->aabb);
     uint32_t count = utarray_len(&ctx->strokes);
     for (uint32_t i = 0; i < count; i++)
@@ -322,26 +324,40 @@ uint32_t StrokeContext_timeline_get_visible_pos(const StrokeContext *ctx)
     return timeline_visible_pos(&ctx->timeline);
 }
 
+uint32_t StrokeContext_timeline_get_pos(const StrokeContext *ctx)
+{
+    return ctx ? ctx->timeline.pos : 0;
+}
+
+uint32_t StrokeContext_timeline_get_end(const StrokeContext *ctx)
+{
+    return ctx ? ctx->timeline.end : 0;
+}
+
 void StrokeContext_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id)
 {
-    if (!ctx) return;
+    if (!ctx)
+        return;
 
     Stroke *s = StrokeContext_get_stroke_at(ctx, stroke_id);
-    if (!s) return;
+    if (!s)
+        return;
 
     s->created_at = 0;
 }
 
 void StrokeContext_timeline_undo(StrokeContext *ctx)
 {
-    if (!ctx || ctx->timeline.pos == 0) return;
+    if (!ctx || ctx->timeline.pos == 0)
+        return;
     ctx->timeline.pos--;
     StrokeContext_recompute_aabb(ctx);
 }
 
 void StrokeContext_timeline_redo(StrokeContext *ctx)
 {
-    if (!ctx || ctx->timeline.pos >= ctx->timeline.end) return;
+    if (!ctx || ctx->timeline.pos >= ctx->timeline.end)
+        return;
     ctx->timeline.pos++;
     StrokeContext_recompute_aabb(ctx);
 }

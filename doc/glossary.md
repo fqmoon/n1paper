@@ -15,13 +15,13 @@
 
 控制笔画创建和擦除历史可见性的编辑历史状态。保存后必须支持恢复 undo/redo。
 
-## Stroke data chunk
+## Stroke data
 
-图层块内独立保存的 WASM 逻辑数据二进制区，包括笔画、点和时间线。其布局由图层容器主 JSON 描述，不能直接使用 C 结构体内存。
+图层块内独立保存的 WASM 逻辑数据区，包括 PNTS、STRK 二进制数据块和 JSON 中的 timeline。其布局由图层容器主 JSON 描述，不能直接使用 C 结构体内存。
 
 ## 权威状态
 
-恢复文档语义所必需、且不由其他已保存字段推导出的数据。Stroke data chunk 只保存权威状态；AABB 等派生缓存由导入过程重建。
+恢复文档语义所必需、且不由其他已保存字段推导出的数据。Stroke data 由 PNTS、STRK 和 JSON 中的 timeline `pos/end` 组成，只保存权威状态；AABB 等派生缓存由导入过程重建。
 
 ## 笔记容器 (Note Container)
 
@@ -29,15 +29,15 @@
 
 ## 图层容器 (Layer Container)
 
-可独立保存和加载的图层子文件。它有自己的固定头、容器描述块和 BIN 数据；视图状态保存在描述块中，内部引用不依赖父笔记或其他图层。
+可独立保存和加载的图层子文件。它有自己的固定头、容器描述块、PNTS 和 STRK 数据块；视图状态与 timeline 保存在描述块中，内部引用不依赖父笔记或其他图层。
 
 ## 容器描述块 (Descriptor Chunk)
 
 每个容器的首个 chunk，描述该容器的元数据和直接子 chunk 的组织方式。它固定使用 JSON 编码，物理 FourCC 为 `JSON`；“描述块”是其语义名称，`JSON` 是其编码名称。
 
-## BIN
+## PNTS / STRK
 
-由容器 JSON 描述的紧凑二进制数据区，用于存储大规模笔画数据和时间线状态。
+由容器 JSON 描述的紧凑二进制数据块，用于存储大规模点和笔画数据；timeline 状态保存在 JSON 中。
 
 ## PRESERVE_IF_UNKNOWN
 

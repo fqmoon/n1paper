@@ -5,6 +5,7 @@
 #include "stroke_context.h"
 #include "stroke.h"
 #include "stroke_point.h"
+#include "stroke_codec.h"
 #include <stdint.h>
 
 #define SD_APP_VERSION "0.8.0"
@@ -18,18 +19,22 @@ StrokeContext *sd_new_strokecontext()
 {
     return StrokeContext_new();
 }
+
 void sd_delete_strokecontext(StrokeContext *ctx)
 {
     StrokeContext_delete(ctx);
 }
+
 void sd_clear_strokecontext(StrokeContext *ctx)
 {
     StrokeContext_clear(ctx);
 }
+
 uint32_t sd_create_stroke(StrokeContext *ctx)
 {
     return StrokeContext_create_stroke(ctx);
 }
+
 void sd_add_point(
     StrokeContext *ctx,
     float x, float y, float z, float width, uint32_t color,
@@ -47,6 +52,7 @@ StrokePoint *sd_get_points(StrokeContext *ctx)
 {
     return StrokeContext_get_points(ctx);
 }
+
 uint32_t sd_get_point_count(StrokeContext *ctx)
 {
     return StrokeContext_get_point_count(ctx);
@@ -81,6 +87,7 @@ Stroke *sd_get_strokes(StrokeContext *ctx)
 {
     return StrokeContext_get_strokes(ctx);
 }
+
 uint32_t sd_get_stroke_count(const StrokeContext *ctx)
 {
     return StrokeContext_get_stroke_count(ctx);
@@ -139,4 +146,49 @@ SD_API bool sd_timeline_can_undo(const StrokeContext *ctx)
 SD_API bool sd_timeline_can_redo(const StrokeContext *ctx)
 {
     return StrokeContext_timeline_can_redo(ctx);
+}
+
+SD_API uint32_t sd_timeline_get_pos(const StrokeContext *ctx)
+{
+    return StrokeContext_timeline_get_pos(ctx);
+}
+
+SD_API uint32_t sd_timeline_get_end(const StrokeContext *ctx)
+{
+    return StrokeContext_timeline_get_end(ctx);
+}
+
+SD_API int32_t sd_stroke_measure_points(
+    const StrokeContext *ctx, uint32_t *out_byte_length)
+{
+    return stroke_codec_measure_points(ctx, out_byte_length);
+}
+
+SD_API int32_t sd_stroke_measure_strokes(
+    const StrokeContext *ctx, uint32_t *out_byte_length)
+{
+    return stroke_codec_measure_strokes(ctx, out_byte_length);
+}
+
+SD_API int32_t sd_stroke_encode(
+    const StrokeContext *ctx,
+    uint8_t *points_data, uint32_t points_capacity,
+    uint8_t *strokes_data, uint32_t strokes_capacity)
+{
+    return stroke_codec_encode(
+        ctx, points_data, points_capacity, strokes_data, strokes_capacity);
+}
+
+SD_API int32_t sd_stroke_decode(
+    StrokeContext *dst,
+    uint32_t timeline_pos, uint32_t timeline_end,
+    const uint8_t *points_data, uint32_t points_byte_length,
+    uint32_t points_count, uint32_t points_stride,
+    const uint8_t *strokes_data, uint32_t strokes_byte_length,
+    uint32_t strokes_count, uint32_t strokes_stride)
+{
+    return stroke_codec_decode(
+        dst, timeline_pos, timeline_end,
+        points_data, points_byte_length, points_count, points_stride,
+        strokes_data, strokes_byte_length, strokes_count, strokes_stride);
 }

@@ -7,19 +7,38 @@
 
 设计依据见 [笔记文件的数据协议 ADR](adr/note-file-format.md)。以下项按可交付功能拆分；每项完成后都应有独立测试，不以“已开始下一项”作为验收条件。
 
-### TODO 2：实现 WASM Stroke data chunk 编解码
+## 当前阶段：WASM Stroke data ABI
 
-在 WASM 侧实现笔画、点和时间线权威状态的稳定二进制编码、解码和模型校验；记录布局严格按 ADR，不依赖 C 结构体内存布局。该项不处理 NOTE/LAYER 头、JSON 或浏览器文件 I/O。
+本阶段只实现 PNTS 点记录、STRK 笔画记录和 StrokeContext 语义校验。WASM 负责模型、稳定的小端二进制记录和 decode 事务性替换；JS 负责 JSON、LAYER/NOTE 容器和普通 buffer 的申请释放。
+
+公共接口为 `sd_stroke_measure_points`、`sd_stroke_measure_strokes`、`sd_stroke_encode` 和 `sd_stroke_decode`。encode 不保存调用方指针；decode 只同步读取输入。PNTS 固定 40 字节，STRK 固定 16 字节。旧的 `SdStrokeDataParts` 与 parts API 不再属于 ABI。
+
+timeline 只有 LAYER JSON 顶层的 `timeline.pos/end` 一个持久化来源。PNTS/STRK 不包含 timeline；`gesture_pos`、AABB、容量、指针和填充不持久化。WASM 在 measure/encode/decode 中校验时间线、活跃手势、长度、计数、stride、记录范围、生命周期、浮点有限性和 64 MiB 限制。
+
+### TODO 2：实现 WASM Stroke data 编解码（已完成）
+
+在 WASM 侧实现 PNTS/STRK 中笔画和点的稳定二进制编码、解码和模型校验，并校验 JSON 提供的 timeline `pos/end`；记录布局严格按 ADR，不依赖 C 结构体内存布局。该项不处理 NOTE/LAYER 头、JSON 组装或浏览器文件 I/O。
 
 验收：
 
-- 含 draw、erase、undo/redo 历史的 `StrokeContext` 编码后再解码，点、笔画生命周期与 `timeline.pos/end` 完全一致。
-- 不写入 AABB、进行中擦除位置、容量、指针或对齐填充；导入后派生缓存可正确重建。
+- 含 draw、erase、undo/redo 历史的 `StrokeContext` 编码后再解码，点、笔画生命周期与 JSON `timeline.pos/end` 完全一致。
+- 不写入 timeline 二进制块、AABB、进行中擦除位置、容量、指针或对齐填充；导入后派生缓存可正确重建。
 - 损坏的记录范围、计数、stride 或时间线语义会被拒绝，且不会修改原上下文。
+
+实现范围还明确了 ABI：measure 只返回所需长度；encode 写入调用方 buffer；decode 同步读取调用方 buffer，不保存或释放指针。PNTS stride 为 40，STRK stride 为 16，timeline 只来自 LAYER JSON 顶层 `timeline.pos/end`。
+
+## 后续阶段
+
+- TODO 3：JS 组合 JSON、PNTS 和 STRK，完成独立 LAYER I/O。
+- TODO 4：完成 NOTE 的多 LAYER 事务性导入导出。
+- TODO 5：实现未知 CHUNK 的声明式保留。
+- TODO 6/7：定义并实现 CHUNK checksum 与版本语义。
+
+后续容器层可以包含未来 CHUNK；这些 CHUNK 不交给 Stroke codec，也不改变本阶段 ABI。
 
 ### TODO 3：实现独立图层文件读写
 
-组合图层 JSON 与 Stroke data chunk，完成单个 LAYER 容器的导出和导入。图层 JSON 保存 `left`、`top`、`zoom` 及二进制记录区描述；BIN 保存 Stroke data chunk。该项的输出必须可作为独立子文件读取。
+组合图层 JSON、PNTS 和 STRK，完成单个 LAYER 容器的导出和导入。图层 JSON 保存 `view.left`、`view.top`、`view.zoom`、`timeline` 及两个数据块描述；该项的输出必须可作为独立子文件读取。
 
 验收：
 

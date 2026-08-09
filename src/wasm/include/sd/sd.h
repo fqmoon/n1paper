@@ -35,6 +35,17 @@ extern "C"
     typedef struct StrokePoint StrokePoint;
     typedef struct Stroke Stroke;
 
+    enum SdStrokeCodecError
+    {
+        SD_STROKE_CODEC_OK = 0,
+        SD_STROKE_CODEC_INVALID_ARGUMENT = 1,
+        SD_STROKE_CODEC_ACTIVE_GESTURE = 2,
+        SD_STROKE_CODEC_INVALID_LAYOUT = 3,
+        SD_STROKE_CODEC_INVALID_DATA = 4,
+        SD_STROKE_CODEC_LIMIT_EXCEEDED = 5,
+        SD_STROKE_CODEC_OUT_OF_MEMORY = 6,
+    };
+
     SD_API const char *sd_get_version(void);
 
     SD_API StrokeContext *sd_new_strokecontext();
@@ -73,6 +84,22 @@ extern "C"
     SD_API void sd_timeline_redo(StrokeContext *ctx);
     SD_API bool sd_timeline_can_undo(const StrokeContext *ctx);
     SD_API bool sd_timeline_can_redo(const StrokeContext *ctx);
+    SD_API uint32_t sd_timeline_get_pos(const StrokeContext *ctx);
+    SD_API uint32_t sd_timeline_get_end(const StrokeContext *ctx);
+
+    SD_API int32_t sd_stroke_measure_points(const StrokeContext *ctx, uint32_t *out_byte_length);
+    SD_API int32_t sd_stroke_measure_strokes(const StrokeContext *ctx, uint32_t *out_byte_length);
+    SD_API int32_t sd_stroke_encode(
+        const StrokeContext *ctx,
+        uint8_t *points_data, uint32_t points_capacity,
+        uint8_t *strokes_data, uint32_t strokes_capacity);
+    SD_API int32_t sd_stroke_decode(
+        StrokeContext *dst,
+        uint32_t timeline_pos, uint32_t timeline_end,
+        const uint8_t *points_data, uint32_t points_byte_length,
+        uint32_t points_count, uint32_t points_stride,
+        const uint8_t *strokes_data, uint32_t strokes_byte_length,
+        uint32_t strokes_count, uint32_t strokes_stride);
 
 #ifdef __cplusplus
 }

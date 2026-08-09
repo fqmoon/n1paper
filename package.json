@@ -7,8 +7,10 @@
     "scripts": {
         "dev": "vite",
         "build": "./tools/build-all.sh",
+        "build:wasm": "./tools/wasm-config.sh && ./tools/wasm-compile.sh",
         "serve": "./tools/serve.py --ssl ~/cert.pem",
-        "test": "vitest run"
+        "test": "vitest run",
+        "test:wasm": "npm run build:wasm && node src/wasm/tests/wasm-smoke.mjs"
     },
     "keywords": [
         "webgpu",

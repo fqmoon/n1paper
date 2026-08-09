@@ -25,7 +25,8 @@ function fourCC(text) {
 
 export const CHUNK_TYPE = Object.freeze({
     DESCRIPTOR: fourCC('JSON'),
-    BIN: fourCC('BIN '),
+    POINTS: fourCC('PNTS'),
+    STROKES: fourCC('STRK'),
     LAYER: fourCC('LAYR'),
 });
 

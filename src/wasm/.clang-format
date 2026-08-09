@@ -1,0 +1,30 @@
+---
+BasedOnStyle: LLVM
+
+# WASM module C/C++ indentation and brace style.
+Language: Cpp
+UseTab: Never
+IndentWidth: 4
+TabWidth: 4
+ContinuationIndentWidth: 4
+BreakBeforeBraces: Allman
+
+# Keep function definitions readable and separated.
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: Never
+SeparateDefinitionBlocks: Always
+
+# Match the existing C pointer and declaration style.
+PointerAlignment: Left
+DerivePointerAlignment: false
+
+# Preserve the module's intentional include and macro ordering.
+SortIncludes: Never
+SortUsingDeclarations: false
+
+# Avoid aggressive line rewriting when formatting existing code.
+ColumnLimit: 120
+ReflowComments: false
+...
