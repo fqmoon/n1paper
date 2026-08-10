@@ -3,6 +3,7 @@
 
 import { test, expect, beforeAll, afterAll } from 'vitest';
 import { Layer } from './layer.js';
+import { CHUNK_TYPE, decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './note-file/container.js';
 
 let device;
 let mockWasmModule;
@@ -236,4 +237,29 @@ test('Layer 在 WASM decode 失败时保持原状态', () => {
         source.cleanup();
         target.cleanup();
     }
+});
+
+test('Layer 在 LAYER version 不兼容时保持原状态', () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const container = decodeContainer(source.exportLayerFile());
+    const descriptor = decodeJsonPayload(container.chunks[0].payload);
+    descriptor.points.version = 2;
+    const file = encodeContainer({
+        chunks: [
+            { type: CHUNK_TYPE.DESCRIPTOR, payload: encodeJsonPayload(descriptor) },
+            ...container.chunks.slice(1),
+        ],
+    });
+
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.viewer.left = 7;
+    target.setOpacity(0.3);
+    const oldContext = target._wasmCtx;
+    expect(() => target.importLayerFile(file)).toThrow(/Incompatible layer file/);
+    expect(target._wasmCtx).toBe(oldContext);
+    expect(target.viewer.left).toBe(7);
+    expect(target.getOpacity()).toBe(0.3);
+
+    source.cleanup();
+    target.cleanup();
 });

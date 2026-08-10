@@ -7,17 +7,6 @@
 
 设计依据见 [笔记文件的数据协议 ADR](adr/note-file-format.md)。以下项按可交付功能拆分；每项完成后都应有独立测试，不以“已开始下一项”作为验收条件。
 
-### TODO 3a：将图层 JSON 改为语义字段与数据映射
-
-图层 JSON 直接使用 `points`、`strokes` 描述两类权威数据；每项的 `chunk` 以从 0 开始的物理 chunk 索引定位其 payload。JSON 固定为第 0 个 chunk，PNTS 与 STRK 可重排。该项取代当前 `chunks` 数组 schema；现有实现尚未迁移。
-
-验收：
-
-- 编码只输出 `points` / `strokes` schema，不再输出或接受旧 `chunks` schema。
-- `JSON, PNTS, STRK` 与 `JSON, STRK, PNTS` 都可由 `chunk` 映射正确导入。
-- 无效、重复或类型不匹配的 `chunk` 索引被拒绝，且原图层保持不变。
-- TODO 3a 期间仍拒绝未知物理 chunk。
-
 ### TODO 4：实现完整笔记导入与导出事务
 
 实现 NOTE 文件与当前 APP 的双图层集成：导出前提交进行中的笔画并 flush 擦除；导入时解析全部 LAYER 到临时状态，全部成功后一次替换并重建 GPU 资源。

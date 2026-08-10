@@ -38,34 +38,88 @@ describe('standalone layer file', () => {
         expect(decoded.pointsData).toEqual(points);
     });
 
-    test('writes the required fixed data descriptors', () => {
+    test('writes only the known semantic mapping and version fields', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile()).chunks[0].payload);
-        expect(descriptor.chunks.map((chunk) => chunk.type)).toEqual(['PNTS', 'STRK']);
-        expect(descriptor.chunks[0]).toMatchObject({ offset: 0, byteLength: 40, count: 1, stride: 40 });
-        expect(descriptor.chunks[1]).toMatchObject({ offset: 0, byteLength: 32, count: 2, stride: 16 });
-        expect(descriptor.chunks[0].fields).toHaveLength(9);
-        expect(descriptor.chunks[1].fields).toHaveLength(4);
+        expect(descriptor.points).toEqual({ chunk: 1, version: 1 });
+        expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
+        expect(descriptor).not.toHaveProperty('chunks');
+        expect(descriptor.points).not.toHaveProperty('fields');
+        expect(descriptor.strokes).not.toHaveProperty('stride');
+    });
+
+    test('ignores unknown fields at every JSON object level', () => {
+        const decoded = decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
+            json.extra = 'ignored';
+            json.view.extra = true;
+            json.timeline.extra = true;
+            json.points.extra = true;
+            json.strokes.extra = true;
+            json.chunks = [{ type: 'legacy', preserveIfUnknown: true }];
+        }));
+        expect(decoded.view).toEqual(view);
+        expect(decoded.timeline).toEqual(timeline);
+        expect(decoded.pointsData).toEqual(points);
+        expect(decoded.strokesData).toEqual(strokes);
+    });
+
+    test('imports PNTS and STRK in either physical order using chunk mapping', () => {
+        const container = decodeContainer(validFile());
+        const descriptor = decodeJsonPayload(container.chunks[0].payload);
+        descriptor.points.chunk = 2;
+        descriptor.strokes.chunk = 1;
+        const reordered = encodeContainer({
+            chunks: [
+                { type: CHUNK_TYPE.DESCRIPTOR, payload: encodeJsonPayload(descriptor) },
+                container.chunks[2],
+                container.chunks[1],
+            ],
+        });
+        const decoded = decodeLayerFile(reordered);
+        expect(decoded.pointsData).toEqual(points);
+        expect(decoded.strokesData).toEqual(strokes);
     });
 
     test.each([
+        ['missing points', (json) => { delete json.points; }],
+        ['missing strokes', (json) => { delete json.strokes; }],
+        ['missing points chunk', (json) => { delete json.points.chunk; }],
+        ['missing strokes version', (json) => { delete json.strokes.version; }],
         ['invalid view', (json) => { json.view.zoom = 100; }],
         ['invalid timeline', (json) => { json.timeline.pos = 3; }],
-        ['invalid offset', (json) => { json.chunks[0].offset = 1; }],
-        ['invalid byte length', (json) => { json.chunks[0].byteLength = 0; }],
-        ['invalid count', (json) => { json.chunks[0].count = Number.MAX_SAFE_INTEGER; }],
-        ['invalid stride', (json) => { json.chunks[1].stride = 15; }],
-        ['invalid field', (json) => { json.chunks[0].fields[0].name = 'bad'; }],
-        ['reordered fields', (json) => { [json.chunks[0].fields[0], json.chunks[0].fields[1]] = [json.chunks[0].fields[1], json.chunks[0].fields[0]]; }],
-    ])('rejects %s descriptor data', (_name, mutate) => {
+        ['duplicate chunk', (json) => { json.strokes.chunk = 1; }],
+        ['out of range chunk', (json) => { json.points.chunk = 3; }],
+        ['type-mismatched chunk', (json) => { json.points.chunk = 2; }],
+        ['invalid chunk type', (json) => { json.points.chunk = '1'; }],
+        ['invalid version type', (json) => { json.points.version = '1'; }],
+        ['zero version', (json) => { json.points.version = 0; }],
+    ])('rejects %s', (_name, mutate) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(), mutate))).toThrow(/Invalid layer file/);
     });
 
-    test('rejects extra, missing, and reordered physical chunks', () => {
+    test.each([
+        ['points', (json) => { json.points.version = 2; }],
+        ['strokes', (json) => { json.strokes.version = 2; }],
+    ])('rejects unsupported %s version as incompatible', (_name, mutate) => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(), mutate))).toThrow(/Incompatible layer file/);
+    });
+
+    test('rejects a legacy chunks-only descriptor', () => {
+        const legacy = rewriteDescriptor(validFile(), (json) => {
+            delete json.points;
+            delete json.strokes;
+            json.chunks = [];
+        });
+        expect(() => decodeLayerFile(legacy)).toThrow(/required/);
+    });
+
+    test('rejects extra, missing, and duplicate physical chunks', () => {
         const container = decodeContainer(validFile());
         const extra = encodeContainer({ chunks: [...container.chunks, { type: CHUNK_TYPE.LAYER, payload: new Uint8Array() }] });
-        const reordered = encodeContainer({ chunks: [container.chunks[0], container.chunks[2], container.chunks[1]] });
+        const duplicate = encodeContainer({
+            chunks: [container.chunks[0], container.chunks[1], container.chunks[1]],
+        });
         expect(() => decodeLayerFile(extra)).toThrow(/chunks/);
-        expect(() => decodeLayerFile(reordered)).toThrow(/chunks/);
+        expect(() => decodeLayerFile(duplicate)).toThrow(/chunk/);
     });
 
     test('rejects malformed UTF-8 descriptor data', () => {

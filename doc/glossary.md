@@ -17,7 +17,7 @@
 
 ## Stroke data
 
-图层块内独立保存的 WASM 逻辑数据区，包括 PNTS、STRK 二进制数据块和 JSON 中的 timeline。其布局由图层容器主 JSON 描述，不能直接使用 C 结构体内存。
+图层块内独立保存的 WASM 逻辑数据区，包括 PNTS、STRK 二进制数据块和 JSON 中的 timeline。JSON 只描述数据块映射与版本；PNTS、STRK 的字段和固定布局由 Stroke codec 定义，不能直接使用 C 结构体内存。
 
 ## 权威状态
 
@@ -37,7 +37,7 @@
 
 ## PNTS / STRK
 
-由容器 JSON 描述的紧凑二进制数据块，用于存储大规模点和笔画数据；timeline 状态保存在 JSON 中。
+由容器 JSON 映射到物理 chunk 的紧凑二进制数据块，用于存储大规模点和笔画数据；字段布局由 Stroke codec 定义，timeline 状态保存在 JSON 中。
 
 ## PRESERVE_IF_UNKNOWN
 

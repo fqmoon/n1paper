@@ -11,28 +11,15 @@ import {
 
 const POINTS_STRIDE = 40;
 const STROKES_STRIDE = 16;
-
-const POINTS_FIELDS = Object.freeze([
-    { name: 'x', type: 'f32', offset: 0 },
-    { name: 'y', type: 'f32', offset: 4 },
-    { name: 'z', type: 'f32', offset: 8 },
-    { name: 'width', type: 'f32', offset: 12 },
-    { name: 'color', type: 'u32', offset: 16 },
-    { name: 'pressure', type: 'f32', offset: 20 },
-    { name: 'tilt', type: 'f32', offset: 24 },
-    { name: 'ori', type: 'f32', offset: 28 },
-    { name: 'time', type: 'u64', offset: 32 },
-]);
-
-const STROKES_FIELDS = Object.freeze([
-    { name: 'point_idx', type: 'u32', offset: 0 },
-    { name: 'point_count', type: 'u32', offset: 4 },
-    { name: 'created_at', type: 'u32', offset: 8 },
-    { name: 'erased_at', type: 'u32', offset: 12 },
-]);
+const POINTS_VERSION = 1;
+const STROKES_VERSION = 1;
 
 function fail(message) {
     throw new RangeError(`Invalid layer file: ${message}`);
+}
+
+function incompatible(message) {
+    throw new RangeError(`Incompatible layer file: ${message}`);
 }
 
 function asBytes(value, name) {
@@ -45,11 +32,10 @@ function isPlainObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function hasExactlyKeys(value, keys, name) {
+function requireFields(value, keys, name) {
     if (!isPlainObject(value)) fail(`${name} must be an object`);
-    const actual = Object.keys(value);
-    if (actual.length !== keys.length || keys.some((key) => !Object.hasOwn(value, key))) {
-        fail(`${name} has unexpected properties`);
+    for (const key of keys) {
+        if (!Object.hasOwn(value, key)) fail(`${name}.${key} is required`);
     }
 }
 
@@ -64,8 +50,14 @@ function u32(value, name) {
     return value;
 }
 
+function positiveU32(value, name) {
+    const result = u32(value, name);
+    if (result === 0) fail(`${name} must be a positive u32`);
+    return result;
+}
+
 function validateView(view) {
-    hasExactlyKeys(view, ['left', 'top', 'zoom'], 'view');
+    requireFields(view, ['left', 'top', 'zoom'], 'view');
     for (const key of ['left', 'top', 'zoom']) {
         if (!Number.isFinite(view[key])) fail(`view.${key} must be finite`);
     }
@@ -74,50 +66,28 @@ function validateView(view) {
 }
 
 function validateTimeline(timeline) {
-    hasExactlyKeys(timeline, ['pos', 'end'], 'timeline');
+    requireFields(timeline, ['pos', 'end'], 'timeline');
     const pos = u32(timeline.pos, 'timeline.pos');
     const end = u32(timeline.end, 'timeline.end');
     if (pos > end) fail('timeline.pos must not exceed timeline.end');
     return { pos, end };
 }
 
-function sameField(actual, expected, chunkType, index) {
-    hasExactlyKeys(actual, ['name', 'type', 'offset'], `${chunkType}.fields[${index}]`);
-    if (actual.name !== expected.name || actual.type !== expected.type || actual.offset !== expected.offset) {
-        fail(`${chunkType}.fields does not match the fixed layout`);
+function validateDataDescriptor(value, name, supportedVersion) {
+    requireFields(value, ['chunk', 'version'], name);
+    const chunk = nonNegativeSafeInteger(value.chunk, `${name}.chunk`);
+    const version = positiveU32(value.version, `${name}.version`);
+    if (version > supportedVersion) {
+        incompatible(`${name}.version ${version} exceeds supported version ${supportedVersion}`);
     }
+    return { chunk, version };
 }
 
-function descriptor(type, payload) {
-    const stride = type === 'PNTS' ? POINTS_STRIDE : STROKES_STRIDE;
-    const fields = type === 'PNTS' ? POINTS_FIELDS : STROKES_FIELDS;
-    if (payload.byteLength % stride !== 0) fail(`${type} payload is not stride-aligned`);
-    return {
-        type,
-        offset: 0,
-        byteLength: payload.byteLength,
-        count: payload.byteLength / stride,
-        stride,
-        fields: fields.map((field) => ({ ...field })),
-    };
-}
-
-function validateDescriptor(value, expectedType, payload) {
-    hasExactlyKeys(value, ['type', 'offset', 'byteLength', 'count', 'stride', 'fields'], `${expectedType} descriptor`);
-    if (value.type !== expectedType) fail(`expected ${expectedType} descriptor`);
-    const offset = nonNegativeSafeInteger(value.offset, `${expectedType}.offset`);
-    const byteLength = nonNegativeSafeInteger(value.byteLength, `${expectedType}.byteLength`);
-    const count = nonNegativeSafeInteger(value.count, `${expectedType}.count`);
-    const stride = nonNegativeSafeInteger(value.stride, `${expectedType}.stride`);
-    const expectedStride = expectedType === 'PNTS' ? POINTS_STRIDE : STROKES_STRIDE;
-    const fields = expectedType === 'PNTS' ? POINTS_FIELDS : STROKES_FIELDS;
-    if (count > Math.floor(Number.MAX_SAFE_INTEGER / stride)) fail(`${expectedType}.count * stride overflows`);
-    if (offset !== 0 || stride !== expectedStride || byteLength !== count * stride) {
-        fail(`${expectedType} descriptor has an invalid data view`);
-    }
-    if (byteLength !== payload.byteLength) fail(`${expectedType} descriptor length does not match payload`);
-    if (!Array.isArray(value.fields) || value.fields.length !== fields.length) fail(`${expectedType}.fields has an invalid length`);
-    value.fields.forEach((field, index) => sameField(field, fields[index], expectedType, index));
+function resolvePayload(chunks, descriptor, expectedType, name) {
+    if (descriptor.chunk >= chunks.length) fail(`${name}.chunk is out of range`);
+    const chunk = chunks[descriptor.chunk];
+    if (chunk.type !== expectedType) fail(`${name}.chunk does not point to ${expectedType}`);
+    return chunk.payload;
 }
 
 /** Encode the standalone JSON + PNTS + STRK LAYER container. */
@@ -126,8 +96,6 @@ export function encodeLayerFile({ view, timeline, pointsData, strokesData }) {
     const strokes = asBytes(strokesData, 'strokesData');
     const normalizedView = validateView(view);
     const normalizedTimeline = validateTimeline(timeline);
-    const pointsDescriptor = descriptor('PNTS', points);
-    const strokesDescriptor = descriptor('STRK', strokes);
     return encodeContainer({
         chunks: [
             {
@@ -135,7 +103,8 @@ export function encodeLayerFile({ view, timeline, pointsData, strokesData }) {
                 payload: encodeJsonPayload({
                     view: normalizedView,
                     timeline: normalizedTimeline,
-                    chunks: [pointsDescriptor, strokesDescriptor],
+                    points: { chunk: 1, version: POINTS_VERSION },
+                    strokes: { chunk: 2, version: STROKES_VERSION },
                 }),
             },
             { type: CHUNK_TYPE.POINTS, payload: points },
@@ -147,26 +116,30 @@ export function encodeLayerFile({ view, timeline, pointsData, strokesData }) {
 /** Decode and validate a standalone LAYER container. */
 export function decodeLayerFile(input) {
     const { chunks } = decodeContainer(input);
-    if (chunks.length !== 3
-        || chunks[0].type !== CHUNK_TYPE.DESCRIPTOR
-        || chunks[1].type !== CHUNK_TYPE.POINTS
-        || chunks[2].type !== CHUNK_TYPE.STROKES) {
-        fail('chunks must be exactly JSON, PNTS, STRK in that order');
+    if (chunks.length !== 3 || chunks[0].type !== CHUNK_TYPE.DESCRIPTOR) {
+        fail('LAYER must contain exactly JSON, PNTS, and STRK chunks');
     }
+    const dataTypes = chunks.slice(1).map((chunk) => chunk.type);
+    if (dataTypes.sort((a, b) => a - b).join(',')
+        !== [CHUNK_TYPE.POINTS, CHUNK_TYPE.STROKES].sort((a, b) => a - b).join(',')) {
+        fail('LAYER must contain exactly one PNTS and one STRK chunk');
+    }
+
     const json = decodeJsonPayload(chunks[0].payload);
-    if (!isPlainObject(json) || !Object.hasOwn(json, 'view') || !Object.hasOwn(json, 'timeline') || !Object.hasOwn(json, 'chunks')) {
-        fail('descriptor must contain view, timeline, and chunks');
-    }
+    requireFields(json, ['view', 'timeline', 'points', 'strokes'], 'descriptor');
     const view = validateView(json.view);
     const timeline = validateTimeline(json.timeline);
-    if (!Array.isArray(json.chunks) || json.chunks.length !== 2) fail('descriptor must describe PNTS and STRK');
-    validateDescriptor(json.chunks[0], 'PNTS', chunks[1].payload);
-    validateDescriptor(json.chunks[1], 'STRK', chunks[2].payload);
+    const points = validateDataDescriptor(json.points, 'points', POINTS_VERSION);
+    const strokes = validateDataDescriptor(json.strokes, 'strokes', STROKES_VERSION);
+    if (points.chunk === strokes.chunk) fail('points.chunk and strokes.chunk must differ');
+
+    const pointsPayload = resolvePayload(chunks, points, CHUNK_TYPE.POINTS, 'points');
+    const strokesPayload = resolvePayload(chunks, strokes, CHUNK_TYPE.STROKES, 'strokes');
     return {
         view,
         timeline,
-        pointsData: chunks[1].payload.slice(),
-        strokesData: chunks[2].payload.slice(),
+        pointsData: pointsPayload.slice(),
+        strokesData: strokesPayload.slice(),
     };
 }
 
