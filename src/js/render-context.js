@@ -21,12 +21,19 @@ export class RenderContext {
          * @type GPUContext
          */
         this._context = context;
-
-        const sizeofPoint = wasmModule.instance.exports.sd_sizeof_point();
-        const sizeofStroke = wasmModule.instance.exports.sd_sizeof_stroke();
-        this._historyStrokesGpuObj = new StrokesGpuObject(device, 10000 * sizeofPoint, 1000 * sizeofStroke);
-        this._drawingStrokesGpuObj = new StrokesGpuObject(device, 2 * sizeofPoint, sizeofStroke);
         this._wasmModule = wasmModule;
+        this._historyStrokesGpuObj = null;
+        this._drawingStrokesGpuObj = null;
+
+        try {
+            const sizeofPoint = wasmModule.instance.exports.sd_sizeof_point();
+            const sizeofStroke = wasmModule.instance.exports.sd_sizeof_stroke();
+            this._historyStrokesGpuObj = new StrokesGpuObject(device, 10000 * sizeofPoint, 1000 * sizeofStroke);
+            this._drawingStrokesGpuObj = new StrokesGpuObject(device, 2 * sizeofPoint, sizeofStroke);
+        } catch (error) {
+            this.cleanup();
+            throw error;
+        }
     }
 
     getWasmMem() { return this._wasmModule.instance.exports.HEAPU8 }

@@ -12,61 +12,75 @@ export class Layer {
         this.wasmModule = wasmModule;
         this.baseWidth = 0.01;
 
-        this._viewer = new Viewer();
-        this._lastViewer = new Viewer();
-
-        // 为该图层创建独立的 RenderContext
-        this.renderContext = new RenderContext(renderer, device, context, wasmModule);
-
-        this._curRenderType = 'history';
-        this._currentDrawingStrokeId = null;
-        this._lastTouchPoint = null;
-        this._lastEraserPoint = null;
-
-        this._opacity = 1.0;
-
-        // 创建图层专属的 Uniform 资源
-        this._viewUniBuf = this.device.createBuffer({
-            size: 16, // GPU规范16字节对齐
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-        this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(this._viewUniBuf);
-
-        this._opacityBuf = this.device.createBuffer({
-            size: 4,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-        this.setOpacity(1.0);
-
+        this.renderContext = null;
+        this._viewUniBuf = null;
+        this._uniformBindGroup = null;
+        this._opacityBuf = null;
         this._compositeBindGroup = null;
-
-        const exports = this.wasmModule.instance.exports;
-
-        this._wasmCtx = exports.sd_new_strokecontext();
-        if (this._wasmCtx === 0) {
-            throw new Error('Failed to initialize WASM context');
-        }
-
-        this._wasmDrawingCtx = exports.sd_new_strokecontext();
-        if (this._wasmDrawingCtx === 0) {
-            throw new Error('Failed to initialize WASM drawing context');
-        }
-
-        this._wasmSegmentCtx = exports.sd_new_strokecontext();
-        if (this._wasmSegmentCtx === 0) {
-            throw new Error('Failed to initialize WASM segment context');
-        }
-
-        this._sizeofStroke = exports.sd_sizeof_stroke();
-        this._sizeofPoint = exports.sd_sizeof_point();
-
-        const width = (renderer && renderer.canvas) ? renderer.canvas.width : 800;
-        const height = (renderer && renderer.canvas) ? renderer.canvas.height : 600;
+        this._wasmCtx = null;
+        this._wasmDrawingCtx = null;
+        this._wasmSegmentCtx = null;
         this.persistTex = null;
-        this.resize(width, height);
-        this._needsRedraw = false;
 
-        this.inited = true;
+        try {
+            this._viewer = new Viewer();
+            this._lastViewer = new Viewer();
+
+            // 为该图层创建独立的 RenderContext
+            this.renderContext = new RenderContext(renderer, device, context, wasmModule);
+
+            this._curRenderType = 'history';
+            this._currentDrawingStrokeId = null;
+            this._lastTouchPoint = null;
+            this._lastEraserPoint = null;
+
+            this._opacity = 1.0;
+
+            // 创建图层专属的 Uniform 资源
+            this._viewUniBuf = this.device.createBuffer({
+                size: 16, // GPU规范16字节对齐
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(this._viewUniBuf);
+
+            this._opacityBuf = this.device.createBuffer({
+                size: 4,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this.setOpacity(1.0);
+
+            this._compositeBindGroup = null;
+
+            const exports = this.wasmModule.instance.exports;
+
+            this._wasmCtx = exports.sd_new_strokecontext();
+            if (this._wasmCtx === 0) {
+                throw new Error('Failed to initialize WASM context');
+            }
+
+            this._wasmDrawingCtx = exports.sd_new_strokecontext();
+            if (this._wasmDrawingCtx === 0) {
+                throw new Error('Failed to initialize WASM drawing context');
+            }
+
+            this._wasmSegmentCtx = exports.sd_new_strokecontext();
+            if (this._wasmSegmentCtx === 0) {
+                throw new Error('Failed to initialize WASM segment context');
+            }
+
+            this._sizeofStroke = exports.sd_sizeof_stroke();
+            this._sizeofPoint = exports.sd_sizeof_point();
+
+            const width = (renderer && renderer.canvas) ? renderer.canvas.width : 800;
+            const height = (renderer && renderer.canvas) ? renderer.canvas.height : 600;
+            this.resize(width, height);
+            this._needsRedraw = false;
+
+            this.inited = true;
+        } catch (error) {
+            this.cleanup();
+            throw error;
+        }
     }
 
     get viewer() {

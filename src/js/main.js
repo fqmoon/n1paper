@@ -13,8 +13,9 @@ import { Dragging1PointerTouchState } from './touch/dragging-1-pointer-touch-sta
 import { Dragging2PointerTouchState } from './touch/dragging-2-pointer-touch-state.js';
 import { Brush, hexToU32RGBA } from './brush.js';
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
+import { decodeNoteFile, encodeNoteFile } from './note-file/note-file.js';
 
-class App {
+export class App {
     constructor() {
         /** @type WebGPURenderer */
         this.renderer = null;
@@ -93,6 +94,89 @@ class App {
         return null;
     }
 
+    _createLayer() {
+        return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+    }
+
+    _applyLayerRuntimeState(layers, activeLayerIndex) {
+        for (let i = 0; i < layers.length; i++) {
+            layers[i].setOpacity(i === activeLayerIndex ? 1.0 : 0.5);
+            if (layers[i].lastViewer && layers[i].viewer) {
+                layers[i].lastViewer.copyFrom(layers[i].viewer);
+            }
+            layers[i].setNeedsRedraw(true);
+        }
+    }
+
+    _hasActiveInteraction() {
+        if (this._touchStateMachine._currentStateName !== 'none') return true;
+        return this.layers.some((layer) =>
+            layer._currentDrawingStrokeId !== null || layer._lastEraserPoint !== null);
+    }
+
+    /** Export the complete current two-layer NOTE file. */
+    exportNoteFile() {
+        if (this.layers.length !== 2) {
+            throw new Error('The current App requires exactly two layers');
+        }
+
+        // Layer export is the persistence boundary: it commits drawing and
+        // flushes erasing before any bytes are assembled.
+        const layerFiles = this.layers.map((layer) => layer.exportLayerFile());
+        this._touchStateMachine.reset();
+        return encodeNoteFile({ layerFiles });
+    }
+
+    /** Import a complete NOTE atomically into the current two-layer App. */
+    importNoteFile(input) {
+        if (this.layers.length !== 2) {
+            throw new Error('The current App requires exactly two layers');
+        }
+        if (this._hasActiveInteraction()) {
+            throw new Error('Cannot import a NOTE while an interaction is active');
+        }
+
+        // Decode the complete root and every nested LAYER before allocating
+        // or swapping any application state.
+        const { layerFiles } = decodeNoteFile(input);
+        if (layerFiles.length !== 2) {
+            throw new RangeError('The current App accepts exactly two NOTE layers');
+        }
+
+        const candidates = [];
+        const activeLayerIndex = this.activeLayerIndex >= 0 && this.activeLayerIndex < 2
+            ? this.activeLayerIndex
+            : 0;
+        try {
+            for (const layerFile of layerFiles) {
+                const candidate = this._createLayer();
+                candidates.push(candidate);
+                candidate.importLayerFile(layerFile);
+            }
+
+            // Opacity is runtime state. Configure all fallible candidate GPU
+            // writes before the live layer array is changed.
+            this._applyLayerRuntimeState(candidates, activeLayerIndex);
+        } catch (error) {
+            for (const candidate of candidates.reverse()) {
+                candidate.cleanup();
+            }
+            throw error;
+        }
+
+        const oldLayers = this.layers;
+        this.layers = candidates;
+        this.activeLayerIndex = activeLayerIndex;
+        this.mutableViewer = this.layers[1].viewer;
+        this._touchStateMachine.reset();
+        this.requestRenderOnce();
+        this.updateUndoRedoButtons();
+
+        for (const layer of oldLayers) {
+            layer.cleanup();
+        }
+    }
+
     async init() {
         try {
             // 获取canvas元素
@@ -118,8 +202,8 @@ class App {
             await this.loadWasmModule();
 
             // 初始化2个图层
-            const layer0 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
-            const layer1 = new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+            const layer0 = this._createLayer();
+            const layer1 = this._createLayer();
             this.layers.push(layer0, layer1);
             this.activeLayerIndex = 0;
 

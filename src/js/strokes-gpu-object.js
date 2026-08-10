@@ -17,56 +17,66 @@ export class StrokesGpuObject {
         this._strokeIncStep = strokeIncStep;
 
         this._device = device;
-        this._layout = this._device.createBindGroupLayout({
-            entries: [{
-                binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "read-only-storage" }
-            }, {
-                binding: 1,
-                visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "read-only-storage" }
-            }, {
-                binding: 2,
-                visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "uniform" }
-            }, {
-                binding: 3,
-                visibility: GPUShaderStage.VERTEX,
-                buffer: { type: "uniform" }
-            }, {
-                binding: 4,
-                visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "uniform" }
-            }]
-        })
-
+        this._layout = null;
         this._pointsBuffer = null;
         this._strokesBuffer = null;
-        this._strokeCntBuffer = this._device.createBuffer({
-            size: 4,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        })
-        this._strokeAabbBuffer = this._device.createBuffer({
-            size: 16,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        })
-        this._timelinePosBuf = this._device.createBuffer({
-            size: 4,
-            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        })
-        this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([0]));
+        this._strokeCntBuffer = null;
+        this._strokeAabbBuffer = null;
+        this._timelinePosBuf = null;
         this._bindGroup = null;
 
-        let points = new Uint8Array(this._pointIncStep);
-        points.fill(0)
-        let strokes = new Uint8Array(this._strokeIncStep);
-        strokes.fill(0)
-        this.writeAllData({
-            pointsData: points, pointBufferOffset: 0,
-            strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0,
-            strokeAabbData: new Float32Array([0, 0, 0, 0]),
-        })
+        try {
+            this._layout = this._device.createBindGroupLayout({
+                entries: [{
+                    binding: 0,
+                    visibility: GPUShaderStage.FRAGMENT,
+                    buffer: { type: "read-only-storage" }
+                }, {
+                    binding: 1,
+                    visibility: GPUShaderStage.FRAGMENT,
+                    buffer: { type: "read-only-storage" }
+                }, {
+                    binding: 2,
+                    visibility: GPUShaderStage.FRAGMENT,
+                    buffer: { type: "uniform" }
+                }, {
+                    binding: 3,
+                    visibility: GPUShaderStage.VERTEX,
+                    buffer: { type: "uniform" }
+                }, {
+                    binding: 4,
+                    visibility: GPUShaderStage.FRAGMENT,
+                    buffer: { type: "uniform" }
+                }]
+            });
+
+            this._strokeCntBuffer = this._device.createBuffer({
+                size: 4,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this._strokeAabbBuffer = this._device.createBuffer({
+                size: 16,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this._timelinePosBuf = this._device.createBuffer({
+                size: 4,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([0]));
+
+            const points = new Uint8Array(this._pointIncStep);
+            points.fill(0);
+            const strokes = new Uint8Array(this._strokeIncStep);
+            strokes.fill(0);
+            this.writeAllData({
+                pointsData: points, pointBufferOffset: 0,
+                strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0,
+                strokeAabbData: new Float32Array([0, 0, 0, 0]),
+            });
+        } catch (error) {
+            this.destroy();
+            throw error;
+        }
     }
 
     _recreateBindGroup() {
