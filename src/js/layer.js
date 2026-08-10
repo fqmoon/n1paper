@@ -3,6 +3,7 @@
 
 import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
+import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './note-file/layer-file.js';
 
 export class Layer {
     constructor(renderer, device, context, wasmModule) {
@@ -151,6 +152,151 @@ export class Layer {
         const aabbPtr = exports.sd_get_aabb(this._wasmCtx);
         const aabbView = new Float32Array(exports.HEAPU8.buffer, aabbPtr, 4);
         this.renderContext.getStrokesGpuObj('history').writeAabb(aabbView);
+    }
+
+    _uploadHistoryFromContext(wasmCtx, renderContext) {
+        const exports = this.wasmModule.instance.exports;
+        const pointCount = exports.sd_get_point_count(wasmCtx);
+        const strokeCount = exports.sd_get_stroke_count(wasmCtx);
+        const pointsData = pointCount > 0
+            ? new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_points(wasmCtx), pointCount * this._sizeofPoint)
+            : new Uint8Array(4);
+        const strokesData = strokeCount > 0
+            ? new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_strokes(wasmCtx), strokeCount * this._sizeofStroke)
+            : new Uint8Array(4);
+        const aabbData = new Float32Array(exports.HEAPU8.buffer, exports.sd_get_aabb(wasmCtx), 4);
+        const history = renderContext.getStrokesGpuObj('history');
+        history.writeAllData({
+            pointsData,
+            pointBufferOffset: 0,
+            strokesData,
+            strokeBufferOffset: 0,
+            strokeCount,
+            strokeAabbData: aabbData,
+        });
+        history.setTimelinePos(exports.sd_timeline_get_visible_pos(wasmCtx));
+    }
+
+    _checkCodecResult(result, operation) {
+        if (result !== 0) {
+            throw new Error(`${operation} failed with stroke codec error ${result}`);
+        }
+    }
+
+    exportLayerFile() {
+        if (this._currentDrawingStrokeId !== null) this.strokeEnd();
+        if (this._lastEraserPoint !== null) this.eraseEnd();
+
+        const exports = this.wasmModule.instance.exports;
+        let lengthPtr = 0;
+        let pointsPtr = 0;
+        let strokesPtr = 0;
+        try {
+            lengthPtr = exports.malloc(4);
+            if (!lengthPtr) throw new Error('Failed to allocate WASM length buffer');
+            this._checkCodecResult(exports.sd_stroke_measure_points(this._wasmCtx, lengthPtr), 'PNTS measure');
+            const pointsLength = new DataView(exports.HEAPU8.buffer).getUint32(lengthPtr, true);
+            this._checkCodecResult(exports.sd_stroke_measure_strokes(this._wasmCtx, lengthPtr), 'STRK measure');
+            const strokesLength = new DataView(exports.HEAPU8.buffer).getUint32(lengthPtr, true);
+            if (pointsLength > 0) {
+                pointsPtr = exports.malloc(pointsLength);
+                if (!pointsPtr) throw new Error('Failed to allocate WASM PNTS buffer');
+            }
+            if (strokesLength > 0) {
+                strokesPtr = exports.malloc(strokesLength);
+                if (!strokesPtr) throw new Error('Failed to allocate WASM STRK buffer');
+            }
+            this._checkCodecResult(
+                exports.sd_stroke_encode(this._wasmCtx, pointsPtr, pointsLength, strokesPtr, strokesLength),
+                'stroke encode',
+            );
+            const pointsData = pointsLength > 0
+                ? new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointsLength).slice()
+                : new Uint8Array();
+            const strokesData = strokesLength > 0
+                ? new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesLength).slice()
+                : new Uint8Array();
+            return encodeLayerFile({
+                view: { left: this._viewer.left, top: this._viewer.top, zoom: this._viewer.zoom },
+                timeline: {
+                    pos: exports.sd_timeline_get_pos(this._wasmCtx),
+                    end: exports.sd_timeline_get_end(this._wasmCtx),
+                },
+                pointsData,
+                strokesData,
+            });
+        } finally {
+            if (strokesPtr) exports.free(strokesPtr);
+            if (pointsPtr) exports.free(pointsPtr);
+            if (lengthPtr) exports.free(lengthPtr);
+        }
+    }
+
+    importLayerFile(input) {
+        if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
+            throw new Error('Cannot import a layer while a gesture is active');
+        }
+
+        const decoded = decodeLayerFile(input);
+        const exports = this.wasmModule.instance.exports;
+        let candidateCtx = 0;
+        let candidateRenderContext = null;
+        let pointsPtr = 0;
+        let strokesPtr = 0;
+        try {
+            candidateCtx = exports.sd_new_strokecontext();
+            if (!candidateCtx) throw new Error('Failed to allocate candidate WASM context');
+            if (decoded.pointsData.byteLength > 0) {
+                pointsPtr = exports.malloc(decoded.pointsData.byteLength);
+                if (!pointsPtr) throw new Error('Failed to allocate WASM PNTS input buffer');
+                exports.HEAPU8.set(decoded.pointsData, pointsPtr);
+            }
+            if (decoded.strokesData.byteLength > 0) {
+                strokesPtr = exports.malloc(decoded.strokesData.byteLength);
+                if (!strokesPtr) throw new Error('Failed to allocate WASM STRK input buffer');
+                exports.HEAPU8.set(decoded.strokesData, strokesPtr);
+            }
+            this._checkCodecResult(exports.sd_stroke_decode(
+                candidateCtx,
+                decoded.timeline.pos,
+                decoded.timeline.end,
+                pointsPtr,
+                decoded.pointsData.byteLength,
+                decoded.pointsData.byteLength / LAYER_FILE_LAYOUT.pointsStride,
+                LAYER_FILE_LAYOUT.pointsStride,
+                strokesPtr,
+                decoded.strokesData.byteLength,
+                decoded.strokesData.byteLength / LAYER_FILE_LAYOUT.strokesStride,
+                LAYER_FILE_LAYOUT.strokesStride,
+            ), 'stroke decode');
+
+            candidateRenderContext = new RenderContext(this.renderer, this.device, this.renderContext.getContext(), this.wasmModule);
+            this._uploadHistoryFromContext(candidateCtx, candidateRenderContext);
+
+            const oldCtx = this._wasmCtx;
+            const oldRenderContext = this.renderContext;
+            this._wasmCtx = candidateCtx;
+            this.renderContext = candidateRenderContext;
+            candidateCtx = 0;
+            candidateRenderContext = null;
+            this._viewer.left = decoded.view.left;
+            this._viewer.top = decoded.view.top;
+            this._viewer.zoom = decoded.view.zoom;
+            this._curRenderType = 'history';
+            this._currentDrawingStrokeId = null;
+            this._lastTouchPoint = null;
+            this._lastEraserPoint = null;
+            exports.sd_clear_strokecontext(this._wasmDrawingCtx);
+            exports.sd_clear_strokecontext(this._wasmSegmentCtx);
+            this.setNeedsRedraw(true);
+            exports.sd_delete_strokecontext(oldCtx);
+            oldRenderContext.cleanup();
+        } finally {
+            if (strokesPtr) exports.free(strokesPtr);
+            if (pointsPtr) exports.free(pointsPtr);
+            if (candidateRenderContext) candidateRenderContext.cleanup();
+            if (candidateCtx) exports.sd_delete_strokecontext(candidateCtx);
+        }
     }
 
     strokeStart(x, y, pressure, tilt, ori, time, brush) {

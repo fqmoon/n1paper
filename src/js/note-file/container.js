@@ -4,7 +4,7 @@
 /** Binary container primitives for NOTE and standalone LAYER files. */
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder();
+const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
 export const CONTAINER_VERSION = Object.freeze({ major: 0, minor: 1 });
 export const CONTAINER_HEADER_LENGTH = 20;
