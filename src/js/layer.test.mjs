@@ -3,7 +3,7 @@
 
 import { test, expect, beforeAll, afterAll } from 'vitest';
 import { Layer } from './layer.js';
-import { CHUNK_TYPE, decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './note-file/container.js';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './note-file/container.js';
 
 let device;
 let mockWasmModule;
@@ -242,13 +242,10 @@ test('Layer 在 WASM decode 失败时保持原状态', () => {
 test('Layer 在 LAYER version 不兼容时保持原状态', () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const container = decodeContainer(source.exportLayerFile());
-    const descriptor = decodeJsonPayload(container.chunks[0].payload);
+    const descriptor = decodeJsonPayload(container.payloads[0]);
     descriptor.points.version = 2;
     const file = encodeContainer({
-        chunks: [
-            { type: CHUNK_TYPE.DESCRIPTOR, payload: encodeJsonPayload(descriptor) },
-            ...container.chunks.slice(1),
-        ],
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);

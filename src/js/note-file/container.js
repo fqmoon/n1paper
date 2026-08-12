@@ -8,27 +8,9 @@ const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
 export const CONTAINER_VERSION = Object.freeze({ major: 0, minor: 1 });
 export const CONTAINER_HEADER_LENGTH = 20;
-export const CHUNK_PREFIX_LENGTH = 12;
+export const CHUNK_PREFIX_LENGTH = 8;
 export const MAX_CONTAINER_LENGTH = 64 * 1024 * 1024;
 export const MAX_CHUNK_COUNT = 4096;
-
-function fourCC(text) {
-    if (text.length !== 4) {
-        throw new TypeError('FourCC must contain exactly four characters');
-    }
-
-    return text.charCodeAt(0)
-        | (text.charCodeAt(1) << 8)
-        | (text.charCodeAt(2) << 16)
-        | (text.charCodeAt(3) << 24);
-}
-
-export const CHUNK_TYPE = Object.freeze({
-    DESCRIPTOR: fourCC('JSON'),
-    POINTS: fourCC('PNTS'),
-    STROKES: fourCC('STRK'),
-    LAYER: fourCC('LAYR'),
-});
 
 function eightCC(text) {
     if (text.length !== 8) {
@@ -77,28 +59,18 @@ function validateVersion(version) {
 }
 
 /**
- * Encode a container. The descriptor is required to be the first chunk; this
- * module deliberately treats its JSON payload as opaque bytes.
+ * Encode a container. Payload 0 is reserved for the JSON descriptor; its
+ * schema is owned by the NOTE or LAYER codec.
  */
-export function encodeContainer({ chunks, version = CONTAINER_VERSION }) {
+export function encodeContainer({ payloads, version = CONTAINER_VERSION }) {
     validateVersion(version);
-    if (!Array.isArray(chunks) || chunks.length === 0 || chunks.length > MAX_CHUNK_COUNT) {
-        fail('container must contain between one and maximum chunks');
+    if (!Array.isArray(payloads) || payloads.length === 0 || payloads.length > MAX_CHUNK_COUNT) {
+        fail('container must contain between one and maximum payloads');
     }
-    if (chunks[0].type !== CHUNK_TYPE.DESCRIPTOR) {
-        fail('first chunk must be the descriptor');
-    }
+    const encodedPayloads = payloads.map((payload, index) => asBytes(payload, `payloads[${index}]`));
 
-    const encodedChunks = chunks.map((chunk) => {
-        if (!Number.isInteger(chunk.type) || chunk.type < 0 || chunk.type > 0xffffffff) {
-            fail('chunk type must be a u32');
-        }
-        const payload = asBytes(chunk.payload, 'chunk payload');
-        return { type: chunk.type, payload };
-    });
-
-    const totalLength = encodedChunks.reduce(
-        (length, chunk) => length + CHUNK_PREFIX_LENGTH + chunk.payload.byteLength,
+    const totalLength = encodedPayloads.reduce(
+        (length, payload) => length + CHUNK_PREFIX_LENGTH + payload.byteLength,
         CONTAINER_HEADER_LENGTH,
     );
     if (totalLength > MAX_CONTAINER_LENGTH) {
@@ -112,11 +84,10 @@ export function encodeContainer({ chunks, version = CONTAINER_VERSION }) {
     view.setUint16(10, version.minor, true);
     view.setBigUint64(12, BigInt(totalLength), true);
     let offset = CONTAINER_HEADER_LENGTH;
-    for (const chunk of encodedChunks) {
-        view.setUint32(offset, chunk.type, true);
-        view.setBigUint64(offset + 4, BigInt(chunk.payload.byteLength), true);
-        result.set(chunk.payload, offset + CHUNK_PREFIX_LENGTH);
-        offset += CHUNK_PREFIX_LENGTH + chunk.payload.byteLength;
+    for (const payload of encodedPayloads) {
+        view.setBigUint64(offset, BigInt(payload.byteLength), true);
+        result.set(payload, offset + CHUNK_PREFIX_LENGTH);
+        offset += CHUNK_PREFIX_LENGTH + payload.byteLength;
     }
     return result;
 }
@@ -142,32 +113,33 @@ export function decodeContainer(input) {
         fail('total length does not match input length');
     }
 
-    const chunks = [];
+    const payloads = [];
     let offset = CONTAINER_HEADER_LENGTH;
     while (offset < totalLength) {
-        if (chunks.length === MAX_CHUNK_COUNT) {
-            fail('too many chunks');
+        if (payloads.length === MAX_CHUNK_COUNT) {
+            fail('too many payloads');
         }
         if (totalLength - offset < CHUNK_PREFIX_LENGTH) {
-            fail('chunk prefix is truncated');
+            fail('payload length prefix is truncated');
         }
-        const type = view.getUint32(offset, true);
-        const payloadLength = checkedLength(view.getBigUint64(offset + 4, true), 'payload length');
+        const payloadLength = checkedLength(view.getBigUint64(offset, true), 'payload length');
         const payloadOffset = offset + CHUNK_PREFIX_LENGTH;
         if (payloadLength > totalLength - payloadOffset) {
-            fail('chunk payload exceeds container boundary');
+            fail('payload exceeds container boundary');
         }
 
-        chunks.push({
-            type,
-            payload: bytes.slice(payloadOffset, payloadOffset + payloadLength),
-        });
+        payloads.push(bytes.slice(payloadOffset, payloadOffset + payloadLength));
         offset = payloadOffset + payloadLength;
     }
-    if (chunks.length === 0 || chunks[0].type !== CHUNK_TYPE.DESCRIPTOR) {
-        fail('first chunk must be the descriptor');
+    if (payloads.length === 0) {
+        fail('container must contain a descriptor payload');
     }
-    return { version, chunks };
+    try {
+        decodeJsonPayload(payloads[0]);
+    } catch (error) {
+        fail(`descriptor payload must be valid JSON: ${error.message}`);
+    }
+    return { version, payloads };
 }
 
 export function encodeJsonPayload(value) {

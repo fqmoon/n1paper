@@ -3,7 +3,6 @@
 
 import { describe, expect, test } from 'vitest';
 import {
-    CHUNK_TYPE,
     CONTAINER_MAGIC,
     decodeContainer,
     decodeJsonPayload,
@@ -12,78 +11,63 @@ import {
 } from './container.js';
 
 const bytes = (...values) => new Uint8Array(values);
+const descriptor = () => encodeJsonPayload({ kind: 'test' });
 
 describe('note-file container', () => {
-    test('writes the fixed FQWWNOTE header and type-first chunk prefix', () => {
-        const encoded = encodeContainer({
-            chunks: [{ type: CHUNK_TYPE.DESCRIPTOR, payload: bytes(1, 2, 3) }],
-        });
+    test('writes the fixed FQWWNOTE header and length-only payload prefix', () => {
+        const encoded = encodeContainer({ payloads: [descriptor(), bytes(1, 2, 3)] });
         const view = new DataView(encoded.buffer);
 
         expect(view.getBigUint64(0, true)).toBe(CONTAINER_MAGIC);
         expect(view.getUint16(8, true)).toBe(0);
         expect(view.getUint16(10, true)).toBe(1);
         expect(view.getBigUint64(12, true)).toBe(BigInt(encoded.byteLength));
-        expect(view.getUint32(20, true)).toBe(CHUNK_TYPE.DESCRIPTOR);
-        expect(view.getBigUint64(24, true)).toBe(3n);
+        expect(view.getBigUint64(20, true)).toBe(BigInt(descriptor().byteLength));
+        expect(encoded.slice(28, 28 + descriptor().byteLength)).toEqual(descriptor());
     });
 
-    test('round-trips a descriptor, PNTS, STRK and nested LAYER container', () => {
-        const json = encodeJsonPayload({
-            view: { left: 1, top: 2, zoom: 1 },
-            timeline: { pos: 0, end: 0 },
-            chunks: [
-                { type: 'PNTS', offset: 0, byteLength: 3, count: 0, stride: 40 },
-                { type: 'STRK', offset: 0, byteLength: 3, count: 0, stride: 16 },
-            ],
-        });
-        const nestedLayer = encodeContainer({
-            chunks: [{
-                type: CHUNK_TYPE.DESCRIPTOR,
-                payload: encodeJsonPayload({ timeline: { pos: 0, end: 0 } }),
-            }],
-        });
+    test('round-trips descriptor and opaque payloads without type metadata', () => {
+        const nestedLayer = encodeContainer({ payloads: [descriptor()] });
         const encoded = encodeContainer({
-            chunks: [
-                { type: CHUNK_TYPE.DESCRIPTOR, payload: json },
-                { type: CHUNK_TYPE.POINTS, payload: bytes(1, 2, 3) },
-                { type: CHUNK_TYPE.STROKES, payload: bytes(4, 5, 6) },
-                { type: CHUNK_TYPE.LAYER, payload: nestedLayer },
+            payloads: [
+                encodeJsonPayload({ view: { left: 1, top: 2, zoom: 1 } }),
+                bytes(1, 2, 3),
+                bytes(4, 5, 6),
+                nestedLayer,
             ],
         });
 
         const decoded = decodeContainer(encoded);
         expect(decoded.version).toEqual({ major: 0, minor: 1 });
-        expect(decodeJsonPayload(decoded.chunks[0].payload).view).toEqual({ left: 1, top: 2, zoom: 1 });
-        expect(decodeJsonPayload(decoded.chunks[0].payload).timeline).toEqual({ pos: 0, end: 0 });
-        expect(decoded.chunks[1].payload).toEqual(bytes(1, 2, 3));
-        expect(decoded.chunks[2].payload).toEqual(bytes(4, 5, 6));
-        expect(decodeContainer(decoded.chunks[3].payload).chunks).toHaveLength(1);
-    });
-
-    test('round-trips an empty descriptor payload', () => {
-        const encoded = encodeContainer({
-            chunks: [{
-                type: CHUNK_TYPE.DESCRIPTOR,
-                payload: new Uint8Array(),
-            }],
-        });
-
-        const decoded = decodeContainer(encoded);
-        expect(decoded.chunks[0].payload).toEqual(new Uint8Array());
+        expect(decodeJsonPayload(decoded.payloads[0]).view).toEqual({ left: 1, top: 2, zoom: 1 });
+        expect(decoded.payloads[1]).toEqual(bytes(1, 2, 3));
+        expect(decoded.payloads[2]).toEqual(bytes(4, 5, 6));
+        expect(decodeContainer(decoded.payloads[3]).payloads).toHaveLength(1);
     });
 
     test.each([
         ['wrong magic', (data) => new DataView(data.buffer).setBigUint64(0, 0n, true), /magic/],
         ['unsupported version', (data) => new DataView(data.buffer).setUint16(8, 2, true), /version/],
         ['wrong total length', (data) => new DataView(data.buffer).setBigUint64(12, 999n, true), /total length/],
-        ['payload out of bounds', (data) => new DataView(data.buffer).setBigUint64(24, 100n, true), /payload exceeds/],
-        ['missing descriptor', (data) => new DataView(data.buffer).setUint32(20, CHUNK_TYPE.POINTS, true), /descriptor/],
+        ['payload out of bounds', (data) => new DataView(data.buffer).setBigUint64(20, 100n, true), /payload exceeds/],
+        ['invalid JSON descriptor', (data) => data[28] = 0xff, /descriptor payload/],
     ])('rejects %s', (_name, mutate, error) => {
-        const encoded = encodeContainer({
-            chunks: [{ type: CHUNK_TYPE.DESCRIPTOR, payload: bytes(1) }],
-        });
+        const encoded = encodeContainer({ payloads: [descriptor()] });
         mutate(encoded);
         expect(() => decodeContainer(encoded)).toThrow(error);
+    });
+
+    test('rejects the unpublished legacy type-prefixed layout', () => {
+        const legacy = new Uint8Array(34);
+        const view = new DataView(legacy.buffer);
+        view.setBigUint64(0, CONTAINER_MAGIC, true);
+        view.setUint16(8, 0, true);
+        view.setUint16(10, 1, true);
+        view.setBigUint64(12, 34n, true);
+        view.setUint32(20, 0x4e4f534a, true); // Legacy "JSON" FourCC.
+        view.setBigUint64(24, 2n, true);
+        legacy.set(encodeJsonPayload({}), 32);
+
+        expect(() => decodeContainer(legacy)).toThrow(/payload exceeds/);
     });
 });

@@ -7,16 +7,6 @@
 
 设计依据见 [笔记文件的数据协议 ADR](adr/note-file-format.md)。以下项按可交付功能拆分；每项完成后都应有独立测试，不以“已开始下一项”作为验收条件。
 
-### TODO 4A：移除 CHUNK 物理类型
-
-将 CHUNK 前缀改为仅含 payload 长度，移除 FourCC/type 与按 type 的容器校验。描述块是首个 payload，并成为 NOTE 的 `layers`、LAYER 的 `points`/`strokes` 等核心 payload 语义的唯一来源；首版尚未发布，不提供旧格式兼容读取或写出。
-
-验收：
-
-- 8 字节长度前缀、容器总长度、payload 边界、首个 JSON 描述块和 payload 数限制均被验证。
-- 所有 `chunk` 与 `containerIndex` 都以描述块为物理 payload 0。NOTE 的 `layers[].containerIndex` 与 LAYER 的 `points.chunk`、`strokes.chunk` 可在物理 payload 重排后正确定位核心数据；无效、重复、重叠或指向描述块的核心索引被拒绝。
-- 容器 API、测试和 ADR 不再依赖 FourCC/type；当前未发布格式不接受旧的 type 前缀。
-
 ### TODO 5：实现描述块驱动的保留 payload
 
 在 NOTE 与 LAYER 描述块中实现可选的 `reserve.chunks`。每项使用 `{ "chunk": number, "id": string }` 声明一个不透明扩展 payload；不能重新引入以所有 payload 为组织核心的 JSON schema。

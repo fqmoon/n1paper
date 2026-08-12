@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import {
-    CHUNK_TYPE,
     decodeContainer,
     decodeJsonPayload,
     encodeContainer,
@@ -49,49 +48,44 @@ function validateLayerFiles(layerFiles) {
 export function encodeNoteFile({ layerFiles }) {
     const files = validateLayerFiles(layerFiles);
     return encodeContainer({
-        chunks: [
-            {
-                type: CHUNK_TYPE.DESCRIPTOR,
-                payload: encodeJsonPayload({
-                    layers: files.map((_file, index) => ({ containerIndex: index })),
-                }),
-            },
-            ...files.map((file) => ({ type: CHUNK_TYPE.LAYER, payload: file })),
+        payloads: [
+            encodeJsonPayload({
+                layers: files.map((_file, index) => ({ containerIndex: index + 1 })),
+            }),
+            ...files,
         ],
     });
 }
 
 /** Decode and validate a NOTE root, returning LAYER files in descriptor order. */
 export function decodeNoteFile(input) {
-    const { chunks } = decodeContainer(input);
-    const layerChunks = chunks.slice(1);
-    if (layerChunks.some((chunk) => chunk.type !== CHUNK_TYPE.LAYER)) {
-        fail('NOTE may only contain LAYER chunks after its descriptor');
-    }
-
-    const descriptor = decodeJsonPayload(chunks[0].payload);
+    const { payloads } = decodeContainer(input);
+    const descriptor = decodeJsonPayload(payloads[0]);
     requireFields(descriptor, ['layers'], 'descriptor');
     if (!Array.isArray(descriptor.layers) || descriptor.layers.length === 0) {
         fail('descriptor.layers must contain at least one layer');
     }
-    if (descriptor.layers.length !== layerChunks.length) {
-        fail('descriptor.layers must map every direct LAYER chunk exactly once');
+    if (descriptor.layers.length !== payloads.length - 1) {
+        fail('descriptor.layers must map every direct child payload exactly once');
     }
 
-    const orderedFiles = new Array(layerChunks.length);
+    const orderedFiles = new Array(payloads.length);
     for (const [listIndex, item] of descriptor.layers.entries()) {
         requireFields(item, ['containerIndex'], `descriptor.layers[${listIndex}]`);
         const index = containerIndex(item.containerIndex, `descriptor.layers[${listIndex}].containerIndex`);
-        if (index >= layerChunks.length) {
+        if (index === 0) {
+            fail(`descriptor.layers[${listIndex}].containerIndex must not point to the descriptor`);
+        }
+        if (index >= payloads.length) {
             fail(`descriptor.layers[${listIndex}].containerIndex is out of range`);
         }
         if (orderedFiles[index] !== undefined) {
             fail(`descriptor.layers contains duplicate containerIndex ${index}`);
         }
-        orderedFiles[index] = layerChunks[index].payload;
+        orderedFiles[index] = payloads[index];
     }
-    if (orderedFiles.some((file) => file === undefined)) {
-        fail('descriptor.layers must cover every direct LAYER chunk');
+    if (orderedFiles.slice(1).some((file) => file === undefined)) {
+        fail('descriptor.layers must cover every direct child payload');
     }
 
     return {

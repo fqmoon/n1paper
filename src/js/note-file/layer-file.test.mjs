@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { describe, expect, test } from 'vitest';
-import { CHUNK_TYPE, decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.js';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.js';
 import { decodeLayerFile, encodeLayerFile } from './layer-file.js';
 
 const view = { left: 1.25, top: -2.5, zoom: 1.5 };
@@ -16,13 +16,10 @@ function validFile() {
 
 function rewriteDescriptor(input, mutate) {
     const container = decodeContainer(input);
-    const descriptor = decodeJsonPayload(container.chunks[0].payload);
+    const descriptor = decodeJsonPayload(container.payloads[0]);
     mutate(descriptor);
     return encodeContainer({
-        chunks: [
-            { type: CHUNK_TYPE.DESCRIPTOR, payload: encodeJsonPayload(descriptor) },
-            ...container.chunks.slice(1),
-        ],
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
     });
 }
 
@@ -39,7 +36,7 @@ describe('standalone layer file', () => {
     });
 
     test('writes only the known semantic mapping and version fields', () => {
-        const descriptor = decodeJsonPayload(decodeContainer(validFile()).chunks[0].payload);
+        const descriptor = decodeJsonPayload(decodeContainer(validFile()).payloads[0]);
         expect(descriptor.points).toEqual({ chunk: 1, version: 1 });
         expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
         expect(descriptor).not.toHaveProperty('chunks');
@@ -54,7 +51,7 @@ describe('standalone layer file', () => {
             json.timeline.extra = true;
             json.points.extra = true;
             json.strokes.extra = true;
-            json.chunks = [{ type: 'legacy', preserveIfUnknown: true }];
+            json.chunks = [{ preserveIfUnknown: true }];
         }));
         expect(decoded.view).toEqual(view);
         expect(decoded.timeline).toEqual(timeline);
@@ -64,14 +61,14 @@ describe('standalone layer file', () => {
 
     test('imports PNTS and STRK in either physical order using chunk mapping', () => {
         const container = decodeContainer(validFile());
-        const descriptor = decodeJsonPayload(container.chunks[0].payload);
+        const descriptor = decodeJsonPayload(container.payloads[0]);
         descriptor.points.chunk = 2;
         descriptor.strokes.chunk = 1;
         const reordered = encodeContainer({
-            chunks: [
-                { type: CHUNK_TYPE.DESCRIPTOR, payload: encodeJsonPayload(descriptor) },
-                container.chunks[2],
-                container.chunks[1],
+            payloads: [
+                encodeJsonPayload(descriptor),
+                container.payloads[2],
+                container.payloads[1],
             ],
         });
         const decoded = decodeLayerFile(reordered);
@@ -87,8 +84,8 @@ describe('standalone layer file', () => {
         ['invalid view', (json) => { json.view.zoom = 100; }],
         ['invalid timeline', (json) => { json.timeline.pos = 3; }],
         ['duplicate chunk', (json) => { json.strokes.chunk = 1; }],
+        ['descriptor chunk', (json) => { json.points.chunk = 0; }],
         ['out of range chunk', (json) => { json.points.chunk = 3; }],
-        ['type-mismatched chunk', (json) => { json.points.chunk = 2; }],
         ['invalid chunk type', (json) => { json.points.chunk = '1'; }],
         ['invalid version type', (json) => { json.points.version = '1'; }],
         ['zero version', (json) => { json.points.version = 0; }],
@@ -112,24 +109,17 @@ describe('standalone layer file', () => {
         expect(() => decodeLayerFile(legacy)).toThrow(/required/);
     });
 
-    test('rejects extra, missing, and duplicate physical chunks', () => {
+    test('rejects extra and missing physical payloads', () => {
         const container = decodeContainer(validFile());
-        const extra = encodeContainer({ chunks: [...container.chunks, { type: CHUNK_TYPE.LAYER, payload: new Uint8Array() }] });
-        const duplicate = encodeContainer({
-            chunks: [container.chunks[0], container.chunks[1], container.chunks[1]],
-        });
-        expect(() => decodeLayerFile(extra)).toThrow(/chunks/);
-        expect(() => decodeLayerFile(duplicate)).toThrow(/chunk/);
+        const extra = encodeContainer({ payloads: [...container.payloads, new Uint8Array()] });
+        const missing = encodeContainer({ payloads: container.payloads.slice(0, 2) });
+        expect(() => decodeLayerFile(extra)).toThrow(/payload/);
+        expect(() => decodeLayerFile(missing)).toThrow(/payload/);
     });
 
     test('rejects malformed UTF-8 descriptor data', () => {
-        const encoded = encodeContainer({
-            chunks: [
-                { type: CHUNK_TYPE.DESCRIPTOR, payload: new Uint8Array([0xc3, 0x28]) },
-                { type: CHUNK_TYPE.POINTS, payload: new Uint8Array() },
-                { type: CHUNK_TYPE.STROKES, payload: new Uint8Array() },
-            ],
-        });
+        const encoded = validFile();
+        encoded[28] = 0xc3;
         expect(() => decodeLayerFile(encoded)).toThrow();
     });
 });

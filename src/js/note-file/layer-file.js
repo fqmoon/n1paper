@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import {
-    CHUNK_TYPE,
     decodeContainer,
     decodeJsonPayload,
     encodeContainer,
@@ -83,11 +82,10 @@ function validateDataDescriptor(value, name, supportedVersion) {
     return { chunk, version };
 }
 
-function resolvePayload(chunks, descriptor, expectedType, name) {
-    if (descriptor.chunk >= chunks.length) fail(`${name}.chunk is out of range`);
-    const chunk = chunks[descriptor.chunk];
-    if (chunk.type !== expectedType) fail(`${name}.chunk does not point to ${expectedType}`);
-    return chunk.payload;
+function resolvePayload(payloads, descriptor, name) {
+    if (descriptor.chunk === 0) fail(`${name}.chunk must not point to the descriptor`);
+    if (descriptor.chunk >= payloads.length) fail(`${name}.chunk is out of range`);
+    return payloads[descriptor.chunk];
 }
 
 /** Encode the standalone JSON + PNTS + STRK LAYER container. */
@@ -97,35 +95,27 @@ export function encodeLayerFile({ view, timeline, pointsData, strokesData }) {
     const normalizedView = validateView(view);
     const normalizedTimeline = validateTimeline(timeline);
     return encodeContainer({
-        chunks: [
-            {
-                type: CHUNK_TYPE.DESCRIPTOR,
-                payload: encodeJsonPayload({
-                    view: normalizedView,
-                    timeline: normalizedTimeline,
-                    points: { chunk: 1, version: POINTS_VERSION },
-                    strokes: { chunk: 2, version: STROKES_VERSION },
-                }),
-            },
-            { type: CHUNK_TYPE.POINTS, payload: points },
-            { type: CHUNK_TYPE.STROKES, payload: strokes },
+        payloads: [
+            encodeJsonPayload({
+                view: normalizedView,
+                timeline: normalizedTimeline,
+                points: { chunk: 1, version: POINTS_VERSION },
+                strokes: { chunk: 2, version: STROKES_VERSION },
+            }),
+            points,
+            strokes,
         ],
     });
 }
 
 /** Decode and validate a standalone LAYER container. */
 export function decodeLayerFile(input) {
-    const { chunks } = decodeContainer(input);
-    if (chunks.length !== 3 || chunks[0].type !== CHUNK_TYPE.DESCRIPTOR) {
-        fail('LAYER must contain exactly JSON, PNTS, and STRK chunks');
-    }
-    const dataTypes = chunks.slice(1).map((chunk) => chunk.type);
-    if (dataTypes.sort((a, b) => a - b).join(',')
-        !== [CHUNK_TYPE.POINTS, CHUNK_TYPE.STROKES].sort((a, b) => a - b).join(',')) {
-        fail('LAYER must contain exactly one PNTS and one STRK chunk');
+    const { payloads } = decodeContainer(input);
+    if (payloads.length !== 3) {
+        fail('LAYER must contain exactly a descriptor, PNTS, and STRK payload');
     }
 
-    const json = decodeJsonPayload(chunks[0].payload);
+    const json = decodeJsonPayload(payloads[0]);
     requireFields(json, ['view', 'timeline', 'points', 'strokes'], 'descriptor');
     const view = validateView(json.view);
     const timeline = validateTimeline(json.timeline);
@@ -133,8 +123,8 @@ export function decodeLayerFile(input) {
     const strokes = validateDataDescriptor(json.strokes, 'strokes', STROKES_VERSION);
     if (points.chunk === strokes.chunk) fail('points.chunk and strokes.chunk must differ');
 
-    const pointsPayload = resolvePayload(chunks, points, CHUNK_TYPE.POINTS, 'points');
-    const strokesPayload = resolvePayload(chunks, strokes, CHUNK_TYPE.STROKES, 'strokes');
+    const pointsPayload = resolvePayload(payloads, points, 'points');
+    const strokesPayload = resolvePayload(payloads, strokes, 'strokes');
     return {
         view,
         timeline,

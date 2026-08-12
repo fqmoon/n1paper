@@ -3,7 +3,7 @@
 
 import { expect, test } from 'vitest';
 import { App } from './main.js';
-import { CHUNK_TYPE, decodeContainer, encodeContainer } from './note-file/container.js';
+import { decodeContainer, encodeContainer } from './note-file/container.js';
 import { decodeLayerFile, encodeLayerFile } from './note-file/layer-file.js';
 import { decodeNoteFile, encodeNoteFile } from './note-file/note-file.js';
 
@@ -144,10 +144,10 @@ test('App NOTE import keeps the current note when a nested LAYER is malformed', 
     const valid = app.exportNoteFile();
     const container = decodeContainer(valid);
     const malformed = encodeContainer({
-        chunks: [
-            container.chunks[0],
-            container.chunks[1],
-            { type: CHUNK_TYPE.LAYER, payload: new Uint8Array([0, 1, 2]) },
+        payloads: [
+            container.payloads[0],
+            container.payloads[1],
+            new Uint8Array([0, 1, 2]),
         ],
     });
 
