@@ -25,7 +25,7 @@
 
 ## 笔记容器 (Note Container)
 
-完整笔记的 GLB 风格容器，包含固定头、容器描述块和多个图层容器。
+完整笔记的两层容器，包含固定头、容器描述块和多个图层容器。
 
 ## 图层容器 (Layer Container)
 
@@ -33,12 +33,12 @@
 
 ## 容器描述块 (Descriptor Chunk)
 
-每个容器的首个 chunk，描述该容器的元数据和直接子 chunk 的组织方式。它固定使用 JSON 编码，物理 FourCC 为 `JSON`；“描述块”是其语义名称，`JSON` 是其编码名称。
+每个容器的首个 payload，描述该容器的元数据和直接子 payload 的组织方式。它固定使用 JSON 编码；“描述块”是其语义名称，`JSON` 是其编码名称，不是物理 FourCC。
 
 ## PNTS / STRK
 
-由容器 JSON 映射到物理 chunk 的紧凑二进制数据块，用于存储大规模点和笔画数据；字段布局由 Stroke codec 定义，timeline 状态保存在 JSON 中。
+由容器 JSON 映射到物理 payload 的紧凑二进制数据，用于存储大规模点和笔画数据；字段布局由 Stroke codec 定义，timeline 状态保存在 JSON 中。
 
-## PRESERVE_IF_UNKNOWN
+## 保留 payload (Reserved Payload)
 
-描述块 JSON 中每个 `chunks` 项的 `preserveIfUnknown` 字段所表达的兼容性策略。值为 `true` 时允许再次导出时原样保留对应的未知 chunk；仅适用于由写入方保证完全自包含且不引用可编辑核心数据的 chunk。
+描述块 JSON 的可选 `reserve.chunks` 数组所声明的不透明扩展 payload。每项以 `chunk` 物理索引和命名空间 `id` 标识；读取方不解释其语义，只有被声明的项才会在再次导出时保留。写入方必须保证其不引用可编辑的笔画、时间线或其他核心数据。

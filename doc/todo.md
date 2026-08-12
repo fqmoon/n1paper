@@ -7,15 +7,26 @@
 
 设计依据见 [笔记文件的数据协议 ADR](adr/note-file-format.md)。以下项按可交付功能拆分；每项完成后都应有独立测试，不以“已开始下一项”作为验收条件。
 
-### TODO 5：实现描述块驱动的未知 CHUNK 保留
+### TODO 4A：移除 CHUNK 物理类型
 
-定义描述块中未知 CHUNK 的选择性保留声明，并实现再次导出时的原样保留；声明格式在本 TODO 开始时确定，不能重新引入以所有 chunk 为组织核心的 LAYER JSON schema。
+将 CHUNK 前缀改为仅含 payload 长度，移除 FourCC/type 与按 type 的容器校验。描述块是首个 payload，并成为 NOTE 的 `layers`、LAYER 的 `points`/`strokes` 等核心 payload 语义的唯一来源；首版尚未发布，不提供旧格式兼容读取或写出。
 
 验收：
 
-- 被声明保留的未知 CHUNK 往返后 prefix、payload 与位置不变；同 TYPE 的多个 CHUNK 可分别控制。
-- 未列出的未知 CHUNK 在再次导出时被移除。
-- 写入方保证被保留的未知 CHUNK 不引用可编辑的笔画、时间线或其他核心数据；读取方不尝试验证未知 CHUNK 的语义。
+- 8 字节长度前缀、容器总长度、payload 边界、首个 JSON 描述块和 payload 数限制均被验证。
+- 所有 `chunk` 与 `containerIndex` 都以描述块为物理 payload 0。NOTE 的 `layers[].containerIndex` 与 LAYER 的 `points.chunk`、`strokes.chunk` 可在物理 payload 重排后正确定位核心数据；无效、重复、重叠或指向描述块的核心索引被拒绝。
+- 容器 API、测试和 ADR 不再依赖 FourCC/type；当前未发布格式不接受旧的 type 前缀。
+
+### TODO 5：实现描述块驱动的保留 payload
+
+在 NOTE 与 LAYER 描述块中实现可选的 `reserve.chunks`。每项使用 `{ "chunk": number, "id": string }` 声明一个不透明扩展 payload；不能重新引入以所有 payload 为组织核心的 JSON schema。
+
+验收：
+
+- `chunk` 索引唯一、存在且不与描述块或核心 payload 重叠；`id` 为命名空间字符串，同一 `id` 可多次出现。
+- 被声明的 payload 在候选 NOTE/Layer 状态中保存；再次导出时其 bytes 与核心 payload 的相对顺序不变。未声明的非核心 payload 不再导出，因而索引和字节偏移允许变化。
+- WASM 只读取 PNTS、STRK 与 timeline；不接触 reserve payload，也不验证其语义。
+- 仅在整份 NOTE 的 WASM 解码、GPU 重建和状态替换均成功后，才向上层通知保留 payload；通知包含容器层级、可选图层序号、源 `chunk`、`id` 和 payload 副本。导入失败不通知且保留当前笔记。
 
 ### TODO 6：增加 CHUNK 校验支持
 
