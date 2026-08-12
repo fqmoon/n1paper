@@ -29,14 +29,13 @@
 16. APP 的描述块显式以 `layers` 数组描述图层与直接子图层容器 payload 的映射。所有 `chunk` 和 `containerIndex` 都是包含描述块的物理 payload 索引，描述块固定为 0；因此 `containerIndex` 必须指向大于 0 的直接子图层容器 payload，不使用文件字节偏移。数组顺序仍是图层顺序。
 17. PNTS/STRK 数据块使用小端序、IEEE 754 `f32`、`u64` 时间和 Stroke codec 显式定义的定长记录布局。图层 JSON 只以 `points.chunk`、`points.version`、`strokes.chunk` 和 `strokes.version` 声明逻辑数据到物理 payload 的映射及数据版本；局部 offset、length、count、stride 与字段表不重复写入 JSON。JSON 未知字段忽略；不得依赖 C 结构体的对齐、填充或 ABI。timeline 不进入二进制数据块。
 18. 所有容器使用 `FQWWNOTE` 作为 64 位 magic，固定头保存 `major`、`minor` 和 `totalLength`。文件头中的 `major`、`minor` 构成文件版本；文件版本与数据版本分开定义，JSON 中的 `points.version` 和 `strokes.version` 是独立的数据版本。容器是在 NOTE 根文件还是独立 LAYER 文件由读取场景决定；首个 payload 必须是 JSON 编码的容器描述块，JSON payload 必须是严格 UTF-8。
-19. NOTE 与 LAYER 描述块可选包含 `reserve.chunks`。每项为 `{ "chunk": number, "id": string }`：`chunk` 是同一容器中从 0 开始的物理 payload 索引，`id` 是扩展的命名空间字符串。同一 `id` 可出现多次；每个 `chunk` 必须唯一、存在，且不得指向描述块或任何核心数据 payload。`reserve` 不是所有 payload 的目录。
 
 ## 容器布局
 
 ```text
 Note Container
 ├─ fixed header
-├─ 描述块（JSON）：图层顺序与可选保留 payload
+├─ 描述块（JSON）：图层顺序
 └─ 图层容器 payload × N
    └─ Layer Container
       ├─ fixed header
@@ -53,20 +52,6 @@ JSON 是描述层，承载图层的 `view` 视图状态、timeline `pos/end` 以
 {
   "points": { "chunk": 2, "version": 1 },
   "strokes": { "chunk": 1, "version": 1 }
-}
-```
-
-LAYER 的核心 payload 为描述块、PNTS 和 STRK。未被核心字段或 `reserve` 声明的额外 payload 可以读取，但不会再次导出；读取方不推断其语义。被 `reserve` 声明的 payload 是不透明扩展数据，读取方保留其字节但不验证其语义。
-
-`reserve` 示例：
-
-```json
-{
-  "reserve": {
-    "chunks": [
-      { "chunk": 3, "id": "com.example.extra-data" }
-    ]
-  }
 }
 ```
 
@@ -113,12 +98,12 @@ u64 payloadLength
 payload
 ```
 
-固定前缀没有 type、可扩展字段或 flags。读取方必须验证每个 payload 边界，并以描述块校验核心数据映射与 `reserve` 声明。再次导出时保留核心与 reserve payload 的相对顺序，移除未声明 payload 后允许 payload 索引和字节偏移变化。
+固定前缀没有 type、可扩展字段或 flags。读取方必须验证每个 payload 边界，并以描述块校验核心数据映射。
 
 ## 实施时的固定校验
 
 - 限制文件大小、chunk 数、点数与笔画数。
-- 验证容器总长度、所有 payload 边界、JSON 已知字段、核心 payload 与 reserve 的索引映射，以及由 Stroke codec 校验的记录长度、计数、时间线和点范围语义。
+- 验证容器总长度、所有 payload 边界、JSON 已知字段、核心 payload 的索引映射，以及由 Stroke codec 校验的记录长度、计数、时间线和点范围语义。
 - 所有导入校验必须在替换当前笔记之前完成。
 
 ## 实施拆分
