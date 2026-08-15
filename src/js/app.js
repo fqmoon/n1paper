@@ -13,7 +13,7 @@ import { Dragging1PointerTouchState } from './touch/dragging-1-pointer-touch-sta
 import { Dragging2PointerTouchState } from './touch/dragging-2-pointer-touch-state.js';
 import { Brush, hexToU32RGBA } from './brush.js';
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
-import { decodeNoteFile, encodeNoteFile } from './note-file/note-file.js';
+import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 
 export class App {
     constructor() {
@@ -114,8 +114,8 @@ export class App {
             layer._currentDrawingStrokeId !== null || layer._lastEraserPoint !== null);
     }
 
-    /** Export the complete current two-layer NOTE file. */
-    exportNoteFile() {
+    /** Export the complete current two-layer PAPER file. */
+    exportPaperFile() {
         if (this.layers.length !== 2) {
             throw new Error('The current App requires exactly two layers');
         }
@@ -124,23 +124,23 @@ export class App {
         // flushes erasing before any bytes are assembled.
         const layerFiles = this.layers.map((layer) => layer.exportLayerFile());
         this._touchStateMachine.reset();
-        return encodeNoteFile({ layerFiles });
+        return encodePaperFile({ layerFiles });
     }
 
-    /** Import a complete NOTE atomically into the current two-layer App. */
-    importNoteFile(input) {
+    /** Import a complete PAPER atomically into the current two-layer App. */
+    importPaperFile(input) {
         if (this.layers.length !== 2) {
             throw new Error('The current App requires exactly two layers');
         }
         if (this._hasActiveInteraction()) {
-            throw new Error('Cannot import a NOTE while an interaction is active');
+            throw new Error('Cannot import a PAPER while an interaction is active');
         }
 
         // Decode the complete root and every nested LAYER before allocating
         // or swapping any application state.
-        const { layerFiles } = decodeNoteFile(input);
+        const { layerFiles } = decodePaperFile(input);
         if (layerFiles.length !== 2) {
-            throw new RangeError('The current App accepts exactly two NOTE layers');
+            throw new RangeError('The current App accepts exactly two PAPER layers');
         }
 
         const candidates = [];

@@ -20,9 +20,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const brush1Btn = document.getElementById('brush-1-btn');
     const eraserBtn = document.getElementById('eraser-btn');
     const eraser2Btn = document.getElementById('eraser-2-btn');
-    const openNoteBtn = document.getElementById('open-note-btn');
-    const exportNoteBtn = document.getElementById('export-note-btn');
-    const noteFileInput = document.getElementById('note-file-input');
+    const openPaperBtn = document.getElementById('open-paper-btn');
+    const exportPaperBtn = document.getElementById('export-paper-btn');
+    const paperFileInput = document.getElementById('paper-file-input');
 
     reloadBtn?.addEventListener('click', () => app.reload());
     resizeBtn?.addEventListener('click', () => app.handleResize());
@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    const fileActionButtons = [openNoteBtn, exportNoteBtn].filter(Boolean);
+    const fileActionButtons = [openPaperBtn, exportPaperBtn].filter(Boolean);
     let isFileOperationInProgress = false;
 
     const setFileOperationInProgress = (inProgress) => {
@@ -78,35 +78,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    if (openNoteBtn && noteFileInput) {
-        openNoteBtn.addEventListener('click', () => {
+    if (openPaperBtn && paperFileInput) {
+        openPaperBtn.addEventListener('click', () => {
             if (!isFileOperationInProgress) {
-                noteFileInput.click();
+                paperFileInput.click();
             }
         });
 
-        noteFileInput.addEventListener('change', async () => {
-            const file = noteFileInput.files?.[0];
+        paperFileInput.addEventListener('change', async () => {
+            const file = paperFileInput.files?.[0];
             if (!file || isFileOperationInProgress) {
-                noteFileInput.value = '';
+                paperFileInput.value = '';
                 return;
             }
 
             try {
                 await runFileOperation(async () => {
                     const bytes = await readFileBytes(file);
-                    app.importNoteFile(bytes);
+                    app.importPaperFile(bytes);
                     app.clearError();
                 });
             } finally {
-                noteFileInput.value = '';
+                paperFileInput.value = '';
             }
         });
     }
 
-    exportNoteBtn?.addEventListener('click', () => {
+    exportPaperBtn?.addEventListener('click', () => {
         runFileOperation(() => {
-            downloadBytes(app.exportNoteFile(), 'note.n1paper');
+            downloadBytes(app.exportPaperFile(), 'paper.n1paper');
         });
     });
 });

@@ -3,7 +3,7 @@
 
 import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
-import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './note-file/layer-file.js';
+import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 
 export class Layer {
     constructor(renderer, device, context, wasmModule) {

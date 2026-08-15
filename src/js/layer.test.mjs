@@ -3,7 +3,7 @@
 
 import { test, expect, beforeAll, afterAll } from 'vitest';
 import { Layer } from './layer.js';
-import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './note-file/container.js';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.js';
 
 let device;
 let mockWasmModule;

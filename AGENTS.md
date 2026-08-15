@@ -34,7 +34,7 @@
 - C 通过 `ccall`/`cwrap` 暴露函数给 JS，导出列表见 `CMakeLists.txt`
 - 着色器: `src/js/stroke.wgsl`, `src/js/texture.wgsl`
 - WASM 使用 ES6 module 导出 (`-sMODULARIZE=1 -sEXPORT_ES6=1`)，加载时需传入 `locateFile` 映射到 `/wasm/wasm_core.wasm`
-- 笔记文件协议位于 `src/js/note-file/`：固定头 `FQWWNOTE` 容器之上定义 LAYER 与固定双图层 NOTE；导入时应先完成解析、WASM/GPU candidate 构建，再原子替换现有图层。
+- 文稿文件协议位于 `src/js/paper-file/`：固定头 `-1paper\\0` 容器之上定义 LAYER 与固定双图层 PAPER；导入时应先完成解析、WASM/GPU candidate 构建，再原子替换现有图层。
 
 # 注意事项
 

@@ -3,9 +3,9 @@
 
 import { expect, test } from 'vitest';
 import { App } from './main.js';
-import { decodeContainer, encodeContainer } from './note-file/container.js';
-import { decodeLayerFile, encodeLayerFile } from './note-file/layer-file.js';
-import { decodeNoteFile, encodeNoteFile } from './note-file/note-file.js';
+import { decodeContainer, encodeContainer } from './paper-file/container.js';
+import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.js';
+import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 
 function layerFile(left, timeline = { pos: 1, end: 2 }) {
     return encodeLayerFile({
@@ -75,17 +75,17 @@ function appWithOldLayers() {
     return { app, oldLayers };
 }
 
-test('App NOTE export commits both layer gestures and preserves layer order on import', () => {
+test('App PAPER export commits both layer gestures and preserves layer order on import', () => {
     const { app, oldLayers } = appWithOldLayers();
     oldLayers[0]._currentDrawingStrokeId = 11;
     oldLayers[1]._lastEraserPoint = { x: 1, y: 2 };
 
-    const note = app.exportNoteFile();
+    const paper = app.exportPaperFile();
     expect(oldLayers[0].exportCount).toBe(1);
     expect(oldLayers[1].exportCount).toBe(1);
     expect(oldLayers[0]._currentDrawingStrokeId).toBeNull();
     expect(oldLayers[1]._lastEraserPoint).toBeNull();
-    expect(decodeNoteFile(note).layerFiles).toHaveLength(2);
+    expect(decodePaperFile(paper).layerFiles).toHaveLength(2);
 
     const candidates = [];
     app._createLayer = () => {
@@ -93,7 +93,7 @@ test('App NOTE export commits both layer gestures and preserves layer order on i
         candidates.push(candidate);
         return candidate;
     };
-    app.importNoteFile(note);
+    app.importPaperFile(paper);
 
     expect(app.layers).toEqual(candidates);
     expect(app.layers.map((layer) => layer.viewer.left)).toEqual([1, 2]);
@@ -103,9 +103,9 @@ test('App NOTE export commits both layer gestures and preserves layer order on i
     expect(oldLayers.every((layer) => layer.cleaned)).toBe(true);
 });
 
-test('App NOTE import keeps the current note when a candidate layer fails', () => {
+test('App PAPER import keeps the current paper when a candidate layer fails', () => {
     const { app, oldLayers } = appWithOldLayers();
-    const note = app.exportNoteFile();
+    const paper = app.exportPaperFile();
     const candidates = [];
     let createCount = 0;
     app._createLayer = () => {
@@ -114,34 +114,34 @@ test('App NOTE import keeps the current note when a candidate layer fails', () =
         return candidate;
     };
 
-    expect(() => app.importNoteFile(note)).toThrow(/injected GPU upload failure/);
+    expect(() => app.importPaperFile(paper)).toThrow(/injected GPU upload failure/);
     expect(app.layers).toBe(oldLayers);
     expect(app.mutableViewer).toBe(oldLayers[1].viewer);
     expect(candidates.every((layer) => layer.cleaned)).toBe(true);
 });
 
-test('App NOTE import rejects an active interaction before changing state', () => {
+test('App PAPER import rejects an active interaction before changing state', () => {
     const { app, oldLayers } = appWithOldLayers();
     oldLayers[1]._currentDrawingStrokeId = 7;
 
-    const note = appWithOldLayers().app.exportNoteFile();
-    expect(() => app.importNoteFile(note)).toThrow(/interaction is active/);
+    const paper = appWithOldLayers().app.exportPaperFile();
+    expect(() => app.importPaperFile(paper)).toThrow(/interaction is active/);
     expect(app.layers).toBe(oldLayers);
     expect(oldLayers[1]._currentDrawingStrokeId).toBe(7);
 });
 
-test('App NOTE import rejects a layer count other than two without replacing the note', () => {
+test('App PAPER import rejects a layer count other than two without replacing the paper', () => {
     const { app, oldLayers } = appWithOldLayers();
-    const oneLayerNote = encodeNoteFile({ layerFiles: [layerFile(9)] });
+    const oneLayerPaper = encodePaperFile({ layerFiles: [layerFile(9)] });
 
-    expect(() => app.importNoteFile(oneLayerNote)).toThrow(/exactly two NOTE layers/);
+    expect(() => app.importPaperFile(oneLayerPaper)).toThrow(/exactly two PAPER layers/);
     expect(app.layers).toBe(oldLayers);
     expect(oldLayers.every((layer) => !layer.cleaned)).toBe(true);
 });
 
-test('App NOTE import keeps the current note when a nested LAYER is malformed', () => {
+test('App PAPER import keeps the current paper when a nested LAYER is malformed', () => {
     const { app, oldLayers } = appWithOldLayers();
-    const valid = app.exportNoteFile();
+    const valid = app.exportPaperFile();
     const container = decodeContainer(valid);
     const malformed = encodeContainer({
         payloads: [
@@ -151,7 +151,7 @@ test('App NOTE import keeps the current note when a nested LAYER is malformed', 
         ],
     });
 
-    expect(() => app.importNoteFile(malformed)).toThrow(/Invalid NOTE layer/);
+    expect(() => app.importPaperFile(malformed)).toThrow(/Invalid PAPER layer/);
     expect(app.layers).toBe(oldLayers);
     expect(oldLayers.every((layer) => !layer.cleaned)).toBe(true);
 });

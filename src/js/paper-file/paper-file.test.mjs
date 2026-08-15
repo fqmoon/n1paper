@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.js';
 import { encodeLayerFile } from './layer-file.js';
-import { decodeNoteFile, encodeNoteFile } from './note-file.js';
+import { decodePaperFile, encodePaperFile } from './paper-file.js';
 
 const emptyLayer = (left) => encodeLayerFile({
     view: { left, top: left + 1, zoom: 1.5 },
@@ -20,18 +20,18 @@ function rewriteDescriptor(input, mutate, payloads = undefined) {
     return encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...(payloads ?? container.payloads.slice(1))] });
 }
 
-describe('NOTE root file', () => {
+describe('PAPER root file', () => {
     test('round-trips layers in descriptor order and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);
-        const encoded = encodeNoteFile({ layerFiles: [first, second] });
+        const encoded = encodePaperFile({ layerFiles: [first, second] });
 
-        expect(decodeNoteFile(encoded).layerFiles).toEqual([first, second]);
+        expect(decodePaperFile(encoded).layerFiles).toEqual([first, second]);
 
         const reordered = rewriteDescriptor(encoded, (descriptor) => {
             descriptor.layers = [{ containerIndex: 2 }, { containerIndex: 1 }];
         }, [second, first]);
-        expect(decodeNoteFile(reordered).layerFiles).toEqual([first, second]);
+        expect(decodePaperFile(reordered).layerFiles).toEqual([first, second]);
     });
 
     test.each([
@@ -40,19 +40,19 @@ describe('NOTE root file', () => {
         ['descriptor layer mapping', (descriptor) => { descriptor.layers[0].containerIndex = 0; }],
         ['out-of-range layer mapping', (descriptor) => { descriptor.layers[0].containerIndex = 3; }],
     ])('rejects %s', (_name, mutate) => {
-        const input = encodeNoteFile({ layerFiles: [emptyLayer(1), emptyLayer(2)] });
-        expect(() => decodeNoteFile(rewriteDescriptor(input, mutate))).toThrow(/note file/i);
+        const input = encodePaperFile({ layerFiles: [emptyLayer(1), emptyLayer(2)] });
+        expect(() => decodePaperFile(rewriteDescriptor(input, mutate))).toThrow(/paper file/i);
     });
 
     test('rejects unmapped payloads and malformed nested layers without type metadata', () => {
-        const valid = encodeNoteFile({ layerFiles: [emptyLayer(1), emptyLayer(2)] });
+        const valid = encodePaperFile({ layerFiles: [emptyLayer(1), emptyLayer(2)] });
         const container = decodeContainer(valid);
         const withExtraPayload = encodeContainer({ payloads: [container.payloads[0], new Uint8Array(), ...container.payloads.slice(1)] });
-        expect(() => decodeNoteFile(withExtraPayload)).toThrow(/map every direct child payload/i);
+        expect(() => decodePaperFile(withExtraPayload)).toThrow(/map every direct child payload/i);
 
         const malformed = encodeContainer({
             payloads: [container.payloads[0], new Uint8Array([1, 2, 3]), container.payloads[2]],
         });
-        expect(() => decodeNoteFile(malformed)).toThrow(/Invalid NOTE layer/);
+        expect(() => decodePaperFile(malformed)).toThrow(/Invalid PAPER layer/);
     });
 });

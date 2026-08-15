@@ -1,8 +1,11 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
 # 简述
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-这是一个WebGPU+WASM（C语言）的电子手写笔记项目，起因在于我想学习WebGPU和C语言，以及市面上没有一个如我所想的特定功能的软件。
+这是一个WebGPU+WASM（C语言）的电子手写文稿项目，起因在于我想学习WebGPU和C语言，以及市面上没有一个如我所想的特定功能的软件。
 
 特色功能
 - 支持多图层，类似于PS
@@ -23,7 +26,7 @@
 - [x] 图层叠加
 - [x] 笔画擦除
 - [x] 笔画支持redo/undo
-- [ ] 笔记数据导入、导出
+- [ ] 文稿数据导入、导出
 - [ ] 模拟真实书写，支持笔锋
 - [ ] 笔画抗锯齿
 - [ ] 多画布配置

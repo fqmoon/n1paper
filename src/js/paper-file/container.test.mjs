@@ -13,12 +13,13 @@ import {
 const bytes = (...values) => new Uint8Array(values);
 const descriptor = () => encodeJsonPayload({ kind: 'test' });
 
-describe('note-file container', () => {
-    test('writes the fixed FQWWNOTE header and length-only payload prefix', () => {
+describe('paper-file container', () => {
+    test('writes the fixed -1paper\\0 header and length-only payload prefix', () => {
         const encoded = encodeContainer({ payloads: [descriptor(), bytes(1, 2, 3)] });
         const view = new DataView(encoded.buffer);
 
         expect(view.getBigUint64(0, true)).toBe(CONTAINER_MAGIC);
+        expect(encoded.slice(0, 8)).toEqual(bytes(0x2d, 0x31, 0x70, 0x61, 0x70, 0x65, 0x72, 0));
         expect(view.getUint16(8, true)).toBe(0);
         expect(view.getUint16(10, true)).toBe(1);
         expect(view.getBigUint64(12, true)).toBe(BigInt(encoded.byteLength));
@@ -47,6 +48,7 @@ describe('note-file container', () => {
 
     test.each([
         ['wrong magic', (data) => new DataView(data.buffer).setBigUint64(0, 0n, true), /magic/],
+        ['legacy magic', (data) => data.set(bytes(0x46, 0x51, 0x57, 0x57, 0x4e, 0x4f, 0x54, 0x45)), /magic/],
         ['unsupported version', (data) => new DataView(data.buffer).setUint16(8, 2, true), /version/],
         ['wrong total length', (data) => new DataView(data.buffer).setBigUint64(12, 999n, true), /total length/],
         ['payload out of bounds', (data) => new DataView(data.buffer).setBigUint64(20, 100n, true), /payload exceeds/],

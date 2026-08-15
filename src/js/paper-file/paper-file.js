@@ -10,7 +10,7 @@ import {
 import { decodeLayerFile } from './layer-file.js';
 
 function fail(message) {
-    throw new RangeError(`Invalid note file: ${message}`);
+    throw new RangeError(`Invalid paper file: ${message}`);
 }
 
 function asBytes(value, name) {
@@ -44,8 +44,8 @@ function validateLayerFiles(layerFiles) {
     return layerFiles.map((file, index) => asBytes(file, `layerFiles[${index}]`));
 }
 
-/** Encode a NOTE root container from standalone LAYER files in display order. */
-export function encodeNoteFile({ layerFiles }) {
+/** Encode a PAPER root container from standalone LAYER files in display order. */
+export function encodePaperFile({ layerFiles }) {
     const files = validateLayerFiles(layerFiles);
     return encodeContainer({
         payloads: [
@@ -57,8 +57,8 @@ export function encodeNoteFile({ layerFiles }) {
     });
 }
 
-/** Decode and validate a NOTE root, returning LAYER files in descriptor order. */
-export function decodeNoteFile(input) {
+/** Decode and validate a PAPER root, returning LAYER files in descriptor order. */
+export function decodePaperFile(input) {
     const { payloads } = decodeContainer(input);
     const descriptor = decodeJsonPayload(payloads[0]);
     requireFields(descriptor, ['layers'], 'descriptor');
@@ -97,7 +97,7 @@ export function decodeNoteFile(input) {
                 decodeLayerFile(file);
                 return file.slice();
             } catch (error) {
-                throw new RangeError(`Invalid NOTE layer ${listIndex}: ${error.message}`);
+                throw new RangeError(`Invalid PAPER layer ${listIndex}: ${error.message}`);
             }
         }),
     };

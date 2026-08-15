@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-/** Binary container primitives for NOTE and standalone LAYER files. */
+/** Binary container primitives for PAPER and standalone LAYER files. */
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -23,10 +23,10 @@ function eightCC(text) {
     );
 }
 
-export const CONTAINER_MAGIC = eightCC('FQWWNOTE');
+export const CONTAINER_MAGIC = eightCC('-1paper\0');
 
 function fail(message) {
-    throw new RangeError(`Invalid note container: ${message}`);
+    throw new RangeError(`Invalid paper container: ${message}`);
 }
 
 function asBytes(value, name) {
@@ -60,7 +60,7 @@ function validateVersion(version) {
 
 /**
  * Encode a container. Payload 0 is reserved for the JSON descriptor; its
- * schema is owned by the NOTE or LAYER codec.
+ * schema is owned by the PAPER or LAYER codec.
  */
 export function encodeContainer({ payloads, version = CONTAINER_VERSION }) {
     validateVersion(version);
