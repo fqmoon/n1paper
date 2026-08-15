@@ -12,6 +12,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await app.init();
     app.handleResize();
+    if (app.inited) {
+        try {
+            const storedPaper = await loadPaperBytes();
+            if (storedPaper) {
+                app.importPaperFile(storedPaper);
+            }
+        } catch (error) {
+            app.showError(error.message);
+        }
+    }
 
     const reloadBtn = document.getElementById('reload-btn');
     const resizeBtn = document.getElementById('resize-btn');
