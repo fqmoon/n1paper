@@ -14,6 +14,7 @@ import { Dragging2PointerTouchState } from './touch/dragging-2-pointer-touch-sta
 import { Brush, hexToU32RGBA } from './brush.js';
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
 import { decodeNoteFile, encodeNoteFile } from './note-file/note-file.js';
+import { downloadBytes, readFileBytes } from './local-file.js';
 
 export class App {
     constructor() {
@@ -418,6 +419,14 @@ export class App {
         }
     }
 
+    clearError() {
+        const errorDiv = document.getElementById('error-message');
+        if (errorDiv) {
+            errorDiv.textContent = '';
+            errorDiv.style.display = 'none';
+        }
+    }
+
     handleResize() {
         if (this.canvas && this.renderer) {
             // canvas 元素的实际显示尺寸
@@ -635,6 +644,69 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (eraser2Btn) {
         eraser2Btn.addEventListener('click', () => {
             app.switchBrush(3);
+        });
+    }
+
+    const openNoteBtn = document.getElementById('open-note-btn');
+    const exportNoteBtn = document.getElementById('export-note-btn');
+    const noteFileInput = document.getElementById('note-file-input');
+    const fileActionButtons = [openNoteBtn, exportNoteBtn].filter(Boolean);
+    let isFileOperationInProgress = false;
+
+    const setFileOperationInProgress = (inProgress) => {
+        isFileOperationInProgress = inProgress;
+        for (const button of fileActionButtons) {
+            button.disabled = inProgress;
+        }
+    };
+
+    const runFileOperation = async (operation) => {
+        if (isFileOperationInProgress) return;
+        setFileOperationInProgress(true);
+        try {
+            await operation();
+        } catch (error) {
+            app.showError(error.message);
+        } finally {
+            setFileOperationInProgress(false);
+        }
+    };
+
+    if (openNoteBtn && noteFileInput) {
+        openNoteBtn.addEventListener('click', () => {
+            if (!isFileOperationInProgress) {
+                noteFileInput.click();
+            }
+        });
+
+        noteFileInput.addEventListener('change', async () => {
+            const file = noteFileInput.files?.[0];
+            if (!file) {
+                noteFileInput.value = '';
+                return;
+            }
+            if (isFileOperationInProgress) {
+                noteFileInput.value = '';
+                return;
+            }
+
+            try {
+                await runFileOperation(async () => {
+                    const bytes = await readFileBytes(file);
+                    app.importNoteFile(bytes);
+                    app.clearError();
+                });
+            } finally {
+                noteFileInput.value = '';
+            }
+        });
+    }
+
+    if (exportNoteBtn) {
+        exportNoteBtn.addEventListener('click', () => {
+            runFileOperation(() => {
+                downloadBytes(app.exportNoteFile(), 'note.n1paper');
+            });
         });
     }
 });

@@ -151,18 +151,21 @@
       }
 
       .toolbar .undo-btn,
-      .toolbar .redo-btn {
-          font-size: 18px;
-          padding: 8px 14px;
+      .toolbar .redo-btn,
+      .toolbar .file-btn {
+        font-size: 18px;
+        padding: 8px 14px;
       }
 
       .toolbar .undo-btn::before,
-      .toolbar .redo-btn::before {
-          display: none;
+      .toolbar .redo-btn::before,
+      .toolbar .file-btn::before {
+        display: none;
       }
 
       .toolbar .undo-btn:disabled,
-      .toolbar .redo-btn:disabled {
+      .toolbar .redo-btn:disabled,
+      .toolbar .file-btn:disabled {
           opacity: 0.3;
           cursor: not-allowed;
       }
@@ -184,6 +187,9 @@
     <div id="container">
       <canvas id="webgpu-canvas" tabindex="0"></canvas>
       <div class="toolbar">
+        <button id="open-note-btn" class="file-btn">打开</button>
+        <button id="export-note-btn" class="file-btn">导出</button>
+        <div class="separator"></div>
         <button id="undo-btn" class="undo-btn" style="--brush-color: #555555;">↩</button>
         <button id="redo-btn" class="redo-btn" style="--brush-color: #555555;">↪</button>
         <div class="separator"></div>
@@ -193,6 +199,7 @@
         <button id="eraser-2-btn" style="--brush-color: #007aff;">橡皮擦 2</button>
       </div>
       <div id="error-message"></div>
+      <input id="note-file-input" type="file" accept=".n1paper" hidden>
     </div>
 
     <script type="module" src="/src/js/main.js">
