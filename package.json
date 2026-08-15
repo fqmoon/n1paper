@@ -1,5 +1,5 @@
 {
-    "name": "wasm-webgpu-triangle",
+    "name": "-1paper",
     "version": "0.8.0",
     "description": "A demonstration of C WASM integration with WebGPU triangle rendering",
     "main": "dist/index.html",
