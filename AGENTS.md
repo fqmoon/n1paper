@@ -25,7 +25,7 @@
 
 - `npm test`：Vitest 浏览器模式（Chromium + Playwright）；测试覆盖 `src/js/**/*.test.mjs`，其中渲染和 `Layer` 测试需要真实 WebGPU 适配器。
 - `npm run test:wasm`：自行构建 WASM 后运行 `src/wasm/tests/wasm-smoke.mjs`，用于验证 C/WASM stroke codec，不依赖浏览器或 GPU。
-- 浏览器测试需要可监听 Vitest API 端口（当前为 `0.0.0.0:63315`）及本地 GPU；`listen EPERM` 属于环境端口失败，不能视为测试通过或断言失败。
+- 浏览器测试需要可监听 Vitest browser runner 端口（当前为 `0.0.0.0:9000`）及本地 GPU；`listen EPERM` 属于环境端口失败，不能视为测试通过或断言失败。
 
 # 架构要点
 
