@@ -6,10 +6,6 @@ export default defineConfig({
       enabled: true,
       name: 'chromium',
       provider: 'preview',
-    },
-    api: {
-      host: '0.0.0.0',
-      port: 63315
     }
   },
 });
