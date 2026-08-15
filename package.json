@@ -1,7 +1,7 @@
 {
     "name": "-1paper",
     "version": "0.8.0",
-    "description": "A demonstration of C WASM integration with WebGPU triangle rendering",
+    "description": "A WebGPU and WebAssembly SDK for handwriting, drawing, and digital ink on the web",
     "main": "dist/index.html",
     "type": "module",
     "scripts": {
@@ -13,14 +13,18 @@
         "test:wasm": "npm run build:wasm && node src/wasm/tests/wasm-smoke.mjs"
     },
     "keywords": [
+        "drawing",
+        "handwriting",
+        "ink",
+        "stroke",
+        "canvas",
         "webgpu",
         "wasm",
         "webassembly",
-        "triangle",
         "graphics",
-        "gpu"
+        "rendering"
     ],
-    "author": "Your Name",
+    "author": "fqmoon",
     "license": "MIT",
     "devDependencies": {
         "@vitest/browser": "^2.1.9",
