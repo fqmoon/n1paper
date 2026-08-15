@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { App } from './app.js';
+import { loadPaperBytes, savePaperBytes } from './browser-storage.js';
 import { downloadBytes, readFileBytes } from './local-file.js';
 
 export { App };
@@ -22,6 +23,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const eraser2Btn = document.getElementById('eraser-2-btn');
     const openPaperBtn = document.getElementById('open-paper-btn');
     const exportPaperBtn = document.getElementById('export-paper-btn');
+    const saveBrowserBtn = document.getElementById('save-browser-btn');
+    const loadBrowserBtn = document.getElementById('load-browser-btn');
     const paperFileInput = document.getElementById('paper-file-input');
 
     reloadBtn?.addEventListener('click', () => app.reload());
@@ -56,44 +59,49 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    const fileActionButtons = [openPaperBtn, exportPaperBtn].filter(Boolean);
-    let isFileOperationInProgress = false;
+    const paperActionButtons = [
+        openPaperBtn,
+        exportPaperBtn,
+        saveBrowserBtn,
+        loadBrowserBtn,
+    ].filter(Boolean);
+    let isPaperOperationInProgress = false;
 
-    const setFileOperationInProgress = (inProgress) => {
-        isFileOperationInProgress = inProgress;
-        for (const button of fileActionButtons) {
+    const setPaperOperationInProgress = (inProgress) => {
+        isPaperOperationInProgress = inProgress;
+        for (const button of paperActionButtons) {
             button.disabled = inProgress;
         }
     };
 
-    const runFileOperation = async (operation) => {
-        if (isFileOperationInProgress) return;
-        setFileOperationInProgress(true);
+    const runPaperOperation = async (operation) => {
+        if (isPaperOperationInProgress) return;
+        setPaperOperationInProgress(true);
         try {
             await operation();
         } catch (error) {
             app.showError(error.message);
         } finally {
-            setFileOperationInProgress(false);
+            setPaperOperationInProgress(false);
         }
     };
 
     if (openPaperBtn && paperFileInput) {
         openPaperBtn.addEventListener('click', () => {
-            if (!isFileOperationInProgress) {
+            if (!isPaperOperationInProgress) {
                 paperFileInput.click();
             }
         });
 
         paperFileInput.addEventListener('change', async () => {
             const file = paperFileInput.files?.[0];
-            if (!file || isFileOperationInProgress) {
+            if (!file || isPaperOperationInProgress) {
                 paperFileInput.value = '';
                 return;
             }
 
             try {
-                await runFileOperation(async () => {
+                await runPaperOperation(async () => {
                     const bytes = await readFileBytes(file);
                     app.importPaperFile(bytes);
                     app.clearError();
@@ -105,8 +113,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     exportPaperBtn?.addEventListener('click', () => {
-        runFileOperation(() => {
+        runPaperOperation(() => {
             downloadBytes(app.exportPaperFile(), 'paper.n1paper');
+        });
+    });
+
+    saveBrowserBtn?.addEventListener('click', () => {
+        runPaperOperation(async () => {
+            await savePaperBytes(app.exportPaperFile());
+            app.clearError();
+        });
+    });
+
+    loadBrowserBtn?.addEventListener('click', () => {
+        runPaperOperation(async () => {
+            const bytes = await loadPaperBytes();
+            if (bytes) {
+                app.importPaperFile(bytes);
+            }
+            app.clearError();
         });
     });
 });
