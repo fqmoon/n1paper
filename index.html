@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WASM + WebGPU 三角形演示</title>
+    <title>-1paper</title>
     <style>
       body {
           margin: 0;
@@ -54,6 +54,35 @@
           box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
           text-align: center;
           max-width: 80%;
+      }
+
+      #paper-status {
+          position: fixed;
+          top: 20px;
+          right: 24px;
+          z-index: 1000;
+          padding: 10px 14px;
+          border: 1px solid rgba(0, 0, 0, 0.1);
+          border-radius: 10px;
+          background: rgba(255, 255, 255, 0.92);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+          color: #222222;
+          font-size: 13px;
+          font-weight: 600;
+          pointer-events: none;
+          opacity: 0;
+          visibility: hidden;
+      }
+
+      #paper-status.is-visible {
+          opacity: 1;
+          visibility: visible;
+      }
+
+      #paper-status.is-fading {
+          opacity: 0;
+          visibility: visible;
+          transition: opacity 180ms ease;
       }
       
       .toolbar {
@@ -151,18 +180,21 @@
       }
 
       .toolbar .undo-btn,
-      .toolbar .redo-btn {
-          font-size: 18px;
-          padding: 8px 14px;
+      .toolbar .redo-btn,
+      .toolbar .file-btn {
+        font-size: 18px;
+        padding: 8px 14px;
       }
 
       .toolbar .undo-btn::before,
-      .toolbar .redo-btn::before {
-          display: none;
+      .toolbar .redo-btn::before,
+      .toolbar .file-btn::before {
+        display: none;
       }
 
       .toolbar .undo-btn:disabled,
-      .toolbar .redo-btn:disabled {
+      .toolbar .redo-btn:disabled,
+      .toolbar .file-btn:disabled {
           opacity: 0.3;
           cursor: not-allowed;
       }
@@ -184,6 +216,11 @@
     <div id="container">
       <canvas id="webgpu-canvas" tabindex="0"></canvas>
       <div class="toolbar">
+        <button id="open-paper-btn" class="file-btn">打开</button>
+        <button id="export-paper-btn" class="file-btn">导出</button>
+        <button id="save-browser-btn" class="file-btn">保存到浏览器</button>
+        <button id="load-browser-btn" class="file-btn">从浏览器加载</button>
+        <div class="separator"></div>
         <button id="undo-btn" class="undo-btn" style="--brush-color: #555555;">↩</button>
         <button id="redo-btn" class="redo-btn" style="--brush-color: #555555;">↪</button>
         <div class="separator"></div>
@@ -193,6 +230,8 @@
         <button id="eraser-2-btn" style="--brush-color: #007aff;">橡皮擦 2</button>
       </div>
       <div id="error-message"></div>
+      <div id="paper-status" aria-live="polite"></div>
+      <input id="paper-file-input" type="file" accept=".n1paper" hidden>
     </div>
 
     <script type="module" src="/src/js/main.js">
