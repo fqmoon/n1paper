@@ -179,12 +179,24 @@ test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', 
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer.inited).toBe(true);
 
-    layer.clear();
+    expect(layer.clear()).toBe(true);
     expect(layer._currentDrawingStrokeId).toBeNull();
     expect(layer._lastTouchPoint).toBeNull();
     expect(layer._lastEraserPoint).toBeNull();
     expect(layer.getNeedsRedraw()).toBe(true);
 
+    layer.cleanup();
+});
+
+test('Layer clear 在没有 stroke 时不报告内容变化', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const exports = mockWasmModule.instance.exports;
+    const getStrokeCount = exports.sd_get_stroke_count;
+    exports.sd_get_stroke_count = () => 0;
+
+    expect(layer.clear()).toBe(false);
+
+    exports.sd_get_stroke_count = getStrokeCount;
     layer.cleanup();
 });
 

@@ -569,10 +569,10 @@ export class App {
             if (confirm('是否清空对应图层的画布内容？')) {
                 const targetLayerIndex = this._brushToLayerMap.get(index);
                 if (targetLayerIndex !== undefined && this.layers[targetLayerIndex]) {
-                    // TODO: Dispatch contentchange here after clear's change semantics are defined.
-                    this.layers[targetLayerIndex].clear();
+                    const contentChanged = this.layers[targetLayerIndex].clear();
                     this.requestRenderOnce();
                     this.updateUndoRedoButtons();
+                    if (contentChanged) this._dispatchEvent('contentchange');
                 }
             }
             return;

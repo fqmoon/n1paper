@@ -30,6 +30,7 @@ class FakeLayer {
         this.undoChanged = false;
         this.redoChanged = false;
         this.commitChanged = false;
+        this.clearChanged = false;
         this.cleaned = false;
     }
 
@@ -47,7 +48,7 @@ class FakeLayer {
     setNeedsRedraw() {}
     getNeedsRedraw() { return false; }
     resize() {}
-    clear() {}
+    clear() { return this.clearChanged; }
     cleanup() { this.cleaned = true; }
 }
 
@@ -114,7 +115,7 @@ test('App 仅在 Layer 报告正式 timeline 变化时发送 contentchange', () 
     expect(changes).toEqual(['contentchange', 'contentchange', 'contentchange', 'contentchange']);
 });
 
-test('App 导出提交交互、导入成功发送 contentchange，并保持 clear 不发送事件', () => {
+test('App 导出提交交互、导入成功发送 contentchange，并按 clear 变化状态发送事件', () => {
     const { app, layers } = createApp();
     const changes = [];
     const viewChanges = [];
@@ -133,9 +134,12 @@ test('App 导出提交交互、导入成功发送 contentchange，并保持 clea
     app._brushToLayerMap.set(1, 0);
     app.activeBrushIndex = 1;
     vi.stubGlobal('confirm', () => true);
+    app.layers[0].clearChanged = true;
+    app.switchBrush(1);
+    app.layers[0].clearChanged = false;
     app.switchBrush(1);
     vi.unstubAllGlobals();
-    expect(changes).toEqual(['contentchange', 'contentchange']);
+    expect(changes).toEqual(['contentchange', 'contentchange', 'contentchange']);
 });
 
 test('App 仅在单指、双指与滚轮实际更新 Viewer 时发送 viewchange', () => {

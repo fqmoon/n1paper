@@ -607,6 +607,7 @@ export class Layer {
 
     clear() {
         const exports = this.wasmModule.instance.exports;
+        const changed = exports.sd_get_stroke_count(this._wasmCtx) > 0;
         if (this._wasmCtx) exports.sd_clear_strokecontext(this._wasmCtx);
         if (this._wasmDrawingCtx) exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         if (this._wasmSegmentCtx) exports.sd_clear_strokecontext(this._wasmSegmentCtx);
@@ -620,6 +621,7 @@ export class Layer {
 
         this._syncTimelinePos();
         this.setNeedsRedraw(true);
+        return changed;
     }
 
     resize(width, height) {
