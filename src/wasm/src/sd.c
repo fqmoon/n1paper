@@ -8,7 +8,7 @@
 #include "stroke_codec.h"
 #include <stdint.h>
 
-#define SD_APP_VERSION "0.8.0"
+#define SD_APP_VERSION "0.9.0"
 
 SD_API const char *sd_get_version(void)
 {

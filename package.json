@@ -1,6 +1,6 @@
 {
     "name": "n1paper",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "A WebGPU and WebAssembly SDK for handwriting, drawing, and digital ink on the web",
     "main": "dist/index.html",
     "type": "module",
