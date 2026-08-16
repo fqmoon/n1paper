@@ -249,6 +249,12 @@ bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, 
             continue;
         if (check_stroke_segment_collision(ctx, stroke, tl, x1, y1, x2, y2, radius))
         {
+            if (tl->pos < tl->end)
+            {
+                StrokeContext_clean_stale_range(ctx, tl->pos, tl->end);
+                // 旧 redo 分支已截断，避免同一手势后续命中再次清理新 erased_at。
+                tl->end = tl->pos;
+            }
             stroke->erased_at = tl->gesture_pos;
             erased_any = true;
         }
@@ -294,9 +300,6 @@ bool StrokeContext_erase_flush(StrokeContext *ctx)
         ctx->timeline.gesture_pos = 0;
         return false;
     }
-
-    if (ctx->timeline.pos < ctx->timeline.end)
-        StrokeContext_clean_stale_range(ctx, ctx->timeline.pos, ctx->timeline.end);
 
     ctx->timeline.pos = gp;
     ctx->timeline.end = gp;

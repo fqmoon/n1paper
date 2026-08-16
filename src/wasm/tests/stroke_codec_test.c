@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 #include "stroke_codec.h"
 #include "stroke_context.h"
 #include "stroke.h"
@@ -122,10 +124,54 @@ static void test_capacity_and_bad_point(void)
     StrokeContext_delete(c);
 }
 
+static void test_erase_after_undo_discards_redo_branch(void)
+{
+    StrokeContext *c = history();
+    Stroke *a = StrokeContext_get_stroke_at(c, 0);
+    Stroke *b = StrokeContext_get_stroke_at(c, 1);
+
+    StrokeContext_timeline_undo(c);
+    assert(c->timeline.pos == 1 && c->timeline.end == 2);
+    assert(StrokeContext_timeline_can_redo(c));
+
+    assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
+    assert(a->erased_at == 2);
+    assert(b->created_at == UINT32_MAX);
+    assert(c->timeline.pos == 1 && c->timeline.end == 1);
+    assert(StrokeContext_erase_flush(c));
+
+    assert(c->timeline.pos == 2 && c->timeline.end == 2);
+    assert(a->erased_at == 2);
+    assert(b->created_at == UINT32_MAX);
+    assert(!StrokeContext_timeline_can_redo(c));
+
+    StrokeContext_timeline_undo(c);
+    assert(timeline_stroke_is_visible(&c->timeline, a->created_at, a->erased_at));
+    StrokeContext_timeline_redo(c);
+    assert(!timeline_stroke_is_visible(&c->timeline, a->created_at, a->erased_at));
+    StrokeContext_delete(c);
+}
+
+static void test_empty_erase_after_undo_keeps_redo_branch(void)
+{
+    StrokeContext *c = history();
+    Stroke *b = StrokeContext_get_stroke_at(c, 1);
+
+    StrokeContext_timeline_undo(c);
+    assert(!StrokeContext_erase_mark(c, 10, 0, 10, 0, 1));
+    assert(!StrokeContext_erase_flush(c));
+    assert(c->timeline.pos == 1 && c->timeline.end == 2);
+    assert(b->created_at == 2);
+    assert(StrokeContext_timeline_can_redo(c));
+    StrokeContext_delete(c);
+}
+
 int main(void)
 {
     test_round_trip();
     test_validation_and_transaction();
     test_capacity_and_bad_point();
+    test_erase_after_undo_discards_redo_branch();
+    test_empty_erase_after_undo_keeps_redo_branch();
     return 0;
 }
