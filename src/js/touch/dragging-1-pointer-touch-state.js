@@ -40,8 +40,10 @@ export class Dragging1PointerTouchState extends TouchState {
         const dx = pointer.x - this._lstPoint[0];
         const dy = pointer.y - this._lstPoint[1];
 
-        viewer.left -= dx / viewer.zoom;
-        viewer.top -= dy / viewer.zoom;
+        this._app.updateMutableViewer({
+            left: viewer.left - dx / viewer.zoom,
+            top: viewer.top - dy / viewer.zoom,
+        });
 
         this._lstPoint = [pointer.x, pointer.y];
         this._app.requestRenderOnce();

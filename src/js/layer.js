@@ -141,24 +141,32 @@ export class Layer {
         this.renderContext.getStrokesGpuObj('history').setTimelinePos(pos);
     }
 
+    _getTimelinePosition() {
+        return this.wasmModule.instance.exports.sd_timeline_get_pos(this._wasmCtx);
+    }
+
     undo() {
         const exports = this.wasmModule.instance.exports;
-        if (!exports.sd_timeline_can_undo(this._wasmCtx)) return;
+        const before = this._getTimelinePosition();
+        if (!exports.sd_timeline_can_undo(this._wasmCtx)) return false;
         exports.sd_timeline_undo(this._wasmCtx);
 
         this._syncTimelinePos();
         this._syncAABB();
         this.setNeedsRedraw(true);
+        return this._getTimelinePosition() !== before;
     }
 
     redo() {
         const exports = this.wasmModule.instance.exports;
-        if (!exports.sd_timeline_can_redo(this._wasmCtx)) return;
+        const before = this._getTimelinePosition();
+        if (!exports.sd_timeline_can_redo(this._wasmCtx)) return false;
         exports.sd_timeline_redo(this._wasmCtx);
 
         this._syncTimelinePos();
         this._syncAABB();
         this.setNeedsRedraw(true);
+        return this._getTimelinePosition() !== before;
     }
 
     _syncAABB() {
@@ -198,8 +206,7 @@ export class Layer {
     }
 
     exportLayerFile() {
-        if (this._currentDrawingStrokeId !== null) this.strokeEnd();
-        if (this._lastEraserPoint !== null) this.eraseEnd();
+        this.commitInteraction();
 
         const exports = this.wasmModule.instance.exports;
         let lengthPtr = 0;
@@ -443,13 +450,13 @@ export class Layer {
 
     strokeEnd(brush) {
         if (brush && brush.type === 'eraser') {
-            this.eraseEnd();
-            return;
+            return this.eraseEnd();
         }
 
-        if (this._currentDrawingStrokeId === null) return;
+        if (this._currentDrawingStrokeId === null) return false;
 
         const exports = this.wasmModule.instance.exports;
+        const before = this._getTimelinePosition();
 
         // 1. Concat/append the drawing stroke to the history context
         exports.sd_concat_strokecontext(this._wasmCtx, this._wasmDrawingCtx);
@@ -490,15 +497,15 @@ export class Layer {
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         exports.sd_clear_strokecontext(this._wasmSegmentCtx);
         this._lastTouchPoint = null;
+        return this._getTimelinePosition() !== before;
     }
 
     strokeCancel(brush) {
         if (brush && brush.type === 'eraser') {
-            this.eraseEnd();
-            return;
+            return this.eraseEnd();
         }
 
-        if (this._currentDrawingStrokeId === null) return;
+        if (this._currentDrawingStrokeId === null) return false;
 
         const exports = this.wasmModule.instance.exports;
 
@@ -510,6 +517,7 @@ export class Layer {
         // Clear drawing WASM contexts
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         exports.sd_clear_strokecontext(this._wasmSegmentCtx);
+        return false;
     }
 
     eraseStrokes(x, y, radius) {
@@ -564,6 +572,7 @@ export class Layer {
     }
 
     eraseEnd() {
+        const before = this._getTimelinePosition();
         this._lastEraserPoint = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
@@ -585,6 +594,15 @@ export class Layer {
             this._syncTimelinePos();
             this.setNeedsRedraw(true);
         }
+        return this._getTimelinePosition() !== before;
+    }
+
+    /** Commits any in-progress gesture and reports whether history changed. */
+    commitInteraction() {
+        const before = this._getTimelinePosition();
+        if (this._currentDrawingStrokeId !== null) this.strokeEnd();
+        if (this._lastEraserPoint !== null) this.eraseEnd();
+        return this._getTimelinePosition() !== before;
     }
 
     clear() {

@@ -84,9 +84,11 @@ export class Dragging2PointerTouchState extends TouchState {
         let worldCenter = [...this._lstCenter]
         viewer.viewToWorld(worldCenter);
 
-        viewer.zoom = viewer.zoom * (span / this._lstSpan);
-        viewer.left = worldCenter[0] - center[0] / viewer.zoom;
-        viewer.top = worldCenter[1] - center[1] / viewer.zoom;
+        this._app.updateMutableViewer({
+            zoom: viewer.zoom * (span / this._lstSpan),
+            left: (updatedViewer) => worldCenter[0] - center[0] / updatedViewer.zoom,
+            top: (updatedViewer) => worldCenter[1] - center[1] / updatedViewer.zoom,
+        });
 
         this._lstCenter = center;
         this._lstSpan = span;

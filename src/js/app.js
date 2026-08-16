@@ -34,6 +34,9 @@ export class App {
         // Brush to Layer mapping table
         this._brushToLayerMap = new Map();
 
+        /** @type {Map<string, Set<Function>>} */
+        this._eventListeners = new Map();
+
         /**
          * @type {Viewer?}
          * The viewer that can be mutated by touch/wheel operations.
@@ -94,6 +97,49 @@ export class App {
         return null;
     }
 
+    addEventListener(type, listener) {
+        if (typeof listener !== 'function') return;
+        let listeners = this._eventListeners.get(type);
+        if (!listeners) {
+            listeners = new Set();
+            this._eventListeners.set(type, listeners);
+        }
+        listeners.add(listener);
+    }
+
+    removeEventListener(type, listener) {
+        this._eventListeners.get(type)?.delete(listener);
+    }
+
+    _dispatchEvent(type) {
+        const listeners = this._eventListeners.get(type);
+        if (!listeners) return;
+
+        for (const listener of [...listeners]) {
+            try {
+                const result = listener({ type });
+                Promise.resolve(result).catch((error) => {
+                    console.error(`Unhandled ${type} event listener rejection:`, error);
+                });
+            } catch (error) {
+                console.error(`Unhandled ${type} event listener error:`, error);
+            }
+        }
+    }
+
+    updateMutableViewer({ left, top, zoom }) {
+        const viewer = this.mutableViewer;
+        if (!viewer) return false;
+
+        const before = { left: viewer.left, top: viewer.top, zoom: viewer.zoom };
+        if (zoom !== undefined) viewer.zoom = zoom;
+        if (left !== undefined) viewer.left = typeof left === 'function' ? left(viewer) : left;
+        if (top !== undefined) viewer.top = typeof top === 'function' ? top(viewer) : top;
+        const changed = viewer.left !== before.left || viewer.top !== before.top || viewer.zoom !== before.zoom;
+        if (changed) this._dispatchEvent('viewchange');
+        return changed;
+    }
+
     _createLayer() {
         return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
     }
@@ -122,8 +168,13 @@ export class App {
 
         // Layer export is the persistence boundary: it commits drawing and
         // flushes erasing before any bytes are assembled.
+        let contentChanged = false;
+        for (const layer of this.layers) {
+            contentChanged = Boolean(layer.commitInteraction?.()) || contentChanged;
+        }
         const layerFiles = this.layers.map((layer) => layer.exportLayerFile());
         this._touchStateMachine.reset();
+        if (contentChanged) this._dispatchEvent('contentchange');
         return encodePaperFile({ layerFiles });
     }
 
@@ -165,6 +216,11 @@ export class App {
         }
 
         const oldLayers = this.layers;
+        const oldViewers = oldLayers.map((layer) => ({
+            left: layer.viewer.left,
+            top: layer.viewer.top,
+            zoom: layer.viewer.zoom,
+        }));
         this.layers = candidates;
         this.activeLayerIndex = activeLayerIndex;
         this.mutableViewer = this.layers[1].viewer;
@@ -174,6 +230,15 @@ export class App {
 
         for (const layer of oldLayers) {
             layer.cleanup();
+        }
+        this._dispatchEvent('contentchange');
+        if (this.layers.some((layer, index) => {
+            const previous = oldViewers[index];
+            return layer.viewer.left !== previous.left ||
+                layer.viewer.top !== previous.top ||
+                layer.viewer.zoom !== previous.zoom;
+        })) {
+            this._dispatchEvent('viewchange');
         }
     }
 
@@ -311,9 +376,10 @@ export class App {
      */
     strokeEnd() {
         if (this.activeLayer && this.activeBrush) {
-            this.activeLayer.strokeEnd(this.activeBrush);
+            const contentChanged = this.activeLayer.strokeEnd(this.activeBrush);
             this._requestRenderAfterStrokeInput();
             this.updateUndoRedoButtons();
+            if (contentChanged) this._dispatchEvent('contentchange');
         }
     }
 
@@ -322,8 +388,9 @@ export class App {
      */
     strokeCancel() {
         if (this.activeLayer && this.activeBrush) {
-            this.activeLayer.strokeCancel(this.activeBrush);
+            const contentChanged = this.activeLayer.strokeCancel(this.activeBrush);
             this._requestRenderAfterStrokeInput();
+            if (contentChanged) this._dispatchEvent('contentchange');
         }
     }
 
@@ -391,10 +458,11 @@ export class App {
 
         // Smooth zoom factor based on deltaY (works beautifully for trackpad pinch too!)
         const zoomFactor = Math.pow(0.999, event.deltaY);
-        viewer.zoom = viewer.zoom * zoomFactor;
-
-        viewer.left = worldMouse[0] - x / viewer.zoom;
-        viewer.top = worldMouse[1] - y / viewer.zoom;
+        this.updateMutableViewer({
+            zoom: viewer.zoom * zoomFactor,
+            left: (updatedViewer) => worldMouse[0] - x / updatedViewer.zoom,
+            top: (updatedViewer) => worldMouse[1] - y / updatedViewer.zoom,
+        });
 
         this.requestRenderOnce();
     }
@@ -463,16 +531,18 @@ export class App {
 
     undo() {
         if (this.activeLayer) {
-            this.activeLayer.undo();
+            const contentChanged = this.activeLayer.undo();
             this.requestRenderOnce();
+            if (contentChanged) this._dispatchEvent('contentchange');
         }
         this.updateUndoRedoButtons();
     }
 
     redo() {
         if (this.activeLayer) {
-            this.activeLayer.redo();
+            const contentChanged = this.activeLayer.redo();
             this.requestRenderOnce();
+            if (contentChanged) this._dispatchEvent('contentchange');
         }
         this.updateUndoRedoButtons();
     }
@@ -499,6 +569,7 @@ export class App {
             if (confirm('是否清空对应图层的画布内容？')) {
                 const targetLayerIndex = this._brushToLayerMap.get(index);
                 if (targetLayerIndex !== undefined && this.layers[targetLayerIndex]) {
+                    // TODO: Dispatch contentchange here after clear's change semantics are defined.
                     this.layers[targetLayerIndex].clear();
                     this.requestRenderOnce();
                     this.updateUndoRedoButtons();
