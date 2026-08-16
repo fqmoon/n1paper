@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { App } from './app.js';
+import { AutosaveScheduler } from './autosave-scheduler.js';
 import { loadPaperBytes, savePaperBytes } from './browser-storage.js';
 import { downloadBytes, readFileBytes } from './local-file.js';
 
@@ -22,6 +23,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             app.showError(error.message);
         }
     }
+
+    const autosave = new AutosaveScheduler({
+        exportPaperFile: () => app.exportPaperFile(),
+        savePaperBytes,
+        showError: (message) => app.showError(message),
+    });
+    const requestAutoSave = () => autosave.requestAutoSave();
+    app.addEventListener('contentchange', requestAutoSave);
+    app.addEventListener('viewchange', requestAutoSave);
 
     const reloadBtn = document.getElementById('reload-btn');
     const resizeBtn = document.getElementById('resize-btn');
@@ -130,7 +140,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     saveBrowserBtn?.addEventListener('click', () => {
         runPaperOperation(async () => {
-            await savePaperBytes(app.exportPaperFile());
+            await autosave.requestManualSave();
             app.clearError();
         });
     });
