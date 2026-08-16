@@ -5,9 +5,12 @@ export const AUTO_SAVE_DELAY = 3000;
 
 /** Serialize browser PAPER writes requested by change events and manual saves. */
 export class AutosaveScheduler {
-    constructor({ exportPaperFile, savePaperBytes, showError, delay = AUTO_SAVE_DELAY }) {
-        this._exportPaperFile = exportPaperFile;
-        this._savePaperBytes = savePaperBytes;
+    constructor({
+        saveCurrentPaper,
+        showError,
+        delay = AUTO_SAVE_DELAY,
+    }) {
+        this._saveCurrentPaper = saveCurrentPaper;
         this._showError = showError;
         this._delay = delay;
 
@@ -84,7 +87,7 @@ export class AutosaveScheduler {
         let error = null;
 
         try {
-            await this._savePaperBytes(this._exportPaperFile());
+            await this._saveCurrentPaper();
         } catch (caught) {
             error = caught;
         } finally {

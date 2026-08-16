@@ -18,67 +18,65 @@ function deferred() {
 
 test('multiple change events share one debounce and save the final snapshot', async () => {
     vi.useFakeTimers();
-    const exportPaperFile = vi.fn(() => new Uint8Array([7]));
-    const savePaperBytes = vi.fn(async () => {});
-    const scheduler = new AutosaveScheduler({ exportPaperFile, savePaperBytes, showError: vi.fn() });
+    const saveCurrentPaper = vi.fn(async () => {});
+    const scheduler = new AutosaveScheduler({
+        saveCurrentPaper, showError: vi.fn(),
+    });
 
     scheduler.requestAutoSave();
     await vi.advanceTimersByTimeAsync(2000);
     scheduler.requestAutoSave();
     await vi.advanceTimersByTimeAsync(2999);
-    expect(savePaperBytes).not.toHaveBeenCalled();
+    expect(saveCurrentPaper).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(exportPaperFile).toHaveBeenCalledTimes(1);
-    expect(savePaperBytes).toHaveBeenCalledWith(new Uint8Array([7]));
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 });
 
 test('a change during a save is written after a new debounce without concurrent writes', async () => {
     vi.useFakeTimers();
     const firstSave = deferred();
-    const savePaperBytes = vi.fn()
+    const saveCurrentPaper = vi.fn()
         .mockImplementationOnce(() => firstSave.promise)
         .mockResolvedValueOnce(undefined);
     const scheduler = new AutosaveScheduler({
-        exportPaperFile: vi.fn(() => new Uint8Array([1])),
-        savePaperBytes,
+        saveCurrentPaper,
         showError: vi.fn(),
     });
 
     scheduler.requestAutoSave();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(savePaperBytes).toHaveBeenCalledTimes(1);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 
     scheduler.requestAutoSave();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(savePaperBytes).toHaveBeenCalledTimes(1);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 
     firstSave.resolve();
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(2999);
-    expect(savePaperBytes).toHaveBeenCalledTimes(1);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(savePaperBytes).toHaveBeenCalledTimes(2);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
 });
 
 test('manual save shares the write channel and runs immediately after an active autosave', async () => {
     vi.useFakeTimers();
     const firstSave = deferred();
-    const savePaperBytes = vi.fn()
+    const saveCurrentPaper = vi.fn()
         .mockImplementationOnce(() => firstSave.promise)
         .mockResolvedValueOnce(undefined);
     const scheduler = new AutosaveScheduler({
-        exportPaperFile: vi.fn(() => new Uint8Array([1])),
-        savePaperBytes,
+        saveCurrentPaper,
         showError: vi.fn(),
     });
 
     scheduler.requestAutoSave();
     await vi.advanceTimersByTimeAsync(3000);
     const manualSave = scheduler.requestManualSave();
-    expect(savePaperBytes).toHaveBeenCalledTimes(1);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 
     firstSave.resolve();
     await manualSave;
-    expect(savePaperBytes).toHaveBeenCalledTimes(2);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
 });

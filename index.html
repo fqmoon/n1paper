@@ -55,6 +55,35 @@
           text-align: center;
           max-width: 80%;
       }
+
+      #paper-status {
+          position: fixed;
+          top: 20px;
+          right: 24px;
+          z-index: 1000;
+          padding: 10px 14px;
+          border: 1px solid rgba(0, 0, 0, 0.1);
+          border-radius: 10px;
+          background: rgba(255, 255, 255, 0.92);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+          color: #222222;
+          font-size: 13px;
+          font-weight: 600;
+          pointer-events: none;
+          opacity: 0;
+          visibility: hidden;
+      }
+
+      #paper-status.is-visible {
+          opacity: 1;
+          visibility: visible;
+      }
+
+      #paper-status.is-fading {
+          opacity: 0;
+          visibility: visible;
+          transition: opacity 180ms ease;
+      }
       
       .toolbar {
           display: flex;
@@ -201,6 +230,7 @@
         <button id="eraser-2-btn" style="--brush-color: #007aff;">橡皮擦 2</button>
       </div>
       <div id="error-message"></div>
+      <div id="paper-status" aria-live="polite"></div>
       <input id="paper-file-input" type="file" accept=".n1paper" hidden>
     </div>
 

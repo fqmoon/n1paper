@@ -5,28 +5,61 @@ import { App } from './app.js';
 import { AutosaveScheduler } from './autosave-scheduler.js';
 import { loadPaperBytes, savePaperBytes } from './browser-storage.js';
 import { downloadBytes, readFileBytes } from './local-file.js';
+import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
 
 export { App };
 
 document.addEventListener('DOMContentLoaded', async () => {
+    const paperStatusEvents = new EventTarget();
+    new PaperStatusPanel(document.getElementById('paper-status'), paperStatusEvents);
+    const dispatchStatus = (detail) => dispatchPaperStatus(paperStatusEvents, detail);
+
+    // UI boundary exception: status events update the DOM synchronously, but
+    // persistence work can immediately block the next render. Wait for one
+    // paint opportunity so the strong running status is actually visible.
+    const waitForStatusPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const runPaperLoad = async (load) => {
+        dispatchStatus({ operation: 'load', state: 'running' });
+        await waitForStatusPaint();
+        try {
+            const didLoad = await load();
+            dispatchStatus({ operation: 'load', state: didLoad ? 'complete' : 'idle' });
+        } catch (error) {
+            dispatchStatus({ operation: 'load', state: 'failed' });
+            throw error;
+        }
+    };
     const app = new App();
 
     await app.init();
     app.handleResize();
     if (app.inited) {
         try {
-            const storedPaper = await loadPaperBytes();
-            if (storedPaper) {
+            await runPaperLoad(async () => {
+                const storedPaper = await loadPaperBytes();
+                if (!storedPaper) return false;
                 app.importPaperFile(storedPaper);
-            }
+                return true;
+            });
         } catch (error) {
             app.showError(error.message);
         }
     }
 
+    const saveCurrentPaper = async () => {
+        dispatchStatus({ operation: 'save', state: 'running' });
+        await waitForStatusPaint();
+        try {
+            await savePaperBytes(app.exportPaperFile());
+        } catch (error) {
+            dispatchStatus({ operation: 'save', state: 'failed' });
+            throw error;
+        }
+        dispatchStatus({ operation: 'save', state: 'complete' });
+    };
+
     const autosave = new AutosaveScheduler({
-        exportPaperFile: () => app.exportPaperFile(),
-        savePaperBytes,
+        saveCurrentPaper,
         showError: (message) => app.showError(message),
     });
     const requestAutoSave = () => autosave.requestAutoSave();
@@ -122,8 +155,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             try {
                 await runPaperOperation(async () => {
-                    const bytes = await readFileBytes(file);
-                    app.importPaperFile(bytes);
+                    await runPaperLoad(async () => {
+                        const bytes = await readFileBytes(file);
+                        app.importPaperFile(bytes);
+                        return true;
+                    });
                     app.clearError();
                 });
             } finally {
@@ -147,10 +183,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     loadBrowserBtn?.addEventListener('click', () => {
         runPaperOperation(async () => {
-            const bytes = await loadPaperBytes();
-            if (bytes) {
+            await runPaperLoad(async () => {
+                const bytes = await loadPaperBytes();
+                if (!bytes) return false;
                 app.importPaperFile(bytes);
-            }
+                return true;
+            });
             app.clearError();
         });
     });
