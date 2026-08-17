@@ -10,6 +10,5 @@
 
 __pycache__/
 
-# Generated WASM files
-/src/wasm/wasm_core.js
-/public/wasm/
+# Generated WebAssembly binaries
+*.wasm

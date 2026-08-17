@@ -8,7 +8,9 @@
 #include "stroke_codec.h"
 #include <stdint.h>
 
-#define SD_APP_VERSION "0.9.0"
+#ifndef SD_APP_VERSION
+#error "SD_APP_VERSION must be injected by the SDK build"
+#endif
 
 SD_API const char *sd_get_version(void)
 {

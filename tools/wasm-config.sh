@@ -2,10 +2,11 @@
 set -e
 
 echo Configure wasm project...
-cd src/wasm
+cd packages/sdk/wasm
 
 # cmake config
-emcmake cmake -B build
+SD_SDK_VERSION="$(node -p "require('../package.json').version")"
+emcmake cmake -B build -DSD_APP_VERSION="$SD_SDK_VERSION"
 
 # for clangd
 envsubst < .clangd.in > .clangd

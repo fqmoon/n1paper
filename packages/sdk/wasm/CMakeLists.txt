@@ -3,6 +3,7 @@ project(wasm_core LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(SD_APP_VERSION "0.9.0" CACHE STRING "SDK version injected by the workspace build")
 
 option(SD_BUILD_TESTS "Build native Stroke codec tests" OFF)
 
@@ -28,6 +29,7 @@ if(DEFINED EMSCRIPTEN)
     include/sd
     third_party
   )
+  target_compile_definitions(app PRIVATE SD_APP_VERSION="${SD_APP_VERSION}")
 
   # define output files
   set_target_properties(app PROPERTIES

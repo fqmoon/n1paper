@@ -1,0 +1,14 @@
+{
+  "name": "n1paper-demo",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "n1paper": "workspace:*"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run"
+  }
+}

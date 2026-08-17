@@ -10,7 +10,7 @@
 
 - C/WASM：维护笔画、擦除、时间线、AABB 等绘画数据；仅报告数据操作结果或提供数据快照。
 - JS `Layer`：同步数据到 GPU，并维护图层的渲染 dirty 状态。
-- JS `App` / renderer：决定 RAF 调度、编码 GPU 命令和提交渲染。
+- JS `N1Paper` SDK / renderer：决定 RAF 调度、编码 GPU 命令和提交渲染。
 
 C/WASM 不应保存或返回“是否需要渲染”的状态。
 

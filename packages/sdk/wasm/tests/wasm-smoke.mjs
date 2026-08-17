@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import fs from 'node:fs';
 
-const wasmBytes = fs.readFileSync(new URL('../../../public/wasm/wasm_core.wasm', import.meta.url));
+const wasmBytes = fs.readFileSync(new URL('../../src/wasm/wasm_core.wasm', import.meta.url));
 let instance;
 const imports = {
     env: {
