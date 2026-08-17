@@ -5,8 +5,6 @@
 
 ## Issues
 
-- [ISSUE][P0] Demo 开发模式当前通过 `n1paper` package export 依赖 `packages/sdk/dist/n1paper.js`；`npm run dev` 不会先构建 SDK，可能导致 `dist` 不存在或运行过期 SDK。开发环境应直接解析 SDK source，发布时再消费 `dist`。
-
 - [ISSUE][P0] 原 `TouchManager` 与 Pointer 状态机尚未迁移到 Demo。当前 `packages/demo/src/app.js` 仅保留单 Pointer 绘制逻辑；第二个 Pointer 只会取消当前 stroke，单指平移、双指平移/缩放、Space 拖动及相关状态转换均暂时缺失。
 
 - [ISSUE][P1] `packages/sdk/src/n1paper.js` 的默认 WASM 在 SDK 构建后成为 `data:` URL，未按约定使用相对包资源，并可能与 `dist/wasm/wasm_core.wasm` 重复交付。
@@ -35,24 +33,19 @@
 
 - [RISK] 删除的 `src/js/app-events.test.mjs` 与 `src/js/main.test.mjs` 共 9 组回归尚未按新边界等价迁移；当前尤其缺少事件、PAPER 原子导入和 Demo Pointer 状态测试。
 
-- [RISK] 如果 Demo 开发环境继续依赖 SDK `dist`，源码修改与实际运行版本可能不一致，造成隐蔽调试问题。
-
 - [RISK] Pointer 状态机迁移如果改为重新实现简化版本，容易遗漏旧有单指拖动、双指切换、Space 拖动、pointer cancel/capture 等交互语义。
 
 ## Questions
-
-- Demo 开发环境采用 Vite alias 直接引用 SDK source，还是使用 package `exports` 的 development condition？
 
 - Pointer 状态机迁移后目录是否独立为 `packages/demo/src/input/`？
 
 ## Next Actions
 
-1. 修复 Demo 开发链，使 `npm run dev` 直接使用 SDK source。
-2. 将原 Pointer / Touch 状态机迁移到 Demo，并改为调用 `N1Paper` 公共 API。
-3. 修复 WASM package asset 输出与默认相对 URL。
-4. 按 SDK Contract / Demo Interaction 两层补齐回归测试。
-5. 恢复 `importPaperFile()` 的 `viewchange` 事件语义。
-6. 完成上述闭环后重新 Review SDK / Demo 分层。
+1. 将原 Pointer / Touch 状态机迁移到 Demo，并改为调用 `N1Paper` 公共 API。
+2. 修复 WASM package asset 输出与默认相对 URL。
+3. 按 SDK Contract / Demo Interaction 两层补齐回归测试。
+4. 恢复 `importPaperFile()` 的 `viewchange` 事件语义。
+5. 完成上述闭环后重新 Review SDK / Demo 分层。
 
 ## Facts
 
@@ -61,4 +54,5 @@
 - `packages/sdk` 为可发布的 `n1paper` SDK。
 - `packages/demo` 为私有 `n1paper-demo` 参考宿主。
 - SDK 当前已经不直接处理 `PointerEvent`。
+- Demo 的 Vite alias 仅在开发服务器启用：`npm run dev` 直接解析 SDK source，Demo build 仍通过 package export 消费 SDK `dist`。
 - Demo 当前可以完成基础单 Pointer 绘制、文件导入导出、IndexedDB 与 autosave。

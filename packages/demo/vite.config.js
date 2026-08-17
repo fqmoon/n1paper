@@ -3,12 +3,12 @@
 
 import { defineConfig } from 'vite';
 
-export default defineConfig({
-  resolve: {
+export default defineConfig(({ command }) => ({
+  resolve: command === 'serve' ? {
     alias: {
       n1paper: new URL('../sdk/src/index.js', import.meta.url).pathname,
     },
-  },
+  } : undefined,
   server: {
     port: 8080,
     headers: {
@@ -16,4 +16,4 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
   },
-});
+}));
