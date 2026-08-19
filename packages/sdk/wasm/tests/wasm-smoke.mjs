@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 import fs from 'node:fs';
 
-const wasmBytes = fs.readFileSync(new URL('../../src/wasm/wasm_core.wasm', import.meta.url));
+const packageJson = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+const wasmBytes = fs.readFileSync(new URL('../build/wasm_core.wasm', import.meta.url));
 let instance;
 const imports = {
     env: {
@@ -15,6 +18,14 @@ const imports = {
 const e = instance.exports;
 const u8 = () => new Uint8Array(e.memory.buffer);
 const u32 = () => new Uint32Array(e.memory.buffer);
+const readCString = (ptr) => {
+    const bytes = u8();
+    let end = ptr;
+    while (bytes[end] !== 0) end += 1;
+    return new TextDecoder().decode(bytes.subarray(ptr, end));
+};
+const wasmVersion = readCString(e.sd_get_version());
+if (wasmVersion !== packageJson.version) throw new Error(`WASM version mismatch: expected ${packageJson.version}, got ${wasmVersion}`);
 const lenPtr = e.malloc(4);
 const context = e.sd_new_strokecontext();
 const drawing = e.sd_new_strokecontext();

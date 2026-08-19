@@ -3,7 +3,7 @@ project(wasm_core LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(SD_APP_VERSION "0.9.0" CACHE STRING "SDK version injected by the workspace build")
+set(SD_APP_VERSION "" CACHE STRING "SDK version injected by the workspace build")
 
 option(SD_BUILD_TESTS "Build native Stroke codec tests" OFF)
 
@@ -23,6 +23,10 @@ endif()
 
 if(DEFINED EMSCRIPTEN)
   message(STATUS "Configuring for Emscripten / WASM")
+
+  if(SD_APP_VERSION STREQUAL "")
+    message(FATAL_ERROR "SD_APP_VERSION must be injected from packages/sdk/package.json")
+  endif()
 
   add_executable(app ${SD_SOURCES})
   target_include_directories(app PRIVATE

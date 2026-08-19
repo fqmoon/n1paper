@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/verify-dist.mjs",
+    "test:dist": "node scripts/verify-dist.mjs",
     "test": "vitest run"
   }
 }

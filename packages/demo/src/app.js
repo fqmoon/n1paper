@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
+import wasmUrl from 'n1paper/n1paper.wasm?url';
 import './style.css';
 import { AutosaveScheduler } from './autosave-scheduler.js';
 import { loadPaperBytes, savePaperBytes } from './browser-storage.js';
@@ -30,7 +31,7 @@ const runPaperLoad = async (load) => {
   }
 };
 
-const paper = await N1Paper.create({ canvas });
+const paper = await N1Paper.create({ canvas, wasmUrl });
 const presets = {
   black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), layer: 0 },
   red: { brush: new Brush({ baseWidth: 0.01, color: hexToU32RGBA('#ff0000') }), layer: 1 },

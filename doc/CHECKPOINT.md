@@ -5,8 +5,6 @@
 
 ## Issues
 
-- [ISSUE][P1] `packages/sdk/src/n1paper.js` 的默认 WASM 在 SDK 构建后成为 `data:` URL，未按约定使用相对包资源，并可能与 `dist/wasm/wasm_core.wasm` 重复交付。
-
 - [ISSUE][P1] `N1Paper.importPaperFile()` 当前导入后只发送 `contentchange`；旧实现会在 Viewer 状态发生变化时同时发送 `viewchange`，当前 SDK 事件语义存在退化。
 
 ## Decisions
@@ -17,7 +15,8 @@
 
 - Demo 中迁移原输入状态机时，应只通过 `N1Paper` 公共接口驱动 SDK，不重新依赖 `Layer`、`Viewer` 或 Renderer 内部实现。
 
-- SDK 默认将 WASM 作为独立 package asset 交付，并基于包模块相对位置加载；`wasmUrl` 继续作为宿主覆盖入口。
+- SDK 将 WASM 作为 `n1paper.wasm` 独立 package asset 交付，不提供默认 URL；宿主必须显式传入 `wasmUrl`。
+- JavaScript SDK 与 WASM 共用 `packages/sdk/package.json.version`，初始化时严格校验实际 WASM 版本。
 
 ## Constraints
 
@@ -33,10 +32,9 @@
 
 ## Next Actions
 
-1. 修复 WASM package asset 输出与默认相对 URL。
-2. 按 SDK Contract / Demo Interaction 两层补齐回归测试。
-3. 恢复 `importPaperFile()` 的 `viewchange` 事件语义。
-4. 完成上述闭环后重新 Review SDK / Demo 分层。
+1. 按 SDK Contract / Demo Interaction 两层补齐回归测试。
+2. 恢复 `importPaperFile()` 的 `viewchange` 事件语义。
+3. 完成上述闭环后重新 Review SDK / Demo 分层。
 
 ## Facts
 
@@ -45,6 +43,8 @@
 - `packages/sdk` 为可发布的 `n1paper` SDK。
 - `packages/demo` 为私有 `n1paper-demo` 参考宿主。
 - SDK 当前已经不直接处理 `PointerEvent`。
+- SDK 构建产物为 `dist/n1paper.js` 与 `dist/n1paper.wasm`，JavaScript 不内联 WASM payload。
+- Demo 通过公开 package asset 子路径部署 WASM，并向 `N1Paper.create()` 显式传入构建后的 URL。
 - Demo 的 Vite alias 仅在开发服务器启用：`npm run dev` 直接解析 SDK source，Demo build 仍通过 package export 消费 SDK `dist`。
 - Demo 的输入模块独立位于 `packages/demo/src/input/`；`CanvasInput` 通过 `N1Paper` 公共 API 完成单 Pointer 绘制、Space 拖动、双指平移/缩放、双指转单指拖动及 Pointer 状态转换。
 - Demo 当前可以完成文件导入导出、IndexedDB 与 autosave。

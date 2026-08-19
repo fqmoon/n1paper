@@ -1,11 +1,55 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
+
+const runtime = vi.hoisted(() => ({
+  rendererInit: vi.fn(),
+  wasmVersion: '0.9.0',
+}));
+
+vi.mock('../wasm/wasm_core.js', () => ({
+  default: vi.fn(async () => ({
+    UTF8ToString: () => runtime.wasmVersion,
+    _sd_get_version: () => 1,
+  })),
+}));
+
+vi.mock('./webgpu-renderer.js', () => ({
+  WebGPURenderer: class {
+    async init() { runtime.rendererInit(); }
+    beginFrame() {}
+    compositeLayers() {}
+    endFrame() {}
+    resize() {}
+    cleanup() {}
+  },
+}));
+
+vi.mock('./layer.js', () => ({
+  Layer: class {
+    constructor() {
+      this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+      this.lastViewer = { copyFrom: () => {} };
+    }
+    cleanup() {}
+    getNeedsRedraw() { return false; }
+    render() {}
+    resize() {}
+    setNeedsRedraw() {}
+    setOpacity() {}
+  },
+}));
+
 import { N1Paper } from './n1paper.js';
 
+beforeEach(() => {
+  runtime.rendererInit.mockClear();
+  runtime.wasmVersion = N1Paper.version;
+});
+
 function editor() {
-  const paper = new N1Paper({ canvas: {} });
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper.wasm' });
   const calls = [];
   const layer = {
     strokeStart: (...args) => calls.push(['start', ...args]),
@@ -21,6 +65,31 @@ function editor() {
   paper.requestRender = () => {};
   return { paper, calls };
 }
+
+test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
+  expect(() => new N1Paper()).toThrow('N1Paper.create requires a canvas');
+  expect(() => new N1Paper({ canvas: {} })).toThrow('N1Paper.create requires wasmUrl');
+  expect(() => new N1Paper({ canvas: {}, wasmUrl: '  ' })).toThrow('N1Paper.create requires wasmUrl');
+  expect(() => new N1Paper({ canvas: {}, wasmUrl: new URL('https://example.com/n1paper.wasm') })).toThrow('N1Paper.create requires wasmUrl');
+});
+
+test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper.wasm' });
+
+  expect(N1Paper.version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(paper.wasmVersion).toBe(N1Paper.version);
+  expect(paper.version).toBeUndefined();
+  expect(runtime.rendererInit).toHaveBeenCalledOnce();
+});
+
+test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
+  runtime.wasmVersion = '0.8.0';
+
+  await expect(N1Paper.create({ canvas: {}, wasmUrl: '/n1paper.wasm' })).rejects.toThrow(
+    `N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM 0.8.0`,
+  );
+  expect(runtime.rendererInit).not.toHaveBeenCalled();
+});
 
 test('N1Paper 笔画生命周期使用独立的当前 Brush 与 Layer', () => {
   const { paper, calls } = editor();

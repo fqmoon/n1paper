@@ -4,16 +4,12 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  publicDir: false,
   build: {
     lib: {
       entry: 'src/index.js',
       formats: ['es'],
       fileName: 'n1paper',
-    },
-    rollupOptions: {
-      output: {
-        assetFileNames: (asset) => asset.name?.endsWith('.wasm') ? 'wasm/[name][extname]' : 'assets/[name]-[hash][extname]',
-      },
     },
   },
 });

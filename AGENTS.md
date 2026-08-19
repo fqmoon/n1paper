@@ -34,12 +34,12 @@
 - WASM C 代码：`packages/sdk/wasm/src/`
 - C 通过 `ccall`/`cwrap` 暴露函数给 JS，导出列表见 `CMakeLists.txt`
 - 着色器: `packages/sdk/src/stroke.wgsl`, `packages/sdk/src/texture.wgsl`
-- WASM 使用 ES6 module 导出 (`-sMODULARIZE=1 -sEXPORT_ES6=1`)，SDK 默认相对包模块定位 WASM，也允许 `wasmUrl` 覆盖。
+- WASM 使用 ES6 module 导出 (`-sMODULARIZE=1 -sEXPORT_ES6=1`)；SDK 以 `n1paper.wasm` 独立交付，不提供默认 URL，宿主必须显式传入 `wasmUrl`。
 - 文稿文件协议位于 `packages/sdk/src/paper-file/`：固定头 `-1paper\\0` 容器之上定义 LAYER 与固定双图层 PAPER；导入时应先完成解析、WASM/GPU candidate 构建，再原子替换现有图层。
 
 # 注意事项
 
 - `package.json` 包含了前端打包和本地服务依赖配置
-- WASM 运行时版本由 `packages/sdk/package.json` 在构建时注入 `SD_APP_VERSION`，并通过 `sd_get_version()` 供 JS 读取。
+- WASM 运行时版本由 `packages/sdk/package.json` 在构建时注入 `SD_APP_VERSION`，并通过 `sd_get_version()` 供 JS 读取；SDK 初始化时与 `N1Paper.version` 严格校验。
 - 没有 lint/typecheck 脚本，提交前需自行确认代码质量
 - 项目仍在中期开发，功能和接口可能频繁变动

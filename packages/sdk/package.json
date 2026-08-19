@@ -5,11 +5,13 @@
   "type": "module",
   "private": false,
   "exports": {
-    ".": "./dist/n1paper.js"
+    ".": "./dist/n1paper.js",
+    "./n1paper.wasm": "./dist/n1paper.wasm"
   },
   "files": ["dist"],
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node scripts/copy-wasm.mjs && node scripts/verify-dist.mjs",
+    "test:dist": "node scripts/verify-dist.mjs",
     "test": "vitest run"
   }
 }

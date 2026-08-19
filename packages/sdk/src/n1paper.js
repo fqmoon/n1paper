@@ -7,10 +7,12 @@ import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
-import defaultWasmUrl from './wasm/wasm_core.wasm?url';
+import { version as SDK_VERSION } from '../package.json';
 
 /** A DOM-independent, two-layer PAPER editor. */
 export class N1Paper {
+  static version = SDK_VERSION;
+
   static async create(options) {
     const paper = new N1Paper(options);
     await paper.init();
@@ -19,6 +21,7 @@ export class N1Paper {
 
   constructor({ canvas, wasmUrl } = {}) {
     if (!canvas) throw new TypeError('N1Paper.create requires a canvas');
+    if (typeof wasmUrl !== 'string' || wasmUrl.trim() === '') throw new TypeError('N1Paper.create requires wasmUrl');
     this.canvas = canvas;
     this.wasmUrl = wasmUrl;
     this.renderer = null;
@@ -34,16 +37,20 @@ export class N1Paper {
   }
 
   async init() {
-    this.renderer = new WebGPURenderer(this.canvas);
-    await this.renderer.init();
     const origin = await createWasmModule({
-      locateFile: (name) => name.endsWith('.wasm') ? (this.wasmUrl ?? defaultWasmUrl) : name,
+      locateFile: (name) => name.endsWith('.wasm') ? this.wasmUrl : name,
     });
+    const wasmVersion = origin.UTF8ToString(origin._sd_get_version());
+    if (wasmVersion !== N1Paper.version) {
+      throw new Error(`N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM ${wasmVersion}`);
+    }
+    this.wasmVersion = wasmVersion;
     this.wasmModule = { instance: { exports: new Proxy(origin, { get(target, prop) {
       const internal = `_${String(prop)}`;
       return internal in target ? target[internal] : target[prop];
     } }) } };
-    this.version = origin.UTF8ToString(origin._sd_get_version());
+    this.renderer = new WebGPURenderer(this.canvas);
+    await this.renderer.init();
     this.layers = [this._createLayer(), this._createLayer()];
     this._mutableViewer = this.layers[1].viewer;
     this._applyLayerRuntimeState(this.layers, 0);
