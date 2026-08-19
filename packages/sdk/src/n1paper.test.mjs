@@ -39,3 +39,30 @@ test('N1Paper 拒绝失序笔画调用和不完整样本', () => {
   expect(() => paper.addStrokePoint({ x: 0, y: 0 })).toThrow(/No active stroke/);
   expect(() => paper.beginStroke({ x: 0 })).toThrow(/normalized x and y/);
 });
+
+test('N1Paper 返回不可变的当前视图快照', () => {
+  const { paper } = editor();
+  paper._mutableViewer = { left: 1, top: -2, zoom: 3 };
+
+  const view = paper.getView();
+  view.zoom = 4;
+
+  expect(view).toEqual({ left: 1, top: -2, zoom: 4 });
+  expect(paper.getView()).toEqual({ left: 1, top: -2, zoom: 3 });
+});
+
+test('N1Paper 原子更新视图缩放和锚点位移', () => {
+  const { paper } = editor();
+  const changes = [];
+  paper._mutableViewer.viewToWorld = () => {};
+  paper.addEventListener('viewchange', () => changes.push(paper.getView()));
+
+  paper.transformView({ zoom: 2, anchorX: 0.2, anchorY: -0.1, targetX: 0.25, targetY: -0.1 });
+
+  const view = paper.getView();
+  expect(view.left).toBeCloseTo(0.075);
+  expect(view.top).toBeCloseTo(-0.05);
+  expect(view.zoom).toBe(2);
+  expect(changes).toHaveLength(1);
+  expect(changes[0]).toEqual(view);
+});

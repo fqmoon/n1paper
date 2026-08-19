@@ -7,6 +7,7 @@ import { AutosaveScheduler } from './autosave-scheduler.js';
 import { loadPaperBytes, savePaperBytes } from './browser-storage.js';
 import { downloadBytes, readFileBytes } from './local-file.js';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
+import { CanvasInput } from './input/canvas-input.js';
 
 async function main() {
 const canvas = document.querySelector('#webgpu-canvas');
@@ -59,27 +60,7 @@ try {
   showError(error.message);
 }
 
-const sample = (event) => {
-  const rect = canvas.getBoundingClientRect();
-  return { x: event.offsetX / rect.width, y: -event.offsetY / rect.width, pressure: event.pointerType === 'mouse' ? -1 : event.pressure, tilt: event.altitudeAngle ?? -1, ori: event.azimuthAngle ?? -1, time: event.timeStamp };
-};
-let pointerId = null;
-canvas.addEventListener('pointerdown', (event) => {
-  if (pointerId !== null) { paper.cancelStroke(); pointerId = null; return; }
-  pointerId = event.pointerId; canvas.setPointerCapture(pointerId); paper.beginStroke(sample(event));
-});
-canvas.addEventListener('pointermove', (event) => { if (event.pointerId === pointerId) paper.addStrokePoint(sample(event)); });
-const finish = (commit) => (event) => {
-  if (event.pointerId !== pointerId) return;
-  if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
-  pointerId = null; commit ? paper.endStroke() : paper.cancelStroke();
-};
-canvas.addEventListener('pointerup', finish(true));
-canvas.addEventListener('pointercancel', finish(false));
-window.addEventListener('blur', () => { if (pointerId !== null) { pointerId = null; paper.cancelStroke(); } });
-
-let zoom = 1;
-canvas.addEventListener('wheel', (event) => { event.preventDefault(); const rect = canvas.getBoundingClientRect(); zoom *= Math.pow(0.999, event.deltaY); paper.zoomAt(zoom, event.offsetX / rect.width, -event.offsetY / rect.width); }, { passive: false });
+new CanvasInput({ canvas, paper });
 new ResizeObserver(() => paper.resize()).observe(canvas);
 
 const save = async () => {

@@ -124,12 +124,20 @@ export class N1Paper {
   redo() { this._assertIdle(); const changed = this.activeLayer?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange'); return Boolean(changed); }
   clearLayer() { this._assertIdle(); const changed = this.activeLayer?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange'); return Boolean(changed); }
 
+  getView() {
+    const { left, top, zoom } = this._mutableViewer;
+    return { left, top, zoom };
+  }
+
   pan(dx, dy) { this._assertIdle(); this._updateView({ left: this._mutableViewer.left - dx / this._mutableViewer.zoom, top: this._mutableViewer.top - dy / this._mutableViewer.zoom }); }
   zoomAt(zoom, x, y) {
+    this.transformView({ zoom, anchorX: x, anchorY: y, targetX: x, targetY: y });
+  }
+  transformView({ zoom, anchorX, anchorY, targetX, targetY } = {}) {
     this._assertIdle();
-    if (!(zoom > 0) || !Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError('zoomAt requires a positive zoom and normalized point');
-    const world = [x, y]; this._mutableViewer.viewToWorld(world);
-    this._updateView({ zoom, left: world[0] - x / zoom, top: world[1] - y / zoom });
+    if (!(zoom > 0) || ![anchorX, anchorY, targetX, targetY].every(Number.isFinite)) throw new TypeError('transformView requires a positive zoom, anchor, and target');
+    const world = [anchorX, anchorY]; this._mutableViewer.viewToWorld(world);
+    this._updateView({ zoom, left: world[0] - targetX / zoom, top: world[1] - targetY / zoom });
   }
   _updateView(next) {
     const viewer = this._mutableViewer;
