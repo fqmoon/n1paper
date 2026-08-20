@@ -8,6 +8,9 @@ export default defineConfig(({ command }) => ({
     alias: [{
       find: /^n1paper$/,
       replacement: new URL('../sdk/src/index.js', import.meta.url).pathname,
+    }, {
+      find: '@n1paper/wasm-core',
+      replacement: new URL('../sdk/wasm/build/debug/wasm_core.js', import.meta.url).pathname,
     }],
   } : undefined,
   server: {

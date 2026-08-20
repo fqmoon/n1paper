@@ -3,21 +3,23 @@
 
 import fs from 'node:fs';
 
+const mode = process.argv[2];
+if (!['debug', 'release'].includes(mode)) {
+    throw new Error('Usage: node wasm/tests/wasm-smoke.mjs <debug|release>');
+}
+
 const packageJson = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-const wasmBytes = fs.readFileSync(new URL('../build/wasm_core.wasm', import.meta.url));
-let instance;
-const imports = {
-    env: {
-        exit: () => { }, abort: (m) => { throw new Error(`WASM abort: ${m}`); },
-        __assert_fail: () => { throw new Error('WASM assertion failed'); },
-        emscripten_memcpy_big: (d, s, n) => { new Uint8Array(instance.exports.memory.buffer).copyWithin(d, s, s + n); return d; },
-        emscripten_resize_heap: () => 0, setTempRet0: () => { },
-    }, wasi_snapshot_preview1: { fd_close: () => 0, fd_write: () => 0, fd_seek: () => 0 }
-};
-({ instance } = await WebAssembly.instantiate(wasmBytes, imports));
-const e = instance.exports;
-const u8 = () => new Uint8Array(e.memory.buffer);
-const u32 = () => new Uint32Array(e.memory.buffer);
+const wasmBytes = fs.readFileSync(new URL(`../build/${mode}/wasm_core.wasm`, import.meta.url));
+globalThis.window ??= {};
+const { default: createWasmModule } = await import(new URL(`../build/${mode}/wasm_core.js`, import.meta.url));
+const wasmModule = await createWasmModule({ wasmBinary: wasmBytes });
+const e = new Proxy(wasmModule, {
+    get(target, property) {
+        return target[property] ?? target[`_${property}`];
+    },
+});
+const u8 = () => wasmModule.HEAPU8;
+const u32 = () => new Uint32Array(wasmModule.HEAPU8.buffer);
 const readCString = (ptr) => {
     const bytes = u8();
     let end = ptr;
@@ -45,4 +47,4 @@ const bad = new Uint8Array(u8().buffer, strokePtr, 16); bad[0] = 2;
 if (e.sd_stroke_decode(restored, 1, 1, pointPtr, 40, 1, 40, strokePtr, 16, 1, 16) !== 4) throw new Error('range validation failed');
 e.free(lenPtr); e.free(pointPtr); e.free(strokePtr);
 e.sd_delete_strokecontext(restored); e.sd_delete_strokecontext(drawing); e.sd_delete_strokecontext(context);
-console.log('WASM Stroke codec smoke passed');
+console.log(`${mode} WASM Stroke codec smoke passed`);

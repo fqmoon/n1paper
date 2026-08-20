@@ -4,17 +4,28 @@
 
 set -e
 
+MODE="${1:-}"
+case "$MODE" in
+  debug) CMAKE_BUILD_TYPE="Debug" ;;
+  release) CMAKE_BUILD_TYPE="Release" ;;
+  *)
+    echo "Usage: $0 <debug|release>" >&2
+    exit 1
+    ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WASM_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SDK_DIR="$(cd "$WASM_DIR/.." && pwd)"
-BUILD_DIR="$WASM_DIR/build"
+BUILD_DIR="$WASM_DIR/build/$MODE"
 
-echo Configure WASM project...
+echo "Configure $MODE WASM project..."
 SDK_VERSION="$(node -p "require('$SDK_DIR/package.json').version")"
-emcmake cmake -S "$WASM_DIR" -B "$BUILD_DIR" -DSD_APP_VERSION="$SDK_VERSION"
+emcmake cmake -S "$WASM_DIR" -B "$BUILD_DIR" \
+  -DCMAKE_BUILD_TYPE="$CMAKE_BUILD_TYPE" \
+  -DSD_APP_VERSION="$SDK_VERSION"
 envsubst < "$WASM_DIR/.clangd.in" > "$WASM_DIR/.clangd"
 
-echo Build WASM files...
+echo "Build $MODE WASM files..."
 cmake --build "$BUILD_DIR"
-cp "$BUILD_DIR/wasm_core.js" "$WASM_DIR/wasm_core.js"
-echo Build WASM files over.
+echo "$MODE WASM files built in $BUILD_DIR."

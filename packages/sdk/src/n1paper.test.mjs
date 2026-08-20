@@ -8,7 +8,7 @@ const runtime = vi.hoisted(() => ({
   wasmVersion: '0.9.0',
 }));
 
-vi.mock('../wasm/wasm_core.js', () => ({
+vi.mock('@n1paper/wasm-core', () => ({
   default: vi.fn(async () => ({
     UTF8ToString: () => runtime.wasmVersion,
     _sd_get_version: () => 1,

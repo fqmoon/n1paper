@@ -10,8 +10,10 @@
   },
   "files": ["dist"],
   "scripts": {
-    "build": "./wasm/tools/build.sh && vite build && node scripts/copy-wasm.mjs && node scripts/verify-dist.mjs",
+    "build": "npm run build:release",
+    "build:debug": "./wasm/tools/build.sh debug && vite build --mode debug && node scripts/copy-wasm.mjs debug && node scripts/verify-dist.mjs debug",
+    "build:release": "./wasm/tools/build.sh release && vite build --mode release && node scripts/copy-wasm.mjs release && node scripts/verify-dist.mjs release",
     "test": "vitest run",
-    "verify": "npm run build && node wasm/tests/wasm-smoke.mjs && npm test"
+    "verify": "npm run build:release && node wasm/tests/wasm-smoke.mjs release && npm test"
   }
 }

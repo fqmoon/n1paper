@@ -43,10 +43,6 @@ if(DEFINED EMSCRIPTEN)
   )
 
   target_link_options(app PRIVATE
-    # for debug
-    "-O0"
-    "-g3"
-
     # as library
     "-sEXIT_RUNTIME=0"
 

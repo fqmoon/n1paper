@@ -3,7 +3,12 @@
 
 import { copyFile, mkdir } from 'node:fs/promises';
 
-const source = new URL('../wasm/build/wasm_core.wasm', import.meta.url);
+const mode = process.argv[2];
+if (!['debug', 'release'].includes(mode)) {
+  throw new Error('Usage: node scripts/copy-wasm.mjs <debug|release>');
+}
+
+const source = new URL(`../wasm/build/${mode}/wasm_core.wasm`, import.meta.url);
 const destination = new URL('../dist/n1paper.wasm', import.meta.url);
 
 await mkdir(new URL('../dist/', import.meta.url), { recursive: true });
