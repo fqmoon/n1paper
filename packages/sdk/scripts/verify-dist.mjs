@@ -22,7 +22,7 @@ if (javascript.includes('data:application/wasm')) {
 }
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const builtWasm = await readFile(new URL(`../wasm/build/${mode}/wasm_core.wasm`, import.meta.url));
+const builtWasm = await readFile(new URL(`../wasm/build/${mode}/n1paper.wasm`, import.meta.url));
 const packagedWasm = await readFile(new URL('n1paper.wasm', dist));
 if (digest(builtWasm) !== digest(packagedWasm)) {
   throw new Error('Packaged n1paper.wasm differs from the current Emscripten build');

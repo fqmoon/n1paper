@@ -9,9 +9,9 @@ if (!['debug', 'release'].includes(mode)) {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-const wasmBytes = fs.readFileSync(new URL(`../build/${mode}/wasm_core.wasm`, import.meta.url));
+const wasmBytes = fs.readFileSync(new URL(`../build/${mode}/n1paper.wasm`, import.meta.url));
 globalThis.window ??= {};
-const { default: createWasmModule } = await import(new URL(`../build/${mode}/wasm_core.js`, import.meta.url));
+const { default: createWasmModule } = await import(new URL(`../build/${mode}/n1paper.js`, import.meta.url));
 const wasmModule = await createWasmModule({ wasmBinary: wasmBytes });
 const e = new Proxy(wasmModule, {
     get(target, property) {

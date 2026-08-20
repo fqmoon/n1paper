@@ -37,7 +37,7 @@ if(DEFINED EMSCRIPTEN)
 
   # define output files
   set_target_properties(app PROPERTIES
-    OUTPUT_NAME "wasm_core"
+    OUTPUT_NAME "n1paper"
     # 后缀名写.js，不会生成.html文件了
     SUFFIX ".js"
   )

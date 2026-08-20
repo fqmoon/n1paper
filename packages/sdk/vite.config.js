@@ -11,8 +11,8 @@ export default defineConfig(({ mode }) => {
     throw new Error(`Unsupported SDK WASM build mode: ${mode}`);
   }
 
-  const wasmCore = fileURLToPath(new URL(`./wasm/build/${mode}/wasm_core.js`, import.meta.url));
-  const bundledWasmUrl = /new URL\((['"])wasm_core\.wasm\1,\s*import\.meta\.url\)\.toString\(\)/;
+  const wasmCore = fileURLToPath(new URL(`./wasm/build/${mode}/n1paper.js`, import.meta.url));
+  const bundledWasmUrl = /new URL\((['"])n1paper\.wasm\1,\s*import\.meta\.url\)\.toString\(\)/;
 
   return {
     publicDir: false,
@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
         if (!bundledWasmUrl.test(code)) {
           throw new Error(`Unable to preserve external WASM URL in ${wasmCore}`);
         }
-        return { code: code.replace(bundledWasmUrl, "'wasm_core.wasm'"), map: null };
+        return { code: code.replace(bundledWasmUrl, "'n1paper.wasm'"), map: null };
       },
     }],
     resolve: {

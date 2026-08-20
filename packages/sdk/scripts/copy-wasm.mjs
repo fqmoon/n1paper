@@ -8,7 +8,7 @@ if (!['debug', 'release'].includes(mode)) {
   throw new Error('Usage: node scripts/copy-wasm.mjs <debug|release>');
 }
 
-const source = new URL(`../wasm/build/${mode}/wasm_core.wasm`, import.meta.url);
+const source = new URL(`../wasm/build/${mode}/n1paper.wasm`, import.meta.url);
 const destination = new URL('../dist/n1paper.wasm', import.meta.url);
 
 await mkdir(new URL('../dist/', import.meta.url), { recursive: true });

@@ -10,7 +10,7 @@ export default defineConfig(({ command }) => ({
       replacement: new URL('../sdk/src/index.js', import.meta.url).pathname,
     }, {
       find: '@n1paper/wasm-core',
-      replacement: new URL('../sdk/wasm/build/debug/wasm_core.js', import.meta.url).pathname,
+      replacement: new URL('../sdk/wasm/build/debug/n1paper.js', import.meta.url).pathname,
     }],
   } : undefined,
   server: {
