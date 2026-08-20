@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      minify: mode === 'release',
+      sourcemap: mode === 'debug',
       lib: {
         entry: 'src/index.js',
         formats: ['es'],

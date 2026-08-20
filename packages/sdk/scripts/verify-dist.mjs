@@ -11,7 +11,9 @@ if (!['debug', 'release'].includes(mode)) {
 
 const dist = new URL('../dist/', import.meta.url);
 const actualFiles = (await readdir(dist, { recursive: true })).sort();
-const expectedFiles = ['n1paper.js', 'n1paper.wasm'];
+const expectedFiles = mode === 'debug'
+  ? ['n1paper.js', 'n1paper.js.map', 'n1paper.wasm']
+  : ['n1paper.js', 'n1paper.wasm'];
 if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
   throw new Error(`Unexpected SDK dist files: ${actualFiles.join(', ')}`);
 }

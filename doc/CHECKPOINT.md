@@ -11,8 +11,6 @@
 
 - [ISSUE][P2] `packages/demo/vite.config.js` 将 `@n1paper/wasm-core` 固定别名到 `wasm/build/debug/n1paper.js`；未先执行 SDK `build:debug` 而单独启动 demo dev 时该文件缺失，vite 报错。
 
-- [ISSUE][P3] SDK `vite build --mode debug` 未关闭 `build.minify`，debug 构建的 JS glue 仍被 esbuild 压缩，调试符号仅存在于 wasm 侧。
-
 ## Decisions
 
 - SDK 仅接收归一化 stroke sample 和 view/edit 命令，不接收或处理 `PointerEvent`。
@@ -31,6 +29,8 @@
 - 通过 vite 自定义插件把 Emscripten glue 内的 `new URL('n1paper.wasm', import.meta.url).toString()` 改写为裸字符串 `'n1paper.wasm'`，保持 wasm 作为外部独立文件交付。
 
 - 根 `npm run dev` 先执行 SDK `build:debug` 再启动 demo dev；根 `npm run build` 走 SDK `build:release`。
+
+- SDK debug 构建不压缩 JavaScript，并输出独立 source map；release 构建继续压缩且不发布 source map。
 
 ## Constraints
 
@@ -60,7 +60,7 @@
 - `packages/sdk` 为可发布的 `n1paper` SDK。
 - `packages/demo` 为私有 `n1paper-demo` 参考宿主。
 - SDK 当前已经不直接处理 `PointerEvent`。
-- SDK 构建产物为 `dist/n1paper.js` 与 `dist/n1paper.wasm`，JavaScript 不内联 WASM payload。
+- SDK release 构建产物为 `dist/n1paper.js` 与 `dist/n1paper.wasm`；debug 构建额外输出 `dist/n1paper.js.map`。JavaScript 不内联 WASM payload。
 - Demo 通过公开 package asset 子路径部署 WASM，并向 `N1Paper.create()` 显式传入构建后的 URL。
 - Demo 的 Vite alias 仅在开发服务器启用：`npm run dev` 直接解析 SDK source，Demo build 仍通过 package export 消费 SDK `dist`。
 - Demo 的输入模块独立位于 `packages/demo/src/input/`；`CanvasInput` 通过 `N1Paper` 公共 API 完成单 Pointer 绘制、Space 拖动、双指平移/缩放、双指转单指拖动及 Pointer 状态转换。
@@ -68,5 +68,5 @@
 - debug/release WASM 构建拆分涉及 13 个文件的改动，当前处于 staged 未提交状态。
 - 运行时 `n1paper.js` 总是向 `createWasmModule` 传入 `locateFile`（将 `.wasm` 名称映射到 `wasmUrl`）；Emscripten 编译产物与 SDK 打包产物均使用 `n1paper.wasm`。
 - `wasm-smoke.mjs` 改经 Emscripten glue（`createWasmModule({ wasmBinary })`）加载 `wasm/build/<mode>/` 产物；debug 构建含 `typeof window == 'object'` 环境门禁，测试前置 `globalThis.window ??= {}`。
-- `verify-dist.mjs` 要求 `dist/` 恰好包含 `n1paper.js` 与 `n1paper.wasm`，且 `n1paper.js` 不包含 `data:application/wasm`。
+- `verify-dist.mjs` 要求 release 的 `dist/` 恰好包含 `n1paper.js` 与 `n1paper.wasm`，debug 额外包含 `n1paper.js.map`，且 `n1paper.js` 不包含 `data:application/wasm`。
 - vitest 将 `@n1paper/wasm-core` 别名到 `src/test-support/wasm-core.js`（调用即抛错）；仅 `n1paper.test.mjs` 引用该模块并已 `vi.mock`。
