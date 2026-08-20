@@ -6,6 +6,9 @@ import { beforeEach, expect, test, vi } from 'vitest';
 const runtime = vi.hoisted(() => ({
   rendererInit: vi.fn(),
   wasmVersion: '0.9.0',
+  decodeLayerFile: null,
+  layerImportCalls: 0,
+  layerImportErrorAt: null,
 }));
 
 vi.mock('@n1paper/wasm-core', () => ({
@@ -31,8 +34,14 @@ vi.mock('./layer.js', () => ({
     constructor() {
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.lastViewer = { copyFrom: () => {} };
+      this.cleaned = false;
     }
-    cleanup() {}
+    importLayerFile(file) {
+      runtime.layerImportCalls += 1;
+      if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
+      Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
+    }
+    cleanup() { this.cleaned = true; }
     getNeedsRedraw() { return false; }
     render() {}
     resize() {}
@@ -42,11 +51,36 @@ vi.mock('./layer.js', () => ({
 }));
 
 import { N1Paper } from './n1paper.js';
+import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.js';
+import { encodePaperFile } from './paper-file/paper-file.js';
 
 beforeEach(() => {
   runtime.rendererInit.mockClear();
   runtime.wasmVersion = N1Paper.version;
+  runtime.decodeLayerFile = decodeLayerFile;
+  runtime.layerImportCalls = 0;
+  runtime.layerImportErrorAt = null;
 });
+
+function layerFile(left, top = -left, zoom = 1) {
+  return encodeLayerFile({
+    view: { left, top, zoom },
+    timeline: { pos: 0, end: 0 },
+    pointsData: new Uint8Array(),
+    strokesData: new Uint8Array(),
+  });
+}
+
+function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper.wasm' });
+  paper.renderer = { device: {}, context: {} };
+  paper.layers = [paper._createLayer(), paper._createLayer()];
+  [paper.layers[0].viewer.left, paper.layers[0].viewer.top, paper.layers[0].viewer.zoom] = bottomView;
+  [paper.layers[1].viewer.left, paper.layers[1].viewer.top, paper.layers[1].viewer.zoom] = topView;
+  paper._mutableViewer = paper.layers[1].viewer;
+  paper.requestRender = vi.fn();
+  return paper;
+}
 
 function editor() {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper.wasm' });
@@ -134,4 +168,44 @@ test('N1Paper 原子更新视图缩放和锚点位移', () => {
   expect(view.zoom).toBe(2);
   expect(changes).toHaveLength(1);
   expect(changes[0]).toEqual(view);
+});
+
+test('N1Paper 导入 Viewer 未变化时只发送 contentchange', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.type));
+  paper.addEventListener('viewchange', (event) => events.push(event.type));
+
+  paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(0, 0), layerFile(0, 0)] }));
+
+  expect(events).toEqual(['contentchange']);
+});
+
+test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一次 viewchange', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.type));
+  paper.addEventListener('viewchange', (event) => events.push(event.type));
+
+  paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(0, 0)] }));
+
+  expect(events).toEqual(['contentchange', 'viewchange']);
+  expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
+});
+
+test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
+  const paper = importEditor([1, -1, 2], [2, -2, 3]);
+  const originalLayers = paper.layers;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.type));
+  paper.addEventListener('viewchange', (event) => events.push(event.type));
+  runtime.layerImportErrorAt = 2;
+
+  expect(() => paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(4)] })))
+    .toThrow('candidate import failed');
+
+  expect(paper.layers).toBe(originalLayers);
+  expect(paper.getView()).toEqual({ left: 2, top: -2, zoom: 3 });
+  expect(originalLayers.every((layer) => !layer.cleaned)).toBe(true);
+  expect(events).toEqual([]);
 });

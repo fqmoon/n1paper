@@ -70,7 +70,7 @@ export class Viewer {
      * @returns boolean
      */
     static isEqual(v1, v2) {
-        return v1.left !== v2.left || v1.top !== v2.top || v1.zoom !== v2.zoom;
+        return v1.left === v2.left && v1.top === v2.top && v1.zoom === v2.zoom;
     }
 
     /**

@@ -175,8 +175,10 @@ export class N1Paper {
       for (const file of layerFiles) { const layer = this._createLayer(); candidates.push(layer); layer.importLayerFile(file); }
       this._applyLayerRuntimeState(candidates, this.activeLayerIndex);
     } catch (error) { candidates.reverse().forEach((layer) => layer.cleanup()); throw error; }
+    const viewChanged = candidates.some((layer, index) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
     const old = this.layers; this.layers = candidates; this._mutableViewer = candidates[1].viewer;
     old.forEach((layer) => layer.cleanup()); this.requestRender(); this._dispatchEvent('contentchange');
+    if (viewChanged) this._dispatchEvent('viewchange');
   }
 
   requestRender() {
@@ -187,7 +189,7 @@ export class N1Paper {
   _renderOnce() {
     if (this.destroyed || !this.renderer) return;
     let needsClear = false;
-    this.layers.forEach((layer) => { if (Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
+    this.layers.forEach((layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
     this.renderer.beginFrame(needsClear);
     this.layers.forEach((layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
     this.renderer.compositeLayers(this.layers); this.renderer.endFrame(null);

@@ -5,8 +5,6 @@
 
 ## Issues
 
-- [ISSUE][P1] `N1Paper.importPaperFile()` 当前导入后只发送 `contentchange`；旧实现会在 Viewer 状态发生变化时同时发送 `viewchange`，当前 SDK 事件语义存在退化。
-
 - [ISSUE][P2] `packages/sdk/vite.config.js` 的 `bundledWasmUrl` 正则精确匹配 Emscripten 生成的 `new URL('n1paper.wasm', import.meta.url).toString()` 形式；Emscripten 升级改变该表达式（如去掉 `.toString()`）时，SDK 构建会直接报错。
 
 - [ISSUE][P2] `packages/demo/vite.config.js` 将 `@n1paper/wasm-core` 固定别名到 `wasm/build/debug/n1paper.js`；未先执行 SDK `build:debug` 而单独启动 demo dev 时该文件缺失，vite 报错。
@@ -49,7 +47,6 @@
 ## Next Actions
 
 1. 按 SDK Contract / Demo Interaction 两层补齐回归测试。
-2. 恢复 `importPaperFile()` 的 `viewchange` 事件语义。
 3. 完成上述闭环后重新 Review SDK / Demo 分层。
 4. 评估 review 指出的两处脆弱点是否加固：`bundledWasmUrl` 正则与 Emscripten 输出的耦合、demo dev 对 `wasm/build/debug/n1paper.js` 的隐式依赖。
 
