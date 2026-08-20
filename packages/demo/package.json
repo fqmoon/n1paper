@@ -4,12 +4,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "n1paper": "workspace:*"
+    "n1paper": "0.9.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/verify-dist.mjs",
-    "test:dist": "node scripts/verify-dist.mjs",
     "test": "vitest run"
   }
 }

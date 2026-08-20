@@ -10,8 +10,8 @@
   },
   "files": ["dist"],
   "scripts": {
-    "build": "vite build && node scripts/copy-wasm.mjs && node scripts/verify-dist.mjs",
-    "test:dist": "node scripts/verify-dist.mjs",
-    "test": "vitest run"
+    "build": "./wasm/tools/build.sh && vite build && node scripts/copy-wasm.mjs && node scripts/verify-dist.mjs",
+    "test": "vitest run",
+    "verify": "npm run build && node wasm/tests/wasm-smoke.mjs && npm test"
   }
 }

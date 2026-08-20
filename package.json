@@ -5,13 +5,9 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "predev": "npm run build:wasm && npm run build --workspace=n1paper",
-        "dev": "npm run dev --workspace=n1paper-demo",
-        "build": "npm run build:wasm && npm run build --workspace=n1paper && npm run build --workspace=n1paper-demo",
-        "build:wasm": "./tools/wasm-config.sh && ./tools/wasm-compile.sh",
-        "serve": "./tools/serve.py --ssl ~/cert.pem",
-        "test": "vitest run",
-        "test:wasm": "npm run build:wasm && node packages/sdk/wasm/tests/wasm-smoke.mjs"
+        "dev": "npm run build --workspace=n1paper && npm run dev --workspace=n1paper-demo",
+        "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-demo",
+        "test": "npm run test --workspaces"
     },
     "keywords": [
         "drawing",
