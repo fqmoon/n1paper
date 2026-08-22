@@ -13,7 +13,9 @@
     "build": "npm run build:release",
     "build:debug": "./wasm/tools/build.sh debug && node scripts/post-process-glue.mjs debug && vite build --mode debug && node scripts/copy-wasm.mjs debug && node scripts/verify-dist.mjs debug",
     "build:release": "./wasm/tools/build.sh release && node scripts/post-process-glue.mjs release && vite build --mode release && node scripts/copy-wasm.mjs release && node scripts/verify-dist.mjs release",
-    "test": "vitest run",
+    "test": "npm run test:browser && npm run test:node",
+    "test:browser": "vitest run",
+    "test:node": "vitest run --config vitest.node.config.mjs",
     "verify": "npm run build:release && node wasm/tests/wasm-smoke.mjs release && npm test"
   }
 }

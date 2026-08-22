@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    include: ['src/**/*.test.mjs'],
     browser: {
       api: {
         port: 9000,
