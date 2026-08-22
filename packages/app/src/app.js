@@ -107,7 +107,7 @@ document.addEventListener('keydown', (event) => { if ((event.ctrlKey || event.me
 }
 
 main().catch((error) => {
-  console.error('Failed to initialize -1paper Demo:', error);
+  console.error('Failed to initialize -1paper App:', error);
   const errorElement = document.querySelector('#error-message');
   errorElement.textContent = error.message;
   errorElement.style.display = 'block';

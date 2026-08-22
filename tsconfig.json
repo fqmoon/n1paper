@@ -6,6 +6,6 @@
     },
     "include":[
 	"packages/sdk/src/**/*",
-	"packages/demo/src/**/*"
+	"packages/app/src/**/*"
     ]
 }

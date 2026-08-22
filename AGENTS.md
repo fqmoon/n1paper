@@ -16,17 +16,17 @@
 
 # 构建与开发
 
-见根目录、SDK与DEMO各自的 npm 脚本
+见根目录、SDK与App各自的 npm 脚本
 
 # 测试
 
-见根目录、SDK与DEMO各自的 npm 脚本
+见根目录、SDK与App各自的 npm 脚本
 
 # 架构要点
 
 sdk 使用 js + wasm + webgpu
 
-demo 使用 sdk 构建一个电子草稿、电子笔记项目
+app 使用 sdk 构建一个电子草稿、电子笔记项目
 
 # 注意事项
 

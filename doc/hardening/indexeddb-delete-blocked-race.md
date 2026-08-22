@@ -8,7 +8,7 @@
 浏览器测试偶发失败：
 
 ```text
-FAIL  packages/demo/src/browser-storage.test.mjs > loadPaperBytes returns null when no PAPER has been saved
+FAIL  packages/app/src/browser-storage.test.mjs > loadPaperBytes returns null when no PAPER has been saved
 Error: Could not delete the n1paper database
 ```
 
@@ -34,7 +34,7 @@ Error: Could not delete the n1paper database
 在允许监听本地 browser runner 端口的环境中执行：
 
 ```text
-npx vitest run packages/demo/src/browser-storage.test.mjs --reporter=verbose
+npx vitest run packages/app/src/browser-storage.test.mjs --reporter=verbose
 ```
 
 结果为 1 个测试文件、3 个测试全部通过。

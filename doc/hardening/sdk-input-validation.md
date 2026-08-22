@@ -5,7 +5,7 @@
 
 ## 目的
 
-记录 `N1Paper` 公共 API 当前缺少的输入校验与异常恢复能力。目标是让第三方宿主即使绕过 Demo 的 `CanvasInput`，也不能通过错误参数破坏 Viewer、活动 stroke、WASM 或 GPU 状态。
+记录 `N1Paper` 公共 API 当前缺少的输入校验与异常恢复能力。目标是让第三方宿主即使绕过 App 的 `CanvasInput`，也不能通过错误参数破坏 Viewer、活动 stroke、WASM 或 GPU 状态。
 
 本文只描述 hardening 要求，不改变现有 API，也不把浏览器输入策略移入 SDK。Pointer 管理、键盘状态和坐标采集仍属于宿主。
 
@@ -16,7 +16,7 @@
 - `pan(dx, dy)` 必须拒绝 `NaN`、`Infinity` 和非 number 参数，校验成功后才能修改 Viewer。
 - `zoomAt()` 与 `transformView()` 除有限数和正 zoom 外，还应限制会使 Viewer 计算结果溢出的输入。
 - 所有视图更新必须先在局部变量中计算并完整校验 `left`、`top`、`zoom`，然后一次性写入 Viewer；失败时不得部分修改 Viewer、请求渲染或发送 `viewchange`。
-- zoom 的最小值和最大值需要形成 SDK 常量；具体范围应根据 Viewer 精度与可用交互范围确定，不能由 Demo 私自限制。
+- zoom 的最小值和最大值需要形成 SDK 常量；具体范围应根据 Viewer 精度与可用交互范围确定，不能由 App 私自限制。
 
 ### Stroke sample 数值
 
@@ -70,7 +70,7 @@
 
 - 参数类型或数值错误使用 `TypeError`；合法类型但超出支持范围使用 `RangeError`；生命周期冲突使用稳定的 SDK `Error`。
 - 校验错误必须发生在任何状态修改、事件发送、渲染请求、WASM 写入或 GPU 分配之前。
-- 不静默 clamp，除非该字段的公开 contract 明确规定归一化行为；所有 clamp 规则必须在 SDK 层统一，而不是分散在 Demo、Layer 和 C/WASM。
+- 不静默 clamp，除非该字段的公开 contract 明确规定归一化行为；所有 clamp 规则必须在 SDK 层统一，而不是分散在 App、Layer 和 C/WASM。
 - 错误消息应指明 API 与字段，但不暴露 Layer、WASM 指针或 Renderer 内部实现。
 
 ## 验收测试

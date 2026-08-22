@@ -5,8 +5,8 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "npm run build:debug --workspace=n1paper && npm run dev --workspace=n1paper-demo",
-        "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-demo",
+        "dev": "npm run build:debug --workspace=n1paper && npm run dev --workspace=n1paper-app",
+        "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-app",
         "test": "npm run test --workspaces"
     },
     "keywords": [
