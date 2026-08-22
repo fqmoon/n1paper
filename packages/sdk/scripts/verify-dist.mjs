@@ -22,6 +22,10 @@ const javascript = await readFile(new URL('n1paper.js', dist), 'utf8');
 if (javascript.includes('data:application/wasm')) {
   throw new Error('SDK JavaScript contains an inline WASM data URL');
 }
+const wasmUrlFallback = /new URL\(\s*(['"])n1paper\.wasm\1\s*,\s*import\.meta\.url\s*\)(?:\.toString\(\))?/;
+if (wasmUrlFallback.test(javascript)) {
+  throw new Error('SDK JavaScript contains the Emscripten import.meta.url WASM fallback');
+}
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const builtWasm = await readFile(new URL(`../wasm/build/${mode}/n1paper.wasm`, import.meta.url));

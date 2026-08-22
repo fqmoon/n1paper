@@ -27,5 +27,8 @@ emcmake cmake -S "$WASM_DIR" -B "$BUILD_DIR" \
 envsubst < "$WASM_DIR/.clangd.in" > "$WASM_DIR/.clangd"
 
 echo "Build $MODE WASM files..."
+# The glue is post-processed after linking. Remove the generated outputs so a
+# repeated build always recreates the unprocessed Emscripten artifacts first.
+rm -f "$BUILD_DIR/n1paper.js" "$BUILD_DIR/n1paper.wasm"
 cmake --build "$BUILD_DIR"
 echo "$MODE WASM files built in $BUILD_DIR."

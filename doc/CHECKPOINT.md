@@ -5,8 +5,6 @@
 
 ## Issues
 
-- [ISSUE][P2] `packages/sdk/vite.config.js` 的 `bundledWasmUrl` 正则精确匹配 Emscripten 生成的 `new URL('n1paper.wasm', import.meta.url).toString()` 形式；Emscripten 升级改变该表达式（如去掉 `.toString()`）时，SDK 构建会直接报错。
-
 - [ISSUE][P2] `packages/app/vite.config.js` 将 `@n1paper/wasm-core` 固定别名到 `wasm/build/debug/n1paper.js`；未先执行 SDK `build:debug` 而单独启动 app dev 时该文件缺失，vite 报错。
 
 ## Decisions
@@ -24,7 +22,7 @@
 
 - SDK 源码使用 `@n1paper/wasm-core` 别名引用 Emscripten glue，当前实际文件为 `wasm/build/<mode>/n1paper.js`。
 
-- 通过 vite 自定义插件把 Emscripten glue 内的 `new URL('n1paper.wasm', import.meta.url).toString()` 改写为裸字符串 `'n1paper.wasm'`，保持 wasm 作为外部独立文件交付。
+- Emscripten glue 明确视为构建中间产物；编译后由 `post-process-glue.mjs` 将唯一的 `new URL('n1paper.wasm', import.meta.url)` fallback 改写为裸字符串 `'n1paper.wasm'`。目标缺失或重复时构建直接失败。
 
 - 根 `npm run dev` 先执行 SDK `build:debug` 再启动 app dev；根 `npm run build` 走 SDK `build:release`。
 
@@ -48,7 +46,7 @@
 
 1. 按 SDK Contract / App Interaction 两层补齐回归测试。
 3. 完成上述闭环后重新 Review SDK / App 分层。
-4. 评估 review 指出的两处脆弱点是否加固：`bundledWasmUrl` 正则与 Emscripten 输出的耦合、app dev 对 `wasm/build/debug/n1paper.js` 的隐式依赖。
+4. 评估 review 指出的剩余脆弱点：app dev 对 `wasm/build/debug/n1paper.js` 的隐式依赖。
 
 ## Facts
 
@@ -64,6 +62,7 @@
 - App 当前可以完成文件导入导出、IndexedDB 与 autosave。
 - debug/release WASM 构建拆分涉及 13 个文件的改动，当前处于 staged 未提交状态。
 - 运行时 `n1paper.js` 总是向 `createWasmModule` 传入 `locateFile`（将 `.wasm` 名称映射到 `wasmUrl`）；Emscripten 编译产物与 SDK 打包产物均使用 `n1paper.wasm`。
+- SDK debug/release 构建顺序为 Emscripten build、glue post-process、Vite bundle、copy WASM、dist verify。
 - `wasm-smoke.mjs` 改经 Emscripten glue（`createWasmModule({ wasmBinary })`）加载 `wasm/build/<mode>/` 产物；debug 构建含 `typeof window == 'object'` 环境门禁，测试前置 `globalThis.window ??= {}`。
 - `verify-dist.mjs` 要求 release 的 `dist/` 恰好包含 `n1paper.js` 与 `n1paper.wasm`，debug 额外包含 `n1paper.js.map`，且 `n1paper.js` 不包含 `data:application/wasm`。
 - vitest 将 `@n1paper/wasm-core` 别名到 `src/test-support/wasm-core.js`（调用即抛错）；仅 `n1paper.test.mjs` 引用该模块并已 `vi.mock`。
