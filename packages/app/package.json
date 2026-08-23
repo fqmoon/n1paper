@@ -1,6 +1,7 @@
 {
   "name": "n1paper-app",
   "version": "0.10.0",
+  "description": "Digital handwriting, drawing, and note-taking app built with n1paper",
   "private": true,
   "type": "module",
   "dependencies": {
@@ -10,5 +11,11 @@
     "dev": "vite",
     "build": "vite build && node scripts/verify-dist.mjs",
     "test": "vitest run"
+  },
+  "devDependencies": {
+    "@vitest/browser": "^2.1.9",
+    "playwright": "^1.60.0",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
   }
 }
