@@ -46,7 +46,8 @@ export class SidebarLayout {
     this._mediaQueryList = mediaQueryList;
     this._mode = mediaQueryList.matches ? 'narrow' : 'wide';
     this._storage = storage === undefined ? getLocalStorage(windowTarget) : storage;
-    this._open = readStoredOpen(this._storage) ?? this._mode === 'wide';
+    this._wideOpen = readStoredOpen(this._storage) ?? true;
+    this._narrowOpen = false;
 
     this._listeners = {
       toggle: () => this._toggleSidebar(),
@@ -72,34 +73,37 @@ export class SidebarLayout {
   }
 
   get isOpen() {
-    return this._open;
+    return this._mode === 'wide' ? this._wideOpen : this._narrowOpen;
   }
 
   _setOpen(open) {
-    if (this._open === open) return;
-    this._open = open;
     if (this._mode === 'wide') {
+      if (this._wideOpen === open) return;
+      this._wideOpen = open;
       try {
         this._storage?.setItem(SIDEBAR_STATE_STORAGE_KEY, String(open));
       } catch {
         // Storage failures must not prevent the sidebar from changing state.
       }
+    } else {
+      if (this._narrowOpen === open) return;
+      this._narrowOpen = open;
     }
     this._render();
   }
 
   _toggleSidebar() {
-    const open = !this._open;
+    const open = !this.isOpen;
     this._setOpen(open);
     (open ? this._closeButton : this._toggle).focus();
   }
 
   _closeSidebar() {
-    if (this._open) this._setOpen(false);
+    if (this.isOpen) this._setOpen(false);
   }
 
   _onKeyDown(event) {
-    if (event.key !== 'Escape' || this._mode !== 'narrow' || !this._open) return;
+    if (event.key !== 'Escape' || this._mode !== 'narrow' || !this.isOpen) return;
     event.preventDefault();
     this._closeSidebar();
     this._toggle.focus();
@@ -109,11 +113,12 @@ export class SidebarLayout {
     const nextMode = event.matches ? 'narrow' : 'wide';
     if (nextMode === this._mode) return;
     this._mode = nextMode;
+    if (nextMode === 'narrow') this._narrowOpen = false;
     this._renderWithoutTransition();
   }
 
   _onCanvasPointerDown(event) {
-    if (this._mode !== 'narrow' || !this._open) return;
+    if (this._mode !== 'narrow' || !this.isOpen) return;
     this._closeSidebar();
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -133,7 +138,7 @@ export class SidebarLayout {
   }
 
   _render() {
-    const open = this._open;
+    const open = this.isOpen;
     this._root.classList.toggle('sidebar-open', open);
     this._root.classList.toggle('sidebar-collapsed', !open);
     this._root.dataset.layoutMode = this._mode;

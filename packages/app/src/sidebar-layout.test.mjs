@@ -113,6 +113,16 @@ test('opens and closes the overlay with the toggle, close button, and Escape', (
   expect(document.activeElement).toBe(toggle);
 });
 
+test('starts closed on narrow screens even when the wide preference is open', () => {
+  const storage = createStorage('true');
+  const { mediaQueryList } = createLayout({ narrow: true, storage });
+
+  expect(layout.isOpen).toBe(false);
+
+  mediaQueryList.setMatches(false);
+  expect(layout.isOpen).toBe(true);
+});
+
 test('swallows the first Canvas pointerdown without persisting a narrow-screen close', () => {
   const storage = createStorage();
   const { canvas, toggle } = createLayout({ narrow: true, storage });
@@ -148,11 +158,12 @@ test('does not intercept Canvas input in the wide layout', () => {
   expect(layout.isOpen).toBe(false);
 });
 
-test('preserves one sidebar state across responsive layout changes', () => {
-  const { mediaQueryList, toggle } = createLayout();
+test('restores the persisted wide preference after a narrow overlay is opened', () => {
+  const { mediaQueryList, toggle, storage } = createLayout();
 
   toggle.click();
   expect(layout.isOpen).toBe(false);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 
   mediaQueryList.setMatches(true);
   expect(layout.mode).toBe('narrow');
@@ -160,15 +171,12 @@ test('preserves one sidebar state across responsive layout changes', () => {
 
   toggle.click();
   expect(layout.isOpen).toBe(true);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 
   mediaQueryList.setMatches(false);
   expect(layout.mode).toBe('wide');
-  expect(layout.isOpen).toBe(true);
-
-  toggle.click();
-  mediaQueryList.setMatches(true);
-  mediaQueryList.setMatches(false);
   expect(layout.isOpen).toBe(false);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 });
 
 test('disables the sidebar transition while the responsive mode changes', () => {
