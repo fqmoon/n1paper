@@ -2,6 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import type { PaperListEntry } from './paper-list-panel';
 import { PaperListItemMenu } from './paper-list-item-menu';
 
@@ -11,8 +13,7 @@ interface PaperListItemProps {
   editing: boolean;
   menuOpen: boolean;
   onSelect: () => void;
-  onMenuToggle: () => void;
-  onMenuClose: () => void;
+  onMenuOpenChange: (open: boolean) => void;
   onEdit: () => void;
   onEditCancel: () => void;
   onRename: (name: string) => void;
@@ -25,8 +26,7 @@ export function PaperListItem({
   editing,
   menuOpen,
   onSelect,
-  onMenuToggle,
-  onMenuClose,
+  onMenuOpenChange,
   onEdit,
   onEditCancel,
   onRename,
@@ -49,11 +49,11 @@ export function PaperListItem({
   };
 
   return (
-    <div className={`paper-list-row${active ? ' active' : ''}`}>
+    <div className={`paper-list-row group flex items-center rounded-lg${active ? ' active bg-muted font-medium' : ''}`}>
       {editing ? (
-        <input
+        <Input
           ref={inputRef}
-          className="paper-list-name-input"
+          className="paper-list-name-input mx-1 min-w-0"
           aria-label={`重命名 ${paper.name}`}
           aria-invalid={draftName.trim() ? undefined : 'true'}
           value={draftName}
@@ -70,20 +70,20 @@ export function PaperListItem({
           }}
         />
       ) : (
-        <button
+        <Button
           type="button"
-          className="paper-list-item"
+          variant="ghost"
+          className="paper-list-item min-w-0 flex-1 justify-start overflow-hidden px-2.5"
           aria-current={active ? 'true' : undefined}
           onClick={onSelect}
         >
-          {paper.name}
-        </button>
+          <span className="truncate">{paper.name}</span>
+        </Button>
       )}
       <PaperListItemMenu
         paperName={paper.name}
         open={menuOpen}
-        onToggle={onMenuToggle}
-        onClose={onMenuClose}
+        onOpenChange={onMenuOpenChange}
         onRename={onEdit}
         onDelete={onDelete}
       />

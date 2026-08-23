@@ -37,7 +37,7 @@ test('renders papers and marks the current paper', () => {
   const buttons = root.querySelectorAll<HTMLButtonElement>('.paper-list-item');
   expect(buttons).toHaveLength(2);
   expect(buttons[0].textContent).toBe('Paper <one>');
-  expect(buttons[0].querySelector('*')).toBeNull();
+  expect(buttons[0].querySelector('script')).toBeNull();
   expect(buttons[1].closest('.paper-list-row')?.classList.contains('active')).toBe(true);
   expect(buttons[1].getAttribute('aria-current')).toBe('true');
 });
@@ -55,7 +55,7 @@ test('dispatches select and create actions without accumulating render listeners
   expect(onCreate).toHaveBeenCalledOnce();
 });
 
-test('opens only one item menu and closes it with Escape or an outside pointer', () => {
+test('opens only one item menu and closes it with Escape or an outside pointer', async () => {
   const { root, onSelect } = createList();
   act(() => list?.render([
     { id: 'one', name: 'One' },
@@ -64,20 +64,21 @@ test('opens only one item menu and closes it with Escape or an outside pointer',
 
   const menuButtons = root.querySelectorAll<HTMLButtonElement>('.paper-list-menu-button');
   act(() => menuButtons[0].click());
-  expect(root.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('One 操作');
+  expect(document.querySelector('[role="menu"][data-open]')?.getAttribute('aria-label')).toBe('One 操作');
   expect(onSelect).not.toHaveBeenCalled();
 
   act(() => menuButtons[1].click());
-  expect(root.querySelectorAll('[role="menu"]')).toHaveLength(1);
-  expect(root.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Two 操作');
+  expect(document.querySelectorAll('[role="menu"][data-open]')).toHaveLength(1);
+  expect(document.querySelector('[role="menu"][data-open]')?.getAttribute('aria-label')).toBe('Two 操作');
 
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-  expect(root.querySelector('[role="menu"]')).toBeNull();
+  expect(document.querySelector('[role="menu"][data-open]')).toBeNull();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
   expect(document.activeElement).toBe(menuButtons[1]);
 
   act(() => menuButtons[0].click());
   act(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-  expect(root.querySelector('[role="menu"]')).toBeNull();
+  expect(document.querySelector('[role="menu"][data-open]')).toBeNull();
 });
 
 test('renames inline, trims the name, rejects an empty name, and supports cancel', () => {
@@ -86,7 +87,7 @@ test('renames inline, trims the name, rejects an empty name, and supports cancel
 
   const openRenameEditor = () => {
     act(() => root.querySelector<HTMLButtonElement>('.paper-list-menu-button')?.click());
-    const renameButton = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    const renameButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
       .find((button) => button.textContent === '重命名');
     act(() => renameButton?.click());
     return root.querySelector<HTMLInputElement>('.paper-list-name-input');
@@ -124,21 +125,27 @@ test('renames inline, trims the name, rejects an empty name, and supports cancel
   expect(root.querySelector('.paper-list-name-input')).toBeNull();
 });
 
-test('confirms deletion with the paper name before dispatching it', () => {
+test('confirms deletion with an alert dialog before dispatching it', () => {
   const { root, onDelete } = createList();
-  const confirmDelete = vi.spyOn(globalThis, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
 
   const clickDelete = () => {
     act(() => root.querySelector<HTMLButtonElement>('.paper-list-menu-button')?.click());
-    const deleteButton = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    const deleteButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
       .find((button) => button.textContent === '删除');
     act(() => deleteButton?.click());
   };
   clickDelete();
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除“One”？');
+  const cancelButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '取消');
+  act(() => cancelButton?.click());
   expect(onDelete).not.toHaveBeenCalled();
 
   clickDelete();
-  expect(confirmDelete).toHaveBeenLastCalledWith('确定删除“One”吗？此操作无法撤销。');
+  const confirmButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '删除' && button.closest('[role="alertdialog"]'));
+  act(() => confirmButton?.click());
   expect(onDelete).toHaveBeenCalledWith('one');
+  expect(document.querySelector('[role="alertdialog"]')?.hasAttribute('data-closed')).toBe(true);
 });

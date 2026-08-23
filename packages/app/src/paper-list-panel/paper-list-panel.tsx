@@ -3,6 +3,18 @@
 
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { PlusIcon } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { PaperListItem } from './paper-list-item';
 
 export interface PaperListEntry {
@@ -29,11 +41,15 @@ function PaperListPanel({
 }: PaperListPanelProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
+  const [paperToDelete, setPaperToDelete] = useState<PaperListEntry | null>(null);
 
   return (
     <>
-      <button className="create-paper-btn" type="button" onClick={onCreate}>+ 新建</button>
-      <div className="paper-list" aria-label="Paper 列表">
+      <Button className="create-paper-btn w-full justify-start" type="button" onClick={onCreate}>
+        <PlusIcon data-icon="inline-start" />
+        新建
+      </Button>
+      <div className="paper-list space-y-1" aria-label="Paper 列表">
         {papers.map((paper) => (
           <PaperListItem
             key={paper.id}
@@ -42,8 +58,7 @@ function PaperListPanel({
             editing={paper.id === editingPaperId}
             menuOpen={paper.id === openMenuId}
             onSelect={() => onSelect(paper.id)}
-            onMenuToggle={() => setOpenMenuId(openMenuId === paper.id ? null : paper.id)}
-            onMenuClose={() => setOpenMenuId(null)}
+            onMenuOpenChange={(open) => setOpenMenuId(open ? paper.id : null)}
             onEdit={() => {
               setOpenMenuId(null);
               setEditingPaperId(paper.id);
@@ -55,11 +70,36 @@ function PaperListPanel({
             }}
             onDelete={() => {
               setOpenMenuId(null);
-              if (confirm(`确定删除“${paper.name}”吗？此操作无法撤销。`)) onDelete(paper.id);
+              setPaperToDelete(paper);
             }}
           />
         ))}
       </div>
+      <AlertDialog
+        open={paperToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPaperToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除“{paperToDelete?.name}”？</AlertDialogTitle>
+            <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (paperToDelete) onDelete(paperToDelete.id);
+                setPaperToDelete(null);
+              }}
+            >
+              删除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
