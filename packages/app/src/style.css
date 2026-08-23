@@ -242,6 +242,8 @@ body {
 }
 
 @media (max-width: 899px) {
+  :root { --sidebar-width: min(280px, 85vw); }
+
   .app-shell {
     display: block;
     position: relative;
