@@ -14,11 +14,12 @@ const STORE_NAMES = [PAPER_METADATA_STORE, PAPER_DATA_STORE, WORKSPACE_STORE];
 const database = createIndexedDatabase({
     name: DATABASE_NAME,
     version: DATABASE_VERSION,
-    upgrade(result) {
+    upgrade(result, _transaction, oldVersion) {
+        if (oldVersion > 0 && oldVersion < DATABASE_VERSION) {
+            throw new Error(`IndexedDB schema version ${oldVersion} is not supported; expected ${DATABASE_VERSION}`);
+        }
         for (const storeName of STORE_NAMES) {
-            if (!result.objectStoreNames.contains(storeName)) {
-                result.createObjectStore(storeName);
-            }
+            result.createObjectStore(storeName);
         }
     },
 });

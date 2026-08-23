@@ -13,7 +13,51 @@ function deletePaperDatabase() {
     });
 }
 
+function createPaperDatabase(version) {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open('n1paper', version);
+        request.onsuccess = () => {
+            request.result.close();
+            resolve();
+        };
+        request.onerror = () => reject(request.error);
+    });
+}
+
+function readPaperDatabaseVersion() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open('n1paper');
+        request.onsuccess = () => {
+            const { version } = request.result;
+            request.result.close();
+            resolve(version);
+        };
+        request.onerror = () => reject(request.error);
+    });
+}
+
 afterEach(deletePaperDatabase);
+
+test('creates schema version 2 for a new database', async () => {
+    await expect(storage.readWorkspace((database) => database.countPaperMetadata())).resolves.toBe(0);
+    await expect(readPaperDatabaseVersion()).resolves.toBe(2);
+});
+
+test('rejects schema version 1 without upgrading it', async () => {
+    await createPaperDatabase(1);
+
+    await expect(storage.readWorkspace(() => undefined)).rejects.toThrow(
+        'IndexedDB schema version 1 is not supported; expected 2',
+    );
+    await expect(readPaperDatabaseVersion()).resolves.toBe(1);
+});
+
+test('rejects a database newer than schema version 2', async () => {
+    await createPaperDatabase(3);
+
+    await expect(storage.readWorkspace(() => undefined)).rejects.toMatchObject({ name: 'VersionError' });
+    await expect(readPaperDatabaseVersion()).resolves.toBe(3);
+});
 
 test('workspace access reads only the requested data', async () => {
     const metadata = { id: 'a', name: 'A', createdAt: 1, updatedAt: 1 };

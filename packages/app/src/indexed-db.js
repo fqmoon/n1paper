@@ -44,9 +44,18 @@ export function createIndexedDatabase({ name, version, upgrade }) {
     function open() {
         return new Promise((resolve, reject) => {
             const request = indexedDB.open(name, version);
-            request.onupgradeneeded = () => upgrade(request.result, request.transaction);
+            let upgradeError = null;
+
+            request.onupgradeneeded = (event) => {
+                try {
+                    upgrade(request.result, request.transaction, event.oldVersion);
+                } catch (error) {
+                    upgradeError = error;
+                    request.transaction.abort();
+                }
+            };
             request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
+            request.onerror = () => reject(upgradeError ?? request.error);
         });
     }
 
