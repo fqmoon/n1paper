@@ -8,7 +8,7 @@ import { AutosaveScheduler } from './autosave-scheduler.js';
 import { downloadBytes } from './local-file.js';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
 import { mountPaperListPanel } from './paper-list-panel/paper-list-panel.tsx';
-import { PaperWorkspace } from './paper-workspace.js';
+import { PaperWorkspace } from './paper-workspace';
 import { CanvasInput } from './input/canvas-input.js';
 import { SidebarLayout } from './sidebar-layout.js';
 

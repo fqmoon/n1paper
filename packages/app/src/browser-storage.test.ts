@@ -2,9 +2,9 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test } from 'vitest';
-import * as storage from './browser-storage.js';
+import * as storage from './browser-storage';
 
-function deletePaperDatabase() {
+function deletePaperDatabase(): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.deleteDatabase('n1paper');
         request.onsuccess = () => resolve();
@@ -13,7 +13,7 @@ function deletePaperDatabase() {
     });
 }
 
-function createPaperDatabase(version) {
+function createPaperDatabase(version: number): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open('n1paper', version);
         request.onsuccess = () => {
@@ -24,7 +24,7 @@ function createPaperDatabase(version) {
     });
 }
 
-function readPaperDatabaseVersion() {
+function readPaperDatabaseVersion(): Promise<number> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open('n1paper');
         request.onsuccess = () => {
@@ -87,7 +87,7 @@ test('one workspace transaction stores and reads metadata, exact view bytes, and
         database.getWorkspaceMetadata(),
     ]));
     expect(storedMetadata).toEqual(metadata);
-    expect(new Uint8Array(data)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(data!)).toEqual(new Uint8Array([1, 2, 3]));
     expect(workspaceMetadata).toEqual({ currentPaperId: 'a' });
 });
 
@@ -115,7 +115,11 @@ test('workspace access updates and deletes related records in one transaction', 
     ]));
 
     await expect(storage.readWorkspace((database) => database.getPaperMetadata('a'))).resolves.toEqual(updated);
-    await expect(storage.readWorkspace(async (database) => new Uint8Array(await database.getPaperData('a')))).resolves.toEqual(new Uint8Array([2]));
+    await expect(storage.readWorkspace(async (database) => {
+        const data = await database.getPaperData('a');
+        if (data === null) throw new Error('Test Paper data not found');
+        return new Uint8Array(data);
+    })).resolves.toEqual(new Uint8Array([2]));
 
     await storage.writeWorkspace((database) => Promise.all([
         database.deletePaperMetadata('a'),
@@ -128,6 +132,7 @@ test('workspace access updates and deletes related records in one transaction', 
 
 test('paper byte writes reject values other than Uint8Array', async () => {
     await expect(storage.writeWorkspace((database) =>
+        // @ts-expect-error Verify runtime validation at the persistence boundary.
         database.addPaperData('a', new ArrayBuffer(1)))).rejects.toThrow(/Uint8Array/);
 });
 
@@ -136,5 +141,6 @@ test('metadata writes reject invalid values', async () => {
         { id: '', name: 'Invalid', createdAt: 1, updatedAt: 1 },
     ))).rejects.toThrow(/non-empty string/);
     await expect(storage.writeWorkspace((database) =>
+        // @ts-expect-error Verify runtime validation for persisted workspace data.
         database.putWorkspaceMetadata({ currentPaperId: 1 }))).rejects.toThrow(/currentPaperId/);
 });

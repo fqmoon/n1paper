@@ -2,11 +2,11 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { createIndexedDatabase } from './indexed-db.js';
+import { createIndexedDatabase } from './indexed-db';
 
 const DATABASE_NAME = 'n1paper-indexed-db-test';
 
-function deleteDatabase() {
+function deleteDatabase(): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.deleteDatabase(DATABASE_NAME);
         request.onsuccess = () => resolve();
@@ -42,7 +42,7 @@ test('reads only requests made within one transaction', async () => {
     await expect(database.read(['first', 'second'], (transaction) =>
         transaction.get('second', 'b'))).resolves.toBe('B');
     expect(get).toHaveBeenCalledTimes(1);
-    expect(get.mock.instances[0].name).toBe('second');
+    expect((get.mock.contexts[0] as IDBObjectStore).name).toBe('second');
 });
 
 test('supports read-modify-write in one transaction', async () => {
@@ -50,7 +50,8 @@ test('supports read-modify-write in one transaction', async () => {
     await database.write(['first'], (transaction) => transaction.put('first', 1, 'value'));
 
     await database.write(['first'], async (transaction) => {
-        const value = await transaction.get('first', 'value');
+        const value = await transaction.get<number>('first', 'value');
+        if (value === undefined) throw new Error('Test value not found');
         await transaction.put('first', value + 1, 'value');
     });
 

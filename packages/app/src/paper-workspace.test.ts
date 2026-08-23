@@ -2,10 +2,10 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test } from 'vitest';
-import * as storage from './browser-storage.js';
-import { PaperWorkspace } from './paper-workspace.js';
+import * as storage from './browser-storage';
+import { PaperWorkspace } from './paper-workspace';
 
-function deletePaperDatabase() {
+function deletePaperDatabase(): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.deleteDatabase('n1paper');
         request.onsuccess = () => resolve();
@@ -16,11 +16,21 @@ function deletePaperDatabase() {
 
 afterEach(deletePaperDatabase);
 
-function createWorkspace(ids, times) {
+function createWorkspace(ids: string[], times: (Date | number)[]): PaperWorkspace {
+    const takeId = () => {
+        const id = ids.shift();
+        if (id === undefined) throw new Error('Test Paper id not provided');
+        return id;
+    };
+    const takeTime = () => {
+        const time = times.shift();
+        if (time === undefined) throw new Error('Test time not provided');
+        return time;
+    };
     return new PaperWorkspace({
         storage,
-        createId: () => ids.shift(),
-        now: () => times.shift(),
+        createId: takeId,
+        now: takeTime,
     });
 }
 

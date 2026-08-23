@@ -1,86 +1,43 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import * as browserStorage from './browser-storage.js';
+import * as browserStorage from './browser-storage';
+import type { PaperMetadata, PaperStorage } from './browser-storage';
 
-/**
- * @typedef {object} PaperMetadata
- * @property {string} id
- * @property {string} name
- * @property {number} createdAt
- * @property {number} updatedAt
- */
-
-/**
- * @typedef {object} WorkspaceMetadata
- * @property {string | null} currentPaperId
- */
-
-/**
- * @typedef {object} WorkspaceStorageAccess
- * @property {() => Promise<PaperMetadata[]>} listPaperMetadata
- * @property {(id: string) => Promise<PaperMetadata | null>} getPaperMetadata
- * @property {() => Promise<number>} countPaperMetadata
- * @property {(id: string) => Promise<ArrayBuffer | null>} getPaperData
- * @property {() => Promise<WorkspaceMetadata | null>} getWorkspaceMetadata
- * @property {(metadata: PaperMetadata) => Promise<void>} addPaperMetadata
- * @property {(metadata: PaperMetadata) => Promise<void>} putPaperMetadata
- * @property {(id: string) => Promise<void>} deletePaperMetadata
- * @property {(id: string, bytes: Uint8Array) => Promise<void>} addPaperData
- * @property {(id: string, bytes: Uint8Array) => Promise<void>} putPaperData
- * @property {(id: string) => Promise<void>} deletePaperData
- * @property {(metadata: WorkspaceMetadata) => Promise<void>} putWorkspaceMetadata
- */
-
-/**
- * @typedef {object} PaperStorage
- * @property {<T>(operation: (storage: WorkspaceStorageAccess) => Promise<T> | T) => Promise<T>} readWorkspace
- * @property {<T>(operation: (storage: WorkspaceStorageAccess) => Promise<T> | T) => Promise<T>} writeWorkspace
- */
-
-/** @param {PaperMetadata} left @param {PaperMetadata} right @returns {number} */
-function comparePapers(left, right) {
+function comparePapers(left: PaperMetadata, right: PaperMetadata): number {
     if (left.createdAt < right.createdAt) return -1;
     if (left.createdAt > right.createdAt) return 1;
     return left.id.localeCompare(right.id);
 }
 
-/** @param {Date | number} value @returns {string} */
-function formatLocalName(value) {
+function formatLocalName(value: Date | number): string {
     const date = value instanceof Date ? value : new Date(value);
-    const part = (number) => String(number).padStart(2, '0');
+    const part = (number: number) => String(number).padStart(2, '0');
     return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())} ${part(date.getHours())}:${part(date.getMinutes())}`;
 }
 
 /** Manage Paper metadata, data, and the current selection within one Workspace. */
 export class PaperWorkspace {
-    /** @type {PaperStorage} */
-    #storage;
-    /** @type {() => string} */
-    #createId;
-    /** @type {() => Date | number} */
-    #now;
-    /** @type {string | null} */
-    #currentPaperId = null;
+    readonly #storage: PaperStorage;
+    readonly #createId: () => string;
+    readonly #now: () => Date | number;
+    #currentPaperId: string | null = null;
 
-    /**
-     * @param {object} [options]
-     * @param {PaperStorage} [options.storage]
-     * @param {() => string} [options.createId]
-     * @param {() => Date | number} [options.now]
-     */
     constructor({
         storage = browserStorage,
         createId = () => crypto.randomUUID(),
         now = () => new Date(),
+    }: {
+        storage?: PaperStorage;
+        createId?: () => string;
+        now?: () => Date | number;
     } = {}) {
         this.#storage = storage;
         this.#createId = createId;
         this.#now = now;
     }
 
-    /** @returns {Promise<string | null>} */
-    async initialize() {
+    async initialize(): Promise<string | null> {
         const [metadata, papers] = await this.#storage.readWorkspace((storage) => Promise.all([
             storage.getWorkspaceMetadata(),
             storage.listPaperMetadata(),
@@ -96,18 +53,12 @@ export class PaperWorkspace {
         return this.#currentPaperId;
     }
 
-    /** @returns {Promise<PaperMetadata[]>} */
-    async listPapers() {
+    async listPapers(): Promise<PaperMetadata[]> {
         const papers = await this.#storage.readWorkspace((storage) => storage.listPaperMetadata());
         return papers.sort(comparePapers);
     }
 
-    /**
-     * @param {Uint8Array} bytes
-     * @param {{ name?: string }} [options]
-     * @returns {Promise<PaperMetadata>}
-     */
-    async createPaper(bytes, options = {}) {
+    async createPaper(bytes: Uint8Array, options: { name?: string } = {}): Promise<PaperMetadata> {
         const currentTime = this.#now();
         const timestamp = currentTime instanceof Date ? currentTime.getTime() : currentTime;
         const metadata = {
@@ -127,15 +78,13 @@ export class PaperWorkspace {
         return metadata;
     }
 
-    /** @param {string} id @returns {Promise<Uint8Array>} */
-    async loadPaper(id) {
+    async loadPaper(id: string): Promise<Uint8Array> {
         const data = await this.#storage.readWorkspace((storage) => storage.getPaperData(id));
         if (data === null) throw new Error(`Paper data not found: ${id}`);
         return new Uint8Array(data);
     }
 
-    /** @param {string} id @param {Uint8Array} bytes @returns {Promise<PaperMetadata>} */
-    async savePaper(id, bytes) {
+    async savePaper(id: string, bytes: Uint8Array): Promise<PaperMetadata> {
         return this.#storage.writeWorkspace(async (storage) => {
             const metadata = this.#requirePaperMetadata(id, await storage.getPaperMetadata(id));
             const updated = { ...metadata, updatedAt: this.#timestamp() };
@@ -147,8 +96,7 @@ export class PaperWorkspace {
         });
     }
 
-    /** @param {string} id @param {string} name @returns {Promise<PaperMetadata>} */
-    async renamePaper(id, name) {
+    async renamePaper(id: string, name: string): Promise<PaperMetadata> {
         return this.#storage.writeWorkspace(async (storage) => {
             const metadata = this.#requirePaperMetadata(id, await storage.getPaperMetadata(id));
             const updated = { ...metadata, name, updatedAt: this.#timestamp() };
@@ -157,8 +105,7 @@ export class PaperWorkspace {
         });
     }
 
-    /** @param {string} id @returns {Promise<string | null>} */
-    async deletePaper(id) {
+    async deletePaper(id: string): Promise<string | null> {
         const currentPaperId = await this.#storage.writeWorkspace(async (storage) => {
             const papersPromise = storage.listPaperMetadata();
             const workspacePromise = storage.getWorkspaceMetadata();
@@ -182,13 +129,11 @@ export class PaperWorkspace {
         return currentPaperId;
     }
 
-    /** @returns {string | null} */
-    getCurrentPaperId() {
+    getCurrentPaperId(): string | null {
         return this.#currentPaperId;
     }
 
-    /** @param {string | null} id @returns {Promise<void>} */
-    async setCurrentPaper(id) {
+    async setCurrentPaper(id: string | null): Promise<void> {
         await this.#storage.writeWorkspace(async (storage) => {
             if (id === null) {
                 if (await storage.countPaperMetadata() !== 0) {
@@ -202,14 +147,12 @@ export class PaperWorkspace {
         this.#currentPaperId = id;
     }
 
-    /** @returns {number} */
-    #timestamp() {
+    #timestamp(): number {
         const value = this.#now();
         return value instanceof Date ? value.getTime() : value;
     }
 
-    /** @param {string} id @param {PaperMetadata | null} metadata @returns {PaperMetadata} */
-    #requirePaperMetadata(id, metadata) {
+    #requirePaperMetadata(id: string, metadata: PaperMetadata | null): PaperMetadata {
         if (metadata === null) {
             throw new Error(`Paper not found: ${id}`);
         }

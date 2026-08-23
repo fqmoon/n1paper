@@ -1,57 +1,69 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-function requestPromise(request) {
+function requestPromise<T>(request: IDBRequest<T>): Promise<T> {
     return new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
 }
 
-class TransactionAccess {
-    #transaction;
+export class TransactionAccess {
+    readonly #transaction: IDBTransaction;
 
-    constructor(transaction) {
+    constructor(transaction: IDBTransaction) {
         this.#transaction = transaction;
     }
 
-    get(storeName, key) {
+    get<T = unknown>(storeName: string, key: IDBValidKey): Promise<T | undefined> {
         return requestPromise(this.#transaction.objectStore(storeName).get(key));
     }
 
-    getAll(storeName) {
+    getAll<T = unknown>(storeName: string): Promise<T[]> {
         return requestPromise(this.#transaction.objectStore(storeName).getAll());
     }
 
-    count(storeName) {
+    count(storeName: string): Promise<number> {
         return requestPromise(this.#transaction.objectStore(storeName).count());
     }
 
-    add(storeName, value, key) {
+    add(storeName: string, value: unknown, key?: IDBValidKey): Promise<IDBValidKey> {
         return requestPromise(this.#transaction.objectStore(storeName).add(value, key));
     }
 
-    put(storeName, value, key) {
+    put(storeName: string, value: unknown, key?: IDBValidKey): Promise<IDBValidKey> {
         return requestPromise(this.#transaction.objectStore(storeName).put(value, key));
     }
 
-    delete(storeName, key) {
+    delete(storeName: string, key: IDBValidKey): Promise<undefined> {
         return requestPromise(this.#transaction.objectStore(storeName).delete(key));
     }
 }
 
-export function createIndexedDatabase({ name, version, upgrade }) {
-    function open() {
+interface IndexedDatabaseOptions {
+    name: string;
+    version: number;
+    upgrade: (database: IDBDatabase, transaction: IDBTransaction, oldVersion: number) => void;
+}
+
+export interface IndexedDatabase {
+    read<T>(storeNames: string[], operation: (transaction: TransactionAccess) => T | Promise<T>): Promise<T>;
+    write<T>(storeNames: string[], operation: (transaction: TransactionAccess) => T | Promise<T>): Promise<T>;
+}
+
+export function createIndexedDatabase({ name, version, upgrade }: IndexedDatabaseOptions): IndexedDatabase {
+    function open(): Promise<IDBDatabase> {
         return new Promise((resolve, reject) => {
             const request = indexedDB.open(name, version);
-            let upgradeError = null;
+            let upgradeError: unknown = null;
 
             request.onupgradeneeded = (event) => {
                 try {
+                    if (request.transaction === null) throw new Error('IndexedDB upgrade transaction is unavailable');
                     upgrade(request.result, request.transaction, event.oldVersion);
                 } catch (error) {
                     upgradeError = error;
-                    request.transaction.abort();
+                    request.transaction?.abort();
                 }
             };
             request.onsuccess = () => resolve(request.result);
@@ -59,17 +71,21 @@ export function createIndexedDatabase({ name, version, upgrade }) {
         });
     }
 
-    async function run(storeNames, mode, operation) {
+    async function run<T>(
+        storeNames: string[],
+        mode: IDBTransactionMode,
+        operation: (transaction: TransactionAccess) => T | Promise<T>,
+    ): Promise<T> {
         const database = await open();
 
         try {
             const transaction = database.transaction(storeNames, mode);
-            const completion = new Promise((resolve, reject) => {
+            const completion = new Promise<void>((resolve, reject) => {
                 transaction.oncomplete = () => resolve();
                 transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
                 transaction.onerror = () => reject(transaction.error);
             });
-            let operationResult;
+            let operationResult: Promise<T>;
 
             try {
                 operationResult = Promise.resolve(operation(new TransactionAccess(transaction)));
