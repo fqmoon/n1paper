@@ -5,16 +5,23 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "n1paper": "0.10.0"
+    "n1paper": "0.10.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/verify-dist.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
   },
   "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.3.4",
     "@vitest/browser": "^2.1.9",
     "playwright": "^1.60.0",
+    "typescript": "^5.9.3",
     "vite": "^5.4.21",
     "vitest": "^2.1.9"
   }

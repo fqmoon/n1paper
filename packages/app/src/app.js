@@ -7,7 +7,7 @@ import './style.css';
 import { AutosaveScheduler } from './autosave-scheduler.js';
 import { downloadBytes } from './local-file.js';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
-import { PaperList } from './paper-list.js';
+import { mountPaperList } from './paper-list.tsx';
 import { PaperWorkspace } from './paper-workspace.js';
 import { CanvasInput } from './input/canvas-input.js';
 import { SidebarLayout } from './sidebar-layout.js';
@@ -158,9 +158,7 @@ async function main() {
     await renderPaperList();
   };
 
-  paperList = new PaperList({
-    root: document.querySelector('#paper-list'),
-    createButton: document.querySelector('#create-paper-btn'),
+  paperList = mountPaperList(document.querySelector('#paper-list-root'), {
     onSelect: (id) => { void runWorkspaceOperation(() => selectPaper(id)); },
     onCreate: () => { void runWorkspaceOperation(createPaper); },
   });
