@@ -38,6 +38,7 @@
   - 推荐从仓库根目录执行；该命令会先构建 SDK debug 产物，再启动 App dev。
   - `packages/app` 不能直接独立执行 `npm run dev`。如需直接执行，必须先确保 `packages/sdk/dist` 已存在且是最新的；App 不直接解析 SDK source。
   - SDK 修改后，已运行的 App dev 不会自动重编译 SDK。需要手动执行 `npm run build:debug --workspace=n1paper`，再启动或刷新 App dev。
+  - [UB] Vite dev 模式下刷新页面时，可能短暂出现无样式内容闪烁（FOUC），并导致窄屏侧栏播放一次收起过渡；vite build + vite preview 下不复现，当前视为开发环境加载时序现象，不作为产品缺陷处理。
 - `npm run test` 测试
 - `npm run build` 打包
 
