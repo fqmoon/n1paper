@@ -70,7 +70,8 @@ body {
 }
 
 .create-paper-btn,
-.paper-list-item {
+.paper-list-item,
+.paper-list-name-input {
   width: 100%;
   padding: 10px 12px;
   border: 0;
@@ -85,16 +86,95 @@ body {
 
 .paper-list { min-height: 0; overflow-y: auto; }
 
+.paper-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.paper-list-row:hover { background: #ededee; }
+.paper-list-row.active { background: #dddddf; font-weight: 600; }
+
 .paper-list-item {
   display: block;
+  min-width: 0;
   overflow: hidden;
   background: transparent;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.paper-list-item:hover { background: #ededee; }
-.paper-list-item.active { background: #dddddf; font-weight: 600; }
+.paper-list-name-input {
+  min-width: 0;
+  margin: 3px 0 3px 3px;
+  padding: 6px 8px;
+  border: 1px solid #777777;
+  background: #ffffff;
+  outline: none;
+}
+
+.paper-list-name-input[aria-invalid="true"] { border-color: #c62828; }
+
+.paper-list-item-menu-root { flex: none; }
+
+.paper-list-menu-button {
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #444444;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.paper-list-row:hover .paper-list-menu-button,
+.paper-list-row:focus-within .paper-list-menu-button,
+.paper-list-menu-button[aria-expanded="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.paper-list-menu-button:hover,
+.paper-list-menu-button[aria-expanded="true"] { background: rgba(0, 0, 0, 0.08); }
+
+@media (hover: none) {
+  .paper-list-menu-button { opacity: 1; pointer-events: auto; }
+}
+
+.paper-list-item-menu {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  font-weight: 400;
+}
+
+.paper-list-item-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #222222;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.paper-list-item-menu button:hover,
+.paper-list-item-menu button:focus-visible { background: #eeeeef; outline: none; }
+.paper-list-item-menu button.danger { color: #b42318; }
 
 .workspace-loading {
   position: fixed;
