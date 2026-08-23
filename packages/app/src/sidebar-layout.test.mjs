@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { SidebarLayout } from './sidebar-layout.js';
+import { SIDEBAR_STATE_STORAGE_KEY, SidebarLayout } from './sidebar-layout.js';
 
 let layout;
 
@@ -19,7 +19,16 @@ function createMediaQueryList(matches) {
   };
 }
 
-function createLayout({ narrow = false } = {}) {
+function createStorage(initialValue = null) {
+  const values = new Map();
+  if (initialValue !== null) values.set(SIDEBAR_STATE_STORAGE_KEY, initialValue);
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+}
+
+function createLayout({ narrow = false, storage = createStorage() } = {}) {
   document.body.innerHTML = `
     <div id="root">
       <aside id="sidebar"><button id="close">关闭</button></aside>
@@ -35,6 +44,7 @@ function createLayout({ narrow = false } = {}) {
     closeButton: document.querySelector('#close'),
     canvas: document.querySelector('#canvas'),
     mediaQueryList,
+    storage,
   });
   return {
     root: document.querySelector('#root'),
@@ -43,6 +53,7 @@ function createLayout({ narrow = false } = {}) {
     close: document.querySelector('#close'),
     canvas: document.querySelector('#canvas'),
     mediaQueryList,
+    storage,
   };
 }
 
@@ -53,7 +64,7 @@ afterEach(() => {
 });
 
 test('starts open on wide screens and toggles the docked layout', () => {
-  const { root, sidebar, toggle, close } = createLayout();
+  const { root, sidebar, toggle, close, storage } = createLayout();
 
   expect(layout.mode).toBe('wide');
   expect(layout.isOpen).toBe(true);
@@ -64,6 +75,7 @@ test('starts open on wide screens and toggles the docked layout', () => {
   expect(toggle.getAttribute('aria-label')).toBe('收起侧栏');
   expect(sidebar.getAttribute('aria-hidden')).toBe('false');
   expect(close.disabled).toBe(false);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
 
   toggle.click();
 
@@ -73,6 +85,7 @@ test('starts open on wide screens and toggles the docked layout', () => {
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(sidebar.getAttribute('aria-hidden')).toBe('true');
   expect(close.disabled).toBe(true);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 });
 
 test('opens and closes the overlay with the toggle, close button, and Escape', () => {
@@ -81,7 +94,7 @@ test('opens and closes the overlay with the toggle, close button, and Escape', (
   expect(layout.mode).toBe('narrow');
   expect(layout.isOpen).toBe(false);
   expect(toggle.hidden).toBe(false);
-  expect(root.classList.contains('sidebar-collapsed')).toBe(false);
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
 
   toggle.click();
   expect(layout.isOpen).toBe(true);
@@ -128,7 +141,7 @@ test('does not intercept Canvas input in the wide layout', () => {
   expect(layout.isOpen).toBe(false);
 });
 
-test('resets the overlay at the narrow boundary and restores the wide session state', () => {
+test('preserves one sidebar state across responsive layout changes', () => {
   const { mediaQueryList, toggle } = createLayout();
 
   toggle.click();
@@ -143,10 +156,58 @@ test('resets the overlay at the narrow boundary and restores the wide session st
 
   mediaQueryList.setMatches(false);
   expect(layout.mode).toBe('wide');
-  expect(layout.isOpen).toBe(false);
+  expect(layout.isOpen).toBe(true);
 
   toggle.click();
   mediaQueryList.setMatches(true);
   mediaQueryList.setMatches(false);
+  expect(layout.isOpen).toBe(false);
+});
+
+test('disables the sidebar transition while the responsive mode changes', () => {
+  const { mediaQueryList, sidebar } = createLayout();
+  let transitionDuringModeChange;
+  Object.defineProperty(sidebar, 'offsetWidth', {
+    configurable: true,
+    get: () => {
+      transitionDuringModeChange = sidebar.style.transition;
+      return 0;
+    },
+  });
+
+  mediaQueryList.setMatches(true);
+
+  expect(transitionDuringModeChange).toBe('none');
+  expect(sidebar.style.transition).toBe('');
+});
+
+test('restores the persisted state on the next controller instance', () => {
+  const storage = createStorage();
+  const first = createLayout({ storage });
+  first.toggle.click();
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
+
+  layout.destroy();
+  layout = null;
+  createLayout({ storage });
+
+  expect(layout.isOpen).toBe(false);
+});
+
+test('falls back safely when sidebar storage is invalid or unavailable', () => {
+  const invalidStorage = createStorage('unexpected');
+  createLayout({ storage: invalidStorage });
   expect(layout.isOpen).toBe(true);
+
+  const failingStorage = {
+    getItem: () => { throw new Error('storage unavailable'); },
+    setItem: () => { throw new Error('storage unavailable'); },
+  };
+  layout.destroy();
+  layout = null;
+  const { toggle } = createLayout({ storage: failingStorage });
+
+  expect(layout.isOpen).toBe(true);
+  expect(() => toggle.click()).not.toThrow();
+  expect(layout.isOpen).toBe(false);
 });
