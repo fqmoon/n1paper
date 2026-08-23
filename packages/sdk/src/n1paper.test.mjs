@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const runtime = vi.hoisted(() => ({
   rendererInit: vi.fn(),
-  wasmVersion: '0.9.0',
+  wasmVersion: '0.10.0',
   decodeLayerFile: null,
   layerImportCalls: 0,
   layerImportErrorAt: null,
