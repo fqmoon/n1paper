@@ -13,7 +13,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/verify-dist.mjs",
     "test": "vitest run",
-    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
