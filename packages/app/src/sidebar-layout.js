@@ -78,10 +78,12 @@ export class SidebarLayout {
   _setOpen(open) {
     if (this._open === open) return;
     this._open = open;
-    try {
-      this._storage?.setItem(SIDEBAR_STATE_STORAGE_KEY, String(open));
-    } catch {
-      // Storage failures must not prevent the sidebar from changing state.
+    if (this._mode === 'wide') {
+      try {
+        this._storage?.setItem(SIDEBAR_STATE_STORAGE_KEY, String(open));
+      } catch {
+        // Storage failures must not prevent the sidebar from changing state.
+      }
     }
     this._render();
   }

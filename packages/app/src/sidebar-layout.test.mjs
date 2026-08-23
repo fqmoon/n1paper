@@ -113,8 +113,9 @@ test('opens and closes the overlay with the toggle, close button, and Escape', (
   expect(document.activeElement).toBe(toggle);
 });
 
-test('swallows the first Canvas pointerdown when the narrow overlay is open', () => {
-  const { canvas, toggle } = createLayout({ narrow: true });
+test('swallows the first Canvas pointerdown without persisting a narrow-screen close', () => {
+  const storage = createStorage();
+  const { canvas, toggle } = createLayout({ narrow: true, storage });
   const canvasInputListener = vi.fn();
   canvas.addEventListener('pointerdown', canvasInputListener);
   toggle.click();
@@ -125,6 +126,12 @@ test('swallows the first Canvas pointerdown when the narrow overlay is open', ()
   expect(event.defaultPrevented).toBe(true);
   expect(canvasInputListener).not.toHaveBeenCalled();
   expect(layout.isOpen).toBe(false);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+
+  layout.destroy();
+  layout = null;
+  createLayout({ storage });
+  expect(layout.isOpen).toBe(true);
 });
 
 test('does not intercept Canvas input in the wide layout', () => {
