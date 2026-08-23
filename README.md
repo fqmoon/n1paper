@@ -34,6 +34,9 @@
 # 项目编译
 
 - `npm run dev` 运行开发服务器
+  - 推荐从仓库根目录执行；该命令会先构建 SDK debug 产物，再启动 App dev。
+  - `packages/app` 不能直接独立执行 `npm run dev`。如需直接执行，必须先确保 `packages/sdk/dist` 已存在且是最新的；App 不直接解析 SDK source。
+  - SDK 修改后，已运行的 App dev 不会自动重编译 SDK。需要手动执行 `npm run build:debug --workspace=n1paper`，再启动或刷新 App dev。
 - `npm run test` 测试
 - `npm run build` 打包
 
