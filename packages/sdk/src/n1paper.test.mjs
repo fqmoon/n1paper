@@ -128,13 +128,13 @@ test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
 test('N1Paper 笔画生命周期使用独立的当前 Brush 与 Layer', () => {
   const { paper, calls } = editor();
   const changes = [];
-  paper.addEventListener('contentchange', (event) => changes.push(event.type));
+  paper.addEventListener('contentchange', (event) => changes.push(event));
   paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
   expect(() => paper.setActiveLayer(1)).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
   paper.endStroke();
   expect(calls.map(([type]) => type)).toEqual(['start', 'point']);
-  expect(changes).toEqual(['contentchange']);
+  expect(changes).toEqual([{ type: 'contentchange', source: 'stroke' }]);
 });
 
 test('N1Paper 拒绝失序笔画调用和不完整样本', () => {
@@ -158,7 +158,7 @@ test('N1Paper 原子更新视图缩放和锚点位移', () => {
   const { paper } = editor();
   const changes = [];
   paper._mutableViewer.viewToWorld = () => {};
-  paper.addEventListener('viewchange', () => changes.push(paper.getView()));
+  paper.addEventListener('viewchange', (event) => changes.push({ event, view: paper.getView() }));
 
   paper.transformView({ zoom: 2, anchorX: 0.2, anchorY: -0.1, targetX: 0.25, targetY: -0.1 });
 
@@ -167,29 +167,32 @@ test('N1Paper 原子更新视图缩放和锚点位移', () => {
   expect(view.top).toBeCloseTo(-0.05);
   expect(view.zoom).toBe(2);
   expect(changes).toHaveLength(1);
-  expect(changes[0]).toEqual(view);
+  expect(changes[0]).toEqual({ event: { type: 'viewchange', source: 'view' }, view });
 });
 
 test('N1Paper 导入 Viewer 未变化时只发送 contentchange', () => {
   const paper = importEditor();
   const events = [];
-  paper.addEventListener('contentchange', (event) => events.push(event.type));
-  paper.addEventListener('viewchange', (event) => events.push(event.type));
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
 
   paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(0, 0), layerFile(0, 0)] }));
 
-  expect(events).toEqual(['contentchange']);
+  expect(events).toEqual([{ type: 'contentchange', source: 'load' }]);
 });
 
 test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一次 viewchange', () => {
   const paper = importEditor();
   const events = [];
-  paper.addEventListener('contentchange', (event) => events.push(event.type));
-  paper.addEventListener('viewchange', (event) => events.push(event.type));
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
 
   paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(0, 0)] }));
 
-  expect(events).toEqual(['contentchange', 'viewchange']);
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'load' },
+    { type: 'viewchange', source: 'load' },
+  ]);
   expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
 });
 

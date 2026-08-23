@@ -12,7 +12,10 @@
           <h2>工作区</h2>
           <button id="sidebar-close" type="button" aria-label="关闭侧栏">关闭</button>
         </div>
-        <!-- Sidebar content is reserved for future App panels. -->
+        <div class="paper-list-panel">
+          <button id="create-paper-btn" class="create-paper-btn" type="button">+ 新建</button>
+          <div id="paper-list" class="paper-list" aria-label="Paper 列表"></div>
+        </div>
       </aside>
       <main class="main">
         <header class="topbar">
@@ -21,10 +24,7 @@
         <div class="canvas-area">
           <canvas id="webgpu-canvas" tabindex="0"></canvas>
           <div id="toolbar" class="toolbar">
-            <button id="open-paper-btn" class="file-btn">打开</button>
             <button id="export-paper-btn" class="file-btn">导出</button>
-            <button id="save-browser-btn" class="file-btn">保存到浏览器</button>
-            <button id="load-browser-btn" class="file-btn">从浏览器加载</button>
             <div class="separator"></div>
             <button id="undo-btn" class="undo-btn" style="--brush-color: #555555;">↩</button>
             <button id="redo-btn" class="redo-btn" style="--brush-color: #555555;">↪</button>
@@ -36,9 +36,12 @@
           </div>
           <div id="error-message" role="alert"></div>
           <div id="paper-status" aria-live="polite"></div>
-          <input id="paper-file-input" type="file" accept=".n1paper" hidden>
         </div>
       </main>
+    </div>
+    <div id="workspace-loading" class="workspace-loading" role="status" aria-live="polite" hidden>
+      <span class="workspace-loading-spinner" aria-hidden="true"></span>
+      <span>正在处理 Paper…</span>
     </div>
     <script type="module" src="/src/app.js"></script>
   </body>

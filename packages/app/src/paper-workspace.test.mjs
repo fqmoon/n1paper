@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { afterEach, expect, test } from 'vitest';
+import * as storage from './browser-storage.js';
+import { PaperWorkspace } from './paper-workspace.js';
+
+function deletePaperDatabase() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.deleteDatabase('n1paper');
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Could not delete the n1paper database'));
+    });
+}
+
+afterEach(deletePaperDatabase);
+
+function createWorkspace(ids, times) {
+    return new PaperWorkspace({
+        storage,
+        createId: () => ids.shift(),
+        now: () => times.shift(),
+    });
+}
+
+test('initialize permits an empty workspace', async () => {
+    const workspace = createWorkspace([], []);
+    await expect(workspace.initialize()).resolves.toBeNull();
+    await expect(workspace.listPapers()).resolves.toEqual([]);
+    expect(workspace.getCurrentPaperId()).toBeNull();
+});
+
+test('createPaper uses injected values, local default name, and selects the paper', async () => {
+    const date = new Date(2026, 7, 3, 9, 5);
+    const workspace = createWorkspace(['paper-a'], [date]);
+    const metadata = await workspace.createPaper(new Uint8Array([1]));
+
+    expect(metadata).toEqual({
+        id: 'paper-a',
+        name: '2026-08-03 09:05',
+        createdAt: date.getTime(),
+        updatedAt: date.getTime(),
+    });
+    expect(workspace.getCurrentPaperId()).toBe('paper-a');
+    await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: 'paper-a' });
+});
+
+test('listPapers sorts by createdAt and then id', async () => {
+    const workspace = createWorkspace(['b', 'c', 'a'], [2, 1, 1]);
+    await workspace.createPaper(new Uint8Array(), { name: 'B' });
+    await workspace.createPaper(new Uint8Array(), { name: 'C' });
+    await workspace.createPaper(new Uint8Array(), { name: 'A' });
+
+    expect((await workspace.listPapers()).map(({ id }) => id)).toEqual(['a', 'c', 'b']);
+});
+
+test('save updates only the target paper and rename leaves its data unchanged', async () => {
+    const workspace = createWorkspace(['a', 'b'], [1, 2, 3, 4]);
+    await workspace.createPaper(new Uint8Array([1]), { name: 'A' });
+    await workspace.createPaper(new Uint8Array([2]), { name: 'B' });
+    await workspace.savePaper('a', new Uint8Array([3]));
+    await workspace.renamePaper('a', 'Renamed');
+
+    await expect(workspace.loadPaper('a')).resolves.toEqual(new Uint8Array([3]));
+    await expect(workspace.loadPaper('b')).resolves.toEqual(new Uint8Array([2]));
+    expect(await storage.readWorkspace((database) => database.getPaperMetadata('a'))).toMatchObject({ name: 'Renamed', updatedAt: 4 });
+});
+
+test('setCurrentPaper persists selection and rejects invalid selection', async () => {
+    const workspace = createWorkspace(['a'], [1]);
+    await workspace.createPaper(new Uint8Array());
+    await expect(workspace.setCurrentPaper(null)).rejects.toThrow(/must have a current Paper/);
+    await expect(workspace.setCurrentPaper('missing')).rejects.toThrow(/not found/);
+});
+
+test('initialize rejects a non-empty workspace without a valid current paper', async () => {
+    const workspace = createWorkspace(['a'], [1]);
+    await workspace.createPaper(new Uint8Array([1]));
+    await storage.writeWorkspace((database) => database.putWorkspaceMetadata({ currentPaperId: null }));
+
+    const reloaded = createWorkspace([], []);
+    await expect(reloaded.initialize()).rejects.toThrow(/valid current Paper/);
+});
+
+test('loadPaper rejects incomplete paper data', async () => {
+    const workspace = createWorkspace(['a'], [1]);
+    await workspace.createPaper(new Uint8Array([1]));
+    await storage.writeWorkspace((database) => database.deletePaperData('a'));
+
+    await expect(workspace.loadPaper('a')).rejects.toThrow(/data not found/);
+});
+
+test('loadPaper rejects a missing paper data', async () => {
+    const workspace = createWorkspace([], []);
+    await expect(workspace.loadPaper('missing')).rejects.toThrow(/data not found/);
+});
+
+test('deleting current chooses next, otherwise previous, and finally null', async () => {
+    const workspace = createWorkspace(['a', 'b', 'c'], [1, 2, 3]);
+    await workspace.createPaper(new Uint8Array());
+    await workspace.createPaper(new Uint8Array());
+    await workspace.createPaper(new Uint8Array());
+
+    await workspace.setCurrentPaper('b');
+    await expect(workspace.deletePaper('b')).resolves.toBe('c');
+    await expect(workspace.deletePaper('c')).resolves.toBe('a');
+    await expect(workspace.deletePaper('a')).resolves.toBeNull();
+    await expect(workspace.listPapers()).resolves.toEqual([]);
+    await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: null });
+});
+
+test('deleting a non-current paper preserves current', async () => {
+    const workspace = createWorkspace(['a', 'b'], [1, 2]);
+    await workspace.createPaper(new Uint8Array());
+    await workspace.createPaper(new Uint8Array());
+    await workspace.setCurrentPaper('a');
+
+    await expect(workspace.deletePaper('b')).resolves.toBe('a');
+    expect(workspace.getCurrentPaperId()).toBe('a');
+});

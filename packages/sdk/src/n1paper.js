@@ -66,9 +66,9 @@ export class N1Paper {
 
   removeEventListener(type, listener) { this._eventListeners.get(type)?.delete(listener); }
 
-  _dispatchEvent(type) {
+  _dispatchEvent(type, source) {
     for (const listener of [...(this._eventListeners.get(type) ?? [])]) {
-      try { Promise.resolve(listener({ type })).catch((error) => console.error(error)); }
+      try { Promise.resolve(listener({ type, source })).catch((error) => console.error(error)); }
       catch (error) { console.error(error); }
     }
   }
@@ -109,7 +109,7 @@ export class N1Paper {
     const changed = this.activeLayer.strokeEnd(this.activeBrush);
     this._activeStroke = false;
     this.requestRender();
-    if (changed) this._dispatchEvent('contentchange');
+    if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
   cancelStroke() {
@@ -117,7 +117,7 @@ export class N1Paper {
     const changed = this.activeLayer.strokeCancel(this.activeBrush);
     this._activeStroke = false;
     this.requestRender();
-    if (changed) this._dispatchEvent('contentchange');
+    if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
   _draw(method, sample) {
@@ -127,9 +127,9 @@ export class N1Paper {
     if (shouldRequestRenderForStroke(this.activeBrush, this.activeLayer)) this.requestRender();
   }
 
-  undo() { this._assertIdle(); const changed = this.activeLayer?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange'); return Boolean(changed); }
-  redo() { this._assertIdle(); const changed = this.activeLayer?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange'); return Boolean(changed); }
-  clearLayer() { this._assertIdle(); const changed = this.activeLayer?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange'); return Boolean(changed); }
+  undo() { this._assertIdle(); const changed = this.activeLayer?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
+  redo() { this._assertIdle(); const changed = this.activeLayer?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
+  clearLayer() { this._assertIdle(); const changed = this.activeLayer?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
   getView() {
     const { left, top, zoom } = this._mutableViewer;
@@ -150,7 +150,7 @@ export class N1Paper {
     const viewer = this._mutableViewer;
     const changed = Object.entries(next).some(([key, value]) => viewer[key] !== value);
     Object.assign(viewer, next);
-    if (changed) this._dispatchEvent('viewchange');
+    if (changed) this._dispatchEvent('viewchange', 'view');
     this.requestRender();
   }
 
@@ -162,7 +162,7 @@ export class N1Paper {
     this._assertIdle();
     let changed = false;
     const layerFiles = this.layers.map((layer) => { changed = Boolean(layer.commitInteraction?.()) || changed; return layer.exportLayerFile(); });
-    if (changed) this._dispatchEvent('contentchange');
+    if (changed) this._dispatchEvent('contentchange', 'commit');
     return encodePaperFile({ layerFiles });
   }
 
@@ -177,8 +177,8 @@ export class N1Paper {
     } catch (error) { candidates.reverse().forEach((layer) => layer.cleanup()); throw error; }
     const viewChanged = candidates.some((layer, index) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
     const old = this.layers; this.layers = candidates; this._mutableViewer = candidates[1].viewer;
-    old.forEach((layer) => layer.cleanup()); this.requestRender(); this._dispatchEvent('contentchange');
-    if (viewChanged) this._dispatchEvent('viewchange');
+    old.forEach((layer) => layer.cleanup()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
+    if (viewChanged) this._dispatchEvent('viewchange', 'load');
   }
 
   requestRender() {

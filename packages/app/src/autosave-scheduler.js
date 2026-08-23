@@ -3,29 +3,53 @@
 
 export const AUTO_SAVE_DELAY = 3000;
 
+/**
+ * @typedef {object} ManualSaveWaiter
+ * @property {number} generation
+ * @property {() => void} resolve
+ * @property {(reason?: unknown) => void} reject
+ */
+
 /** Serialize browser PAPER writes requested by change events and manual saves. */
 export class AutosaveScheduler {
+    /**
+     * @param {object} options
+     * @param {() => Promise<void>} options.saveCurrentPaper
+     * @param {(message: string) => void} options.showError
+     * @param {number} [options.delay]
+     */
     constructor({
         saveCurrentPaper,
         showError,
         delay = AUTO_SAVE_DELAY,
     }) {
+        /** @type {() => Promise<void>} */
         this._saveCurrentPaper = saveCurrentPaper;
+        /** @type {(message: string) => void} */
         this._showError = showError;
+        /** @type {number} */
         this._delay = delay;
 
+        /** @type {ReturnType<typeof setTimeout> | null} */
         this._saveTimer = null;
+        /** @type {boolean} */
         this._saveRunning = false;
+        /** @type {boolean} */
         this._savePending = false;
+        /** @type {boolean} */
         this._immediatePending = false;
+        /** @type {number} */
         this._generation = 0;
+        /** @type {ManualSaveWaiter[]} */
         this._manualWaiters = [];
     }
 
+    /** @returns {void} */
     requestAutoSave() {
         this._requestSave(false);
     }
 
+    /** @returns {Promise<void>} */
     requestManualSave() {
         const generation = this._requestSave(true);
         return new Promise((resolve, reject) => {
@@ -33,6 +57,13 @@ export class AutosaveScheduler {
         });
     }
 
+    /** @returns {Promise<void>} */
+    flush() {
+        if (!this._savePending && !this._saveRunning) return Promise.resolve();
+        return this.requestManualSave();
+    }
+
+    /** @param {boolean} immediate @returns {number} */
     _requestSave(immediate) {
         this._generation += 1;
         this._savePending = true;
@@ -46,6 +77,7 @@ export class AutosaveScheduler {
         return this._generation;
     }
 
+    /** @returns {void} */
     _clearTimer() {
         if (this._saveTimer !== null) {
             clearTimeout(this._saveTimer);
@@ -53,6 +85,7 @@ export class AutosaveScheduler {
         }
     }
 
+    /** @returns {void} */
     _schedule() {
         this._clearTimer();
         this._saveTimer = setTimeout(() => {
@@ -61,6 +94,11 @@ export class AutosaveScheduler {
         }, this._delay);
     }
 
+    /**
+     * @param {number} generation
+     * @param {Error | null} error
+     * @returns {boolean}
+     */
     _settleManualWaiters(generation, error) {
         let settled = false;
         const remaining = [];
@@ -77,6 +115,7 @@ export class AutosaveScheduler {
         return settled;
     }
 
+    /** @returns {Promise<void>} */
     async _flush() {
         if (this._saveRunning || !this._savePending) return;
 

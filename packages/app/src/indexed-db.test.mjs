@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { afterEach, expect, test, vi } from 'vitest';
+import { createIndexedDatabase } from './indexed-db.js';
+
+const DATABASE_NAME = 'n1paper-indexed-db-test';
+
+function deleteDatabase() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(DATABASE_NAME);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Could not delete IndexedDB test database'));
+    });
+}
+
+afterEach(async () => {
+    vi.restoreAllMocks();
+    await deleteDatabase();
+});
+
+function createDatabase() {
+    return createIndexedDatabase({
+        name: DATABASE_NAME,
+        version: 1,
+        upgrade(database) {
+            database.createObjectStore('first');
+            database.createObjectStore('second');
+        },
+    });
+}
+
+test('reads only requests made within one transaction', async () => {
+    const database = createDatabase();
+    await database.write(['first', 'second'], (transaction) => Promise.all([
+        transaction.put('first', 'A', 'a'),
+        transaction.put('second', 'B', 'b'),
+    ]));
+
+    const get = vi.spyOn(IDBObjectStore.prototype, 'get');
+    await expect(database.read(['first', 'second'], (transaction) =>
+        transaction.get('second', 'b'))).resolves.toBe('B');
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get.mock.instances[0].name).toBe('second');
+});
+
+test('supports read-modify-write in one transaction', async () => {
+    const database = createDatabase();
+    await database.write(['first'], (transaction) => transaction.put('first', 1, 'value'));
+
+    await database.write(['first'], async (transaction) => {
+        const value = await transaction.get('first', 'value');
+        await transaction.put('first', value + 1, 'value');
+    });
+
+    await expect(database.read(['first'], (transaction) =>
+        transaction.get('first', 'value'))).resolves.toBe(2);
+});
+
+test('aborts all writes when the operation fails', async () => {
+    const database = createDatabase();
+    await expect(database.write(['first'], async (transaction) => {
+        await transaction.put('first', 'written', 'value');
+        throw new Error('stop');
+    })).rejects.toThrow('stop');
+
+    await expect(database.read(['first'], (transaction) =>
+        transaction.get('first', 'value'))).resolves.toBeUndefined();
+});

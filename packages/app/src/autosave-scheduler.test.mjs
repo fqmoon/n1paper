@@ -80,3 +80,25 @@ test('manual save shares the write channel and runs immediately after an active 
     await manualSave;
     expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
 });
+
+test('flush immediately writes a pending autosave', async () => {
+    vi.useFakeTimers();
+    const saveCurrentPaper = vi.fn(async () => {});
+    const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+    scheduler.requestAutoSave();
+    await scheduler.flush();
+
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
+});
+
+test('flush is a no-op without a pending or running save', async () => {
+    const saveCurrentPaper = vi.fn(async () => {});
+    const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+    await scheduler.flush();
+
+    expect(saveCurrentPaper).not.toHaveBeenCalled();
+});
