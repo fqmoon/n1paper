@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { beforeEach, expect, test, vi } from 'vitest';
+
+const runtime = vi.hoisted(() => ({
+  rendererInit: vi.fn(),
+  wasmVersion: '0.10.0',
+  decodeLayerFile: null,
+  layerImportCalls: 0,
+  layerImportErrorAt: null,
+}));
+
+vi.mock('#n1paper-core', () => ({
+  default: vi.fn(async () => ({
+    UTF8ToString: () => runtime.wasmVersion,
+    _sd_get_version: () => 1,
+  })),
+}));
+
+vi.mock('./webgpu-renderer.js', () => ({
+  WebGPURenderer: class {
+    async init() { runtime.rendererInit(); }
+    beginFrame() {}
+    compositeLayers() {}
+    endFrame() {}
+    resize() {}
+    cleanup() {}
+  },
+}));
+
+vi.mock('./layer.js', () => ({
+  Layer: class {
+    constructor() {
+      this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+      this.lastViewer = { copyFrom: () => {} };
+      this.cleaned = false;
+    }
+    importLayerFile(file) {
+      runtime.layerImportCalls += 1;
+      if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
+      Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
+    }
+    cleanup() { this.cleaned = true; }
+    getNeedsRedraw() { return false; }
+    render() {}
+    resize() {}
+    setNeedsRedraw() {}
+    setOpacity() {}
+  },
+}));
+
+import { N1Paper } from './n1paper.js';
+import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.js';
+import { encodePaperFile } from './paper-file/paper-file.js';
+
+beforeEach(() => {
+  runtime.rendererInit.mockClear();
+  runtime.wasmVersion = N1Paper.version;
+  runtime.decodeLayerFile = decodeLayerFile;
+  runtime.layerImportCalls = 0;
+  runtime.layerImportErrorAt = null;
+});
+
+function layerFile(left, top = -left, zoom = 1) {
+  return encodeLayerFile({
+    view: { left, top, zoom },
+    timeline: { pos: 0, end: 0 },
+    pointsData: new Uint8Array(),
+    strokesData: new Uint8Array(),
+  });
+}
+
+function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  paper.renderer = { device: {}, context: {} };
+  paper.layers = [paper._createLayer(), paper._createLayer()];
+  [paper.layers[0].viewer.left, paper.layers[0].viewer.top, paper.layers[0].viewer.zoom] = bottomView;
+  [paper.layers[1].viewer.left, paper.layers[1].viewer.top, paper.layers[1].viewer.zoom] = topView;
+  paper._mutableViewer = paper.layers[1].viewer;
+  paper.requestRender = vi.fn();
+  return paper;
+}
+
+function editor() {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  const calls = [];
+  const layer = {
+    strokeStart: (...args) => calls.push(['start', ...args]),
+    strokeDrawing: (...args) => calls.push(['point', ...args]),
+    strokeEnd: () => true,
+    strokeCancel: () => false,
+    setOpacity: () => {},
+    setNeedsRedraw: () => {},
+  };
+  paper.layers = [layer, { ...layer }];
+  paper._mutableViewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+  paper.activeBrush = { type: 'brush' };
+  paper.requestRender = () => {};
+  return { paper, calls };
+}
+
+test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
+  expect(() => new N1Paper()).toThrow('N1Paper.create requires a canvas');
+  expect(() => new N1Paper({ canvas: {} })).toThrow('N1Paper.create requires wasmUrl');
+  expect(() => new N1Paper({ canvas: {}, wasmUrl: '  ' })).toThrow('N1Paper.create requires wasmUrl');
+  expect(() => new N1Paper({ canvas: {}, wasmUrl: new URL('https://example.com/n1paper-core.wasm') })).toThrow('N1Paper.create requires wasmUrl');
+});
+
+test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+
+  expect(N1Paper.version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(paper.wasmVersion).toBe(N1Paper.version);
+  expect(paper.version).toBeUndefined();
+  expect(runtime.rendererInit).toHaveBeenCalledOnce();
+});
+
+test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
+  runtime.wasmVersion = '0.8.0';
+
+  await expect(N1Paper.create({ canvas: {}, wasmUrl: '/n1paper-core.wasm' })).rejects.toThrow(
+    `N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM 0.8.0`,
+  );
+  expect(runtime.rendererInit).not.toHaveBeenCalled();
+});
+
+test('N1Paper 笔画生命周期使用独立的当前 Brush 与 Layer', () => {
+  const { paper, calls } = editor();
+  const changes = [];
+  paper.addEventListener('contentchange', (event) => changes.push(event.type));
+  paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
+  expect(() => paper.setActiveLayer(1)).toThrow(/stroke is active/);
+  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
+  paper.endStroke();
+  expect(calls.map(([type]) => type)).toEqual(['start', 'point']);
+  expect(changes).toEqual(['contentchange']);
+});
+
+test('N1Paper 拒绝失序笔画调用和不完整样本', () => {
+  const { paper } = editor();
+  expect(() => paper.addStrokePoint({ x: 0, y: 0 })).toThrow(/No active stroke/);
+  expect(() => paper.beginStroke({ x: 0 })).toThrow(/normalized x and y/);
+});
+
+test('N1Paper 返回不可变的当前视图快照', () => {
+  const { paper } = editor();
+  paper._mutableViewer = { left: 1, top: -2, zoom: 3 };
+
+  const view = paper.getView();
+  view.zoom = 4;
+
+  expect(view).toEqual({ left: 1, top: -2, zoom: 4 });
+  expect(paper.getView()).toEqual({ left: 1, top: -2, zoom: 3 });
+});
+
+test('N1Paper 原子更新视图缩放和锚点位移', () => {
+  const { paper } = editor();
+  const changes = [];
+  paper._mutableViewer.viewToWorld = () => {};
+  paper.addEventListener('viewchange', () => changes.push(paper.getView()));
+
+  paper.transformView({ zoom: 2, anchorX: 0.2, anchorY: -0.1, targetX: 0.25, targetY: -0.1 });
+
+  const view = paper.getView();
+  expect(view.left).toBeCloseTo(0.075);
+  expect(view.top).toBeCloseTo(-0.05);
+  expect(view.zoom).toBe(2);
+  expect(changes).toHaveLength(1);
+  expect(changes[0]).toEqual(view);
+});
+
+test('N1Paper 导入 Viewer 未变化时只发送 contentchange', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.type));
+  paper.addEventListener('viewchange', (event) => events.push(event.type));
+
+  paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(0, 0), layerFile(0, 0)] }));
+
+  expect(events).toEqual(['contentchange']);
+});
+
+test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一次 viewchange', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.type));
+  paper.addEventListener('viewchange', (event) => events.push(event.type));
+
+  paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(0, 0)] }));
+
+  expect(events).toEqual(['contentchange', 'viewchange']);
+  expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
+});
+
+test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
+  const paper = importEditor([1, -1, 2], [2, -2, 3]);
+  const originalLayers = paper.layers;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.type));
+  paper.addEventListener('viewchange', (event) => events.push(event.type));
+  runtime.layerImportErrorAt = 2;
+
+  expect(() => paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(4)] })))
+    .toThrow('candidate import failed');
+
+  expect(paper.layers).toBe(originalLayers);
+  expect(paper.getView()).toEqual({ left: 2, top: -2, zoom: 3 });
+  expect(originalLayers.every((layer) => !layer.cleaned)).toBe(true);
+  expect(events).toEqual([]);
+});

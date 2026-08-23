@@ -1,25 +1,29 @@
 {
-    "name": "wasm-webgpu-triangle",
-    "version": "0.8.0",
-    "description": "A demonstration of C WASM integration with WebGPU triangle rendering",
-    "main": "dist/index.html",
+    "name": "n1paper-workspace",
+    "version": "0.10.0",
+    "description": "A WebGPU and WebAssembly SDK for handwriting, drawing, and digital ink on the web",
+    "private": true,
     "type": "module",
     "scripts": {
-        "dev": "vite",
-        "build": "./tools/build-all.sh",
-        "serve": "./tools/serve.py --ssl ~/cert.pem",
-        "test": "vitest"
+        "dev": "npm run build:debug --workspace=n1paper && npm run dev --workspace=n1paper-app",
+        "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-app",
+        "test": "npm run test --workspaces"
     },
     "keywords": [
+        "drawing",
+        "handwriting",
+        "ink",
+        "stroke",
+        "canvas",
         "webgpu",
         "wasm",
         "webassembly",
-        "triangle",
         "graphics",
-        "gpu"
+        "rendering"
     ],
-    "author": "Your Name",
+    "author": "fqmoon",
     "license": "MIT",
+    "workspaces": ["packages/*"],
     "devDependencies": {
         "@vitest/browser": "^2.1.9",
         "@webgpu/types": "^0.1.69",

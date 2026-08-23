@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { test, expect, beforeAll, afterAll } from 'vitest';
+import { Layer } from './layer.js';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.js';
+
+let device;
+let mockWasmModule;
+let mockRenderer;
+let mockContext;
+
+const mockBrush = {
+    calculateWidth: () => 0.01,
+    color: 0xFFFFFFFF
+};
+
+
+beforeAll(async () => {
+    if (!navigator.gpu) {
+        throw new Error('当前环境不支持 WebGPU');
+    }
+
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) {
+        throw new Error('无法请求到 GPU 适配器');
+    }
+
+    device = await adapter.requestDevice();
+
+    // 模拟 WASM 模块
+    const heap = new Uint8Array(4096);
+    let nextContext = 1;
+    let nextAllocation = 256;
+    const writeLength = (ptr, value) => new DataView(heap.buffer).setUint32(ptr, value, true);
+    mockWasmModule = {
+        instance: {
+            exports: {
+                sd_new_strokecontext: () => nextContext++,
+                sd_sizeof_stroke: () => 32,
+                sd_sizeof_point: () => 16,
+                sd_create_stroke: () => 0,
+                sd_set_stroke_always_visible: () => {},
+                sd_add_point: () => {},
+                sd_get_points: () => 0,
+                sd_get_point_count: () => 1,
+                sd_get_strokes: () => 0,
+                sd_get_stroke_count: () => 1,
+                sd_get_aabb: () => 0,
+                sd_clear_strokecontext: () => {},
+                sd_get_stroke_at: () => 0,
+                sd_stroke_get_point_idx: () => 0,
+                sd_stroke_get_point_count: () => 1,
+                sd_get_point_at: () => 0,
+                sd_delete_strokecontext: () => {},
+                sd_concat_strokecontext: () => {},
+                sd_erase_mark: () => true,
+                sd_erase_flush: () => false,
+                sd_timeline_get_visible_pos: () => 0,
+                sd_timeline_get_pos: () => 1,
+                sd_timeline_get_end: () => 1,
+                sd_timeline_can_undo: () => false,
+                sd_timeline_can_redo: () => false,
+                sd_timeline_undo: () => {},
+                sd_timeline_redo: () => {},
+                sd_stroke_measure_points: (_ctx, ptr) => { writeLength(ptr, 40); return 0; },
+                sd_stroke_measure_strokes: (_ctx, ptr) => { writeLength(ptr, 16); return 0; },
+                sd_stroke_encode: (_ctx, pointsPtr, _pointsLength, strokesPtr, _strokesLength) => {
+                    heap.fill(0, pointsPtr, pointsPtr + 40);
+                    heap.fill(0, strokesPtr, strokesPtr + 16);
+                    return 0;
+                },
+                sd_stroke_decode: () => 0,
+                malloc: (length) => {
+                    const ptr = nextAllocation;
+                    nextAllocation += length;
+                    return ptr;
+                },
+                free: () => {},
+                HEAPU8: heap
+            }
+        }
+    };
+
+    mockRenderer = {
+        updateViewer: () => {},
+        drawStrokes: () => {},
+        beginRenderPass: () => {},
+        endRenderPass: () => {},
+        createLayerUniformBindGroup: () => ({})
+    };
+
+    mockContext = {};
+});
+
+afterAll(() => {
+    if (device) {
+        try {
+            device.destroy();
+        } catch (e) {
+            console.warn('Device destroy failed:', e);
+        }
+    }
+});
+
+test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    expect(layer.inited).toBe(true);
+    expect(layer._curRenderType).toBe('history');
+    
+    // 开始绘制一笔
+    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
+    expect(layer._curRenderType).toBe('drawing');
+    expect(layer._lastTouchPoint).toBeDefined();
+    expect(layer._lastTouchPoint.x).toBe(0.5);
+
+    // 绘制中
+    layer.strokeDrawing(0.6, 0.6, 0.5, 0.0, 0.0, 0, mockBrush);
+    expect(layer._curRenderType).toBe('drawing');
+    expect(layer._lastTouchPoint.x).toBe(0.6);
+
+    // 结束绘制
+    layer.strokeEnd();
+    expect(layer._curRenderType).toBe('history');
+    expect(layer._currentDrawingStrokeId).toBeNull();
+    expect(layer._lastTouchPoint).toBeNull();
+
+    // 测试渲染方法不抛出异常
+    expect(() => {
+        layer.render();
+    }).not.toThrow();
+
+    // 测试清理
+    layer.cleanup();
+    expect(layer._wasmCtx).toBeNull();
+    expect(layer._wasmDrawingCtx).toBeNull();
+});
+
+test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    
+    // 开始绘制一笔
+    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0, 0, mockBrush);
+    expect(layer._curRenderType).toBe('drawing');
+    expect(layer._currentDrawingStrokeId).not.toBeNull();
+    expect(layer._lastTouchPoint).toBeDefined();
+
+    // 绘制中
+    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0, 0, mockBrush);
+    expect(layer._curRenderType).toBe('drawing');
+
+    // 触发取消
+    layer.strokeCancel();
+    expect(layer._curRenderType).toBe('history');
+    expect(layer._currentDrawingStrokeId).toBeNull();
+    expect(layer._lastTouchPoint).toBeNull();
+
+    // 清理
+    layer.cleanup();
+});
+
+test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    expect(layer.inited).toBe(true);
+
+    // 开始擦除
+    const erased = layer.eraseStrokes(0.5, 0.5, 0.02);
+    expect(erased).toBe(true);
+    expect(layer._lastEraserPoint).toEqual({ x: 0.5, y: 0.5 });
+
+    // 结束擦除，重置状态
+    layer.eraseEnd();
+    expect(layer._lastEraserPoint).toBeNull();
+
+    layer.cleanup();
+});
+
+test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    expect(layer.inited).toBe(true);
+
+    expect(layer.clear()).toBe(true);
+    expect(layer._currentDrawingStrokeId).toBeNull();
+    expect(layer._lastTouchPoint).toBeNull();
+    expect(layer._lastEraserPoint).toBeNull();
+    expect(layer.getNeedsRedraw()).toBe(true);
+
+    layer.cleanup();
+});
+
+test('Layer clear 在没有 stroke 时不报告内容变化', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const exports = mockWasmModule.instance.exports;
+    const getStrokeCount = exports.sd_get_stroke_count;
+    exports.sd_get_stroke_count = () => 0;
+
+    expect(layer.clear()).toBe(false);
+
+    exports.sd_get_stroke_count = getStrokeCount;
+    layer.cleanup();
+});
+
+test('Layer 能够独立导出并事务性导入 LAYER 文件', () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    source.viewer.left = 3;
+    source.viewer.top = -4;
+    source.viewer.zoom = 2;
+    const file = source.exportLayerFile();
+
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.setOpacity(0.4);
+    const viewerRef = target.viewer;
+    target.importLayerFile(file);
+    expect(target.viewer).toBe(viewerRef);
+    expect(target.viewer.left).toBe(3);
+    expect(target.viewer.top).toBe(-4);
+    expect(target.viewer.zoom).toBe(2);
+    expect(target.getOpacity()).toBe(0.4);
+    expect(target.getNeedsRedraw()).toBe(true);
+
+    source.cleanup();
+    target.cleanup();
+});
+
+test('Layer 在活动手势期间拒绝导入', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
+    expect(() => layer.importLayerFile(new Uint8Array())).toThrow(/gesture/);
+    layer.strokeCancel();
+    layer.cleanup();
+});
+
+test('Layer 在 WASM decode 失败时保持原状态', () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const file = source.exportLayerFile();
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.viewer.left = 7;
+    target.setOpacity(0.3);
+    const oldContext = target._wasmCtx;
+    const originalDecode = mockWasmModule.instance.exports.sd_stroke_decode;
+    mockWasmModule.instance.exports.sd_stroke_decode = () => 4;
+    try {
+        expect(() => target.importLayerFile(file)).toThrow(/stroke decode/);
+        expect(target._wasmCtx).toBe(oldContext);
+        expect(target.viewer.left).toBe(7);
+        expect(target.getOpacity()).toBe(0.3);
+    } finally {
+        mockWasmModule.instance.exports.sd_stroke_decode = originalDecode;
+        source.cleanup();
+        target.cleanup();
+    }
+});
+
+test('Layer 在 LAYER version 不兼容时保持原状态', () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const container = decodeContainer(source.exportLayerFile());
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    descriptor.points.version = 2;
+    const file = encodeContainer({
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
+    });
+
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.viewer.left = 7;
+    target.setOpacity(0.3);
+    const oldContext = target._wasmCtx;
+    expect(() => target.importLayerFile(file)).toThrow(/Incompatible layer file/);
+    expect(target._wasmCtx).toBe(oldContext);
+    expect(target.viewer.left).toBe(7);
+    expect(target.getOpacity()).toBe(0.3);
+
+    source.cleanup();
+    target.cleanup();
+});

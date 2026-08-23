@@ -1,0 +1,3 @@
+# App build and workspace-local dependency cache
+/dist/
+/node_modules/

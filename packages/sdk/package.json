@@ -1,0 +1,21 @@
+{
+  "name": "n1paper",
+  "version": "0.10.0",
+  "description": "WebGPU and WebAssembly handwriting SDK",
+  "type": "module",
+  "private": false,
+  "exports": {
+    ".": "./dist/n1paper.js",
+    "./n1paper-core.wasm": "./dist/n1paper-core.wasm"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "npm run build:release",
+    "build:debug": "./wasm/tools/build.sh debug && node scripts/post-process-glue.mjs debug && vite build --mode debug && node scripts/copy-wasm.mjs debug && node scripts/verify-dist.mjs debug",
+    "build:release": "./wasm/tools/build.sh release && node scripts/post-process-glue.mjs release && vite build --mode release && node scripts/copy-wasm.mjs release && node scripts/verify-dist.mjs release",
+    "test": "npm run test:browser && npm run test:node",
+    "test:browser": "vitest run",
+    "test:node": "vitest run --config vitest.node.config.mjs",
+    "verify": "npm run build:release && node wasm/tests/wasm-smoke.mjs release && npm test"
+  }
+}

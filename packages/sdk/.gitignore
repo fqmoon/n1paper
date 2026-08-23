@@ -1,0 +1,4 @@
+# SDK build and copied WASM artifacts
+/dist/
+/src/wasm/
+/node_modules/
