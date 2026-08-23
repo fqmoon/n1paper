@@ -9,27 +9,36 @@ import { loadPaperBytes, savePaperBytes } from './browser-storage.js';
 import { downloadBytes, readFileBytes } from './local-file.js';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
 import { CanvasInput } from './input/canvas-input.js';
+import { SidebarLayout } from './sidebar-layout.js';
 
 async function main() {
-const canvas = document.querySelector('#webgpu-canvas');
-const error = document.querySelector('#error-message');
-const statusEvents = new EventTarget();
-new PaperStatusPanel(document.querySelector('#paper-status'), statusEvents);
-const status = (detail) => dispatchPaperStatus(statusEvents, detail);
-const showError = (message) => { error.textContent = message; error.style.display = 'block'; };
-const clearError = () => { error.textContent = ''; error.style.display = 'none'; };
-const waitForStatusPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
-const runPaperLoad = async (load) => {
-  status({ operation: 'load', state: 'running' });
-  await waitForStatusPaint();
-  try {
-    const didLoad = await load();
-    status({ operation: 'load', state: didLoad ? 'complete' : 'idle' });
-  } catch (error) {
-    status({ operation: 'load', state: 'failed' });
-    throw error;
-  }
-};
+  const root = document.querySelector('#container');
+  const canvas = document.querySelector('#webgpu-canvas');
+  const error = document.querySelector('#error-message');
+  const statusEvents = new EventTarget();
+  new PaperStatusPanel(document.querySelector('#paper-status'), statusEvents);
+  new SidebarLayout({
+    root,
+    sidebar: document.querySelector('#sidebar'),
+    toggle: document.querySelector('#sidebar-toggle'),
+    closeButton: document.querySelector('#sidebar-close'),
+    canvas,
+  });
+  const status = (detail) => dispatchPaperStatus(statusEvents, detail);
+  const showError = (message) => { error.textContent = message; error.style.display = 'block'; };
+  const clearError = () => { error.textContent = ''; error.style.display = 'none'; };
+  const waitForStatusPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const runPaperLoad = async (load) => {
+    status({ operation: 'load', state: 'running' });
+    await waitForStatusPaint();
+    try {
+      const didLoad = await load();
+      status({ operation: 'load', state: didLoad ? 'complete' : 'idle' });
+    } catch (error) {
+      status({ operation: 'load', state: 'failed' });
+      throw error;
+    }
+  };
 
 const paper = await N1Paper.create({ canvas, wasmUrl });
 const presets = {

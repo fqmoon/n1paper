@@ -5,16 +5,77 @@ body {
   margin: 0;
   overflow: hidden;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   background: #ffffff;
   color: white;
   font-family: Arial, sans-serif;
 }
 
-#container {
+.app-shell {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.app-shell.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+
+.sidebar {
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  background: #f7f7f8;
+  color: #222222;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 64px;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+.sidebar-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.sidebar-header button,
+.sidebar-toggle {
+  padding: 7px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #333333;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.sidebar-header button:disabled { cursor: default; opacity: 0.5; }
+
+.main {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.topbar {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 200;
+}
+
+.canvas-area {
   position: relative;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -32,7 +93,7 @@ body {
 
 #error-message {
   display: none;
-  position: fixed;
+  position: absolute;
   top: 20px;
   left: 50%;
   z-index: 1000;
@@ -49,7 +110,7 @@ body {
 }
 
 #paper-status {
-  position: fixed;
+  position: absolute;
   top: 20px;
   right: 24px;
   z-index: 1000;
@@ -75,7 +136,7 @@ body {
 }
 
 .toolbar {
-  position: fixed;
+  position: absolute;
   bottom: 24px;
   left: 50%;
   z-index: 100;
@@ -176,4 +237,32 @@ body {
 @keyframes active-pulse {
   0%, 100% { opacity: 0.6; transform: translateX(-50%) scaleX(1); }
   50% { opacity: 1; transform: translateX(-50%) scaleX(1.3); }
+}
+
+@media (max-width: 899px) {
+  .app-shell {
+    display: block;
+    position: relative;
+  }
+
+  .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 300;
+    width: min(320px, 85vw);
+    transform: translateX(-100%);
+    border-right: 1px solid rgba(0, 0, 0, 0.12);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.12);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 180ms ease, visibility 180ms ease;
+  }
+
+  .app-shell.sidebar-open .sidebar {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .main { width: 100%; height: 100%; }
 }
