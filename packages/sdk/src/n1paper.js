@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { WebGPURenderer } from './webgpu-renderer.js';
-import createWasmModule from '@n1paper/wasm-core';
+import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
 import { shouldRequestRenderForStroke } from './render-scheduling.js';

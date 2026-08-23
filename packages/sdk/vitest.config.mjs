@@ -7,7 +7,7 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig({
   resolve: {
     alias: {
-      '@n1paper/wasm-core': fileURLToPath(new URL('./src/test-support/wasm-core.js', import.meta.url)),
+      '#n1paper-core': fileURLToPath(new URL('./src/test-support/wasm-core.js', import.meta.url)),
     },
   },
   test: {

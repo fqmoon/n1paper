@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
-import wasmUrl from 'n1paper/n1paper.wasm?url';
+import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import './style.css';
 import { AutosaveScheduler } from './autosave-scheduler.js';
 import { loadPaperBytes, savePaperBytes } from './browser-storage.js';

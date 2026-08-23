@@ -11,13 +11,13 @@ export default defineConfig(({ mode }) => {
     throw new Error(`Unsupported SDK WASM build mode: ${mode}`);
   }
 
-  const wasmCore = fileURLToPath(new URL(`./wasm/build/${mode}/n1paper.js`, import.meta.url));
+  const wasmCore = fileURLToPath(new URL(`./wasm/build/${mode}/n1paper-core.js`, import.meta.url));
 
   return {
     publicDir: false,
     resolve: {
       alias: {
-        '@n1paper/wasm-core': wasmCore,
+        '#n1paper-core': wasmCore,
       },
     },
     build: {

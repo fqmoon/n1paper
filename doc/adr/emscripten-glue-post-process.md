@@ -9,8 +9,8 @@
 
 ## 背景
 
-SDK 使用 Emscripten 生成 JavaScript glue 和独立的 `n1paper.wasm`。Emscripten glue 默认会通过
-`new URL('n1paper.wasm', import.meta.url)` 推导 WASM 地址；经过 Vite bundle 后，这个地址可能相对
+SDK 使用 Emscripten 生成 `n1paper-core.js` glue 和独立的 `n1paper-core.wasm`。Emscripten glue 默认会通过
+`new URL('n1paper-core.wasm', import.meta.url)` 推导 WASM 地址；经过 Vite bundle 后，这个地址可能相对
 bundle 位置解析，而不是相对实际的 package asset 或宿主部署位置解析。
 
 SDK 的公共初始化契约已经要求宿主显式传入 `wasmUrl`。因此，默认的 `import.meta.url` fallback
@@ -20,13 +20,13 @@ SDK 的公共初始化契约已经要求宿主显式传入 `wasmUrl`。因此，
 
 1. Emscripten glue 被视为构建中间产物，而不是手工维护的 SDK 源码。
 2. 每次 Emscripten debug/release 编译完成后，执行 `post-process-glue.mjs`，将 glue 中唯一的
-   `new URL('n1paper.wasm', import.meta.url)` 定位表达式替换为 `'n1paper.wasm'`。
+   `new URL('n1paper-core.wasm', import.meta.url)` 定位表达式替换为 `'n1paper-core.wasm'`。
 3. 后处理必须命中目标恰好一次。命中 0 次或多次都直接失败，并且失败时不得写回 glue，防止
    Emscripten 升级后静默产生错误产物。
 4. SDK 运行时继续通过 `N1Paper.create({ wasmUrl })` 传入宿主资源地址，并通过 Emscripten 的
    `locateFile` 将 `.wasm` 请求映射到该地址。SDK 不根据自身 JavaScript bundle 位置推导 WASM URL。
 5. Vite 不再承担 glue 修补职责，只负责以 debug/release 配置构建 SDK JavaScript。
-6. `verify-dist.mjs` 必须拒绝最终 `dist/n1paper.js` 中残留的 `n1paper.wasm` 与 `import.meta.url`
+6. `verify-dist.mjs` 必须拒绝最终 `dist/n1paper.js` 中残留的 `n1paper-core.wasm` 与 `import.meta.url`
    组成的静态定位表达式。
 
 构建顺序固定为：
@@ -35,7 +35,7 @@ SDK 的公共初始化契约已经要求宿主显式传入 `wasmUrl`。因此，
 Emscripten build
 → post-process glue
 → Vite bundle SDK
-→ copy n1paper.wasm
+→ copy n1paper-core.wasm
 → verify dist
 ```
 
@@ -53,7 +53,7 @@ Emscripten 输出格式确实需要被检查，但这种耦合属于编译产物
 
 ### 3. 保持独立 WASM 发布形态
 
-SDK 继续发布独立的 `n1paper.js` 与 `n1paper.wasm`，不把 WASM 内联到 JavaScript，也不要求
+SDK 继续发布独立的 `n1paper.js` 与 `n1paper-core.wasm`，不把 WASM 内联到 JavaScript，也不要求
 宿主采用特定的 bundler asset 推导方式。
 
 ## 考虑过的替代方案

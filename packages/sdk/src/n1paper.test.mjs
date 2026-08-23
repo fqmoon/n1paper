@@ -11,7 +11,7 @@ const runtime = vi.hoisted(() => ({
   layerImportErrorAt: null,
 }));
 
-vi.mock('@n1paper/wasm-core', () => ({
+vi.mock('#n1paper-core', () => ({
   default: vi.fn(async () => ({
     UTF8ToString: () => runtime.wasmVersion,
     _sd_get_version: () => 1,
@@ -72,7 +72,7 @@ function layerFile(left, top = -left, zoom = 1) {
 }
 
 function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
-  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper.wasm' });
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   paper.renderer = { device: {}, context: {} };
   paper.layers = [paper._createLayer(), paper._createLayer()];
   [paper.layers[0].viewer.left, paper.layers[0].viewer.top, paper.layers[0].viewer.zoom] = bottomView;
@@ -83,7 +83,7 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
 }
 
 function editor() {
-  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper.wasm' });
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   const calls = [];
   const layer = {
     strokeStart: (...args) => calls.push(['start', ...args]),
@@ -104,11 +104,11 @@ test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
   expect(() => new N1Paper()).toThrow('N1Paper.create requires a canvas');
   expect(() => new N1Paper({ canvas: {} })).toThrow('N1Paper.create requires wasmUrl');
   expect(() => new N1Paper({ canvas: {}, wasmUrl: '  ' })).toThrow('N1Paper.create requires wasmUrl');
-  expect(() => new N1Paper({ canvas: {}, wasmUrl: new URL('https://example.com/n1paper.wasm') })).toThrow('N1Paper.create requires wasmUrl');
+  expect(() => new N1Paper({ canvas: {}, wasmUrl: new URL('https://example.com/n1paper-core.wasm') })).toThrow('N1Paper.create requires wasmUrl');
 });
 
 test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
-  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper.wasm' });
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
 
   expect(N1Paper.version).toMatch(/^\d+\.\d+\.\d+$/);
   expect(paper.wasmVersion).toBe(N1Paper.version);
@@ -119,7 +119,7 @@ test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
 test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
   runtime.wasmVersion = '0.8.0';
 
-  await expect(N1Paper.create({ canvas: {}, wasmUrl: '/n1paper.wasm' })).rejects.toThrow(
+  await expect(N1Paper.create({ canvas: {}, wasmUrl: '/n1paper-core.wasm' })).rejects.toThrow(
     `N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM 0.8.0`,
   );
   expect(runtime.rendererInit).not.toHaveBeenCalled();

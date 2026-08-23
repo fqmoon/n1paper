@@ -3,16 +3,7 @@
 
 import { defineConfig } from 'vite';
 
-export default defineConfig(({ command }) => ({
-  resolve: command === 'serve' ? {
-    alias: [{
-      find: /^n1paper$/,
-      replacement: new URL('../sdk/src/index.js', import.meta.url).pathname,
-    }, {
-      find: '@n1paper/wasm-core',
-      replacement: new URL('../sdk/wasm/build/debug/n1paper.js', import.meta.url).pathname,
-    }],
-  } : undefined,
+export default defineConfig({
   server: {
     port: 8080,
     headers: {
@@ -20,4 +11,4 @@ export default defineConfig(({ command }) => ({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
   },
-}));
+});

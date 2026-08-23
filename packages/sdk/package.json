@@ -6,7 +6,7 @@
   "private": false,
   "exports": {
     ".": "./dist/n1paper.js",
-    "./n1paper.wasm": "./dist/n1paper.wasm"
+    "./n1paper-core.wasm": "./dist/n1paper-core.wasm"
   },
   "files": ["dist"],
   "scripts": {
