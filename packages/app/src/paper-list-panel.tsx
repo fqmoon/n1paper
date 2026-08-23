@@ -8,14 +8,14 @@ export interface PaperListItem {
   name: string;
 }
 
-interface PaperListProps {
+interface PaperListPanelProps {
   papers: PaperListItem[];
   currentPaperId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void;
 }
 
-function PaperList({ papers, currentPaperId, onSelect, onCreate }: PaperListProps) {
+function PaperListPanel({ papers, currentPaperId, onSelect, onCreate }: PaperListPanelProps) {
   return (
     <>
       <button className="create-paper-btn" type="button" onClick={onCreate}>+ 新建</button>
@@ -39,15 +39,15 @@ function PaperList({ papers, currentPaperId, onSelect, onCreate }: PaperListProp
   );
 }
 
-export function mountPaperList(
+export function mountPaperListPanel(
   root: HTMLElement,
-  callbacks: Pick<PaperListProps, 'onSelect' | 'onCreate'>,
+  callbacks: Pick<PaperListPanelProps, 'onSelect' | 'onCreate'>,
 ) {
   const reactRoot = createRoot(root);
   return {
     render(papers: PaperListItem[], currentPaperId: string | null) {
       reactRoot.render(
-        <PaperList
+        <PaperListPanel
           papers={papers}
           currentPaperId={currentPaperId}
           {...callbacks}

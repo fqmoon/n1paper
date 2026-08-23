@@ -3,11 +3,11 @@
 
 import { act } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { mountPaperList } from './paper-list';
+import { mountPaperListPanel } from './paper-list-panel';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let list: ReturnType<typeof mountPaperList> | undefined;
+let list: ReturnType<typeof mountPaperListPanel> | undefined;
 
 afterEach(() => {
   if (list) act(() => list?.destroy());
@@ -20,7 +20,7 @@ function createList() {
   document.body.append(root);
   const onSelect = vi.fn();
   const onCreate = vi.fn();
-  list = mountPaperList(root, { onSelect, onCreate });
+  list = mountPaperListPanel(root, { onSelect, onCreate });
   return { root, onSelect, onCreate };
 }
 
