@@ -15,17 +15,7 @@
         </header>
         <div class="canvas-area">
           <div id="paper-canvas-root"></div>
-          <div id="toolbar" class="toolbar">
-            <button id="export-paper-btn" class="file-btn">导出</button>
-            <div class="separator"></div>
-            <button id="undo-btn" class="undo-btn" style="--brush-color: #555555;">↩</button>
-            <button id="redo-btn" class="redo-btn" style="--brush-color: #555555;">↪</button>
-            <div class="separator"></div>
-            <button data-brush="black" class="active" style="--brush-color: #000000;">画笔 1 (黑)</button>
-            <button data-brush="eraser0" style="--brush-color: #007aff;">橡皮擦</button>
-            <button data-brush="red" style="--brush-color: #ff3b30;">画笔 2 (红)</button>
-            <button data-brush="eraser1" style="--brush-color: #007aff;">橡皮擦 2</button>
-          </div>
+          <div id="toolbar-root"></div>
           <div id="error-message" role="alert"></div>
           <div id="paper-status" aria-live="polite"></div>
         </div>

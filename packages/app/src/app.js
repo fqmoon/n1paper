@@ -12,6 +12,7 @@ import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
 import { PaperWorkspace } from './paper-workspace';
 import { PaperCanvas } from './components/paper-canvas.tsx';
 import { mountSidebar } from './sidebar/sidebar.tsx';
+import { mountToolbar } from './toolbar/toolbar.tsx';
 
 async function main() {
   const root = document.querySelector('#container');
@@ -52,20 +53,19 @@ async function main() {
   }
 
   const presets = {
-    black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), layer: 0 },
-    red: { brush: new Brush({ baseWidth: 0.01, color: hexToU32RGBA('#ff0000') }), layer: 1 },
-    eraser0: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 0 },
-    eraser1: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 1 },
+    black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), layer: 0, label: '画笔 1 (黑)', color: '#000000' },
+    red: { brush: new Brush({ baseWidth: 0.01, color: hexToU32RGBA('#ff0000') }), layer: 1, label: '画笔 2 (红)', color: '#ff3b30' },
+    eraser0: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 0, label: '橡皮擦', color: '#007aff' },
+    eraser1: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 1, label: '橡皮擦 2', color: '#007aff' },
   };
   let selected = 'black';
+  let toolbar;
   function selectPreset(name) {
     const preset = presets[name];
     paper.setActiveLayer(preset.layer);
     paper.setBrush(preset.brush);
     selected = name;
-    document.querySelectorAll('[data-brush]').forEach((button) => {
-      button.classList.toggle('active', button.dataset.brush === name);
-    });
+    toolbar?.render(selected);
   }
   selectPreset(selected);
 
@@ -187,14 +187,23 @@ async function main() {
   });
   await renderPaperList();
 
-  document.querySelectorAll('[data-brush]').forEach((button) => button.addEventListener('click', () => {
-    const name = button.dataset.brush;
-    if (name === selected && presets[name].brush.type === 'eraser' && confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
-    else selectPreset(name);
-  }));
-  document.querySelector('#undo-btn').addEventListener('click', () => paper.undo());
-  document.querySelector('#redo-btn').addEventListener('click', () => paper.redo());
-  document.querySelector('#export-paper-btn').addEventListener('click', () => downloadBytes(paper.exportPaperFile(), 'paper.n1paper'));
+  toolbar = mountToolbar({
+    root: document.querySelector('#toolbar-root'),
+    selectedPreset: selected,
+    presets: Object.entries(presets).map(([id, preset]) => ({
+      id,
+      label: preset.label,
+      color: preset.color,
+      type: preset.brush.type,
+    })),
+    onSelectPreset: selectPreset,
+    onClearLayer: () => {
+      if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
+    },
+    onUndo: () => paper.undo(),
+    onRedo: () => paper.redo(),
+    onExport: () => downloadBytes(paper.exportPaperFile(), 'paper.n1paper'),
+  });
   document.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
