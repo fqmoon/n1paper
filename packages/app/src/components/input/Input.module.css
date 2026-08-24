@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.root {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 2rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+.root::placeholder { color: var(--text-secondary); }
+.root:focus-visible { border-color: var(--control-focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--control-focus) 25%, transparent); }
+.root:disabled { cursor: not-allowed; opacity: 0.5; }
+.root[aria-invalid='true'] { border-color: var(--danger-border); }

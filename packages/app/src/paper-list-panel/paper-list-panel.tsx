@@ -13,9 +13,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+} from '@/components/dialog/AlertDialog';
+import { Button } from '@/components/button/Button';
 import { PaperListItem } from './paper-list-item';
+import styles from './PaperListPanel.module.css';
 
 export interface PaperListEntry {
   id: string;
@@ -45,11 +46,11 @@ function PaperListPanel({
 
   return (
     <>
-      <Button className="create-paper-btn w-full justify-start" type="button" onClick={onCreate}>
+      <Button className={styles.createButton} type="button" onClick={onCreate}>
         <PlusIcon data-icon="inline-start" />
         新建
       </Button>
-      <div className="paper-list space-y-1" aria-label="Paper 列表">
+      <div className={styles.list} aria-label="Paper 列表">
         {papers.map((paper) => (
           <PaperListItem
             key={paper.id}

@@ -2,13 +2,14 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { EllipsisIcon, PencilIcon, TrashIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/button/Button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/menu/DropdownMenu';
+import styles from './PaperListPanel.module.css';
 
 interface PaperListItemMenuProps {
   paperName: string;
@@ -34,7 +35,7 @@ export function PaperListItemMenu({
             type="button"
             variant="ghost"
             size="icon"
-            className="paper-list-menu-button mr-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-popup-open:opacity-100"
+            className={styles.menuButton}
           />
         )}
       >

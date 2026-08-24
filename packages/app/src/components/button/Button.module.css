@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.root {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease, opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
+}
+
+.root:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+}
+
+.root:active:not([aria-haspopup]) { transform: translateY(1px); }
+.root:disabled { cursor: default; opacity: 0.5; }
+.root :global(svg) { flex: none; width: 1rem; height: 1rem; pointer-events: none; }
+
+.default { background: var(--control-bg); color: var(--control-fg); }
+.default:hover { background: var(--control-bg-hover); }
+.ghost { background: transparent; color: inherit; }
+.ghost:hover, .ghost[aria-expanded='true'] { background: var(--control-quiet-bg); }
+.outline { border-color: var(--surface-border); background: var(--surface-bg); color: inherit; }
+.outline:hover { background: var(--control-quiet-bg); }
+.destructive { background: var(--danger-bg); color: var(--danger-fg); }
+.destructive:hover { background: var(--danger-bg-hover); }
+
+.default { height: 2rem; padding-inline: 0.625rem; }
+.icon { width: 2rem; height: 2rem; padding: 0; }

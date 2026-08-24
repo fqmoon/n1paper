@@ -2,10 +2,12 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import clsx from 'clsx';
+import { Button } from '@/components/button/Button';
+import { Input } from '@/components/input/Input';
 import type { PaperListEntry } from './paper-list-panel';
 import { PaperListItemMenu } from './paper-list-item-menu';
+import styles from './PaperListPanel.module.css';
 
 interface PaperListItemProps {
   paper: PaperListEntry;
@@ -49,11 +51,11 @@ export function PaperListItem({
   };
 
   return (
-    <div className={`paper-list-row group flex items-center rounded-lg${active ? ' active bg-muted font-medium' : ''}`}>
+    <div className={clsx(styles.row, active && styles.selected)}>
       {editing ? (
         <Input
           ref={inputRef}
-          className="paper-list-name-input mx-1 min-w-0"
+          className={styles.nameInput}
           aria-label={`重命名 ${paper.name}`}
           aria-invalid={draftName.trim() ? undefined : 'true'}
           value={draftName}
@@ -73,11 +75,12 @@ export function PaperListItem({
         <Button
           type="button"
           variant="ghost"
-          className="paper-list-item min-w-0 flex-1 justify-start overflow-hidden px-2.5"
+          className={styles.paperButton}
+          data-paper-id={paper.id}
           aria-current={active ? 'true' : undefined}
           onClick={onSelect}
         >
-          <span className="truncate">{paper.name}</span>
+          <span className={styles.paperName}>{paper.name}</span>
         </Button>
       )}
       <PaperListItemMenu

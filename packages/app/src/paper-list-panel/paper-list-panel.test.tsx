@@ -34,11 +34,10 @@ test('renders papers and marks the current paper', () => {
     { id: 'two', name: 'Paper two' },
   ], 'two'));
 
-  const buttons = root.querySelectorAll<HTMLButtonElement>('.paper-list-item');
+  const buttons = root.querySelectorAll<HTMLButtonElement>('[data-paper-id]');
   expect(buttons).toHaveLength(2);
   expect(buttons[0].textContent).toBe('Paper <one>');
   expect(buttons[0].querySelector('script')).toBeNull();
-  expect(buttons[1].closest('.paper-list-row')?.classList.contains('active')).toBe(true);
   expect(buttons[1].getAttribute('aria-current')).toBe('true');
 });
 
@@ -47,8 +46,8 @@ test('dispatches select and create actions without accumulating render listeners
   act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
   act(() => list?.render([{ id: 'two', name: 'Two' }], 'two'));
 
-  root.querySelector<HTMLButtonElement>('.paper-list-item')?.click();
-  root.querySelector<HTMLButtonElement>('.create-paper-btn')?.click();
+  root.querySelector<HTMLButtonElement>('[data-paper-id]')?.click();
+  Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '新建')?.click();
 
   expect(onSelect).toHaveBeenCalledOnce();
   expect(onSelect).toHaveBeenCalledWith('two');
@@ -62,7 +61,7 @@ test('opens only one item menu and closes it with Escape or an outside pointer',
     { id: 'two', name: 'Two' },
   ], 'one'));
 
-  const menuButtons = root.querySelectorAll<HTMLButtonElement>('.paper-list-menu-button');
+  const menuButtons = root.querySelectorAll<HTMLButtonElement>('[aria-label$="的菜单"]');
   act(() => menuButtons[0].click());
   expect(document.querySelector('[role="menu"][data-open]')?.getAttribute('aria-label')).toBe('One 操作');
   expect(onSelect).not.toHaveBeenCalled();
@@ -86,11 +85,11 @@ test('renames inline, trims the name, rejects an empty name, and supports cancel
   act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
 
   const openRenameEditor = () => {
-    act(() => root.querySelector<HTMLButtonElement>('.paper-list-menu-button')?.click());
+    act(() => root.querySelector<HTMLButtonElement>('[aria-label$="的菜单"]')?.click());
     const renameButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
       .find((button) => button.textContent === '重命名');
     act(() => renameButton?.click());
-    return root.querySelector<HTMLInputElement>('.paper-list-name-input');
+    return root.querySelector<HTMLInputElement>('[aria-label^="重命名 "]');
   };
   const setInputValue = (input: HTMLInputElement, value: string) => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -119,10 +118,10 @@ test('renames inline, trims the name, rejects an empty name, and supports cancel
     input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   });
   expect(onRename).toHaveBeenCalledTimes(2);
-  expect(root.querySelector('.paper-list-name-input')?.getAttribute('aria-invalid')).toBe('true');
+  expect(root.querySelector('[aria-label^="重命名 "]')?.getAttribute('aria-invalid')).toBe('true');
 
   act(() => input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-  expect(root.querySelector('.paper-list-name-input')).toBeNull();
+  expect(root.querySelector('[aria-label^="重命名 "]')).toBeNull();
 });
 
 test('confirms deletion with an alert dialog before dispatching it', () => {
@@ -130,7 +129,7 @@ test('confirms deletion with an alert dialog before dispatching it', () => {
   act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
 
   const clickDelete = () => {
-    act(() => root.querySelector<HTMLButtonElement>('.paper-list-menu-button')?.click());
+    act(() => root.querySelector<HTMLButtonElement>('[aria-label$="的菜单"]')?.click());
     const deleteButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
       .find((button) => button.textContent === '删除');
     act(() => deleteButton?.click());
