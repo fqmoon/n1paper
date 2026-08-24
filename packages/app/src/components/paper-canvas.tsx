@@ -3,11 +3,11 @@
 
 import { useEffect, useRef } from 'react';
 
-import { CanvasInput } from '../input/canvas-input.js';
+import { CanvasInput } from '../input/canvas-input';
 
 interface PaperCanvasProps {
   onCanvasReady(canvas: HTMLCanvasElement): void;
-  paper?: { resize(): void };
+  paper?: { resize(): void } & ConstructorParameters<typeof CanvasInput>[0]['paper'];
 }
 
 export function PaperCanvas({ onCanvasReady, paper }: PaperCanvasProps) {

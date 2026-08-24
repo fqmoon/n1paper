@@ -1,12 +1,38 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { gestureFromPoints, pointDelta } from './gesture.js';
+import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './gesture';
 
 const PINCH_EPSILON = 1e-6;
 
+export interface InputPaper {
+  addStrokePoint(point: InputPoint): void;
+  beginStroke(point: InputPoint): void;
+  cancelStroke(): void;
+  endStroke(): void;
+  getView(): { zoom: number };
+  pan(x: number, y: number): void;
+  transformView(transform: {
+    zoom: number;
+    anchorX: number;
+    anchorY: number;
+    targetX: number;
+    targetY: number;
+  }): void;
+  zoomAt(zoom: number, x: number, y: number): void;
+}
+
+type InteractionState = 'none' | 'drawing' | 'dragging-one' | 'dragging-two';
+
 export class InteractionMachine {
-  constructor({ paper, setCursor }) {
+  private readonly _paper: InputPaper;
+  private readonly _setCursor: (cursor: string) => void;
+  private _state: InteractionState;
+  private _spacePressed: boolean;
+  private _previousPoint: InputPoint | null;
+  private _previousGesture: Gesture | null;
+
+  constructor({ paper, setCursor }: { paper: InputPaper; setCursor: (cursor: string) => void }) {
     this._paper = paper;
     this._setCursor = setCursor;
     this._state = 'none';
@@ -16,7 +42,7 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
-  pointerDown(points) {
+  pointerDown(points: InputPoint[]) {
     if (this._state === 'none') {
       if (this._spacePressed) this._enterOnePointerDrag(points[0]);
       else { this._state = 'drawing'; this._paper.beginStroke(points[0]); }
@@ -29,7 +55,7 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
-  pointerMove(points, point) {
+  pointerMove(points: InputPoint[], point: InputPoint) {
     if (this._state === 'drawing') {
       this._paper.addStrokePoint(point);
     } else if (this._state === 'dragging-one') {
@@ -40,7 +66,7 @@ export class InteractionMachine {
     }
   }
 
-  pointerEnd(points, reason) {
+  pointerEnd(points: InputPoint[], reason: 'up' | 'cancel') {
     if (this._state === 'drawing') {
       if (reason === 'up') this._paper.endStroke();
       else this._paper.cancelStroke();
@@ -54,7 +80,7 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
-  _updateTwoPointerDrag(points) {
+  _updateTwoPointerDrag(points: InputPoint[]) {
     const next = gestureFromPoints(points);
     const previous = this._previousGesture;
     if (previous && next.span >= PINCH_EPSILON && previous.span >= PINCH_EPSILON) {
@@ -70,12 +96,12 @@ export class InteractionMachine {
     this._previousGesture = next;
   }
 
-  wheel(point, deltaY) {
+  wheel(point: InputPoint, deltaY: number) {
     if (this._state === 'drawing') return;
     this._paper.zoomAt(this._paper.getView().zoom * Math.pow(0.999, deltaY), point.x, point.y);
   }
 
-  setSpacePressed(pressed) {
+  setSpacePressed(pressed: boolean) {
     if (this._spacePressed === pressed) return;
     this._spacePressed = pressed;
     this._updateCursor();
@@ -87,13 +113,13 @@ export class InteractionMachine {
     this._previousGesture = null;
   }
 
-  _enterOnePointerDrag(point) {
+  _enterOnePointerDrag(point: InputPoint) {
     this._state = 'dragging-one';
     this._previousPoint = point;
     this._previousGesture = null;
   }
 
-  _enterTwoPointerDrag(points) {
+  _enterTwoPointerDrag(points: InputPoint[]) {
     this._state = 'dragging-two';
     this._previousPoint = null;
     this._previousGesture = gestureFromPoints(points);

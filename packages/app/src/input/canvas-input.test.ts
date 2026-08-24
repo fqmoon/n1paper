@@ -2,14 +2,14 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { CanvasInput } from './canvas-input.js';
+import { CanvasInput } from './canvas-input';
 
-let canvas;
-let paper;
-let input;
-let captured;
+let canvas: HTMLCanvasElement;
+let paper: any;
+let input: CanvasInput;
+let captured: Set<number>;
 
-function event(type, properties = {}) {
+function event(type: string, properties: Record<string, unknown> = {}): Event {
   const value = new Event(type, { cancelable: true });
   Object.defineProperties(value, Object.fromEntries(Object.entries({
     pointerId: 1,
@@ -27,11 +27,11 @@ function event(type, properties = {}) {
 
 beforeEach(() => {
   canvas = document.createElement('canvas');
-  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 } as DOMRect);
   captured = new Set();
-  canvas.setPointerCapture = vi.fn((id) => captured.add(id));
-  canvas.hasPointerCapture = vi.fn((id) => captured.has(id));
-  canvas.releasePointerCapture = vi.fn((id) => captured.delete(id));
+  canvas.setPointerCapture = vi.fn((id: number) => captured.add(id));
+  canvas.hasPointerCapture = vi.fn((id: number) => captured.has(id));
+  canvas.releasePointerCapture = vi.fn((id: number) => captured.delete(id));
   paper = {
     beginStroke: vi.fn(),
     addStrokePoint: vi.fn(),

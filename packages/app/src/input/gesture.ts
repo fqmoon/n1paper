@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+export interface InputPoint {
+  id: number;
+  type: string;
+  x: number;
+  y: number;
+  pressure: number;
+  tilt: number;
+  ori: number;
+  time: number;
+}
+
+export interface Gesture {
+  center: [number, number];
+  span: number;
+}
+
+export function gestureFromPoints(points: InputPoint[]): Gesture {
+  const total = points.reduce<[number, number]>(
+    ([x, y], point) => [x + point.x, y + point.y],
+    [0, 0],
+  );
+  const center: [number, number] = [total[0] / points.length, total[1] / points.length];
+  const span = points.reduce((sum, point) => sum + Math.hypot(point.x - center[0], point.y - center[1]), 0)
+    / points.length * 2;
+  return { center, span };
+}
+
+export function pointDelta(from: InputPoint, to: InputPoint): [number, number] {
+  return [to.x - from.x, to.y - from.y];
+}
