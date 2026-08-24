@@ -56,13 +56,13 @@ test('createPaper uses injected values, local default name, and selects the pape
     await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: 'paper-a' });
 });
 
-test('listPapers sorts by createdAt and then id', async () => {
+test('listPapers sorts by createdAt and then id in descending order', async () => {
     const workspace = createWorkspace(['b', 'c', 'a'], [2, 1, 1]);
     await workspace.createPaper(new Uint8Array(), { name: 'B' });
     await workspace.createPaper(new Uint8Array(), { name: 'C' });
     await workspace.createPaper(new Uint8Array(), { name: 'A' });
 
-    expect((await workspace.listPapers()).map(({ id }) => id)).toEqual(['a', 'c', 'b']);
+    expect((await workspace.listPapers()).map(({ id }) => id)).toEqual(['b', 'c', 'a']);
 });
 
 test('save updates only the target paper and rename leaves its data unchanged', async () => {
@@ -113,7 +113,7 @@ test('deleting current chooses next, otherwise previous, and finally null', asyn
     await workspace.createPaper(new Uint8Array());
 
     await workspace.setCurrentPaper('b');
-    await expect(workspace.deletePaper('b')).resolves.toBe('c');
+    await expect(workspace.deletePaper('b')).resolves.toBe('a');
     await expect(workspace.deletePaper('c')).resolves.toBe('a');
     await expect(workspace.deletePaper('a')).resolves.toBeNull();
     await expect(workspace.listPapers()).resolves.toEqual([]);

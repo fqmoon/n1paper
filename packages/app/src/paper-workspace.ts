@@ -5,9 +5,9 @@ import * as browserStorage from './browser-storage';
 import type { PaperMetadata, PaperStorage } from './browser-storage';
 
 function comparePapers(left: PaperMetadata, right: PaperMetadata): number {
-    if (left.createdAt < right.createdAt) return -1;
-    if (left.createdAt > right.createdAt) return 1;
-    return left.id.localeCompare(right.id);
+    if (left.createdAt > right.createdAt) return -1;
+    if (left.createdAt < right.createdAt) return 1;
+    return right.id.localeCompare(left.id);
 }
 
 function formatLocalName(value: Date | number): string {
