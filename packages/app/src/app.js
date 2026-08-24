@@ -2,18 +2,25 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import './style.css';
 import { AutosaveScheduler } from './autosave-scheduler.js';
 import { downloadBytes } from './local-file.js';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
 import { PaperWorkspace } from './paper-workspace';
-import { CanvasInput } from './input/canvas-input.js';
+import { PaperCanvas } from './components/paper-canvas.tsx';
 import { mountSidebar } from './sidebar/sidebar.tsx';
 
 async function main() {
   const root = document.querySelector('#container');
-  const canvas = document.querySelector('#webgpu-canvas');
+  const paperCanvasRoot = createRoot(document.querySelector('#paper-canvas-root'));
+  let resolveCanvas;
+  const canvasReady = new Promise((resolve) => { resolveCanvas = resolve; });
+  const onCanvasReady = (canvas) => resolveCanvas(canvas);
+  paperCanvasRoot.render(createElement(PaperCanvas, { onCanvasReady }));
+  const canvas = await canvasReady;
   const errorElement = document.querySelector('#error-message');
   const loading = document.querySelector('#workspace-loading');
   const statusEvents = new EventTarget();
@@ -62,8 +69,7 @@ async function main() {
   }
   selectPreset(selected);
 
-  new CanvasInput({ canvas, paper });
-  new ResizeObserver(() => paper.resize()).observe(canvas);
+  paperCanvasRoot.render(createElement(PaperCanvas, { onCanvasReady, paper }));
 
   const save = async () => {
     const paperId = workspace.getCurrentPaperId();

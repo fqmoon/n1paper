@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { useEffect, useRef } from 'react';
+
+import { CanvasInput } from '../input/canvas-input.js';
+
+interface PaperCanvasProps {
+  onCanvasReady(canvas: HTMLCanvasElement): void;
+  paper?: { resize(): void };
+}
+
+export function PaperCanvas({ onCanvasReady, paper }: PaperCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    if (canvasRef.current) onCanvasReady(canvasRef.current);
+  }, [onCanvasReady]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !paper) return;
+
+    const input = new CanvasInput({ canvas, paper });
+    const resizeObserver = new ResizeObserver(() => paper.resize());
+    resizeObserver.observe(canvas);
+
+    return () => {
+      resizeObserver.disconnect();
+      input.destroy();
+    };
+  }, [paper]);
+
+  return <canvas ref={canvasRef} id="webgpu-canvas" tabIndex={0}></canvas>;
+}
