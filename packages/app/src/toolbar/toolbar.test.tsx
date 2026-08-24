@@ -2,18 +2,20 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { mountToolbar } from './toolbar';
+import { Toolbar } from './toolbar';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let toolbar: ReturnType<typeof mountToolbar> | undefined;
+let reactRoot: Root | undefined;
 
 const presets = [
   { id: 'black', label: '画笔 1 (黑)', color: '#000000', type: 'brush' as const },
   { id: 'eraser', label: '橡皮擦', color: '#007aff', type: 'eraser' as const },
   { id: 'red', label: '画笔 2 (红)', color: '#ff3b30', type: 'brush' as const },
+  { id: 'eraser2', label: '橡皮擦 2', color: '#007aff', type: 'eraser' as const },
 ];
 
 function createToolbar() {
@@ -26,19 +28,19 @@ function createToolbar() {
     onUndo: vi.fn(),
   };
   act(() => {
-    toolbar = mountToolbar({
-      root: document.querySelector('#toolbar-root')!,
-      presets,
-      selectedPreset: 'black',
-      ...callbacks,
-    });
+    reactRoot = createRoot(document.querySelector('#toolbar-root')!);
+    reactRoot.render(<Toolbar
+      presets={presets}
+      selectedPreset="black"
+      {...callbacks}
+    />);
   });
   return callbacks;
 }
 
 afterEach(() => {
-  if (toolbar) act(() => toolbar?.destroy());
-  toolbar = undefined;
+  if (reactRoot) act(() => reactRoot?.unmount());
+  reactRoot = undefined;
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -47,11 +49,14 @@ test('renders the selected preset as a pressed drawing tool', () => {
   createToolbar();
 
   const black = document.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
-  const red = document.querySelector<HTMLButtonElement>('button[aria-pressed="false"]:last-child')!;
+  const red = Array.from(document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((button) => button.textContent === '画笔 2 (红)')!;
 
   expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   expect(black.textContent).toBe('画笔 1 (黑)');
   expect(red.textContent).toBe('画笔 2 (红)');
+  expect(Array.from(document.querySelectorAll('button[aria-pressed]')).map((button) => button.textContent)).toEqual([
+    '画笔 1 (黑)', '橡皮擦', '画笔 2 (红)', '橡皮擦 2',
+  ]);
 });
 
 test('requests a preset change and reflects the controller-selected preset', () => {
@@ -61,7 +66,7 @@ test('requests a preset change and reflects the controller-selected preset', () 
   act(() => red.click());
   expect(callbacks.onSelectPreset).toHaveBeenCalledWith('red');
 
-  act(() => toolbar?.render('red'));
+  act(() => reactRoot?.render(<Toolbar presets={presets} selectedPreset="red" {...callbacks} />));
   expect(red.getAttribute('aria-pressed')).toBe('true');
 });
 
@@ -73,7 +78,7 @@ test('clears only when the controller reports the eraser is already selected', (
   expect(callbacks.onSelectPreset).toHaveBeenCalledWith('eraser');
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 
-  act(() => toolbar?.render('eraser'));
+  act(() => reactRoot?.render(<Toolbar presets={presets} selectedPreset="eraser" {...callbacks} />));
   act(() => eraser.click());
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
 });

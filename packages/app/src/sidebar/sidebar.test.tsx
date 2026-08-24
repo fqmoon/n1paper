@@ -2,12 +2,13 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { mountSidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
+import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let sidebar: ReturnType<typeof mountSidebar> | undefined;
+let reactRoot: Root | undefined;
 
 function createMediaQueryList(matches: boolean) {
   const listeners = new Set<(event: MediaQueryListEvent) => void>();
@@ -45,18 +46,21 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
   `;
   const mediaQueryList = createMediaQueryList(narrow);
   act(() => {
-    sidebar = mountSidebar({
-      root: document.querySelector('#sidebar')!,
-      layoutRoot: document.querySelector('#root')!,
-      triggerRoot: document.querySelector('#trigger-root')!,
-      canvas: document.querySelector('#canvas')!,
-      mediaQueryList,
-      storage,
-      onSelect: vi.fn(),
-      onCreate: vi.fn(),
-      onRename: vi.fn(),
-      onDelete: vi.fn(),
-    });
+    reactRoot = createRoot(document.querySelector('#sidebar')!);
+    reactRoot.render(<Sidebar
+      root={document.querySelector('#sidebar')!}
+      layoutRoot={document.querySelector('#root')!}
+      triggerRoot={document.querySelector('#trigger-root')!}
+      canvas={document.querySelector('#canvas')!}
+      mediaQueryList={mediaQueryList}
+      storage={storage}
+      papers={[]}
+      currentPaperId={null}
+      onSelect={vi.fn()}
+      onCreate={vi.fn()}
+      onRename={vi.fn()}
+      onDelete={vi.fn()}
+    />);
   });
   return {
     root: document.querySelector<HTMLElement>('#root')!,
@@ -70,8 +74,8 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
 }
 
 afterEach(() => {
-  if (sidebar) act(() => sidebar?.destroy());
-  sidebar = undefined;
+  if (reactRoot) act(() => reactRoot?.unmount());
+  reactRoot = undefined;
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });

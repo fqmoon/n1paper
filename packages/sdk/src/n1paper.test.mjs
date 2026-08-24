@@ -116,6 +116,21 @@ test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
   expect(runtime.rendererInit).toHaveBeenCalledOnce();
 });
 
+test('N1Paper 忽略布局收缩期间的零尺寸 resize', () => {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  const renderer = { resize: vi.fn() };
+  const layers = [{ resize: vi.fn() }, { resize: vi.fn() }];
+  paper.renderer = renderer;
+  paper.layers = layers;
+  paper.requestRender = vi.fn();
+
+  paper.resize(751, 0);
+
+  expect(renderer.resize).not.toHaveBeenCalled();
+  expect(layers[0].resize).not.toHaveBeenCalled();
+  expect(paper.requestRender).not.toHaveBeenCalled();
+});
+
 test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
   runtime.wasmVersion = '0.8.0';
 

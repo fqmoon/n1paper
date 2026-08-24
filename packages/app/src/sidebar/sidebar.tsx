@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -25,26 +24,16 @@ interface MediaQueryListLike {
 
 interface SidebarCallbacks extends Pick<PaperListPanelProps, 'onSelect' | 'onCreate' | 'onRename' | 'onDelete'> {}
 
-interface SidebarProps extends SidebarCallbacks {
+export interface SidebarProps extends SidebarCallbacks {
   canvas: HTMLCanvasElement;
-  documentTarget: Document;
+  documentTarget?: Document;
   layoutRoot: HTMLElement;
-  mediaQueryList: MediaQueryListLike;
+  mediaQueryList?: MediaQueryListLike;
   root: HTMLElement;
-  storage: StorageLike | null;
+  storage?: StorageLike | null;
   triggerRoot: HTMLElement;
   papers: PaperListEntry[];
   currentPaperId: string | null;
-}
-
-export interface SidebarMountOptions extends SidebarCallbacks {
-  root: HTMLElement;
-  layoutRoot: HTMLElement;
-  triggerRoot: HTMLElement;
-  canvas: HTMLCanvasElement;
-  documentTarget?: Document;
-  mediaQueryList?: MediaQueryListLike;
-  storage?: StorageLike | null;
 }
 
 function getLocalStorage(windowTarget: Window): StorageLike | null {
@@ -66,15 +55,15 @@ function readStoredWideOpen(storage: StorageLike | null) {
   return true;
 }
 
-function Sidebar({
+export function Sidebar({
   canvas,
   currentPaperId,
-  documentTarget,
+  documentTarget = document,
   layoutRoot,
-  mediaQueryList,
+  mediaQueryList = window.matchMedia(NARROW_MEDIA_QUERY),
   papers,
   root,
-  storage,
+  storage = getLocalStorage(window),
   triggerRoot,
   onCreate,
   onDelete,
@@ -198,51 +187,4 @@ function Sidebar({
       )}
     </>
   );
-}
-
-/** Mount the complete App sidebar and return its Paper-list data boundary. */
-export function mountSidebar({
-  canvas,
-  documentTarget = document,
-  layoutRoot,
-  mediaQueryList = window.matchMedia(NARROW_MEDIA_QUERY),
-  root,
-  storage = getLocalStorage(window),
-  triggerRoot,
-  onCreate,
-  onDelete,
-  onRename,
-  onSelect,
-}: SidebarMountOptions) {
-  const reactRoot = createRoot(root);
-  let papers: PaperListEntry[] = [];
-  let currentPaperId: string | null = null;
-  const render = () => reactRoot.render(
-    <Sidebar
-      root={root}
-      layoutRoot={layoutRoot}
-      triggerRoot={triggerRoot}
-      canvas={canvas}
-      documentTarget={documentTarget}
-      mediaQueryList={mediaQueryList}
-      storage={storage}
-      papers={papers}
-      currentPaperId={currentPaperId}
-      onSelect={onSelect}
-      onCreate={onCreate}
-      onRename={onRename}
-      onDelete={onDelete}
-    />,
-  );
-  render();
-  return {
-    render(nextPapers: PaperListEntry[], nextCurrentPaperId: string | null) {
-      papers = nextPapers;
-      currentPaperId = nextCurrentPaperId;
-      render();
-    },
-    destroy() {
-      reactRoot.unmount();
-    },
-  };
 }

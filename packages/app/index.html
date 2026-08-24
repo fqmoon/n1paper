@@ -6,25 +6,7 @@
     <title>-1paper</title>
   </head>
   <body>
-    <div id="container" class="app-shell">
-      <aside id="sidebar" class="sidebar" aria-label="工作区侧栏">
-      </aside>
-      <main class="main">
-        <header class="topbar">
-          <div id="sidebar-toggle-root"></div>
-        </header>
-        <div class="canvas-area">
-          <div id="paper-canvas-root"></div>
-          <div id="toolbar-root"></div>
-          <div id="error-message" role="alert"></div>
-          <div id="paper-status" aria-live="polite"></div>
-        </div>
-      </main>
-    </div>
-    <div id="workspace-loading" class="workspace-loading" role="status" aria-live="polite" hidden>
-      <span class="workspace-loading-spinner" aria-hidden="true"></span>
-      <span>正在处理 Paper…</span>
-    </div>
-    <script type="module" src="/src/app.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

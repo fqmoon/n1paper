@@ -155,6 +155,8 @@ export class N1Paper {
   }
 
   resize(width = this.canvas.clientWidth, height = this.canvas.clientHeight) {
+    // ResizeObserver can report a transient collapsed layout while surrounding UI changes.
+    if (!(width > 0 && height > 0)) return;
     this.renderer.resize(width, height); this.layers.forEach((layer) => layer.resize(width, height)); this.requestRender();
   }
 

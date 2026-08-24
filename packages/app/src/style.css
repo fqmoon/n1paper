@@ -31,6 +31,11 @@
   --motion-fast: 120ms;
 }
 
+html,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
   overflow: hidden;

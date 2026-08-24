@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { createRoot } from 'react-dom/client';
 import clsx from 'clsx';
 import type { CSSProperties } from 'react';
 
@@ -14,7 +13,7 @@ export interface ToolbarPreset {
   type: 'brush' | 'eraser';
 }
 
-interface ToolbarProps {
+export interface ToolbarProps {
   presets: ToolbarPreset[];
   selectedPreset: string;
   onClearLayer(): void;
@@ -24,12 +23,7 @@ interface ToolbarProps {
   onUndo(): void;
 }
 
-export interface ToolbarMountOptions extends Omit<ToolbarProps, 'selectedPreset'> {
-  root: HTMLElement;
-  selectedPreset: string;
-}
-
-function Toolbar({
+export function Toolbar({
   presets,
   selectedPreset,
   onClearLayer,
@@ -66,22 +60,4 @@ function Toolbar({
       })}
     </div>
   );
-}
-
-/** Mount the drawing toolbar and expose its selected-preset render boundary. */
-export function mountToolbar({ root, selectedPreset: initialSelectedPreset, ...props }: ToolbarMountOptions) {
-  const reactRoot = createRoot(root);
-  let selectedPreset = initialSelectedPreset;
-  const render = () => reactRoot.render(<Toolbar {...props} selectedPreset={selectedPreset} />);
-  render();
-
-  return {
-    render(nextSelectedPreset: string) {
-      selectedPreset = nextSelectedPreset;
-      render();
-    },
-    destroy() {
-      reactRoot.unmount();
-    },
-  };
 }
