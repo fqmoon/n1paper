@@ -6,13 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
-// @ts-expect-error Legacy JavaScript module without declarations.
-import { AutosaveScheduler } from './autosave-scheduler.js';
+import { AutosaveScheduler } from './autosave-scheduler';
 import { PaperCanvas } from './components/paper-canvas';
-// @ts-expect-error Legacy JavaScript module without declarations.
-import { downloadBytes } from './local-file.js';
-// @ts-expect-error Legacy JavaScript module without declarations.
-import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
+import { downloadBytes } from './local-file';
+import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';

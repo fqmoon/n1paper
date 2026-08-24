@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-function asBlobPart(bytes) {
-    if (bytes instanceof Uint8Array || bytes instanceof ArrayBuffer) {
-        return bytes;
+function asBlobPart(bytes: Uint8Array | ArrayBuffer): ArrayBuffer {
+    if (bytes instanceof ArrayBuffer) return bytes;
+    if (bytes instanceof Uint8Array) {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return copy.buffer;
     }
     throw new TypeError('bytes must be Uint8Array or ArrayBuffer');
 }
 
 /** Download binary data using the browser's standard download mechanism. */
-export function downloadBytes(bytes, filename) {
+export function downloadBytes(bytes: Uint8Array | ArrayBuffer, filename: string): void {
     const blob = new Blob([asBlobPart(bytes)], { type: 'application/octet-stream' });
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -24,7 +27,7 @@ export function downloadBytes(bytes, filename) {
 }
 
 /** Read a user-selected browser File as bytes. */
-export async function readFileBytes(file) {
+export async function readFileBytes(file: File): Promise<Uint8Array> {
     const buffer = await file.arrayBuffer();
     return new Uint8Array(buffer);
 }

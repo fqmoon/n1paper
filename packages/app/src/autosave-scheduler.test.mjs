@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { AutosaveScheduler } from './autosave-scheduler.js';
+import { AutosaveScheduler } from './autosave-scheduler';
 
 afterEach(() => {
     vi.useRealTimers();

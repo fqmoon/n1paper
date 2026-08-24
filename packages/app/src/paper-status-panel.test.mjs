@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
+import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 
 afterEach(() => {
     document.body.innerHTML = '';

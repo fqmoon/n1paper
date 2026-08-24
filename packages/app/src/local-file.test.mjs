@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { downloadBytes, readFileBytes } from './local-file.js';
+import { downloadBytes, readFileBytes } from './local-file';
 
 afterEach(() => {
     vi.restoreAllMocks();
