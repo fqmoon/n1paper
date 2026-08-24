@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { PlusIcon } from 'lucide-react';
 import {
   AlertDialog,
@@ -23,7 +22,7 @@ export interface PaperListEntry {
   name: string;
 }
 
-interface PaperListPanelProps {
+export interface PaperListPanelProps {
   papers: PaperListEntry[];
   currentPaperId: string | null;
   onSelect: (id: string) => void;
@@ -32,7 +31,7 @@ interface PaperListPanelProps {
   onDelete: (id: string) => void;
 }
 
-function PaperListPanel({
+export function PaperListPanel({
   papers,
   currentPaperId,
   onSelect,
@@ -103,25 +102,4 @@ function PaperListPanel({
       </AlertDialog>
     </>
   );
-}
-
-export function mountPaperListPanel(
-  root: HTMLElement,
-  callbacks: Pick<PaperListPanelProps, 'onSelect' | 'onCreate' | 'onRename' | 'onDelete'>,
-) {
-  const reactRoot = createRoot(root);
-  return {
-    render(papers: PaperListEntry[], currentPaperId: string | null) {
-      reactRoot.render(
-        <PaperListPanel
-          papers={papers}
-          currentPaperId={currentPaperId}
-          {...callbacks}
-        />,
-      );
-    },
-    destroy() {
-      reactRoot.unmount();
-    },
-  };
 }

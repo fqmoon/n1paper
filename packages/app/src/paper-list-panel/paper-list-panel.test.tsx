@@ -2,16 +2,19 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { mountPaperListPanel } from './paper-list-panel';
+import { PaperListPanel, type PaperListEntry } from './paper-list-panel';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let list: ReturnType<typeof mountPaperListPanel> | undefined;
+let reactRoot: Root | undefined;
+let renderList: ((papers: PaperListEntry[], currentPaperId: string | null) => void) | undefined;
 
 afterEach(() => {
-  if (list) act(() => list?.destroy());
-  list = undefined;
+  if (reactRoot) act(() => reactRoot?.unmount());
+  reactRoot = undefined;
+  renderList = undefined;
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -23,13 +26,25 @@ function createList() {
   const onCreate = vi.fn();
   const onRename = vi.fn();
   const onDelete = vi.fn();
-  list = mountPaperListPanel(root, { onSelect, onCreate, onRename, onDelete });
+  reactRoot = createRoot(root);
+  renderList = (papers, currentPaperId) => {
+    reactRoot?.render(
+      <PaperListPanel
+        papers={papers}
+        currentPaperId={currentPaperId}
+        onSelect={onSelect}
+        onCreate={onCreate}
+        onRename={onRename}
+        onDelete={onDelete}
+      />,
+    );
+  };
   return { root, onSelect, onCreate, onRename, onDelete };
 }
 
 test('renders papers and marks the current paper', () => {
   const { root } = createList();
-  act(() => list?.render([
+  act(() => renderList?.([
     { id: 'one', name: 'Paper <one>' },
     { id: 'two', name: 'Paper two' },
   ], 'two'));
@@ -43,8 +58,8 @@ test('renders papers and marks the current paper', () => {
 
 test('dispatches select and create actions without accumulating render listeners', () => {
   const { root, onSelect, onCreate } = createList();
-  act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
-  act(() => list?.render([{ id: 'two', name: 'Two' }], 'two'));
+  act(() => renderList?.([{ id: 'one', name: 'One' }], 'one'));
+  act(() => renderList?.([{ id: 'two', name: 'Two' }], 'two'));
 
   root.querySelector<HTMLButtonElement>('[data-paper-id]')?.click();
   Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '新建')?.click();
@@ -56,7 +71,7 @@ test('dispatches select and create actions without accumulating render listeners
 
 test('opens only one item menu and closes it with Escape or an outside pointer', async () => {
   const { root, onSelect } = createList();
-  act(() => list?.render([
+  act(() => renderList?.([
     { id: 'one', name: 'One' },
     { id: 'two', name: 'Two' },
   ], 'one'));
@@ -82,7 +97,7 @@ test('opens only one item menu and closes it with Escape or an outside pointer',
 
 test('renames inline, trims the name, rejects an empty name, and supports cancel', () => {
   const { root, onRename } = createList();
-  act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
+  act(() => renderList?.([{ id: 'one', name: 'One' }], 'one'));
 
   const openRenameEditor = () => {
     act(() => root.querySelector<HTMLButtonElement>('[aria-label$="的菜单"]')?.click());
@@ -126,7 +141,7 @@ test('renames inline, trims the name, rejects an empty name, and supports cancel
 
 test('confirms deletion with an alert dialog before dispatching it', () => {
   const { root, onDelete } = createList();
-  act(() => list?.render([{ id: 'one', name: 'One' }], 'one'));
+  act(() => renderList?.([{ id: 'one', name: 'One' }], 'one'));
 
   const clickDelete = () => {
     act(() => root.querySelector<HTMLButtonElement>('[aria-label$="的菜单"]')?.click());

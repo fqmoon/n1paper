@@ -8,15 +8,10 @@
   <body>
     <div id="container" class="app-shell">
       <aside id="sidebar" class="sidebar" aria-label="工作区侧栏">
-        <div class="sidebar-header">
-          <h2>工作区</h2>
-          <button id="sidebar-close" type="button" aria-label="关闭侧栏">关闭</button>
-        </div>
-        <div id="paper-list-root" class="paper-list-panel"></div>
       </aside>
       <main class="main">
         <header class="topbar">
-          <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="sidebar">侧栏</button>
+          <div id="sidebar-toggle-root"></div>
         </header>
         <div class="canvas-area">
           <canvas id="webgpu-canvas" tabindex="0"></canvas>

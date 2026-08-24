@@ -7,10 +7,9 @@ import './style.css';
 import { AutosaveScheduler } from './autosave-scheduler.js';
 import { downloadBytes } from './local-file.js';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel.js';
-import { mountPaperListPanel } from './paper-list-panel/paper-list-panel.tsx';
 import { PaperWorkspace } from './paper-workspace';
 import { CanvasInput } from './input/canvas-input.js';
-import { SidebarLayout } from './sidebar-layout.js';
+import { mountSidebar } from './sidebar/sidebar.tsx';
 
 async function main() {
   const root = document.querySelector('#container');
@@ -19,13 +18,6 @@ async function main() {
   const loading = document.querySelector('#workspace-loading');
   const statusEvents = new EventTarget();
   new PaperStatusPanel(document.querySelector('#paper-status'), statusEvents);
-  new SidebarLayout({
-    root,
-    sidebar: document.querySelector('#sidebar'),
-    toggle: document.querySelector('#sidebar-toggle'),
-    closeButton: document.querySelector('#sidebar-close'),
-    canvas,
-  });
 
   const status = (detail) => dispatchPaperStatus(statusEvents, detail);
   const showError = (message) => {
@@ -127,9 +119,9 @@ async function main() {
     event.stopImmediatePropagation();
   }, { capture: true });
 
-  let paperList;
+  let sidebar;
   const renderPaperList = async () => {
-    paperList.render(await workspace.listPapers(), workspace.getCurrentPaperId());
+    sidebar.render(await workspace.listPapers(), workspace.getCurrentPaperId());
   };
   const selectPaper = async (id) => {
     if (id === workspace.getCurrentPaperId()) return;
@@ -177,7 +169,11 @@ async function main() {
     await renderPaperList();
   };
 
-  paperList = mountPaperListPanel(document.querySelector('#paper-list-root'), {
+  sidebar = mountSidebar({
+    root: document.querySelector('#sidebar'),
+    layoutRoot: root,
+    triggerRoot: document.querySelector('#sidebar-toggle-root'),
+    canvas,
     onSelect: (id) => { void runWorkspaceOperation(() => selectPaper(id)); },
     onCreate: () => { void runWorkspaceOperation(createPaper); },
     onRename: (id, name) => { void runWorkspaceOperation(() => renamePaper(id, name)); },

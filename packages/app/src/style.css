@@ -87,8 +87,6 @@ body {
   font-size: 13px;
 }
 
-.sidebar-header button:disabled { cursor: default; opacity: 0.5; }
-
 .paper-list-panel {
   display: flex;
   flex: 1;

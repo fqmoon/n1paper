@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { act } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { mountSidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let sidebar: ReturnType<typeof mountSidebar> | undefined;
+
+function createMediaQueryList(matches: boolean) {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  return {
+    matches,
+    addEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
+      if (type === 'change') listeners.add(listener);
+    },
+    removeEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
+      if (type === 'change') listeners.delete(listener);
+    },
+    setMatches(nextMatches: boolean) {
+      this.matches = nextMatches;
+      for (const listener of listeners) listener({ matches: nextMatches } as MediaQueryListEvent);
+    },
+  };
+}
+
+function createStorage(initialValue: string | null = null) {
+  const values = new Map<string, string>();
+  if (initialValue !== null) values.set(SIDEBAR_STATE_STORAGE_KEY, initialValue);
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  };
+}
+
+function createSidebar({ narrow = false, storage = createStorage() } = {}) {
+  document.body.innerHTML = `
+    <div id="root" class="app-shell">
+      <aside id="sidebar" class="sidebar" aria-label="工作区侧栏"></aside>
+      <main class="main"><header class="topbar"><div id="trigger-root"></div></header></main>
+      <canvas id="canvas"></canvas>
+    </div>
+  `;
+  const mediaQueryList = createMediaQueryList(narrow);
+  act(() => {
+    sidebar = mountSidebar({
+      root: document.querySelector('#sidebar')!,
+      layoutRoot: document.querySelector('#root')!,
+      triggerRoot: document.querySelector('#trigger-root')!,
+      canvas: document.querySelector('#canvas')!,
+      mediaQueryList,
+      storage,
+      onSelect: vi.fn(),
+      onCreate: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+    });
+  });
+  return {
+    root: document.querySelector<HTMLElement>('#root')!,
+    sidebarRoot: document.querySelector<HTMLElement>('#sidebar')!,
+    toggle: document.querySelector<HTMLButtonElement>('.sidebar-toggle')!,
+    close: document.querySelector<HTMLButtonElement>('[aria-label="关闭侧栏"]')!,
+    canvas: document.querySelector<HTMLCanvasElement>('#canvas')!,
+    mediaQueryList,
+    storage,
+  };
+}
+
+afterEach(() => {
+  if (sidebar) act(() => sidebar?.destroy());
+  sidebar = undefined;
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+test('starts open on wide screens and stores a changed wide preference', () => {
+  const { root, sidebarRoot, toggle, storage } = createSidebar();
+
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(root.classList.contains('sidebar-collapsed')).toBe(false);
+  expect(toggle.hidden).toBe(true);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(sidebarRoot.getAttribute('aria-hidden')).toBe('false');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+
+  act(() => toggle.click());
+
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(toggle.hidden).toBe(false);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(sidebarRoot.getAttribute('aria-hidden')).toBe('true');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
+});
+
+test('uses the React trigger and close control for a narrow overlay', () => {
+  const { root, toggle, close } = createSidebar({ narrow: true });
+
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(toggle.hidden).toBe(false);
+
+  act(() => toggle.click());
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(document.activeElement).toBe(close);
+
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })));
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+});
+
+test('starts closed on narrow screens and restores the saved wide preference', () => {
+  const storage = createStorage('true');
+  const { root, mediaQueryList } = createSidebar({ narrow: true, storage });
+
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  act(() => mediaQueryList.setMatches(false));
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+});
+
+test('swallows the first narrow-screen Canvas pointerdown without changing the wide preference', () => {
+  const storage = createStorage();
+  const { canvas, toggle, root } = createSidebar({ narrow: true, storage });
+  const canvasInputListener = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInputListener);
+  act(() => toggle.click());
+
+  const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+  act(() => canvas.dispatchEvent(event));
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(canvasInputListener).not.toHaveBeenCalled();
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+});
+
+test('restores the wide preference after narrow mode closes its overlay', () => {
+  const storage = createStorage('false');
+  const { mediaQueryList, toggle } = createSidebar({ storage });
+
+  expect(toggle.hidden).toBe(false);
+  act(() => mediaQueryList.setMatches(true));
+  act(() => toggle.click());
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
+
+  act(() => mediaQueryList.setMatches(false));
+  expect(toggle.hidden).toBe(false);
+});
+
+test('does not intercept Canvas input in the wide layout', () => {
+  const { canvas, toggle } = createSidebar();
+  const canvasInputListener = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInputListener);
+  act(() => toggle.click());
+
+  const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+  act(() => canvas.dispatchEvent(event));
+
+  expect(event.defaultPrevented).toBe(false);
+  expect(canvasInputListener).toHaveBeenCalledOnce();
+});
+
+test('temporarily disables the sidebar transition during a responsive-mode change', () => {
+  let frame: FrameRequestCallback | undefined;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frame = callback;
+    return 1;
+  });
+  const { mediaQueryList, sidebarRoot } = createSidebar();
+
+  act(() => mediaQueryList.setMatches(true));
+  expect(sidebarRoot.style.transition).toBe('none');
+
+  act(() => frame?.(0));
+  expect(sidebarRoot.style.transition).toBe('');
+});
+
+test('falls back safely when sidebar storage is unavailable', () => {
+  const failingStorage = {
+    getItem: () => { throw new Error('storage unavailable'); },
+    setItem: () => { throw new Error('storage unavailable'); },
+  };
+  const { toggle, root } = createSidebar({ storage: failingStorage });
+
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(() => act(() => toggle.click())).not.toThrow();
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+});
