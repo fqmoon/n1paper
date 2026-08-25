@@ -14,13 +14,11 @@ import { PaperWorkspace } from './paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
 
-type PaperList = Awaited<ReturnType<PaperWorkspace['listPapers']>>;
 type Preset = ToolbarPreset & { brush: Brush; layer: number };
-type WorkspaceActions = {
-  selectPaper(id: string): Promise<void>;
-  createPaper(): Promise<void>;
-  renamePaper(id: string, name: string): Promise<void>;
-  deletePaper(id: string): Promise<void>;
+type WorkspaceSession = {
+  autosave: AutosaveScheduler;
+  blankPaperBytes: Uint8Array;
+  workspace: PaperWorkspace;
 };
 
 const presets: Record<string, Preset> = {
@@ -33,27 +31,17 @@ const presets: Record<string, Preset> = {
 export function App() {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [paper, setPaper] = useState<N1Paper | null>(null);
-  const [papers, setPapers] = useState<PaperList>([]);
-  const [currentPaperId, setCurrentPaperId] = useState<string | null>(null);
+  const [workspaceSession, setWorkspaceSession] = useState<WorkspaceSession | null>(null);
   const [selectedPreset, setSelectedPreset] = useState('black');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
-  const [sidebarRoot, setSidebarRoot] = useState<HTMLElement | null>(null);
   const [triggerRoot, setTriggerRoot] = useState<HTMLElement | null>(null);
   const paperRef = useRef<N1Paper | null>(null);
   const workspaceRef = useRef<PaperWorkspace | null>(null);
-  const workspaceActionsRef = useRef<WorkspaceActions | null>(null);
   const statusEventsRef = useRef(new EventTarget());
   const statusElementRef = useRef<HTMLDivElement>(null);
   const workspaceBusyRef = useRef(false);
-
-  const refreshPaperList = async () => {
-    const workspace = workspaceRef.current;
-    if (!workspace) return;
-    setPapers(await workspace.listPapers());
-    setCurrentPaperId(workspace.getCurrentPaperId());
-  };
 
   const selectPreset = (id: string) => {
     const preset = presets[id];
@@ -140,52 +128,10 @@ export function App() {
         };
         nextPaper.addEventListener('contentchange', handleChange);
         nextPaper.addEventListener('viewchange', handleChange);
-        await refreshPaperList();
-
-        const selectPaper = async (id: string) => {
-          if (id === workspace.getCurrentPaperId()) return;
-          await autosave.flush();
-          const previousBytes = nextPaper.exportPaperFile();
-          nextPaper.importPaperFile(await workspace.loadPaper(id));
-          try {
-            await workspace.setCurrentPaper(id);
-          } catch (caught) {
-            nextPaper.importPaperFile(previousBytes);
-            throw caught;
-          }
-          await refreshPaperList();
-        };
-        const createPaper = async () => {
-          await autosave.flush();
-          const previousBytes = nextPaper.exportPaperFile();
-          nextPaper.importPaperFile(blankPaperBytes);
-          try {
-            await workspace.createPaper(blankPaperBytes.slice());
-          } catch (caught) {
-            nextPaper.importPaperFile(previousBytes);
-            throw caught;
-          }
-          await refreshPaperList();
-        };
-        const renamePaper = async (id: string, name: string) => {
-          await autosave.flush();
-          await workspace.renamePaper(id, name);
-          await refreshPaperList();
-        };
-        const deletePaper = async (id: string) => {
-          await autosave.flush();
-          const deletingCurrentPaper = id === workspace.getCurrentPaperId();
-          const nextPaperId = await workspace.deletePaper(id);
-          if (deletingCurrentPaper) {
-            if (nextPaperId === null) {
-              await workspace.createPaper(blankPaperBytes.slice());
-              nextPaper.importPaperFile(blankPaperBytes);
-            } else nextPaper.importPaperFile(await workspace.loadPaper(nextPaperId));
-          }
-          await refreshPaperList();
-        };
-        workspaceActionsRef.current = { selectPaper, createPaper, renamePaper, deletePaper };
-        if (!disposed) setPaper(nextPaper);
+        if (!disposed) {
+          setWorkspaceSession({ autosave, blankPaperBytes, workspace });
+          setPaper(nextPaper);
+        }
       } catch (caught) {
         if (!disposed) setError((caught as Error).message);
       }
@@ -221,22 +167,18 @@ export function App() {
   return (
     <>
       <div ref={setLayoutRoot} className="app-shell">
-        <aside ref={setSidebarRoot} id="sidebar" className="sidebar" aria-label="工作区侧栏">
-          {paper && canvas && layoutRoot && sidebarRoot && triggerRoot && (
-            <Sidebar
-              root={sidebarRoot}
-              layoutRoot={layoutRoot}
-              triggerRoot={triggerRoot}
-              canvas={canvas}
-              papers={papers}
-              currentPaperId={currentPaperId}
-              onSelect={(id) => { void runWorkspaceOperation(async () => { await workspaceActionsRef.current?.selectPaper(id); }); }}
-              onCreate={() => { void runWorkspaceOperation(async () => { await workspaceActionsRef.current?.createPaper(); }); }}
-              onRename={(id, name) => { void runWorkspaceOperation(async () => { await workspaceActionsRef.current?.renamePaper(id, name); }); }}
-              onDelete={(id) => { void runWorkspaceOperation(async () => { await workspaceActionsRef.current?.deletePaper(id); }); }}
-            />
-          )}
-        </aside>
+        {paper && canvas && layoutRoot && triggerRoot && workspaceSession && (
+          <Sidebar
+            layoutRoot={layoutRoot}
+            triggerRoot={triggerRoot}
+            canvas={canvas}
+            paper={paper}
+            workspace={workspaceSession.workspace}
+            autosave={workspaceSession.autosave}
+            blankPaperBytes={workspaceSession.blankPaperBytes}
+            onWorkspaceOperation={(operation) => { void runWorkspaceOperation(operation); }}
+          />
+        )}
         <main className="main">
           <header className="topbar"><div ref={setTriggerRoot}></div></header>
           <div className="canvas-area">

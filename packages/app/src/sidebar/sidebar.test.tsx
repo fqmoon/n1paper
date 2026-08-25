@@ -4,6 +4,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { AutosaveScheduler } from '@/autosave-scheduler';
+import type { PaperWorkspace } from '@/paper-workspace';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,27 +41,33 @@ function createStorage(initialValue: string | null = null) {
 function createSidebar({ narrow = false, storage = createStorage() } = {}) {
   document.body.innerHTML = `
     <div id="root" class="app-shell">
-      <aside id="sidebar" class="sidebar" aria-label="工作区侧栏"></aside>
+      <div id="sidebar-react-root"></div>
       <main class="main"><header class="topbar"><div id="trigger-root"></div></header></main>
       <canvas id="canvas"></canvas>
     </div>
   `;
   const mediaQueryList = createMediaQueryList(narrow);
+  const workspace = {
+    getCurrentPaperId: () => null,
+    listPapers: () => new Promise<never[]>(() => {}),
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({
+    saveCurrentPaper: async () => {},
+    showError: () => {},
+  });
   act(() => {
-    reactRoot = createRoot(document.querySelector('#sidebar')!);
+    reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
     reactRoot.render(<Sidebar
-      root={document.querySelector('#sidebar')!}
       layoutRoot={document.querySelector('#root')!}
       triggerRoot={document.querySelector('#trigger-root')!}
       canvas={document.querySelector('#canvas')!}
       mediaQueryList={mediaQueryList}
       storage={storage}
-      papers={[]}
-      currentPaperId={null}
-      onSelect={vi.fn()}
-      onCreate={vi.fn()}
-      onRename={vi.fn()}
-      onDelete={vi.fn()}
+      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: () => {} }}
+      workspace={workspace}
+      autosave={autosave}
+      blankPaperBytes={new Uint8Array()}
+      onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });
   return {
