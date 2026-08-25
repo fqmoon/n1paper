@@ -16,9 +16,11 @@
   display: flex;
   align-items: center;
   border-radius: var(--radius-control);
+  transition: background-color var(--motion-fast) ease;
 }
 
 .row + .row { margin-top: 0.25rem; }
+.row:hover { background: var(--control-quiet-bg); }
 .selected { background: var(--paper-selected-bg); font-weight: 500; }
 
 .paperButton {
@@ -28,6 +30,8 @@
   overflow: hidden;
   padding-inline: 0.625rem;
 }
+
+.row .paperButton:hover, .row .menuButton:hover { background: transparent; }
 
 .paperName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
