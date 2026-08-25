@@ -25,6 +25,7 @@ function createList() {
   const onSelect = vi.fn();
   const onCreate = vi.fn();
   const onRename = vi.fn();
+  const onExport = vi.fn();
   const onDelete = vi.fn();
   reactRoot = createRoot(root);
   renderList = (papers, currentPaperId) => {
@@ -35,11 +36,12 @@ function createList() {
         onSelect={onSelect}
         onCreate={onCreate}
         onRename={onRename}
+        onExport={onExport}
         onDelete={onDelete}
       />,
     );
   };
-  return { root, onSelect, onCreate, onRename, onDelete };
+  return { root, onSelect, onCreate, onRename, onExport, onDelete };
 }
 
 test('renders papers and marks the current paper', () => {
@@ -93,6 +95,22 @@ test('opens only one item menu and closes it with Escape or an outside pointer',
   act(() => menuButtons[0].click());
   act(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
   expect(document.querySelector('[role="menu"][data-open]')).toBeNull();
+});
+
+test('exports the Paper represented by its menu item', () => {
+  const { root, onExport } = createList();
+  act(() => renderList?.([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ], 'one'));
+
+  const menuButtons = root.querySelectorAll<HTMLButtonElement>('[aria-label$="的菜单"]');
+  act(() => menuButtons[1].click());
+  const exportButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((button) => button.textContent === '导出');
+  act(() => exportButton?.click());
+
+  expect(onExport).toHaveBeenCalledWith('two', 'Two');
 });
 
 test('renames inline, trims the name, rejects an empty name, and supports cancel', () => {

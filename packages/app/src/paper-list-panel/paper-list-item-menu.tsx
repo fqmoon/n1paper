@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { EllipsisIcon, PencilIcon, TrashIcon } from 'lucide-react';
+import { DownloadIcon, EllipsisIcon, PencilIcon, TrashIcon } from 'lucide-react';
 import { Button } from '@/components/button/Button';
 import {
   DropdownMenu,
@@ -16,6 +16,7 @@ interface PaperListItemMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRename: () => void;
+  onExport: () => void;
   onDelete: () => void;
 }
 
@@ -24,6 +25,7 @@ export function PaperListItemMenu({
   open,
   onOpenChange,
   onRename,
+  onExport,
   onDelete,
 }: PaperListItemMenuProps) {
   return (
@@ -45,6 +47,10 @@ export function PaperListItemMenu({
         <DropdownMenuItem onClick={onRename}>
           <PencilIcon />
           重命名
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onExport}>
+          <DownloadIcon />
+          导出
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={onDelete}>
           <TrashIcon />

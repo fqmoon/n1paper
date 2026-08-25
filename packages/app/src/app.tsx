@@ -8,7 +8,6 @@ import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
 import { PaperCanvas } from './components/paper-canvas';
-import { downloadBytes } from './local-file';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
@@ -190,7 +189,6 @@ export function App() {
               onClearLayer={() => { if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer(); }}
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
-              onExport={() => downloadBytes(paper.exportPaperFile(), 'paper.n1paper')}
             />}
             <div id="error-message" role="alert" style={{ display: error ? 'block' : undefined }}>{error}</div>
             <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>

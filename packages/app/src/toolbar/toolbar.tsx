@@ -18,7 +18,6 @@ export interface ToolbarProps {
   presets: ToolbarPreset[];
   selectedPreset: string;
   onClearLayer(): void;
-  onExport(): void;
   onRedo(): void;
   onSelectPreset(id: string): void;
   onUndo(): void;
@@ -28,15 +27,12 @@ export function Toolbar({
   presets,
   selectedPreset,
   onClearLayer,
-  onExport,
   onRedo,
   onSelectPreset,
   onUndo,
 }: ToolbarProps) {
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
-      <button className={styles.fileButton} type="button" onClick={onExport}>导出</button>
-      <div className={styles.separator} aria-hidden="true"></div>
       <button className={styles.iconButton} type="button" aria-label="撤销" onClick={onUndo}>
         <Undo2 size={20} strokeWidth={2.25} aria-hidden="true" />
       </button>

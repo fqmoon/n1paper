@@ -41,14 +41,14 @@ test('initialize permits an empty workspace', async () => {
     expect(workspace.getCurrentPaperId()).toBeNull();
 });
 
-test('createPaper uses injected values, local default name, and selects the paper', async () => {
+test('createPaper uses injected values, compact local default name, and selects the paper', async () => {
     const date = new Date(2026, 7, 3, 9, 5);
     const workspace = createWorkspace(['paper-a'], [date]);
     const metadata = await workspace.createPaper(new Uint8Array([1]));
 
     expect(metadata).toEqual({
         id: 'paper-a',
-        name: '2026-08-03 09:05',
+        name: '20260803_0905',
         createdAt: date.getTime(),
         updatedAt: date.getTime(),
     });

@@ -13,7 +13,7 @@ function comparePapers(left: PaperMetadata, right: PaperMetadata): number {
 function formatLocalName(value: Date | number): string {
     const date = value instanceof Date ? value : new Date(value);
     const part = (number: number) => String(number).padStart(2, '0');
-    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())} ${part(date.getHours())}:${part(date.getMinutes())}`;
+    return `${date.getFullYear()}${part(date.getMonth() + 1)}${part(date.getDate())}_${part(date.getHours())}${part(date.getMinutes())}`;
 }
 
 /** Manage Paper metadata, data, and the current selection within one Workspace. */

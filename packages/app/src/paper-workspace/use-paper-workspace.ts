@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
+import { downloadBytes, makePaperFilename } from '@/local-file';
 import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
 import type { PaperWorkspace } from './paper-workspace';
 
@@ -74,6 +75,13 @@ export function usePaperWorkspace({
     });
   };
 
+  const exportPaper = (id: string, name: string) => {
+    onWorkspaceOperation(async () => {
+      await autosave.flush();
+      downloadBytes(await workspace.loadPaper(id), makePaperFilename(name));
+    });
+  };
+
   const deletePaper = (id: string) => {
     onWorkspaceOperation(async () => {
       await autosave.flush();
@@ -99,6 +107,7 @@ export function usePaperWorkspace({
     selectPaper,
     createPaper,
     renamePaper,
+    exportPaper,
     deletePaper,
   };
 }

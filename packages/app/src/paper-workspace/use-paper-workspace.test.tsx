@@ -133,3 +133,54 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   await act(async () => { await Promise.resolve(); });
   expect(imported).toHaveBeenLastCalledWith(new Uint8Array([9]));
 });
+
+test('flushes before exporting the requested Paper without changing the current selection', async () => {
+  let currentPaperId = 'one';
+  const loadPaper = vi.fn(async (id: string) => id === 'one' ? new Uint8Array([1]) : new Uint8Array([2]));
+  const workspace = {
+    listPapers: async () => [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
+    getCurrentPaperId: () => currentPaperId,
+    loadPaper,
+    setCurrentPaper: vi.fn(),
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const flush = vi.spyOn(autosave, 'flush');
+  const imported = vi.fn();
+  const createObjectUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:paper');
+  let clickedAnchor: HTMLAnchorElement | undefined;
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+    clickedAnchor = this;
+  });
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array([9]),
+    importPaperFile: imported,
+  }, autosave, new Uint8Array([0]));
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.exportPaper('two', 'Two: draft'));
+  await act(async () => { await Promise.resolve(); });
+
+  expect(loadPaper).toHaveBeenCalledWith('two');
+  expect(flush).toHaveBeenCalledOnce();
+  expect(currentPaperId).toBe('one');
+  expect(workspace.setCurrentPaper).not.toHaveBeenCalled();
+  expect(imported).not.toHaveBeenCalled();
+  expect(click).toHaveBeenCalledOnce();
+  expect(createObjectUrl).toHaveBeenCalledOnce();
+  expect(clickedAnchor?.download).toBe('Two_ draft.n1paper');
+
+  const callOrder: string[] = [];
+  flush.mockClear();
+  loadPaper.mockClear();
+  flush.mockImplementation(async () => { callOrder.push('flush'); });
+  loadPaper.mockImplementation(async () => {
+    callOrder.push('load');
+    return new Uint8Array([1]);
+  });
+  act(() => hook.result.exportPaper('one', 'One'));
+  await act(async () => { await Promise.resolve(); });
+
+  expect(callOrder).toEqual(['flush', 'load']);
+  expect(loadPaper).toHaveBeenLastCalledWith('one');
+  expect(currentPaperId).toBe('one');
+});

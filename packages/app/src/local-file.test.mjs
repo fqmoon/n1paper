@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { downloadBytes, readFileBytes } from './local-file';
+import { downloadBytes, makePaperFilename, readFileBytes } from './local-file';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -20,6 +20,11 @@ test('readFileBytes propagates read failures', async () => {
     const file = { arrayBuffer: () => Promise.reject(failure) };
 
     await expect(readFileBytes(file)).rejects.toBe(failure);
+});
+
+test('makePaperFilename appends the Paper extension and sanitizes invalid characters', () => {
+    expect(makePaperFilename('Meeting notes')).toBe('Meeting notes.n1paper');
+    expect(makePaperFilename('A<B>:"/\\|?*')).toBe('A_B________.n1paper');
 });
 
 test('downloadBytes writes the expected blob, filename, and releases its URL', async () => {

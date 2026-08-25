@@ -11,6 +11,11 @@ function asBlobPart(bytes: Uint8Array | ArrayBuffer): ArrayBuffer {
     throw new TypeError('bytes must be Uint8Array or ArrayBuffer');
 }
 
+/** Return a filesystem-safe filename for a Paper download. */
+export function makePaperFilename(name: string): string {
+    return `${name.replace(/[<>:"/\\|?*]/g, '_')}.n1paper`;
+}
+
 /** Download binary data using the browser's standard download mechanism. */
 export function downloadBytes(bytes: Uint8Array | ArrayBuffer, filename: string): void {
     const blob = new Blob([asBlobPart(bytes)], { type: 'application/octet-stream' });

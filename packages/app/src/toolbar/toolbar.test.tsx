@@ -22,7 +22,6 @@ function createToolbar() {
   document.body.innerHTML = '<div id="toolbar-root"></div>';
   const callbacks = {
     onClearLayer: vi.fn(),
-    onExport: vi.fn(),
     onRedo: vi.fn(),
     onSelectPreset: vi.fn(),
     onUndo: vi.fn(),
@@ -83,16 +82,15 @@ test('clears only when the controller reports the eraser is already selected', (
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
 });
 
-test('forwards export, undo, and redo commands', () => {
+test('forwards undo and redo commands without rendering export', () => {
   const callbacks = createToolbar();
 
   act(() => document.querySelector<HTMLButtonElement>('button:not([aria-pressed])[aria-label="撤销"]')!.click());
   act(() => document.querySelector<HTMLButtonElement>('button:not([aria-pressed])[aria-label="重做"]')!.click());
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '导出')!.click());
 
   expect(callbacks.onUndo).toHaveBeenCalledOnce();
   expect(callbacks.onRedo).toHaveBeenCalledOnce();
-  expect(callbacks.onExport).toHaveBeenCalledOnce();
+  expect(Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '导出')).toBeUndefined();
 });
 
 test('renders undo and redo as icon-only accessible controls', () => {
