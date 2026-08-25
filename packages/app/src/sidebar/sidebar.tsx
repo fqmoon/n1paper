@@ -6,11 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
-import {
-  PaperListPanel,
-  type PaperListEntry,
-} from '@/paper-list-panel/paper-list-panel';
-import type { PaperWorkspace } from '@/paper-workspace';
+import { PaperListPanel } from '@/paper-list-panel/paper-list-panel';
+import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
+import { usePaperWorkspace } from '@/paper-workspace/use-paper-workspace';
 
 export const NARROW_MEDIA_QUERY = '(max-width: 899px)';
 export const SIDEBAR_STATE_STORAGE_KEY = 'n1paper.app.sidebar-open';
@@ -75,8 +73,6 @@ export function Sidebar({
   triggerRoot,
   workspace,
 }: SidebarProps) {
-  const [papers, setPapers] = useState<PaperListEntry[]>([]);
-  const [currentPaperId, setCurrentPaperId] = useState<string | null>(null);
   const [mode, setMode] = useState<SidebarMode>(mediaQueryList.matches ? 'narrow' : 'wide');
   const [wideOpen, setWideOpen] = useState(() => readStoredWideOpen(storage));
   const [narrowOpen, setNarrowOpen] = useState(false);
@@ -86,69 +82,13 @@ export function Sidebar({
   const root = useRef<HTMLElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
   const isOpen = mode === 'wide' ? wideOpen : narrowOpen;
-
-  const refreshPaperList = async () => {
-    setPapers(await workspace.listPapers());
-    setCurrentPaperId(workspace.getCurrentPaperId());
-  };
-
-  const selectPaper = (id: string) => {
-    onWorkspaceOperation(async () => {
-      if (id === workspace.getCurrentPaperId()) return;
-      await autosave.flush();
-      const previousBytes = paper.exportPaperFile();
-      paper.importPaperFile(await workspace.loadPaper(id));
-      try {
-        await workspace.setCurrentPaper(id);
-      } catch (caught) {
-        paper.importPaperFile(previousBytes);
-        throw caught;
-      }
-      await refreshPaperList();
-    });
-  };
-
-  const createPaper = () => {
-    onWorkspaceOperation(async () => {
-      await autosave.flush();
-      const previousBytes = paper.exportPaperFile();
-      paper.importPaperFile(blankPaperBytes);
-      try {
-        await workspace.createPaper(blankPaperBytes.slice());
-      } catch (caught) {
-        paper.importPaperFile(previousBytes);
-        throw caught;
-      }
-      await refreshPaperList();
-    });
-  };
-
-  const renamePaper = (id: string, name: string) => {
-    onWorkspaceOperation(async () => {
-      await autosave.flush();
-      await workspace.renamePaper(id, name);
-      await refreshPaperList();
-    });
-  };
-
-  const deletePaper = (id: string) => {
-    onWorkspaceOperation(async () => {
-      await autosave.flush();
-      const deletingCurrentPaper = id === workspace.getCurrentPaperId();
-      const nextPaperId = await workspace.deletePaper(id);
-      if (deletingCurrentPaper) {
-        if (nextPaperId === null) {
-          await workspace.createPaper(blankPaperBytes.slice());
-          paper.importPaperFile(blankPaperBytes);
-        } else paper.importPaperFile(await workspace.loadPaper(nextPaperId));
-      }
-      await refreshPaperList();
-    });
-  };
-
-  useEffect(() => {
-    void refreshPaperList();
-  }, [workspace]);
+  const paperWorkspace = usePaperWorkspace({
+    autosave,
+    blankPaperBytes,
+    onWorkspaceOperation,
+    paper,
+    workspace,
+  });
 
   const setOpen = (open: boolean) => {
     if (mode === 'wide') {
@@ -239,12 +179,12 @@ export function Sidebar({
         <div className="sidebar-content">
           <div className="paper-list-panel">
             <PaperListPanel
-              papers={papers}
-              currentPaperId={currentPaperId}
-              onSelect={selectPaper}
-              onCreate={createPaper}
-              onRename={renamePaper}
-              onDelete={deletePaper}
+              papers={paperWorkspace.papers}
+              currentPaperId={paperWorkspace.currentPaperId}
+              onSelect={paperWorkspace.selectPaper}
+              onCreate={paperWorkspace.createPaper}
+              onRename={paperWorkspace.renamePaper}
+              onDelete={paperWorkspace.deletePaper}
             />
           </div>
         </div>

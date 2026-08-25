@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import * as browserStorage from './browser-storage';
-import type { PaperMetadata, PaperStorage } from './browser-storage';
+import * as browserStorage from '../browser-storage';
+import type { PaperMetadata, PaperStorage } from '../browser-storage';
 
 function comparePapers(left: PaperMetadata, right: PaperMetadata): number {
     if (left.createdAt > right.createdAt) return -1;

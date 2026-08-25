@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AutosaveScheduler } from '@/autosave-scheduler';
-import type { PaperWorkspace } from '@/paper-workspace';
+import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -222,4 +222,96 @@ test('falls back safely when sidebar storage is unavailable', () => {
   expect(root.classList.contains('sidebar-open')).toBe(true);
   expect(() => act(() => toggle.click())).not.toThrow();
   expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+});
+
+test('loads and operates on Papers through the Sidebar', async () => {
+  let currentPaperId = 'one';
+  const papers = [
+    { id: 'one', name: 'One', bytes: new Uint8Array([1]) },
+    { id: 'two', name: 'Two', bytes: new Uint8Array([2]) },
+  ];
+  const workspace = {
+    getCurrentPaperId: () => currentPaperId,
+    listPapers: async () => papers.map(({ id, name }) => ({ id, name })),
+    loadPaper: async (id: string) => papers.find((paper) => paper.id === id)!.bytes,
+    setCurrentPaper: async (id: string) => { currentPaperId = id; },
+    createPaper: async (bytes: Uint8Array) => {
+      papers.push({ id: 'three', name: 'Three', bytes: new Uint8Array(bytes) });
+      currentPaperId = 'three';
+    },
+    renamePaper: async (id: string, name: string) => {
+      papers.find((paper) => paper.id === id)!.name = name;
+    },
+    deletePaper: async (id: string) => {
+      papers.splice(papers.findIndex((paper) => paper.id === id), 1);
+      currentPaperId = 'two';
+      return currentPaperId;
+    },
+  } as unknown as PaperWorkspace;
+  document.body.innerHTML = `
+    <div id="root" class="app-shell">
+      <div id="sidebar-react-root"></div>
+      <main class="main"><header class="topbar"><div id="trigger-root"></div></header></main>
+      <canvas id="canvas"></canvas>
+    </div>
+  `;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const flush = vi.spyOn(autosave, 'flush');
+  act(() => {
+    reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
+    reactRoot.render(<Sidebar
+      layoutRoot={document.querySelector('#root')!}
+      triggerRoot={document.querySelector('#trigger-root')!}
+      canvas={document.querySelector('#canvas')!}
+      mediaQueryList={createMediaQueryList(false)}
+      storage={createStorage()}
+      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: () => {} }}
+      workspace={workspace}
+      autosave={autosave}
+      blankPaperBytes={new Uint8Array()}
+      onWorkspaceOperation={(operation) => { void operation(); }}
+    />);
+  });
+
+  await act(async () => { await Promise.resolve(); });
+
+  const paperButtons = document.querySelectorAll<HTMLButtonElement>('[data-paper-id]');
+  expect(Array.from(paperButtons).map((button) => button.textContent)).toEqual(['One', 'Two']);
+  expect(paperButtons[0].getAttribute('aria-current')).toBe('true');
+
+  act(() => paperButtons[1].click());
+  await act(async () => { await Promise.resolve(); });
+  expect(document.querySelector('[data-paper-id="two"]')?.getAttribute('aria-current')).toBe('true');
+
+  const create = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '新建');
+  act(() => create?.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(document.querySelector('[data-paper-id="three"]')?.getAttribute('aria-current')).toBe('true');
+
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Three 的菜单"]')?.click());
+  const rename = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((button) => button.textContent === '重命名');
+  act(() => rename?.click());
+  const input = document.querySelector<HTMLInputElement>('[aria-label="重命名 Three"]')!;
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  act(() => {
+    valueSetter?.call(input, 'Renamed');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await act(async () => { await Promise.resolve(); });
+  expect(document.querySelector('[data-paper-id="three"]')?.textContent).toBe('Renamed');
+
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Renamed 的菜单"]')?.click());
+  const remove = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((button) => button.textContent === '删除');
+  act(() => remove?.click());
+  const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '删除' && button.closest('[role="alertdialog"]'));
+  act(() => confirm?.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(document.querySelector('[data-paper-id="three"]')).toBeNull();
+  expect(document.querySelector('[data-paper-id="two"]')?.getAttribute('aria-current')).toBe('true');
+  expect(flush).toHaveBeenCalledTimes(4);
 });

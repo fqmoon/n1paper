@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { useEffect, useState } from 'react';
+
+import type { AutosaveScheduler } from '@/autosave-scheduler';
+import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
+import type { PaperWorkspace } from './paper-workspace';
+
+interface EditablePaper {
+  exportPaperFile(): Uint8Array;
+  importPaperFile(bytes: Uint8Array): void;
+}
+
+interface UsePaperWorkspaceOptions {
+  autosave: AutosaveScheduler;
+  blankPaperBytes: Uint8Array;
+  onWorkspaceOperation(operation: () => Promise<void>): void;
+  paper: EditablePaper;
+  workspace: PaperWorkspace;
+}
+
+export function usePaperWorkspace({
+  autosave,
+  blankPaperBytes,
+  onWorkspaceOperation,
+  paper,
+  workspace,
+}: UsePaperWorkspaceOptions) {
+  const [papers, setPapers] = useState<PaperListEntry[]>([]);
+  const [currentPaperId, setCurrentPaperId] = useState<string | null>(null);
+
+  const refreshPaperList = async () => {
+    setPapers(await workspace.listPapers());
+    setCurrentPaperId(workspace.getCurrentPaperId());
+  };
+
+  const selectPaper = (id: string) => {
+    onWorkspaceOperation(async () => {
+      if (id === workspace.getCurrentPaperId()) return;
+      await autosave.flush();
+      const previousBytes = paper.exportPaperFile();
+      paper.importPaperFile(await workspace.loadPaper(id));
+      try {
+        await workspace.setCurrentPaper(id);
+      } catch (caught) {
+        paper.importPaperFile(previousBytes);
+        throw caught;
+      }
+      await refreshPaperList();
+    });
+  };
+
+  const createPaper = () => {
+    onWorkspaceOperation(async () => {
+      await autosave.flush();
+      const previousBytes = paper.exportPaperFile();
+      paper.importPaperFile(blankPaperBytes);
+      try {
+        await workspace.createPaper(blankPaperBytes.slice());
+      } catch (caught) {
+        paper.importPaperFile(previousBytes);
+        throw caught;
+      }
+      await refreshPaperList();
+    });
+  };
+
+  const renamePaper = (id: string, name: string) => {
+    onWorkspaceOperation(async () => {
+      await autosave.flush();
+      await workspace.renamePaper(id, name);
+      await refreshPaperList();
+    });
+  };
+
+  const deletePaper = (id: string) => {
+    onWorkspaceOperation(async () => {
+      await autosave.flush();
+      const deletingCurrentPaper = id === workspace.getCurrentPaperId();
+      const nextPaperId = await workspace.deletePaper(id);
+      if (deletingCurrentPaper) {
+        if (nextPaperId === null) {
+          await workspace.createPaper(blankPaperBytes.slice());
+          paper.importPaperFile(blankPaperBytes);
+        } else paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+      }
+      await refreshPaperList();
+    });
+  };
+
+  useEffect(() => {
+    void refreshPaperList();
+  }, [workspace]);
+
+  return {
+    papers,
+    currentPaperId,
+    selectPaper,
+    createPaper,
+    renamePaper,
+    deletePaper,
+  };
+}

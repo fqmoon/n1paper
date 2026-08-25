@@ -10,7 +10,7 @@ import { AutosaveScheduler } from './autosave-scheduler';
 import { PaperCanvas } from './components/paper-canvas';
 import { downloadBytes } from './local-file';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
-import { PaperWorkspace } from './paper-workspace';
+import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
 
