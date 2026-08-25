@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import clsx from 'clsx';
+import { Redo2, Undo2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 import styles from './toolbar.module.css';
@@ -36,8 +37,12 @@ export function Toolbar({
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
       <button className={styles.fileButton} type="button" onClick={onExport}>导出</button>
       <div className={styles.separator} aria-hidden="true"></div>
-      <button className={styles.iconButton} type="button" aria-label="撤销" onClick={onUndo}>↩</button>
-      <button className={styles.iconButton} type="button" aria-label="重做" onClick={onRedo}>↪</button>
+      <button className={styles.iconButton} type="button" aria-label="撤销" onClick={onUndo}>
+        <Undo2 size={20} strokeWidth={2.25} aria-hidden="true" />
+      </button>
+      <button className={styles.iconButton} type="button" aria-label="重做" onClick={onRedo}>
+        <Redo2 size={20} strokeWidth={2.25} aria-hidden="true" />
+      </button>
       <div className={styles.separator} aria-hidden="true"></div>
       {presets.map((preset) => {
         const isSelected = preset.id === selectedPreset;

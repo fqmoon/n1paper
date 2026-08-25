@@ -83,13 +83,29 @@ body {
 
 .sidebar-header button,
 .sidebar-toggle {
-  padding: 7px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 8px;
   background: #ffffff;
   color: #333333;
   cursor: pointer;
-  font-size: 13px;
+}
+
+.sidebar-header button svg,
+.sidebar-toggle svg { width: 18px; height: 18px; }
+
+.sidebar-toggle[hidden] { display: none; }
+
+.sidebar-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .paper-list-panel {
@@ -101,6 +117,30 @@ body {
 }
 
 .paper-list-panel { font-family: 'Geist Variable', sans-serif; }
+
+.sidebar-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 56px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+.sidebar-footer a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--sidebar-foreground);
+}
+
+.sidebar-footer a:hover { background: var(--control-quiet-bg); }
+.sidebar-footer a:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.sidebar-footer svg { width: 20px; height: 20px; }
 
 .workspace-loading {
   position: fixed;

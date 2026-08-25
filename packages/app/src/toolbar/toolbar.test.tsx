@@ -94,3 +94,15 @@ test('forwards export, undo, and redo commands', () => {
   expect(callbacks.onRedo).toHaveBeenCalledOnce();
   expect(callbacks.onExport).toHaveBeenCalledOnce();
 });
+
+test('renders undo and redo as icon-only accessible controls', () => {
+  createToolbar();
+
+  const undo = document.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!;
+  const redo = document.querySelector<HTMLButtonElement>('button[aria-label="重做"]')!;
+
+  expect(undo.textContent?.trim()).toBe('');
+  expect(undo.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(redo.textContent?.trim()).toBe('');
+  expect(redo.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});

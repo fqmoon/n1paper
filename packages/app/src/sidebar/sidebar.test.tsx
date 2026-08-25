@@ -99,6 +99,30 @@ test('starts open on wide screens and stores a changed wide preference', () => {
   expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 });
 
+test('renders the branded three-section sidebar and GitHub repository link', () => {
+  createSidebar();
+
+  expect(document.querySelector('.sidebar-header h2')?.textContent).toBe('-1paper');
+  expect(document.querySelector('.sidebar-content .paper-list-panel')).not.toBeNull();
+  const repositoryLink = document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
+  expect(repositoryLink.href).toBe('https://github.com/fqmoon/n1paper');
+  expect(repositoryLink.target).toBe('_blank');
+  expect(repositoryLink.rel).toBe('noreferrer');
+  expect(repositoryLink.getAttribute('aria-label')).toBe('在 GitHub 查看 -1paper 仓库');
+  expect(repositoryLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('renders icon-only controls with accessible labels', () => {
+  const { toggle, close } = createSidebar({ narrow: true });
+
+  expect(close.textContent?.trim()).toBe('');
+  expect(close.getAttribute('aria-label')).toBe('关闭侧栏');
+  expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(toggle.textContent?.trim()).toBe('');
+  expect(toggle.getAttribute('aria-label')).toBe('打开侧栏');
+  expect(toggle.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
 test('uses the React trigger and close control for a narrow overlay', () => {
   const { root, toggle, close } = createSidebar({ narrow: true });
 

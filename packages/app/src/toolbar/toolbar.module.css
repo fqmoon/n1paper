@@ -86,7 +86,24 @@
   animation: active-pulse 2s infinite ease-in-out;
 }
 
-.iconButton,
+.iconButton {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.iconButton svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: currentColor;
+  stroke: currentColor;
+  pointer-events: none;
+}
+
 .fileButton { padding: 8px 14px; font-size: 18px; }
 
 .separator { width: 1px; height: 28px; margin: 0 4px; background: rgba(0, 0, 0, 0.1); }
