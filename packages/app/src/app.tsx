@@ -259,6 +259,7 @@ export function App() {
         <span className="workspace-loading-spinner" aria-hidden="true"></span>
         <span>正在处理 Paper…</span>
       </div>
+      <div className="app-version">-1paper v{N1Paper.version}</div>
     </>
   );
 }
