@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useState } from 'react';
-import { PlusIcon } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,7 +48,7 @@ export function PaperListPanel({
   return (
     <>
       <Button className={styles.createButton} type="button" onClick={onCreate}>
-        <PlusIcon data-icon="inline-start" />
+        <Plus data-icon="inline-start" />
         新建
       </Button>
       <div className={styles.list} aria-label="Paper 列表">

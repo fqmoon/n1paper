@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
 .createButton {
-  justify-content: flex-start;
+  justify-content: center;
   width: 100%;
   margin-bottom: 0.625rem;
 }
@@ -45,7 +45,7 @@
   opacity: 0;
 }
 
-.row:hover .menuButton, .row:focus-within .menuButton, .menuButton[data-popup-open] { opacity: 1; }
+.row:hover .menuButton, .row:has(:focus-visible) .menuButton, .menuButton[data-popup-open] { opacity: 1; }
 
 @media (hover: none) {
   .menuButton { opacity: 1; }
