@@ -182,7 +182,9 @@ test('does not create a Paper for invalid import data and restores the runtime i
     createPaper,
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  let runtimeBytes = new Uint8Array([9]);
   const imported = vi.fn((bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
     if (bytes[0] === 0) throw new Error('invalid file');
   });
   const hook = renderHook(workspace, {
@@ -197,6 +199,8 @@ test('does not create a Paper for invalid import data and restores the runtime i
   } as File));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   expect(createPaper).not.toHaveBeenCalled();
+  expect(runtimeBytes).toEqual(new Uint8Array([9]));
+  expect(imported).toHaveBeenLastCalledWith(new Uint8Array([9]));
 
   act(() => hook.result.importPaper({
     name: 'valid.n1paper',

@@ -74,8 +74,8 @@ export function usePaperWorkspace({
       const previousBytes = paper.exportPaperFile();
 
       // SDK import validates the file before its bytes are persisted to the Workspace.
-      paper.importPaperFile(bytes);
       try {
+        paper.importPaperFile(bytes);
         await workspace.createPaper(bytes.slice(), { name: makeImportedPaperName(file.name) });
       } catch (caught) {
         paper.importPaperFile(previousBytes);
