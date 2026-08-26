@@ -4,9 +4,13 @@
 import * as browserStorage from '../browser-storage';
 import type { PaperMetadata, PaperStorage } from '../browser-storage';
 
+function getPaperSortAt(paper: PaperMetadata): number {
+    return paper.sortAt ?? paper.createdAt;
+}
+
 function comparePapers(left: PaperMetadata, right: PaperMetadata): number {
-    if (left.createdAt > right.createdAt) return -1;
-    if (left.createdAt < right.createdAt) return 1;
+    if (getPaperSortAt(left) > getPaperSortAt(right)) return -1;
+    if (getPaperSortAt(left) < getPaperSortAt(right)) return 1;
     return right.id.localeCompare(left.id);
 }
 
@@ -66,6 +70,7 @@ export class PaperWorkspace {
             name: options.name ?? formatLocalName(currentTime),
             createdAt: timestamp,
             updatedAt: timestamp,
+            sortAt: timestamp,
         };
         const workspaceMetadata = { currentPaperId: metadata.id };
 
@@ -100,6 +105,15 @@ export class PaperWorkspace {
         return this.#storage.writeWorkspace(async (storage) => {
             const metadata = this.#requirePaperMetadata(id, await storage.getPaperMetadata(id));
             const updated = { ...metadata, name, updatedAt: this.#timestamp() };
+            await storage.putPaperMetadata(updated);
+            return updated;
+        });
+    }
+
+    async movePaperToTop(id: string): Promise<PaperMetadata> {
+        return this.#storage.writeWorkspace(async (storage) => {
+            const metadata = this.#requirePaperMetadata(id, await storage.getPaperMetadata(id));
+            const updated = { ...metadata, sortAt: this.#timestamp() };
             await storage.putPaperMetadata(updated);
             return updated;
         });

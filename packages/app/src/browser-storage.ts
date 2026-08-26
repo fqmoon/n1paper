@@ -16,6 +16,7 @@ export interface PaperMetadata {
     name: string;
     createdAt: number;
     updatedAt: number;
+    sortAt?: number;
 }
 
 export interface WorkspaceMetadata {
@@ -65,6 +66,9 @@ function validatePaperMetadata(metadata: unknown): asserts metadata is PaperMeta
     if (typeof value.name !== 'string') throw new TypeError('Paper name must be a string');
     if (!Number.isFinite(value.createdAt) || !Number.isFinite(value.updatedAt)) {
         throw new TypeError('Paper timestamps must be finite numbers');
+    }
+    if (value.sortAt !== undefined && !Number.isFinite(value.sortAt)) {
+        throw new TypeError('Paper sort timestamp must be a finite number');
     }
 }
 

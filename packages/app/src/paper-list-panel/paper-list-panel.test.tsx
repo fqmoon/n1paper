@@ -25,6 +25,7 @@ function createList() {
   const onSelect = vi.fn();
   const onCreate = vi.fn();
   const onRename = vi.fn();
+  const onMoveToTop = vi.fn();
   const onExport = vi.fn();
   const onDelete = vi.fn();
   reactRoot = createRoot(root);
@@ -36,12 +37,13 @@ function createList() {
         onSelect={onSelect}
         onCreate={onCreate}
         onRename={onRename}
+        onMoveToTop={onMoveToTop}
         onExport={onExport}
         onDelete={onDelete}
       />,
     );
   };
-  return { root, onSelect, onCreate, onRename, onExport, onDelete };
+  return { root, onSelect, onCreate, onRename, onMoveToTop, onExport, onDelete };
 }
 
 test('renders papers and marks the current paper', () => {
@@ -111,6 +113,37 @@ test('exports the Paper represented by its menu item', () => {
   act(() => exportButton?.click());
 
   expect(onExport).toHaveBeenCalledWith('two', 'Two');
+});
+
+test('moves the Paper represented by its menu item to the top', () => {
+  const { root, onMoveToTop } = createList();
+  act(() => renderList?.([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ], 'one'));
+
+  const menuButtons = root.querySelectorAll<HTMLButtonElement>('[aria-label$="的菜单"]');
+  act(() => menuButtons[1].click());
+  const moveToTopButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((button) => button.textContent === '置顶');
+  act(() => moveToTopButton?.click());
+
+  expect(onMoveToTop).toHaveBeenCalledWith('two');
+});
+
+test('renders the updated Paper order', () => {
+  const { root } = createList();
+  act(() => renderList?.([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ], 'one'));
+  act(() => renderList?.([
+    { id: 'two', name: 'Two' },
+    { id: 'one', name: 'One' },
+  ], 'one'));
+
+  expect(Array.from(root.querySelectorAll('[data-paper-id]')).map((element) => element.getAttribute('data-paper-id')))
+    .toEqual(['two', 'one']);
 });
 
 test('renames inline, trims the name, rejects an empty name, and supports cancel', () => {

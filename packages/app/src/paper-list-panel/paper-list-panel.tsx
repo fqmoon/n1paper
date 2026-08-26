@@ -28,6 +28,7 @@ export interface PaperListPanelProps {
   onSelect: (id: string) => void;
   onCreate: () => void;
   onRename: (id: string, name: string) => void;
+  onMoveToTop: (id: string) => void;
   onExport: (id: string, name: string) => void;
   onDelete: (id: string) => void;
 }
@@ -38,6 +39,7 @@ export function PaperListPanel({
   onSelect,
   onCreate,
   onRename,
+  onMoveToTop,
   onExport,
   onDelete,
 }: PaperListPanelProps) {
@@ -70,6 +72,7 @@ export function PaperListPanel({
               setEditingPaperId(null);
               onRename(paper.id, name);
             }}
+            onMoveToTop={() => onMoveToTop(paper.id)}
             onExport={() => onExport(paper.id, paper.name)}
             onDelete={() => {
               setOpenMenuId(null);

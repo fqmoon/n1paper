@@ -51,18 +51,52 @@ test('createPaper uses injected values, compact local default name, and selects 
         name: '20260803_0905',
         createdAt: date.getTime(),
         updatedAt: date.getTime(),
+        sortAt: date.getTime(),
     });
     expect(workspace.getCurrentPaperId()).toBe('paper-a');
     await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: 'paper-a' });
 });
 
-test('listPapers sorts by createdAt and then id in descending order', async () => {
+test('listPapers sorts by sortAt and then id in descending order', async () => {
     const workspace = createWorkspace(['b', 'c', 'a'], [2, 1, 1]);
     await workspace.createPaper(new Uint8Array(), { name: 'B' });
     await workspace.createPaper(new Uint8Array(), { name: 'C' });
     await workspace.createPaper(new Uint8Array(), { name: 'A' });
 
     expect((await workspace.listPapers()).map(({ id }) => id)).toEqual(['b', 'c', 'a']);
+});
+
+test('listPapers uses createdAt when legacy metadata has no sortAt', async () => {
+    const workspace = createWorkspace([], []);
+    await storage.writeWorkspace((database) => Promise.all([
+        database.addPaperMetadata({ id: 'a', name: 'A', createdAt: 1, updatedAt: 1 }),
+        database.addPaperMetadata({ id: 'b', name: 'B', createdAt: 2, updatedAt: 2 }),
+        database.addPaperMetadata({ id: 'c', name: 'C', createdAt: 2, updatedAt: 2 }),
+    ]));
+
+    expect((await workspace.listPapers()).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
+});
+
+test('movePaperToTop changes only sortAt and persists the list order', async () => {
+    const workspace = createWorkspace(['a', 'b', 'c'], [1, 2, 3, 4]);
+    await workspace.createPaper(new Uint8Array(), { name: 'A' });
+    await workspace.createPaper(new Uint8Array(), { name: 'B' });
+    await workspace.createPaper(new Uint8Array(), { name: 'C' });
+    const before = await storage.readWorkspace((database) => database.getPaperMetadata('a'));
+
+    await expect(workspace.movePaperToTop('a')).resolves.toMatchObject({
+        id: 'a',
+        createdAt: 1,
+        updatedAt: 1,
+        sortAt: 4,
+    });
+    expect((await workspace.listPapers()).map(({ id }) => id)).toEqual(['a', 'c', 'b']);
+    const after = await storage.readWorkspace((database) => database.getPaperMetadata('a'));
+    expect(after).toMatchObject({ createdAt: before?.createdAt, updatedAt: before?.updatedAt, sortAt: 4 });
+
+    const reloaded = createWorkspace([], []);
+    await reloaded.initialize();
+    expect((await reloaded.listPapers()).map(({ id }) => id)).toEqual(['a', 'c', 'b']);
 });
 
 test('save updates only the target paper and rename leaves its data unchanged', async () => {

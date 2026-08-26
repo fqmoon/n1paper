@@ -140,6 +140,9 @@ test('metadata writes reject invalid values', async () => {
     await expect(storage.writeWorkspace((database) => database.addPaperMetadata(
         { id: '', name: 'Invalid', createdAt: 1, updatedAt: 1 },
     ))).rejects.toThrow(/non-empty string/);
+    await expect(storage.writeWorkspace((database) => database.addPaperMetadata(
+        { id: 'a', name: 'Invalid', createdAt: 1, updatedAt: 1, sortAt: Number.NaN },
+    ))).rejects.toThrow(/sort timestamp/);
     await expect(storage.writeWorkspace((database) =>
         // @ts-expect-error Verify runtime validation for persisted workspace data.
         database.putWorkspaceMetadata({ currentPaperId: 1 }))).rejects.toThrow(/currentPaperId/);

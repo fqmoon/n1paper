@@ -75,6 +75,13 @@ export function usePaperWorkspace({
     });
   };
 
+  const movePaperToTop = (id: string) => {
+    onWorkspaceOperation(async () => {
+      await workspace.movePaperToTop(id);
+      await refreshPaperList();
+    });
+  };
+
   const exportPaper = (id: string, name: string) => {
     onWorkspaceOperation(async () => {
       await autosave.flush();
@@ -107,6 +114,7 @@ export function usePaperWorkspace({
     selectPaper,
     createPaper,
     renamePaper,
+    movePaperToTop,
     exportPaper,
     deletePaper,
   };

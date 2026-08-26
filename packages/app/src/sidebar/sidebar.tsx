@@ -184,6 +184,7 @@ export function Sidebar({
               onSelect={paperWorkspace.selectPaper}
               onCreate={paperWorkspace.createPaper}
               onRename={paperWorkspace.renamePaper}
+              onMoveToTop={paperWorkspace.movePaperToTop}
               onExport={paperWorkspace.exportPaper}
               onDelete={paperWorkspace.deletePaper}
             />

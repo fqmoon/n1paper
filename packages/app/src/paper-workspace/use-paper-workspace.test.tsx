@@ -134,6 +134,36 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   expect(imported).toHaveBeenLastCalledWith(new Uint8Array([9]));
 });
 
+test('moves a Paper to the top, refreshes the list, and does not flush autosave', async () => {
+  const papers = [
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ];
+  const movePaperToTop = vi.fn(async (id: string) => {
+    const index = papers.findIndex((paper) => paper.id === id);
+    papers.unshift(...papers.splice(index, 1));
+  });
+  const workspace = {
+    listPapers: vi.fn(async () => [...papers]),
+    getCurrentPaperId: () => 'one',
+    movePaperToTop,
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const flush = vi.spyOn(autosave, 'flush');
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array(),
+    importPaperFile: () => {},
+  }, autosave, new Uint8Array());
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.movePaperToTop('two'));
+  await act(async () => { await Promise.resolve(); });
+
+  expect(movePaperToTop).toHaveBeenCalledWith('two');
+  expect(hook.result.papers.map((paper) => paper.id)).toEqual(['two', 'one']);
+  expect(flush).not.toHaveBeenCalled();
+});
+
 test('flushes before exporting the requested Paper without changing the current selection', async () => {
   let currentPaperId = 'one';
   const loadPaper = vi.fn(async (id: string) => id === 'one' ? new Uint8Array([1]) : new Uint8Array([2]));
