@@ -25,6 +25,7 @@ function createList() {
   const onSelect = vi.fn();
   const onCreate = vi.fn();
   const onImport = vi.fn();
+  const onClearWorkspace = vi.fn();
   const onRename = vi.fn();
   const onMoveToTop = vi.fn();
   const onExport = vi.fn();
@@ -38,6 +39,7 @@ function createList() {
         onSelect={onSelect}
         onCreate={onCreate}
         onImport={onImport}
+        onClearWorkspace={onClearWorkspace}
         onRename={onRename}
         onMoveToTop={onMoveToTop}
         onExport={onExport}
@@ -45,7 +47,7 @@ function createList() {
       />,
     );
   };
-  return { root, onSelect, onCreate, onImport, onRename, onMoveToTop, onExport, onDelete };
+  return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onMoveToTop, onExport, onDelete };
 }
 
 test('renders papers and marks the current paper', () => {
@@ -100,6 +102,38 @@ test('imports a selected file from the Workspace menu and ignores a cancelled se
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   expect(onImport).toHaveBeenCalledOnce();
+});
+
+test('requires an exact confirmation before clearing the Workspace', () => {
+  const { root, onClearWorkspace } = createList();
+  act(() => renderList?.([], null));
+
+  act(() => root.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')?.click());
+  const clearItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === '清空工作区');
+  act(() => clearItem?.click());
+
+  const dialog = document.querySelector('[role="alertdialog"]');
+  expect(dialog?.textContent).toContain('请输入“清空工作区”以确认。');
+  const input = document.querySelector<HTMLInputElement>('[aria-label="确认清空工作区"]')!;
+  const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '清空工作区' && button.closest('[role="alertdialog"]'))!;
+  expect(confirm.disabled).toBe(true);
+
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  act(() => {
+    valueSetter?.call(input, ' 清空工作区');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(confirm.disabled).toBe(true);
+
+  act(() => {
+    valueSetter?.call(input, '清空工作区');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(confirm.disabled).toBe(false);
+  act(() => confirm.click());
+  expect(onClearWorkspace).toHaveBeenCalledOnce();
 });
 
 test('opens only one item menu and closes it with Escape or an outside pointer', async () => {

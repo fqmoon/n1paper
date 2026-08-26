@@ -94,6 +94,19 @@ test('flush immediately writes a pending autosave', async () => {
     expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 });
 
+test('cancels a pending debounced autosave without writing it', async () => {
+  vi.useFakeTimers();
+  const saveCurrentPaper = vi.fn(async () => {});
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+  scheduler.requestAutoSave();
+  scheduler.cancelPendingAutoSave();
+  await vi.advanceTimersByTimeAsync(3000);
+
+  expect(saveCurrentPaper).not.toHaveBeenCalled();
+  expect(scheduler.hasUnsavedChanges).toBe(false);
+});
+
 test('flush is a no-op without a pending or running save', async () => {
     const saveCurrentPaper = vi.fn(async () => {});
     const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });

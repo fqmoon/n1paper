@@ -122,6 +122,16 @@ export function usePaperWorkspace({
     });
   };
 
+  const clearWorkspace = () => {
+    onWorkspaceOperation(async () => {
+      autosave.cancelPendingAutoSave();
+      await workspace.clear();
+      paper.importPaperFile(blankPaperBytes);
+      await workspace.createPaper(blankPaperBytes.slice());
+      await refreshPaperList();
+    });
+  };
+
   useEffect(() => {
     void refreshPaperList();
   }, [workspace]);
@@ -136,5 +146,6 @@ export function usePaperWorkspace({
     movePaperToTop,
     exportPaper,
     deletePaper,
+    clearWorkspace,
   };
 }

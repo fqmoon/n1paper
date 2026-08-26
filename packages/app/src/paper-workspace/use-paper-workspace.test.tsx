@@ -241,6 +241,45 @@ test('moves a Paper to the top, refreshes the list, and does not flush autosave'
   expect(flush).not.toHaveBeenCalled();
 });
 
+test('cancels pending autosave, clears the Workspace, and creates a blank Paper', async () => {
+  let currentPaperId: string | null = 'one';
+  const papers = [{ id: 'one', name: 'One' }];
+  const calls: string[] = [];
+  const workspace = {
+    listPapers: async () => papers.map(({ id, name }) => ({ id, name })),
+    getCurrentPaperId: () => currentPaperId,
+    clear: vi.fn(async () => {
+      calls.push('clear');
+      papers.splice(0);
+      currentPaperId = null;
+    }),
+    createPaper: vi.fn(async () => {
+      calls.push('create');
+      papers.push({ id: 'blank', name: 'Blank' });
+      currentPaperId = 'blank';
+    }),
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const cancelPendingAutoSave = vi.spyOn(autosave, 'cancelPendingAutoSave').mockImplementation(() => {
+    calls.push('cancel');
+  });
+  const imported = vi.fn((bytes: Uint8Array) => calls.push(`import:${bytes[0]}`));
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array([9]),
+    importPaperFile: imported,
+  }, autosave, new Uint8Array([0]));
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.clearWorkspace());
+  await act(async () => { await Promise.resolve(); });
+
+  expect(cancelPendingAutoSave).toHaveBeenCalledOnce();
+  expect(workspace.clear).toHaveBeenCalledOnce();
+  expect(calls).toEqual(['cancel', 'clear', 'import:0', 'create']);
+  expect(hook.result.currentPaperId).toBe('blank');
+  expect(hook.result.papers).toEqual([{ id: 'blank', name: 'Blank' }]);
+});
+
 test('flushes before exporting the requested Paper without changing the current selection', async () => {
   let currentPaperId = 'one';
   const loadPaper = vi.fn(async (id: string) => id === 'one' ? new Uint8Array([1]) : new Uint8Array([2]));

@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { EllipsisIcon, UploadIcon } from 'lucide-react';
-import { useRef } from 'react';
+import { EllipsisIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/button/Button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/dialog/AlertDialog';
+import { Input } from '@/components/input/Input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,10 +25,18 @@ import styles from './PaperListPanel.module.css';
 
 interface WorkspaceMenuProps {
   onImport: (file: File) => void;
+  onClearWorkspace: () => void;
 }
 
-export function WorkspaceMenu({ onImport }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ onImport, onClearWorkspace }: WorkspaceMenuProps) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearConfirmation, setClearConfirmation] = useState('');
+
+  const closeClearDialog = () => {
+    setClearDialogOpen(false);
+    setClearConfirmation('');
+  };
 
   return (
     <DropdownMenu>
@@ -34,6 +53,10 @@ export function WorkspaceMenu({ onImport }: WorkspaceMenuProps) {
           <UploadIcon />
           导入 Paper...
         </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={() => setClearDialogOpen(true)}>
+          <Trash2Icon />
+          清空工作区
+        </DropdownMenuItem>
       </DropdownMenuContent>
       <input
         ref={fileInput}
@@ -46,6 +69,39 @@ export function WorkspaceMenu({ onImport }: WorkspaceMenuProps) {
           event.currentTarget.value = '';
         }}
       />
+      <AlertDialog
+        open={clearDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) closeClearDialog();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>清空工作区？</AlertDialogTitle>
+            <AlertDialogDescription>
+              所有 Paper 将被永久删除。请输入“清空工作区”以确认。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input
+            aria-label="确认清空工作区"
+            value={clearConfirmation}
+            onChange={(event) => setClearConfirmation(event.target.value)}
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={closeClearDialog}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={clearConfirmation !== '清空工作区'}
+              onClick={() => {
+                onClearWorkspace();
+                closeClearDialog();
+              }}
+            >
+              清空工作区
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DropdownMenu>
   );
 }

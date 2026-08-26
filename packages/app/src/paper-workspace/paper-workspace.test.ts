@@ -163,3 +163,57 @@ test('deleting a non-current paper preserves current', async () => {
     await expect(workspace.deletePaper('b')).resolves.toBe('a');
     expect(workspace.getCurrentPaperId()).toBe('a');
 });
+
+test('clear deletes multiple Papers before a new blank Paper is created', async () => {
+    const createdAt = new Date(2026, 7, 3, 9, 5);
+    const workspace = createWorkspace(['a', 'b', 'blank'], [1, 2, createdAt]);
+    await workspace.createPaper(new Uint8Array([1]));
+    await workspace.createPaper(new Uint8Array([2]));
+
+    await workspace.clear();
+
+    await expect(workspace.listPapers()).resolves.toEqual([]);
+    expect(workspace.getCurrentPaperId()).toBeNull();
+    await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: null });
+    await expect(storage.readWorkspace((database) => database.getPaperMetadata('a'))).resolves.toBeNull();
+    await expect(storage.readWorkspace((database) => database.getPaperMetadata('b'))).resolves.toBeNull();
+    await expect(storage.readWorkspace((database) => database.getPaperData('a'))).resolves.toBeNull();
+    await expect(storage.readWorkspace((database) => database.getPaperData('b'))).resolves.toBeNull();
+
+    const blankBytes = new Uint8Array();
+    await expect(workspace.createPaper(blankBytes)).resolves.toEqual({
+        id: 'blank',
+        name: '20260803_0905',
+        createdAt: createdAt.getTime(),
+        updatedAt: createdAt.getTime(),
+        sortAt: createdAt.getTime(),
+    });
+    await expect(workspace.listPapers()).resolves.toEqual([{
+        id: 'blank',
+        name: '20260803_0905',
+        createdAt: createdAt.getTime(),
+        updatedAt: createdAt.getTime(),
+        sortAt: createdAt.getTime(),
+    }]);
+    expect(workspace.getCurrentPaperId()).toBe('blank');
+    await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: 'blank' });
+    await expect(storage.readWorkspace((database) => database.getPaperMetadata('blank'))).resolves.toMatchObject({
+        id: 'blank', name: '20260803_0905',
+    });
+    await expect(workspace.loadPaper('blank')).resolves.toEqual(blankBytes);
+});
+
+test('clear replaces a single Paper with a new blank Paper', async () => {
+    const createdAt = new Date(2026, 7, 3, 9, 5);
+    const workspace = createWorkspace(['old', 'blank'], [1, createdAt]);
+    await workspace.createPaper(new Uint8Array([1]));
+
+    await workspace.clear();
+    await workspace.createPaper(new Uint8Array());
+
+    await expect(storage.readWorkspace((database) => database.getPaperMetadata('old'))).resolves.toBeNull();
+    await expect(storage.readWorkspace((database) => database.getPaperData('old'))).resolves.toBeNull();
+    await expect(workspace.listPapers()).resolves.toHaveLength(1);
+    expect(workspace.getCurrentPaperId()).toBe('blank');
+    await expect(workspace.loadPaper('blank')).resolves.toEqual(new Uint8Array());
+});

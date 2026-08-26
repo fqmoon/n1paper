@@ -143,6 +143,20 @@ export class PaperWorkspace {
         return currentPaperId;
     }
 
+    async clear(): Promise<void> {
+        await this.#storage.writeWorkspace(async (storage) => {
+            const papers = await storage.listPaperMetadata();
+            await Promise.all([
+                ...papers.flatMap((paper) => [
+                    storage.deletePaperMetadata(paper.id),
+                    storage.deletePaperData(paper.id),
+                ]),
+                storage.putWorkspaceMetadata({ currentPaperId: null }),
+            ]);
+        });
+        this.#currentPaperId = null;
+    }
+
     getCurrentPaperId(): string | null {
         return this.#currentPaperId;
     }

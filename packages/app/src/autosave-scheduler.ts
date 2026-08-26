@@ -45,6 +45,15 @@ export class AutosaveScheduler {
         this._requestSave(false);
     }
 
+    /** Discard a debounced autosave when its changes are intentionally replaced. */
+    cancelPendingAutoSave(): void {
+        if (this._saveTimer === null) return;
+        this._clearTimer();
+        this._savePending = false;
+        this._savedGeneration = this._generation;
+        this._notifyUnsavedChanges();
+    }
+
     get hasUnsavedChanges(): boolean {
         return this._savedGeneration < this._generation;
     }
@@ -138,7 +147,7 @@ export class AutosaveScheduler {
 
         try {
             await this._saveCurrentPaper();
-            this._savedGeneration = generation;
+            this._savedGeneration = Math.max(this._savedGeneration, generation);
         } catch (caught) {
             error = caught instanceof Error ? caught : new Error(String(caught));
         } finally {
