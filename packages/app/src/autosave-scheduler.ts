@@ -46,12 +46,16 @@ export class AutosaveScheduler {
         this._requestSave(false);
     }
 
-    /** Discard debounced changes and wait for any active write to finish. */
-    discardPendingAndWait(): Promise<void> {
+    /** Discard debounced changes without interrupting an active write. */
+    discardPending(): void {
         this._clearTimer();
         if (!this._immediatePending) this._savePending = false;
         this._savedGeneration = this._generation;
         this._notifyUnsavedChanges();
+    }
+
+    /** Wait until no write is running or pending without changing scheduler state. */
+    waitForIdle(): Promise<void> {
         if (!this._saveRunning && !this._savePending) return Promise.resolve();
         return new Promise((resolve) => this._idleWaiters.push(resolve));
     }

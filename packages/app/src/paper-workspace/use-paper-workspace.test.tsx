@@ -241,7 +241,7 @@ test('moves a Paper to the top, refreshes the list, and does not flush autosave'
   expect(flush).not.toHaveBeenCalled();
 });
 
-test('waits for autosave before clearing the Workspace and creating a blank Paper', async () => {
+test('discards pending autosave and waits before clearing the Workspace and creating a blank Paper', async () => {
   let currentPaperId: string | null = 'one';
   const papers = [{ id: 'one', name: 'One' }];
   const calls: string[] = [];
@@ -262,8 +262,11 @@ test('waits for autosave before clearing the Workspace and creating a blank Pape
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   let releaseAutosave: (() => void) | undefined;
   const autosaveBarrier = new Promise<void>((resolve) => { releaseAutosave = resolve; });
-  const discardPendingAndWait = vi.spyOn(autosave, 'discardPendingAndWait').mockImplementation(async () => {
+  const discardPending = vi.spyOn(autosave, 'discardPending').mockImplementation(() => {
     calls.push('discard');
+  });
+  const waitForIdle = vi.spyOn(autosave, 'waitForIdle').mockImplementation(async () => {
+    calls.push('wait');
     await autosaveBarrier;
   });
   const imported = vi.fn((bytes: Uint8Array) => calls.push(`import:${bytes[0]}`));
@@ -276,11 +279,12 @@ test('waits for autosave before clearing the Workspace and creating a blank Pape
   act(() => hook.result.clearWorkspace());
   await act(async () => { await Promise.resolve(); });
 
-  expect(discardPendingAndWait).toHaveBeenCalledOnce();
+  expect(discardPending).toHaveBeenCalledOnce();
+  expect(waitForIdle).toHaveBeenCalledOnce();
   expect(workspace.clear).not.toHaveBeenCalled();
   await act(async () => { releaseAutosave?.(); });
   expect(workspace.clear).toHaveBeenCalledOnce();
-  expect(calls).toEqual(['discard', 'clear', 'import:0', 'create']);
+  expect(calls).toEqual(['discard', 'wait', 'clear', 'import:0', 'create']);
   expect(hook.result.currentPaperId).toBe('blank');
   expect(hook.result.papers).toEqual([{ id: 'blank', name: 'Blank' }]);
 });
