@@ -134,6 +134,79 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   expect(imported).toHaveBeenLastCalledWith(new Uint8Array([9]));
 });
 
+test('imports a Paper as the current Paper after flushing the previous Paper', async () => {
+  let currentPaperId = 'one';
+  const papers = [{ id: 'one', name: 'One', bytes: new Uint8Array([1]) }];
+  const calls: string[] = [];
+  const createPaper = vi.fn(async (bytes: Uint8Array, options: { name?: string }) => {
+    calls.push('create');
+    papers.push({ id: 'two', name: options.name!, bytes: new Uint8Array(bytes) });
+    currentPaperId = 'two';
+  });
+  const workspace = {
+    listPapers: vi.fn(async () => papers.map(({ id, name }) => ({ id, name }))),
+    getCurrentPaperId: () => currentPaperId,
+    createPaper,
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  vi.spyOn(autosave, 'flush').mockImplementation(async () => { calls.push('flush'); });
+  const imported = vi.fn((bytes: Uint8Array) => { calls.push(`import:${bytes[0]}`); });
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array([9]),
+    importPaperFile: imported,
+  }, autosave, new Uint8Array([0]));
+
+  await act(async () => { await Promise.resolve(); });
+  const file = {
+    name: 'meeting-note.N1PAPER',
+    arrayBuffer: async () => new Uint8Array([2]).buffer,
+  } as File;
+  act(() => hook.result.importPaper(file));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+  expect(calls).toEqual(['flush', 'import:2', 'create']);
+  expect(createPaper).toHaveBeenCalledWith(new Uint8Array([2]), { name: 'meeting-note' });
+  expect(currentPaperId).toBe('two');
+  expect(hook.result.currentPaperId).toBe('two');
+  expect(hook.result.papers).toEqual([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'meeting-note' },
+  ]);
+});
+
+test('does not create a Paper for invalid import data and restores the runtime if creation fails', async () => {
+  const createPaper = vi.fn(async () => { throw new Error('creation failed'); });
+  const workspace = {
+    listPapers: async () => [{ id: 'one', name: 'One' }],
+    getCurrentPaperId: () => 'one',
+    createPaper,
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const imported = vi.fn((bytes: Uint8Array) => {
+    if (bytes[0] === 0) throw new Error('invalid file');
+  });
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array([9]),
+    importPaperFile: imported,
+  }, autosave, new Uint8Array([0]));
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.importPaper({
+    name: 'invalid.n1paper',
+    arrayBuffer: async () => new Uint8Array([0]).buffer,
+  } as File));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(createPaper).not.toHaveBeenCalled();
+
+  act(() => hook.result.importPaper({
+    name: 'valid.n1paper',
+    arrayBuffer: async () => new Uint8Array([2]).buffer,
+  } as File));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(createPaper).toHaveBeenCalledOnce();
+  expect(imported).toHaveBeenLastCalledWith(new Uint8Array([9]));
+});
+
 test('moves a Paper to the top, refreshes the list, and does not flush autosave', async () => {
   const papers = [
     { id: 'one', name: 'One' },
@@ -178,7 +251,7 @@ test('flushes before exporting the requested Paper without changing the current 
   const imported = vi.fn();
   const createObjectUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:paper');
   let clickedAnchor: HTMLAnchorElement | undefined;
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     clickedAnchor = this;
   });
   const hook = renderHook(workspace, {

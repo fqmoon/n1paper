@@ -24,6 +24,7 @@ function createList() {
   document.body.append(root);
   const onSelect = vi.fn();
   const onCreate = vi.fn();
+  const onImport = vi.fn();
   const onRename = vi.fn();
   const onMoveToTop = vi.fn();
   const onExport = vi.fn();
@@ -36,6 +37,7 @@ function createList() {
         currentPaperId={currentPaperId}
         onSelect={onSelect}
         onCreate={onCreate}
+        onImport={onImport}
         onRename={onRename}
         onMoveToTop={onMoveToTop}
         onExport={onExport}
@@ -43,7 +45,7 @@ function createList() {
       />,
     );
   };
-  return { root, onSelect, onCreate, onRename, onMoveToTop, onExport, onDelete };
+  return { root, onSelect, onCreate, onImport, onRename, onMoveToTop, onExport, onDelete };
 }
 
 test('renders papers and marks the current paper', () => {
@@ -71,6 +73,33 @@ test('dispatches select and create actions without accumulating render listeners
   expect(onSelect).toHaveBeenCalledOnce();
   expect(onSelect).toHaveBeenCalledWith('two');
   expect(onCreate).toHaveBeenCalledOnce();
+});
+
+test('imports a selected file from the Workspace menu and ignores a cancelled selection', () => {
+  const { root, onImport } = createList();
+  act(() => renderList?.([], null));
+
+  const menuButton = root.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]');
+  expect(menuButton).not.toBeNull();
+  act(() => menuButton?.click());
+  const importButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === '导入 Paper...');
+  expect(importButton).toBeDefined();
+
+  const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File([new Uint8Array([1])], 'imported.n1paper');
+  act(() => {
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(onImport).toHaveBeenCalledWith(file);
+  expect(input.value).toBe('');
+
+  act(() => {
+    Object.defineProperty(input, 'files', { configurable: true, value: [] });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(onImport).toHaveBeenCalledOnce();
 });
 
 test('opens only one item menu and closes it with Escape or an outside pointer', async () => {

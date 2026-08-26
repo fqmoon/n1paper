@@ -15,6 +15,7 @@ import {
 } from '@/components/dialog/AlertDialog';
 import { Button } from '@/components/button/Button';
 import { PaperListItem } from './paper-list-item';
+import { WorkspaceMenu } from './workspace-menu';
 import styles from './PaperListPanel.module.css';
 
 export interface PaperListEntry {
@@ -27,6 +28,7 @@ export interface PaperListPanelProps {
   currentPaperId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void;
+  onImport: (file: File) => void;
   onRename: (id: string, name: string) => void;
   onMoveToTop: (id: string) => void;
   onExport: (id: string, name: string) => void;
@@ -38,6 +40,7 @@ export function PaperListPanel({
   currentPaperId,
   onSelect,
   onCreate,
+  onImport,
   onRename,
   onMoveToTop,
   onExport,
@@ -49,10 +52,13 @@ export function PaperListPanel({
 
   return (
     <>
-      <Button className={styles.createButton} type="button" onClick={onCreate}>
-        <Plus data-icon="inline-start" />
-        新建
-      </Button>
+      <div className={styles.headerActions}>
+        <Button className={styles.createButton} type="button" onClick={onCreate}>
+          <Plus data-icon="inline-start" />
+          新建
+        </Button>
+        <WorkspaceMenu onImport={onImport} />
+      </div>
       <div className={styles.list} aria-label="Paper 列表">
         {papers.map((paper) => (
           <PaperListItem

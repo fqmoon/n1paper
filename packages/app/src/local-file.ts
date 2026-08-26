@@ -16,6 +16,11 @@ export function makePaperFilename(name: string): string {
     return `${name.replace(/[<>:"/\\|?*]/g, '_')}.n1paper`;
 }
 
+/** Derive a Paper name from an imported Paper filename. */
+export function makeImportedPaperName(filename: string): string {
+    return filename.replace(/\.n1paper$/i, '');
+}
+
 /** Download binary data using the browser's standard download mechanism. */
 export function downloadBytes(bytes: Uint8Array | ArrayBuffer, filename: string): void {
     const blob = new Blob([asBlobPart(bytes)], { type: 'application/octet-stream' });

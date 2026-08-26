@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
-import { downloadBytes, makePaperFilename } from '@/local-file';
+import { downloadBytes, makeImportedPaperName, makePaperFilename, readFileBytes } from '@/local-file';
 import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
 import type { PaperWorkspace } from './paper-workspace';
 
@@ -67,6 +67,24 @@ export function usePaperWorkspace({
     });
   };
 
+  const importPaper = (file: File) => {
+    onWorkspaceOperation(async () => {
+      const bytes = await readFileBytes(file);
+      await autosave.flush();
+      const previousBytes = paper.exportPaperFile();
+
+      // SDK import validates the file before its bytes are persisted to the Workspace.
+      paper.importPaperFile(bytes);
+      try {
+        await workspace.createPaper(bytes.slice(), { name: makeImportedPaperName(file.name) });
+      } catch (caught) {
+        paper.importPaperFile(previousBytes);
+        throw caught;
+      }
+      await refreshPaperList();
+    });
+  };
+
   const renamePaper = (id: string, name: string) => {
     onWorkspaceOperation(async () => {
       await autosave.flush();
@@ -113,6 +131,7 @@ export function usePaperWorkspace({
     currentPaperId,
     selectPaper,
     createPaper,
+    importPaper,
     renamePaper,
     movePaperToTop,
     exportPaper,

@@ -1,10 +1,20 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.625rem;
+}
+
 .createButton {
   justify-content: center;
-  width: 100%;
-  margin-bottom: 0.625rem;
+  flex: 1;
+}
+
+.workspaceMenuButton {
+  flex: none;
 }
 
 .list {
