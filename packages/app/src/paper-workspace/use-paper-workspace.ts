@@ -124,7 +124,7 @@ export function usePaperWorkspace({
 
   const clearWorkspace = () => {
     onWorkspaceOperation(async () => {
-      autosave.cancelPendingAutoSave();
+      await autosave.discardPendingAndWait();
       await workspace.clear();
       paper.importPaperFile(blankPaperBytes);
       await workspace.createPaper(blankPaperBytes.slice());

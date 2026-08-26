@@ -29,6 +29,7 @@ export class AutosaveScheduler {
     private _generation = 0;
     private _savedGeneration = 0;
     private _manualWaiters: ManualSaveWaiter[] = [];
+    private _idleWaiters: (() => void)[] = [];
     private _unsavedChangesListeners = new Set<UnsavedChangesListener>();
 
     constructor({
@@ -45,13 +46,14 @@ export class AutosaveScheduler {
         this._requestSave(false);
     }
 
-    /** Discard a debounced autosave when its changes are intentionally replaced. */
-    cancelPendingAutoSave(): void {
-        if (this._saveTimer === null) return;
+    /** Discard debounced changes and wait for any active write to finish. */
+    discardPendingAndWait(): Promise<void> {
         this._clearTimer();
-        this._savePending = false;
+        if (!this._immediatePending) this._savePending = false;
         this._savedGeneration = this._generation;
         this._notifyUnsavedChanges();
+        if (!this._saveRunning && !this._savePending) return Promise.resolve();
+        return new Promise((resolve) => this._idleWaiters.push(resolve));
     }
 
     get hasUnsavedChanges(): boolean {
@@ -136,6 +138,13 @@ export class AutosaveScheduler {
         return settled;
     }
 
+    private _settleIdleWaiters(): void {
+        if (this._saveRunning || this._savePending) return;
+        const waiters = this._idleWaiters;
+        this._idleWaiters = [];
+        for (const resolve of waiters) resolve();
+    }
+
     private async _flush(): Promise<void> {
         if (this._saveRunning || !this._savePending) return;
 
@@ -166,6 +175,7 @@ export class AutosaveScheduler {
                     this._schedule();
                 }
             } else this._immediatePending = false;
+            this._settleIdleWaiters();
         }
     }
 }

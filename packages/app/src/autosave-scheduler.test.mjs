@@ -94,16 +94,42 @@ test('flush immediately writes a pending autosave', async () => {
     expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 });
 
-test('cancels a pending debounced autosave without writing it', async () => {
+test('discards a pending debounced autosave without writing it', async () => {
   vi.useFakeTimers();
   const saveCurrentPaper = vi.fn(async () => {});
   const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
 
   scheduler.requestAutoSave();
-  scheduler.cancelPendingAutoSave();
+  await scheduler.discardPendingAndWait();
   await vi.advanceTimersByTimeAsync(3000);
 
   expect(saveCurrentPaper).not.toHaveBeenCalled();
+  expect(scheduler.hasUnsavedChanges).toBe(false);
+});
+
+test('waits for a running autosave and discards the next debounce', async () => {
+  vi.useFakeTimers();
+  const firstSave = deferred();
+  const saveCurrentPaper = vi.fn()
+    .mockImplementationOnce(() => firstSave.promise)
+    .mockResolvedValueOnce(undefined);
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+  scheduler.requestAutoSave();
+  await vi.advanceTimersByTimeAsync(3000);
+  scheduler.requestAutoSave();
+  const discarded = scheduler.discardPendingAndWait();
+  let finished = false;
+  void discarded.then(() => { finished = true; });
+
+  await Promise.resolve();
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+  expect(finished).toBe(false);
+  firstSave.resolve();
+  await discarded;
+  await vi.advanceTimersByTimeAsync(3000);
+
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
   expect(scheduler.hasUnsavedChanges).toBe(false);
 });
 
