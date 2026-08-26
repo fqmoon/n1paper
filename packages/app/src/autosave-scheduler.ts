@@ -15,6 +15,8 @@ interface AutosaveSchedulerOptions {
     delay?: number;
 }
 
+type UnsavedChangesListener = (hasUnsavedChanges: boolean) => void;
+
 /** Serialize browser PAPER writes requested by change events and manual saves. */
 export class AutosaveScheduler {
     private readonly _saveCurrentPaper: () => Promise<void>;
@@ -25,7 +27,9 @@ export class AutosaveScheduler {
     private _savePending = false;
     private _immediatePending = false;
     private _generation = 0;
+    private _savedGeneration = 0;
     private _manualWaiters: ManualSaveWaiter[] = [];
+    private _unsavedChangesListeners = new Set<UnsavedChangesListener>();
 
     constructor({
         saveCurrentPaper,
@@ -41,6 +45,20 @@ export class AutosaveScheduler {
         this._requestSave(false);
     }
 
+    get hasUnsavedChanges(): boolean {
+        return this._savedGeneration < this._generation;
+    }
+
+    subscribeUnsavedChanges(listener: UnsavedChangesListener): () => void {
+        this._unsavedChangesListeners.add(listener);
+        listener(this.hasUnsavedChanges);
+        return () => this._unsavedChangesListeners.delete(listener);
+    }
+
+    requestImmediateSave(): void {
+        this._requestSave(true, false);
+    }
+
     requestManualSave(): Promise<void> {
         const generation = this._requestSave(true);
         return new Promise((resolve, reject) => {
@@ -49,18 +67,25 @@ export class AutosaveScheduler {
     }
 
     flush(): Promise<void> {
-        if (!this._savePending && !this._saveRunning) return Promise.resolve();
+        if (!this.hasUnsavedChanges && !this._saveRunning) return Promise.resolve();
         return this.requestManualSave();
     }
 
-    private _requestSave(immediate: boolean): number {
-        this._generation += 1;
-        this._savePending = true;
+    private _requestSave(immediate: boolean, createsGeneration = true): number {
+        if (createsGeneration) {
+            this._generation += 1;
+            this._savePending = true;
+            this._notifyUnsavedChanges();
+        }
         if (immediate) {
+            if (!this.hasUnsavedChanges) return this._generation;
             this._immediatePending = true;
             this._clearTimer();
-            void this._flush();
-        } else {
+            if (!this._saveRunning) {
+                this._savePending = true;
+                void this._flush();
+            }
+        } else if (createsGeneration) {
             this._schedule();
         }
         return this._generation;
@@ -79,6 +104,11 @@ export class AutosaveScheduler {
             this._saveTimer = null;
             void this._flush();
         }, this._delay);
+    }
+
+    private _notifyUnsavedChanges(): void {
+        const hasUnsavedChanges = this.hasUnsavedChanges;
+        for (const listener of this._unsavedChangesListeners) listener(hasUnsavedChanges);
     }
 
     private _settleManualWaiters(generation: number, error: Error | null): boolean {
@@ -108,10 +138,12 @@ export class AutosaveScheduler {
 
         try {
             await this._saveCurrentPaper();
+            this._savedGeneration = generation;
         } catch (caught) {
             error = caught instanceof Error ? caught : new Error(String(caught));
         } finally {
             this._saveRunning = false;
+            this._notifyUnsavedChanges();
             const manualWaiterSettled = this._settleManualWaiters(generation, error);
 
             if (error && !manualWaiterSettled) {
@@ -124,7 +156,7 @@ export class AutosaveScheduler {
                 } else {
                     this._schedule();
                 }
-            }
+            } else this._immediatePending = false;
         }
     }
 }

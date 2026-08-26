@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { afterEach, expect, test, vi } from 'vitest';
+
+import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
+
+class SchedulerStub {
+  hasUnsavedChanges = false;
+  requestImmediateSave = vi.fn();
+  private _listener: ((hasUnsavedChanges: boolean) => void) | undefined;
+
+  subscribeUnsavedChanges(listener: (hasUnsavedChanges: boolean) => void): () => void {
+    this._listener = listener;
+    listener(this.hasUnsavedChanges);
+    return () => { this._listener = undefined; };
+  }
+
+  setUnsavedChanges(hasUnsavedChanges: boolean): void {
+    this.hasUnsavedChanges = hasUnsavedChanges;
+    this._listener?.(hasUnsavedChanges);
+  }
+}
+
+let cleanup: (() => void) | undefined;
+let visibilityStateDescriptor: PropertyDescriptor | undefined;
+
+afterEach(() => {
+  cleanup?.();
+  cleanup = undefined;
+  if (visibilityStateDescriptor) Object.defineProperty(document, 'visibilityState', visibilityStateDescriptor);
+  else delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState;
+  visibilityStateDescriptor = undefined;
+});
+
+test('hidden visibility immediately requests an autosave', () => {
+  const scheduler = new SchedulerStub();
+  cleanup = installAutosavePageLifecycle(scheduler);
+  visibilityStateDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+
+  document.dispatchEvent(new Event('visibilitychange'));
+
+  expect(scheduler.requestImmediateSave).toHaveBeenCalledOnce();
+});
+
+test('beforeunload does not prevent navigation when clean', () => {
+  const scheduler = new SchedulerStub();
+  cleanup = installAutosavePageLifecycle(scheduler);
+  const event = new Event('beforeunload', { cancelable: true });
+
+  window.dispatchEvent(event);
+
+  expect(scheduler.requestImmediateSave).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(false);
+});
+
+test('beforeunload immediately saves and prevents navigation when dirty', () => {
+  const scheduler = new SchedulerStub();
+  cleanup = installAutosavePageLifecycle(scheduler);
+  scheduler.setUnsavedChanges(true);
+  const event = new Event('beforeunload', { cancelable: true });
+
+  window.dispatchEvent(event);
+
+  expect(scheduler.requestImmediateSave).toHaveBeenCalledOnce();
+  expect(event.defaultPrevented).toBe(true);
+});

@@ -100,5 +100,82 @@ test('flush is a no-op without a pending or running save', async () => {
 
     await scheduler.flush();
 
-    expect(saveCurrentPaper).not.toHaveBeenCalled();
+  expect(saveCurrentPaper).not.toHaveBeenCalled();
+});
+
+test('immediate save cancels the debounce and does not create a manual waiter', async () => {
+  vi.useFakeTimers();
+  const saveCurrentPaper = vi.fn().mockRejectedValueOnce(new Error('save failed'));
+  const showError = vi.fn();
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError });
+
+  scheduler.requestAutoSave();
+  scheduler.requestImmediateSave();
+  await Promise.resolve();
+
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+  expect(showError).toHaveBeenCalledWith('save failed');
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+});
+
+test('tracks unsaved changes until the matching generation is persisted', async () => {
+  vi.useFakeTimers();
+  const firstSave = deferred();
+  const saveCurrentPaper = vi.fn()
+    .mockImplementationOnce(() => firstSave.promise)
+    .mockResolvedValueOnce(undefined);
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+  expect(scheduler.hasUnsavedChanges).toBe(false);
+  scheduler.requestAutoSave();
+  expect(scheduler.hasUnsavedChanges).toBe(true);
+  await vi.advanceTimersByTimeAsync(3000);
+  scheduler.requestAutoSave();
+  firstSave.resolve();
+  await Promise.resolve();
+
+  expect(scheduler.hasUnsavedChanges).toBe(true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(scheduler.hasUnsavedChanges).toBe(false);
+});
+
+test('failed saves remain dirty and flush retries them', async () => {
+  vi.useFakeTimers();
+  const saveCurrentPaper = vi.fn()
+    .mockRejectedValueOnce(new Error('save failed'))
+    .mockResolvedValueOnce(undefined);
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+  scheduler.requestAutoSave();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(scheduler.hasUnsavedChanges).toBe(true);
+
+  await scheduler.flush();
+  expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
+  expect(scheduler.hasUnsavedChanges).toBe(false);
+});
+
+test('immediate save queues after an active save without concurrent writes', async () => {
+  vi.useFakeTimers();
+  const firstSave = deferred();
+  const secondSave = deferred();
+  const saveCurrentPaper = vi.fn()
+    .mockImplementationOnce(() => firstSave.promise)
+    .mockImplementationOnce(() => secondSave.promise);
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+  scheduler.requestAutoSave();
+  await vi.advanceTimersByTimeAsync(3000);
+  scheduler.requestAutoSave();
+  scheduler.requestImmediateSave();
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+
+  firstSave.resolve();
+  await Promise.resolve();
+  expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
+  expect(scheduler.hasUnsavedChanges).toBe(true);
+  secondSave.resolve();
+  await Promise.resolve();
+  expect(scheduler.hasUnsavedChanges).toBe(false);
 });

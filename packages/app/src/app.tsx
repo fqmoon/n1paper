@@ -7,6 +7,7 @@ import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
+import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
 import { PaperCanvas } from './components/paper-canvas';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
@@ -83,7 +84,6 @@ export function App() {
     const paperId = workspace?.getCurrentPaperId();
     if (!currentPaper || !workspace || paperId === null || paperId === undefined) return;
     dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'running' });
-    await new Promise((resolve) => requestAnimationFrame(resolve));
     try {
       await workspace.savePaper(paperId, currentPaper.exportPaperFile());
       dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'complete' });
@@ -103,6 +103,7 @@ export function App() {
     let disposed = false;
     let initializedPaper: N1Paper | null = null;
     let handleChange: ((event: Event & { source?: string }) => void) | null = null;
+    let removeAutosavePageLifecycle: (() => void) | null = null;
 
     const initialize = async () => {
       try {
@@ -122,6 +123,7 @@ export function App() {
 
         selectPreset('black');
         const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });
+        removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave);
         handleChange = (event) => {
           if (event.source !== 'load') autosave.requestAutoSave();
         };
@@ -143,6 +145,7 @@ export function App() {
         initializedPaper.removeEventListener('contentchange', handleChange);
         initializedPaper.removeEventListener('viewchange', handleChange);
       }
+      removeAutosavePageLifecycle?.();
     };
   }, [canvas]);
 
