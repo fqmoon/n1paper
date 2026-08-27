@@ -2,10 +2,17 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { strToU8, zipSync } from 'fflate';
-import type { DatabaseDump, StoreDumpRecord } from './indexed-db';
+import type { DatabaseDump, StoreDumpRecord } from '../storage/indexed-db';
 
 const BINARY_STORE_NAME = 'paper-data';
 const TYPE_TAG = '$n1paperArchiveType';
+
+/** Return a filesystem-safe filename for a Workspace archive download. */
+export function makeWorkspaceFilename(value: Date | number = new Date()): string {
+    const date = value instanceof Date ? value : new Date(value);
+    const part = (number: number) => String(number).padStart(2, '0');
+    return `n1paper-workspace-${date.getFullYear()}${part(date.getMonth() + 1)}${part(date.getDate())}-${part(date.getHours())}${part(date.getMinutes())}.n1workspace`;
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
     let text = '';

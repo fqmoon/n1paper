@@ -3,7 +3,7 @@
 
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test } from 'vitest';
-import type { DatabaseDump } from './indexed-db';
+import type { DatabaseDump } from '../storage/indexed-db';
 import { createWorkspaceArchive, createWorkspaceManifest, encodeStoreJsonl } from './workspace-archive';
 
 test('encodes JSONL records independently, including Unicode and embedded newlines', () => {

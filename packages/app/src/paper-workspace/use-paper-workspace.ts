@@ -4,10 +4,11 @@
 import { useEffect, useState } from 'react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
-import { dumpWorkspace } from '@/browser-storage';
-import { downloadBlob, downloadBytes, makeImportedPaperName, makePaperFilename, makeWorkspaceFilename, readFileBytes } from '@/local-file';
+import { createWorkspaceArchive, makeWorkspaceFilename } from '@/archive/workspace-archive';
+import { downloadBlob, downloadBytes } from '@/file/download';
+import { makeImportedPaperName, makePaperFilename, readFileBytes } from '@/file/paper-file';
 import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
-import { createWorkspaceArchive } from '@/workspace-archive';
+import { dumpWorkspace } from '@/storage/browser-storage';
 import type { PaperWorkspace } from './paper-workspace';
 
 interface EditablePaper {

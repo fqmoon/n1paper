@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test } from 'vitest';
-import * as storage from '../browser-storage';
+import * as storage from '../storage/browser-storage';
 import { PaperWorkspace } from './paper-workspace';
 
 function deletePaperDatabase(): Promise<void> {
