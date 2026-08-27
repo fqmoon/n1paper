@@ -28,6 +28,12 @@ const presets: Record<string, Preset> = {
   eraser1: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 1, label: '橡皮擦 2', color: '#007aff', id: 'eraser1', type: 'eraser' },
 };
 
+function createEraserBrush(layer: number): Brush {
+  const brush = presets[`eraser${layer}`]?.brush;
+  if (!brush) throw new Error(`No eraser preset for layer ${layer}`);
+  return new Brush({ name: brush.name, baseWidth: brush.baseWidth, color: brush.color, type: brush.type });
+}
+
 export function App() {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [paper, setPaper] = useState<N1Paper | null>(null);
@@ -184,7 +190,11 @@ export function App() {
         <main className="main">
           <header className="topbar"><div ref={setTriggerRoot}></div></header>
           <div className="canvas-area">
-            <PaperCanvas onCanvasReady={setCanvas} paper={paper ?? undefined} />
+            <PaperCanvas
+              onCanvasReady={setCanvas}
+              paper={paper ?? undefined}
+              getEraserBrush={() => createEraserBrush(paper.activeLayerIndex)}
+            />
             {paper && <Toolbar
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}

@@ -88,8 +88,9 @@ function editor() {
   const layer = {
     strokeStart: (...args) => calls.push(['start', ...args]),
     strokeDrawing: (...args) => calls.push(['point', ...args]),
-    strokeEnd: () => true,
-    strokeCancel: () => false,
+    strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
+    strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
+    getNeedsRedraw: () => false,
     setOpacity: () => {},
     setNeedsRedraw: () => {},
   };
@@ -140,7 +141,7 @@ test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
   expect(runtime.rendererInit).not.toHaveBeenCalled();
 });
 
-test('N1Paper 笔画生命周期使用独立的当前 Brush 与 Layer', () => {
+test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   const { paper, calls } = editor();
   const changes = [];
   paper.addEventListener('contentchange', (event) => changes.push(event));
@@ -148,8 +149,41 @@ test('N1Paper 笔画生命周期使用独立的当前 Brush 与 Layer', () => {
   expect(() => paper.setActiveLayer(1)).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
   paper.endStroke();
-  expect(calls.map(([type]) => type)).toEqual(['start', 'point']);
+  expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
+  expect(calls[0][7]).toBe(paper.activeBrush);
+  expect(calls[1][7]).toBe(paper.activeBrush);
+  expect(calls[2][1]).toBe(paper.activeBrush);
+  expect(paper._strokeBrush).toBeNull();
   expect(changes).toEqual([{ type: 'contentchange', source: 'stroke' }]);
+});
+
+test('N1Paper 为显式 Brush 锁定单次笔画且不改变 activeBrush', () => {
+  const { paper, calls } = editor();
+  const activeBrush = paper.activeBrush;
+  const eraserBrush = { type: 'eraser' };
+
+  paper.beginStroke({ x: 0.2, y: -0.3, time: 1 }, eraserBrush);
+  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
+  paper.endStroke();
+
+  expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
+  expect(calls[0][7]).toBe(eraserBrush);
+  expect(calls[1][7]).toBe(eraserBrush);
+  expect(calls[2][1]).toBe(eraserBrush);
+  expect(paper.activeBrush).toBe(activeBrush);
+  expect(paper._strokeBrush).toBeNull();
+});
+
+test('N1Paper 取消笔画后释放锁定的 Brush', () => {
+  const { paper, calls } = editor();
+  const eraserBrush = { type: 'eraser' };
+
+  paper.beginStroke({ x: 0.2, y: -0.3 }, eraserBrush);
+  paper.cancelStroke();
+
+  expect(calls.at(-1)).toEqual(['cancel', eraserBrush]);
+  expect(paper._strokeBrush).toBeNull();
+  expect(() => paper.setBrush({ type: 'brush' })).not.toThrow();
 });
 
 test('N1Paper 拒绝失序笔画调用和不完整样本', () => {

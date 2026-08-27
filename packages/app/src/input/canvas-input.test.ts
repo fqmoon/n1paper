@@ -8,12 +8,14 @@ let canvas: HTMLCanvasElement;
 let paper: any;
 let input: CanvasInput;
 let captured: Set<number>;
+let eraserBrush: object;
 
 function event(type: string, properties: Record<string, unknown> = {}): Event {
   const value = new Event(type, { cancelable: true });
   Object.defineProperties(value, Object.fromEntries(Object.entries({
     pointerId: 1,
     pointerType: 'touch',
+    button: 0,
     offsetX: 20,
     offsetY: 30,
     pressure: 0.4,
@@ -42,7 +44,8 @@ beforeEach(() => {
     transformView: vi.fn(),
     getView: vi.fn(() => ({ left: 0, top: 0, zoom: 2 })),
   };
-  input = new CanvasInput({ canvas, paper });
+  eraserBrush = { type: 'eraser' };
+  input = new CanvasInput({ canvas, paper, getEraserBrush: () => eraserBrush });
 });
 
 afterEach(() => input.destroy());
@@ -79,12 +82,12 @@ test('cancels drawing and changes to two-pointer pan and zoom', () => {
   expect(panY).toBe(0);
 });
 
-test('uses Space plus one pointer for dragging and updates the cursor', () => {
+test('uses Space plus left mouse dragging and updates the cursor', () => {
   window.dispatchEvent(event('keydown', { code: 'Space' }));
   expect(canvas.style.cursor).toBe('grab');
 
-  canvas.dispatchEvent(event('pointerdown', { offsetX: 20, offsetY: 20 }));
-  canvas.dispatchEvent(event('pointermove', { offsetX: 40, offsetY: 30 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', offsetX: 20, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', offsetX: 40, offsetY: 30 }));
   expect(paper.beginStroke).not.toHaveBeenCalled();
   expect(paper.pan.mock.calls[0][0]).toBeCloseTo(0.1);
   expect(paper.pan.mock.calls[0][1]).toBeCloseTo(-0.05);
@@ -93,6 +96,47 @@ test('uses Space plus one pointer for dragging and updates the cursor', () => {
   canvas.dispatchEvent(event('pointerup'));
   window.dispatchEvent(event('keyup', { code: 'Space' }));
   expect(canvas.style.cursor).toBe('default');
+});
+
+test('maps mouse buttons to drawing, temporary erasing, and panning', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', button: 0 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', button: 0, offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse', button: 0 }));
+  expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.any(Object));
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+
+  const rightDown = event('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 2 });
+  canvas.dispatchEvent(rightDown);
+  canvas.dispatchEvent(event('pointermove', { pointerId: 2, pointerType: 'mouse', button: 2 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 2, pointerType: 'mouse', button: 2 }));
+  expect(rightDown.defaultPrevented).toBe(true);
+  expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.any(Object), eraserBrush);
+  expect(paper.endStroke).toHaveBeenCalledTimes(2);
+
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 3, pointerType: 'mouse', button: 1, offsetX: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 3, pointerType: 'mouse', button: 1, offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 3, pointerType: 'mouse', button: 1 }));
+  expect(paper.pan).toHaveBeenCalled();
+});
+
+test('prevents the canvas context menu and ignores unsupported mouse buttons', () => {
+  const contextMenu = event('contextmenu');
+  canvas.dispatchEvent(contextMenu);
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', button: 3 }));
+
+  expect(contextMenu.defaultPrevented).toBe(true);
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(canvas.setPointerCapture).not.toHaveBeenCalled();
+});
+
+test('keeps touch and pen input as drawing', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'touch', pointerId: 1 }));
+  canvas.dispatchEvent(event('pointercancel', { pointerType: 'touch', pointerId: 1 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', pointerId: 2, button: 2 }));
+
+  expect(paper.beginStroke).toHaveBeenCalledTimes(2);
+  expect(paper.beginStroke.mock.calls[1][1]).toBeUndefined();
 });
 
 test('cancels drawing on pointer cancellation and window blur', () => {

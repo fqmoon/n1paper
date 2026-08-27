@@ -7,7 +7,7 @@ const PINCH_EPSILON = 1e-6;
 
 export interface InputPaper {
   addStrokePoint(point: InputPoint): void;
-  beginStroke(point: InputPoint): void;
+  beginStroke(point: InputPoint, brush?: unknown): void;
   cancelStroke(): void;
   endStroke(): void;
   getView(): { zoom: number };
@@ -23,18 +23,25 @@ export interface InputPaper {
 }
 
 type InteractionState = 'none' | 'drawing' | 'dragging-one' | 'dragging-two';
+export type PointerIntent = 'draw' | 'erase' | 'pan';
 
 export class InteractionMachine {
   private readonly _paper: InputPaper;
   private readonly _setCursor: (cursor: string) => void;
+  private readonly _getEraserBrush: () => unknown;
   private _state: InteractionState;
   private _spacePressed: boolean;
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
 
-  constructor({ paper, setCursor }: { paper: InputPaper; setCursor: (cursor: string) => void }) {
+  constructor({ paper, setCursor, getEraserBrush }: {
+    paper: InputPaper;
+    setCursor: (cursor: string) => void;
+    getEraserBrush: () => unknown;
+  }) {
     this._paper = paper;
     this._setCursor = setCursor;
+    this._getEraserBrush = getEraserBrush;
     this._state = 'none';
     this._spacePressed = false;
     this._previousPoint = null;
@@ -42,10 +49,14 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
-  pointerDown(points: InputPoint[]) {
+  pointerDown(points: InputPoint[], intent: PointerIntent) {
     if (this._state === 'none') {
-      if (this._spacePressed) this._enterOnePointerDrag(points[0]);
-      else { this._state = 'drawing'; this._paper.beginStroke(points[0]); }
+      if (intent === 'pan') this._enterOnePointerDrag(points[0]);
+      else {
+        if (intent === 'erase') this._paper.beginStroke(points[0], this._getEraserBrush());
+        else this._paper.beginStroke(points[0]);
+        this._state = 'drawing';
+      }
     } else if (this._state === 'drawing') {
       this._paper.cancelStroke();
       this._enterTwoPointerDrag(points);
@@ -106,6 +117,8 @@ export class InteractionMachine {
     this._spacePressed = pressed;
     this._updateCursor();
   }
+
+  isSpacePressed() { return this._spacePressed; }
 
   _enterNone() {
     this._state = 'none';

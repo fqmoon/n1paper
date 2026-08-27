@@ -33,6 +33,7 @@ export class N1Paper {
     this._eventListeners = new Map();
     this._renderQueued = false;
     this._activeStroke = false;
+    this._strokeBrush = null;
     this.destroyed = false;
   }
 
@@ -95,10 +96,12 @@ export class N1Paper {
 
   setBrush(brush) { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
 
-  beginStroke(sample) {
+  beginStroke(sample, brush = this.activeBrush) {
     if (this._activeStroke) throw new Error('A stroke is already active');
-    if (!this.activeLayer || !this.activeBrush) throw new Error('Set both an active layer and Brush before drawing');
-    this._draw('strokeStart', sample);
+    if (!this.activeLayer || !brush) throw new Error('Set both an active layer and Brush before drawing');
+    this._strokeBrush = brush;
+    try { this._draw('strokeStart', sample); }
+    catch (error) { this._strokeBrush = null; throw error; }
     this._activeStroke = true;
   }
 
@@ -106,16 +109,20 @@ export class N1Paper {
 
   endStroke() {
     if (!this._activeStroke) throw new Error('No active stroke');
-    const changed = this.activeLayer.strokeEnd(this.activeBrush);
-    this._activeStroke = false;
+    const brush = this._strokeBrush;
+    let changed;
+    try { changed = this.activeLayer.strokeEnd(brush); }
+    finally { this._activeStroke = false; this._strokeBrush = null; }
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
   cancelStroke() {
     if (!this._activeStroke) throw new Error('No active stroke');
-    const changed = this.activeLayer.strokeCancel(this.activeBrush);
-    this._activeStroke = false;
+    const brush = this._strokeBrush;
+    let changed;
+    try { changed = this.activeLayer.strokeCancel(brush); }
+    finally { this._activeStroke = false; this._strokeBrush = null; }
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
@@ -123,8 +130,8 @@ export class N1Paper {
   _draw(method, sample) {
     const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now() } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
-    this.activeLayer[method](x, y, pressure, tilt, ori, time, this.activeBrush);
-    if (shouldRequestRenderForStroke(this.activeBrush, this.activeLayer)) this.requestRender();
+    this.activeLayer[method](x, y, pressure, tilt, ori, time, this._strokeBrush);
+    if (shouldRequestRenderForStroke(this._strokeBrush, this.activeLayer)) this.requestRender();
   }
 
   undo() { this._assertIdle(); const changed = this.activeLayer?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }

@@ -8,9 +8,10 @@ import { CanvasInput } from '../input/canvas-input';
 interface PaperCanvasProps {
   onCanvasReady(canvas: HTMLCanvasElement): void;
   paper?: { resize(): void } & ConstructorParameters<typeof CanvasInput>[0]['paper'];
+  getEraserBrush(): unknown;
 }
 
-export function PaperCanvas({ onCanvasReady, paper }: PaperCanvasProps) {
+export function PaperCanvas({ onCanvasReady, paper, getEraserBrush }: PaperCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export function PaperCanvas({ onCanvasReady, paper }: PaperCanvasProps) {
     const canvas = canvasRef.current;
     if (!canvas || !paper) return;
 
-    const input = new CanvasInput({ canvas, paper });
+    const input = new CanvasInput({ canvas, paper, getEraserBrush });
     const resizeObserver = new ResizeObserver(() => paper.resize());
     resizeObserver.observe(canvas);
 

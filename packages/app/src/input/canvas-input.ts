@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { InteractionMachine, type InputPaper } from './interaction-machine';
+import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
@@ -18,6 +18,7 @@ export class CanvasInput {
     pointerup: (event: PointerEvent) => void;
     pointercancel: (event: PointerEvent) => void;
     wheel: (event: WheelEvent) => void;
+    contextmenu: (event: MouseEvent) => void;
     keydown: (event: KeyboardEvent) => void;
     keyup: (event: KeyboardEvent) => void;
     blur: () => void;
@@ -26,11 +27,13 @@ export class CanvasInput {
   constructor({
     canvas,
     paper,
+    getEraserBrush,
     windowTarget = window,
     documentTarget = document,
   }: {
     canvas: HTMLCanvasElement;
     paper: InputPaper;
+    getEraserBrush: () => unknown;
     windowTarget?: Window;
     documentTarget?: Document;
   }) {
@@ -38,7 +41,7 @@ export class CanvasInput {
     this._windowTarget = windowTarget;
     this._documentTarget = documentTarget;
     this._pointers = new Map();
-    this._machine = new InteractionMachine({ paper, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._machine = new InteractionMachine({ paper, getEraserBrush, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
 
     this._listeners = {
       pointerdown: (event) => this._onPointerDown(event),
@@ -46,6 +49,7 @@ export class CanvasInput {
       pointerup: (event) => this._onPointerEnd(event, 'up'),
       pointercancel: (event) => this._onPointerEnd(event, 'cancel'),
       wheel: (event) => this._onWheel(event),
+      contextmenu: (event) => event.preventDefault(),
       keydown: (event) => this._onKeyDown(event),
       keyup: (event) => this._onKeyUp(event),
       blur: () => this._reset(),
@@ -54,6 +58,7 @@ export class CanvasInput {
       canvas.addEventListener(type, this._listeners[type]);
     }
     canvas.addEventListener('wheel', this._listeners.wheel, { passive: false });
+    canvas.addEventListener('contextmenu', this._listeners.contextmenu);
     windowTarget.addEventListener('keydown', this._listeners.keydown);
     windowTarget.addEventListener('keyup', this._listeners.keyup);
     windowTarget.addEventListener('blur', this._listeners.blur);
@@ -78,13 +83,24 @@ export class CanvasInput {
 
   _getPoints(): InputPoint[] { return [...this._pointers.values()]; }
 
+  _pointerIntent(event: PointerEvent): PointerIntent | null {
+    if (event.pointerType !== 'mouse') return 'draw';
+    if (event.button === 2) return 'erase';
+    if (event.button === 1) return 'pan';
+    if (event.button === 0) return this._machine.isSpacePressed() ? 'pan' : 'draw';
+    return null;
+  }
+
   _onPointerDown(event: PointerEvent) {
     if (this._pointers.size >= 2) return;
+    const intent = this._pointerIntent(event);
+    if (!intent) return;
+    if (event.pointerType === 'mouse' && (event.button === 1 || event.button === 2)) event.preventDefault();
     const point = this._pointFromEvent(event);
     this._pointers.set(point.id, point);
     this._canvas.setPointerCapture?.(point.id);
 
-    this._machine.pointerDown(this._getPoints());
+    this._machine.pointerDown(this._getPoints(), intent);
   }
 
   _onPointerMove(event: PointerEvent) {
@@ -138,6 +154,7 @@ export class CanvasInput {
       this._canvas.removeEventListener(type, this._listeners[type]);
     }
     this._canvas.removeEventListener('wheel', this._listeners.wheel);
+    this._canvas.removeEventListener('contextmenu', this._listeners.contextmenu);
     this._windowTarget.removeEventListener('keydown', this._listeners.keydown);
     this._windowTarget.removeEventListener('keyup', this._listeners.keyup);
     this._windowTarget.removeEventListener('blur', this._listeners.blur);
