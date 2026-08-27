@@ -19,12 +19,14 @@
 
 .list {
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
 }
 
 .row {
   display: flex;
   align-items: center;
+  min-width: 0;
   border-radius: var(--radius-control);
   transition: background-color var(--motion-fast) ease;
 }
@@ -43,7 +45,12 @@
 
 .row .paperButton:hover, .row .menuButton:hover { background: transparent; }
 
-.paperName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paperName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .nameInput {
   min-width: 0;

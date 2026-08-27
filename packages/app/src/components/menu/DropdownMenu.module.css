@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
-.positioner { z-index: 50; outline: none; }
+.positioner { z-index: 400; outline: none; }
 
 .popup {
   box-sizing: border-box;
