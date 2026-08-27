@@ -34,7 +34,7 @@ export interface SidebarProps {
   documentTarget?: Document;
   layoutRoot: HTMLElement;
   mediaQueryList?: MediaQueryListLike;
-  onWorkspaceOperation(operation: () => Promise<void>): void;
+  onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   storage?: StorageLike | null;
   triggerRoot: HTMLElement;
@@ -188,6 +188,7 @@ export function Sidebar({
               onRename={paperWorkspace.renamePaper}
               onMoveToTop={paperWorkspace.movePaperToTop}
               onExport={paperWorkspace.exportPaper}
+              onExportWorkspace={paperWorkspace.exportWorkspace}
               onDelete={paperWorkspace.deletePaper}
             />
           </div>

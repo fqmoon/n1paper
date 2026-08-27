@@ -16,6 +16,13 @@ export function makePaperFilename(name: string): string {
     return `${name.replace(/[<>:"/\\|?*]/g, '_')}.n1paper`;
 }
 
+/** Return a filesystem-safe filename for a Workspace archive download. */
+export function makeWorkspaceFilename(value: Date | number = new Date()): string {
+    const date = value instanceof Date ? value : new Date(value);
+    const part = (number: number) => String(number).padStart(2, '0');
+    return `n1paper-workspace-${date.getFullYear()}${part(date.getMonth() + 1)}${part(date.getDate())}-${part(date.getHours())}${part(date.getMinutes())}.n1workspace`;
+}
+
 /** Derive a Paper name from an imported Paper filename. */
 export function makeImportedPaperName(filename: string): string {
     return filename.replace(/\.n1paper$/i, '');
@@ -24,6 +31,11 @@ export function makeImportedPaperName(filename: string): string {
 /** Download binary data using the browser's standard download mechanism. */
 export function downloadBytes(bytes: Uint8Array | ArrayBuffer, filename: string): void {
     const blob = new Blob([asBlobPart(bytes)], { type: 'application/octet-stream' });
+    downloadBlob(blob, filename);
+}
+
+/** Download a Blob using the browser's standard download mechanism. */
+export function downloadBlob(blob: Blob, filename: string): void {
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = objectUrl;

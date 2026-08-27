@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { createIndexedDatabase, type TransactionAccess } from './indexed-db';
+import { createIndexedDatabase, type DatabaseDump, type TransactionAccess } from './indexed-db';
 
 const DATABASE_NAME = 'n1paper';
 const DATABASE_VERSION = 2;
@@ -131,4 +131,9 @@ export function readWorkspace<T>(operation: (storage: WorkspaceStorageAccess) =>
 
 export function writeWorkspace<T>(operation: (storage: WorkspaceStorageAccess) => Promise<T> | T): Promise<T> {
     return database.write(STORE_NAMES, (transaction) => operation(createWorkspaceAccess(transaction)));
+}
+
+/** Return every persisted Workspace record without applying Paper-level interpretation. */
+export function dumpWorkspace(): Promise<DatabaseDump> {
+    return database.dumpDatabase();
 }

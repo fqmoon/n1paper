@@ -16,17 +16,18 @@ let reactRoot: Root | undefined;
 function renderHook(workspace: PaperWorkspace, paper: {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): void;
-}, autosave: AutosaveScheduler, blankPaperBytes: Uint8Array) {
+}, autosave: AutosaveScheduler, blankPaperBytes: Uint8Array, archiveWorkspace?: () => Promise<Blob>) {
   let result: ReturnType<typeof usePaperWorkspace> | undefined;
   const root = document.createElement('div');
   document.body.append(root);
   function Hook() {
     result = usePaperWorkspace({
       workspace,
+      archiveWorkspace,
       paper,
       autosave,
       blankPaperBytes,
-      onWorkspaceOperation: (operation) => { void operation().catch(() => {}); },
+      onWorkspaceOperation: (operation) => operation().catch(() => {}),
     });
     return null;
   }
@@ -338,4 +339,46 @@ test('flushes before exporting the requested Paper without changing the current 
   expect(callOrder).toEqual(['flush', 'load']);
   expect(loadPaper).toHaveBeenLastCalledWith('one');
   expect(currentPaperId).toBe('one');
+});
+
+test('flushes a pending autosave before dumping and downloading the Workspace archive', async () => {
+  const calls: string[] = [];
+  let releaseSave: (() => void) | undefined;
+  const saveBarrier = new Promise<void>((resolve) => { releaseSave = resolve; });
+  const autosave = new AutosaveScheduler({
+    saveCurrentPaper: async () => {
+      calls.push('save');
+      await saveBarrier;
+    },
+    showError: () => {},
+  });
+  const workspace = {
+    listPapers: async () => [],
+    getCurrentPaperId: () => null,
+  } as unknown as PaperWorkspace;
+  const archiveWorkspace = vi.fn(async () => {
+    calls.push('dump');
+    return new Blob();
+  });
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:workspace');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array(),
+    importPaperFile: () => {},
+  }, autosave, new Uint8Array(), archiveWorkspace);
+
+  await act(async () => { await Promise.resolve(); });
+  autosave.requestAutoSave();
+  let exporting: Promise<void> | undefined;
+  act(() => { exporting = hook.result.exportWorkspace(); });
+  await act(async () => { await Promise.resolve(); });
+  expect(calls).toEqual(['save']);
+  expect(archiveWorkspace).not.toHaveBeenCalled();
+
+  await act(async () => {
+    releaseSave?.();
+    await exporting;
+  });
+  expect(calls).toEqual(['save', 'dump']);
 });

@@ -8,6 +8,7 @@
     "@base-ui/react": "^1.7.0",
     "@fontsource-variable/geist": "^5.3.0",
     "clsx": "^2.1.1",
+    "fflate": "^0.8.3",
     "lucide-react": "^1.33.0",
     "n1paper": "0.10.0",
     "react": "^19.2.0",

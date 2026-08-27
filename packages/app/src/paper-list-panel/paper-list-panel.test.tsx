@@ -29,6 +29,7 @@ function createList() {
   const onRename = vi.fn();
   const onMoveToTop = vi.fn();
   const onExport = vi.fn();
+  const onExportWorkspace = vi.fn(async () => {});
   const onDelete = vi.fn();
   reactRoot = createRoot(root);
   renderList = (papers, currentPaperId) => {
@@ -43,11 +44,12 @@ function createList() {
         onRename={onRename}
         onMoveToTop={onMoveToTop}
         onExport={onExport}
+        onExportWorkspace={onExportWorkspace}
         onDelete={onDelete}
       />,
     );
   };
-  return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onMoveToTop, onExport, onDelete };
+  return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onMoveToTop, onExport, onExportWorkspace, onDelete };
 }
 
 test('renders papers and marks the current paper', () => {

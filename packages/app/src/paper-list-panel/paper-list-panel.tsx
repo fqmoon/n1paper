@@ -33,6 +33,7 @@ export interface PaperListPanelProps {
   onRename: (id: string, name: string) => void;
   onMoveToTop: (id: string) => void;
   onExport: (id: string, name: string) => void;
+  onExportWorkspace: () => Promise<void>;
   onDelete: (id: string) => void;
 }
 
@@ -46,6 +47,7 @@ export function PaperListPanel({
   onRename,
   onMoveToTop,
   onExport,
+  onExportWorkspace,
   onDelete,
 }: PaperListPanelProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -59,7 +61,11 @@ export function PaperListPanel({
           <Plus data-icon="inline-start" />
           新建
         </Button>
-        <WorkspaceMenu onImport={onImport} onClearWorkspace={onClearWorkspace} />
+        <WorkspaceMenu
+          onImport={onImport}
+          onClearWorkspace={onClearWorkspace}
+          onExportWorkspace={onExportWorkspace}
+        />
       </div>
       <div className={styles.list} aria-label="Paper 列表">
         {papers.map((paper) => (

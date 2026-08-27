@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { EllipsisIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { DownloadIcon, EllipsisIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/button/Button';
 import {
@@ -26,12 +26,14 @@ import styles from './PaperListPanel.module.css';
 interface WorkspaceMenuProps {
   onImport: (file: File) => void;
   onClearWorkspace: () => void;
+  onExportWorkspace: () => Promise<void>;
 }
 
-export function WorkspaceMenu({ onImport, onClearWorkspace }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ onImport, onClearWorkspace, onExportWorkspace }: WorkspaceMenuProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [clearConfirmation, setClearConfirmation] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const closeClearDialog = () => {
     setClearDialogOpen(false);
@@ -52,6 +54,21 @@ export function WorkspaceMenu({ onImport, onClearWorkspace }: WorkspaceMenuProps
         <DropdownMenuItem onClick={() => fileInput.current?.click()}>
           <UploadIcon />
           导入 Paper...
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={exporting}
+          onClick={async () => {
+            if (exporting) return;
+            setExporting(true);
+            try {
+              await onExportWorkspace();
+            } finally {
+              setExporting(false);
+            }
+          }}
+        >
+          <DownloadIcon />
+          导出工作区
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={() => setClearDialogOpen(true)}>
           <Trash2Icon />

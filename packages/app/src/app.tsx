@@ -178,7 +178,7 @@ export function App() {
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
             blankPaperBytes={workspaceSession.blankPaperBytes}
-            onWorkspaceOperation={(operation) => { void runWorkspaceOperation(operation); }}
+            onWorkspaceOperation={runWorkspaceOperation}
           />
         )}
         <main className="main">

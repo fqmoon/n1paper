@@ -8,6 +8,38 @@ function requestPromise<T>(request: IDBRequest<T>): Promise<T> {
     });
 }
 
+export interface StoreDumpRecord {
+    key: IDBValidKey;
+    value: unknown;
+}
+
+export interface StoreDump {
+    name: string;
+    records: StoreDumpRecord[];
+}
+
+export interface DatabaseDump {
+    version: number;
+    stores: StoreDump[];
+}
+
+function cursorRecords(store: IDBObjectStore): Promise<StoreDumpRecord[]> {
+    return new Promise((resolve, reject) => {
+        const records: StoreDumpRecord[] = [];
+        const request = store.openCursor();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (cursor === null) {
+                resolve(records);
+                return;
+            }
+            records.push({ key: cursor.primaryKey, value: cursor.value });
+            cursor.continue();
+        };
+    });
+}
+
 export class TransactionAccess {
     readonly #transaction: IDBTransaction;
 
@@ -49,6 +81,7 @@ interface IndexedDatabaseOptions {
 export interface IndexedDatabase {
     read<T>(storeNames: string[], operation: (transaction: TransactionAccess) => T | Promise<T>): Promise<T>;
     write<T>(storeNames: string[], operation: (transaction: TransactionAccess) => T | Promise<T>): Promise<T>;
+    dumpDatabase(): Promise<DatabaseDump>;
 }
 
 export function createIndexedDatabase({ name, version, upgrade }: IndexedDatabaseOptions): IndexedDatabase {
@@ -107,8 +140,30 @@ export function createIndexedDatabase({ name, version, upgrade }: IndexedDatabas
         }
     }
 
+    async function dumpDatabase(): Promise<DatabaseDump> {
+        const database = await open();
+        try {
+            const storeNames = [...database.objectStoreNames];
+            const transaction = database.transaction(storeNames, 'readonly');
+            const completion = new Promise<void>((resolve, reject) => {
+                transaction.oncomplete = () => resolve();
+                transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
+                transaction.onerror = () => reject(transaction.error);
+            });
+            const stores = await Promise.all(storeNames.map(async (name) => ({
+                name,
+                records: await cursorRecords(transaction.objectStore(name)),
+            })));
+            await completion;
+            return { version: database.version, stores };
+        } finally {
+            database.close();
+        }
+    }
+
     return {
         read: (storeNames, operation) => run(storeNames, 'readonly', operation),
         write: (storeNames, operation) => run(storeNames, 'readwrite', operation),
+        dumpDatabase,
     };
 }

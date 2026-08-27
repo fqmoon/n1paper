@@ -4,8 +4,10 @@
 import { useEffect, useState } from 'react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
-import { downloadBytes, makeImportedPaperName, makePaperFilename, readFileBytes } from '@/local-file';
+import { dumpWorkspace } from '@/browser-storage';
+import { downloadBlob, downloadBytes, makeImportedPaperName, makePaperFilename, makeWorkspaceFilename, readFileBytes } from '@/local-file';
 import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
+import { createWorkspaceArchive } from '@/workspace-archive';
 import type { PaperWorkspace } from './paper-workspace';
 
 interface EditablePaper {
@@ -14,14 +16,20 @@ interface EditablePaper {
 }
 
 interface UsePaperWorkspaceOptions {
+  archiveWorkspace?: () => Promise<Blob>;
   autosave: AutosaveScheduler;
   blankPaperBytes: Uint8Array;
-  onWorkspaceOperation(operation: () => Promise<void>): void;
+  onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   workspace: PaperWorkspace;
 }
 
+async function createWorkspaceArchiveFromStorage(): Promise<Blob> {
+  return createWorkspaceArchive(await dumpWorkspace());
+}
+
 export function usePaperWorkspace({
+  archiveWorkspace = createWorkspaceArchiveFromStorage,
   autosave,
   blankPaperBytes,
   onWorkspaceOperation,
@@ -107,6 +115,12 @@ export function usePaperWorkspace({
     });
   };
 
+  const exportWorkspace = () => Promise.resolve(onWorkspaceOperation(async () => {
+    await autosave.flush();
+    const archive = await archiveWorkspace();
+    downloadBlob(archive, makeWorkspaceFilename());
+  }));
+
   const deletePaper = (id: string) => {
     onWorkspaceOperation(async () => {
       await autosave.flush();
@@ -146,6 +160,7 @@ export function usePaperWorkspace({
     renamePaper,
     movePaperToTop,
     exportPaper,
+    exportWorkspace,
     deletePaper,
     clearWorkspace,
   };

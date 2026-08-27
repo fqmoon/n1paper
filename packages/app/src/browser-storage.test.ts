@@ -43,6 +43,19 @@ test('creates schema version 2 for a new database', async () => {
     await expect(readPaperDatabaseVersion()).resolves.toBe(2);
 });
 
+test('dumps every Workspace store, including empty stores', async () => {
+    await storage.writeWorkspace((database) => database.putWorkspaceMetadata({ currentPaperId: null }));
+
+    await expect(storage.dumpWorkspace()).resolves.toMatchObject({
+        version: 2,
+        stores: [
+            { name: 'paper-data', records: [] },
+            { name: 'paper-metadata', records: [] },
+            { name: 'workspace', records: [{ key: 'metadata', value: { currentPaperId: null } }] },
+        ],
+    });
+});
+
 test('rejects schema version 1 without upgrading it', async () => {
     await createPaperDatabase(1);
 

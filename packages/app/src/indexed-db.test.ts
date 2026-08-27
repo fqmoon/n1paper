@@ -59,6 +59,22 @@ test('supports read-modify-write in one transaction', async () => {
         transaction.get('first', 'value'))).resolves.toBe(2);
 });
 
+test('dumps every object store with each cursor primary key and value', async () => {
+    const database = createDatabase();
+    await database.write(['first', 'second'], (transaction) => Promise.all([
+        transaction.put('first', { value: 1 }, 'one'),
+        transaction.put('second', new Uint8Array([2]).buffer, 'two'),
+    ]));
+
+    const dump = await database.dumpDatabase();
+
+    expect(dump.version).toBe(1);
+    expect(dump.stores).toEqual([
+        { name: 'first', records: [{ key: 'one', value: { value: 1 } }] },
+        { name: 'second', records: [{ key: 'two', value: new Uint8Array([2]).buffer }] },
+    ]);
+});
+
 test('aborts all writes when the operation fails', async () => {
     const database = createDatabase();
     await expect(database.write(['first'], async (transaction) => {
