@@ -11,9 +11,25 @@ if (!['debug', 'release'].includes(mode)) {
 
 const dist = new URL('../dist/', import.meta.url);
 const actualFiles = (await readdir(dist, { recursive: true })).sort();
+const declarationFiles = [
+  'brush.d.ts',
+  'index.d.ts',
+  'layer.d.ts',
+  'n1paper.d.ts',
+  'paper-file',
+  'paper-file/container.d.ts',
+  'paper-file/layer-file.d.ts',
+  'paper-file/paper-file.d.ts',
+  'render-context.d.ts',
+  'render-scheduling.d.ts',
+  'runtime-types.d.ts',
+  'strokes-gpu-object.d.ts',
+  'viewer.d.ts',
+  'webgpu-renderer.d.ts',
+];
 const expectedFiles = mode === 'debug'
-  ? ['n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map']
-  : ['n1paper-core.wasm', 'n1paper.js'];
+  ? [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map'].sort()
+  : [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js'].sort();
 if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
   throw new Error(`Unexpected SDK dist files: ${actualFiles.join(', ')}`);
 }
