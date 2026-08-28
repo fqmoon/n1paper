@@ -3,28 +3,56 @@
 
 import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
+import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import type { Brush } from './brush.js';
 
-export class Layer {
-    [key: string]: any;
+interface TouchPoint {
+    viewX: number;
+    viewY: number;
+    x: number;
+    y: number;
+    pressure: number;
+    tilt: number;
+    ori: number;
+    time: number;
+    width: number;
+    color: number;
+}
 
-    constructor(renderer: any, device: GPUDevice, context: GPUCanvasContext, wasmModule: WasmModule) {
+export class Layer {
+    readonly renderer: WebGPURenderer;
+    readonly device: GPUDevice;
+    readonly wasmModule: WasmModule;
+    baseWidth: number;
+    renderContext: RenderContext = null!;
+    private _viewUniBuf: GPUBuffer = null!;
+    private _uniformBindGroup: GPUBindGroup = null!;
+    private _opacityBuf: GPUBuffer = null!;
+    private _compositeBindGroup: GPUBindGroup = null!;
+    private _wasmCtx: number = 0;
+    private _wasmDrawingCtx: number = 0;
+    private _wasmSegmentCtx: number = 0;
+    persistTex: GPUTexture | null = null;
+    private _viewer!: Viewer;
+    private _lastViewer!: Viewer;
+    private _curRenderType: 'history' | 'drawing' = 'history';
+    private _currentDrawingStrokeId: number | null = null;
+    private _lastTouchPoint: TouchPoint | null = null;
+    private _lastEraserPoint: { x: number; y: number } | null = null;
+    private _opacity = 1;
+    private _sizeofStroke!: number;
+    private _sizeofPoint!: number;
+    private _needsRedraw = false;
+    inited = false;
+
+    constructor(renderer: WebGPURenderer, device: GPUDevice, context: GPUCanvasContext, wasmModule: WasmModule) {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
         this.baseWidth = 0.01;
 
-        this.renderContext = null;
-        this._viewUniBuf = null;
-        this._uniformBindGroup = null;
-        this._opacityBuf = null;
-        this._compositeBindGroup = null;
-        this._wasmCtx = null;
-        this._wasmDrawingCtx = null;
-        this._wasmSegmentCtx = null;
-        this.persistTex = null;
 
         try {
             this._viewer = new Viewer();
@@ -53,7 +81,7 @@ export class Layer {
             });
             this.setOpacity(1.0);
 
-            this._compositeBindGroup = null;
+            this._compositeBindGroup = null!;
 
             const exports = this.wasmModule.instance.exports;
 
@@ -350,7 +378,7 @@ export class Layer {
         const viewX = x;
         const viewY = y;
 
-        let pos = [x, y];
+        let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
@@ -414,7 +442,7 @@ export class Layer {
         const viewX = x;
         const viewY = y;
 
-        let pos = [x, y];
+        let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
@@ -528,7 +556,7 @@ export class Layer {
         const exports = this.wasmModule.instance.exports;
 
         // Convert coordinates from view space to world space
-        let pos = [x, y];
+        let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         const worldX = pos[0];
         const worldY = pos[1];
@@ -638,7 +666,7 @@ export class Layer {
         if (this.persistTex) {
             this.persistTex.destroy();
             // 一并清除绑定
-            this._compositeBindGroup = null;
+            this._compositeBindGroup = null!;
         }
 
         const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
@@ -654,9 +682,9 @@ export class Layer {
     }
 
     render(clear = false): void {
-        if (!this.inited) return;
+        if (!this.inited || !this.persistTex) return;
 
-        this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array);
+        this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
 
         // If currently drawing, write the accumulated drawing segment data to GPU
         // and clear/seed it for the next frame
@@ -709,19 +737,19 @@ export class Layer {
         const exports = this.wasmModule.instance.exports;
         if (this._wasmCtx) {
             exports.sd_delete_strokecontext(this._wasmCtx);
-            this._wasmCtx = null;
+            this._wasmCtx = 0;
         }
         if (this._wasmDrawingCtx) {
             exports.sd_delete_strokecontext(this._wasmDrawingCtx);
-            this._wasmDrawingCtx = null;
+            this._wasmDrawingCtx = 0;
         }
         if (this._wasmSegmentCtx) {
             exports.sd_delete_strokecontext(this._wasmSegmentCtx);
-            this._wasmSegmentCtx = null;
+            this._wasmSegmentCtx = 0;
         }
         if (this.renderContext) {
             this.renderContext.cleanup();
-            this.renderContext = null;
+            this.renderContext = null!;
         }
         if (this.persistTex) {
             this.persistTex.destroy();
@@ -729,11 +757,11 @@ export class Layer {
         }
         if (this._viewUniBuf) {
             this._viewUniBuf.destroy();
-            this._viewUniBuf = null;
+            this._viewUniBuf = null!;
         }
         if (this._opacityBuf) {
             this._opacityBuf.destroy();
-            this._opacityBuf = null;
+            this._opacityBuf = null!;
         }
     }
 }

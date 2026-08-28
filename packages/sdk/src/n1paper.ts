@@ -6,6 +6,7 @@ import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
+import type { WasmModule } from './runtime-types.js';
 
 export interface N1PaperOptions {
   canvas: HTMLCanvasElement;
@@ -29,8 +30,22 @@ import { version as SDK_VERSION } from '../package.json';
 
 /** A DOM-independent, two-layer PAPER editor. */
 export class N1Paper {
-  [key: string]: any;
   static version = SDK_VERSION;
+
+  canvas: HTMLCanvasElement;
+  wasmUrl: string;
+  wasmVersion?: string;
+  renderer: WebGPURenderer | null;
+  wasmModule: WasmModule | null;
+  layers: Layer[];
+  activeLayerIndex: number;
+  activeBrush: Brush | null;
+  private _mutableViewer: Viewer | null;
+  private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
+  private _renderQueued: boolean;
+  private _activeStroke: boolean;
+  private _strokeBrush: Brush | null;
+  destroyed: boolean;
 
   static async create(options: N1PaperOptions): Promise<N1Paper> {
     const paper = new N1Paper(options);
@@ -93,7 +108,12 @@ export class N1Paper {
     }
   }
 
-  _createLayer() { return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule); }
+  _createLayer(): Layer {
+    if (!this.renderer || !this.wasmModule || !this.renderer.device || !this.renderer.context) {
+      throw new Error('N1Paper has not been initialized');
+    }
+    return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+  }
 
   _applyLayerRuntimeState(layers: Layer[], activeIndex: number): void {
     layers.forEach((layer: Layer, index: number) => {
@@ -116,8 +136,9 @@ export class N1Paper {
 
   setBrush(brush: Brush): void { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
 
-  beginStroke(sample: StrokeSample, brush: Brush = this.activeBrush): void {
+  beginStroke(sample: StrokeSample, brush?: Brush): void {
     if (this._activeStroke) throw new Error('A stroke is already active');
+    brush ??= this.activeBrush ?? undefined;
     if (!this.activeLayer || !brush) throw new Error('Set both an active layer and Brush before drawing');
     this._strokeBrush = brush;
     try { this._draw('strokeStart', sample); }
@@ -131,7 +152,7 @@ export class N1Paper {
     if (!this._activeStroke) throw new Error('No active stroke');
     const brush = this._strokeBrush;
     let changed;
-    try { changed = this.activeLayer.strokeEnd(brush); }
+    try { changed = this.activeLayer?.strokeEnd(brush ?? undefined) ?? false; }
     finally { this._activeStroke = false; this._strokeBrush = null; }
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
@@ -141,7 +162,7 @@ export class N1Paper {
     if (!this._activeStroke) throw new Error('No active stroke');
     const brush = this._strokeBrush;
     let changed;
-    try { changed = this.activeLayer.strokeCancel(brush); }
+    try { changed = this.activeLayer?.strokeCancel(brush ?? undefined) ?? false; }
     finally { this._activeStroke = false; this._strokeBrush = null; }
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
@@ -150,8 +171,11 @@ export class N1Paper {
   _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
     const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now() } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
-    this.activeLayer[method](x, y, pressure, tilt, ori, time, this._strokeBrush);
-    if (shouldRequestRenderForStroke(this._strokeBrush, this.activeLayer)) this.requestRender();
+    const layer = this.activeLayer;
+    const brush = this._strokeBrush;
+    if (!layer || !brush || x === undefined || y === undefined) throw new Error('No active layer or Brush');
+    layer[method](x, y, pressure, tilt, ori, time, brush);
+    if (shouldRequestRenderForStroke(brush, layer)) this.requestRender();
   }
 
   undo() { this._assertIdle(); const changed = this.activeLayer?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
@@ -159,11 +183,11 @@ export class N1Paper {
   clearLayer() { this._assertIdle(); const changed = this.activeLayer?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
   getView() {
-    const { left, top, zoom } = this._mutableViewer;
+    const { left, top, zoom } = this._requireViewer();
     return { left, top, zoom };
   }
 
-  pan(dx: number, dy: number): void { this._assertIdle(); this._updateView({ left: this._mutableViewer.left - dx / this._mutableViewer.zoom, top: this._mutableViewer.top - dy / this._mutableViewer.zoom }); }
+  pan(dx: number, dy: number): void { this._assertIdle(); const viewer = this._requireViewer(); this._updateView({ left: viewer.left - dx / viewer.zoom, top: viewer.top - dy / viewer.zoom }); }
   zoomAt(zoom: number, x: number, y: number): void {
     this.transformView({ zoom, anchorX: x, anchorY: y, targetX: x, targetY: y });
   }
@@ -179,13 +203,15 @@ export class N1Paper {
     const validZoom = zoom as number;
     const validTargetX = targetX as number;
     const validTargetY = targetY as number;
-    const world: [number, number] = [anchorX as number, anchorY as number]; this._mutableViewer.viewToWorld(world);
+    const world: [number, number] = [anchorX as number, anchorY as number]; this._requireViewer().viewToWorld(world);
     this._updateView({ zoom: validZoom, left: world[0] - validTargetX / validZoom, top: world[1] - validTargetY / validZoom });
   }
   _updateView(next: Partial<{ left: number; top: number; zoom: number }>): void {
-    const viewer = this._mutableViewer;
-    const changed = Object.entries(next).some(([key, value]) => viewer[key] !== value);
-    Object.assign(viewer, next);
+    const viewer = this._requireViewer();
+    const changed = (Object.keys(next) as (keyof typeof next)[]).some((key) => viewer[key] !== next[key]);
+    if (next.left !== undefined) viewer.left = next.left;
+    if (next.top !== undefined) viewer.top = next.top;
+    if (next.zoom !== undefined) viewer.zoom = next.zoom;
     if (changed) this._dispatchEvent('viewchange', 'view');
     this.requestRender();
   }
@@ -193,6 +219,7 @@ export class N1Paper {
   resize(width = this.canvas.clientWidth, height = this.canvas.clientHeight) {
     // ResizeObserver can report a transient collapsed layout while surrounding UI changes.
     if (!(width > 0 && height > 0)) return;
+    if (!this.renderer) throw new Error('N1Paper has not been initialized');
     this.renderer.resize(width, height); this.layers.forEach((layer: Layer) => layer.resize(width, height)); this.requestRender();
   }
 
@@ -232,6 +259,11 @@ export class N1Paper {
     this.layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
     this.renderer.compositeLayers(this.layers); this.renderer.endFrame(null);
   }
+  private _requireViewer(): Viewer {
+    if (!this._mutableViewer) throw new Error('N1Paper has not been initialized');
+    return this._mutableViewer;
+  }
+
   _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
   destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.cleanup()); this.layers = []; this.renderer?.cleanup(); this.destroyed = true; }
 }

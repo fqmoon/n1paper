@@ -12,7 +12,17 @@ export interface StrokeGpuData {
 
 /** Handle strokes GPU data. */
 export class StrokesGpuObject {
-    [key: string]: any;
+    private readonly _pointIncStep: number;
+    private readonly _strokeIncStep: number;
+    private readonly _device: GPUDevice;
+    private _layout: GPUBindGroupLayout | null;
+    private _pointsBuffer: GPUBuffer | null;
+    private _strokesBuffer: GPUBuffer | null;
+    private _strokeCntBuffer: GPUBuffer | null;
+    private _strokeAabbBuffer: GPUBuffer | null;
+    private _timelinePosBuf: GPUBuffer | null;
+    private _bindGroup: GPUBindGroup | null;
+
     /**
      * @param {GPUDevice} device 
      */
@@ -87,7 +97,10 @@ export class StrokesGpuObject {
         }
     }
 
-    _recreateBindGroup() {
+    _recreateBindGroup(): void {
+        if (!this._layout || !this._pointsBuffer || !this._strokesBuffer || !this._strokeCntBuffer || !this._strokeAabbBuffer || !this._timelinePosBuf) {
+            throw new Error('Cannot create a bind group before GPU resources are initialized');
+        }
         this._bindGroup = this._device.createBindGroup({
             layout: this._layout,
             entries: [{
@@ -149,11 +162,13 @@ export class StrokesGpuObject {
     }
 
     setTimelinePos(pos: number): void {
+        if (!this._timelinePosBuf) throw new Error('Timeline buffer has been destroyed');
         this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([pos]));
     }
 
     writeAabb(aabbData: Float32Array): void {
-        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, aabbData);
+        if (!this._strokeAabbBuffer) throw new Error('Stroke AABB buffer has been destroyed');
+        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, aabbData as GPUAllowSharedBufferSource);
     }
 
     clear() {
@@ -198,18 +213,21 @@ export class StrokesGpuObject {
                 incStep: this._strokeIncStep
             }));
 
+        if (!this._strokeCntBuffer || !this._strokeAabbBuffer) {
+            throw new Error('Stroke uniform buffers have been destroyed');
+        }
         this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
         assert(strokeAabbData, "strokeAabbData is null")
         assert(strokeAabbData.byteLength == 16, "strokeAabbData wrong size")
-        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, strokeAabbData);
+        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, strokeAabbData as GPUAllowSharedBufferSource);
 
         if (pointsRecreated || strokesRecreated) {
             this._recreateBindGroup()
         }
     }
 
-    getBindGroup() {
-        return this._bindGroup
+    getBindGroup(): GPUBindGroup | null {
+        return this._bindGroup;
     }
 
     destroy() {

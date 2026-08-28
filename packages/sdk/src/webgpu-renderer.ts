@@ -10,8 +10,20 @@ export interface CompositeLayer {
 }
 
 export class WebGPURenderer {
-    [key: string]: any;
     canvas: HTMLCanvasElement;
+    device: GPUDevice = null!;
+    context: GPUCanvasContext = null!;
+    sdfPipeline: GPURenderPipeline = null!;
+    resources: Set<{ destroy?: () => void }>;
+    private _strokeLayout: GPUBindGroupLayout = null!;
+    private _uniformLayout: GPUBindGroupLayout = null!;
+    private _sceneUniBuf: GPUBuffer = null!;
+    private _compositeLayout: GPUBindGroupLayout = null!;
+    private _compositePipeline: GPURenderPipeline = null!;
+    private _sampler: GPUSampler = null!;
+    private currentEncoder: GPUCommandEncoder = null!;
+    private currentPass: GPURenderPassEncoder = null!;
+    inited: boolean;
 
     constructor(canvas: HTMLCanvasElement) {
         /**
@@ -21,15 +33,15 @@ export class WebGPURenderer {
         /**
          * @type GPUDevice
          */
-        this.device = null;
+        this.device = null!;
         /**
          * @type GPUCanvasContext
          */
-        this.context = null;
+        this.context = null!;
         /**
          * @type GPURenderPipeline
          */
-        this.sdfPipeline = null;
+        this.sdfPipeline = null!;
         // TODO 与ResourceMgr存在重复？现在没有使用
         // 此处只是当前类自己追踪以反注册，与object id相关的在ResourceManager中
         this.resources = new Set(); // 跟踪所有GPU资源
@@ -37,22 +49,22 @@ export class WebGPURenderer {
         /**
          * @type GPUBindGroupLayout
          */
-        this._strokeLayout = null;
+        this._strokeLayout = null!;
         /**
          * @type GPUBindGroupLayout
          */
-        this._uniformLayout = null;
+        this._uniformLayout = null!;
 
         /**
          * @type GPUBuffer
          */
-        this._sceneUniBuf = null;
+        this._sceneUniBuf = null!;
 
         this.inited = false
     }
 
-    getStrokeLayout() {
-        return this._strokeLayout
+    getStrokeLayout(): GPUBindGroupLayout {
+        return this._strokeLayout;
     }
 
     async init() {
@@ -74,7 +86,9 @@ export class WebGPURenderer {
         this.device = await adapter.requestDevice();
 
         // 配置canvas上下文
-        this.context = this.canvas.getContext('webgpu');
+        const context = this.canvas.getContext('webgpu');
+        if (!context) throw new Error('Failed to get WebGPU canvas context');
+        this.context = context;
         const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
 
         this.context.configure({
@@ -260,7 +274,7 @@ export class WebGPURenderer {
             }
         });
         this.resources.clear();
-        this._sampler = null;
+        this._sampler = null!;
     }
 
     resize(width: number, height: number): void {
@@ -292,7 +306,7 @@ export class WebGPURenderer {
         if (this.currentPass) {
             this.currentPass.end();
             console.warn("Render pass was not ended explicitly before endFrame.");
-            this.currentPass = null;
+            this.currentPass = null!;
         }
 
         if (activeTex) {
@@ -310,8 +324,8 @@ export class WebGPURenderer {
             this.device.queue.submit([commandBuffer]);
         }
 
-        this.currentEncoder = null;
-        this.currentPass = null;
+        this.currentEncoder = null!;
+        this.currentPass = null!;
     }
 
     // 开始渲染通道
@@ -332,7 +346,7 @@ export class WebGPURenderer {
     endRenderPass() {
         if (this.currentPass) {
             this.currentPass.end();
-            this.currentPass = null;
+            this.currentPass = null!;
         }
     }
 
