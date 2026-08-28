@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => {
       minify: mode === 'release',
       sourcemap: mode === 'debug',
       lib: {
-        entry: 'src/index.js',
+        entry: 'src/index.ts',
         formats: ['es'],
         fileName: 'n1paper',
       },

@@ -1,25 +1,44 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { WebGPURenderer } from './webgpu-renderer.js';
+import { WebGPURenderer } from './webgpu-renderer.ts';
 import createWasmModule from '#n1paper-core';
-import { Layer } from './layer.js';
-import { Viewer } from './viewer.js';
-import { shouldRequestRenderForStroke } from './render-scheduling.js';
-import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
+import { Layer } from './layer.ts';
+import { Viewer } from './viewer.ts';
+import type { Brush } from './brush.ts';
+
+export interface N1PaperOptions {
+  canvas: HTMLCanvasElement;
+  wasmUrl: string;
+}
+
+export interface StrokeSample {
+  x?: number;
+  y?: number;
+  pressure?: number;
+  tilt?: number;
+  ori?: number;
+  time?: number;
+}
+
+type PaperEventType = 'contentchange' | 'viewchange';
+type PaperEventListener = (event: { type: PaperEventType; source: string }) => void | Promise<void>;
+import { shouldRequestRenderForStroke } from './render-scheduling.ts';
+import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
 import { version as SDK_VERSION } from '../package.json';
 
 /** A DOM-independent, two-layer PAPER editor. */
 export class N1Paper {
+  [key: string]: any;
   static version = SDK_VERSION;
 
-  static async create(options) {
+  static async create(options: N1PaperOptions): Promise<N1Paper> {
     const paper = new N1Paper(options);
     await paper.init();
     return paper;
   }
 
-  constructor({ canvas, wasmUrl } = {}) {
+  constructor({ canvas, wasmUrl }: Partial<N1PaperOptions> = {}) {
     if (!canvas) throw new TypeError('N1Paper.create requires a canvas');
     if (typeof wasmUrl !== 'string' || wasmUrl.trim() === '') throw new TypeError('N1Paper.create requires wasmUrl');
     this.canvas = canvas;
@@ -58,16 +77,16 @@ export class N1Paper {
     this.resize();
   }
 
-  addEventListener(type, listener) {
+  addEventListener(type: PaperEventType, listener: PaperEventListener): void {
     if (typeof listener !== 'function') return;
     const listeners = this._eventListeners.get(type) ?? new Set();
     listeners.add(listener);
     this._eventListeners.set(type, listeners);
   }
 
-  removeEventListener(type, listener) { this._eventListeners.get(type)?.delete(listener); }
+  removeEventListener(type: PaperEventType, listener: PaperEventListener): void { this._eventListeners.get(type)?.delete(listener); }
 
-  _dispatchEvent(type, source) {
+  _dispatchEvent(type: PaperEventType, source: string): void {
     for (const listener of [...(this._eventListeners.get(type) ?? [])]) {
       try { Promise.resolve(listener({ type, source })).catch((error) => console.error(error)); }
       catch (error) { console.error(error); }
@@ -76,8 +95,8 @@ export class N1Paper {
 
   _createLayer() { return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule); }
 
-  _applyLayerRuntimeState(layers, activeIndex) {
-    layers.forEach((layer, index) => {
+  _applyLayerRuntimeState(layers: Layer[], activeIndex: number): void {
+    layers.forEach((layer: Layer, index: number) => {
       layer.setOpacity(index === activeIndex ? 1 : 0.5);
       layer.lastViewer?.copyFrom(layer.viewer);
       layer.setNeedsRedraw(true);
@@ -87,7 +106,7 @@ export class N1Paper {
   get activeLayer() { return this.layers[this.activeLayerIndex] ?? null; }
   get isStrokeActive() { return this._activeStroke; }
 
-  setActiveLayer(index) {
+  setActiveLayer(index: number): void {
     this._assertIdle();
     if (!Number.isInteger(index) || index < 0 || index >= this.layers.length) throw new RangeError('Invalid layer index');
     this.activeLayerIndex = index;
@@ -95,9 +114,9 @@ export class N1Paper {
     this.requestRender();
   }
 
-  setBrush(brush) { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
+  setBrush(brush: Brush): void { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
 
-  beginStroke(sample, brush = this.activeBrush) {
+  beginStroke(sample: StrokeSample, brush: Brush = this.activeBrush): void {
     if (this._activeStroke) throw new Error('A stroke is already active');
     if (!this.activeLayer || !brush) throw new Error('Set both an active layer and Brush before drawing');
     this._strokeBrush = brush;
@@ -106,7 +125,7 @@ export class N1Paper {
     this._activeStroke = true;
   }
 
-  addStrokePoint(sample) { if (!this._activeStroke) throw new Error('No active stroke'); this._draw('strokeDrawing', sample); }
+  addStrokePoint(sample: StrokeSample): void { if (!this._activeStroke) throw new Error('No active stroke'); this._draw('strokeDrawing', sample); }
 
   endStroke() {
     if (!this._activeStroke) throw new Error('No active stroke');
@@ -128,7 +147,7 @@ export class N1Paper {
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
-  _draw(method, sample) {
+  _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
     const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now() } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
     this.activeLayer[method](x, y, pressure, tilt, ori, time, this._strokeBrush);
@@ -144,17 +163,26 @@ export class N1Paper {
     return { left, top, zoom };
   }
 
-  pan(dx, dy) { this._assertIdle(); this._updateView({ left: this._mutableViewer.left - dx / this._mutableViewer.zoom, top: this._mutableViewer.top - dy / this._mutableViewer.zoom }); }
-  zoomAt(zoom, x, y) {
+  pan(dx: number, dy: number): void { this._assertIdle(); this._updateView({ left: this._mutableViewer.left - dx / this._mutableViewer.zoom, top: this._mutableViewer.top - dy / this._mutableViewer.zoom }); }
+  zoomAt(zoom: number, x: number, y: number): void {
     this.transformView({ zoom, anchorX: x, anchorY: y, targetX: x, targetY: y });
   }
-  transformView({ zoom, anchorX, anchorY, targetX, targetY } = {}) {
+  transformView({ zoom, anchorX, anchorY, targetX, targetY }: {
+    zoom?: number;
+    anchorX?: number;
+    anchorY?: number;
+    targetX?: number;
+    targetY?: number;
+  } = {}) {
     this._assertIdle();
-    if (!(zoom > 0) || ![anchorX, anchorY, targetX, targetY].every(Number.isFinite)) throw new TypeError('transformView requires a positive zoom, anchor, and target');
-    const world = [anchorX, anchorY]; this._mutableViewer.viewToWorld(world);
-    this._updateView({ zoom, left: world[0] - targetX / zoom, top: world[1] - targetY / zoom });
+    if (!((zoom as number) > 0) || ![anchorX, anchorY, targetX, targetY].every(Number.isFinite)) throw new TypeError('transformView requires a positive zoom, anchor, and target');
+    const validZoom = zoom as number;
+    const validTargetX = targetX as number;
+    const validTargetY = targetY as number;
+    const world: [number, number] = [anchorX as number, anchorY as number]; this._mutableViewer.viewToWorld(world);
+    this._updateView({ zoom: validZoom, left: world[0] - validTargetX / validZoom, top: world[1] - validTargetY / validZoom });
   }
-  _updateView(next) {
+  _updateView(next: Partial<{ left: number; top: number; zoom: number }>): void {
     const viewer = this._mutableViewer;
     const changed = Object.entries(next).some(([key, value]) => viewer[key] !== value);
     Object.assign(viewer, next);
@@ -165,29 +193,29 @@ export class N1Paper {
   resize(width = this.canvas.clientWidth, height = this.canvas.clientHeight) {
     // ResizeObserver can report a transient collapsed layout while surrounding UI changes.
     if (!(width > 0 && height > 0)) return;
-    this.renderer.resize(width, height); this.layers.forEach((layer) => layer.resize(width, height)); this.requestRender();
+    this.renderer.resize(width, height); this.layers.forEach((layer: Layer) => layer.resize(width, height)); this.requestRender();
   }
 
   exportPaperFile() {
     this._assertIdle();
     let changed = false;
-    const layerFiles = this.layers.map((layer) => { changed = Boolean(layer.commitInteraction?.()) || changed; return layer.exportLayerFile(); });
+    const layerFiles = this.layers.map((layer: Layer) => { changed = Boolean(layer.commitInteraction?.()) || changed; return layer.exportLayerFile(); });
     if (changed) this._dispatchEvent('contentchange', 'commit');
     return encodePaperFile({ layerFiles });
   }
 
-  importPaperFile(input) {
+  importPaperFile(input: unknown): void {
     this._assertIdle();
     const { layerFiles } = decodePaperFile(input);
     if (layerFiles.length !== 2) throw new RangeError('N1Paper accepts exactly two PAPER layers');
-    const candidates = [];
+    const candidates: Layer[] = [];
     try {
       for (const file of layerFiles) { const layer = this._createLayer(); candidates.push(layer); layer.importLayerFile(file); }
       this._applyLayerRuntimeState(candidates, this.activeLayerIndex);
     } catch (error) { candidates.reverse().forEach((layer) => layer.cleanup()); throw error; }
-    const viewChanged = candidates.some((layer, index) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
+    const viewChanged = candidates.some((layer: Layer, index: number) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
     const old = this.layers; this.layers = candidates; this._mutableViewer = candidates[1].viewer;
-    old.forEach((layer) => layer.cleanup()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
+    old.forEach((layer: Layer) => layer.cleanup()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
   }
 
@@ -199,11 +227,11 @@ export class N1Paper {
   _renderOnce() {
     if (this.destroyed || !this.renderer) return;
     let needsClear = false;
-    this.layers.forEach((layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
+    this.layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
     this.renderer.beginFrame(needsClear);
-    this.layers.forEach((layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
+    this.layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
     this.renderer.compositeLayers(this.layers); this.renderer.endFrame(null);
   }
   _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
-  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer) => layer.cleanup()); this.layers = []; this.renderer?.cleanup(); this.destroyed = true; }
+  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.cleanup()); this.layers = []; this.renderer?.cleanup(); this.destroyed = true; }
 }

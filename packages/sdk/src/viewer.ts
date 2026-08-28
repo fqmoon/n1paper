@@ -2,6 +2,10 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 export class Viewer {
+    private readonly _arr: Float32Array;
+    private readonly _maxScaling: number;
+    private readonly _minScaling: number;
+
     constructor() {
         this._arr = new Float32Array([0, 0, 1.0]);
 
@@ -9,31 +13,31 @@ export class Viewer {
         this._minScaling = 0.01;
     }
 
-    get array() {
+    get array(): Float32Array {
         return this._arr;
     }
 
-    get left() {
+    get left(): number {
         return this._arr[0];
     }
 
-    set left(value) {
+    set left(value: number) {
         this._arr[0] = value;
     }
 
-    get top() {
+    get top(): number {
         return this._arr[1];
     }
 
-    set top(value) {
+    set top(value: number) {
         this._arr[1] = value;
     }
 
-    get zoom() {
+    get zoom(): number {
         return this._arr[2];
     }
 
-    set zoom(value) {
+    set zoom(value: number) {
         if (value <= this._minScaling) {
             console.warn(`Scaling too small, fallback to ${this._minScaling}`);
             value = this._minScaling
@@ -48,7 +52,7 @@ export class Viewer {
      * world space -> view space
      * 注意view space 是以左上角为原点的，而非中心点
      */
-    worldToView(pos) {
+    worldToView(pos: [number, number]): void {
         console.assert(pos.length === 2, "pos must be [x, y]");
         pos[0] = (pos[0] - this.left) * this.zoom;
         pos[1] = (pos[1] - this.top) * this.zoom;
@@ -58,7 +62,7 @@ export class Viewer {
      * view space -> world space
      * 注意view space 是以左上角为原点的，而非中心点
      */
-    viewToWorld(pos) {
+    viewToWorld(pos: [number, number]): void {
         console.assert(pos.length === 2, "pos must be [x, y]");
         pos[0] = pos[0] / this.zoom + this.left;
         pos[1] = pos[1] / this.zoom + this.top;
@@ -69,14 +73,14 @@ export class Viewer {
      * @param {Viewer}} v2 
      * @returns boolean
      */
-    static isEqual(v1, v2) {
+    static isEqual(v1: Viewer, v2: Viewer): boolean {
         return v1.left === v2.left && v1.top === v2.top && v1.zoom === v2.zoom;
     }
 
     /**
      * @param {Viewer} other 
      */
-    copyFrom(other) {
+    copyFrom(other: Viewer): void {
         this._arr.set(other._arr);
     }
 }

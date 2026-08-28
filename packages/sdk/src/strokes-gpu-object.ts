@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-/**
- * Handle strokes gpu data
- */
+export interface StrokeGpuData {
+    pointsData?: Uint8Array;
+    pointBufferOffset?: number;
+    strokesData: Uint8Array;
+    strokeBufferOffset: number;
+    strokeCount: number;
+    strokeAabbData: Float32Array;
+}
+
+/** Handle strokes GPU data. */
 export class StrokesGpuObject {
+    [key: string]: any;
     /**
      * @param {GPUDevice} device 
      */
-    constructor(device, pointIncStep, strokeIncStep) {
-        console.assert(device, "device is null")
-        console.assert(pointIncStep > 0, "pointIncStep wrong")
-        console.assert(strokeIncStep > 0, "strokeIncStep wrong")
+    constructor(device: GPUDevice, pointIncStep: number, strokeIncStep: number) {
+        assert(device, "device is null")
+        assert(pointIncStep > 0, "pointIncStep wrong")
+        assert(strokeIncStep > 0, "strokeIncStep wrong")
 
         this._pointIncStep = pointIncStep;
         this._strokeIncStep = strokeIncStep;
@@ -113,9 +121,9 @@ export class StrokesGpuObject {
     writeAllData({ pointsData, pointBufferOffset,
         strokesData, strokeBufferOffset, strokeCount,
         strokeAabbData,
-    }) {
-        console.assert(pointsData, "pointsData is null")
-        console.assert(pointBufferOffset >= 0, "pointBufferOffset wrong")
+    }: StrokeGpuData) {
+        assert(pointsData, "pointsData is null")
+        assert((pointBufferOffset ?? -1) >= 0, "pointBufferOffset wrong")
         this._writeData({
             pointsData, pointBufferOffset,
             strokesData, strokeBufferOffset, strokeCount,
@@ -133,18 +141,18 @@ export class StrokesGpuObject {
     writeStrokesOnlyData({
         strokesData, strokeBufferOffset, strokeCount,
         strokeAabbData,
-    }) {
+    }: Omit<StrokeGpuData, 'pointsData' | 'pointBufferOffset'>) {
         this._writeData({
             strokesData, strokeBufferOffset, strokeCount,
             strokeAabbData
         });
     }
 
-    setTimelinePos(pos) {
+    setTimelinePos(pos: number): void {
         this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([pos]));
     }
 
-    writeAabb(aabbData) {
+    writeAabb(aabbData: Float32Array): void {
         this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, aabbData);
     }
 
@@ -164,20 +172,21 @@ export class StrokesGpuObject {
     _writeData({ pointsData, pointBufferOffset,
         strokesData, strokeBufferOffset, strokeCount,
         strokeAabbData,
-    }) {
+    }: StrokeGpuData) {
+        const pointOffset = pointBufferOffset ?? 0;
         if (pointsData !== undefined && pointsData !== null) {
-            console.assert(pointBufferOffset >= 0, "pointBufferOffset wrong")
+            assert(pointOffset >= 0, "pointBufferOffset wrong")
         }
-        console.assert(strokesData, "strokesData is null")
-        console.assert(strokeBufferOffset >= 0, "strokeBufferOffset wrong")
-        console.assert(strokeCount >= 0, "strokeCount wrong")
+        assert(strokesData, "strokesData is null")
+        assert(strokeBufferOffset >= 0, "strokeBufferOffset wrong")
+        assert(strokeCount >= 0, "strokeCount wrong")
 
         let pointsRecreated = false;
         let strokesRecreated = false;
         if (pointsData !== undefined && pointsData !== null) {
             ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
                 uploadGpuData({
-                    device: this._device, buffer: this._pointsBuffer, bufferOffset: pointBufferOffset,
+                    device: this._device, buffer: this._pointsBuffer, bufferOffset: pointOffset,
                     data: pointsData,
                     incStep: this._pointIncStep
                 }));
@@ -190,8 +199,8 @@ export class StrokesGpuObject {
             }));
 
         this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
-        console.assert(strokeAabbData, "strokeAabbData is null")
-        console.assert(strokeAabbData.byteLength == 16, "strokeAabbData wrong size")
+        assert(strokeAabbData, "strokeAabbData is null")
+        assert(strokeAabbData.byteLength == 16, "strokeAabbData wrong size")
         this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, strokeAabbData);
 
         if (pointsRecreated || strokesRecreated) {
@@ -232,11 +241,15 @@ export class StrokesGpuObject {
  * @param {GPUDevice} opts.device 
  * @param {GPUBuffer} opts.buffer 
  */
-function expandGpuBuffer(device, buffer, size) {
-    console.assert(device, "device is null")
-    console.assert(buffer, "buffer is null")
-    console.assert(size > 0 && size % 4 === 0, "size wrong")
-    console.assert(buffer.size < size, "no need to expand")
+function assert(condition: unknown, ...data: unknown[]): asserts condition {
+    console.assert(Boolean(condition), ...data);
+}
+
+function expandGpuBuffer(device: GPUDevice, buffer: GPUBuffer, size: number): GPUBuffer {
+    assert(device, "device is null")
+    assert(buffer, "buffer is null")
+    assert(size > 0 && size % 4 === 0, "size wrong")
+    assert(buffer.size < size, "no need to expand")
 
     const newBuffer = device.createBuffer({
         size: size,
@@ -261,10 +274,16 @@ function uploadGpuData({
     device,
     buffer, bufferOffset, data,
     incStep,
-}) {
-    console.assert(device, "device is null")
-    console.assert(data, "view is null")
-    console.assert(incStep > 0, "incStep wrong", incStep)
+}: {
+    device: GPUDevice;
+    buffer: GPUBuffer | null;
+    bufferOffset: number;
+    data: Uint8Array;
+    incStep: number;
+}): { buffer: GPUBuffer; recreated: boolean } {
+    assert(device, "device is null")
+    assert(data, "view is null")
+    assert(incStep > 0, "incStep wrong", incStep)
 
     const dstByteRange = [
         bufferOffset,
@@ -278,17 +297,17 @@ function uploadGpuData({
             : createGpuBuffer(device, bufferSize);
         console.log(`recreated buffer with size ${bufferSize}`)
 
-        device.queue.writeBuffer(newBuffer, bufferOffset, data);
+        device.queue.writeBuffer(newBuffer, bufferOffset, data as GPUAllowSharedBufferSource);
         return { buffer: newBuffer, recreated: true }
     } else {
-        device.queue.writeBuffer(buffer, bufferOffset, data);
+        device.queue.writeBuffer(buffer, bufferOffset, data as GPUAllowSharedBufferSource);
         return { buffer: buffer, recreated: false };
     }
 }
 
-function createGpuBuffer(device, size = 4) {
-    console.assert(device, "device is null")
-    console.assert(size > 0 && size % 4 === 0, "size wrong")
+function createGpuBuffer(device: GPUDevice, size = 4): GPUBuffer {
+    assert(device, "device is null")
+    assert(size > 0 && size % 4 === 0, "size wrong")
 
     return device.createBuffer({
         size: size,
@@ -296,7 +315,7 @@ function createGpuBuffer(device, size = 4) {
     });
 }
 
-function getStorageBufferUsage() {
+function getStorageBufferUsage(): GPUBufferUsageFlags {
     // COPY_SRC for expanding
     return GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
 }

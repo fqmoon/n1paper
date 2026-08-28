@@ -4,8 +4,16 @@
 import strokeShaderCode from './stroke.wgsl?raw';
 import textureShaderCode from './texture.wgsl?raw';
 
+export interface CompositeLayer {
+    persistTex: GPUTexture | null;
+    getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null;
+}
+
 export class WebGPURenderer {
-    constructor(canvas) {
+    [key: string]: any;
+    canvas: HTMLCanvasElement;
+
+    constructor(canvas: HTMLCanvasElement) {
         /**
          * @type HTMLCanvasElement
          */
@@ -80,7 +88,7 @@ export class WebGPURenderer {
         this.inited = true
     }
 
-    createLayerUniformBindGroup(viewBuffer) {
+    createLayerUniformBindGroup(viewBuffer: GPUBuffer): GPUBindGroup {
         return this.device.createBindGroup({
             layout: this._uniformLayout,
             entries: [{
@@ -93,7 +101,7 @@ export class WebGPURenderer {
         });
     }
 
-    async createSdfPipeline(format) {
+    async createSdfPipeline(format: GPUTextureFormat): Promise<void> {
         // TODO 删除，借用别处
         this._strokeLayout = this.device.createBindGroupLayout({
             entries: [{
@@ -230,7 +238,7 @@ export class WebGPURenderer {
         const compInfo = await shaderModule.getCompilationInfo();
         if (compInfo.messages.length > 0) {
             console.warn("WGSL 编译报告:");
-            compInfo.messages.forEach(msg => {
+            compInfo.messages.forEach((msg: GPUCompilationMessage) => {
                 const type = msg.type; // 'error', 'warning', or 'info'
                 console.log(`[${type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
 
@@ -246,7 +254,7 @@ export class WebGPURenderer {
     // 清理所有资源
     cleanup() {
         // 销毁所有GPU资源
-        this.resources.forEach(resource => {
+        this.resources.forEach((resource: { destroy?: () => void }) => {
             if (resource && typeof resource.destroy === 'function') {
                 resource.destroy();
             }
@@ -255,7 +263,7 @@ export class WebGPURenderer {
         this._sampler = null;
     }
 
-    resize(width, height) {
+    resize(width: number, height: number): void {
         this.canvas.width = width;
         this.canvas.height = height;
 
@@ -271,14 +279,14 @@ export class WebGPURenderer {
     }
 
     // 开始渲染帧（创建编码器和渲染通道）
-    beginFrame(clear = false) {
+    beginFrame(clear = false): void {
         if (!this.inited) return
 
         this.currentEncoder = this.device.createCommandEncoder();
     }
 
     // 结束渲染帧（提交命令）
-    endFrame(activeTex = null) {
+    endFrame(activeTex: GPUTexture | null = null): void {
         if (!this.inited) return
 
         if (this.currentPass) {
@@ -307,7 +315,7 @@ export class WebGPURenderer {
     }
 
     // 开始渲染通道
-    beginRenderPass(texture, uniformBindGroup, clear = false) {
+    beginRenderPass(texture: GPUTexture, uniformBindGroup: GPUBindGroup, clear = false): void {
         this.currentPass = this.currentEncoder.beginRenderPass({
             colorAttachments: [{
                 view: texture.createView(),
@@ -328,13 +336,13 @@ export class WebGPURenderer {
         }
     }
 
-    drawStrokes(bindGroup) {
+    drawStrokes(bindGroup: GPUBindGroup): void {
         this.currentPass.setBindGroup(0, bindGroup);
         // vertex在shader内是硬编码的，对应4个顶点
         this.currentPass.draw(4);
     }
 
-    compositeLayers(layers) {
+    compositeLayers(layers: Iterable<CompositeLayer>): void {
         if (!this.inited) return;
 
         const canvasTexture = this.context.getCurrentTexture();

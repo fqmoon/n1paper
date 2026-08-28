@@ -4,11 +4,19 @@
 // 渲染上下文
 // 含有一切渲染相关资源，包括：渲染器、场景资源管理器
 
-import { StrokesGpuObject } from './strokes-gpu-object.js';
-import { WebGPURenderer } from './webgpu-renderer.js';
+import { StrokesGpuObject } from './strokes-gpu-object.ts';
+import { WebGPURenderer } from './webgpu-renderer.ts';
+import type { WasmModule } from './runtime-types.ts';
 
 export class RenderContext {
-    constructor(renderer, device, context, wasmModule) {
+    private readonly _renderer: WebGPURenderer;
+    private readonly _device: GPUDevice;
+    private readonly _context: GPUCanvasContext;
+    private readonly _wasmModule: WasmModule;
+    private _historyStrokesGpuObj: StrokesGpuObject | null;
+    private _drawingStrokesGpuObj: StrokesGpuObject | null;
+
+    constructor(renderer: WebGPURenderer, device: GPUDevice, context: GPUCanvasContext, wasmModule: WasmModule) {
         /**
          * @type WebGPURenderer
          */
@@ -36,14 +44,14 @@ export class RenderContext {
         }
     }
 
-    getWasmMem() { return this._wasmModule.instance.exports.HEAPU8 }
-    getDevice() { return this._device; }
-    getContext() { return this._context; }
-    getRenderer() { return this._renderer }
-    getStrokesGpuObj(type) {
-        if (type === 'history') return this._historyStrokesGpuObj;
-        else if (type === 'drawing') return this._drawingStrokesGpuObj;
-        else throw new Error(`Unknown StrokesGpuObject type: ${type}`);
+    getWasmMem(): Uint8Array { return this._wasmModule.instance.exports.HEAPU8; }
+    getDevice(): GPUDevice { return this._device; }
+    getContext(): GPUCanvasContext { return this._context; }
+    getRenderer(): WebGPURenderer { return this._renderer; }
+    getStrokesGpuObj(type: 'history' | 'drawing'): StrokesGpuObject {
+        if (type === 'history') return this._historyStrokesGpuObj!;
+        else if (type === 'drawing') return this._drawingStrokesGpuObj!;
+        throw new Error(`Unknown StrokesGpuObject type: ${type}`);
     }
 
     cleanup() {

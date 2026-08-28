@@ -3,6 +3,18 @@
 
 /** Binary container primitives for PAPER and standalone LAYER files. */
 
+export interface ContainerVersion {
+    major: number;
+    minor: number;
+}
+
+export interface DecodedContainer {
+    version: ContainerVersion;
+    payloads: Uint8Array[];
+}
+
+export type ByteInput = Uint8Array | ArrayBuffer;
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -12,7 +24,7 @@ export const CHUNK_PREFIX_LENGTH = 8;
 export const MAX_CONTAINER_LENGTH = 64 * 1024 * 1024;
 export const MAX_CHUNK_COUNT = 4096;
 
-function eightCC(text) {
+function eightCC(text: string): bigint {
     if (text.length !== 8) {
         throw new TypeError('EightCC must contain exactly eight characters');
     }
@@ -25,11 +37,11 @@ function eightCC(text) {
 
 export const CONTAINER_MAGIC = eightCC('-1paper\0');
 
-function fail(message) {
+function fail(message: string): never {
     throw new RangeError(`Invalid paper container: ${message}`);
 }
 
-function asBytes(value, name) {
+function asBytes(value: unknown, name: string): Uint8Array {
     if (value instanceof Uint8Array) {
         return value;
     }
@@ -39,22 +51,26 @@ function asBytes(value, name) {
     fail(`${name} must be Uint8Array or ArrayBuffer`);
 }
 
-function checkedLength(value, name) {
+function checkedLength(value: bigint, name: string): number {
     if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
         fail(`${name} exceeds JavaScript safe integer range`);
     }
     return Number(value);
 }
 
-function validateVersion(version) {
-    if (version === null || typeof version !== 'object'
-        || !Number.isInteger(version.major) || !Number.isInteger(version.minor)
-        || version.major < 0 || version.major > 0xffff
-        || version.minor < 0 || version.minor > 0xffff) {
+function validateVersion(version: unknown): asserts version is ContainerVersion {
+    if (version === null || typeof version !== 'object') {
         fail('container version must contain u16 major and minor values');
     }
-    if (version.major !== CONTAINER_VERSION.major || version.minor !== CONTAINER_VERSION.minor) {
-        fail(`unsupported container version ${version.major}.${version.minor}`);
+    const candidate = version as Record<string, unknown>;
+    if (!Number.isInteger(candidate.major) || !Number.isInteger(candidate.minor)
+        || (candidate.major as number) < 0 || (candidate.major as number) > 0xffff
+        || (candidate.minor as number) < 0 || (candidate.minor as number) > 0xffff) {
+        fail('container version must contain u16 major and minor values');
+    }
+    const { major, minor } = candidate as unknown as ContainerVersion;
+    if (major !== CONTAINER_VERSION.major || minor !== CONTAINER_VERSION.minor) {
+        fail(`unsupported container version ${major}.${minor}`);
     }
 }
 
@@ -62,7 +78,10 @@ function validateVersion(version) {
  * Encode a container. Payload 0 is reserved for the JSON descriptor; its
  * schema is owned by the PAPER or LAYER codec.
  */
-export function encodeContainer({ payloads, version = CONTAINER_VERSION }) {
+export function encodeContainer({
+    payloads,
+    version = CONTAINER_VERSION,
+}: { payloads: ByteInput[]; version?: ContainerVersion }): Uint8Array {
     validateVersion(version);
     if (!Array.isArray(payloads) || payloads.length === 0 || payloads.length > MAX_CHUNK_COUNT) {
         fail('container must contain between one and maximum payloads');
@@ -93,7 +112,7 @@ export function encodeContainer({ payloads, version = CONTAINER_VERSION }) {
 }
 
 /** Parse and bounds-check a container without interpreting payload semantics. */
-export function decodeContainer(input) {
+export function decodeContainer(input: unknown): DecodedContainer {
     const bytes = asBytes(input, 'container');
     if (bytes.byteLength < CONTAINER_HEADER_LENGTH) {
         fail('container header is truncated');
@@ -113,7 +132,7 @@ export function decodeContainer(input) {
         fail('total length does not match input length');
     }
 
-    const payloads = [];
+    const payloads: Uint8Array[] = [];
     let offset = CONTAINER_HEADER_LENGTH;
     while (offset < totalLength) {
         if (payloads.length === MAX_CHUNK_COUNT) {
@@ -137,15 +156,16 @@ export function decodeContainer(input) {
     try {
         decodeJsonPayload(payloads[0]);
     } catch (error) {
-        fail(`descriptor payload must be valid JSON: ${error.message}`);
+        const message = error instanceof Error ? error.message : String(error);
+        fail(`descriptor payload must be valid JSON: ${message}`);
     }
     return { version, payloads };
 }
 
-export function encodeJsonPayload(value) {
+export function encodeJsonPayload(value: unknown): Uint8Array {
     return textEncoder.encode(JSON.stringify(value));
 }
 
-export function decodeJsonPayload(payload) {
+export function decodeJsonPayload(payload: unknown): unknown {
     return JSON.parse(textDecoder.decode(asBytes(payload, 'JSON payload')));
 }

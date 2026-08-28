@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { describe, expect, test } from 'vitest';
-import { shouldRequestRenderForStroke } from './render-scheduling.js';
+import { shouldRequestRenderForStroke } from './render-scheduling.ts';
 
 describe('shouldRequestRenderForStroke', () => {
     test('always schedules a frame for a drawing brush preview', () => {

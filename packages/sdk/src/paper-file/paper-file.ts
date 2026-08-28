@@ -6,38 +6,45 @@ import {
     decodeJsonPayload,
     encodeContainer,
     encodeJsonPayload,
-} from './container.js';
-import { decodeLayerFile } from './layer-file.js';
+} from './container.ts';
+import type { ByteInput } from './container.ts';
+import { decodeLayerFile } from './layer-file.ts';
 
-function fail(message) {
+type JsonObject = Record<string, unknown>;
+
+export interface PaperFileData {
+    layerFiles: Uint8Array[];
+}
+
+function fail(message: string): never {
     throw new RangeError(`Invalid paper file: ${message}`);
 }
 
-function asBytes(value, name) {
+function asBytes(value: unknown, name: string): Uint8Array {
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
     fail(`${name} must be Uint8Array or ArrayBuffer`);
 }
 
-function isPlainObject(value) {
+function isPlainObject(value: unknown): value is JsonObject {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function requireFields(value, keys, name) {
+function requireFields(value: unknown, keys: string[], name: string): asserts value is JsonObject {
     if (!isPlainObject(value)) fail(`${name} must be an object`);
     for (const key of keys) {
-        if (!Object.hasOwn(value, key)) fail(`${name}.${key} is required`);
+        if (!Object.prototype.hasOwnProperty.call(value, key)) fail(`${name}.${key} is required`);
     }
 }
 
-function containerIndex(value, name) {
-    if (!Number.isSafeInteger(value) || value < 0) {
+function containerIndex(value: unknown, name: string): number {
+    if (!Number.isSafeInteger(value) || (value as number) < 0) {
         fail(`${name} must be a non-negative safe integer`);
     }
-    return value;
+    return value as number;
 }
 
-function validateLayerFiles(layerFiles) {
+function validateLayerFiles(layerFiles: unknown): Uint8Array[] {
     if (!Array.isArray(layerFiles) || layerFiles.length === 0) {
         fail('layerFiles must contain at least one layer');
     }
@@ -45,7 +52,7 @@ function validateLayerFiles(layerFiles) {
 }
 
 /** Encode a PAPER root container from standalone LAYER files in display order. */
-export function encodePaperFile({ layerFiles }) {
+export function encodePaperFile({ layerFiles }: { layerFiles: ByteInput[] }): Uint8Array {
     const files = validateLayerFiles(layerFiles);
     return encodeContainer({
         payloads: [
@@ -58,7 +65,7 @@ export function encodePaperFile({ layerFiles }) {
 }
 
 /** Decode and validate a PAPER root, returning LAYER files in descriptor order. */
-export function decodePaperFile(input) {
+export function decodePaperFile(input: unknown): PaperFileData {
     const { payloads } = decodeContainer(input);
     const descriptor = decodeJsonPayload(payloads[0]);
     requireFields(descriptor, ['layers'], 'descriptor');
@@ -97,7 +104,8 @@ export function decodePaperFile(input) {
                 decodeLayerFile(file);
                 return file.slice();
             } catch (error) {
-                throw new RangeError(`Invalid PAPER layer ${listIndex}: ${error.message}`);
+                const message = error instanceof Error ? error.message : String(error);
+                throw new RangeError(`Invalid PAPER layer ${listIndex}: ${message}`);
             }
         }),
     };

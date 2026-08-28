@@ -2,9 +2,9 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { describe, expect, test } from 'vitest';
-import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.js';
-import { encodeLayerFile } from './layer-file.js';
-import { decodePaperFile, encodePaperFile } from './paper-file.js';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.ts';
+import { encodeLayerFile } from './layer-file.ts';
+import { decodePaperFile, encodePaperFile } from './paper-file.ts';
 
 const emptyLayer = (left) => encodeLayerFile({
     view: { left, top: left + 1, zoom: 1.5 },

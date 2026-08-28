@@ -8,7 +8,7 @@ import {
     decodeJsonPayload,
     encodeContainer,
     encodeJsonPayload,
-} from './container.js';
+} from './container.ts';
 
 const bytes = (...values) => new Uint8Array(values);
 const descriptor = () => encodeJsonPayload({ kind: 'test' });

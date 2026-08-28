@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+export interface BrushOptions {
+    name?: string;
+    baseWidth?: number;
+    color?: number;
+    type?: string;
+}
+
 export class Brush {
-    /**
-     * @param {object} options
-     * @param {string} [options.name]
-     * @param {number} [options.baseWidth]
-     * @param {number} [options.color]
-     */
-    constructor({ name = 'Default Brush', baseWidth = 0.01, color = 0xFFFFFFFF, type = 'brush' } = {}) {
+    name: string;
+    baseWidth: number;
+    color: number;
+    type: string;
+
+    constructor({ name = 'Default Brush', baseWidth = 0.01, color = 0xFFFFFFFF, type = 'brush' }: BrushOptions = {}) {
         this.name = name;
         this.baseWidth = baseWidth;
         this.color = color;
         this.type = type;
     }
 
-    /**
-     * Calculate dynamic width based on pressure and speed.
-     * @param {number} pressure
-     * @param {number} dist
-     * @param {number} dt
-     * @returns {number}
-     */
-    calculateWidth(pressure, dist, dt) {
+    /** Calculate dynamic width based on pressure and speed. */
+    calculateWidth(pressure: number | null | undefined, dist: number, dt: number): number {
         // 1. Determine pressure factor
         let pressureFactor = 1.0;
         if (pressure !== undefined && pressure !== null && pressure >= 0.0) {
@@ -42,12 +42,8 @@ export class Brush {
     }
 }
 
-/**
- * Helper to convert CSS hex color (e.g. "#RRGGBB" or "RRGGBB") to 32-bit unsigned integer (RGBA)
- * @param {string} hex
- * @returns {number}
- */
-export function hexToU32RGBA(hex) {
+/** Convert a CSS hex color (e.g. "#RRGGBB" or "RRGGBB") to a u32 RGBA value. */
+export function hexToU32RGBA(hex: unknown): number {
     if (typeof hex !== 'string') return 0xFFFFFFFF;
     const cleanHex = hex.startsWith('#') ? hex.slice(1) : hex;
     const r = parseInt(cleanHex.slice(0, 2), 16) || 0;

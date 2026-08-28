@@ -38,12 +38,14 @@
     "test": "npm run test:browser && npm run test:node",
     "test:browser": "vitest run",
     "test:node": "vitest run --config vitest.node.config.mjs",
+    "typecheck": "tsc --noEmit",
     "verify": "npm run build:release && node wasm/tests/wasm-smoke.mjs release && npm test"
   },
   "devDependencies": {
     "@vitest/browser": "^2.1.9",
     "@webgpu/types": "^0.1.69",
     "playwright": "^1.60.0",
+    "typescript": "^5.9.3",
     "vite": "^5.4.21",
     "vitest": "^2.1.9"
   }

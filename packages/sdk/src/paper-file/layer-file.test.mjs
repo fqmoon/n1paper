@@ -2,8 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { describe, expect, test } from 'vitest';
-import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.js';
-import { decodeLayerFile, encodeLayerFile } from './layer-file.js';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.ts';
+import { decodeLayerFile, encodeLayerFile } from './layer-file.ts';
 
 const view = { left: 1.25, top: -2.5, zoom: 1.5 };
 const timeline = { pos: 1, end: 2 };

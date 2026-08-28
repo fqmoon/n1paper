@@ -2,8 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { test, expect, beforeAll, afterAll } from 'vitest';
-import { Layer } from './layer.js';
-import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.js';
+import { Layer } from './layer.ts';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 
 let device;
 let mockWasmModule;

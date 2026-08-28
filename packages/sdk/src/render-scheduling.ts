@@ -12,6 +12,9 @@
  * @param {{ getNeedsRedraw: () => boolean }} layer
  * @returns {boolean}
  */
-export function shouldRequestRenderForStroke(brush, layer) {
+export function shouldRequestRenderForStroke(
+    brush: { type?: string } | null | undefined,
+    layer: { getNeedsRedraw(): boolean },
+): boolean {
     return brush?.type !== 'eraser' || layer.getNeedsRedraw();
 }

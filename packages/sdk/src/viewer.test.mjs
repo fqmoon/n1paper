@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { Viewer } from './viewer.js';
+import { Viewer } from './viewer.ts';
 
 test('Viewer.isEqual 仅在完整视图状态相等时返回 true', () => {
     const first = new Viewer();

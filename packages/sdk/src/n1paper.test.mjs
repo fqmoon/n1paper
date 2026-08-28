@@ -18,7 +18,7 @@ vi.mock('#n1paper-core', () => ({
   })),
 }));
 
-vi.mock('./webgpu-renderer.js', () => ({
+vi.mock('./webgpu-renderer.ts', () => ({
   WebGPURenderer: class {
     async init() { runtime.rendererInit(); }
     beginFrame() {}
@@ -29,7 +29,7 @@ vi.mock('./webgpu-renderer.js', () => ({
   },
 }));
 
-vi.mock('./layer.js', () => ({
+vi.mock('./layer.ts', () => ({
   Layer: class {
     constructor() {
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
@@ -50,9 +50,9 @@ vi.mock('./layer.js', () => ({
   },
 }));
 
-import { N1Paper } from './n1paper.js';
-import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.js';
-import { encodePaperFile } from './paper-file/paper-file.js';
+import { N1Paper } from './n1paper.ts';
+import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
+import { encodePaperFile } from './paper-file/paper-file.ts';
 
 beforeEach(() => {
   runtime.rendererInit.mockClear();

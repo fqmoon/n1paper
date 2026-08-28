@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Viewer } from './viewer.js';
-import { RenderContext } from './render-context.js';
-import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
+import { Viewer } from './viewer.ts';
+import { RenderContext } from './render-context.ts';
+import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.ts';
+import type { WasmModule } from './runtime-types.ts';
+import type { Brush } from './brush.ts';
 
 export class Layer {
-    constructor(renderer, device, context, wasmModule) {
+    [key: string]: any;
+
+    constructor(renderer: any, device: GPUDevice, context: GPUCanvasContext, wasmModule: WasmModule) {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
@@ -95,7 +99,7 @@ export class Layer {
         return this._opacity;
     }
 
-    setOpacity(opacity) {
+    setOpacity(opacity: number): void {
         this._opacity = opacity;
         if (this.device && this._opacityBuf) {
             this.device.queue.writeBuffer(this._opacityBuf, 0, new Float32Array([opacity]));
@@ -106,11 +110,11 @@ export class Layer {
         return this._needsRedraw;
     }
 
-    setNeedsRedraw(value) {
+    setNeedsRedraw(value: boolean): void {
         this._needsRedraw = value;
     }
 
-    getCompositeBindGroup(layout, sampler) {
+    getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null {
         if (!this.persistTex) return null;
 
         if (!this._compositeBindGroup) {
@@ -176,7 +180,7 @@ export class Layer {
         this.renderContext.getStrokesGpuObj('history').writeAabb(aabbView);
     }
 
-    _uploadHistoryFromContext(wasmCtx, renderContext) {
+    _uploadHistoryFromContext(wasmCtx: number, renderContext: RenderContext): void {
         const exports = this.wasmModule.instance.exports;
         const pointCount = exports.sd_get_point_count(wasmCtx);
         const strokeCount = exports.sd_get_stroke_count(wasmCtx);
@@ -199,7 +203,7 @@ export class Layer {
         history.setTimelinePos(exports.sd_timeline_get_visible_pos(wasmCtx));
     }
 
-    _checkCodecResult(result, operation) {
+    _checkCodecResult(result: number, operation: string): void {
         if (result !== 0) {
             throw new Error(`${operation} failed with stroke codec error ${result}`);
         }
@@ -253,7 +257,7 @@ export class Layer {
         }
     }
 
-    importLayerFile(input) {
+    importLayerFile(input: unknown): void {
         if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
             throw new Error('Cannot import a layer while a gesture is active');
         }
@@ -261,7 +265,7 @@ export class Layer {
         const decoded = decodeLayerFile(input);
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
-        let candidateRenderContext = null;
+        let candidateRenderContext: RenderContext | null = null;
         let pointsPtr = 0;
         let strokesPtr = 0;
         try {
@@ -320,7 +324,7 @@ export class Layer {
         }
     }
 
-    strokeStart(x, y, pressure, tilt, ori, time, brush) {
+    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
         }
@@ -379,7 +383,7 @@ export class Layer {
         this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
-    strokeDrawing(x, y, pressure, tilt, ori, time, brush) {
+    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
         }
@@ -448,7 +452,7 @@ export class Layer {
         this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
-    strokeEnd(brush) {
+    strokeEnd(brush?: Brush): boolean {
         if (brush && brush.type === 'eraser') {
             return this.eraseEnd();
         }
@@ -500,7 +504,7 @@ export class Layer {
         return this._getTimelinePosition() !== before;
     }
 
-    strokeCancel(brush) {
+    strokeCancel(brush?: Brush): boolean {
         if (brush && brush.type === 'eraser') {
             return this.eraseEnd();
         }
@@ -520,7 +524,7 @@ export class Layer {
         return false;
     }
 
-    eraseStrokes(x, y, radius) {
+    eraseStrokes(x: number, y: number, radius: number): boolean {
         const exports = this.wasmModule.instance.exports;
 
         // Convert coordinates from view space to world space
@@ -624,7 +628,7 @@ export class Layer {
         return changed;
     }
 
-    resize(width, height) {
+    resize(width: number, height: number): void {
         if (this.persistTex
             && this.persistTex.width === width
             && this.persistTex.height === height) {
@@ -649,7 +653,7 @@ export class Layer {
         });
     }
 
-    render(clear = false) {
+    render(clear = false): void {
         if (!this.inited) return;
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array);
