@@ -37,7 +37,7 @@
   "files": ["dist"],
   "scripts": {
     "build": "npm run build:release",
-    "build:types": "tsc -p tsconfig.types.json && node scripts/rewrite-declaration-imports.mjs",
+    "build:types": "tsc -p tsconfig.types.json",
     "build:debug": "./wasm/tools/build.sh debug && node scripts/post-process-glue.mjs debug && vite build --mode debug && npm run build:types && node scripts/copy-wasm.mjs debug && node scripts/verify-dist.mjs debug",
     "build:release": "./wasm/tools/build.sh release && node scripts/post-process-glue.mjs release && vite build --mode release && npm run build:types && node scripts/copy-wasm.mjs release && node scripts/verify-dist.mjs release",
     "test": "npm run test:browser && npm run test:node",

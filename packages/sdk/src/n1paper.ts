@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { WebGPURenderer } from './webgpu-renderer.ts';
+import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
-import { Layer } from './layer.ts';
-import { Viewer } from './viewer.ts';
-import type { Brush } from './brush.ts';
+import { Layer } from './layer.js';
+import { Viewer } from './viewer.js';
+import type { Brush } from './brush.js';
 
 export interface N1PaperOptions {
   canvas: HTMLCanvasElement;
@@ -23,8 +23,8 @@ export interface StrokeSample {
 
 type PaperEventType = 'contentchange' | 'viewchange';
 type PaperEventListener = (event: { type: PaperEventType; source: string }) => void | Promise<void>;
-import { shouldRequestRenderForStroke } from './render-scheduling.ts';
-import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
+import { shouldRequestRenderForStroke } from './render-scheduling.js';
+import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
 
 /** A DOM-independent, two-layer PAPER editor. */

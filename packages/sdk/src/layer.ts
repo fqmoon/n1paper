@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Viewer } from './viewer.ts';
-import { RenderContext } from './render-context.ts';
-import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.ts';
-import type { WasmModule } from './runtime-types.ts';
-import type { Brush } from './brush.ts';
+import { Viewer } from './viewer.js';
+import { RenderContext } from './render-context.js';
+import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
+import type { WasmModule } from './runtime-types.js';
+import type { Brush } from './brush.js';
 
 export class Layer {
     [key: string]: any;

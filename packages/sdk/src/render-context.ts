@@ -4,9 +4,9 @@
 // 渲染上下文
 // 含有一切渲染相关资源，包括：渲染器、场景资源管理器
 
-import { StrokesGpuObject } from './strokes-gpu-object.ts';
-import { WebGPURenderer } from './webgpu-renderer.ts';
-import type { WasmModule } from './runtime-types.ts';
+import { StrokesGpuObject } from './strokes-gpu-object.js';
+import { WebGPURenderer } from './webgpu-renderer.js';
+import type { WasmModule } from './runtime-types.js';
 
 export class RenderContext {
     private readonly _renderer: WebGPURenderer;

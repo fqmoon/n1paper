@@ -6,9 +6,9 @@ import {
     decodeJsonPayload,
     encodeContainer,
     encodeJsonPayload,
-} from './container.ts';
-import type { ByteInput } from './container.ts';
-import { decodeLayerFile } from './layer-file.ts';
+} from './container.js';
+import type { ByteInput } from './container.js';
+import { decodeLayerFile } from './layer-file.js';
 
 type JsonObject = Record<string, unknown>;
 

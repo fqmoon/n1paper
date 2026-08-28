@@ -6,8 +6,8 @@ import {
     decodeJsonPayload,
     encodeContainer,
     encodeJsonPayload,
-} from './container.ts';
-import type { ByteInput } from './container.ts';
+} from './container.js';
+import type { ByteInput } from './container.js';
 
 export interface LayerView {
     left: number;
