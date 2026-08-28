@@ -145,10 +145,13 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   const { paper, calls } = editor();
   const changes = [];
   paper.addEventListener('contentchange', (event) => changes.push(event));
+  expect(paper.isStrokeActive).toBe(false);
   paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
+  expect(paper.isStrokeActive).toBe(true);
   expect(() => paper.setActiveLayer(1)).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
   paper.endStroke();
+  expect(paper.isStrokeActive).toBe(false);
   expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
   expect(calls[0][7]).toBe(paper.activeBrush);
   expect(calls[1][7]).toBe(paper.activeBrush);

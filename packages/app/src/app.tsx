@@ -8,7 +8,7 @@ import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
-import { PaperCanvas } from './components/paper-canvas';
+import { PaperCanvas, type PaperCanvasController } from './components/paper-canvas';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
@@ -44,6 +44,7 @@ export function App() {
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
   const [triggerRoot, setTriggerRoot] = useState<HTMLElement | null>(null);
   const paperRef = useRef<N1Paper | null>(null);
+  const inputRef = useRef<PaperCanvasController | null>(null);
   const workspaceRef = useRef<PaperWorkspace | null>(null);
   const statusEventsRef = useRef(new EventTarget());
   const statusElementRef = useRef<HTMLDivElement>(null);
@@ -69,6 +70,7 @@ export function App() {
     }, 180);
     setError('');
     try {
+      inputRef.current?.endActiveStroke();
       await operation();
     } catch (caught) {
       setError((caught as Error).message);
@@ -88,11 +90,13 @@ export function App() {
     const currentPaper = paperRef.current;
     const workspace = workspaceRef.current;
     const paperId = workspace?.getCurrentPaperId();
-    if (!currentPaper || !workspace || paperId === null || paperId === undefined) return;
+    if (!currentPaper || !workspace || paperId === null || paperId === undefined) return 'deferred';
+    if (currentPaper.isStrokeActive) return 'deferred';
     dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'running' });
     try {
       await workspace.savePaper(paperId, currentPaper.exportPaperFile());
       dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'complete' });
+      return 'saved' as const;
     } catch (caught) {
       dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'failed' });
       throw caught;
@@ -129,7 +133,10 @@ export function App() {
 
         selectPreset('black');
         const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });
-        removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave);
+        removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave, () => {
+          try { inputRef.current?.endActiveStroke(); }
+          catch { /* The unload confirmation still protects unsaved content. */ }
+        });
         handleChange = (event) => {
           if (event.source !== 'load') autosave.requestAutoSave();
         };
@@ -191,6 +198,7 @@ export function App() {
           <header className="topbar"><div ref={setTriggerRoot}></div></header>
           <div className="canvas-area">
             <PaperCanvas
+              ref={inputRef}
               onCanvasReady={setCanvas}
               paper={paper ?? undefined}
               getEraserBrush={() => createEraserBrush(paper.activeLayerIndex)}

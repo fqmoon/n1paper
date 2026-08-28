@@ -10,13 +10,15 @@ interface AutosaveLifecycleScheduler {
 /** Install browser lifecycle fallbacks for pending autosaves. */
 export function installAutosavePageLifecycle(
   autosave: AutosaveLifecycleScheduler,
+  endActiveStroke: () => void = () => {},
   documentTarget: Document = document,
   windowTarget: Window = window,
 ): () => void {
   let beforeUnloadRegistered = false;
   const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-    autosave.requestImmediateSave();
+    endActiveStroke();
     if (!autosave.hasUnsavedChanges) return;
+    autosave.requestImmediateSave();
     event.preventDefault();
     event.returnValue = true;
   };
@@ -27,7 +29,10 @@ export function installAutosavePageLifecycle(
     else windowTarget.removeEventListener('beforeunload', handleBeforeUnload);
   };
   const handleVisibilityChange = () => {
-    if (documentTarget.visibilityState === 'hidden') autosave.requestImmediateSave();
+    if (documentTarget.visibilityState === 'hidden') {
+      endActiveStroke();
+      autosave.requestImmediateSave();
+    }
   };
 
   const unsubscribe = autosave.subscribeUnsavedChanges(syncBeforeUnload);

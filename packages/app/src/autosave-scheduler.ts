@@ -3,23 +3,25 @@
 
 export const AUTO_SAVE_DELAY = 3000;
 
-interface ManualSaveWaiter {
+interface FlushWaiter {
     generation: number;
     resolve: () => void;
     reject: (reason?: unknown) => void;
 }
 
+type SaveResult = 'saved' | 'deferred';
+
 interface AutosaveSchedulerOptions {
-    saveCurrentPaper: () => Promise<void>;
+    saveCurrentPaper: () => Promise<SaveResult | void>;
     showError: (message: string) => void;
     delay?: number;
 }
 
 type UnsavedChangesListener = (hasUnsavedChanges: boolean) => void;
 
-/** Serialize browser PAPER writes requested by change events and manual saves. */
+/** Serialize browser PAPER writes requested by change events and forced flushes. */
 export class AutosaveScheduler {
-    private readonly _saveCurrentPaper: () => Promise<void>;
+    private readonly _saveCurrentPaper: () => Promise<SaveResult | void>;
     private readonly _showError: (message: string) => void;
     private readonly _delay: number;
     private _saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -28,7 +30,7 @@ export class AutosaveScheduler {
     private _immediatePending = false;
     private _generation = 0;
     private _savedGeneration = 0;
-    private _manualWaiters: ManualSaveWaiter[] = [];
+    private _flushWaiters: FlushWaiter[] = [];
     private _idleWaiters: (() => void)[] = [];
     private _unsavedChangesListeners = new Set<UnsavedChangesListener>();
 
@@ -74,16 +76,13 @@ export class AutosaveScheduler {
         this._requestSave(true, false);
     }
 
-    requestManualSave(): Promise<void> {
-        const generation = this._requestSave(true);
-        return new Promise((resolve, reject) => {
-            this._manualWaiters.push({ generation, resolve, reject });
-        });
-    }
-
+    /** Immediately persist all currently unsaved changes. */
     flush(): Promise<void> {
         if (!this.hasUnsavedChanges && !this._saveRunning) return Promise.resolve();
-        return this.requestManualSave();
+        const generation = this._requestSave(true, false);
+        return new Promise((resolve, reject) => {
+            this._flushWaiters.push({ generation, resolve, reject });
+        });
     }
 
     private _requestSave(immediate: boolean, createsGeneration = true): number {
@@ -126,10 +125,10 @@ export class AutosaveScheduler {
         for (const listener of this._unsavedChangesListeners) listener(hasUnsavedChanges);
     }
 
-    private _settleManualWaiters(generation: number, error: Error | null): boolean {
+    private _settleFlushWaiters(generation: number, error: Error | null): boolean {
         let settled = false;
-        const remaining: ManualSaveWaiter[] = [];
-        for (const waiter of this._manualWaiters) {
+        const remaining: FlushWaiter[] = [];
+        for (const waiter of this._flushWaiters) {
             if (waiter.generation <= generation) {
                 settled = true;
                 if (error) waiter.reject(error);
@@ -138,7 +137,7 @@ export class AutosaveScheduler {
                 remaining.push(waiter);
             }
         }
-        this._manualWaiters = remaining;
+        this._flushWaiters = remaining;
         return settled;
     }
 
@@ -159,16 +158,21 @@ export class AutosaveScheduler {
         let error: Error | null = null;
 
         try {
-            await this._saveCurrentPaper();
+            const result = await this._saveCurrentPaper();
+            if (result === 'deferred') {
+                this._savePending = true;
+                this._immediatePending = false;
+                return;
+            }
             this._savedGeneration = Math.max(this._savedGeneration, generation);
         } catch (caught) {
             error = caught instanceof Error ? caught : new Error(String(caught));
         } finally {
             this._saveRunning = false;
             this._notifyUnsavedChanges();
-            const manualWaiterSettled = this._settleManualWaiters(generation, error);
+            const flushWaiterSettled = error ? this._settleFlushWaiters(generation, error) : false;
 
-            if (error && !manualWaiterSettled) {
+            if (error && !flushWaiterSettled) {
                 this._showError(error.message);
             }
 
@@ -178,7 +182,10 @@ export class AutosaveScheduler {
                 } else {
                     this._schedule();
                 }
-            } else this._immediatePending = false;
+            } else {
+                this._immediatePending = false;
+                if (!error) this._settleFlushWaiters(generation, null);
+            }
             this._settleIdleWaiters();
         }
     }

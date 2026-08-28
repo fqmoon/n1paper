@@ -120,6 +120,13 @@ export class InteractionMachine {
 
   isSpacePressed() { return this._spacePressed; }
 
+  endActiveStroke() {
+    if (this._state !== 'drawing') return;
+    this._paper.endStroke();
+    this._enterNone();
+    this._updateCursor();
+  }
+
   _enterNone() {
     this._state = 'none';
     this._previousPoint = null;

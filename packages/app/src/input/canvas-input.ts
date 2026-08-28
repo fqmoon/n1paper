@@ -140,6 +140,14 @@ export class CanvasInput {
     if (event.code === 'Space') this._machine.setSpacePressed(false);
   }
 
+  endActiveStroke() {
+    this._machine.endActiveStroke();
+    for (const id of this._pointers.keys()) {
+      if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
+    }
+    this._pointers.clear();
+  }
+
   _reset() {
     for (const id of this._pointers.keys()) {
       if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);

@@ -61,6 +61,16 @@ test('draws one-pointer strokes and preserves normalized samples', () => {
   expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
 });
 
+test('ends an active stroke and resets pointer input for a forced operation', () => {
+  canvas.dispatchEvent(event('pointerdown'));
+
+  input.endActiveStroke();
+  canvas.dispatchEvent(event('pointerup'));
+
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+  expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+});
+
 test('cancels drawing and changes to two-pointer pan and zoom', () => {
   canvas.dispatchEvent(event('pointerdown', { pointerId: 1, offsetX: 20, offsetY: 20 }));
   canvas.dispatchEvent(event('pointerdown', { pointerId: 2, offsetX: 60, offsetY: 20 }));

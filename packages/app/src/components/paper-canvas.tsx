@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 import { CanvasInput } from '../input/canvas-input';
+
+export interface PaperCanvasController {
+  endActiveStroke(): void;
+}
 
 interface PaperCanvasProps {
   onCanvasReady(canvas: HTMLCanvasElement): void;
@@ -11,8 +15,13 @@ interface PaperCanvasProps {
   getEraserBrush(): unknown;
 }
 
-export function PaperCanvas({ onCanvasReady, paper, getEraserBrush }: PaperCanvasProps) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, getEraserBrush }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const inputRef = useRef<CanvasInput | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    endActiveStroke: () => inputRef.current?.endActiveStroke(),
+  }), []);
 
   useEffect(() => {
     if (canvasRef.current) onCanvasReady(canvasRef.current);
@@ -23,14 +32,15 @@ export function PaperCanvas({ onCanvasReady, paper, getEraserBrush }: PaperCanva
     if (!canvas || !paper) return;
 
     const input = new CanvasInput({ canvas, paper, getEraserBrush });
+    inputRef.current = input;
     const resizeObserver = new ResizeObserver(() => paper.resize());
     resizeObserver.observe(canvas);
 
     return () => {
       resizeObserver.disconnect();
-      input.destroy();
-    };
+      if (inputRef.current === input) inputRef.current = null;
+      input.destroy();    };
   }, [paper]);
 
   return <canvas ref={canvasRef} id="webgpu-canvas" tabIndex={0}></canvas>;
-}
+});

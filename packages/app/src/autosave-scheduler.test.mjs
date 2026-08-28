@@ -60,12 +60,10 @@ test('a change during a save is written after a new debounce without concurrent 
     expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
 });
 
-test('manual save shares the write channel and runs immediately after an active autosave', async () => {
+test('flush waits for an active autosave without creating a second write', async () => {
     vi.useFakeTimers();
     const firstSave = deferred();
-    const saveCurrentPaper = vi.fn()
-        .mockImplementationOnce(() => firstSave.promise)
-        .mockResolvedValueOnce(undefined);
+    const saveCurrentPaper = vi.fn().mockImplementationOnce(() => firstSave.promise);
     const scheduler = new AutosaveScheduler({
         saveCurrentPaper,
         showError: vi.fn(),
@@ -73,12 +71,12 @@ test('manual save shares the write channel and runs immediately after an active 
 
     scheduler.requestAutoSave();
     await vi.advanceTimersByTimeAsync(3000);
-    const manualSave = scheduler.requestManualSave();
+    const flush = scheduler.flush();
     expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 
     firstSave.resolve();
-    await manualSave;
-    expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
+    await flush;
+    expect(saveCurrentPaper).toHaveBeenCalledTimes(1);
 });
 
 test('flush immediately writes a pending autosave', async () => {
@@ -223,6 +221,45 @@ test('failed saves remain dirty and flush retries them', async () => {
   await scheduler.flush();
   expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
   expect(scheduler.hasUnsavedChanges).toBe(false);
+});
+
+test('deferred autosave stays dirty and retries after a new debounce', async () => {
+  vi.useFakeTimers();
+  const saveCurrentPaper = vi.fn()
+    .mockResolvedValueOnce('deferred')
+    .mockResolvedValueOnce('saved');
+  const showError = vi.fn();
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError });
+
+  scheduler.requestAutoSave();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+  expect(scheduler.hasUnsavedChanges).toBe(true);
+  expect(showError).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
+  expect(scheduler.hasUnsavedChanges).toBe(false);
+});
+
+test('new changes reset a deferred autosave timer', async () => {
+  vi.useFakeTimers();
+  const saveCurrentPaper = vi.fn()
+    .mockResolvedValueOnce('deferred')
+    .mockResolvedValueOnce('saved');
+  const scheduler = new AutosaveScheduler({ saveCurrentPaper, showError: vi.fn() });
+
+  scheduler.requestAutoSave();
+  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(1000);
+  scheduler.requestAutoSave();
+
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(saveCurrentPaper).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(saveCurrentPaper).toHaveBeenCalledTimes(2);
 });
 
 test('immediate save queues after an active save without concurrent writes', async () => {

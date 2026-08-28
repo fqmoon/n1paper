@@ -55,14 +55,16 @@ test('beforeunload does not prevent navigation when clean', () => {
   expect(event.defaultPrevented).toBe(false);
 });
 
-test('beforeunload immediately saves and prevents navigation when dirty', () => {
+test('beforeunload ends input, immediately saves, and prevents navigation when dirty', () => {
   const scheduler = new SchedulerStub();
-  cleanup = installAutosavePageLifecycle(scheduler);
+  const endActiveStroke = vi.fn();
+  cleanup = installAutosavePageLifecycle(scheduler, endActiveStroke);
   scheduler.setUnsavedChanges(true);
   const event = new Event('beforeunload', { cancelable: true });
 
   window.dispatchEvent(event);
 
+  expect(endActiveStroke).toHaveBeenCalledOnce();
   expect(scheduler.requestImmediateSave).toHaveBeenCalledOnce();
   expect(event.defaultPrevented).toBe(true);
 });

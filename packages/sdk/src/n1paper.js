@@ -85,6 +85,7 @@ export class N1Paper {
   }
 
   get activeLayer() { return this.layers[this.activeLayerIndex] ?? null; }
+  get isStrokeActive() { return this._activeStroke; }
 
   setActiveLayer(index) {
     this._assertIdle();
