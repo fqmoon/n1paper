@@ -105,7 +105,7 @@ afterAll(() => {
 
 test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    expect(layer.inited).toBe(true);
+    expect(layer.destroyed).toBe(false);
     expect(layer._curRenderType).toBe('history');
     
     // 开始绘制一笔
@@ -131,7 +131,7 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     }).not.toThrow();
 
     // 测试清理
-    layer.cleanup();
+    layer.destroy();
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
 });
@@ -156,12 +156,12 @@ test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     expect(layer._lastTouchPoint).toBeNull();
 
     // 清理
-    layer.cleanup();
+    layer.destroy();
 });
 
 test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    expect(layer.inited).toBe(true);
+    expect(layer.destroyed).toBe(false);
 
     // 开始擦除
     const erased = layer.eraseStrokes(0.5, 0.5, 0.02);
@@ -172,12 +172,12 @@ test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', (
     layer.eraseEnd();
     expect(layer._lastEraserPoint).toBeNull();
 
-    layer.cleanup();
+    layer.destroy();
 });
 
 test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    expect(layer.inited).toBe(true);
+    expect(layer.destroyed).toBe(false);
 
     expect(layer.clear()).toBe(true);
     expect(layer._currentDrawingStrokeId).toBeNull();
@@ -185,7 +185,7 @@ test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', 
     expect(layer._lastEraserPoint).toBeNull();
     expect(layer.getNeedsRedraw()).toBe(true);
 
-    layer.cleanup();
+    layer.destroy();
 });
 
 test('Layer clear 在没有 stroke 时不报告内容变化', () => {
@@ -197,7 +197,7 @@ test('Layer clear 在没有 stroke 时不报告内容变化', () => {
     expect(layer.clear()).toBe(false);
 
     exports.sd_get_stroke_count = getStrokeCount;
-    layer.cleanup();
+    layer.destroy();
 });
 
 test('Layer 能够独立导出并事务性导入 LAYER 文件', () => {
@@ -218,8 +218,8 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件', () => {
     expect(target.getOpacity()).toBe(0.4);
     expect(target.getNeedsRedraw()).toBe(true);
 
-    source.cleanup();
-    target.cleanup();
+    source.destroy();
+    target.destroy();
 });
 
 test('Layer 在活动手势期间拒绝导入', () => {
@@ -227,7 +227,7 @@ test('Layer 在活动手势期间拒绝导入', () => {
     layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
     expect(() => layer.importLayerFile(new Uint8Array())).toThrow(/gesture/);
     layer.strokeCancel();
-    layer.cleanup();
+    layer.destroy();
 });
 
 test('Layer 在 WASM decode 失败时保持原状态', () => {
@@ -246,8 +246,8 @@ test('Layer 在 WASM decode 失败时保持原状态', () => {
         expect(target.getOpacity()).toBe(0.3);
     } finally {
         mockWasmModule.instance.exports.sd_stroke_decode = originalDecode;
-        source.cleanup();
-        target.cleanup();
+        source.destroy();
+        target.destroy();
     }
 });
 
@@ -269,6 +269,75 @@ test('Layer 在 LAYER version 不兼容时保持原状态', () => {
     expect(target.viewer.left).toBe(7);
     expect(target.getOpacity()).toBe(0.3);
 
-    source.cleanup();
-    target.cleanup();
+    source.destroy();
+    target.destroy();
+});
+
+test('Layer destroy 幂等且禁止后续使用', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    layer.destroy();
+
+    expect(() => layer.destroy()).not.toThrow();
+    expect(() => layer.render()).toThrow('Layer has been destroyed');
+    expect(() => layer.undo()).toThrow('Layer has been destroyed');
+    expect(() => layer.setOpacity(0.5)).toThrow('Layer has been destroyed');
+    expect(() => layer.eraseStrokes(0.5, 0.5, 0.01)).toThrow('Layer has been destroyed');
+    expect(layer._wasmCtx).toBe(0);
+    expect(layer._wasmDrawingCtx).toBe(0);
+    expect(layer._wasmSegmentCtx).toBe(0);
+});
+
+test('Layer constructor 在 WASM 部分初始化失败时回滚已取得的 context', () => {
+    const exports = mockWasmModule.instance.exports;
+    const originalNewContext = exports.sd_new_strokecontext;
+    const originalDeleteContext = exports.sd_delete_strokecontext;
+    const deleted = [];
+    let calls = 0;
+    exports.sd_new_strokecontext = () => (++calls === 2 ? 0 : 123);
+    exports.sd_delete_strokecontext = (ctx) => deleted.push(ctx);
+
+    try {
+        expect(() => new Layer(mockRenderer, device, mockContext, mockWasmModule))
+            .toThrow('Failed to initialize WASM drawing context');
+        expect(deleted).toEqual([123]);
+    } finally {
+        exports.sd_new_strokecontext = originalNewContext;
+        exports.sd_delete_strokecontext = originalDeleteContext;
+    }
+});
+
+test('Layer constructor 在 GPU buffer 创建失败时回滚 RenderContext 资源', () => {
+    const buffers = [];
+    let bufferCalls = 0;
+    const failingDevice = {
+        queue: { writeBuffer: () => {} },
+        createBindGroupLayout: () => ({}),
+        createBindGroup: () => ({}),
+        createBuffer: () => {
+            bufferCalls += 1;
+            if (bufferCalls === 11) throw new Error('buffer failed');
+            const buffer = { destroy: () => { buffers.push(buffer); } };
+            return buffer;
+        },
+    };
+
+    expect(() => new Layer(mockRenderer, failingDevice, mockContext, mockWasmModule))
+        .toThrow('buffer failed');
+    expect(buffers).toHaveLength(10);
+});
+
+test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const released = [];
+    layer.renderContext = { cleanup: () => { throw new Error('resource failed'); } };
+    layer.persistTex = { destroy: () => released.push('texture') };
+    layer._viewUniBuf = { destroy: () => released.push('view') };
+    layer._opacityBuf = { destroy: () => released.push('opacity') };
+
+    expect(() => layer.destroy()).toThrow('resource failed');
+    expect(released).toEqual(['texture', 'view', 'opacity']);
+    expect(layer.destroyed).toBe(true);
+    expect(layer._wasmCtx).toBe(0);
+    expect(layer._wasmDrawingCtx).toBe(0);
+    expect(layer._wasmSegmentCtx).toBe(0);
 });

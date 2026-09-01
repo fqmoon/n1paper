@@ -239,10 +239,10 @@ export class N1Paper {
     try {
       for (const file of layerFiles) { const layer = this._createLayer(); candidates.push(layer); layer.importLayerFile(file); }
       this._applyLayerRuntimeState(candidates, this.activeLayerIndex);
-    } catch (error) { candidates.reverse().forEach((layer) => layer.cleanup()); throw error; }
+    } catch (error) { candidates.reverse().forEach((layer) => layer.destroy()); throw error; }
     const viewChanged = candidates.some((layer: Layer, index: number) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
     const old = this.layers; this.layers = candidates; this._mutableViewer = candidates[1].viewer;
-    old.forEach((layer: Layer) => layer.cleanup()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
+    old.forEach((layer: Layer) => layer.destroy()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
   }
 
@@ -265,5 +265,5 @@ export class N1Paper {
   }
 
   _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
-  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.cleanup()); this.layers = []; this.renderer?.destroy(); this.destroyed = true; }
+  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.destroy()); this.layers = []; this.renderer?.destroy(); this.destroyed = true; }
 }

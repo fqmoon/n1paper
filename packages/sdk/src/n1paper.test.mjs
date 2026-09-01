@@ -41,7 +41,7 @@ vi.mock('./layer.ts', () => ({
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
     }
-    cleanup() { this.cleaned = true; }
+    destroy() { this.cleaned = true; }
     getNeedsRedraw() { return false; }
     render() {}
     resize() {}
@@ -94,6 +94,7 @@ function editor() {
     getNeedsRedraw: () => false,
     setOpacity: () => {},
     setNeedsRedraw: () => {},
+    destroy: () => {},
   };
   paper.layers = [layer, { ...layer }];
   paper._mutableViewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };

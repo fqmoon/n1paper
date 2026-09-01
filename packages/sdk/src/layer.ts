@@ -26,11 +26,11 @@ export class Layer {
     readonly device: GPUDevice;
     readonly wasmModule: WasmModule;
     baseWidth: number;
-    renderContext: RenderContext = null!;
-    private _viewUniBuf: GPUBuffer = null!;
-    private _uniformBindGroup: GPUBindGroup = null!;
-    private _opacityBuf: GPUBuffer = null!;
-    private _compositeBindGroup: GPUBindGroup = null!;
+    renderContext!: RenderContext;
+    private _viewUniBuf!: GPUBuffer;
+    private _uniformBindGroup!: GPUBindGroup;
+    private _opacityBuf!: GPUBuffer;
+    private _compositeBindGroup: GPUBindGroup | null = null;
     private _wasmCtx: number = 0;
     private _wasmDrawingCtx: number = 0;
     private _wasmSegmentCtx: number = 0;
@@ -45,7 +45,7 @@ export class Layer {
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
     private _needsRedraw = false;
-    inited = false;
+    private destroyed = false;
 
     constructor(renderer: WebGPURenderer, device: GPUDevice, context: GPUCanvasContext, wasmModule: WasmModule) {
         this.renderer = renderer;
@@ -53,64 +53,72 @@ export class Layer {
         this.wasmModule = wasmModule;
         this.baseWidth = 0.01;
 
+        let renderContext: RenderContext | null = null;
+        let viewUniBuf: GPUBuffer | null = null;
+        let opacityBuf: GPUBuffer | null = null;
+        let persistTex: GPUTexture | null = null;
+        let wasmCtx = 0;
+        let wasmDrawingCtx = 0;
+        let wasmSegmentCtx = 0;
+        const exports = this.wasmModule.instance.exports;
 
         try {
             this._viewer = new Viewer();
             this._lastViewer = new Viewer();
 
-            // 为该图层创建独立的 RenderContext
-            this.renderContext = new RenderContext(renderer, device, context, wasmModule);
+            renderContext = new RenderContext(renderer, device, context, wasmModule);
+            this.renderContext = renderContext;
 
-            this._curRenderType = 'history';
-            this._currentDrawingStrokeId = null;
-            this._lastTouchPoint = null;
-            this._lastEraserPoint = null;
-
-            this._opacity = 1.0;
-
-            // 创建图层专属的 Uniform 资源
-            this._viewUniBuf = this.device.createBuffer({
-                size: 16, // GPU规范16字节对齐
+            viewUniBuf = this.device.createBuffer({
+                size: 16,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
-            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(this._viewUniBuf);
+            this._viewUniBuf = viewUniBuf;
+            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf);
 
-            this._opacityBuf = this.device.createBuffer({
+            opacityBuf = this.device.createBuffer({
                 size: 4,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
+            this._opacityBuf = opacityBuf;
             this.setOpacity(1.0);
 
-            this._compositeBindGroup = null!;
+            wasmCtx = exports.sd_new_strokecontext();
+            if (!wasmCtx) throw new Error('Failed to initialize WASM context');
+            this._wasmCtx = wasmCtx;
 
-            const exports = this.wasmModule.instance.exports;
+            wasmDrawingCtx = exports.sd_new_strokecontext();
+            if (!wasmDrawingCtx) throw new Error('Failed to initialize WASM drawing context');
+            this._wasmDrawingCtx = wasmDrawingCtx;
 
-            this._wasmCtx = exports.sd_new_strokecontext();
-            if (this._wasmCtx === 0) {
-                throw new Error('Failed to initialize WASM context');
-            }
-
-            this._wasmDrawingCtx = exports.sd_new_strokecontext();
-            if (this._wasmDrawingCtx === 0) {
-                throw new Error('Failed to initialize WASM drawing context');
-            }
-
-            this._wasmSegmentCtx = exports.sd_new_strokecontext();
-            if (this._wasmSegmentCtx === 0) {
-                throw new Error('Failed to initialize WASM segment context');
-            }
+            wasmSegmentCtx = exports.sd_new_strokecontext();
+            if (!wasmSegmentCtx) throw new Error('Failed to initialize WASM segment context');
+            this._wasmSegmentCtx = wasmSegmentCtx;
 
             this._sizeofStroke = exports.sd_sizeof_stroke();
             this._sizeofPoint = exports.sd_sizeof_point();
 
             const width = (renderer && renderer.canvas) ? renderer.canvas.width : 800;
             const height = (renderer && renderer.canvas) ? renderer.canvas.height : 600;
-            this.resize(width, height);
-            this._needsRedraw = false;
-
-            this.inited = true;
+            const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
+            persistTex = this.device.createTexture({
+                label: 'layerPersistTexture',
+                size: { width, height },
+                format: canvasFormat,
+                usage: GPUTextureUsage.RENDER_ATTACHMENT
+                    | GPUTextureUsage.COPY_SRC
+                    | GPUTextureUsage.COPY_DST
+                    | GPUTextureUsage.TEXTURE_BINDING,
+            });
+            this.persistTex = persistTex;
         } catch (error) {
-            this.cleanup();
+            try { renderContext?.cleanup(); } catch {}
+            try { viewUniBuf?.destroy(); } catch {}
+            try { opacityBuf?.destroy(); } catch {}
+            try { persistTex?.destroy(); } catch {}
+            try { if (wasmCtx) exports.sd_delete_strokecontext(wasmCtx); } catch {}
+            try { if (wasmDrawingCtx) exports.sd_delete_strokecontext(wasmDrawingCtx); } catch {}
+            try { if (wasmSegmentCtx) exports.sd_delete_strokecontext(wasmSegmentCtx); } catch {}
             throw error;
         }
     }
@@ -128,6 +136,7 @@ export class Layer {
     }
 
     setOpacity(opacity: number): void {
+        this._assertAlive();
         this._opacity = opacity;
         if (this.device && this._opacityBuf) {
             this.device.queue.writeBuffer(this._opacityBuf, 0, new Float32Array([opacity]));
@@ -143,6 +152,7 @@ export class Layer {
     }
 
     getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null {
+        this._assertAlive();
         if (!this.persistTex) return null;
 
         if (!this._compositeBindGroup) {
@@ -178,6 +188,7 @@ export class Layer {
     }
 
     undo() {
+        this._assertAlive();
         const exports = this.wasmModule.instance.exports;
         const before = this._getTimelinePosition();
         if (!exports.sd_timeline_can_undo(this._wasmCtx)) return false;
@@ -190,6 +201,7 @@ export class Layer {
     }
 
     redo() {
+        this._assertAlive();
         const exports = this.wasmModule.instance.exports;
         const before = this._getTimelinePosition();
         if (!exports.sd_timeline_can_redo(this._wasmCtx)) return false;
@@ -238,6 +250,7 @@ export class Layer {
     }
 
     exportLayerFile() {
+        this._assertAlive();
         this.commitInteraction();
 
         const exports = this.wasmModule.instance.exports;
@@ -286,6 +299,7 @@ export class Layer {
     }
 
     importLayerFile(input: unknown): void {
+        this._assertAlive();
         if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
             throw new Error('Cannot import a layer while a gesture is active');
         }
@@ -353,6 +367,7 @@ export class Layer {
     }
 
     strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
+        this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
         }
@@ -412,6 +427,7 @@ export class Layer {
     }
 
     strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
+        this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
         }
@@ -481,6 +497,7 @@ export class Layer {
     }
 
     strokeEnd(brush?: Brush): boolean {
+        this._assertAlive();
         if (brush && brush.type === 'eraser') {
             return this.eraseEnd();
         }
@@ -533,6 +550,7 @@ export class Layer {
     }
 
     strokeCancel(brush?: Brush): boolean {
+        this._assertAlive();
         if (brush && brush.type === 'eraser') {
             return this.eraseEnd();
         }
@@ -553,6 +571,7 @@ export class Layer {
     }
 
     eraseStrokes(x: number, y: number, radius: number): boolean {
+        this._assertAlive();
         const exports = this.wasmModule.instance.exports;
 
         // Convert coordinates from view space to world space
@@ -604,6 +623,7 @@ export class Layer {
     }
 
     eraseEnd() {
+        this._assertAlive();
         const before = this._getTimelinePosition();
         this._lastEraserPoint = null;
         const exports = this.wasmModule.instance.exports;
@@ -631,6 +651,7 @@ export class Layer {
 
     /** Commits any in-progress gesture and reports whether history changed. */
     commitInteraction() {
+        this._assertAlive();
         const before = this._getTimelinePosition();
         if (this._currentDrawingStrokeId !== null) this.strokeEnd();
         if (this._lastEraserPoint !== null) this.eraseEnd();
@@ -638,6 +659,7 @@ export class Layer {
     }
 
     clear() {
+        this._assertAlive();
         const exports = this.wasmModule.instance.exports;
         const changed = exports.sd_get_stroke_count(this._wasmCtx) > 0;
         if (this._wasmCtx) exports.sd_clear_strokecontext(this._wasmCtx);
@@ -657,6 +679,7 @@ export class Layer {
     }
 
     resize(width: number, height: number): void {
+        this._assertAlive();
         if (this.persistTex
             && this.persistTex.width === width
             && this.persistTex.height === height) {
@@ -666,7 +689,7 @@ export class Layer {
         if (this.persistTex) {
             this.persistTex.destroy();
             // 一并清除绑定
-            this._compositeBindGroup = null!;
+            this._compositeBindGroup = null;
         }
 
         const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
@@ -682,7 +705,8 @@ export class Layer {
     }
 
     render(clear = false): void {
-        if (!this.inited || !this.persistTex) return;
+        this._assertAlive();
+        if (!this.persistTex) return;
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
 
@@ -729,39 +753,60 @@ export class Layer {
             this.renderer.drawStrokes(bindGroup);
             this.renderer.endRenderPass();
         } else {
-            console.warn(`bindGroup is null!`);
+            console.warn('bindGroup is null');
         }
     }
 
-    cleanup() {
+    destroy(): void {
+        if (this.destroyed) return;
+        this.destroyed = true;
+
+        let destroyError: unknown;
+        let hasDestroyError = false;
+        const attempt = (operation: () => void): void => {
+            try {
+                operation();
+            } catch (error) {
+                if (!hasDestroyError) {
+                    destroyError = error;
+                    hasDestroyError = true;
+                }
+            }
+        };
         const exports = this.wasmModule.instance.exports;
+
         if (this._wasmCtx) {
-            exports.sd_delete_strokecontext(this._wasmCtx);
+            const wasmCtx = this._wasmCtx;
             this._wasmCtx = 0;
+            attempt(() => exports.sd_delete_strokecontext(wasmCtx));
         }
         if (this._wasmDrawingCtx) {
-            exports.sd_delete_strokecontext(this._wasmDrawingCtx);
+            const wasmDrawingCtx = this._wasmDrawingCtx;
             this._wasmDrawingCtx = 0;
+            attempt(() => exports.sd_delete_strokecontext(wasmDrawingCtx));
         }
         if (this._wasmSegmentCtx) {
-            exports.sd_delete_strokecontext(this._wasmSegmentCtx);
+            const wasmSegmentCtx = this._wasmSegmentCtx;
             this._wasmSegmentCtx = 0;
+            attempt(() => exports.sd_delete_strokecontext(wasmSegmentCtx));
         }
-        if (this.renderContext) {
-            this.renderContext.cleanup();
-            this.renderContext = null!;
-        }
+
+        attempt(() => this.renderContext.cleanup());
         if (this.persistTex) {
-            this.persistTex.destroy();
+            const persistTex = this.persistTex;
             this.persistTex = null;
+            attempt(() => persistTex.destroy());
         }
-        if (this._viewUniBuf) {
-            this._viewUniBuf.destroy();
-            this._viewUniBuf = null!;
-        }
-        if (this._opacityBuf) {
-            this._opacityBuf.destroy();
-            this._opacityBuf = null!;
+        this._compositeBindGroup = null;
+        attempt(() => this._viewUniBuf.destroy());
+        attempt(() => this._opacityBuf.destroy());
+
+        if (hasDestroyError) throw destroyError;
+    }
+
+    private _assertAlive(): void {
+        if (this.destroyed) {
+            throw new Error('Layer has been destroyed');
         }
     }
 }
