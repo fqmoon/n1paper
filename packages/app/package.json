@@ -1,6 +1,6 @@
 {
   "name": "n1paper-app",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Digital handwriting, drawing, and note-taking app built with n1paper",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "clsx": "^2.1.1",
     "fflate": "^0.8.3",
     "lucide-react": "^1.33.0",
-    "n1paper": "0.11.0",
+    "n1paper": "0.12.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
