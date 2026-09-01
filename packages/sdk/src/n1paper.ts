@@ -6,7 +6,8 @@ import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
-import type { WasmModule } from './runtime-types.js';
+import type { N1PaperCoreModule } from './core-types.js';
+import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
 
 export interface N1PaperOptions {
   canvas: HTMLCanvasElement;
@@ -27,6 +28,18 @@ type PaperEventListener = (event: { type: PaperEventType; source: string }) => v
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
+
+function createRuntimeExports(core: N1PaperCoreModule): N1PaperRuntimeExports {
+  return new Proxy(core, {
+    get(target, property, receiver) {
+      if (typeof property !== 'string') return Reflect.get(target, property, receiver);
+      const coreProperty = `_${property}`;
+      return Reflect.has(target, coreProperty)
+        ? Reflect.get(target, coreProperty)
+        : Reflect.get(target, property, receiver);
+    },
+  }) as unknown as N1PaperRuntimeExports;
+}
 
 /** A DOM-independent, two-layer PAPER editor. */
 export class N1Paper {
@@ -80,10 +93,7 @@ export class N1Paper {
       throw new Error(`N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM ${wasmVersion}`);
     }
     this.wasmVersion = wasmVersion;
-    this.wasmModule = { instance: { exports: new Proxy(origin, { get(target, prop) {
-      const internal = `_${String(prop)}`;
-      return internal in target ? target[internal] : target[prop];
-    } }) } };
+    this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
     this.renderer = new WebGPURenderer(this.canvas);
     await this.renderer.init();
     this.layers = [this._createLayer(), this._createLayer()];

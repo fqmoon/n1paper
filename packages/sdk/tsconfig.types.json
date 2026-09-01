@@ -6,5 +6,10 @@
     "emitDeclarationOnly": true,
     "outDir": "./dist",
     "rootDir": "./src"
-  }
+  },
+  "exclude": [
+    "src/**/*.test.*",
+    "src/test-support/**",
+    "src/**/*.typecheck.ts"
+  ]
 }
