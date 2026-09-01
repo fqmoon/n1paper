@@ -20,12 +20,12 @@ vi.mock('#n1paper-core', () => ({
 
 vi.mock('./webgpu-renderer.ts', () => ({
   WebGPURenderer: class {
-    async init() { runtime.rendererInit(); }
+    async init() { runtime.rendererInit(); this.device = {}; this.context = {}; }
     beginFrame() {}
     compositeLayers() {}
     endFrame() {}
     resize() {}
-    cleanup() {}
+    destroy() {}
   },
 }));
 
@@ -74,6 +74,7 @@ function layerFile(left, top = -left, zoom = 1) {
 function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   paper.renderer = { device: {}, context: {} };
+  paper.wasmModule = {};
   paper.layers = [paper._createLayer(), paper._createLayer()];
   [paper.layers[0].viewer.left, paper.layers[0].viewer.top, paper.layers[0].viewer.zoom] = bottomView;
   [paper.layers[1].viewer.left, paper.layers[1].viewer.top, paper.layers[1].viewer.zoom] = topView;

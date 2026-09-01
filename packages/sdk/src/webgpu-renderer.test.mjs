@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { WebGPURenderer } from './webgpu-renderer.ts';
+
+let device;
+let context;
+let texture;
+let pass;
+let encoder;
+let canvas;
+
+function createRenderer() {
+  texture = { createView: vi.fn(() => ({})) };
+  pass = {
+    draw: vi.fn(),
+    end: vi.fn(),
+    setBindGroup: vi.fn(),
+    setPipeline: vi.fn(),
+  };
+  encoder = {
+    beginRenderPass: vi.fn(() => pass),
+    copyTextureToTexture: vi.fn(),
+    finish: vi.fn(() => ({})),
+  };
+  device = {
+    createBindGroup: vi.fn(() => ({})),
+    createBindGroupLayout: vi.fn(() => ({})),
+    createBuffer: vi.fn(() => ({ destroy: vi.fn() })),
+    createCommandEncoder: vi.fn(() => encoder),
+    createPipelineLayout: vi.fn(() => ({})),
+    createRenderPipeline: vi.fn(() => ({})),
+    createSampler: vi.fn(() => ({})),
+    createShaderModule: vi.fn(() => ({ getCompilationInfo: vi.fn(async () => ({ messages: [] })) })),
+    destroy: vi.fn(),
+    queue: { submit: vi.fn(), writeBuffer: vi.fn() },
+  };
+  context = {
+    configure: vi.fn(),
+    getCurrentTexture: vi.fn(() => texture),
+    unconfigure: vi.fn(),
+  };
+  canvas = { getContext: vi.fn(() => context), height: 100, width: 100 };
+  return new WebGPURenderer(canvas);
+}
+
+beforeEach(() => {
+  vi.stubGlobal('GPUShaderStage', { FRAGMENT: 1, VERTEX: 2 });
+  vi.stubGlobal('GPUBufferUsage', { COPY_DST: 1, UNIFORM: 2 });
+  vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2 });
+  vi.stubGlobal('navigator', {
+    gpu: {
+      getPreferredCanvasFormat: vi.fn(() => 'rgba8unorm'),
+      requestAdapter: vi.fn(async () => ({ requestDevice: vi.fn(async () => device) })),
+    },
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+test('rejects use before initialization and after destruction', async () => {
+  const renderer = createRenderer();
+
+  expect(() => renderer.beginFrame()).toThrow('has not been initialized');
+  renderer.destroy();
+  expect(() => renderer.destroy()).not.toThrow();
+  expect(() => renderer.resize(100, 100)).toThrow('has been destroyed');
+  await expect(renderer.init()).rejects.toThrow('has been destroyed');
+});
+
+test('enforces frame and render pass ordering', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  expect(() => renderer.endFrame()).toThrow('No active render frame');
+  renderer.beginFrame();
+  expect(() => renderer.beginFrame()).toThrow('already active');
+  expect(() => renderer.drawStrokes({})).toThrow('No active render pass');
+  renderer.beginRenderPass(texture, {});
+  expect(() => renderer.endFrame()).toThrow('render pass is active');
+  renderer.drawStrokes({});
+  renderer.endRenderPass();
+  expect(() => renderer.endRenderPass()).toThrow('No active render pass');
+  renderer.endFrame();
+
+  expect(pass.draw).toHaveBeenCalledWith(4);
+  expect(device.queue.submit).toHaveBeenCalledTimes(1);
+  renderer.destroy();
+});
+
+test('destroys acquired resources when initialization fails', async () => {
+  const renderer = createRenderer();
+  device.createRenderPipeline.mockImplementation(() => { throw new Error('pipeline failed'); });
+
+  await expect(renderer.init()).rejects.toThrow('pipeline failed');
+  expect(context.unconfigure).toHaveBeenCalledTimes(1);
+  expect(device.destroy).toHaveBeenCalledTimes(1);
+  expect(() => renderer.beginFrame()).toThrow('has been destroyed');
+});
+
+test('destroy releases ready renderer resources even when a tracked resource fails', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  renderer.resources.add({ destroy: () => { throw new Error('tracked resource failed'); } });
+
+  expect(() => renderer.destroy()).toThrow('tracked resource failed');
+  expect(context.unconfigure).toHaveBeenCalledTimes(1);
+  expect(device.destroy).toHaveBeenCalledTimes(1);
+  expect(() => renderer.beginFrame()).toThrow('has been destroyed');
+});

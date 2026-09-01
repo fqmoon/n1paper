@@ -11,98 +11,119 @@ export interface CompositeLayer {
 
 export class WebGPURenderer {
     canvas: HTMLCanvasElement;
-    device: GPUDevice = null!;
-    context: GPUCanvasContext = null!;
-    sdfPipeline: GPURenderPipeline = null!;
+    device!: GPUDevice;
+    context!: GPUCanvasContext;
+    sdfPipeline!: GPURenderPipeline;
     resources: Set<{ destroy?: () => void }>;
-    private _strokeLayout: GPUBindGroupLayout = null!;
-    private _uniformLayout: GPUBindGroupLayout = null!;
-    private _sceneUniBuf: GPUBuffer = null!;
-    private _compositeLayout: GPUBindGroupLayout = null!;
-    private _compositePipeline: GPURenderPipeline = null!;
-    private _sampler: GPUSampler = null!;
-    private currentEncoder: GPUCommandEncoder = null!;
-    private currentPass: GPURenderPassEncoder = null!;
-    inited: boolean;
+    private _strokeLayout!: GPUBindGroupLayout;
+    private _uniformLayout!: GPUBindGroupLayout;
+    private _sceneUniBuf!: GPUBuffer;
+    private _compositeLayout!: GPUBindGroupLayout;
+    private _compositePipeline!: GPURenderPipeline;
+    private _sampler!: GPUSampler;
+    private currentEncoder: GPUCommandEncoder | null = null;
+    private currentPass: GPURenderPassEncoder | null = null;
+    private state: 'new' | 'ready' | 'destroyed' = 'new';
 
     constructor(canvas: HTMLCanvasElement) {
-        /**
-         * @type HTMLCanvasElement
-         */
         this.canvas = canvas;
-        /**
-         * @type GPUDevice
-         */
-        this.device = null!;
-        /**
-         * @type GPUCanvasContext
-         */
-        this.context = null!;
-        /**
-         * @type GPURenderPipeline
-         */
-        this.sdfPipeline = null!;
         // TODO 与ResourceMgr存在重复？现在没有使用
         // 此处只是当前类自己追踪以反注册，与object id相关的在ResourceManager中
-        this.resources = new Set(); // 跟踪所有GPU资源
+        this.resources = new Set();
+    }
 
-        /**
-         * @type GPUBindGroupLayout
-         */
-        this._strokeLayout = null!;
-        /**
-         * @type GPUBindGroupLayout
-         */
-        this._uniformLayout = null!;
+    private _assertReady(): void {
+        if (this.state === 'destroyed') {
+            throw new Error('WebGPURenderer has been destroyed');
+        }
+        if (this.state !== 'ready') {
+            throw new Error('WebGPURenderer has not been initialized');
+        }
+    }
 
-        /**
-         * @type GPUBuffer
-         */
-        this._sceneUniBuf = null!;
+    private _requireEncoder(): GPUCommandEncoder {
+        this._assertReady();
+        if (!this.currentEncoder) {
+            throw new Error('No active render frame');
+        }
+        return this.currentEncoder;
+    }
 
-        this.inited = false
+    private _requirePass(): GPURenderPassEncoder {
+        this._assertReady();
+        if (!this.currentPass) {
+            throw new Error('No active render pass');
+        }
+        return this.currentPass;
     }
 
     getStrokeLayout(): GPUBindGroupLayout {
+        this._assertReady();
         return this._strokeLayout;
     }
 
-    async init() {
-        // 检查WebGPU支持
-        if (!navigator.gpu) {
-            if (!window.isSecureContext) {
-                throw new Error('WebGPU requires a secure context (HTTPS/localhost)');
+    async init(): Promise<void> {
+        if (this.state === 'destroyed') {
+            throw new Error('WebGPURenderer has been destroyed');
+        }
+        if (this.state !== 'new') {
+            throw new Error('WebGPURenderer is already initialized');
+        }
+
+        let acquiredDevice: GPUDevice | null = null;
+        let acquiredContext: GPUCanvasContext | null = null;
+        try {
+            // 检查WebGPU支持
+            if (!navigator.gpu) {
+                if (!window.isSecureContext) {
+                    throw new Error('WebGPU requires a secure context (HTTPS/localhost)');
+                }
+                throw new Error('WebGPU not supported by this browser or device');
             }
-            throw new Error('WebGPU not supported by this browser or device');
+
+            // 请求适配器
+            const adapter = await navigator.gpu.requestAdapter();
+            if (!adapter) {
+                throw new Error('Failed to get WebGPU adapter');
+            }
+
+            // 请求设备
+            acquiredDevice = await adapter.requestDevice();
+            this.device = acquiredDevice;
+
+            // 配置canvas上下文
+            const context = this.canvas.getContext('webgpu');
+            if (!context) throw new Error('Failed to get WebGPU canvas context');
+            acquiredContext = context;
+            this.context = context;
+            const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
+
+            context.configure({
+                device: acquiredDevice,
+                format: canvasFormat,
+                usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+            });
+
+            await this._createSdfPipeline(canvasFormat);
+            this.state = 'ready';
+        } catch (error) {
+            try {
+                acquiredContext?.unconfigure();
+            } catch {
+                // 保留初始化失败的原始异常。
+            }
+            try {
+                acquiredDevice?.destroy();
+            } catch {
+                // 保留初始化失败的原始异常。
+            }
+            this.state = 'destroyed';
+            throw error;
         }
-
-        // 请求适配器
-        const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter) {
-            throw new Error('Failed to get WebGPU adapter');
-        }
-
-        // 请求设备
-        this.device = await adapter.requestDevice();
-
-        // 配置canvas上下文
-        const context = this.canvas.getContext('webgpu');
-        if (!context) throw new Error('Failed to get WebGPU canvas context');
-        this.context = context;
-        const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
-
-        this.context.configure({
-            device: this.device,
-            format: canvasFormat,
-            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
-        });
-
-        await this.createSdfPipeline(canvasFormat);
-
-        this.inited = true
     }
 
     createLayerUniformBindGroup(viewBuffer: GPUBuffer): GPUBindGroup {
+        this._assertReady();
         return this.device.createBindGroup({
             layout: this._uniformLayout,
             entries: [{
@@ -115,61 +136,56 @@ export class WebGPURenderer {
         });
     }
 
-    async createSdfPipeline(format: GPUTextureFormat): Promise<void> {
-        // TODO 删除，借用别处
+    private async _createSdfPipeline(format: GPUTextureFormat): Promise<void> {
         this._strokeLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
                 visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "read-only-storage" }
+                buffer: { type: 'read-only-storage' }
             }, {
                 binding: 1,
                 visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "read-only-storage" }
+                buffer: { type: 'read-only-storage' }
             }, {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "uniform" }
+                buffer: { type: 'uniform' }
             }, {
                 binding: 3,
                 visibility: GPUShaderStage.VERTEX,
-                buffer: { type: "uniform" }
+                buffer: { type: 'uniform' }
             }, {
                 binding: 4,
                 visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "uniform" }
+                buffer: { type: 'uniform' }
             }]
-        })
+        });
 
         this._uniformLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
                 visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
-                buffer: { type: "uniform" }
+                buffer: { type: 'uniform' }
             }, {
                 binding: 1,
                 visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
-                buffer: { type: "uniform" }
+                buffer: { type: 'uniform' }
             }]
-        })
+        });
 
         this._sceneUniBuf = this.device.createBuffer({
             size: 8,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        })
+        });
 
         const pipelineLayout = this.device.createPipelineLayout({
             bindGroupLayouts: [this._strokeLayout, this._uniformLayout]
-        })
-
-        // TODO 路径后期需要提取
-        const shaderCode = strokeShaderCode;
-
-        const shaderModule = this.device.createShaderModule({
-            code: shaderCode
         });
 
-        // 创建渲染管线
+        const shaderModule = this.device.createShaderModule({
+            code: strokeShaderCode
+        });
+
         this.sdfPipeline = this.device.createRenderPipeline({
             layout: pipelineLayout,
             vertex: {
@@ -179,20 +195,13 @@ export class WebGPURenderer {
             fragment: {
                 module: shaderModule,
                 entryPoint: 'fs_main',
-                targets: [{
-                    format: format
-                }]
+                targets: [{ format }]
             },
-            primitive: {
-                topology: 'triangle-strip'
-            }
+            primitive: { topology: 'triangle-strip' }
         });
 
-        // 从外部文件加载图层混合/合成着色器
-        const compositeShaderCode = textureShaderCode;
-
         const compositeShaderModule = this.device.createShaderModule({
-            code: compositeShaderCode
+            code: textureShaderCode
         });
 
         this._compositeLayout = this.device.createBindGroupLayout({
@@ -207,7 +216,7 @@ export class WebGPURenderer {
             }, {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: "uniform" }
+                buffer: { type: 'uniform' }
             }]
         });
 
@@ -223,7 +232,7 @@ export class WebGPURenderer {
                 module: compositeShaderModule,
                 entryPoint: 'fs_main',
                 targets: [{
-                    format: format,
+                    format,
                     blend: {
                         color: {
                             srcFactor: 'src-alpha',
@@ -238,9 +247,7 @@ export class WebGPURenderer {
                     }
                 }]
             },
-            primitive: {
-                topology: 'triangle-strip'
-            }
+            primitive: { topology: 'triangle-strip' }
         });
 
         this._sampler = this.device.createSampler({
@@ -248,89 +255,108 @@ export class WebGPURenderer {
             minFilter: 'linear',
         });
 
-        // 让gpu报告错误
         const compInfo = await shaderModule.getCompilationInfo();
         if (compInfo.messages.length > 0) {
-            console.warn("WGSL 编译报告:");
+            console.warn('WGSL 编译报告:');
             compInfo.messages.forEach((msg: GPUCompilationMessage) => {
-                const type = msg.type; // 'error', 'warning', or 'info'
+                const type = msg.type;
                 console.log(`[${type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
-
-                // 如果你想在控制台精确定位出错的代码行
                 if (type === 'error') {
-                    const lines = shaderCode.split('\n');
-                    console.log("%c 出错行内容: " + lines[msg.lineNum - 1], "color: red; font-weight: bold;");
+                    const lines = strokeShaderCode.split('\n');
+                    console.log(`%c 出错行内容: ${lines[msg.lineNum - 1]}`, 'color: red; font-weight: bold;');
                 }
             });
         }
     }
 
-    // 清理所有资源
-    cleanup() {
-        // 销毁所有GPU资源
-        this.resources.forEach((resource: { destroy?: () => void }) => {
-            if (resource && typeof resource.destroy === 'function') {
-                resource.destroy();
+    destroy(): void {
+        if (this.state === 'destroyed') return;
+
+        const wasReady = this.state === 'ready';
+        let destroyError: unknown;
+        let hasDestroyError = false;
+        const attempt = (operation: () => void): void => {
+            try {
+                operation();
+            } catch (error) {
+                if (!hasDestroyError) {
+                    destroyError = error;
+                    hasDestroyError = true;
+                }
             }
-        });
-        this.resources.clear();
-        this._sampler = null!;
+        };
+
+        try {
+            if (this.currentPass) {
+                attempt(() => this.currentPass?.end());
+            }
+            this.resources.forEach((resource) => attempt(() => resource.destroy?.()));
+            if (wasReady) {
+                attempt(() => this._sceneUniBuf.destroy());
+                attempt(() => this.context.unconfigure());
+                attempt(() => this.device.destroy());
+            }
+        } finally {
+            this.currentPass = null;
+            this.currentEncoder = null;
+            this.resources.clear();
+            this.state = 'destroyed';
+        }
+
+        if (hasDestroyError) throw destroyError;
     }
 
     resize(width: number, height: number): void {
+        this._assertReady();
         this.canvas.width = width;
         this.canvas.height = height;
 
-        console.log(`set uniform resolution=${width},${height}`)
-        const resolution = new Float32Array([width, height])
-
-        if (!this.device) {
-            console.warn("device未初始化")
-            return
-        }
-
-        this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution)
+        console.log(`set uniform resolution=${width},${height}`);
+        const resolution = new Float32Array([width, height]);
+        this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution);
     }
 
-    // 开始渲染帧（创建编码器和渲染通道）
     beginFrame(clear = false): void {
-        if (!this.inited) return
-
+        this._assertReady();
+        if (this.currentEncoder) {
+            throw new Error('A render frame is already active');
+        }
+        void clear;
         this.currentEncoder = this.device.createCommandEncoder();
     }
 
-    // 结束渲染帧（提交命令）
     endFrame(activeTex: GPUTexture | null = null): void {
-        if (!this.inited) return
-
+        const encoder = this._requireEncoder();
         if (this.currentPass) {
-            this.currentPass.end();
-            console.warn("Render pass was not ended explicitly before endFrame.");
-            this.currentPass = null!;
+            throw new Error('Cannot end render frame while a render pass is active');
         }
 
-        if (activeTex) {
-            this.currentEncoder.copyTextureToTexture(
-                { texture: activeTex },
-                { texture: this.context.getCurrentTexture() },
-                {
-                    width: this.canvas.width,
-                    height: this.canvas.height,
-                });
-        }
+        try {
+            if (activeTex) {
+                encoder.copyTextureToTexture(
+                    { texture: activeTex },
+                    { texture: this.context.getCurrentTexture() },
+                    {
+                        width: this.canvas.width,
+                        height: this.canvas.height,
+                    }
+                );
+            }
 
-        if (this.currentEncoder) {
-            const commandBuffer = this.currentEncoder.finish();
+            const commandBuffer = encoder.finish();
             this.device.queue.submit([commandBuffer]);
+        } finally {
+            this.currentEncoder = null;
         }
-
-        this.currentEncoder = null!;
-        this.currentPass = null!;
     }
 
-    // 开始渲染通道
     beginRenderPass(texture: GPUTexture, uniformBindGroup: GPUBindGroup, clear = false): void {
-        this.currentPass = this.currentEncoder.beginRenderPass({
+        const encoder = this._requireEncoder();
+        if (this.currentPass) {
+            throw new Error('A render pass is already active');
+        }
+
+        this.currentPass = encoder.beginRenderPass({
             colorAttachments: [{
                 view: texture.createView(),
                 loadOp: clear ? 'clear' : 'load',
@@ -339,28 +365,35 @@ export class WebGPURenderer {
             }]
         });
 
-        this.currentPass.setPipeline(this.sdfPipeline);
-        this.currentPass.setBindGroup(1, uniformBindGroup)
+        const pass = this._requirePass();
+        pass.setPipeline(this.sdfPipeline);
+        pass.setBindGroup(1, uniformBindGroup);
     }
 
-    endRenderPass() {
-        if (this.currentPass) {
-            this.currentPass.end();
-            this.currentPass = null!;
+    endRenderPass(): void {
+        const pass = this._requirePass();
+        try {
+            pass.end();
+        } finally {
+            this.currentPass = null;
         }
     }
 
     drawStrokes(bindGroup: GPUBindGroup): void {
-        this.currentPass.setBindGroup(0, bindGroup);
+        const pass = this._requirePass();
+        pass.setBindGroup(0, bindGroup);
         // vertex在shader内是硬编码的，对应4个顶点
-        this.currentPass.draw(4);
+        pass.draw(4);
     }
 
     compositeLayers(layers: Iterable<CompositeLayer>): void {
-        if (!this.inited) return;
+        const encoder = this._requireEncoder();
+        if (this.currentPass) {
+            throw new Error('Cannot composite layers while a render pass is active');
+        }
 
         const canvasTexture = this.context.getCurrentTexture();
-        const passEncoder = this.currentEncoder.beginRenderPass({
+        this.currentPass = encoder.beginRenderPass({
             colorAttachments: [{
                 view: canvasTexture.createView(),
                 loadOp: 'clear',
@@ -369,18 +402,25 @@ export class WebGPURenderer {
             }]
         });
 
-        passEncoder.setPipeline(this._compositePipeline);
+        try {
+            const pass = this._requirePass();
+            pass.setPipeline(this._compositePipeline);
 
-        for (const layer of layers) {
-            if (!layer.persistTex) continue;
+            for (const layer of layers) {
+                if (!layer.persistTex) continue;
 
-            const bindGroup = layer.getCompositeBindGroup(this._compositeLayout, this._sampler);
-            if (bindGroup) {
-                passEncoder.setBindGroup(0, bindGroup);
-                passEncoder.draw(4);
+                const bindGroup = layer.getCompositeBindGroup(this._compositeLayout, this._sampler);
+                if (bindGroup) {
+                    pass.setBindGroup(0, bindGroup);
+                    pass.draw(4);
+                }
+            }
+        } finally {
+            try {
+                this.currentPass?.end();
+            } finally {
+                this.currentPass = null;
             }
         }
-
-        passEncoder.end();
     }
 }

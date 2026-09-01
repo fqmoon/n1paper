@@ -132,8 +132,8 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
 
     // 测试清理
     layer.cleanup();
-    expect(layer._wasmCtx).toBeNull();
-    expect(layer._wasmDrawingCtx).toBeNull();
+    expect(layer._wasmCtx).toBe(0);
+    expect(layer._wasmDrawingCtx).toBe(0);
 });
 
 test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {

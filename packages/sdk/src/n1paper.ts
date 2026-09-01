@@ -265,5 +265,5 @@ export class N1Paper {
   }
 
   _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
-  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.cleanup()); this.layers = []; this.renderer?.cleanup(); this.destroyed = true; }
+  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.cleanup()); this.layers = []; this.renderer?.destroy(); this.destroyed = true; }
 }
