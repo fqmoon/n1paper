@@ -47,13 +47,15 @@ afterEach(() => {
 test('renders the selected preset as a pressed drawing tool', () => {
   createToolbar();
 
-  const black = document.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
-  const red = Array.from(document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((button) => button.textContent === '画笔 2 (红)')!;
+  const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] .tools button[aria-pressed]'));
+  const black = toolButtons.find((button) => button.textContent === '画笔 1 (黑)')!;
+  const red = toolButtons.find((button) => button.textContent === '画笔 2 (红)')!;
 
   expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
-  expect(black.textContent).toBe('画笔 1 (黑)');
+  expect(document.querySelector('[role="group"][aria-label="图层列表"]')).not.toBeNull();
+  expect(black.getAttribute('aria-pressed')).toBe('true');
   expect(red.textContent).toBe('画笔 2 (红)');
-  expect(Array.from(document.querySelectorAll('button[aria-pressed]')).map((button) => button.textContent)).toEqual([
+  expect(toolButtons.map((button) => button.textContent)).toEqual([
     '画笔 1 (黑)', '橡皮擦', '画笔 2 (红)', '橡皮擦 2',
   ]);
 });
