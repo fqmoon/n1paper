@@ -125,6 +125,35 @@
   padding: 8px 12px;
 }
 
+.layerButton { gap: 4px; }
+
+.layerChevron {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+
+.layerChevronOpen { transform: rotate(180deg); }
+
+.layerPopoverPositioner { z-index: 400; outline: none; }
+
+.layerPopover {
+  min-width: 10rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  color: #111111;
+  transform-origin: var(--transform-origin);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.layerPopover[data-closed] { opacity: 0; transform: scale(0.97) translateY(4px); }
+.layerPopover[data-open] { opacity: 1; transform: scale(1) translateY(0); }
+
+.layerPopoverTitle { margin: 0; font-size: 0.875rem; }
+.layerPopoverPlaceholder { margin: 0.5rem 0 0; color: #666666; font-size: 0.75rem; }
+
 .layerButton.layerActive,
 .layerButton.layerActive:hover {
   transform: translateY(-4px);

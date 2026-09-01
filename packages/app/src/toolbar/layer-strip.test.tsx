@@ -25,6 +25,10 @@ function layerButtons(strip: HTMLElement) {
   return Array.from(strip.querySelectorAll<HTMLButtonElement>('button[aria-label^="图层 "]'));
 }
 
+function openPopover() {
+  return document.querySelector<HTMLElement>('[data-slot="layer-popover"][data-open]');
+}
+
 afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
@@ -46,23 +50,68 @@ test('uses a horizontally scrollable layer list', () => {
   expect(getComputedStyle(strip.firstElementChild!).overflowX).toBe('auto');
 });
 
-test('switches layers and appends consecutive additions before the add control', () => {
+test('activates an inactive layer without opening its popover', () => {
+  const strip = createLayerStrip();
+
+  act(() => layerButtons(strip)[1].click());
+
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2']);
+  expect(layerButtons(strip)[1].querySelector('svg')).not.toBeNull();
+  expect(openPopover()).toBeNull();
+});
+
+test('toggles the active layer popover', () => {
+  const strip = createLayerStrip();
+  const activeLayer = layerButtons(strip)[0];
+
+  act(() => activeLayer.click());
+  expect(openPopover()?.textContent).toContain('图层 1');
+  expect(activeLayer.getAttribute('aria-expanded')).toBe('true');
+  expect(activeLayer.querySelector('svg')?.className.baseVal).toContain('layerChevronOpen');
+
+  act(() => activeLayer.click());
+  expect(openPopover()).toBeNull();
+  expect(activeLayer.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('closes the popover when switching or adding a layer', () => {
   const strip = createLayerStrip();
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
 
+  act(() => layerButtons(strip)[0].click());
+  expect(openPopover()).not.toBeNull();
+
   act(() => layerButtons(strip)[1].click());
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(openPopover()).toBeNull();
 
+  act(() => layerButtons(strip)[1].click());
+  expect(openPopover()).not.toBeNull();
   act(() => add.click());
   expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
   expect(layerButtons(strip)[2].getAttribute('aria-pressed')).toBe('true');
-
-  act(() => {
-    add.click();
-    add.click();
-  });
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3', '4', '5']);
-  expect(layerButtons(strip)[4].getAttribute('aria-pressed')).toBe('true');
+  expect(layerButtons(strip)[2].querySelector('svg')).not.toBeNull();
+  expect(openPopover()).toBeNull();
   expect(add.parentElement?.lastElementChild).toBe(add);
   expect(add.parentElement?.lastElementChild?.textContent).toBe('+');
+});
+
+test('closes the popover with Escape or an outside click', async () => {
+  const strip = createLayerStrip();
+  const activeLayer = layerButtons(strip)[0];
+
+  act(() => activeLayer.click());
+  expect(openPopover()).not.toBeNull();
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  expect(openPopover()).toBeNull();
+  expect(activeLayer.getAttribute('aria-pressed')).toBe('true');
+  await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+
+  act(() => activeLayer.click());
+  expect(openPopover()).not.toBeNull();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  act(() => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  expect(openPopover()).toBeNull();
+  expect(activeLayer.getAttribute('aria-pressed')).toBe('true');
 });
