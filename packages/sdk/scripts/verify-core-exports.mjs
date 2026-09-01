@@ -8,13 +8,13 @@ if (!['debug', 'release'].includes(mode)) {
   throw new Error('Usage: node scripts/verify-core-exports.mjs <debug|release>');
 }
 
-const coreTypes = await readFile(new URL('../src/core-types.ts', import.meta.url), 'utf8');
+const coreTypes = await readFile(new URL('../src/n1paper-core.ts', import.meta.url), 'utf8');
 const glue = await readFile(new URL(`../wasm/build/${mode}/n1paper-core.js`, import.meta.url), 'utf8');
 
 const names = (source, expression) => new Set([...source.matchAll(expression)].map((match) => match[1]));
 const interfaceBody = (source, name) => {
   const match = source.match(new RegExp(`export interface ${name}(?: extends [^{]+)? \\{([\\s\\S]*?)\\n\\}`));
-  if (!match) throw new Error(`Unable to find ${name} in core-types.ts`);
+  if (!match) throw new Error(`Unable to find ${name} in n1paper-core.ts`);
   return match[1];
 };
 const coreExportNames = names(interfaceBody(coreTypes, 'N1PaperCoreExports'), /^\s+([A-Za-z_$][\w$]*)\s*\(/gm);

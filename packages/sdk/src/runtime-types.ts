@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import type { N1PaperCoreExports, N1PaperCoreModule } from './core-types.js';
+import type { N1PaperCoreExports, N1PaperCoreModule } from './n1paper-core.js';
 
 type StripLeadingUnderscoreKeys<Exports> = {
     [Key in keyof Exports as Key extends `_${infer Name}` ? Name : never]: Exports[Key];

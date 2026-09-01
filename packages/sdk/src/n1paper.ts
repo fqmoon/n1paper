@@ -6,7 +6,7 @@ import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
-import type { N1PaperCoreModule } from './core-types.js';
+import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
 
 export interface N1PaperOptions {

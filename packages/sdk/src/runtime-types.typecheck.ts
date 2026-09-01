@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import type { N1PaperCoreModule } from './core-types.js';
+import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports } from './runtime-types.js';
 
 declare const core: N1PaperCoreModule;

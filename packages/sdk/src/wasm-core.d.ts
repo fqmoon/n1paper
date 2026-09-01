@@ -3,6 +3,6 @@
 
 declare module '#n1paper-core' {
   export default function createWasmModule(
-    options?: import('./core-types.js').N1PaperCoreModuleOptions,
-  ): Promise<import('./core-types.js').N1PaperCoreModule>;
+    options?: import('./n1paper-core.js').N1PaperCoreModuleOptions,
+  ): Promise<import('./n1paper-core.js').N1PaperCoreModule>;
 }
