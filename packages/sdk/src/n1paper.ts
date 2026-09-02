@@ -4,6 +4,7 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
+import { LayerManager } from './layer-manager.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
 import type { N1PaperCoreModule } from './n1paper-core.js';
@@ -41,7 +42,7 @@ function createRuntimeExports(core: N1PaperCoreModule): N1PaperRuntimeExports {
   }) as unknown as N1PaperRuntimeExports;
 }
 
-/** A DOM-independent, two-layer PAPER editor. */
+/** A DOM-independent PAPER editor. */
 export class N1Paper {
   static version = SDK_VERSION;
 
@@ -50,8 +51,7 @@ export class N1Paper {
   wasmVersion?: string;
   renderer: WebGPURenderer | null;
   wasmModule: WasmModule | null;
-  layers: Layer[];
-  activeLayerIndex: number;
+  private _layerManager: LayerManager<Layer>;
   activeBrush: Brush | null;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _renderQueued: boolean;
@@ -72,8 +72,7 @@ export class N1Paper {
     this.wasmUrl = wasmUrl;
     this.renderer = null;
     this.wasmModule = null;
-    this.layers = [];
-    this.activeLayerIndex = 0;
+    this._layerManager = new LayerManager(() => this._createLayer());
     this.activeBrush = null;
     this._eventListeners = new Map();
     this._renderQueued = false;
@@ -94,8 +93,8 @@ export class N1Paper {
     this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
     this.renderer = new WebGPURenderer(this.canvas);
     await this.renderer.init();
-    this.layers = [this._createLayer(), this._createLayer()];
-    this._applyLayerRuntimeState(this.layers, 0);
+    this._layerManager.createInitial();
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.resize();
   }
 
@@ -122,7 +121,7 @@ export class N1Paper {
     return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
   }
 
-  _applyLayerRuntimeState(layers: Layer[], activeIndex: number): void {
+  _applyLayerRuntimeState(layers: readonly Layer[], activeIndex: number): void {
     layers.forEach((layer: Layer, index: number) => {
       layer.setOpacity(index === activeIndex ? 1 : 0.5);
       layer.lastViewer?.copyFrom(layer.viewer);
@@ -130,14 +129,14 @@ export class N1Paper {
     });
   }
 
-  get activeLayer() { return this.layers[this.activeLayerIndex] ?? null; }
+  get activeLayerIndex() { return this._layerManager.activeIndex; }
+  get activeLayer() { return this._layerManager.activeLayer; }
   get isStrokeActive() { return this._activeStroke; }
 
   setActiveLayer(index: number): void {
     this._assertIdle();
-    if (!Number.isInteger(index) || index < 0 || index >= this.layers.length) throw new RangeError('Invalid layer index');
-    this.activeLayerIndex = index;
-    this._applyLayerRuntimeState(this.layers, index);
+    this._layerManager.setActiveIndex(index);
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender();
   }
 
@@ -227,13 +226,13 @@ export class N1Paper {
     // ResizeObserver can report a transient collapsed layout while surrounding UI changes.
     if (!(width > 0 && height > 0)) return;
     if (!this.renderer) throw new Error('N1Paper has not been initialized');
-    this.renderer.resize(width, height); this.layers.forEach((layer: Layer) => layer.resize(width, height)); this.requestRender();
+    this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.requestRender();
   }
 
   exportPaperFile() {
     this._assertIdle();
     let changed = false;
-    const layerFiles = this.layers.map((layer: Layer) => { changed = Boolean(layer.commitInteraction?.()) || changed; return layer.exportLayerFile(); });
+    const layerFiles = this._layerManager.layers.map((layer: Layer) => { changed = Boolean(layer.commitInteraction?.()) || changed; return layer.exportLayerFile(); });
     if (changed) this._dispatchEvent('contentchange', 'commit');
     return encodePaperFile({ layerFiles });
   }
@@ -245,11 +244,11 @@ export class N1Paper {
     const candidates: Layer[] = [];
     try {
       for (const file of layerFiles) { const layer = this._createLayer(); candidates.push(layer); layer.importLayerFile(file); }
-      this._applyLayerRuntimeState(candidates, this.activeLayerIndex);
+      this._applyLayerRuntimeState(candidates, this._layerManager.activeIndex);
     } catch (error) { candidates.reverse().forEach((layer) => layer.destroy()); throw error; }
-    const viewChanged = candidates.some((layer: Layer, index: number) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
-    const old = this.layers; this.layers = candidates;
-    old.forEach((layer: Layer) => layer.destroy()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
+    const previousLayers = this._layerManager.layers;
+    const viewChanged = candidates.some((layer: Layer, index: number) => !Viewer.isEqual(layer.viewer, previousLayers[index].viewer));
+    this._layerManager.replace(candidates); this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
   }
 
@@ -261,10 +260,11 @@ export class N1Paper {
   _renderOnce() {
     if (this.destroyed || !this.renderer) return;
     let needsClear = false;
-    this.layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
+    const layers = this._layerManager.layers;
+    layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
     this.renderer.beginFrame(needsClear);
-    this.layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
-    this.renderer.compositeLayers(this.layers); this.renderer.endFrame(null);
+    layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
+    this.renderer.compositeLayers(layers); this.renderer.endFrame(null);
   }
   private _requireViewer(): Viewer {
     const layer = this.activeLayer;
@@ -273,5 +273,5 @@ export class N1Paper {
   }
 
   _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
-  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this.layers.forEach((layer: Layer) => layer.destroy()); this.layers = []; this.renderer?.destroy(); this.destroyed = true; }
+  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this._layerManager.destroy(); this.renderer?.destroy(); this.destroyed = true; }
 }
