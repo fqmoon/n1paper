@@ -78,7 +78,6 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   paper.layers = [paper._createLayer(), paper._createLayer()];
   [paper.layers[0].viewer.left, paper.layers[0].viewer.top, paper.layers[0].viewer.zoom] = bottomView;
   [paper.layers[1].viewer.left, paper.layers[1].viewer.top, paper.layers[1].viewer.zoom] = topView;
-  paper._mutableViewer = paper.layers[1].viewer;
   paper.requestRender = vi.fn();
   return paper;
 }
@@ -86,7 +85,8 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
 function editor() {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   const calls = [];
-  const layer = {
+  const createLayer = () => ({
+    viewer: { left: 0, top: 0, zoom: 1, viewToWorld: () => {} },
     strokeStart: (...args) => calls.push(['start', ...args]),
     strokeDrawing: (...args) => calls.push(['point', ...args]),
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
@@ -95,9 +95,8 @@ function editor() {
     setOpacity: () => {},
     setNeedsRedraw: () => {},
     destroy: () => {},
-  };
-  paper.layers = [layer, { ...layer }];
-  paper._mutableViewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+  });
+  paper.layers = [createLayer(), createLayer()];
   paper.activeBrush = { type: 'brush' };
   paper.requestRender = () => {};
   return { paper, calls };
@@ -199,7 +198,7 @@ test('N1Paper 拒绝失序笔画调用和不完整样本', () => {
 
 test('N1Paper 返回不可变的当前视图快照', () => {
   const { paper } = editor();
-  paper._mutableViewer = { left: 1, top: -2, zoom: 3 };
+  Object.assign(paper.layers[0].viewer, { left: 1, top: -2, zoom: 3 });
 
   const view = paper.getView();
   view.zoom = 4;
@@ -211,7 +210,7 @@ test('N1Paper 返回不可变的当前视图快照', () => {
 test('N1Paper 原子更新视图缩放和锚点位移', () => {
   const { paper } = editor();
   const changes = [];
-  paper._mutableViewer.viewToWorld = () => {};
+  paper.layers[0].viewer.viewToWorld = () => {};
   paper.addEventListener('viewchange', (event) => changes.push({ event, view: paper.getView() }));
 
   paper.transformView({ zoom: 2, anchorX: 0.2, anchorY: -0.1, targetX: 0.25, targetY: -0.1 });
@@ -247,7 +246,23 @@ test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一�
     { type: 'contentchange', source: 'load' },
     { type: 'viewchange', source: 'load' },
   ]);
+  expect(paper.getView()).toEqual({ left: 3, top: -3, zoom: 1 });
+});
+
+test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
+  const { paper } = editor();
+
+  paper.pan(0.2, -0.3);
+  expect(paper.layers[0].viewer).toMatchObject({ left: -0.2, top: 0.3, zoom: 1 });
+  expect(paper.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 1 });
+
+  paper.setActiveLayer(1);
   expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
+  paper.zoomAt(2, 0, 0);
+  expect(paper.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 2 });
+
+  paper.setActiveLayer(0);
+  expect(paper.getView()).toEqual({ left: -0.2, top: 0.3, zoom: 1 });
 });
 
 test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
@@ -262,7 +277,7 @@ test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
     .toThrow('candidate import failed');
 
   expect(paper.layers).toBe(originalLayers);
-  expect(paper.getView()).toEqual({ left: 2, top: -2, zoom: 3 });
+  expect(paper.getView()).toEqual({ left: 1, top: -1, zoom: 2 });
   expect(originalLayers.every((layer) => !layer.cleaned)).toBe(true);
   expect(events).toEqual([]);
 });

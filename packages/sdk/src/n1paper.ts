@@ -53,7 +53,6 @@ export class N1Paper {
   layers: Layer[];
   activeLayerIndex: number;
   activeBrush: Brush | null;
-  private _mutableViewer: Viewer | null;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _renderQueued: boolean;
   private _activeStroke: boolean;
@@ -76,7 +75,6 @@ export class N1Paper {
     this.layers = [];
     this.activeLayerIndex = 0;
     this.activeBrush = null;
-    this._mutableViewer = null;
     this._eventListeners = new Map();
     this._renderQueued = false;
     this._activeStroke = false;
@@ -97,7 +95,6 @@ export class N1Paper {
     this.renderer = new WebGPURenderer(this.canvas);
     await this.renderer.init();
     this.layers = [this._createLayer(), this._createLayer()];
-    this._mutableViewer = this.layers[1].viewer;
     this._applyLayerRuntimeState(this.layers, 0);
     this.resize();
   }
@@ -251,7 +248,7 @@ export class N1Paper {
       this._applyLayerRuntimeState(candidates, this.activeLayerIndex);
     } catch (error) { candidates.reverse().forEach((layer) => layer.destroy()); throw error; }
     const viewChanged = candidates.some((layer: Layer, index: number) => !Viewer.isEqual(layer.viewer, this.layers[index].viewer));
-    const old = this.layers; this.layers = candidates; this._mutableViewer = candidates[1].viewer;
+    const old = this.layers; this.layers = candidates;
     old.forEach((layer: Layer) => layer.destroy()); this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
   }
@@ -270,8 +267,9 @@ export class N1Paper {
     this.renderer.compositeLayers(this.layers); this.renderer.endFrame(null);
   }
   private _requireViewer(): Viewer {
-    if (!this._mutableViewer) throw new Error('N1Paper has not been initialized');
-    return this._mutableViewer;
+    const layer = this.activeLayer;
+    if (!layer) throw new Error('N1Paper has not been initialized');
+    return layer.viewer;
   }
 
   _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }

@@ -3,7 +3,7 @@
 
 # Dynamic Layer Conflict Audit
 
-未修改代码、测试或配置。
+原审计完成后，已在提交 `62dae1b` 解除 View 操作对第二层的永久绑定；本文已同步该状态。其余冲突尚未修改。
 
 ## 1. 当前真实 Layer 架构概览
 
@@ -115,26 +115,20 @@ Toolbar 展示、Layer 选择、Layer 增删入口、workspace 切换后的 UI �
 
 ---
 
-### [5] View 操作永久绑定第二层
+### [5] 已解除：View 操作永久绑定第二层
 
 文件：  
-`packages/sdk/src/n1paper.ts:99-100, 195-227, 253-255`
+`packages/sdk/src/n1paper.ts:194-224, 267-271`
+`packages/sdk/src/n1paper.test.mjs`
 
-类别：  
-B. Layer 顺序承载业务语义  
-E. View transform 与 Layer index 耦合
+已完成行为：
+`_mutableViewer` 已移除。`getView()`、pan、wheel zoom、pinch zoom 和 `transformView()` 每次均通过当前 `activeLayer` 取得其 `viewer`；切换 active Layer 后，后续 View 操作只影响新当前 Layer 的独立 View。
 
-当前行为：  
-`_mutableViewer` 在初始化和导入后总是指向 `layers[1].viewer`。`getView()`、pan、wheel zoom、pinch zoom 和 `transformView()` 均修改该 Viewer。
+验证：
+SDK 回归测试覆盖在 Layer 0 平移、切换至 Layer 1 缩放、再切回 Layer 0 后，各 Layer View 互不影响且能恢复原状态。
 
-冲突原因：  
-“不响应 View 变换”的 Layer 是通过“不是第二层”这一隐式位置语义实现的。删除、重排或插入 Layer 会改变职责；active Layer 也不会改变 View 目标。
-
-影响范围：  
-App 输入 → `InteractionMachine` → `getView()` / `pan()` / `transformView()` → SDK 第二 Layer Viewer → Layer render → GPU draw。
-
-后续修改方向：  
-应以显式 Layer 行为属性或文档级 View 策略表达该差异，不能以数组 index 表达。
+剩余限制：
+当前 active Layer 仍以数组 index 表示，且 Layer 数量仍固定为两个；本项只解除 View 的固定第二层绑定。
 
 ---
 
@@ -149,10 +143,10 @@ App 输入 → `InteractionMachine` → `getView()` / `pan()` / `transformView()
 G. 生命周期假设
 
 当前行为：  
-Renderer、resize、导出和 destroy 会遍历数组，外部技术上可直接修改 `layers`；但没有受控 add/remove/reorder API，也不会同步 active index、Viewer 指针或资源生命周期。
+Renderer、resize、导出和 destroy 会遍历数组，外部技术上可直接修改 `layers`；但没有受控 add/remove/reorder API，也不会同步 active index 或资源生命周期。View 操作会在调用时读取当前 active Layer 的 Viewer。
 
 冲突原因：  
-直接 `push`/`splice` 看似可用，但删除 Layer 1 会使 `_mutableViewer` 指向已销毁对象；删除 active Layer 可能使 `activeLayerIndex` 越界。导入仍固定要求两层。
+直接 `push`/`splice` 看似可用，但删除 active Layer 可能使 `activeLayerIndex` 越界；删除 Layer 后也没有统一的资源销毁保障。导入仍固定要求两层。
 
 影响范围：  
 动态增删、销毁、导入替换、当前 Layer 状态。
@@ -160,21 +154,21 @@ Renderer、resize、导出和 destroy 会遍历数组，外部技术上可直接
 后续修改方向：  
 应将 Layer 集合变更收敛在 SDK 生命周期操作中，并同步维护 active Layer 与 View 关联。
 
-Potential bug：若通过公开数组直接删除真实 Layer 后自行销毁该 Layer，下一次 View 操作可能访问已销毁的 Viewer 所属 Layer。
+Potential bug：若通过公开数组删除 active Layer，下一次 View 操作会因 active index 无法解析有效 Layer 而失败。
 
 ---
 
-### [7] 测试固化双 Layer 与第二层 View
+### [7] 测试固化双 Layer
 
 文件：  
-`packages/sdk/src/n1paper.test.mjs:74-81, 100, 202-224, 229-259`  
+`packages/sdk/src/n1paper.test.mjs`
 `packages/app/src/toolbar/layer-strip.test.tsx:38-44, 88-166`
 
 类别：  
 H. Tests 固化旧行为
 
 当前行为：  
-SDK 测试 helper 固定构造两层，并固定第二层作为 `_mutableViewer`。LayerStrip 测试断言初始两个 Mock Layer，并覆盖其本地增删和按位置选择规则。
+SDK 测试 helper 固定构造两层，但已覆盖 active Layer 切换时独立 View 的行为。LayerStrip 测试断言初始两个 Mock Layer，并覆盖其本地增删和按位置选择规则。
 
 冲突原因：  
 这些测试会阻碍动态模型改造，但其中 LayerStrip 测试验证的是 Mock UI 行为，不应误判为真实数据层行为。
@@ -193,13 +187,12 @@ SDK 编辑器测试、Toolbar UI 测试。
 |---|---|---|---|---|
 | `sdk/src/n1paper.ts:99-100` | A | 初始化永远创建两个 Layer | BLOCKER | 是 |
 | `sdk/src/n1paper.ts:247` | A / F | 导入只接受两个 Layer | BLOCKER | 是 |
-| `sdk/src/n1paper.ts:100,254` | B / E | 第二层承载可变 View | BLOCKER | 是 |
 | `app/src/app.tsx:17-35,53-60` | C | Pen/Eraser preset 固定指向 0、1 | BLOCKER | 是 |
 | `app/src/app.tsx:204` | C | 右键 Eraser 仅有 `eraser0/eraser1` | HIGH | 是 |
 | `app/src/toolbar/layer-strip.tsx:11-53` | Mock / H | UI 从两个本地 Mock Layer 开始 | HIGH | 是 |
 | `sdk/src/paper-file/paper-file.ts:43-103` | F | 文件只保存顺序，无稳定 ID | HIGH | 是 |
 | `sdk/src/n1paper.ts:53,229-278` | G | Layer 集合可被外部改动但无同步生命周期 | MEDIUM | 否 |
-| `sdk/src/n1paper.test.mjs` | H | 测试夹具固定两个 Layer、第二层 View | MEDIUM | 否 |
+| `sdk/src/n1paper.test.mjs` | H | 测试夹具固定两个 Layer | MEDIUM | 否 |
 | `app/src/toolbar/layer-strip.test.tsx` | H / Mock | 测试固定 Mock 两层 | LOW | 否 |
 
 ---
@@ -250,22 +243,21 @@ Toolbar preset
 App 输入  
 → `InteractionMachine.pan()` / `zoomAt()` / `transformView()`  
 → `N1Paper._requireViewer()`  
-→ `_mutableViewer`  
-→ `layers[1].viewer`  
-→ `Layer.render()` 写入该 Layer 的 view uniform  
+→ `activeLayer.viewer`
+→ `Layer.render()` 写入各 Layer 自身的 view uniform
 → WebGPU draw
 
-特判发生在 SDK，不在 App 或 Renderer：
+当前行为：
 
-- `Layer 1` 接收交互 View transform；
-- `Layer 0` 保留自身 Viewer，因此不跟随这些操作；
+- active Layer 接收交互 View transform；
+- 切换 active Layer 会切换后续 View 操作目标，先前 Layer 的 Viewer 保持原值；
 - Renderer 对所有 Layer 一视同仁，使用各 Layer 自己的 Viewer，并无 index 特判。
 
 其它依赖行为：
 
 - 文件格式逐 Layer 保存 View；
-- 导入后 `_mutableViewer` 再次固定到第二 Layer；
-- active Layer 切换不会切换 View 操作目标。
+- 导入会替换各 Layer 的 Viewer 数据，后续 View 操作仍解析当前 active Layer；
+- active Layer 尚为运行时数组 index，未持久化。
 
 ---
 
@@ -284,7 +276,7 @@ Renderer 本身基本兼容任意数量 Layer：
 `packages/sdk/src/webgpu-renderer.ts:389-424`  
 `packages/sdk/src/layer.ts:69-113, 707-754`
 
-结论：Renderer 可自然绘制第三个已正确创建、注册和生命周期管理的 Layer；硬限制在 `N1Paper` 的创建、导入、View 指针和缺失的动态管理接口，而非 GPU 合成循环。
+结论：Renderer 可自然绘制第三个已正确创建、注册和生命周期管理的 Layer；硬限制在 `N1Paper` 的创建、导入和缺失的动态管理接口，而非 GPU 合成循环。View 已不再是数量扩展的 index 绑定障碍。
 
 ---
 
@@ -319,10 +311,11 @@ PAPER 格式本身支持第三层：
 稳定 Layer 身份与动态集合  
 → 导入/导出与 Layer 生命周期  
 → active Layer 状态  
-→ View 行为从 index 解耦  
 → Tool 与 Layer 解耦  
 → 真实 LayerStrip 对接  
 → 测试迁移
+
+已完成：View 行为已从固定第二层/index 解耦，改为当前 active Layer 的独立 View。
 
 ---
 
@@ -358,8 +351,8 @@ PAPER 格式本身支持第三层：
 6. **Eraser 作用于哪个 Layer？由谁决定？**  
    写入 SDK 当前 active Layer；Toolbar eraser preset 固定切到 0/1，右键擦除按 active index 选择仅支持 0/1 的 eraser brush。
 
-7. **不响应 View 的 Layer 在哪里特判？**  
-   SDK `N1Paper` 的 `_mutableViewer = layers[1].viewer`；Renderer 没有 index 特判。
+7. **View 操作作用于哪个 Layer？**
+   SDK `N1Paper` 每次通过当前 `activeLayer` 取得其 `viewer`；Renderer 没有 index 特判。
 
 8. **Renderer 能自然处理第三个 Layer 吗？**  
    GPU 渲染与合成循环可以；完整 SDK 运行时当前不可以自然创建、导入和管理第三层。
@@ -368,10 +361,10 @@ PAPER 格式本身支持第三层：
    格式支持；`N1Paper.importPaperFile()` 当前拒绝。
 
 10. **删除真实 Layer 会破坏哪些假设？**  
-    active index、固定第二层 Viewer、导入两层校验、工具 preset 的 0/1 映射、以及无受控资源注销的生命周期假设。
+    active index、导入两层校验、工具 preset 的 0/1 映射，以及无受控资源注销的生命周期假设；若删除当前 active Layer，View 操作也将无法解析有效目标。
 
 11. **LayerStrip 对接前必须先解除什么？**  
-    动态 Layer 生命周期、稳定 ID、真实 active Layer、导入限制、固定 View index、Pen/Eraser 的固定 index 绑定。
+    动态 Layer 生命周期、稳定 ID、真实 active Layer、导入限制，以及 Pen/Eraser 的固定 index 绑定。View 的固定第二层绑定已解除。
 
 12. **哪些可晚于 LayerStrip 对接？**  
     Renderer GPU 合成无需为数量扩展而重构；Mock UI 测试迁移、Layer 名称/排序等交互细节可在真实数据对接后处理。
