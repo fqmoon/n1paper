@@ -22,11 +22,11 @@
 9. JS 负责浏览器文件 I/O、容器头、JSON、payload 遍历、视图状态和 GPU 资源重建；WASM 负责 PNTS/STRK 数据块中笔画的稳定二进制编码、解码及数据模型校验。timeline 的 `pos/end` 作为 JSON 中的权威标量传给 WASM 校验和恢复。
 10. 导入是事务性的：JS 与 WASM 都先在临时状态中解析和校验；只有全部图层、图层 JSON、PNTS 和 STRK 成功后，才替换正在使用的文稿。失败时保留原文稿不变。
 11. 当前 APP 只接受恰好两个图层的文稿；少于或多于两个图层均加载失败。格式允许任意数量的图层容器，以便 APP 将来放宽该运行时限制。
-12. 文稿描述块中的 `layers` 数组顺序定义图层顺序；不持久化图层 ID 或角色。独立图层容器本身不携带“第几层”的语义。
+12. 文稿描述块中的 `layers` 数组以每项的 `id` 表达图层稳定身份，以数组顺序定义显示和合成顺序；不持久化图层角色。独立图层容器本身不携带“第几层”的语义。旧文件可省略 `id` 或将其设为 `null`，读取时为对应图层生成 ID；下次导出写入生成后的 ID。
 13. 导出是提交边界：导出前提交进行中的笔画并 flush 进行中的擦除；PNTS/STRK 数据块只保存提交后的稳定历史，JSON 保存时间线 `pos/end`。导入后不恢复任何进行中的绘制或擦除手势。
 14. Stroke data 只保存权威状态：点的输入/绘制字段、笔画的点范围及生命周期字段、时间线的 `pos/end`。AABB、进行中擦除位置、运行时容量、指针和内存对齐填充都不保存；WASM 导入后重建派生缓存。
 15. 每个物理 chunk 使用 8 字节固定前缀，只保存 payload 长度；没有物理 type、Header TLV、headerLength 或 flags。描述块是 payload 0，且是所有直接子 payload 语义的唯一来源。
-16. APP 的描述块显式以 `layers` 数组描述图层与直接子图层容器 payload 的映射。所有 `chunk` 和 `containerIndex` 都是包含描述块的物理 payload 索引，描述块固定为 0；因此 `containerIndex` 必须指向大于 0 的直接子图层容器 payload，不使用文件字节偏移。数组顺序仍是图层顺序。
+16. APP 的描述块显式以 `layers` 数组描述图层稳定 ID 与直接子图层容器 payload 的映射。每项的 `id` 必须为非空且唯一字符串。所有 `chunk` 和 `containerIndex` 都是包含描述块的物理 payload 索引，描述块固定为 0；因此 `containerIndex` 必须指向大于 0 的直接子图层容器 payload，不使用文件字节偏移。数组顺序仍是显示和合成顺序。
 17. PNTS/STRK 数据块使用小端序、IEEE 754 `f32`、`u64` 时间和 Stroke codec 显式定义的定长记录布局。图层 JSON 只以 `points.chunk`、`points.version`、`strokes.chunk` 和 `strokes.version` 声明逻辑数据到物理 payload 的映射及数据版本；局部 offset、length、count、stride 与字段表不重复写入 JSON。JSON 未知字段忽略；不得依赖 C 结构体的对齐、填充或 ABI。timeline 不进入二进制数据块。
 18. 所有容器使用 `-1paper\\0` 作为 64 位 magic，固定头保存 `major`、`minor` 和 `totalLength`。文件头中的 `major`、`minor` 构成文件版本；文件版本与数据版本分开定义，JSON 中的 `points.version` 和 `strokes.version` 是独立的数据版本。容器是在 PAPER 根文件还是独立 LAYER 文件由读取场景决定；首个 payload 必须是 JSON 编码的容器描述块，JSON payload 必须是严格 UTF-8。旧 magic 不兼容。
 
@@ -35,7 +35,7 @@
 ```text
 Paper Container
 ├─ fixed header
-├─ 描述块（JSON）：图层顺序
+├─ 描述块（JSON）：图层稳定 ID、顺序和 payload 映射
 └─ 图层容器 payload × N
    └─ Layer Container
       ├─ fixed header
@@ -60,13 +60,13 @@ APP JSON 的图层清单示例：
 ```json
 {
   "layers": [
-    { "containerIndex": 1 },
-    { "containerIndex": 2 }
+    { "id": "550e8400-e29b-41d4-a716-446655440000", "containerIndex": 1 },
+    { "id": "550e8400-e29b-41d4-a716-446655440001", "containerIndex": 2 }
   ]
 }
 ```
 
-`containerIndex` 是包含描述块的直接物理 payload 索引；描述块固定为 0，因此图层容器从 1 开始，而非文件字节偏移。读取方必须验证每个索引唯一、索引存在且不指向描述块，并且 `layers` 数组与实际直接子图层容器 payload 集合一一对应。
+`id` 是图层在该 PAPER 文档中的稳定身份，`containerIndex` 是包含描述块的直接物理 payload 索引；描述块固定为 0，因此图层容器从 1 开始，而非文件字节偏移。读取方必须验证每个 ID 和索引唯一、索引存在且不指向描述块，并且 `layers` 数组与实际直接子图层容器 payload 集合一一对应。
 
 图层 JSON 必须包含顶层 `timeline` 对象，其中 `pos` 和 `end` 为 `u32` 且 `pos <= end`；未知属性忽略，`gesture_pos` 不写入文件。
 

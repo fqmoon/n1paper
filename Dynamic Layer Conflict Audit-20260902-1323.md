@@ -3,7 +3,7 @@
 
 # Dynamic Layer Conflict Audit
 
-原审计完成后，已在提交 `62dae1b` 解除 View 操作对第二层的永久绑定；本文已同步该状态。其余冲突尚未修改。
+原审计完成后，已在提交 `62dae1b` 解除 View 操作对第二层的永久绑定，并在后续提交中引入 SDK 内部 `LayerManager` 与持久化稳定 Layer ID；本文已同步该状态。其余冲突尚未修改。
 
 ## 1. 当前真实 Layer 架构概览
 
@@ -44,28 +44,21 @@ G. 生命周期假设
 
 ---
 
-### [2] Layer 没有稳定身份，顺序是唯一真实标识
+### [2] 已解除：Layer 已有稳定身份，顺序仅表达显示/合成关系
 
-文件：  
-`packages/sdk/src/n1paper.ts:53-54, 136-145`  
-`packages/sdk/src/paper-file/paper-file.ts:43-49, 53-103`  
-`docs/adr/paper-file-format.md:38-39`
+文件：
 
-类别：  
-B. Layer 顺序承载业务语义  
-F. Storage / Serialization 固定双 Layer
+`packages/sdk/src/layer-manager.ts`
+`packages/sdk/src/n1paper.ts`
+`packages/sdk/src/paper-file/paper-file.ts`
+`docs/adr/paper-file-format.md`
 
 当前行为：  
-SDK 通过 `activeLayerIndex` 和数组位置定位 Layer。PAPER 文件仅保存 `layers` 的显示顺序及 payload 映射；不持久化 Layer ID 或角色。
+`LayerManager` 以 `{ id, layer }` 条目持有真实 Layer，以 `activeLayerId` 作为权威当前层状态；`activeLayerIndex` 和按 index 的选择接口仅保留为兼容适配。PAPER 根描述块的每项保存 `id` 与 `containerIndex`；数组顺序定义显示和合成顺序。旧文件的 `id` 缺失或为 `null` 时，加载时为对应图层生成 ID，并在下次导出写入。
 
-冲突原因：  
-目标模型要求稳定 ID 与显示顺序分离。当前删除、重排或导入后无法用稳定身份恢复“当前激活 Layer”或关联工具/UI 状态。
+剩余工作：
 
-影响范围：  
-`setActiveLayer()`、笔画写入、undo/redo/clear、文件加载、未来 LayerStrip 的 key 和选择状态。
-
-后续修改方向：  
-应以显式稳定身份表达 Layer，并将显示顺序作为独立关系持久化；不应继续将数组下标作为 Layer 身份。
+新增、删除、重排的受控公开 API 尚未实现，因此 LayerStrip 仍不能据此操作真实集合。
 
 ---
 
@@ -190,7 +183,7 @@ SDK 编辑器测试、Toolbar UI 测试。
 | `app/src/app.tsx:17-35,53-60` | C | Pen/Eraser preset 固定指向 0、1 | BLOCKER | 是 |
 | `app/src/app.tsx:204` | C | 右键 Eraser 仅有 `eraser0/eraser1` | HIGH | 是 |
 | `app/src/toolbar/layer-strip.tsx:11-53` | Mock / H | UI 从两个本地 Mock Layer 开始 | HIGH | 是 |
-| `sdk/src/paper-file/paper-file.ts:43-103` | F | 文件只保存顺序，无稳定 ID | HIGH | 是 |
+| `sdk/src/paper-file/paper-file.ts` | B / F | 已持久化稳定 ID；仍待用动态生命周期 API 操作集合 | MEDIUM | 否 |
 | `sdk/src/n1paper.ts:53,229-278` | G | Layer 集合可被外部改动但无同步生命周期 | MEDIUM | 否 |
 | `sdk/src/n1paper.test.mjs` | H | 测试夹具固定两个 Layer | MEDIUM | 否 |
 | `app/src/toolbar/layer-strip.test.tsx` | H / Mock | 测试固定 Mock 两层 | LOW | 否 |
@@ -282,40 +275,33 @@ Renderer 本身基本兼容任意数量 Layer：
 
 ## 8. Storage / File Format 兼容程度
 
-PAPER 格式本身支持第三层：
+PAPER 格式本身支持第三层，并持久化图层稳定 ID：
 
-- 编码接受任意非空 `layerFiles`；
-- 解码接受任意非空 descriptor.layers；
-- 顺序由 descriptor `layers` 数组定义。
+- 编码接受任意非空、带 ID 的 Layer 条目；
+- 解码接受任意非空 descriptor.layers，并兼容 `id` 缺失或为 `null` 的旧文件；
+- `id` 表达稳定身份，数组顺序定义显示和合成顺序。
 
 位置：  
 `packages/sdk/src/paper-file/paper-file.ts:43-103`
 
 因此，**仅为支持第三层数量不需要升级 PAPER 容器格式**。
 
-但格式不保存稳定 Layer ID、角色或功能属性：
+格式不保存图层角色或功能属性；独立 Layer 容器不携带位置，PAPER 根描述块的 `layers[].id` 则保存文稿内稳定身份。
 
-- Layer 顺序是唯一持久化关系；
-- Layer 文件不包含自身位置或角色；
-- stable ID 与显示顺序分离的目标，不能由现有数据表示。
-
-位置：  
-`docs/adr/paper-file-format.md:38-39`
-
-结论：数量兼容；稳定 ID 和显式 Layer 属性不兼容，后续需要扩展持久化语义。当前 SDK 导入层的 `length !== 2` 检查仍会拒绝合法的三层格式文件。
+结论：数量与稳定 ID 均兼容；当前 SDK 导入层的 `length !== 2` 检查仍会拒绝合法的三层格式文件。
 
 ---
 
 ## 9. 推荐解除顺序
 
-稳定 Layer 身份与动态集合  
-→ 导入/导出与 Layer 生命周期  
-→ active Layer 状态  
-→ Tool 与 Layer 解耦  
-→ 真实 LayerStrip 对接  
+动态集合
+→ 导入/导出与 Layer 生命周期
+→ 受控新增、删除、重排 API
+→ Tool 与 Layer 解耦
+→ 真实 LayerStrip 对接
 → 测试迁移
 
-已完成：View 行为已从固定第二层/index 解耦，改为当前 active Layer 的独立 View。
+已完成：View 行为已从固定第二层/index 解耦，改为当前 active Layer 的独立 View；Layer 身份已改为持久化 ID。
 
 ---
 
@@ -340,10 +326,10 @@ PAPER 格式本身支持第三层：
    初始化显式创建两个，导入显式要求恰好两个；这是当前 SDK 的阶段性设计。
 
 3. **稳定身份目前使用什么表示？**  
-   没有稳定 ID；运行时使用数组位置/index。LayerStrip 的数字 ID 仅是 UI Mock。
+   SDK `LayerManager` 条目的 ID，并持久化在 PAPER 根描述块的 `layers[].id`。LayerStrip 的数字 ID 仍是独立 UI Mock。
 
 4. **active Layer 是否真实存在于数据层？**  
-   存在于 SDK 运行时状态：`activeLayerIndex`。但它不是稳定 ID，且不写入文件。
+   存在于 SDK 运行时状态：`activeLayerId`。当前激活状态本身不写入文件；`activeLayerIndex` 仅为兼容读取的派生位置。
 
 5. **Pen 写入哪个 Layer？由谁决定？**  
    写入 SDK 当前 active Layer；App 的 preset 选择会预先把 active Layer 固定设为 0 或 1。
@@ -361,10 +347,10 @@ PAPER 格式本身支持第三层：
    格式支持；`N1Paper.importPaperFile()` 当前拒绝。
 
 10. **删除真实 Layer 会破坏哪些假设？**  
-    active index、导入两层校验、工具 preset 的 0/1 映射，以及无受控资源注销的生命周期假设；若删除当前 active Layer，View 操作也将无法解析有效目标。
+    导入两层校验、工具 preset 的 0/1 映射，以及尚未提供的受控删除 API；导入会先由新的 `LayerManager` 接管候选 Layer，再交换并销毁旧集合，且可按 ID 保持或回退当前层。
 
 11. **LayerStrip 对接前必须先解除什么？**  
-    动态 Layer 生命周期、稳定 ID、真实 active Layer、导入限制，以及 Pen/Eraser 的固定 index 绑定。View 的固定第二层绑定已解除。
+    动态 Layer 生命周期与受控新增/删除/重排 API、导入限制，以及 Pen/Eraser 的固定 index 绑定。稳定 ID、真实 active Layer 和 View 的固定第二层绑定已解除。
 
 12. **哪些可晚于 LayerStrip 对接？**  
     Renderer GPU 合成无需为数量扩展而重构；Mock UI 测试迁移、Layer 名称/排序等交互细节可在真实数据对接后处理。

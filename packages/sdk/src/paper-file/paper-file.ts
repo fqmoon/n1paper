@@ -8,12 +8,19 @@ import {
     encodeJsonPayload,
 } from './container.js';
 import type { ByteInput } from './container.js';
+import { createLayerId, isLayerId } from '../layer-id.js';
+import type { LayerId } from '../layer-id.js';
 import { decodeLayerFile } from './layer-file.js';
 
 type JsonObject = Record<string, unknown>;
 
+export interface PaperLayerFile {
+    id: LayerId;
+    file: Uint8Array;
+}
+
 export interface PaperFileData {
-    layerFiles: Uint8Array[];
+    layers: PaperLayerFile[];
 }
 
 function fail(message: string): never {
@@ -44,27 +51,30 @@ function containerIndex(value: unknown, name: string): number {
     return value as number;
 }
 
-function validateLayerFiles(layerFiles: unknown): Uint8Array[] {
-    if (!Array.isArray(layerFiles) || layerFiles.length === 0) {
-        fail('layerFiles must contain at least one layer');
-    }
-    return layerFiles.map((file, index) => asBytes(file, `layerFiles[${index}]`));
+function validateLayers(layers: unknown): PaperLayerFile[] {
+    if (!Array.isArray(layers) || layers.length === 0) fail('layers must contain at least one layer');
+    const ids = new Set<string>();
+    return layers.map((entry, index) => {
+        if (!isPlainObject(entry) || !isLayerId(entry.id) || ids.has(entry.id)) fail(`layers[${index}].id must be unique and non-empty`);
+        ids.add(entry.id);
+        return { id: entry.id, file: asBytes(entry.file, `layers[${index}].file`) };
+    });
 }
 
 /** Encode a PAPER root container from standalone LAYER files in display order. */
-export function encodePaperFile({ layerFiles }: { layerFiles: ByteInput[] }): Uint8Array {
-    const files = validateLayerFiles(layerFiles);
+export function encodePaperFile({ layers }: { layers: PaperLayerFile[] }): Uint8Array {
+    const files = validateLayers(layers);
     return encodeContainer({
         payloads: [
             encodeJsonPayload({
-                layers: files.map((_file, index) => ({ containerIndex: index + 1 })),
+                layers: files.map((file, index) => ({ id: file.id, containerIndex: index + 1 })),
             }),
-            ...files,
+            ...files.map((entry) => entry.file),
         ],
     });
 }
 
-/** Decode and validate a PAPER root, returning LAYER files in descriptor order. */
+/** Decode and validate a PAPER root, returning identified LAYER files in display order. */
 export function decodePaperFile(input: unknown): PaperFileData {
     const { payloads } = decodeContainer(input);
     const descriptor = decodeJsonPayload(payloads[0]);
@@ -76,33 +86,29 @@ export function decodePaperFile(input: unknown): PaperFileData {
         fail('descriptor.layers must map every direct child payload exactly once');
     }
 
-    const orderedFiles = new Array(payloads.length);
-    for (const [listIndex, item] of descriptor.layers.entries()) {
+    const orderedFiles = new Array<Uint8Array | undefined>(payloads.length);
+    const ids = new Set<string>();
+    const layers = descriptor.layers.map((item, listIndex) => {
         requireFields(item, ['containerIndex'], `descriptor.layers[${listIndex}]`);
         const index = containerIndex(item.containerIndex, `descriptor.layers[${listIndex}].containerIndex`);
-        if (index === 0) {
-            fail(`descriptor.layers[${listIndex}].containerIndex must not point to the descriptor`);
-        }
-        if (index >= payloads.length) {
-            fail(`descriptor.layers[${listIndex}].containerIndex is out of range`);
-        }
-        if (orderedFiles[index] !== undefined) {
-            fail(`descriptor.layers contains duplicate containerIndex ${index}`);
-        }
+        if (index === 0) fail(`descriptor.layers[${listIndex}].containerIndex must not point to the descriptor`);
+        if (index >= payloads.length) fail(`descriptor.layers[${listIndex}].containerIndex is out of range`);
+        if (orderedFiles[index] !== undefined) fail(`descriptor.layers contains duplicate containerIndex ${index}`);
+        const id = item.id ?? createLayerId();
+        if (!isLayerId(id) || ids.has(id)) fail(`descriptor.layers[${listIndex}].id must be unique and non-empty`);
+        ids.add(id);
         orderedFiles[index] = payloads[index];
-    }
-    if (orderedFiles.slice(1).some((file) => file === undefined)) {
-        fail('descriptor.layers must cover every direct child payload');
-    }
+        return { id, index };
+    });
+    if (orderedFiles.slice(1).some((file) => file === undefined)) fail('descriptor.layers must cover every direct child payload');
 
     return {
-        layerFiles: descriptor.layers.map((item, listIndex) => {
-            const index = item.containerIndex;
-            const file = orderedFiles[index];
+        layers: layers.map(({ id, index }, listIndex) => {
+            const file = orderedFiles[index]!;
             try {
                 // Validate each nested container before any App state is touched.
                 decodeLayerFile(file);
-                return file.slice();
+                return { id, file: file.slice() };
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 throw new RangeError(`Invalid PAPER layer ${listIndex}: ${message}`);

@@ -13,6 +13,10 @@ const emptyLayer = (left) => encodeLayerFile({
     strokesData: new Uint8Array(),
 });
 
+function layers(...files) {
+    return files.map((file, index) => ({ id: `layer-${index + 1}`, file }));
+}
+
 function rewriteDescriptor(input, mutate, payloads = undefined) {
     const container = decodeContainer(input);
     const descriptor = decodeJsonPayload(container.payloads[0]);
@@ -21,31 +25,56 @@ function rewriteDescriptor(input, mutate, payloads = undefined) {
 }
 
 describe('PAPER root file', () => {
-    test('round-trips layers in descriptor order and physical payload order', () => {
+    test('round-trips stable IDs in descriptor and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);
-        const encoded = encodePaperFile({ layerFiles: [first, second] });
+        const encoded = encodePaperFile({ layers: layers(first, second) });
 
-        expect(decodePaperFile(encoded).layerFiles).toEqual([first, second]);
+        expect(decodePaperFile(encoded).layers).toEqual(layers(first, second));
 
         const reordered = rewriteDescriptor(encoded, (descriptor) => {
-            descriptor.layers = [{ containerIndex: 2 }, { containerIndex: 1 }];
+            descriptor.layers = [
+                { id: 'layer-1', containerIndex: 2 },
+                { id: 'layer-2', containerIndex: 1 },
+            ];
         }, [second, first]);
-        expect(decodePaperFile(reordered).layerFiles).toEqual([first, second]);
+        expect(decodePaperFile(reordered).layers).toEqual(layers(first, second));
     });
 
     test.each([
         ['missing layer mapping', (descriptor) => { descriptor.layers.pop(); }],
-        ['duplicate layer mapping', (descriptor) => { descriptor.layers = [{ containerIndex: 1 }, { containerIndex: 1 }]; }],
+        ['duplicate layer mapping', (descriptor) => { descriptor.layers = [{ id: 'layer-1', containerIndex: 1 }, { id: 'layer-2', containerIndex: 1 }]; }],
         ['descriptor layer mapping', (descriptor) => { descriptor.layers[0].containerIndex = 0; }],
         ['out-of-range layer mapping', (descriptor) => { descriptor.layers[0].containerIndex = 3; }],
+        ['empty layer ID', (descriptor) => { descriptor.layers[0].id = ''; }],
+        ['non-string layer ID', (descriptor) => { descriptor.layers[0].id = 1; }],
+        ['duplicate layer ID', (descriptor) => { descriptor.layers[1].id = descriptor.layers[0].id; }],
     ])('rejects %s', (_name, mutate) => {
-        const input = encodePaperFile({ layerFiles: [emptyLayer(1), emptyLayer(2)] });
+        const input = encodePaperFile({ layers: layers(emptyLayer(1), emptyLayer(2)) });
         expect(() => decodePaperFile(rewriteDescriptor(input, mutate))).toThrow(/paper file/i);
     });
 
+    test('为缺失或 null ID 的图层生成 ID，并在下次导出时写入', () => {
+        const first = emptyLayer(1);
+        const second = emptyLayer(2);
+        const third = emptyLayer(3);
+        const legacy = rewriteDescriptor(encodePaperFile({ layers: layers(first, second, third) }), (descriptor) => {
+            delete descriptor.layers[0].id;
+            descriptor.layers[1].id = null;
+        });
+
+        const decoded = decodePaperFile(legacy);
+        expect(decoded.layers.map((layer) => layer.file)).toEqual([first, second, third]);
+        expect(new Set(decoded.layers.map((layer) => layer.id)).size).toBe(3);
+        expect(decoded.layers.every((layer) => layer.id !== '')).toBe(true);
+        expect(decoded.layers[2].id).toBe('layer-3');
+
+        const upgraded = decodeJsonPayload(decodeContainer(encodePaperFile({ layers: decoded.layers })).payloads[0]);
+        expect(upgraded.layers.map((layer) => layer.id)).toEqual(decoded.layers.map((layer) => layer.id));
+    });
+
     test('rejects unmapped payloads and malformed nested layers without type metadata', () => {
-        const valid = encodePaperFile({ layerFiles: [emptyLayer(1), emptyLayer(2)] });
+        const valid = encodePaperFile({ layers: layers(emptyLayer(1), emptyLayer(2)) });
         const container = decodeContainer(valid);
         const withExtraPayload = encodeContainer({ payloads: [container.payloads[0], new Uint8Array(), ...container.payloads.slice(1)] });
         expect(() => decodePaperFile(withExtraPayload)).toThrow(/map every direct child payload/i);

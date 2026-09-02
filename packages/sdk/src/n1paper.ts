@@ -5,6 +5,7 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { LayerManager } from './layer-manager.js';
+import type { LayerId } from './layer-id.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
 import type { N1PaperCoreModule } from './n1paper-core.js';
@@ -129,10 +130,19 @@ export class N1Paper {
     });
   }
 
+  get activeLayerId() { return this._layerManager.activeId; }
   get activeLayerIndex() { return this._layerManager.activeIndex; }
   get activeLayer() { return this._layerManager.activeLayer; }
   get isStrokeActive() { return this._activeStroke; }
 
+  setActiveLayerId(id: LayerId): void {
+    this._assertIdle();
+    this._layerManager.setActiveId(id);
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
+    this.requestRender();
+  }
+
+  /** @deprecated Use setActiveLayerId() once the host has Layer IDs. */
   setActiveLayer(index: number): void {
     this._assertIdle();
     this._layerManager.setActiveIndex(index);
@@ -232,23 +242,40 @@ export class N1Paper {
   exportPaperFile() {
     this._assertIdle();
     let changed = false;
-    const layerFiles = this._layerManager.layers.map((layer: Layer) => { changed = Boolean(layer.commitInteraction?.()) || changed; return layer.exportLayerFile(); });
+    const layers = this._layerManager.entries.map(({ id, layer }) => {
+      changed = Boolean(layer.commitInteraction?.()) || changed;
+      return { id, file: layer.exportLayerFile() };
+    });
     if (changed) this._dispatchEvent('contentchange', 'commit');
-    return encodePaperFile({ layerFiles });
+    return encodePaperFile({ layers });
   }
 
   importPaperFile(input: unknown): void {
     this._assertIdle();
-    const { layerFiles } = decodePaperFile(input);
-    if (layerFiles.length !== 2) throw new RangeError('N1Paper accepts exactly two PAPER layers');
-    const candidates: Layer[] = [];
+    const { layers } = decodePaperFile(input);
+    if (layers.length !== 2) throw new RangeError('N1Paper accepts exactly two PAPER layers');
+    const candidates: { id: LayerId; layer: Layer }[] = [];
+    let nextManager: LayerManager<Layer> | null = null;
     try {
-      for (const file of layerFiles) { const layer = this._createLayer(); candidates.push(layer); layer.importLayerFile(file); }
-      this._applyLayerRuntimeState(candidates, this._layerManager.activeIndex);
-    } catch (error) { candidates.reverse().forEach((layer) => layer.destroy()); throw error; }
-    const previousLayers = this._layerManager.layers;
-    const viewChanged = candidates.some((layer: Layer, index: number) => !Viewer.isEqual(layer.viewer, previousLayers[index].viewer));
-    this._layerManager.replace(candidates); this.requestRender(); this._dispatchEvent('contentchange', 'load');
+      for (const { id, file } of layers) {
+        const layer = this._createLayer();
+        candidates.push({ id, layer });
+        layer.importLayerFile(file);
+      }
+      nextManager = LayerManager.fromEntries(() => this._createLayer(), candidates, this._layerManager.activeId);
+      this._applyLayerRuntimeState(nextManager.layers, nextManager.activeIndex);
+    } catch (error) {
+      if (nextManager) nextManager.destroy();
+      else candidates.reverse().forEach((entry) => entry.layer.destroy());
+      throw error;
+    }
+    if (!nextManager) throw new Error('Failed to create imported Layer collection');
+    const previousManager = this._layerManager;
+    const previousLayers = previousManager.layers;
+    const viewChanged = candidates.some(({ layer }, index) => !Viewer.isEqual(layer.viewer, previousLayers[index].viewer));
+    this._layerManager = nextManager;
+    previousManager.destroy();
+    this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
   }
 

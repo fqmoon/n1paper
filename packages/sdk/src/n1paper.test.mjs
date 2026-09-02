@@ -46,10 +46,11 @@ vi.mock('./layer.ts', () => ({
     render() {}
     resize() {}
     setNeedsRedraw() {}
-    setOpacity() {}
+    setOpacity(value) { this.opacity = value; }
   },
 }));
 
+import { LayerManager } from './layer-manager.ts';
 import { N1Paper } from './n1paper.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 import { encodePaperFile } from './paper-file/paper-file.ts';
@@ -71,11 +72,22 @@ function layerFile(left, top = -left, zoom = 1) {
   });
 }
 
+function paperLayers(files) {
+  return files.map((file, index) => ({ id: `layer-${index}`, file }));
+}
+
+function installManager(paper, entries, activeId = null) {
+  paper._layerManager = LayerManager.fromEntries(() => paper._createLayer(), entries, activeId);
+}
+
 function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   paper.renderer = { device: {}, context: {} };
   paper.wasmModule = {};
-  paper._layerManager.replace([paper._createLayer(), paper._createLayer()]);
+  installManager(paper, [
+    { id: 'bottom', layer: paper._createLayer() },
+    { id: 'top', layer: paper._createLayer() },
+  ]);
   const layers = paper._layerManager.layers;
   [layers[0].viewer.left, layers[0].viewer.top, layers[0].viewer.zoom] = bottomView;
   [layers[1].viewer.left, layers[1].viewer.top, layers[1].viewer.zoom] = topView;
@@ -97,7 +109,10 @@ function editor() {
     setNeedsRedraw: () => {},
     destroy: () => {},
   });
-  paper._layerManager.replace([createLayer(), createLayer()]);
+  installManager(paper, [
+    { id: 'first', layer: createLayer() },
+    { id: 'second', layer: createLayer() },
+  ]);
   paper.activeBrush = { type: 'brush' };
   paper.requestRender = () => {};
   return { paper, calls };
@@ -124,7 +139,7 @@ test('N1Paper 忽略布局收缩期间的零尺寸 resize', () => {
   const renderer = { resize: vi.fn() };
   const layers = [{ resize: vi.fn() }, { resize: vi.fn() }];
   paper.renderer = renderer;
-  paper._layerManager.replace(layers);
+  installManager(paper, layers.map((layer, index) => ({ id: `layer-${index}`, layer })));
   paper.requestRender = vi.fn();
 
   paper.resize(751, 0);
@@ -230,7 +245,7 @@ test('N1Paper 导入 Viewer 未变化时只发送 contentchange', () => {
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(0, 0), layerFile(0, 0)] }));
+  paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(0, 0), layerFile(0, 0)]) }));
 
   expect(events).toEqual([{ type: 'contentchange', source: 'load' }]);
 });
@@ -241,13 +256,29 @@ test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一�
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(0, 0)] }));
+  paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(0, 0)]) }));
 
   expect(events).toEqual([
     { type: 'contentchange', source: 'load' },
     { type: 'viewchange', source: 'load' },
   ]);
   expect(paper.getView()).toEqual({ left: 3, top: -3, zoom: 1 });
+});
+
+test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', () => {
+  const paper = importEditor();
+  const previousLayers = paper._layerManager.layers;
+  paper.setActiveLayerId('top');
+
+  paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'top', file: layerFile(0, 0) },
+    { id: 'bottom', file: layerFile(1) },
+  ] }));
+
+  expect(paper.activeLayerId).toBe('top');
+  expect(paper.activeLayerIndex).toBe(0);
+  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
+  expect(previousLayers.every((layer) => layer.cleaned)).toBe(true);
 });
 
 test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
@@ -274,7 +305,7 @@ test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
   paper.addEventListener('viewchange', (event) => events.push(event.type));
   runtime.layerImportErrorAt = 2;
 
-  expect(() => paper.importPaperFile(encodePaperFile({ layerFiles: [layerFile(3), layerFile(4)] })))
+  expect(() => paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(4)]) })))
     .toThrow('candidate import failed');
 
   expect(paper._layerManager.layers).toEqual(originalLayers);
