@@ -10,12 +10,11 @@ import styles from './toolbar.module.css';
 
 type MockLayer = {
   id: number;
-  name: string;
 };
 
 const initialLayers: MockLayer[] = [
-  { id: 1, name: '1' },
-  { id: 2, name: '2' },
+  { id: 1 },
+  { id: 2 },
 ];
 
 export function LayerStrip() {
@@ -32,24 +31,42 @@ export function LayerStrip() {
   const addLayer = () => {
     const nextId = nextLayerIdRef.current++;
     setOpenLayerId(null);
-    setLayers((currentLayers) => [...currentLayers, { id: nextId, name: String(nextId) }]);
+    setLayers((currentLayers) => [...currentLayers, { id: nextId }]);
     setActiveLayerId(nextId);
   };
 
-  const activeLayer = layers.find((layer) => layer.id === activeLayerId)!;
+  const deleteActiveLayer = () => {
+    if (layers.length <= 1) return;
+
+    const deletedIndex = layers.findIndex((layer) => layer.id === activeLayerId);
+    if (deletedIndex < 0) return;
+
+    const nextLayers = layers.filter((layer) => layer.id !== activeLayerId);
+    const nextIndex = Math.min(deletedIndex, nextLayers.length - 1);
+
+    setOpenLayerId(null);
+    setLayers(nextLayers);
+    setActiveLayerId(nextLayers[nextIndex].id);
+  };
+
+  const activeLayerIndex = layers.findIndex((layer) => layer.id === activeLayerId);
+  const activeLayerName = String(activeLayerIndex + 1);
   const triggerId = `layer-popover-trigger-${activeLayerId}`;
   const isPopoverOpen = openLayerId === activeLayerId;
 
   return (
     <LayerPopover
-      layerName={activeLayer.name}
+      layerName={activeLayerName}
       open={isPopoverOpen}
       triggerId={isPopoverOpen ? triggerId : null}
+      canDelete={layers.length > 1}
+      onDelete={deleteActiveLayer}
       onOpenChange={(open) => setOpenLayerId(open ? activeLayerId : null)}
     >
       <div className={styles.layerStrip} role="group" aria-label="图层列表">
         <div className={styles.layerStripScroller}>
-          {layers.map((layer) => {
+          {layers.map((layer, index) => {
+            const displayIndex = index + 1;
             const isActive = layer.id === activeLayerId;
             const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''}`;
             if (!isActive) {
@@ -59,13 +76,13 @@ export function LayerStrip() {
                   className={className}
                   type="button"
                   aria-pressed="false"
-                  aria-label={`图层 ${layer.name}`}
+                  aria-label={`图层 ${displayIndex}`}
                   onClick={() => {
                     setOpenLayerId(null);
                     setActiveLayerId(layer.id);
                   }}
                 >
-                  {layer.name}
+                  {displayIndex}
                 </button>
               );
             }
@@ -78,9 +95,9 @@ export function LayerStrip() {
                 className={className}
                 type="button"
                 aria-pressed="true"
-                aria-label={`图层 ${layer.name}`}
+                aria-label={`图层 ${displayIndex}`}
               >
-                {layer.name}
+                {displayIndex}
                 <ChevronDown
                   className={`${styles.layerChevron} ${isPopoverOpen ? styles.layerChevronOpen : ''}`}
                   size={16}

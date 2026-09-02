@@ -11,10 +11,12 @@ interface LayerPopoverProps {
   layerName: string;
   open: boolean;
   triggerId: string | null;
+  canDelete: boolean;
+  onDelete(): void;
   onOpenChange(open: boolean): void;
 }
 
-export function LayerPopover({ children, layerName, open, triggerId, onOpenChange }: LayerPopoverProps) {
+export function LayerPopover({ children, layerName, open, triggerId, canDelete, onDelete, onOpenChange }: LayerPopoverProps) {
   return (
     <PopoverPrimitive.Root open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
       {children}
@@ -22,7 +24,16 @@ export function LayerPopover({ children, layerName, open, triggerId, onOpenChang
         <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="top" align="center" sideOffset={12}>
           <PopoverPrimitive.Popup data-slot="layer-popover" className={styles.layerPopover} aria-label={`图层 ${layerName} 面板`}>
             <PopoverPrimitive.Title className={styles.layerPopoverTitle}>图层 {layerName}</PopoverPrimitive.Title>
-            <p className={styles.layerPopoverPlaceholder}>Layer settings</p>
+            <div className={styles.layerPopoverDivider} />
+            <button
+              className={styles.layerPopoverDelete}
+              type="button"
+              disabled={!canDelete}
+              aria-label={`Delete Layer ${layerName}`}
+              onClick={onDelete}
+            >
+              Delete Layer
+            </button>
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>
       </PopoverPrimitive.Portal>

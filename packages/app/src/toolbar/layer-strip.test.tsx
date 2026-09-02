@@ -115,3 +115,73 @@ test('closes the popover with Escape or an outside click', async () => {
   expect(openPopover()).toBeNull();
   expect(activeLayer.getAttribute('aria-pressed')).toBe('true');
 });
+
+test('deletes the active layer, closes its popover, and activates the layer at its position', () => {
+  const strip = createLayerStrip();
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+
+  act(() => add.click());
+  act(() => layerButtons(strip)[2].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 3"]')!.click());
+
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(openPopover()).toBeNull();
+});
+
+test('activates the next layer when deleting a middle layer', () => {
+  const strip = createLayerStrip();
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+
+  act(() => add.click());
+  act(() => layerButtons(strip)[1].click());
+  act(() => layerButtons(strip)[1].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 2"]')!.click());
+
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(openPopover()).toBeNull();
+});
+
+test('activates the next layer after deleting the first layer and can reopen its popover', () => {
+  const strip = createLayerStrip();
+
+  act(() => layerButtons(strip)[0].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
+  expect(layerButtons(strip)[0].getAttribute('aria-pressed')).toBe('true');
+
+  act(() => layerButtons(strip)[0].click());
+  expect(openPopover()?.textContent).toContain('图层 1');
+});
+
+test('disables deletion of the last remaining layer', () => {
+  const strip = createLayerStrip();
+
+  act(() => layerButtons(strip)[0].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  act(() => layerButtons(strip)[0].click());
+
+  const deleteButton = document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!;
+  expect(deleteButton.disabled).toBe(true);
+  act(() => deleteButton.click());
+
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
+  expect(layerButtons(strip)[0].getAttribute('aria-pressed')).toBe('true');
+  expect(openPopover()).not.toBeNull();
+});
+
+test('adds a new active layer with a non-reused ID after deletion', () => {
+  const strip = createLayerStrip();
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+
+  act(() => add.click());
+  act(() => layerButtons(strip)[2].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 3"]')!.click());
+  act(() => add.click());
+
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(layerButtons(strip)[2].id).toBe('layer-popover-trigger-4');
+});
