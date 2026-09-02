@@ -313,3 +313,61 @@ test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
   expect(originalLayers.every((layer) => !layer.cleaned)).toBe(true);
   expect(events).toEqual([]);
 });
+
+test('N1Paper 通过 layers 门面管理稳定 ID 图层并公开只读顺序快照', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+
+  const id = paper.layers.add(1);
+  const ids = paper.layers.ids;
+  ids.pop();
+
+  expect(paper.layers.count).toBe(3);
+  expect(paper.layers.ids).toEqual(['bottom', id, 'top']);
+  expect(paper.layers.activeId).toBe('bottom');
+  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5, 0.5]);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+  expect(events).toEqual([{ type: 'contentchange', source: 'layeradd' }]);
+});
+
+test('N1Paper 删除当前图层时释放资源、回退并通知视图变化', () => {
+  const paper = importEditor();
+  const [bottom, top] = paper._layerManager.layers;
+  const events = [];
+  paper.layers.setActive('top');
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+  paper.requestRender.mockClear();
+
+  paper.layers.remove('top');
+
+  expect(paper.layers.ids).toEqual(['bottom']);
+  expect(paper.layers.activeId).toBe('bottom');
+  expect(top.cleaned).toBe(true);
+  expect(bottom.cleaned).toBe(false);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'layerremove' },
+    { type: 'viewchange', source: 'layerremove' },
+  ]);
+  expect(() => paper.layers.remove('bottom')).toThrow(/at least one/);
+});
+
+test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更', () => {
+  const { paper } = editor();
+  const layers = paper._layerManager.layers;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+
+  expect(paper.layers.move('second', 0)).toBe(true);
+  expect(paper._layerManager.layers).toEqual([layers[1], layers[0]]);
+  expect(paper.layers.move('second', 0)).toBe(false);
+  expect(events).toEqual([{ type: 'contentchange', source: 'layerreorder' }]);
+
+  paper.beginStroke({ x: 0, y: 0 });
+  expect(() => paper.layers.add()).toThrow(/stroke is active/);
+  expect(() => paper.layers.remove('first')).toThrow(/stroke is active/);
+  expect(() => paper.layers.move('first', 0)).toThrow(/stroke is active/);
+  paper.cancelStroke();
+});

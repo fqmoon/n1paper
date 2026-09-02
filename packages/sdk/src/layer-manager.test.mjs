@@ -70,6 +70,34 @@ test('LayerManager 拒绝无效条目而不接管其资源', () => {
   second.destroy();
 });
 
+test('LayerManager 支持受控插入、删除和重排，并维护当前层', () => {
+  let nextId = 0;
+  const manager = new LayerManager((id) => createLayer(id), () => `layer-${nextId++}`);
+  manager.createInitial(2);
+  const [first, second] = manager.layers;
+
+  const middle = manager.add(1);
+  expect(manager.ids).toEqual(['layer-0', 'layer-2', 'layer-1']);
+  expect(manager.activeId).toBe('layer-0');
+  expect(() => manager.add(-1)).toThrow(/Invalid layer index/);
+
+  manager.setActiveId(middle.id);
+  const removed = manager.remove(middle.id);
+  expect(removed.layer).toBe(middle.layer);
+  expect(manager.ids).toEqual(['layer-0', 'layer-1']);
+  expect(manager.activeId).toBe('layer-1');
+
+  expect(manager.move('layer-1', 0)).toBe(true);
+  expect(manager.layers).toEqual([second, first]);
+  expect(manager.move('layer-1', 0)).toBe(false);
+  expect(() => manager.move('missing', 0)).toThrow(/Invalid layer ID/);
+  expect(() => manager.move('layer-1', 2)).toThrow(/Invalid layer index/);
+
+  manager.remove('layer-0');
+  expect(() => manager.remove('layer-1')).toThrow(/at least one/);
+  manager.destroy();
+});
+
 test('LayerManager 拒绝无效当前层', () => {
   const manager = new LayerManager((id) => createLayer(id), () => 'created');
 

@@ -56,9 +56,9 @@ G. 生命周期假设
 当前行为：  
 `LayerManager` 以 `{ id, layer }` 条目持有真实 Layer，以 `activeLayerId` 作为权威当前层状态；`activeLayerIndex` 和按 index 的选择接口仅保留为兼容适配。PAPER 根描述块的每项保存 `id` 与 `containerIndex`；数组顺序定义显示和合成顺序。旧文件的 `id` 缺失或为 `null` 时，加载时为对应图层生成 ID，并在下次导出写入。
 
-剩余工作：
+已完成：
 
-新增、删除、重排的受控公开 API 尚未实现，因此 LayerStrip 仍不能据此操作真实集合。
+`N1Paper.layers` 已提供按稳定 ID 的 `ids`、`count`、`activeId`、`add()`、`remove()`、`move()` 与 `setActive()`；新增、删除和实际重排均请求重绘并发送 `contentchange`。删除当前层时，manager 优先选择原位置的后继层（删除末层时选择前一层），并发送 `viewchange`；文稿始终至少保留一层。LayerStrip 尚未对接这些 API。
 
 ---
 
@@ -121,33 +121,26 @@ Toolbar 展示、Layer 选择、Layer 增删入口、workspace 切换后的 UI �
 SDK 回归测试覆盖在 Layer 0 平移、切换至 Layer 1 缩放、再切回 Layer 0 后，各 Layer View 互不影响且能恢复原状态。
 
 剩余限制：
-当前 active Layer 仍以数组 index 表示，且 Layer 数量仍固定为两个；本项只解除 View 的固定第二层绑定。
+当前 active Layer 已以稳定 ID 表示，`activeLayerIndex` 仅为兼容派生值；Layer 数量仍默认且导入时固定为两个。本项只解除 View 的固定第二层绑定。
 
 ---
 
 ## 3. 非阻断但必须后续处理的冲突
 
-### [6] SDK 对外暴露可变 `layers` 数组，但没有动态生命周期 API
+### [6] 已解除：SDK 图层集合已由受控生命周期 API 管理
 
 文件：  
-`packages/sdk/src/n1paper.ts:53, 229-278`
+`packages/sdk/src/layer-manager.ts`
+`packages/sdk/src/n1paper.ts:134-197`
 
 类别：  
 G. 生命周期假设
 
-当前行为：  
-Renderer、resize、导出和 destroy 会遍历数组，外部技术上可直接修改 `layers`；但没有受控 add/remove/reorder API，也不会同步 active index 或资源生命周期。View 操作会在调用时读取当前 active Layer 的 Viewer。
+已完成行为：
+`LayerManager` 私有持有真实集合；`N1Paper.layers` 仅公开按显示/合成顺序排列的 ID 快照和受控新增、删除、重排操作。新增会创建受 SDK 管理的 Layer；删除会更新当前层、释放目标 Layer 的 WASM/GPU 资源；重排保留原 Layer 实例。全部操作会拒绝活动笔画期间的状态变更，且不能删除唯一层。
 
-冲突原因：  
-直接 `push`/`splice` 看似可用，但删除 active Layer 可能使 `activeLayerIndex` 越界；删除 Layer 后也没有统一的资源销毁保障。导入仍固定要求两层。
-
-影响范围：  
-动态增删、销毁、导入替换、当前 Layer 状态。
-
-后续修改方向：  
-应将 Layer 集合变更收敛在 SDK 生命周期操作中，并同步维护 active Layer 与 View 关联。
-
-Potential bug：若通过公开数组删除 active Layer，下一次 View 操作会因 active index 无法解析有效 Layer 而失败。
+剩余限制：
+导入仍固定要求两层，此限制与运行时集合 API 无关，将在放开 SDK 初始化与加载限制时处理。
 
 ---
 
@@ -183,8 +176,8 @@ SDK 编辑器测试、Toolbar UI 测试。
 | `app/src/app.tsx:17-35,53-60` | C | Pen/Eraser preset 固定指向 0、1 | BLOCKER | 是 |
 | `app/src/app.tsx:204` | C | 右键 Eraser 仅有 `eraser0/eraser1` | HIGH | 是 |
 | `app/src/toolbar/layer-strip.tsx:11-53` | Mock / H | UI 从两个本地 Mock Layer 开始 | HIGH | 是 |
-| `sdk/src/paper-file/paper-file.ts` | B / F | 已持久化稳定 ID；仍待用动态生命周期 API 操作集合 | MEDIUM | 否 |
-| `sdk/src/n1paper.ts:53,229-278` | G | Layer 集合可被外部改动但无同步生命周期 | MEDIUM | 否 |
+| `sdk/src/paper-file/paper-file.ts` | B / F | 已持久化稳定 ID；运行时 API 已可操作集合 | MEDIUM | 否 |
+| `sdk/src/n1paper.ts:134-197` | G | 受控生命周期 API 已完成；导入仍固定两层 | MEDIUM | 否 |
 | `sdk/src/n1paper.test.mjs` | H | 测试夹具固定两个 Layer | MEDIUM | 否 |
 | `app/src/toolbar/layer-strip.test.tsx` | H / Mock | 测试固定 Mock 两层 | LOW | 否 |
 
@@ -294,9 +287,8 @@ PAPER 格式本身支持第三层，并持久化图层稳定 ID：
 
 ## 9. 推荐解除顺序
 
-动态集合
-→ 导入/导出与 Layer 生命周期
-→ 受控新增、删除、重排 API
+解除 SDK 的双层初始化与导入限制
+→ 任意数量的导入/导出回环
 → Tool 与 Layer 解耦
 → 真实 LayerStrip 对接
 → 测试迁移
@@ -350,7 +342,7 @@ PAPER 格式本身支持第三层，并持久化图层稳定 ID：
     导入两层校验、工具 preset 的 0/1 映射，以及尚未提供的受控删除 API；导入会先由新的 `LayerManager` 接管候选 Layer，再交换并销毁旧集合，且可按 ID 保持或回退当前层。
 
 11. **LayerStrip 对接前必须先解除什么？**  
-    动态 Layer 生命周期与受控新增/删除/重排 API、导入限制，以及 Pen/Eraser 的固定 index 绑定。稳定 ID、真实 active Layer 和 View 的固定第二层绑定已解除。
+    SDK 的双层初始化与导入限制，以及 Pen/Eraser 的固定 index 绑定。稳定 ID、真实 active Layer、受控生命周期 API 和 View 的固定第二层绑定均已解除。
 
 12. **哪些可晚于 LayerStrip 对接？**  
     Renderer GPU 合成无需为数量扩展而重构；Mock UI 测试迁移、Layer 名称/排序等交互细节可在真实数据对接后处理。

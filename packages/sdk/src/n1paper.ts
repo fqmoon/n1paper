@@ -5,6 +5,7 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { LayerManager } from './layer-manager.js';
+import { PaperLayersFacade } from './paper-layers-facade.js';
 import type { LayerId } from './layer-id.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
@@ -53,6 +54,7 @@ export class N1Paper {
   renderer: WebGPURenderer | null;
   wasmModule: WasmModule | null;
   private _layerManager: LayerManager<Layer>;
+  readonly layers: PaperLayersFacade;
   activeBrush: Brush | null;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _renderQueued: boolean;
@@ -74,6 +76,15 @@ export class N1Paper {
     this.renderer = null;
     this.wasmModule = null;
     this._layerManager = new LayerManager(() => this._createLayer());
+    this.layers = new PaperLayersFacade({
+      getIds: () => this.layerIds,
+      getCount: () => this.layerCount,
+      getActiveId: () => this.activeLayerId,
+      add: (index) => this._addLayer(index),
+      remove: (id) => this._removeLayer(id),
+      move: (id, index) => this._moveLayer(id, index),
+      setActive: (id) => this._setActiveLayerId(id),
+    });
     this.activeBrush = null;
     this._eventListeners = new Map();
     this._renderQueued = false;
@@ -130,12 +141,57 @@ export class N1Paper {
     });
   }
 
+  /** Stable Layer IDs in display and compositing order. */
+  get layerIds(): readonly LayerId[] { return this._layerManager.ids; }
+  get layerCount(): number { return this._layerManager.layers.length; }
   get activeLayerId() { return this._layerManager.activeId; }
   get activeLayerIndex() { return this._layerManager.activeIndex; }
   get activeLayer() { return this._layerManager.activeLayer; }
   get isStrokeActive() { return this._activeStroke; }
 
-  setActiveLayerId(id: LayerId): void {
+  /** @deprecated Use layers.add() instead. */
+  addLayer(index = this.layerCount): LayerId { return this.layers.add(index); }
+
+  /** @deprecated Use layers.remove() instead. */
+  removeLayer(id: LayerId): void { this.layers.remove(id); }
+
+  /** @deprecated Use layers.move() instead. */
+  moveLayer(id: LayerId, index: number): boolean { return this.layers.move(id, index); }
+
+  /** @deprecated Use layers.setActive() instead. */
+  setActiveLayerId(id: LayerId): void { this.layers.setActive(id); }
+
+  private _addLayer(index = this.layerCount): LayerId {
+    this._assertIdle();
+    const { id } = this._layerManager.add(index);
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
+    this.requestRender();
+    this._dispatchEvent('contentchange', 'layeradd');
+    return id;
+  }
+
+  private _removeLayer(id: LayerId): void {
+    this._assertIdle();
+    const wasActive = id === this.activeLayerId;
+    const removed = this._layerManager.remove(id);
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
+    removed.layer.destroy();
+    this.requestRender();
+    this._dispatchEvent('contentchange', 'layerremove');
+    if (wasActive) this._dispatchEvent('viewchange', 'layerremove');
+  }
+
+  private _moveLayer(id: LayerId, index: number): boolean {
+    this._assertIdle();
+    const changed = this._layerManager.move(id, index);
+    if (!changed) return false;
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
+    this.requestRender();
+    this._dispatchEvent('contentchange', 'layerreorder');
+    return true;
+  }
+
+  private _setActiveLayerId(id: LayerId): void {
     this._assertIdle();
     this._layerManager.setActiveId(id);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);

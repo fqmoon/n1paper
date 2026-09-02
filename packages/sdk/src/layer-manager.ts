@@ -22,6 +22,7 @@ export class LayerManager<T extends { destroy(): void }> {
     }
 
     get entries(): readonly ManagedLayer<T>[] { return this._entries.map((entry) => ({ ...entry })); }
+    get ids(): readonly LayerId[] { return this._entries.map((entry) => entry.id); }
     get layers(): readonly T[] { return this._entries.map((entry) => entry.layer); }
     get activeId(): LayerId | null { return this._activeId; }
     get activeIndex(): number { return this._entries.findIndex((entry) => entry.id === this._activeId); }
@@ -54,6 +55,34 @@ export class LayerManager<T extends { destroy(): void }> {
             entries.reverse().forEach((entry) => entry.layer.destroy());
             throw error;
         }
+    }
+
+    add(index = this._entries.length): ManagedLayer<T> {
+        if (!Number.isInteger(index) || index < 0 || index > this._entries.length) throw new RangeError('Invalid layer index');
+        const id = this._createId();
+        if (!isLayerId(id) || this._entries.some((entry) => entry.id === id)) throw new RangeError('Layer ID must be unique and non-empty');
+        const entry = { id, layer: this._createLayer(id) };
+        this._entries.splice(index, 0, entry);
+        return { ...entry };
+    }
+
+    remove(id: LayerId): ManagedLayer<T> {
+        if (this._entries.length <= 1) throw new RangeError('Layer collection must contain at least one layer');
+        const index = this._entries.findIndex((entry) => entry.id === id);
+        if (index === -1) throw new RangeError('Invalid layer ID');
+        const [removed] = this._entries.splice(index, 1);
+        if (this._activeId === id) this._activeId = this._entries[Math.min(index, this._entries.length - 1)].id;
+        return removed;
+    }
+
+    move(id: LayerId, index: number): boolean {
+        if (!Number.isInteger(index) || index < 0 || index >= this._entries.length) throw new RangeError('Invalid layer index');
+        const currentIndex = this._entries.findIndex((entry) => entry.id === id);
+        if (currentIndex === -1) throw new RangeError('Invalid layer ID');
+        if (currentIndex === index) return false;
+        const [entry] = this._entries.splice(currentIndex, 1);
+        this._entries.splice(index, 0, entry);
+        return true;
     }
 
     setActiveId(id: LayerId): void {
