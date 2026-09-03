@@ -16,9 +16,6 @@ export type N1PaperRuntimeExports =
     & StripLeadingUnderscoreKeys<Pick<N1PaperCoreModule, '_malloc' | '_free'>>
     & Pick<N1PaperCoreModule, 'HEAPU8'>;
 
-/** @deprecated Use N1PaperRuntimeExports. */
-export type WasmExports = N1PaperRuntimeExports;
-
 export interface WasmModule {
     instance: {
         exports: N1PaperRuntimeExports;

@@ -266,24 +266,31 @@ test('N1Paper 原子更新视图缩放和锚点位移', () => {
   expect(changes[0]).toEqual({ event: { type: 'viewchange', source: 'view' }, view });
 });
 
-test('N1Paper 导入 Viewer 未变化时只发送 contentchange', () => {
-  const paper = importEditor();
+test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 contentchange', () => {
+  const paper = importEditor([0, 0, 1], [1, -1, 2]);
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(0, 0), layerFile(0, 0)]) }));
+  paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'top', file: layerFile(1, -1, 2) },
+    { id: 'bottom', file: layerFile(0, 0) },
+  ] }));
 
   expect(events).toEqual([{ type: 'contentchange', source: 'load' }]);
 });
 
-test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一次 viewchange', () => {
+test('N1Paper 导入重排图层且某个相同 ID 的 Viewer 变化时发送一次 viewchange', () => {
   const paper = importEditor();
+  paper.layers.setActive('top');
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(0, 0)]) }));
+  paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'top', file: layerFile(3) },
+    { id: 'bottom', file: layerFile(0, 0) },
+  ] }));
 
   expect(events).toEqual([
     { type: 'contentchange', source: 'load' },
@@ -292,14 +299,38 @@ test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一�
   expect(paper.getView()).toEqual({ left: 3, top: -3, zoom: 1 });
 });
 
-test('N1Paper 导入单层时在当前 ID 缺失后回退首层', () => {
+test('N1Paper 导入新增 Layer ID 时发送一次 viewchange', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'new', file: layerFile(0, 0) },
+  ] }));
+
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'load' },
+    { type: 'viewchange', source: 'load' },
+  ]);
+});
+
+test('N1Paper 导入单层时在当前 ID 缺失后回退首层并发送 viewchange', () => {
   const paper = importEditor();
   paper.layers.setActive('top');
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(2) }] }));
+  paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(0) }] }));
 
   expect(paper.layers.ids).toEqual(['only']);
   expect(paper.activeLayerId).toBe('only');
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'load' },
+    { type: 'viewchange', source: 'load' },
+  ]);
 });
 
 test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () => {

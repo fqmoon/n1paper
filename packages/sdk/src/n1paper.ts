@@ -307,9 +307,9 @@ export class N1Paper {
     }
     if (!nextManager) throw new Error('Failed to create imported Layer collection');
     const previousManager = this._layerManager;
-    const previousLayers = previousManager.layers;
-    const viewChanged = candidates.some(({ layer }, index) => {
-      const previousLayer = previousLayers[index];
+    const previousLayersById = new Map(previousManager.entries.map(({ id, layer }) => [id, layer]));
+    const viewChanged = previousManager.activeId !== nextManager.activeId || candidates.some(({ id, layer }) => {
+      const previousLayer = previousLayersById.get(id);
       return !previousLayer || !Viewer.isEqual(layer.viewer, previousLayer.viewer);
     });
     this._layerManager = nextManager;
