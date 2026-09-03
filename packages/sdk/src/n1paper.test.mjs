@@ -41,8 +41,10 @@ vi.mock('./layer.ts', () => ({
     importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
+      this.file = file;
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
     }
+    exportLayerFile() { return this.file; }
     destroy() { this.cleaned = true; }
     getNeedsRedraw() { return false; }
     render() {}
@@ -55,7 +57,7 @@ vi.mock('./layer.ts', () => ({
 import { LayerManager } from './layer-manager.ts';
 import { N1Paper } from './n1paper.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
-import { encodePaperFile } from './paper-file/paper-file.ts';
+import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
 
 beforeEach(() => {
   runtime.rendererInit.mockClear();
@@ -325,6 +327,33 @@ test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
 
   paper.setActiveLayer(0);
   expect(paper.getView()).toEqual({ left: -0.2, top: 0.3, zoom: 1 });
+});
+
+test.each([1, 2, 3])('N1Paper 保存并加载 %i 层时保留真实图层顺序', (count) => {
+  const paper = importEditor();
+  const files = Array.from({ length: count }, (_, index) => layerFile(index + 1));
+  const expectedIds = Array.from({ length: count }, (_, index) => `layer-${index}`);
+
+  paper.importPaperFile(encodePaperFile({ layers: paperLayers(files) }));
+  const exported = paper.exportPaperFile();
+
+  expect(decodePaperFile(exported).layers).toEqual(paperLayers(files));
+  paper.importPaperFile(exported);
+  expect(paper.layers.ids).toEqual(expectedIds);
+  expect(paper._layerManager.layers.map((layer) => layer.file)).toEqual(files);
+});
+
+test('N1Paper 删除非末尾当前图层时选择其后继层', () => {
+  const paper = importEditor();
+  paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(1), layerFile(2), layerFile(3)]) }));
+  const [, middle] = paper._layerManager.layers;
+  paper.layers.setActive('layer-1');
+
+  paper.layers.remove('layer-1');
+
+  expect(middle.cleaned).toBe(true);
+  expect(paper.layers.ids).toEqual(['layer-0', 'layer-2']);
+  expect(paper.activeLayerId).toBe('layer-2');
 });
 
 test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
