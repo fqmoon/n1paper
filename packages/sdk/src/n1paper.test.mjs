@@ -9,6 +9,7 @@ const runtime = vi.hoisted(() => ({
   decodeLayerFile: null,
   layerImportCalls: 0,
   layerImportErrorAt: null,
+  createdLayers: [],
 }));
 
 vi.mock('#n1paper-core', () => ({
@@ -32,6 +33,7 @@ vi.mock('./webgpu-renderer.ts', () => ({
 vi.mock('./layer.ts', () => ({
   Layer: class {
     constructor() {
+      runtime.createdLayers.push(this);
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.lastViewer = { copyFrom: () => {} };
       this.cleaned = false;
@@ -61,6 +63,7 @@ beforeEach(() => {
   runtime.decodeLayerFile = decodeLayerFile;
   runtime.layerImportCalls = 0;
   runtime.layerImportErrorAt = null;
+  runtime.createdLayers = [];
 });
 
 function layerFile(left, top = -left, zoom = 1) {
@@ -265,6 +268,33 @@ test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一�
   expect(paper.getView()).toEqual({ left: 3, top: -3, zoom: 1 });
 });
 
+test('N1Paper 导入单层时在当前 ID 缺失后回退首层', () => {
+  const paper = importEditor();
+  paper.setActiveLayerId('top');
+
+  paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(2) }] }));
+
+  expect(paper.layers.ids).toEqual(['only']);
+  expect(paper.activeLayerId).toBe('only');
+  expect(paper.activeLayerIndex).toBe(0);
+});
+
+test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () => {
+  const paper = importEditor();
+  paper.setActiveLayerId('top');
+
+  paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'middle', file: layerFile(1) },
+    { id: 'top', file: layerFile(2) },
+  ] }));
+
+  expect(paper.layers.ids).toEqual(['bottom', 'middle', 'top']);
+  expect(paper.activeLayerId).toBe('top');
+  expect(paper.activeLayerIndex).toBe(2);
+  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 0.5, 1]);
+});
+
 test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', () => {
   const paper = importEditor();
   const previousLayers = paper._layerManager.layers;
@@ -303,11 +333,15 @@ test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event.type));
   paper.addEventListener('viewchange', (event) => events.push(event.type));
-  runtime.layerImportErrorAt = 2;
+  runtime.layerImportErrorAt = 3;
+  const createdBefore = runtime.createdLayers.length;
 
-  expect(() => paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(4)]) })))
+  expect(() => paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(4), layerFile(5)]) })))
     .toThrow('candidate import failed');
 
+  const candidates = runtime.createdLayers.slice(createdBefore);
+  expect(candidates).toHaveLength(3);
+  expect(candidates.every((layer) => layer.cleaned)).toBe(true);
   expect(paper._layerManager.layers).toEqual(originalLayers);
   expect(paper.getView()).toEqual({ left: 1, top: -1, zoom: 2 });
   expect(originalLayers.every((layer) => !layer.cleaned)).toBe(true);

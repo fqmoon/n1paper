@@ -309,7 +309,6 @@ export class N1Paper {
   importPaperFile(input: unknown): void {
     this._assertIdle();
     const { layers } = decodePaperFile(input);
-    if (layers.length !== 2) throw new RangeError('N1Paper accepts exactly two PAPER layers');
     const candidates: { id: LayerId; layer: Layer }[] = [];
     let nextManager: LayerManager<Layer> | null = null;
     try {
@@ -328,7 +327,10 @@ export class N1Paper {
     if (!nextManager) throw new Error('Failed to create imported Layer collection');
     const previousManager = this._layerManager;
     const previousLayers = previousManager.layers;
-    const viewChanged = candidates.some(({ layer }, index) => !Viewer.isEqual(layer.viewer, previousLayers[index].viewer));
+    const viewChanged = candidates.some(({ layer }, index) => {
+      const previousLayer = previousLayers[index];
+      return !previousLayer || !Viewer.isEqual(layer.viewer, previousLayer.viewer);
+    });
     this._layerManager = nextManager;
     previousManager.destroy();
     this.requestRender(); this._dispatchEvent('contentchange', 'load');
