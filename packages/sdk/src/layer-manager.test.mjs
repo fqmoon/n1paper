@@ -104,6 +104,5 @@ test('LayerManager 拒绝无效当前层', () => {
   expect(() => manager.createInitial(0)).toThrow(/at least one/);
   manager.createInitial(1);
   expect(() => manager.setActiveId('missing')).toThrow(/Invalid layer ID/);
-  expect(() => manager.setActiveIndex(1)).toThrow(/Invalid layer index/);
   manager.destroy();
 });

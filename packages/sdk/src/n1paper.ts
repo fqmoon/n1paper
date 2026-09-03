@@ -145,21 +145,8 @@ export class N1Paper {
   get layerIds(): readonly LayerId[] { return this._layerManager.ids; }
   get layerCount(): number { return this._layerManager.layers.length; }
   get activeLayerId() { return this._layerManager.activeId; }
-  get activeLayerIndex() { return this._layerManager.activeIndex; }
   get activeLayer() { return this._layerManager.activeLayer; }
   get isStrokeActive() { return this._activeStroke; }
-
-  /** @deprecated Use layers.add() instead. */
-  addLayer(index = this.layerCount): LayerId { return this.layers.add(index); }
-
-  /** @deprecated Use layers.remove() instead. */
-  removeLayer(id: LayerId): void { this.layers.remove(id); }
-
-  /** @deprecated Use layers.move() instead. */
-  moveLayer(id: LayerId, index: number): boolean { return this.layers.move(id, index); }
-
-  /** @deprecated Use layers.setActive() instead. */
-  setActiveLayerId(id: LayerId): void { this.layers.setActive(id); }
 
   private _addLayer(index = this.layerCount): LayerId {
     this._assertIdle();
@@ -195,16 +182,6 @@ export class N1Paper {
     this._assertIdle();
     const previousId = this.activeLayerId;
     this._layerManager.setActiveId(id);
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
-    this.requestRender();
-    if (previousId !== this.activeLayerId) this._dispatchEvent('viewchange', 'layeractive');
-  }
-
-  /** @deprecated Use setActiveLayerId() once the host has Layer IDs. */
-  setActiveLayer(index: number): void {
-    this._assertIdle();
-    const previousId = this.activeLayerId;
-    this._layerManager.setActiveIndex(index);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender();
     if (previousId !== this.activeLayerId) this._dispatchEvent('viewchange', 'layeractive');

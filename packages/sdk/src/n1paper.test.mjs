@@ -129,6 +129,14 @@ test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
   expect(() => new N1Paper({ canvas: {}, wasmUrl: new URL('https://example.com/n1paper-core.wasm') })).toThrow('N1Paper.create requires wasmUrl');
 });
 
+test('N1Paper 不公开已移除的图层 API', () => {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+
+  for (const property of ['activeLayerIndex', 'addLayer', 'removeLayer', 'moveLayer', 'setActiveLayerId', 'setActiveLayer']) {
+    expect(property in paper).toBe(false);
+  }
+});
+
 test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
   const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
 
@@ -169,7 +177,7 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   expect(paper.isStrokeActive).toBe(false);
   paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
   expect(paper.isStrokeActive).toBe(true);
-  expect(() => paper.setActiveLayer(1)).toThrow(/stroke is active/);
+  expect(() => paper.layers.setActive('second')).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
   paper.endStroke();
   expect(paper.isStrokeActive).toBe(false);
@@ -286,18 +294,17 @@ test('N1Paper 导入任一图层 Viewer 变化时在 contentchange 后发送一�
 
 test('N1Paper 导入单层时在当前 ID 缺失后回退首层', () => {
   const paper = importEditor();
-  paper.setActiveLayerId('top');
+  paper.layers.setActive('top');
 
   paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(2) }] }));
 
   expect(paper.layers.ids).toEqual(['only']);
   expect(paper.activeLayerId).toBe('only');
-  expect(paper.activeLayerIndex).toBe(0);
 });
 
 test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () => {
   const paper = importEditor();
-  paper.setActiveLayerId('top');
+  paper.layers.setActive('top');
 
   paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0, 0) },
@@ -307,14 +314,13 @@ test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () =>
 
   expect(paper.layers.ids).toEqual(['bottom', 'middle', 'top']);
   expect(paper.activeLayerId).toBe('top');
-  expect(paper.activeLayerIndex).toBe(2);
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 0.5, 1]);
 });
 
 test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', () => {
   const paper = importEditor();
   const previousLayers = paper._layerManager.layers;
-  paper.setActiveLayerId('top');
+  paper.layers.setActive('top');
 
   paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'top', file: layerFile(0, 0) },
@@ -322,7 +328,6 @@ test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状�
   ] }));
 
   expect(paper.activeLayerId).toBe('top');
-  expect(paper.activeLayerIndex).toBe(0);
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
   expect(previousLayers.every((layer) => layer.cleaned)).toBe(true);
 });
@@ -334,7 +339,7 @@ test('N1Paper 通过 ID 切换活动层时发送一次 viewchange', () => {
 
   paper.layers.setActive('top');
   paper.layers.setActive('top');
-  paper.setActiveLayer(0);
+  paper.layers.setActive('bottom');
 
   expect(events).toEqual([
     { type: 'viewchange', source: 'layeractive' },
@@ -349,12 +354,12 @@ test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
   expect(paper._layerManager.layers[0].viewer).toMatchObject({ left: -0.2, top: 0.3, zoom: 1 });
   expect(paper._layerManager.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 1 });
 
-  paper.setActiveLayer(1);
+  paper.layers.setActive('second');
   expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
   paper.zoomAt(2, 0, 0);
   expect(paper._layerManager.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 2 });
 
-  paper.setActiveLayer(0);
+  paper.layers.setActive('first');
   expect(paper.getView()).toEqual({ left: -0.2, top: 0.3, zoom: 1 });
 });
 

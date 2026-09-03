@@ -90,11 +90,6 @@ export class LayerManager<T extends { destroy(): void }> {
         this._activeId = id;
     }
 
-    setActiveIndex(index: number): void {
-        if (!Number.isInteger(index) || index < 0 || index >= this._entries.length) throw new RangeError('Invalid layer index');
-        this.setActiveId(this._entries[index].id);
-    }
-
     private _adoptEntries(entries: ManagedLayer<T>[], activeId: LayerId | null): void {
         if (!Array.isArray(entries) || entries.length === 0) throw new RangeError('Layer collection must contain at least one layer');
         const nextEntries = entries.map((entry) => ({ ...entry }));
