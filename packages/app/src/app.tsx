@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useRef, useState } from 'react';
-// @ts-expect-error The SDK package currently ships JavaScript without declarations.
 import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
@@ -14,25 +13,19 @@ import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
 
-type Preset = ToolbarPreset & { brush: Brush; layer: number };
+type Preset = ToolbarPreset & { brush: Brush };
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
   blankPaperBytes: Uint8Array;
   workspace: PaperWorkspace;
 };
 
+const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
 const presets: Record<string, Preset> = {
-  black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), layer: 0, label: '画笔 1 (黑)', color: '#000000', id: 'black', type: 'brush' },
-  eraser0: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 0, label: '橡皮擦', color: '#007aff', id: 'eraser0', type: 'eraser' },
-  red: { brush: new Brush({ baseWidth: 0.01, color: hexToU32RGBA('#ff0000') }), layer: 1, label: '画笔 2 (红)', color: '#ff3b30', id: 'red', type: 'brush' },
-  eraser1: { brush: new Brush({ baseWidth: 0.02, type: 'eraser' }), layer: 1, label: '橡皮擦 2', color: '#007aff', id: 'eraser1', type: 'eraser' },
+  black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), label: '画笔 1 (黑)', color: '#000000', id: 'black', type: 'brush' },
+  eraser: { brush: eraserBrush, label: '橡皮擦', color: '#007aff', id: 'eraser', type: 'eraser' },
+  red: { brush: new Brush({ baseWidth: 0.01, color: hexToU32RGBA('#ff0000') }), label: '画笔 2 (红)', color: '#ff3b30', id: 'red', type: 'brush' },
 };
-
-function createEraserBrush(layer: number): Brush {
-  const brush = presets[`eraser${layer}`]?.brush;
-  if (!brush) throw new Error(`No eraser preset for layer ${layer}`);
-  return new Brush({ name: brush.name, baseWidth: brush.baseWidth, color: brush.color, type: brush.type });
-}
 
 export function App() {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -54,7 +47,6 @@ export function App() {
     const preset = presets[id];
     const currentPaper = paperRef.current;
     if (!preset || !currentPaper) return;
-    currentPaper.setActiveLayer(preset.layer);
     currentPaper.setBrush(preset.brush);
     setSelectedPreset(id);
   };
@@ -112,7 +104,7 @@ export function App() {
     if (!canvas) return;
     let disposed = false;
     let initializedPaper: N1Paper | null = null;
-    let handleChange: ((event: Event & { source?: string }) => void) | null = null;
+    let handleChange: ((event: { source: string }) => void) | null = null;
     let removeAutosavePageLifecycle: (() => void) | null = null;
 
     const initialize = async () => {
@@ -201,9 +193,10 @@ export function App() {
               ref={inputRef}
               onCanvasReady={setCanvas}
               paper={paper ?? undefined}
-              getEraserBrush={() => createEraserBrush(paper.activeLayerIndex)}
+              getEraserBrush={() => eraserBrush}
             />
             {paper && <Toolbar
+              paper={paper}
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
               onSelectPreset={selectPreset}

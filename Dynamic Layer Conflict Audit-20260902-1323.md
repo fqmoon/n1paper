@@ -3,346 +3,104 @@
 
 # Dynamic Layer Conflict Audit
 
-原审计完成后，已在提交 `62dae1b` 解除 View 操作对第二层的永久绑定，并在后续提交中引入 SDK 内部 `LayerManager` 与持久化稳定 Layer ID；本文已同步该状态。其余冲突尚未修改。
+本审计记录的动态图层冲突已完成收口：SDK 支持任意非空层数和稳定 `LayerId`，App 的工具不再选择图层，`LayerStrip` 已接入 SDK 图层门面。默认两层只是空白文稿的默认值，不是协议或运行时上限。
 
 ## 1. 当前真实 Layer 架构概览
 
-真实 Layer 由 SDK 创建：
+真实 Layer 由 SDK 创建并由 `LayerManager` 持有：
 
-`N1Paper.create()` → `init()` → `WebGPURenderer.init()` → `_createLayer()` × 2
+`N1Paper.create()` → `init()` → `LayerManager.createInitial()` → `_createLayer()` × 2（默认）
 
-位置：`packages/sdk/src/n1paper.ts:97-102`
+每个 `Layer` 独立持有 WASM stroke contexts、GPU render context、持久纹理、view uniform 和 opacity uniform。SDK 以稳定 `LayerId` 标识图层；`layers.ids` 的数组顺序只表示显示/合成顺序。
 
-每个 `Layer` 独立持有 WASM stroke contexts、GPU render context、持久纹理、view uniform 和 opacity uniform。真实数据层的身份目前是运行时 `layers` 数组中的对象及其数组下标；没有稳定 Layer ID。
+`N1Paper.layers` 是 App 使用的唯一图层数据来源，提供 `ids`、`count`、`activeId` 以及按 ID 的 `add()`、`remove()`、`move()`、`setActive()`。`LayerStrip` 读取这些快照并订阅 `contentchange` / `viewchange`，不再维护图层数组、active 图层或递增 ID。
 
-Toolbar 的 `LayerStrip` 则是独立 React Mock，不读取或修改 SDK 的真实 Layer。
+## 2. 冲突处理结果
 
----
+### [1] 已解除：默认两层但接受任意非空层数
 
-## 2. 阻断真实 LayerStrip 对接的冲突
+文件：`packages/sdk/src/layer-manager.ts`、`packages/sdk/src/n1paper.ts`、`packages/sdk/src/paper-file/paper-file.ts`
 
-### [1] SDK 初始化与导入强制固定两层
+- 空白文稿仍默认创建 2 层，但这不是上限；
+- PAPER 导入支持 1、2、3、N 层；
+- 导入先构造并验证全部候选 Layer，成功后原子替换旧集合；失败时释放候选资源并保留原状态；
+- 导出和重新加载保留实际图层顺序与稳定 ID；
+- 因此本项不再是 BLOCKER。
 
-文件：  
-`packages/sdk/src/n1paper.ts:99-100, 244-255`
+### [2] 已解除：Layer 身份、顺序和生命周期已分离
 
-类别：  
-A. 固定 Layer 数量  
-G. 生命周期假设
+`LayerManager` 以 `{ id, layer }` 条目持有真实 Layer，以 `activeLayerId` 表达当前层。数组顺序定义显示和合成顺序；`activeLayerIndex` 和按 index 的选择接口仅作为 deprecated compatibility API。
 
-当前行为：  
-初始化直接创建两个 Layer；导入 PAPER 文件时拒绝任何非两层文档。
+`N1Paper.layers` 提供受控的增删、重排和按 ID 切换。删除活动层时优先选择原位置的后继层，删除末层时选择前一层；文稿始终至少保留一层。操作会拒绝活动笔画期间的状态变更，并正确释放被删除 Layer 的 WASM/GPU 资源。
 
-冲突原因：  
-真实 LayerStrip 的增删必须改变 SDK 数据、渲染和保存结果，但 SDK 当前没有动态 Layer 生命周期，且无法加载第三层。
+### [3] 已解除：Toolbar 工具不再耦合 Layer 0/1
 
-影响范围：  
-`N1Paper.create()`、初始化空白文档、workspace 导入、导出后重新导入、所有 App Paper 切换流程。
+文件：`packages/app/src/app.tsx`
 
-后续修改方向：  
-应将运行时 Layer 集合与导入校验改为面向动态集合，并建立受控的创建、删除及替换生命周期。
+- preset 不再携带 `layer` 字段；
+- `selectPreset()` 只设置 Brush，不调用 `setActiveLayer()`；
+- Pen 和 Eraser 都作用于 SDK 当前 `activeLayer`；
+- 右键擦除使用一个与图层无关的通用 eraser Brush，不再按 `activeLayerIndex` 查找 `eraser0` / `eraser1`。
 
----
+调用链现在是：
 
-### [2] 已解除：Layer 已有稳定身份，顺序仅表达显示/合成关系
+`Toolbar preset` → `App.setBrush` → `beginStroke` → SDK 当前 `activeLayer`
 
-文件：
+### [4] 已解除：LayerStrip 使用真实 SDK 状态
 
-`packages/sdk/src/layer-manager.ts`
-`packages/sdk/src/n1paper.ts`
-`packages/sdk/src/paper-file/paper-file.ts`
-`docs/adr/paper-file-format.md`
+文件：`packages/app/src/toolbar/layer-strip.tsx`、`packages/app/src/toolbar/toolbar.tsx`
 
-当前行为：  
-`LayerManager` 以 `{ id, layer }` 条目持有真实 Layer，以 `activeLayerId` 作为权威当前层状态；`activeLayerIndex` 和按 index 的选择接口仅保留为兼容适配。PAPER 根描述块的每项保存 `id` 与 `containerIndex`；数组顺序定义显示和合成顺序。旧文件的 `id` 缺失或为 `null` 时，加载时为对应图层生成 ID，并在下次导出写入。
+- 没有本地 Layer 数组、active Layer、递增 ID 或 Mock Layer；
+- 列表、顺序、active ID 和数量均读取 `paper.layers`；
+- 选择调用 `paper.layers.setActive(id)`；添加调用 `add()` 后以返回的 ID 调用 `setActive()`；删除调用 `remove(activeId)`，由 SDK 决定删除后的活动层；
+- SDK 的 `contentchange` / `viewchange` 通知驱动 UI 刷新，因此 workspace 导入或切换 Paper 后会跟随 SDK 状态更新；
+- `openLayerId` 仅是 Popover 开关状态，不是图层数据状态。
 
-已完成：
+### [5] 已解除：View 始终绑定当前 active Layer
 
-`N1Paper.layers` 已提供按稳定 ID 的 `ids`、`count`、`activeId`、`add()`、`remove()`、`move()` 与 `setActive()`；新增、删除和实际重排均请求重绘并发送 `contentchange`。删除当前层时，manager 优先选择原位置的后继层（删除末层时选择前一层），并发送 `viewchange`；文稿始终至少保留一层。LayerStrip 尚未对接这些 API。
+`getView()`、pan、zoom、pinch zoom 和 `transformView()` 每次通过当前 active Layer 取得其 `viewer`。默认值仍为两层，但运行时和导入均支持任意非空层数；View 不再固定绑定第二层。
 
----
+活动层实际改变时，SDK 发送一次 `viewchange / layeractive`；重复选择同一 ID 不发送事件。兼容的 index API 也使用相同通知逻辑。
 
-### [3] Toolbar 工具预设固定选择 Layer 0 或 1
+### [6] 已解除：SDK 图层集合由受控生命周期 API 管理
 
-文件：  
-`packages/app/src/app.tsx:17-35, 53-60, 204`
+新增、删除、重排和切换都经过 idle 检查，统一更新运行时状态并请求重绘。导入时完整候选集合成功后才替换 manager，旧集合随后销毁。SDK 不向 App 暴露可写的 Layer 集合。
 
-类别：  
-C. Tool 与固定 Layer 耦合
+### [7] 已解除：测试不再把双层 Mock 当作协议
 
-当前行为：  
-黑色 Pen 与第一橡皮擦固定 Layer 0；红色 Pen 与第二橡皮擦固定 Layer 1。点击 preset 会同时切换真实 active Layer 和 brush。右键擦除按当前 index 查找 `eraser0` 或 `eraser1`，第三层会抛错。
+回归覆盖包括：
 
-冲突原因：  
-工具选择隐式决定 Layer，且工具集合仅覆盖 0、1。目标模型要求 Pen/Eraser 原则上作用于当前激活 Layer。
+- 单层导入、导出、再加载；
+- 三层导入、显示顺序和稳定 ID；
+- 1/2/3 层保存→加载回环；
+- LayerStrip 使用真实 SDK contract/facade 的单层与三层行为；
+- LayerStrip 选择、添加、删除和 facade 外部状态通知；
+- `layers.setActive()` 及兼容 index API 的活动层事件。
 
-影响范围：  
-Toolbar → `selectPreset()` → SDK `setActiveLayer()` / `setBrush()` → 输入状态机 → `beginStroke()` → active Layer。
+## 3. Renderer 与文件格式
 
-后续修改方向：  
-应解除 preset 与 Layer index 的绑定，使工具选择和当前激活 Layer 选择成为独立状态；擦除 brush 不应以 Layer 序号查找。
+Renderer 遍历传入的 Layer 集合进行 resize、render 和 composite，没有固定两个 GPU slot、draw call 或 index 矩阵。PAPER 容器也已支持任意非空数量，`layers[].id` 保存稳定身份，数组顺序保存显示/合成顺序；数量扩展不需要升级容器格式。
 
----
+格式不保存活动层、图层角色、名称、opacity 或 visibility。导入时若当前活动 ID 仍存在则尝试保留，否则回退到第 0 层；active Layer 本身仍是运行时状态。
 
-### [4] LayerStrip 与真实 Paper 完全脱节
+## 4. 固定假设清单（更新后）
 
-文件：  
-`packages/app/src/toolbar/layer-strip.tsx:11-53, 68-110`  
-`packages/app/src/toolbar/toolbar.tsx:45`
+| 位置 | 当前事实 | 状态 |
+|---|---|---|
+| `sdk/src/n1paper.ts` | 空白文稿默认两层，运行时可增删为任意非空数量 | 非阻断默认值 |
+| `sdk/src/n1paper.ts` / `paper-file` | 导入、导出支持任意非空层数和稳定 ID | 已完成 |
+| `app/src/app.tsx` | Pen/Eraser 只选择 Brush，不选择 Layer | 已完成 |
+| `app/src/toolbar/layer-strip.tsx` | 列表和 active 状态来自 SDK facade | 已完成 |
+| `sdk/src/n1paper.test.mjs` | 覆盖单层、三层、回环和活动层事件 | 已完成 |
+| `app/src/toolbar/layer-strip.test.tsx` | 覆盖单层、三层、真实 facade 操作和外部通知 | 已完成 |
 
-类别：  
-非真实数据冲突 / 已知 Mock  
-H. Tests 固化旧行为
+## 5. 后续仅保留的风险与扩展项
 
-当前行为：  
-组件内部固定从两个 `MockLayer` 开始；新增、删除、选择均只修改 React 本地数组。其 `id` 是本组件会话内递增数字，不进入 SDK 或文件。
+- active Layer 不直接持久化；导入时仅按稳定 ID 尝试保留，缺失则回退第 0 层；
+- `activeLayerIndex` 和 index API 仍是 deprecated compatibility API，App 不应依赖；
+- 图层名称、角色、opacity、visibility 尚不是 PAPER 持久化内容；
+- 其它架构文档若仍写“固定双图层”，应在后续文档一致性工作中同步更新。
 
-冲突原因：  
-这不是旧 SDK Layer 架构本身，却是对接真实 LayerStrip 的直接阻碍：UI 所见 Layer、UI active Layer 与真实绘制目标可以完全不一致。
+## 6. 结论
 
-影响范围：  
-Toolbar 展示、Layer 选择、Layer 增删入口、workspace 切换后的 UI 状态。
-
-后续修改方向：  
-待底层真实动态 Layer 与稳定 ID 可用后，LayerStrip 应由真实文档状态驱动，不能保留本地模拟 Layer 集合。
-
----
-
-### [5] 已解除：View 操作永久绑定第二层
-
-文件：  
-`packages/sdk/src/n1paper.ts:194-224, 267-271`
-`packages/sdk/src/n1paper.test.mjs`
-
-已完成行为：
-`_mutableViewer` 已移除。`getView()`、pan、wheel zoom、pinch zoom 和 `transformView()` 每次均通过当前 `activeLayer` 取得其 `viewer`；切换 active Layer 后，后续 View 操作只影响新当前 Layer 的独立 View。
-
-验证：
-SDK 回归测试覆盖在 Layer 0 平移、切换至 Layer 1 缩放、再切回 Layer 0 后，各 Layer View 互不影响且能恢复原状态。
-
-剩余限制：
-当前 active Layer 已以稳定 ID 表示，`activeLayerIndex` 仅为兼容派生值；Layer 数量仍默认且导入时固定为两个。本项只解除 View 的固定第二层绑定。
-
----
-
-## 3. 非阻断但必须后续处理的冲突
-
-### [6] 已解除：SDK 图层集合已由受控生命周期 API 管理
-
-文件：  
-`packages/sdk/src/layer-manager.ts`
-`packages/sdk/src/n1paper.ts:134-197`
-
-类别：  
-G. 生命周期假设
-
-已完成行为：
-`LayerManager` 私有持有真实集合；`N1Paper.layers` 仅公开按显示/合成顺序排列的 ID 快照和受控新增、删除、重排操作。新增会创建受 SDK 管理的 Layer；删除会更新当前层、释放目标 Layer 的 WASM/GPU 资源；重排保留原 Layer 实例。全部操作会拒绝活动笔画期间的状态变更，且不能删除唯一层。
-
-剩余限制：
-导入仍固定要求两层，此限制与运行时集合 API 无关，将在放开 SDK 初始化与加载限制时处理。
-
----
-
-### [7] 测试固化双 Layer
-
-文件：  
-`packages/sdk/src/n1paper.test.mjs`
-`packages/app/src/toolbar/layer-strip.test.tsx:38-44, 88-166`
-
-类别：  
-H. Tests 固化旧行为
-
-当前行为：  
-SDK 测试 helper 固定构造两层，但已覆盖 active Layer 切换时独立 View 的行为。LayerStrip 测试断言初始两个 Mock Layer，并覆盖其本地增删和按位置选择规则。
-
-冲突原因：  
-这些测试会阻碍动态模型改造，但其中 LayerStrip 测试验证的是 Mock UI 行为，不应误判为真实数据层行为。
-
-影响范围：  
-SDK 编辑器测试、Toolbar UI 测试。
-
-后续修改方向：  
-在真实 Layer 模型确定后，改为验证任意数量、稳定 ID、真实 active Layer 和明确 View 行为。
-
----
-
-## 4. 固定双 Layer 假设清单
-
-| 位置 | 类别 | 当前假设 | 严重度 | 是否阻断 |
-|---|---|---|---|---|
-| `sdk/src/n1paper.ts:99-100` | A | 初始化永远创建两个 Layer | BLOCKER | 是 |
-| `sdk/src/n1paper.ts:247` | A / F | 导入只接受两个 Layer | BLOCKER | 是 |
-| `app/src/app.tsx:17-35,53-60` | C | Pen/Eraser preset 固定指向 0、1 | BLOCKER | 是 |
-| `app/src/app.tsx:204` | C | 右键 Eraser 仅有 `eraser0/eraser1` | HIGH | 是 |
-| `app/src/toolbar/layer-strip.tsx:11-53` | Mock / H | UI 从两个本地 Mock Layer 开始 | HIGH | 是 |
-| `sdk/src/paper-file/paper-file.ts` | B / F | 已持久化稳定 ID；运行时 API 已可操作集合 | MEDIUM | 否 |
-| `sdk/src/n1paper.ts:134-197` | G | 受控生命周期 API 已完成；导入仍固定两层 | MEDIUM | 否 |
-| `sdk/src/n1paper.test.mjs` | H | 测试夹具固定两个 Layer | MEDIUM | 否 |
-| `app/src/toolbar/layer-strip.test.tsx` | H / Mock | 测试固定 Mock 两层 | LOW | 否 |
-
----
-
-## 5. Tool / Layer 耦合
-
-### Pen
-
-当前调用链：
-
-Toolbar preset  
-→ `App.selectPreset()`  
-→ `setActiveLayer(preset.layer)`  
-→ `setBrush(preset.brush)`  
-→ 普通 Pointer input  
-→ `N1Paper.beginStroke()`  
-→ `activeLayer.strokeStart()`
-
-因此 Pen 最终写入当前 active Layer，但 active Layer 是由 preset 中写死的 `layer: 0/1` 决定的，而非 LayerStrip。
-
-### Eraser
-
-Toolbar 橡皮擦调用链：
-
-Toolbar preset  
-→ `App.selectPreset()`  
-→ 固定切换至 0 或 1  
-→ 以 eraser Brush 开始 stroke  
-→ 当前 active Layer
-
-右键橡皮擦调用链：
-
-右键 Pointer  
-→ `InteractionMachine`  
-→ `getEraserBrush()`  
-→ `createEraserBrush(paper.activeLayerIndex)`  
-→ `N1Paper.beginStroke(point, brush)`  
-→ 当前 active Layer
-
-结论：SDK 的 Stroke 目标由 active Layer 决定；但 App 以固定工具 preset 和 `eraser0/eraser1` 约束 active Layer，因此整体仍属于固定 Layer 耦合。
-
----
-
-## 6. View / Layer 耦合
-
-完整调用链：
-
-App 输入  
-→ `InteractionMachine.pan()` / `zoomAt()` / `transformView()`  
-→ `N1Paper._requireViewer()`  
-→ `activeLayer.viewer`
-→ `Layer.render()` 写入各 Layer 自身的 view uniform
-→ WebGPU draw
-
-当前行为：
-
-- active Layer 接收交互 View transform；
-- 切换 active Layer 会切换后续 View 操作目标，先前 Layer 的 Viewer 保持原值；
-- Renderer 对所有 Layer 一视同仁，使用各 Layer 自己的 Viewer，并无 index 特判。
-
-其它依赖行为：
-
-- 文件格式逐 Layer 保存 View；
-- 导入会替换各 Layer 的 Viewer 数据，后续 View 操作仍解析当前 active Layer；
-- active Layer 尚为运行时数组 index，未持久化。
-
----
-
-## 7. Renderer 与动态 Layer 的兼容程度
-
-Renderer 本身基本兼容任意数量 Layer：
-
-- `resize()` 遍历所有 Layer；
-- `_renderOnce()` 遍历所有 Layer；
-- `compositeLayers()` 对传入的可迭代 Layer 按顺序合成；
-- 每个 Layer 独立分配 GPU buffers、uniform、persistent texture 和 bind group；
-- 未发现固定两个 GPU slot、固定两次 draw call 或固定 index 矩阵。
-
-位置：  
-`packages/sdk/src/n1paper.ts:229-270`  
-`packages/sdk/src/webgpu-renderer.ts:389-424`  
-`packages/sdk/src/layer.ts:69-113, 707-754`
-
-结论：Renderer 可自然绘制第三个已正确创建、注册和生命周期管理的 Layer；硬限制在 `N1Paper` 的创建、导入和缺失的动态管理接口，而非 GPU 合成循环。View 已不再是数量扩展的 index 绑定障碍。
-
----
-
-## 8. Storage / File Format 兼容程度
-
-PAPER 格式本身支持第三层，并持久化图层稳定 ID：
-
-- 编码接受任意非空、带 ID 的 Layer 条目；
-- 解码接受任意非空 descriptor.layers，并兼容 `id` 缺失或为 `null` 的旧文件；
-- `id` 表达稳定身份，数组顺序定义显示和合成顺序。
-
-位置：  
-`packages/sdk/src/paper-file/paper-file.ts:43-103`
-
-因此，**仅为支持第三层数量不需要升级 PAPER 容器格式**。
-
-格式不保存图层角色或功能属性；独立 Layer 容器不携带位置，PAPER 根描述块的 `layers[].id` 则保存文稿内稳定身份。
-
-结论：数量与稳定 ID 均兼容；当前 SDK 导入层的 `length !== 2` 检查仍会拒绝合法的三层格式文件。
-
----
-
-## 9. 推荐解除顺序
-
-解除 SDK 的双层初始化与导入限制
-→ 任意数量的导入/导出回环
-→ Tool 与 Layer 解耦
-→ 真实 LayerStrip 对接
-→ 测试迁移
-
-已完成：View 行为已从固定第二层/index 解耦，改为当前 active Layer 的独立 View；Layer 身份已改为持久化 ID。
-
----
-
-## 10. 无冲突项
-
-- 单个 `Layer` 的 WASM history/drawing/segment contexts 独立。
-- 单个 `Layer` 的 GPU stroke buffer、View uniform、opacity uniform、持久纹理独立。
-- Renderer 的合成循环没有固定双 Layer draw 顺序。
-- SDK 的 `beginStroke`、undo、redo、clear 都作用于当前 active Layer，而非硬编码 Layer 0/1。
-- Paper 文件容器已可编码、解码任意非空数量的 Layer 文件。
-- WASM 接口未暴露固定 Layer 数量、Layer index 或特定 Layer 角色；它只处理单个 stroke context。
-- Workspace 管理多个 Paper，不限制 Paper 数量；它不维护自己的 Layer 模型。
-
----
-
-## 特别问题答复
-
-1. **真实 Layer 在哪里创建？**  
-   SDK 的 `N1Paper.init()`，`packages/sdk/src/n1paper.ts:99`。
-
-2. **为什么数量固定为 2？**  
-   初始化显式创建两个，导入显式要求恰好两个；这是当前 SDK 的阶段性设计。
-
-3. **稳定身份目前使用什么表示？**  
-   SDK `LayerManager` 条目的 ID，并持久化在 PAPER 根描述块的 `layers[].id`。LayerStrip 的数字 ID 仍是独立 UI Mock。
-
-4. **active Layer 是否真实存在于数据层？**  
-   存在于 SDK 运行时状态：`activeLayerId`。当前激活状态本身不写入文件；`activeLayerIndex` 仅为兼容读取的派生位置。
-
-5. **Pen 写入哪个 Layer？由谁决定？**  
-   写入 SDK 当前 active Layer；App 的 preset 选择会预先把 active Layer 固定设为 0 或 1。
-
-6. **Eraser 作用于哪个 Layer？由谁决定？**  
-   写入 SDK 当前 active Layer；Toolbar eraser preset 固定切到 0/1，右键擦除按 active index 选择仅支持 0/1 的 eraser brush。
-
-7. **View 操作作用于哪个 Layer？**
-   SDK `N1Paper` 每次通过当前 `activeLayer` 取得其 `viewer`；Renderer 没有 index 特判。
-
-8. **Renderer 能自然处理第三个 Layer 吗？**  
-   GPU 渲染与合成循环可以；完整 SDK 运行时当前不可以自然创建、导入和管理第三层。
-
-9. **Storage / Paper 文件格式支持第三个 Layer 吗？**  
-   格式支持；`N1Paper.importPaperFile()` 当前拒绝。
-
-10. **删除真实 Layer 会破坏哪些假设？**  
-    导入两层校验、工具 preset 的 0/1 映射，以及尚未提供的受控删除 API；导入会先由新的 `LayerManager` 接管候选 Layer，再交换并销毁旧集合，且可按 ID 保持或回退当前层。
-
-11. **LayerStrip 对接前必须先解除什么？**  
-    SDK 的双层初始化与导入限制，以及 Pen/Eraser 的固定 index 绑定。稳定 ID、真实 active Layer、受控生命周期 API 和 View 的固定第二层绑定均已解除。
-
-12. **哪些可晚于 LayerStrip 对接？**  
-    Renderer GPU 合成无需为数量扩展而重构；Mock UI 测试迁移、Layer 名称/排序等交互细节可在真实数据对接后处理。
+SDK 任意层数、稳定身份、受控生命周期、工具解耦、真实 LayerStrip 接入及单层/三层回归均已完成。默认双层不再构成 App 工具或 UI 的绑定，也不再限制 PAPER 文档的实际图层数量。

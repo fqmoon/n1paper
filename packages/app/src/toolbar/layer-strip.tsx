@@ -3,83 +3,93 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { LayerPopover } from './layer-popover';
 import styles from './toolbar.module.css';
 
-type MockLayer = {
-  id: number;
-};
+type PaperEventType = 'contentchange' | 'viewchange';
 
-const initialLayers: MockLayer[] = [
-  { id: 1 },
-  { id: 2 },
-];
+/** The part of the SDK Paper contract needed by the LayerStrip. */
+export interface LayerStripPaper {
+  readonly layers: {
+    readonly ids: readonly string[];
+    readonly count: number;
+    readonly activeId: string | null;
+    add(index?: number): string;
+    remove(id: string): void;
+    setActive(id: string): void;
+  };
+  addEventListener(type: PaperEventType, listener: () => void): void;
+  removeEventListener(type: PaperEventType, listener: () => void): void;
+}
 
-export function LayerStrip() {
-  const [layers, setLayers] = useState(initialLayers);
-  const [activeLayerId, setActiveLayerId] = useState(initialLayers[0].id);
-  const [openLayerId, setOpenLayerId] = useState<number | null>(null);
+export function LayerStrip({ paper }: { paper: LayerStripPaper }) {
+  const [openLayerId, setOpenLayerId] = useState<string | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
-  const nextLayerIdRef = useRef(initialLayers.length + 1);
+
+  const subscribe = useCallback((onStoreChange: () => void) => {
+    paper.addEventListener('contentchange', onStoreChange);
+    paper.addEventListener('viewchange', onStoreChange);
+    return () => {
+      paper.removeEventListener('contentchange', onStoreChange);
+      paper.removeEventListener('viewchange', onStoreChange);
+    };
+  }, [paper]);
+  const getSnapshot = useCallback(() => JSON.stringify({
+    ids: paper.layers.ids,
+    activeId: paper.layers.activeId,
+  }), [paper]);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const layerIds = paper.layers.ids;
+  const activeLayerId = paper.layers.activeId;
+  const activeLayerIndex = activeLayerId === null ? -1 : layerIds.indexOf(activeLayerId);
+  const activeLayerName = activeLayerIndex < 0 ? '' : String(activeLayerIndex + 1);
+  const triggerId = activeLayerId === null ? null : `layer-popover-trigger-${activeLayerId}`;
+  const isPopoverOpen = activeLayerId !== null && openLayerId === activeLayerId;
 
   useEffect(() => {
     activeButtonRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeLayerId]);
+  }, [snapshot, activeLayerId]);
 
   const addLayer = () => {
-    const nextId = nextLayerIdRef.current++;
+    const id = paper.layers.add();
     setOpenLayerId(null);
-    setLayers((currentLayers) => [...currentLayers, { id: nextId }]);
-    setActiveLayerId(nextId);
+    paper.layers.setActive(id);
   };
 
   const deleteActiveLayer = () => {
-    if (layers.length <= 1) return;
-
-    const deletedIndex = layers.findIndex((layer) => layer.id === activeLayerId);
-    if (deletedIndex < 0) return;
-
-    const nextLayers = layers.filter((layer) => layer.id !== activeLayerId);
-    const nextIndex = Math.min(deletedIndex, nextLayers.length - 1);
-
+    if (paper.layers.count <= 1 || activeLayerId === null) return;
     setOpenLayerId(null);
-    setLayers(nextLayers);
-    setActiveLayerId(nextLayers[nextIndex].id);
+    paper.layers.remove(activeLayerId);
   };
-
-  const activeLayerIndex = layers.findIndex((layer) => layer.id === activeLayerId);
-  const activeLayerName = String(activeLayerIndex + 1);
-  const triggerId = `layer-popover-trigger-${activeLayerId}`;
-  const isPopoverOpen = openLayerId === activeLayerId;
 
   return (
     <LayerPopover
       layerName={activeLayerName}
       open={isPopoverOpen}
       triggerId={isPopoverOpen ? triggerId : null}
-      canDelete={layers.length > 1}
+      canDelete={paper.layers.count > 1}
       onDelete={deleteActiveLayer}
       onOpenChange={(open) => setOpenLayerId(open ? activeLayerId : null)}
     >
       <div className={styles.layerStrip} role="group" aria-label="图层列表">
         <div className={styles.layerStripScroller}>
-          {layers.map((layer, index) => {
+          {layerIds.map((id, index) => {
             const displayIndex = index + 1;
-            const isActive = layer.id === activeLayerId;
+            const isActive = id === activeLayerId;
             const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''}`;
             if (!isActive) {
               return (
                 <button
-                  key={layer.id}
+                  key={id}
                   className={className}
                   type="button"
                   aria-pressed="false"
                   aria-label={`图层 ${displayIndex}`}
                   onClick={() => {
                     setOpenLayerId(null);
-                    setActiveLayerId(layer.id);
+                    paper.layers.setActive(id);
                   }}
                 >
                   {displayIndex}
@@ -89,8 +99,8 @@ export function LayerStrip() {
 
             return (
               <PopoverPrimitive.Trigger
-                key={layer.id}
-                id={triggerId}
+                key={id}
+                id={triggerId ?? undefined}
                 ref={activeButtonRef}
                 className={className}
                 type="button"

@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
-import { LayerStrip } from './layer-strip';
+import { LayerStrip, type LayerStripPaper } from './layer-strip';
 import styles from './toolbar.module.css';
 
 export interface ToolbarPreset {
@@ -16,6 +16,7 @@ export interface ToolbarPreset {
 }
 
 export interface ToolbarProps {
+  paper: LayerStripPaper;
   presets: ToolbarPreset[];
   selectedPreset: string;
   onClearLayer(): void;
@@ -25,6 +26,7 @@ export interface ToolbarProps {
 }
 
 export function Toolbar({
+  paper,
   presets,
   selectedPreset,
   onClearLayer,
@@ -62,7 +64,7 @@ export function Toolbar({
           );
         })}
       </div>
-      <LayerStrip />
+      <LayerStrip paper={paper} />
     </div>
   );
 }

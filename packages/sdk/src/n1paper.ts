@@ -193,17 +193,21 @@ export class N1Paper {
 
   private _setActiveLayerId(id: LayerId): void {
     this._assertIdle();
+    const previousId = this.activeLayerId;
     this._layerManager.setActiveId(id);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender();
+    if (previousId !== this.activeLayerId) this._dispatchEvent('viewchange', 'layeractive');
   }
 
   /** @deprecated Use setActiveLayerId() once the host has Layer IDs. */
   setActiveLayer(index: number): void {
     this._assertIdle();
+    const previousId = this.activeLayerId;
     this._layerManager.setActiveIndex(index);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender();
+    if (previousId !== this.activeLayerId) this._dispatchEvent('viewchange', 'layeractive');
   }
 
   setBrush(brush: Brush): void { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }

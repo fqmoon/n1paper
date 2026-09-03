@@ -100,12 +100,13 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   return paper;
 }
 
-function editor() {
+function editor(count = 2) {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   const calls = [];
-  const createLayer = () => ({
+  const strokeTargets = [];
+  const createLayer = (index) => ({
     viewer: { left: 0, top: 0, zoom: 1, viewToWorld: () => {} },
-    strokeStart: (...args) => calls.push(['start', ...args]),
+    strokeStart: (...args) => { strokeTargets.push(index); calls.push(['start', ...args]); },
     strokeDrawing: (...args) => calls.push(['point', ...args]),
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
     strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
@@ -114,13 +115,11 @@ function editor() {
     setNeedsRedraw: () => {},
     destroy: () => {},
   });
-  installManager(paper, [
-    { id: 'first', layer: createLayer() },
-    { id: 'second', layer: createLayer() },
-  ]);
+  const ids = ['first', 'second', 'third'];
+  installManager(paper, ids.slice(0, count).map((id, index) => ({ id, layer: createLayer(index) })));
   paper.activeBrush = { type: 'brush' };
   paper.requestRender = () => {};
-  return { paper, calls };
+  return { paper, calls, strokeTargets };
 }
 
 test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
@@ -180,6 +179,21 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   expect(calls[2][1]).toBe(paper.activeBrush);
   expect(paper._strokeBrush).toBeNull();
   expect(changes).toEqual([{ type: 'contentchange', source: 'stroke' }]);
+});
+
+test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () => {
+  const { paper, calls, strokeTargets } = editor(3);
+  const eraserBrush = { type: 'eraser' };
+
+  paper.layers.setActive('third');
+  paper.setBrush({ type: 'brush' });
+  paper.beginStroke({ x: 0.2, y: -0.3 }, paper.activeBrush);
+  paper.endStroke();
+  paper.beginStroke({ x: 0.3, y: -0.4 }, eraserBrush);
+  paper.endStroke();
+
+  expect(paper.layers.activeId).toBe('third');
+  expect(strokeTargets).toEqual([2, 2]);
 });
 
 test('N1Paper 为显式 Brush 锁定单次笔画且不改变 activeBrush', () => {
@@ -311,6 +325,21 @@ test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状�
   expect(paper.activeLayerIndex).toBe(0);
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
   expect(previousLayers.every((layer) => layer.cleaned)).toBe(true);
+});
+
+test('N1Paper 通过 ID 切换活动层时发送一次 viewchange', () => {
+  const paper = importEditor();
+  const events = [];
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  paper.layers.setActive('top');
+  paper.layers.setActive('top');
+  paper.setActiveLayer(0);
+
+  expect(events).toEqual([
+    { type: 'viewchange', source: 'layeractive' },
+    { type: 'viewchange', source: 'layeractive' },
+  ]);
 });
 
 test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {

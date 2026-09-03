@@ -15,12 +15,25 @@ const presets = [
   { id: 'black', label: '画笔 1 (黑)', color: '#000000', type: 'brush' as const },
   { id: 'eraser', label: '橡皮擦', color: '#007aff', type: 'eraser' as const },
   { id: 'red', label: '画笔 2 (红)', color: '#ff3b30', type: 'brush' as const },
-  { id: 'eraser2', label: '橡皮擦 2', color: '#007aff', type: 'eraser' as const },
 ];
+
+const paper = {
+  layers: {
+    ids: ['layer-1', 'layer-2'],
+    count: 2,
+    activeId: 'layer-1',
+    add: () => 'layer-3',
+    remove: () => {},
+    setActive: () => {},
+  },
+  addEventListener: () => {},
+  removeEventListener: () => {},
+};
 
 function createToolbar() {
   document.body.innerHTML = '<div id="toolbar-root"></div>';
   const callbacks = {
+    paper,
     onClearLayer: vi.fn(),
     onRedo: vi.fn(),
     onSelectPreset: vi.fn(),
@@ -47,22 +60,22 @@ afterEach(() => {
 test('renders the selected preset as a pressed drawing tool', () => {
   createToolbar();
 
-  const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] .tools button[aria-pressed]'));
-  const black = toolButtons.find((button) => button.textContent === '画笔 1 (黑)')!;
-  const red = toolButtons.find((button) => button.textContent === '画笔 2 (红)')!;
+  const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] > div:first-child button[aria-pressed]'));
+  const black = toolButtons.find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+  const red = toolButtons.find((button) => button.textContent?.trim() === '画笔 2 (红)')!;
 
   expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   expect(document.querySelector('[role="group"][aria-label="图层列表"]')).not.toBeNull();
   expect(black.getAttribute('aria-pressed')).toBe('true');
   expect(red.textContent).toBe('画笔 2 (红)');
   expect(toolButtons.map((button) => button.textContent)).toEqual([
-    '画笔 1 (黑)', '橡皮擦', '画笔 2 (红)', '橡皮擦 2',
+    '画笔 1 (黑)', '橡皮擦', '画笔 2 (红)',
   ]);
 });
 
 test('requests a preset change and reflects the controller-selected preset', () => {
   const callbacks = createToolbar();
-  const red = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '画笔 2 (红)')!;
+  const red = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 2 (红)')!;
 
   act(() => red.click());
   expect(callbacks.onSelectPreset).toHaveBeenCalledWith('red');

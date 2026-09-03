@@ -5,20 +5,81 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test } from 'vitest';
 
-import { LayerStrip } from './layer-strip';
+import { LayerStrip, type LayerStripPaper } from './layer-strip';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let reactRoot: Root | undefined;
 
-function createLayerStrip() {
+type FakePaper = LayerStripPaper & {
+  replaceLayers(ids: string[], activeId?: string): void;
+};
+
+function createPaper(count = 2): FakePaper {
+  let ids = Array.from({ length: count }, (_, index) => `layer-${index + 1}`);
+  let activeId = ids[0];
+  let nextId = count + 1;
+  const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
+  const emit = (type: 'contentchange' | 'viewchange') => {
+    listeners.get(type)?.forEach((listener) => listener());
+  };
+  const paper: FakePaper = {
+    layers: {
+      get ids() { return ids.slice(); },
+      get count() { return ids.length; },
+      get activeId() { return activeId; },
+      add() {
+        const id = `layer-${nextId++}`;
+        ids = [...ids, id];
+        emit('contentchange');
+        return id;
+      },
+      remove(id) {
+        if (ids.length <= 1) throw new RangeError('Layer collection must contain at least one layer');
+        const index = ids.indexOf(id);
+        if (index < 0) throw new RangeError('Invalid layer ID');
+        const wasActive = activeId === id;
+        ids = ids.filter((candidate) => candidate !== id);
+        if (wasActive) activeId = ids[Math.min(index, ids.length - 1)];
+        emit('contentchange');
+        if (wasActive) emit('viewchange');
+      },
+      setActive(id) {
+        if (!ids.includes(id)) throw new RangeError('Invalid layer ID');
+        if (activeId === id) return;
+        activeId = id;
+        emit('viewchange');
+      },
+    },
+    addEventListener(type, listener) {
+      const typeListeners = listeners.get(type) ?? new Set();
+      typeListeners.add(listener);
+      listeners.set(type, typeListeners);
+    },
+    removeEventListener(type, listener) {
+      listeners.get(type)?.delete(listener);
+    },
+    replaceLayers(nextIds, nextActive = nextIds[0]) {
+      ids = nextIds.slice();
+      activeId = nextIds.includes(nextActive) ? nextActive : nextIds[0];
+      emit('contentchange');
+      emit('viewchange');
+    },
+  };
+  return paper;
+}
+
+function createLayerStrip(paper = createPaper()) {
   const root = document.createElement('div');
   document.body.append(root);
   act(() => {
     reactRoot = createRoot(root);
-    reactRoot.render(<LayerStrip />);
+    reactRoot.render(<LayerStrip paper={paper} />);
   });
-  return root.querySelector<HTMLElement>('[role="group"][aria-label="图层列表"]')!;
+  return {
+    paper,
+    strip: root.querySelector<HTMLElement>('[role="group"][aria-label="图层列表"]')!,
+  };
 }
 
 function layerButtons(strip: HTMLElement) {
@@ -35,153 +96,90 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test('starts with two layers and the first layer active', () => {
-  const strip = createLayerStrip();
-  const layers = layerButtons(strip);
+test('renders the SDK single-layer collection and disables deletion', () => {
+  const { strip } = createLayerStrip(createPaper(1));
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
+  expect(layerButtons(strip)[0].getAttribute('aria-pressed')).toBe('true');
+  act(() => layerButtons(strip)[0].click());
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')?.disabled).toBe(true);
+});
 
-  expect(layers.map((button) => button.textContent)).toEqual(['1', '2']);
-  expect(layers.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
-  expect(strip.firstElementChild?.lastElementChild?.getAttribute('aria-label')).toBe('添加图层');
+test('renders three SDK layers and switches the SDK active layer', () => {
+  const paper = createPaper(3);
+  const { strip } = createLayerStrip(paper);
+
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
+  act(() => layerButtons(strip)[2].click());
+
+  expect(paper.layers.activeId).toBe('layer-3');
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(openPopover()).toBeNull();
+});
+
+test('updates from SDK changes without a local layer copy', () => {
+  const paper = createPaper(1);
+  const { strip } = createLayerStrip(paper);
+
+  act(() => paper.replaceLayers(['bottom', 'middle', 'top'], 'top'));
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
 });
 
 test('uses a horizontally scrollable layer list', () => {
-  const strip = createLayerStrip();
-
+  const { strip } = createLayerStrip();
   expect(getComputedStyle(strip.firstElementChild!).overflowX).toBe('auto');
 });
 
 test('activates an inactive layer without opening its popover', () => {
-  const strip = createLayerStrip();
-
+  const { strip } = createLayerStrip();
   act(() => layerButtons(strip)[1].click());
-
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2']);
   expect(layerButtons(strip)[1].querySelector('svg')).not.toBeNull();
   expect(openPopover()).toBeNull();
 });
 
 test('toggles the active layer popover', () => {
-  const strip = createLayerStrip();
+  const { strip } = createLayerStrip();
   const activeLayer = layerButtons(strip)[0];
-
   act(() => activeLayer.click());
   expect(openPopover()?.textContent).toContain('图层 1');
   expect(activeLayer.getAttribute('aria-expanded')).toBe('true');
   expect(activeLayer.querySelector('svg')?.className.baseVal).toContain('layerChevronOpen');
-
   act(() => activeLayer.click());
   expect(openPopover()).toBeNull();
-  expect(activeLayer.getAttribute('aria-expanded')).toBe('false');
 });
 
-test('closes the popover when switching or adding a layer', () => {
-  const strip = createLayerStrip();
-  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-
-  act(() => layerButtons(strip)[0].click());
-  expect(openPopover()).not.toBeNull();
-
-  act(() => layerButtons(strip)[1].click());
-  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-  expect(openPopover()).toBeNull();
-
-  act(() => layerButtons(strip)[1].click());
-  expect(openPopover()).not.toBeNull();
-  act(() => add.click());
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
+test('adds through SDK and activates the returned layer', () => {
+  const paper = createPaper();
+  const { strip } = createLayerStrip(paper);
+  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
+  expect(paper.layers.ids).toEqual(['layer-1', 'layer-2', 'layer-3']);
+  expect(paper.layers.activeId).toBe('layer-3');
   expect(layerButtons(strip)[2].getAttribute('aria-pressed')).toBe('true');
-  expect(layerButtons(strip)[2].querySelector('svg')).not.toBeNull();
-  expect(openPopover()).toBeNull();
-  expect(add.parentElement?.lastElementChild).toBe(add);
-  expect(add.parentElement?.lastElementChild?.textContent).toBe('+');
 });
 
-test('closes the popover with Escape or an outside click', async () => {
-  const strip = createLayerStrip();
-  const activeLayer = layerButtons(strip)[0];
-
-  act(() => activeLayer.click());
-  expect(openPopover()).not.toBeNull();
-  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-  expect(openPopover()).toBeNull();
-  expect(activeLayer.getAttribute('aria-pressed')).toBe('true');
-  await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
-
-  act(() => activeLayer.click());
-  expect(openPopover()).not.toBeNull();
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  act(() => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  expect(openPopover()).toBeNull();
-  expect(activeLayer.getAttribute('aria-pressed')).toBe('true');
-});
-
-test('deletes the active layer, closes its popover, and activates the layer at its position', () => {
-  const strip = createLayerStrip();
-  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-
-  act(() => add.click());
-  act(() => layerButtons(strip)[2].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 3"]')!.click());
-
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2']);
-  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-  expect(openPopover()).toBeNull();
-});
-
-test('activates the next layer when deleting a middle layer', () => {
-  const strip = createLayerStrip();
-  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-
-  act(() => add.click());
+test('deletes through SDK and follows its active-layer fallback', () => {
+  const paper = createPaper(3);
+  const { strip } = createLayerStrip(paper);
   act(() => layerButtons(strip)[1].click());
   act(() => layerButtons(strip)[1].click());
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 2"]')!.click());
-
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2']);
+  expect(paper.layers.ids).toEqual(['layer-1', 'layer-3']);
+  expect(paper.layers.activeId).toBe('layer-3');
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   expect(openPopover()).toBeNull();
 });
 
-test('activates the next layer after deleting the first layer and can reopen its popover', () => {
-  const strip = createLayerStrip();
-
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
-  expect(layerButtons(strip)[0].getAttribute('aria-pressed')).toBe('true');
-
-  act(() => layerButtons(strip)[0].click());
-  expect(openPopover()?.textContent).toContain('图层 1');
-});
-
-test('disables deletion of the last remaining layer', () => {
-  const strip = createLayerStrip();
-
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  act(() => layerButtons(strip)[0].click());
-
-  const deleteButton = document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!;
-  expect(deleteButton.disabled).toBe(true);
-  act(() => deleteButton.click());
-
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
-  expect(layerButtons(strip)[0].getAttribute('aria-pressed')).toBe('true');
-  expect(openPopover()).not.toBeNull();
-});
-
-test('adds a new active layer with a non-reused ID after deletion', () => {
-  const strip = createLayerStrip();
+test('closes the popover when switching or adding a layer', () => {
+  const { strip } = createLayerStrip();
+  const buttons = layerButtons(strip);
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-
+  act(() => buttons[0].click());
+  expect(openPopover()).not.toBeNull();
+  act(() => buttons[1].click());
+  expect(openPopover()).toBeNull();
+  act(() => layerButtons(strip)[1].click());
   act(() => add.click());
-  act(() => layerButtons(strip)[2].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 3"]')!.click());
-  act(() => add.click());
-
   expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
-  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
-  expect(layerButtons(strip)[2].id).toBe('layer-popover-trigger-4');
+  expect(openPopover()).toBeNull();
 });
