@@ -7,9 +7,12 @@
     "scripts": {
         "dev": "npm run build:debug --workspace=n1paper && npm run dev --workspace=n1paper-app",
         "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-app",
-        "test": "npm run test --workspaces"
+        "test": "vitest run"
     },
     "author": "fqmoon",
     "license": "MIT",
-    "workspaces": ["packages/*"]
+    "workspaces": ["packages/*"],
+    "devDependencies": {
+        "vitest": "^2.1.9"
+    }
 }

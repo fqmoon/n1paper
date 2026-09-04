@@ -13,6 +13,7 @@ export default defineConfig({
     include: ['react/jsx-dev-runtime'],
   },
   test: {
+    name: 'app-browser',
     maxWorkers: 1,
     browser: {
       api: {

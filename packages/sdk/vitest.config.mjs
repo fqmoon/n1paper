@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    name: 'sdk-browser',
     maxWorkers: 1,
     include: ['src/**/*.test.mjs'],
     browser: {

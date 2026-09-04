@@ -20,7 +20,9 @@
 
 # 测试
 
-见根目录、SDK与App各自的 npm 脚本
+- 常规测试必须在根目录运行 `npm test`，由 `vitest.workspace.mjs` 统一调度 App browser、SDK browser 与 SDK node 测试。
+- 仅在调试特定项目时单独运行 App 或 SDK 测试；不得与根目录测试或同一项目的另一测试进程同时运行，以避免 browser API 端口冲突。
+- 其他脚本见根目录、SDK 与 App 各自的 npm 脚本。
 
 # 架构要点
 

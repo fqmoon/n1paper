@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    name: 'sdk-node',
     include: ['scripts/**/*.test.mjs'],
   },
 });
