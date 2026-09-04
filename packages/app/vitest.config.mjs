@@ -13,6 +13,7 @@ export default defineConfig({
     include: ['react/jsx-dev-runtime'],
   },
   test: {
+    maxWorkers: 1,
     browser: {
       api: {
         port: 9000,
