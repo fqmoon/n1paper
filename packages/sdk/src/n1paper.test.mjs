@@ -57,6 +57,7 @@ vi.mock('./layer.ts', () => ({
 import { LayerManager } from './layer-manager.ts';
 import { N1Paper } from './n1paper.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
 
 beforeEach(() => {
@@ -346,6 +347,70 @@ test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () =>
   expect(paper.layers.ids).toEqual(['bottom', 'middle', 'top']);
   expect(paper.activeLayerId).toBe('top');
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 0.5, 1]);
+});
+
+test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', () => {
+  const source = importEditor();
+  source.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'top', file: layerFile(2, -2, 2) },
+  ] }));
+  source.layers.setActive('top');
+  const exported = source.exportPaperFile();
+
+  const target = importEditor();
+  const events = [];
+  target.addEventListener('contentchange', (event) => events.push(event));
+  target.addEventListener('viewchange', (event) => events.push(event));
+  target.importPaperFile(exported);
+
+  expect(decodePaperFile(exported).activeLayerId).toBe('top');
+  expect(target.layers.ids).toEqual(['bottom', 'top']);
+  expect(target.activeLayerId).toBe('top');
+  expect(target._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 1]);
+  expect(target.getView()).toEqual({ left: 2, top: -2, zoom: 2 });
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'load' },
+    { type: 'viewchange', source: 'load' },
+  ]);
+});
+
+test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', () => {
+  const paper = importEditor();
+  paper.layers.setActive('top');
+  paper.importPaperFile(encodePaperFile({
+    layers: [
+      { id: 'bottom', file: layerFile(0, 0) },
+      { id: 'top', file: layerFile(1) },
+    ],
+    activeLayerId: 'bottom',
+  }));
+
+  expect(paper.activeLayerId).toBe('bottom');
+  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
+});
+
+test('N1Paper 导入无效活动层字段时保留原状态且不发送事件', () => {
+  const paper = importEditor();
+  const originalManager = paper._layerManager;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+  const valid = encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'top', file: layerFile(1) },
+  ] });
+  const malformed = (() => {
+    const container = decodeContainer(valid);
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    descriptor.activeLayerId = 'missing';
+    return encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+  })();
+
+  expect(() => paper.importPaperFile(malformed)).toThrow(/activeLayerId/);
+  expect(paper._layerManager).toBe(originalManager);
+  expect(paper.activeLayerId).toBe('bottom');
+  expect(events).toEqual([]);
 });
 
 test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', () => {

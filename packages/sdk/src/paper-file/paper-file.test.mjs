@@ -25,20 +25,47 @@ function rewriteDescriptor(input, mutate, payloads = undefined) {
 }
 
 describe('PAPER root file', () => {
-    test('round-trips stable IDs in descriptor and physical payload order', () => {
+    test('round-trips stable IDs, active layer, and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);
-        const encoded = encodePaperFile({ layers: layers(first, second) });
+        const encoded = encodePaperFile({ layers: layers(first, second), activeLayerId: 'layer-2' });
+        const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
 
-        expect(decodePaperFile(encoded).layers).toEqual(layers(first, second));
+        expect(descriptor.activeLayerId).toBe('layer-2');
+        expect(decodePaperFile(encoded)).toEqual({ layers: layers(first, second), activeLayerId: 'layer-2' });
 
-        const reordered = rewriteDescriptor(encoded, (descriptor) => {
-            descriptor.layers = [
+        const reordered = rewriteDescriptor(encoded, (nextDescriptor) => {
+            nextDescriptor.layers = [
                 { id: 'layer-1', containerIndex: 2 },
                 { id: 'layer-2', containerIndex: 1 },
             ];
         }, [second, first]);
-        expect(decodePaperFile(reordered).layers).toEqual(layers(first, second));
+        expect(decodePaperFile(reordered)).toEqual({ layers: layers(first, second), activeLayerId: 'layer-2' });
+    });
+
+    test.each([undefined, null])('accepts legacy PAPER files with %s activeLayerId', (activeLayerId) => {
+        const encoded = encodePaperFile({ layers: layers(emptyLayer(1), emptyLayer(2)) });
+        const legacy = rewriteDescriptor(encoded, (descriptor) => {
+            if (activeLayerId === undefined) delete descriptor.activeLayerId;
+            else descriptor.activeLayerId = activeLayerId;
+        });
+
+        expect(decodePaperFile(legacy).activeLayerId).toBeNull();
+    });
+
+    test.each([
+        ['empty string', ''],
+        ['non-string', 1],
+        ['unknown layer', 'missing'],
+    ])('rejects invalid active layer IDs (%s)', (_name, activeLayerId) => {
+        const encoded = encodePaperFile({ layers: layers(emptyLayer(1), emptyLayer(2)) });
+        const malformed = rewriteDescriptor(encoded, (descriptor) => { descriptor.activeLayerId = activeLayerId; });
+
+        expect(() => decodePaperFile(malformed)).toThrow(/activeLayerId/);
+    });
+
+    test('rejects an invalid active layer ID while encoding', () => {
+        expect(() => encodePaperFile({ layers: layers(emptyLayer(1)), activeLayerId: 'missing' })).toThrow(/activeLayerId/);
     });
 
     test.each([

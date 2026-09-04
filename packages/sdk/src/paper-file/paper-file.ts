@@ -21,6 +21,7 @@ export interface PaperLayerFile {
 
 export interface PaperFileData {
     layers: PaperLayerFile[];
+    activeLayerId: LayerId | null;
 }
 
 function fail(message: string): never {
@@ -62,11 +63,19 @@ function validateLayers(layers: unknown): PaperLayerFile[] {
 }
 
 /** Encode a PAPER root container from standalone LAYER files in display order. */
-export function encodePaperFile({ layers }: { layers: PaperLayerFile[] }): Uint8Array {
+export function encodePaperFile({
+    layers,
+    activeLayerId,
+}: { layers: PaperLayerFile[]; activeLayerId?: LayerId | null }): Uint8Array {
     const files = validateLayers(layers);
+    if (activeLayerId !== undefined && activeLayerId !== null) {
+        if (!isLayerId(activeLayerId)) fail('activeLayerId must be a non-empty string');
+        if (!files.some((file) => file.id === activeLayerId)) fail('activeLayerId must identify an existing layer');
+    }
     return encodeContainer({
         payloads: [
             encodeJsonPayload({
+                ...(activeLayerId === undefined || activeLayerId === null ? {} : { activeLayerId }),
                 layers: files.map((file, index) => ({ id: file.id, containerIndex: index + 1 })),
             }),
             ...files.map((entry) => entry.file),
@@ -102,7 +111,15 @@ export function decodePaperFile(input: unknown): PaperFileData {
     });
     if (orderedFiles.slice(1).some((file) => file === undefined)) fail('descriptor.layers must cover every direct child payload');
 
+    let activeLayerId: LayerId | null = null;
+    if (descriptor.activeLayerId !== undefined && descriptor.activeLayerId !== null) {
+        if (!isLayerId(descriptor.activeLayerId)) fail('descriptor.activeLayerId must be a non-empty string');
+        if (!ids.has(descriptor.activeLayerId)) fail('descriptor.activeLayerId must identify an existing layer');
+        activeLayerId = descriptor.activeLayerId;
+    }
+
     return {
+        activeLayerId,
         layers: layers.map(({ id, index }, listIndex) => {
             const file = orderedFiles[index]!;
             try {

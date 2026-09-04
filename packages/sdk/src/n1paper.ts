@@ -284,12 +284,12 @@ export class N1Paper {
       return { id, file: layer.exportLayerFile() };
     });
     if (changed) this._dispatchEvent('contentchange', 'commit');
-    return encodePaperFile({ layers });
+    return encodePaperFile({ layers, activeLayerId: this._layerManager.activeId });
   }
 
   importPaperFile(input: unknown): void {
     this._assertIdle();
-    const { layers } = decodePaperFile(input);
+    const { layers, activeLayerId } = decodePaperFile(input);
     const candidates: { id: LayerId; layer: Layer }[] = [];
     let nextManager: LayerManager<Layer> | null = null;
     try {
@@ -298,7 +298,11 @@ export class N1Paper {
         candidates.push({ id, layer });
         layer.importLayerFile(file);
       }
-      nextManager = LayerManager.fromEntries(() => this._createLayer(), candidates, this._layerManager.activeId);
+      nextManager = LayerManager.fromEntries(
+        () => this._createLayer(),
+        candidates,
+        activeLayerId ?? this._layerManager.activeId,
+      );
       this._applyLayerRuntimeState(nextManager.layers, nextManager.activeIndex);
     } catch (error) {
       if (nextManager) nextManager.destroy();

@@ -125,6 +125,17 @@ test('updates from SDK changes without a local layer copy', () => {
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
 });
 
+test('restores the active visual state after a PAPER load', () => {
+  const paper = createPaper(1);
+  const { strip } = createLayerStrip(paper);
+
+  act(() => paper.replaceLayers(['bottom', 'top'], 'top'));
+
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  expect(layerButtons(strip)[1].querySelector('svg')).not.toBeNull();
+  expect(openPopover()).toBeNull();
+});
+
 test('uses a horizontally scrollable layer list', () => {
   const { strip } = createLayerStrip();
   expect(getComputedStyle(strip.firstElementChild!).overflowX).toBe('auto');
