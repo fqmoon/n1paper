@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test } from 'vitest';
 
@@ -69,12 +69,17 @@ function createPaper(count = 2): FakePaper {
   return paper;
 }
 
+function ControlledLayerStrip({ paper }: { paper: LayerStripPaper }) {
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  return <LayerStrip paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} />;
+}
+
 function createLayerStrip(paper = createPaper()) {
   const root = document.createElement('div');
   document.body.append(root);
   act(() => {
     reactRoot = createRoot(root);
-    reactRoot.render(<LayerStrip paper={paper} />);
+    reactRoot.render(<ControlledLayerStrip paper={paper} />);
   });
   return {
     paper,

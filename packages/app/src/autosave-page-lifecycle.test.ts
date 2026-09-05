@@ -68,3 +68,26 @@ test('beforeunload ends input, immediately saves, and prevents navigation when d
   expect(scheduler.requestImmediateSave).toHaveBeenCalledOnce();
   expect(event.defaultPrevented).toBe(true);
 });
+
+test('beforeunload prevents navigation for a dirty Shader draft without autosave', () => {
+  const scheduler = new SchedulerStub();
+  let dirty = false;
+  const listeners = new Set<(value: boolean) => void>();
+  const shaderDraft = {
+    get hasUnsavedChanges() { return dirty; },
+    subscribeUnsavedChanges(listener: (value: boolean) => void) {
+      listeners.add(listener);
+      listener(dirty);
+      return () => listeners.delete(listener);
+    },
+  };
+  cleanup = installAutosavePageLifecycle(scheduler, () => {}, document, window, shaderDraft);
+  dirty = true;
+  listeners.forEach((listener) => listener(true));
+  const event = new Event('beforeunload', { cancelable: true });
+
+  window.dispatchEvent(event);
+
+  expect(scheduler.requestImmediateSave).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(true);
+});

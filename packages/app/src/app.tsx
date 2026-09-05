@@ -12,6 +12,8 @@ import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
+import { DEFAULT_WGSL_SOURCE, ShaderEditorWindow } from './shader-editor/shader-editor-window';
+import { useShaderEditorSession } from './shader-editor/shader-editor-session';
 
 type Preset = ToolbarPreset & { brush: Brush };
 type WorkspaceSession = {
@@ -24,7 +26,6 @@ const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
 const presets: Record<string, Preset> = {
   black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), label: '画笔 1 (黑)', color: '#000000', id: 'black', type: 'brush' },
   eraser: { brush: eraserBrush, label: '橡皮擦', color: '#007aff', id: 'eraser', type: 'eraser' },
-  red: { brush: new Brush({ baseWidth: 0.01, color: hexToU32RGBA('#ff0000') }), label: '画笔 2 (红)', color: '#ff3b30', id: 'red', type: 'brush' },
 };
 
 export function App() {
@@ -42,6 +43,16 @@ export function App() {
   const statusEventsRef = useRef(new EventTarget());
   const statusElementRef = useRef<HTMLDivElement>(null);
   const workspaceBusyRef = useRef(false);
+
+  const shaderEditor = useShaderEditorSession({});
+  const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
+
+  const openShaderWindow = () => {
+    const layerId = paper?.layers.activeId;
+    const paperId = workspaceRef.current?.getCurrentPaperId();
+    if (!layerId || !paperId) return;
+    shaderSession.open({ paperId, layerId }, DEFAULT_WGSL_SOURCE);
+  };
 
   const selectPreset = (id: string) => {
     const preset = presets[id];
@@ -128,7 +139,7 @@ export function App() {
         removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave, () => {
           try { inputRef.current?.endActiveStroke(); }
           catch { /* The unload confirmation still protects unsaved content. */ }
-        });
+        }, document, window, shaderSession);
         handleChange = (event) => {
           if (event.source !== 'load') autosave.requestAutoSave();
         };
@@ -163,6 +174,7 @@ export function App() {
         return;
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        if (event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable)) return;
         event.preventDefault();
         event.shiftKey ? paper.redo() : paper.undo();
       }
@@ -200,7 +212,10 @@ export function App() {
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
               onSelectPreset={selectPreset}
-              onClearLayer={() => { if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer(); }}
+              onClearLayer={() => {
+                if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
+              }}
+              onEditShader={openShaderWindow}
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
             />}
@@ -209,6 +224,17 @@ export function App() {
           </div>
         </main>
       </div>
+      {shaderTarget && (
+        <ShaderEditorWindow
+          target={shaderTarget}
+          draft={shaderDraft}
+          dirty={shaderDirty}
+          onDraftChange={shaderSession.changeDraft}
+          onApply={shaderSession.apply}
+          onReset={() => { shaderSession.reset(); }}
+          onRequestClose={shaderSession.requestClose}
+        />
+      )}
       <div className="workspace-loading" role="status" aria-live="polite" hidden={!loading}>
         <span className="workspace-loading-spinner" aria-hidden="true"></span>
         <span>正在处理 Paper…</span>

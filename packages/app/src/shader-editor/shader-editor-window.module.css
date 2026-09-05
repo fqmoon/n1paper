@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgb(22 28 40 / 14%);
+  backdrop-filter: blur(3px);
+}
+
+.modal {
+  position: fixed;
+  inset: 5vh 4vw;
+  z-index: 1501;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: var(--radius-panel);
+  background: rgb(255 255 255 / 72%);
+  color: var(--text-primary);
+  box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 25%);
+  outline: none;
+  backdrop-filter: blur(12px);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.title { margin: 0; font-size: 0.95rem; font-weight: 650; }
+.target { margin-top: 0.2rem; color: var(--text-secondary); font-size: 0.72rem; }
+.closeButton { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.closeButton:hover { background: var(--control-quiet-bg); }
+
+.editorBody { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 0.5rem; padding: 0.9rem; }
+.editorBody textarea { flex: 1; min-height: 0; resize: none; padding: 0.75rem; border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 96%); color: #202631; font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.editorBody textarea:focus { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+.status { font-size: 0.75rem; }
+.status[data-compile-state='success'] { color: #19734a; }
+
+.footer { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 0.9rem; border-top: 1px solid var(--border); }
+.footer button { padding: 0.45rem 0.8rem; border: 1px solid var(--surface-border); border-radius: 8px; background: var(--control-quiet-bg); color: var(--text-primary); cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 600; }
+.footer button:hover { background: var(--control-focus); }
+.footerSpacer { flex: 1; }
+
+@media (max-width: 40rem) {
+  .modal { inset: 0; border-radius: 0; }
+}

@@ -14,7 +14,6 @@ let reactRoot: Root | undefined;
 const presets = [
   { id: 'black', label: '画笔 1 (黑)', color: '#000000', type: 'brush' as const },
   { id: 'eraser', label: '橡皮擦', color: '#007aff', type: 'eraser' as const },
-  { id: 'red', label: '画笔 2 (红)', color: '#ff3b30', type: 'brush' as const },
 ];
 
 const paper = {
@@ -62,26 +61,46 @@ test('renders the selected preset as a pressed drawing tool', () => {
 
   const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] > div:first-child button[aria-pressed]'));
   const black = toolButtons.find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-  const red = toolButtons.find((button) => button.textContent?.trim() === '画笔 2 (红)')!;
-
   expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   expect(document.querySelector('[role="group"][aria-label="图层列表"]')).not.toBeNull();
   expect(black.getAttribute('aria-pressed')).toBe('true');
-  expect(red.textContent).toBe('画笔 2 (红)');
-  expect(toolButtons.map((button) => button.textContent)).toEqual([
-    '画笔 1 (黑)', '橡皮擦', '画笔 2 (红)',
-  ]);
+  expect(toolButtons.map((button) => button.textContent)).toEqual(['画笔 1 (黑)', '橡皮擦']);
 });
 
-test('requests a preset change and reflects the controller-selected preset', () => {
+test('selects black normally when it is inactive', () => {
   const callbacks = createToolbar();
-  const red = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 2 (红)')!;
+  act(() => reactRoot?.render(<Toolbar presets={presets} selectedPreset="eraser" {...callbacks} />));
+  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!.click());
+  expect(callbacks.onSelectPreset).toHaveBeenCalledWith('black');
+});
 
-  act(() => red.click());
-  expect(callbacks.onSelectPreset).toHaveBeenCalledWith('red');
+test('opens and toggles the Brush Popover only on a repeated active black click', () => {
+  const callbacks = createToolbar();
+  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
 
-  act(() => reactRoot?.render(<Toolbar presets={presets} selectedPreset="red" {...callbacks} />));
-  expect(red.getAttribute('aria-pressed')).toBe('true');
+  act(() => black.click());
+  expect(callbacks.onSelectPreset).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
+  act(() => black.click());
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+});
+
+test('keeps the Brush and Layer popovers mutually exclusive', () => {
+  createToolbar();
+  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
+
+  act(() => activeLayer.click());
+  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).not.toBeNull();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+
+  act(() => black.click());
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
+  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
+
+  act(() => activeLayer.click());
+  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).not.toBeNull();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
 test('clears only when the controller reports the eraser is already selected', () => {

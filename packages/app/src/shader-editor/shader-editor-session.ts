@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { useRef, useSyncExternalStore } from 'react';
+
+import { DEFAULT_WGSL_SOURCE, type ShaderTarget } from './shader-editor-window';
+
+export interface ShaderEditorSessionSnapshot {
+  target: ShaderTarget | null;
+  draft: string;
+  committedSource: string;
+}
+
+export interface ShaderEditorSessionOptions {
+  onApply?(source: string, target: ShaderTarget): void;
+  confirmDiscard?(message: string): boolean;
+}
+
+/** Owns the lifetime and dirty policy of one modal Shader Editor session. */
+export class ShaderEditorSession {
+  private options: ShaderEditorSessionOptions;
+  private listeners = new Set<() => void>();
+  private snapshot: ShaderEditorSessionSnapshot = {
+    target: null,
+    draft: '',
+    committedSource: '',
+  };
+
+  constructor(options: ShaderEditorSessionOptions) {
+    this.options = options;
+  }
+
+  updateOptions(options: ShaderEditorSessionOptions) {
+    this.options = options;
+  }
+
+  getSnapshot = () => this.snapshot;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  get hasUnsavedChanges() {
+    return this.isDirty();
+  }
+
+  subscribeUnsavedChanges(listener: (hasUnsavedChanges: boolean) => void) {
+    const notify = () => listener(this.isDirty());
+    const unsubscribe = this.subscribe(notify);
+    notify();
+    return unsubscribe;
+  }
+
+  isDirty() {
+    return this.snapshot.target !== null && this.snapshot.draft !== this.snapshot.committedSource;
+  }
+
+  private notify() {
+    for (const listener of this.listeners) listener();
+  }
+
+  private setSnapshot(changes: Partial<ShaderEditorSessionSnapshot>) {
+    this.snapshot = { ...this.snapshot, ...changes };
+    this.notify();
+  }
+
+  private confirmDiscard() {
+    return this.options.confirmDiscard?.('WGSL 草稿尚未应用，确定丢弃并继续吗？') ?? window.confirm('WGSL 草稿尚未应用，确定丢弃并继续吗？');
+  }
+
+  /** Close the window, asking before dropping an unapplied draft. */
+  requestClose = () => {
+    if (!this.snapshot.target) return true;
+    if (this.isDirty() && !this.confirmDiscard()) return false;
+    this.setSnapshot({ target: null, draft: '', committedSource: '' });
+    return true;
+  };
+
+  /** Open a session. Its target remains fixed until the modal is closed. */
+  open = (target: ShaderTarget, committedSource: string) => {
+    const current = this.snapshot.target;
+    if (current) return current.paperId === target.paperId && current.layerId === target.layerId;
+    this.setSnapshot({ target, draft: committedSource, committedSource });
+    return true;
+  };
+
+  changeDraft = (draft: string) => {
+    if (!this.snapshot.target) return;
+    this.setSnapshot({ draft });
+  };
+
+  apply = (source: string) => {
+    const target = this.snapshot.target;
+    if (!target) return;
+    this.options.onApply?.(source, target);
+    this.setSnapshot({ draft: source, committedSource: source });
+  };
+
+  /** Reset is an editor-local overwrite: confirm, but keep the window open. */
+  reset = (source: string = DEFAULT_WGSL_SOURCE) => {
+    if (!this.snapshot.target) return false;
+    if (this.isDirty() && !this.confirmDiscard()) return false;
+    this.setSnapshot({ draft: source });
+    return true;
+  };
+}
+
+export function useShaderEditorSession(options: ShaderEditorSessionOptions) {
+  const sessionRef = useRef<ShaderEditorSession | null>(null);
+  if (!sessionRef.current) sessionRef.current = new ShaderEditorSession(options);
+  else sessionRef.current.updateOptions(options);
+  const session = sessionRef.current;
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
+  return { session, ...snapshot, dirty: session.isDirty() };
+}

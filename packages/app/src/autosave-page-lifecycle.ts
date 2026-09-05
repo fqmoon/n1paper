@@ -7,25 +7,33 @@ interface AutosaveLifecycleScheduler {
   subscribeUnsavedChanges(listener: (hasUnsavedChanges: boolean) => void): () => void;
 }
 
+interface ShaderDraftLifecycle {
+  readonly hasUnsavedChanges: boolean;
+  subscribeUnsavedChanges(listener: (hasUnsavedChanges: boolean) => void): () => void;
+}
+
 /** Install browser lifecycle fallbacks for pending autosaves. */
 export function installAutosavePageLifecycle(
   autosave: AutosaveLifecycleScheduler,
   endActiveStroke: () => void = () => {},
   documentTarget: Document = document,
   windowTarget: Window = window,
+  shaderDraft?: ShaderDraftLifecycle,
 ): () => void {
   let beforeUnloadRegistered = false;
+  const hasUnsavedChanges = () => autosave.hasUnsavedChanges || Boolean(shaderDraft?.hasUnsavedChanges);
   const handleBeforeUnload = (event: BeforeUnloadEvent) => {
     endActiveStroke();
-    if (!autosave.hasUnsavedChanges) return;
-    autosave.requestImmediateSave();
+    if (autosave.hasUnsavedChanges) autosave.requestImmediateSave();
+    if (!hasUnsavedChanges()) return;
     event.preventDefault();
     event.returnValue = true;
   };
-  const syncBeforeUnload = (hasUnsavedChanges: boolean) => {
-    if (hasUnsavedChanges === beforeUnloadRegistered) return;
-    beforeUnloadRegistered = hasUnsavedChanges;
-    if (hasUnsavedChanges) windowTarget.addEventListener('beforeunload', handleBeforeUnload);
+  const syncBeforeUnload = () => {
+    const shouldRegister = hasUnsavedChanges();
+    if (shouldRegister === beforeUnloadRegistered) return;
+    beforeUnloadRegistered = shouldRegister;
+    if (shouldRegister) windowTarget.addEventListener('beforeunload', handleBeforeUnload);
     else windowTarget.removeEventListener('beforeunload', handleBeforeUnload);
   };
   const handleVisibilityChange = () => {
@@ -35,10 +43,12 @@ export function installAutosavePageLifecycle(
     }
   };
 
-  const unsubscribe = autosave.subscribeUnsavedChanges(syncBeforeUnload);
+  const unsubscribeAutosave = autosave.subscribeUnsavedChanges(syncBeforeUnload);
+  const unsubscribeShaderDraft = shaderDraft?.subscribeUnsavedChanges(syncBeforeUnload);
   documentTarget.addEventListener('visibilitychange', handleVisibilityChange);
   return () => {
-    unsubscribe();
+    unsubscribeAutosave();
+    unsubscribeShaderDraft?.();
     documentTarget.removeEventListener('visibilitychange', handleVisibilityChange);
     if (beforeUnloadRegistered) windowTarget.removeEventListener('beforeunload', handleBeforeUnload);
   };
