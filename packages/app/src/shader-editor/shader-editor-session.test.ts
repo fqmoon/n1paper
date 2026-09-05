@@ -81,27 +81,15 @@ test('keeps its target fixed for the open modal session', () => {
   expect(confirmDiscard).not.toHaveBeenCalled();
 });
 
-test('declined reset preserves the dirty draft', () => {
-  const session = createSession();
-  session.open(target, 'source');
-  session.changeDraft('edited');
-
-  expect(session.reset('default')).toBe(false);
-  expect(session.getSnapshot().draft).toBe('edited');
-});
-
-test('apply updates the dirty baseline and reset confirms an overwrite', () => {
+test('apply updates the dirty baseline', () => {
   const onApply = vi.fn();
-  confirmDiscard = vi.fn(() => true);
-  const session = new ShaderEditorSession({ confirmDiscard, onApply });
+  const session = new ShaderEditorSession({ onApply });
   session.open(target, 'source');
   session.changeDraft('edited');
   session.apply('edited');
 
   expect(session.hasUnsavedChanges).toBe(false);
   expect(onApply).toHaveBeenCalledWith('edited', target);
-  expect(session.reset('default')).toBe(true);
-  expect(session.hasUnsavedChanges).toBe(true);
 });
 
 test('does not update the baseline when applying externally fails', () => {

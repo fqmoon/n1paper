@@ -25,7 +25,6 @@ function renderEditor(overrides: Partial<React.ComponentProps<typeof ShaderEdito
     dirty: false,
     onDraftChange: vi.fn(),
     onApply: vi.fn(),
-    onReset: vi.fn(),
     onRequestClose: vi.fn(() => true),
     ...overrides,
   };
@@ -38,7 +37,7 @@ function renderEditor(overrides: Partial<React.ComponentProps<typeof ShaderEdito
   return values;
 }
 
-test('is a modal editor with a backdrop, fixed target, draft, reset, and apply controls', () => {
+test('is a modal editor with a backdrop, fixed target, draft, and apply controls', () => {
   const values = renderEditor();
   const modal = document.querySelector('[data-slot="shader-editor-modal"]')!;
   expect(modal.getAttribute('role')).toBe('dialog');
@@ -56,22 +55,32 @@ test('is a modal editor with a backdrop, fixed target, draft, reset, and apply c
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
-test('applies the draft and remains open, while reset restores the mock source', () => {
-  const values = renderEditor({ draft: 'draft source' });
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Apply')!.click());
-  expect(values.onApply).toHaveBeenCalledWith('draft source');
+test('rejects outside presses with visual feedback instead of requesting a close', () => {
+  const onRequestClose = vi.fn(() => true);
+  renderEditor({ onRequestClose });
+  const backdrop = document.querySelector<HTMLElement>('[data-slot="shader-editor-backdrop"]')!;
+
+  act(() => backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 })));
+
+  expect(onRequestClose).not.toHaveBeenCalled();
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Reset')!.click());
-  expect(values.onReset).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')!.className).toContain('invalidDismissal');
 });
 
-test('uses the same close handler for the header close button and Discard', () => {
+test('applies the draft and remains open', () => {
+  const values = renderEditor({ draft: 'draft source' });
+  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '应用')!.click());
+  expect(values.onApply).toHaveBeenCalledWith('draft source');
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
+  expect(Array.from(document.querySelectorAll('button')).some((button) => button.textContent === '重置')).toBe(false);
+});
+
+test('uses the header close button as the explicit close action', () => {
   const onRequestClose = vi.fn(() => false);
   renderEditor({ onRequestClose });
 
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Discard')!.click());
 
-  expect(onRequestClose).toHaveBeenCalledTimes(2);
+  expect(onRequestClose).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
 });

@@ -3,7 +3,7 @@
 
 import { useRef, useSyncExternalStore } from 'react';
 
-import { DEFAULT_WGSL_SOURCE, type ShaderTarget } from './shader-editor-window';
+import type { ShaderTarget } from './shader-editor-window';
 
 export interface ShaderEditorSessionSnapshot {
   target: ShaderTarget | null;
@@ -97,13 +97,6 @@ export class ShaderEditorSession {
     this.setSnapshot({ draft: source, committedSource: source });
   };
 
-  /** Reset is an editor-local overwrite: confirm, but keep the window open. */
-  reset = (source: string = DEFAULT_WGSL_SOURCE) => {
-    if (!this.snapshot.target) return false;
-    if (this.isDirty() && !this.confirmDiscard()) return false;
-    this.setSnapshot({ draft: source });
-    return true;
-  };
 }
 
 export function useShaderEditorSession(options: ShaderEditorSessionOptions) {

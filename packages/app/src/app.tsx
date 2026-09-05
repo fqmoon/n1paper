@@ -231,7 +231,6 @@ export function App() {
           dirty={shaderDirty}
           onDraftChange={shaderSession.changeDraft}
           onApply={shaderSession.apply}
-          onReset={() => { shaderSession.reset(); }}
           onRequestClose={shaderSession.requestClose}
         />
       )}

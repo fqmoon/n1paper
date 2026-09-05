@@ -5,8 +5,13 @@
   position: fixed;
   inset: 0;
   z-index: 1500;
-  background: rgb(22 28 40 / 14%);
-  backdrop-filter: blur(3px);
+}
+
+@keyframes invalid-dismissal {
+  50% {
+    border-color: rgb(196 66 66 / 90%);
+    box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 25%), 0 0 0 0.25rem rgb(196 66 66 / 24%);
+  }
 }
 
 .modal {
@@ -23,8 +28,9 @@
   color: var(--text-primary);
   box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 25%);
   outline: none;
-  backdrop-filter: blur(12px);
 }
+
+.invalidDismissal { animation: invalid-dismissal 180ms ease-in-out 2; }
 
 .header {
   display: flex;
@@ -37,9 +43,8 @@
 .target { margin-top: 0.2rem; color: var(--text-secondary); font-size: 0.72rem; }
 .closeButton { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
 .closeButton:hover { background: var(--control-quiet-bg); }
-
 .editorBody { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 0.5rem; padding: 0.9rem; }
-.editorBody textarea { flex: 1; min-height: 0; resize: none; padding: 0.75rem; border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 96%); color: #202631; font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.editorBody textarea { flex: 1; min-height: 0; resize: none; padding: 0.75rem; border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 64%); color: #202631; font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .editorBody textarea:focus { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 .status { font-size: 0.75rem; }
 .status[data-compile-state='success'] { color: #19734a; }

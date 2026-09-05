@@ -3,6 +3,7 @@
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
+import { useRef } from 'react';
 
 import styles from './shader-editor-window.module.css';
 
@@ -17,7 +18,6 @@ interface ShaderEditorWindowProps {
   dirty: boolean;
   onDraftChange(draft: string): void;
   onApply(source: string): void;
-  onReset(): void;
   onRequestClose(): boolean;
 }
 
@@ -27,20 +27,33 @@ export function ShaderEditorWindow({
   dirty,
   onDraftChange,
   onApply,
-  onReset,
   onRequestClose,
 }: ShaderEditorWindowProps) {
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  function indicateInvalidDismissal() {
+    const modal = modalRef.current;
+    if (!modal) return;
+
+    modal.classList.remove(styles.invalidDismissal);
+    void modal.offsetWidth;
+    modal.classList.add(styles.invalidDismissal);
+  }
+
   return (
     <DialogPrimitive.Root
       open
       modal
       onOpenChange={(open, eventDetails) => {
-        if (!open && !onRequestClose()) eventDetails.cancel();
+        if (!open) {
+          eventDetails.cancel();
+          indicateInvalidDismissal();
+        }
       }}
     >
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop data-slot="shader-editor-backdrop" className={styles.backdrop} />
-        <DialogPrimitive.Popup data-slot="shader-editor-modal" className={styles.modal} aria-label="Shader Editor">
+        <DialogPrimitive.Popup ref={modalRef} data-slot="shader-editor-modal" className={styles.modal} aria-label="Shader Editor">
           <div className={styles.header}>
             <div>
               <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
@@ -62,10 +75,8 @@ export function ShaderEditorWindow({
             </div>
           </div>
           <div className={styles.footer}>
-            <button type="button" onClick={onReset}>Reset</button>
             <span className={styles.footerSpacer} />
-            <button type="button" onClick={() => onApply(draft)}>Apply</button>
-            <button type="button" onClick={onRequestClose}>Discard</button>
+            <button type="button" onClick={() => onApply(draft)}>应用</button>
           </div>
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
