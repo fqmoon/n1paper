@@ -9,37 +9,39 @@
 
 核心方向：
 
-- Material 数据属于 Layer，并随 Layer 持久化。
+- BrushMaterial 数据属于 Layer，并随 Layer 持久化。
 - Brush 是用户交互入口，Brush 面板最终演进为 Inspector。
 - 每个 Layer 保存完整 Shader 源码，不使用任何 Shader / Material 引用。
 - 默认画笔也必须保存完整 Shader 副本，不存在 `builtin/default` 之类运行时引用。
-- Material Library 采用严格的 Copy Semantics：从库中应用材质时复制完整数据，之后与库完全解耦。
+- BrushMaterial Library 采用严格的 Copy Semantics：从库中应用材质时复制完整数据，之后与库完全解耦。
 - 第一阶段只完成 Mock UI，不接真实 Shader 数据与编译逻辑。
 
 ---
 
 ## 核心概念
 
-### Layer 与 Material
+### Layer 与 BrushMaterial
 
-Material 是 Layer 的渲染配置实体。
+BrushMaterial 是 Layer 的笔刷渲染配置实体。未来若引入 PaperMaterial，它属于 Paper，不与 BrushMaterial 混用。
 
 ```text
 Paper
 └─ Layer
    ├─ Stroke Data
    ├─ View
-   └─ Material
-      ├─ WGSL
+   └─ BrushMaterial
+      ├─ Type
+      ├─ Version
+      ├─ WGSL Source
       ├─ Parameters
       └─ Metadata
 ```
 
-第一阶段无需实现完整 `Material` 数据结构，但后续实现必须以该方向为目标。
+第一阶段无需实现完整 `BrushMaterial` 数据结构，但后续实现必须以该方向为目标。
 
 ### Brush 与 Inspector
 
-Brush 是 Material 的主要 UI 入口。
+Brush 是 BrushMaterial 的主要 UI 入口。
 
 ```text
 Toolbar
@@ -53,16 +55,16 @@ Material Inspector
 
 Brush Popover 在第一阶段只是 Mock 面板，但结构应允许后续直接扩展为 Inspector，不应再做一次入口迁移。
 
-### Material Library
+### BrushMaterial Library
 
-Material Library 是模板库，而不是共享资源系统。
+BrushMaterial Library 是模板库，而不是共享资源系统。
 
 ```text
-Material Library
+BrushMaterial Library
       |
       | COPY
       v
-Layer.material
+Layer.brushMaterial
 ```
 
 复制完成后：
@@ -217,35 +219,97 @@ Shader Editor 的状态和 textarea 逻辑不放入 `toolbar.tsx` 或 Layer Popo
 
 ---
 
-# Phase 2：Material 核心数据模型
+# Phase 1.5：Layer 对象化公共接口
 
 ## 目标
 
-让 Material 成为 Layer 的正式运行时数据。
+将当前以 `LayerId` 为主的 Layer 公共 API 改为对象式 API。调用方通过 `PaperLayer` 操作 Layer，而不是在常规业务操作中传递 Layer ID。
 
-先保持 Material 极简，不引入 Inspector schema。
+`LayerId` 仍是内部 LayerManager 的资源定位键，也是 PAPER 文件中的稳定持久化身份；它不是 WASM handle。当前内部 `Layer` 混合了 GPU、WASM、笔画和渲染资源，不直接作为公共对象暴露。
 
-建议第一版：
+## SDK API
 
 ```ts
-interface LayerMaterial {
+const layer = paper.layers.active;
+
+paper.layers.items;
+paper.layers.activate(layer);
+paper.layers.move(layer, 0);
+paper.layers.remove(layer);
+
+const createdLayer = paper.layers.add();
+```
+
+```ts
+interface PaperLayers {
+  readonly items: readonly PaperLayer[];
+  readonly active: PaperLayer | null;
+
+  add(index?: number): PaperLayer;
+  remove(layer: PaperLayer): void;
+  move(layer: PaperLayer, index: number): boolean;
+  activate(layer: PaperLayer): void;
+}
+
+interface PaperLayer {
+  readonly id: string;
+}
+```
+
+`PaperLayer.id` 仅用于 React key、日志和持久化互操作，不作为常规 Layer 操作的入参。Phase 2 在 `PaperLayer` 上增加 BrushMaterial 能力。
+
+## 对象生命周期
+
+- 同一 Paper 生命周期内，新增、重排和切换 active Layer 不改变既有 `PaperLayer` 的对象身份。
+- 删除 Layer、销毁 Paper 或成功导入 Paper 后，对应旧 `PaperLayer` 立即失效；后续访问必须报错，不能静默指向新 Layer。
+- 成功导入会替换整个内部 Layer 集合，即使导入后的 Layer ID 恰好相同，导入前的 `PaperLayer` 仍然失效。
+- 内部 LayerManager 继续以 LayerId 管理资源；`PaperLayer` 只是公共领域对象和内部运行时对象之间的边界。
+- `N1Paper` 内部绘制逻辑改用私有的 active runtime Layer 查询，不再通过公共 getter 泄露内部 `Layer`。
+
+## Phase 1.5 验收
+
+- `paper.layers` 以 `items`、`active` 和 `PaperLayer` 对象提供 Layer 管理能力。
+- 新建、删除、重排、切换 active Layer 的行为与现有实现一致。
+- Layer Strip 等 App 调用方消费对象式接口，不再以 Layer ID 作为常规操作参数。
+- 导入、删除和销毁后的旧对象不会访问或修改任何存活 Layer。
+- PAPER 文件中的 Layer ID 与内部 LayerManager 的资源管理语义不变。
+
+---
+
+# Phase 2：BrushMaterial 核心运行时数据模型
+
+## 目标
+
+让 BrushMaterial 成为 Layer 的正式运行时数据。先保持 BrushMaterial 极简，不引入 Inspector schema、编译或持久化。
+
+```ts
+interface BrushMaterialState {
+  type: 'wgsl';
+  version: number;
   shaderSource: string;
 }
 ```
 
-Layer 在可用状态下必须始终拥有 Material。
+- `type` 表示源码类型；第一版固定为 `'wgsl'`，为未来扩展其他材质/源码类型预留标签。
+- `version` 是 BrushMaterial 自身的数字版本号；第一版为 `1`，不是 SDK 或 WGSL 规范版本。
+- `shaderSource` 保存完整源码文本，字段命名在运行时和后续持久化中保持一致。
+- Layer 在可用状态下必须始终拥有 BrushMaterial。
 
-## 默认 Material
+## 默认 BrushMaterial
+
+SDK 的 `DEFAULT_WGSL_SOURCE` 是当前 `stroke.wgsl` 的完整源码，也是默认 BrushMaterial 和现有默认 renderer 的唯一权威来源。App Phase 1 的 Mock WGSL 与此无关，不参与 Phase 2。
 
 新建 Layer 时：
 
 ```text
-createLayer
+create Layer
    ↓
-copy DEFAULT_SHADER_SOURCE
+create a fresh BrushMaterial state
    ↓
-Layer.material.shaderSource
+copy DEFAULT_WGSL_SOURCE into shaderSource
 ```
+
+每个 Layer 必须创建独立的 BrushMaterial 状态对象。字符串本身不可变，复制默认源码不形成 Shader、Material 或插件引用。
 
 禁止通过以下方式表达默认 Shader：
 
@@ -256,29 +320,58 @@ pluginId
 materialRef
 ```
 
-默认 Shader 只是创建时复制进去的一份普通 WGSL。
-
 ## SDK API
 
-建议提供 Layer 级 API，而不是只提供 active-layer 隐式接口。
-
-示意：
+Phase 1.5 的对象式 Layer API 上增加 BrushMaterial 对象：
 
 ```ts
-paper.layers.getMaterial(layerId)
-paper.layers.getShader(layerId)
-paper.layers.setShader(layerId, source)
+const material = paper.layers.active?.getBrushMaterial();
+
+material?.getType();
+material?.getVersion();
+material?.getShaderSource();
+material?.setShaderSource(source);
 ```
 
-active layer 可以有便利包装，但不应成为唯一能力。
+```ts
+interface PaperLayer {
+  readonly id: string;
+  getBrushMaterial(): BrushMaterial;
+}
+
+interface BrushMaterial {
+  getType(): 'wgsl';
+  getVersion(): number;
+  getShaderSource(): string;
+  setShaderSource(source: string): void;
+}
+```
+
+`setShaderSource()` 只修改所属 Layer 的 runtime BrushMaterial：
+
+- 接受未编译、尚未验证的源码；Phase 2 不验证 WGSL 语法、Engine ABI 或 GPU pipeline。
+- 拒绝空白字符串，但对接受的文本逐字保存，不 trim、格式化或替换内容。
+- 写入不改变 `type` 或 `version`；调用方不能直接修改这两个字段。
+- Layer 已删除、Paper 已销毁、Paper 已导入替换，或存在 active stroke 时拒绝修改。
+
+## Runtime 范围
+
+Phase 2 的 BrushMaterial 仅在当前 runtime 存活：
+
+- 不写入 LAYER / PAPER 文件。
+- 不接入现有 `contentchange`、autosave 或 App 的真实 Shader Editor。
+- 不改变现有默认 pipeline 或任何绘制结果。
+- 新实例加载或 `importPaperFile()` 后，Layer 从默认 BrushMaterial 开始；当前实例调用 `exportPaperFile()` 不会清除其 runtime BrushMaterial。
 
 ## Phase 2 验收
 
-- 每个 Layer 始终拥有 Material。
-- 每个 Layer 始终拥有完整 WGSL。
-- 新建 Layer 会复制默认 WGSL。
-- 不存在正常运行状态下的空 Shader。
-- 不存在 Shader 引用语义。
+- 每个存活 Layer 始终拥有独立的 BrushMaterial。
+- 每个 BrushMaterial 都含有 `type`、SDK `version` 和非空 `shaderSource`。
+- 新建 Layer 会复制 SDK 默认完整 WGSL。
+- 修改一个 Layer 的源码不影响其他 Layer。
+- 未编译源码可在 runtime 中逐字读回。
+- 不存在 Shader / Material / Plugin 引用语义。
+- 不改变现有渲染、PAPER / LAYER 文件格式、autosave 或 Phase 1 Mock UI 行为。
 
 ---
 
@@ -326,7 +419,7 @@ GPU Pipeline
 
 ## Shader 更新事务
 
-`setShader()` 必须采用候选编译：
+`BrushMaterial.setShaderSource()` 必须采用候选编译：
 
 ```text
 new source
@@ -334,11 +427,11 @@ new source
 compile candidate
    ↓
 success?
- ├─ yes -> commit source + pipeline
- └─ no  -> keep old source + old pipeline
+ ├─ yes -> commit shaderSource + pipeline
+ └─ no  -> keep old shaderSource + old pipeline
 ```
 
-禁止先写入 Layer 再尝试编译。
+禁止先写入 Layer BrushMaterial 再尝试编译。
 
 ## Phase 3 验收
 
@@ -351,11 +444,11 @@ success?
 
 ---
 
-# Phase 4：Material 持久化
+# Phase 4：BrushMaterial 持久化
 
 ## 目标
 
-Shader 跟随 Layer 保存进 PAPER / Layer 数据。
+BrushMaterial 跟随 Layer 保存进 PAPER / Layer 数据。
 
 Layer 描述数据示意：
 
@@ -366,33 +459,35 @@ Layer 描述数据示意：
     "top": 0,
     "zoom": 1
   },
-  "material": {
-    "shader": "... complete WGSL source ..."
+  "brushMaterial": {
+    "type": "wgsl",
+    "version": 1,
+    "shaderSource": "... complete WGSL source ..."
   }
 }
 ```
 
 ## 不变量
 
-- 导出必须写入完整 Shader。
+- 导出必须写入完整 `type`、`version` 和 `shaderSource`。
 - 导入后无需任何外部 Shader 资源。
-- 默认 Material 同样写完整 Shader。
+- 默认 BrushMaterial 同样写完整数据。
 - 不允许持久化 Shader ID / Material ID 引用。
 - Paper 文件必须自包含。
 
 ## 旧文件兼容
 
-旧 Layer 若缺少 Material：
+旧 Layer 若缺少 BrushMaterial：
 
 ```text
 load old layer
    ↓
-copy default material
+create default BrushMaterial
    ↓
 normalize runtime state
 ```
 
-下次导出写入完整 Material。
+下次导出写入完整 BrushMaterial。
 
 ## 导入事务
 
@@ -402,19 +497,19 @@ Paper 导入时 Shader 也必须在候选状态中验证。
 
 ## Phase 4 验收
 
-- 导出 / 导入后 WGSL 源码逐字恢复。
+- 导出 / 导入后 `type`、`version` 和 WGSL 源码逐字恢复。
 - 跨实例打开 Paper 时渲染一致。
-- 旧 Paper 自动获得默认 Material。
+- 旧 Paper 自动获得默认 BrushMaterial。
 - 导入非法 Shader 不破坏当前 Paper。
 - 导出文件不包含任何外部 Shader 引用。
 
 ---
 
-# Phase 5：Shader Editor 接入真实 Material
+# Phase 5：Shader Editor 接入真实 BrushMaterial
 
 ## 目标
 
-将 Phase 1 的 Mock Shader Editor 接到真实 Layer Material。
+将 Phase 1 的 Mock Shader Editor 接到真实 Layer BrushMaterial。
 
 流程：
 
@@ -433,7 +528,7 @@ Apply
    ↓
 candidate compile
    ↓
-commit Layer Material
+commit Layer BrushMaterial
    ↓
 render
    ↓
@@ -442,12 +537,12 @@ autosave
 
 ## 编辑规则
 
-真实接入后，`Layer.material` 是 applied shader 的唯一数据源；Session 不缓存任何跨会话业务数据。
+真实接入后，`Layer.brushMaterial` 是 applied shader 的唯一数据源；Session 不缓存任何跨会话业务数据。
 
-- 调用方每次打开 Editor 时重新从捕获目标 Layer 读取 `Layer.material`，并捕获 `editingLayerId`。
+- 调用方每次打开 Editor 时重新从捕获目标 Layer 读取 `Layer.brushMaterial.getShaderSource()`，并捕获 `editingLayerId`。
 - 编辑器使用草稿副本。
 - textarea 不直接修改 Layer。
-- Apply 成功后才将结果写回打开时捕获的目标 Layer，而非当时的 active layer。
+- Apply 成功后才通过打开时捕获目标的 `BrushMaterial.setShaderSource()` 写回，而非当时的 active layer。
 - 编译失败时显示错误并保留旧 Layer Shader。
 - 不做每键实时编译。
 - 可增加显式 `Validate`，但不是必需条件。
@@ -458,21 +553,23 @@ autosave
 - 切换 active layer 不会改变已打开 Editor 的目标 Layer。
 - 编译失败有明确错误。
 - Apply 成功触发正常 autosave。
-- Cancel 完全不修改 Material。
+- Cancel 完全不修改 BrushMaterial。
 
 ---
 
-# Phase 6：Material Parameter Schema + Brush Inspector
+# Phase 6：BrushMaterial Parameter Schema + Brush Inspector
 
 ## 目标
 
 将 Brush Popover 正式升级为 schema-driven Inspector。
 
-Material 扩展为：
+BrushMaterial 扩展为：
 
 ```text
-Material
-├─ WGSL
+BrushMaterial
+├─ Type
+├─ Version
+├─ WGSL Source
 ├─ Parameter Schema
 ├─ Parameter Values
 └─ Metadata
@@ -503,13 +600,13 @@ previous frame input
 ## Inspector 自动生成
 
 ```text
-Material.schema
+BrushMaterial.schema
       ↓
 Inspector Renderer
       ↓
 UI Controls
       ↓
-Material.values
+BrushMaterial.values
       ↓
 GPU Parameter Buffer
 ```
@@ -524,40 +621,42 @@ UI 不应了解具体 Brush 类型。
 
 ## Phase 6 验收
 
-- 不同 Material 可以声明不同参数。
+- 不同 BrushMaterial 可以声明不同参数。
 - Brush Inspector 根据 schema 自动变化。
 - 参数修改实时或显式更新 GPU 参数。
 - Inspector 不包含具体 Brush 的硬编码 React UI。
-- 参数数据随 Layer Material 持久化。
+- 参数数据随 Layer BrushMaterial 持久化。
 
 ---
 
-# Phase 7：Material Library
+# Phase 7：BrushMaterial Library
 
 ## 目标
 
-提供全局 Material 模板库。
+提供全局 BrushMaterial 模板库。
 
-Material Library 是独立于 Paper 的模板集合。
+BrushMaterial Library 是独立于 Paper 的模板集合。
 
 ```text
-Material Library
+BrushMaterial Library
       ↓ copy
-Layer Material
+Layer BrushMaterial
 ```
 
 ## Copy Semantics
 
-应用 Material 时必须复制：
+应用 BrushMaterial 时必须复制：
 
-- WGSL。
+- type。
+- version。
+- shaderSource。
 - schema。
 - parameter values / defaults。
 - metadata。
 
 复制后双方无引用关系。
 
-## Material Library 操作
+## BrushMaterial Library 操作
 
 后续可提供：
 
@@ -567,16 +666,16 @@ Layer Material
 - 删除。
 - Duplicate。
 - Apply to Current Layer。
-- Import / Export Material。
+- Import / Export BrushMaterial。
 
 但不要引入“链接材质”“同步更新”“自动跟随模板版本”。
 
 ## Phase 7 验收
 
-- 从库中应用 Material 后 Paper 仍完全自包含。
+- 从库中应用 BrushMaterial 后 Paper 仍完全自包含。
 - 删除库中模板不影响已有 Paper。
 - 修改库中模板不影响已有 Layer。
-- 修改 Layer Material 不影响库中模板。
+- 修改 Layer BrushMaterial 不影响库中模板。
 - 从当前 Layer 保存模板产生完整副本。
 
 ---
@@ -607,14 +706,17 @@ Phase 1
 Mock Brush Popover
 + Mock Shader Editor
         ↓
+Phase 1.5
+Object-based Layer API
+        ↓
 Phase 2
-Layer Material Runtime Model
+Layer BrushMaterial Runtime Model
         ↓
 Phase 3
 Per-Layer WGSL Rendering
         ↓
 Phase 4
-Material Persistence
+BrushMaterial Persistence
         ↓
 Phase 5
 Real Shader Editing
@@ -623,17 +725,18 @@ Phase 6
 Schema-driven Inspector
         ↓
 Phase 7
-Copy-based Material Library
+Copy-based BrushMaterial Library
 ```
 
 依赖原则：
 
 - UI 可以提前 Mock。
-- Material 数据模型必须早于真实 Shader 编辑。
+- Layer 对象式公共接口必须早于 BrushMaterial 公共能力。
+- BrushMaterial 数据模型必须早于真实 Shader 编辑。
 - Shader 编译必须早于 Shader 持久化正式落地。
 - Inspector 必须晚于 schema。
-- Material Library 必须晚于 Material 自身稳定。
-- Material Library 永远不改变 Paper 自包含原则。
+- BrushMaterial Library 必须晚于 BrushMaterial 自身稳定。
+- BrushMaterial Library 永远不改变 Paper 自包含原则。
 
 ---
 
@@ -642,7 +745,7 @@ Copy-based Material Library
 最终用户模型应收敛为：
 
 ```text
-Material Library
+BrushMaterial Library
       |
       | COPY
       v
@@ -650,8 +753,10 @@ Paper
 └─ Layer
    ├─ Stroke Data
    ├─ View
-   └─ Material
-      ├─ WGSL
+   └─ BrushMaterial
+      ├─ Type
+      ├─ Version
+      ├─ WGSL Source
       ├─ Parameter Schema
       ├─ Parameter Values
       └─ Metadata
@@ -662,12 +767,12 @@ Paper
         Edit WGSL
 ```
 
-Layer 负责拥有 Material。
+Layer 负责拥有 BrushMaterial。
 
-Brush 负责编辑 Material。
+Brush 负责编辑 BrushMaterial。
 
-Inspector 负责解释 Material 参数。
+Inspector 负责解释 BrushMaterial 参数。
 
-Material Library 负责提供可复制模板。
+BrushMaterial Library 负责提供可复制模板。
 
 Paper 始终保存完整、独立、自包含的渲染状态。
