@@ -603,7 +603,6 @@ f32
 i32
 bool
 color
-vec2
 enum
 ```
 

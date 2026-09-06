@@ -8,10 +8,16 @@ import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-fil
 import type { WasmModule } from './runtime-types.js';
 import type { Brush } from './brush.js';
 import { createBrushMaterial, DEFAULT_WGSL_SOURCE } from './brush-material.js';
-import type { BrushMaterial } from './brush-material.js';
+import type { BrushMaterial, BrushMaterialStateSnapshot } from './brush-material.js';
 
 interface BrushMaterialWithCommit extends BrushMaterial {
     _commitShaderSource(source: string): void;
+    _prepareState(
+        schema: ReturnType<BrushMaterial['getSchema']>,
+        values: ReturnType<BrushMaterial['getValues']>,
+        metadata: ReturnType<BrushMaterial['getMetadata']>,
+    ): BrushMaterialStateSnapshot;
+    _commitState(state: BrushMaterialStateSnapshot): void;
 }
 
 interface StrokePipelineRenderer {
@@ -63,6 +69,7 @@ export class Layer {
     private _needsRedraw = false;
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
+    private readonly _onMaterialChange?: () => void;
     private readonly _brushMaterial: BrushMaterialWithCommit;
     private _strokePipeline!: GPURenderPipeline;
 
@@ -72,18 +79,25 @@ export class Layer {
         context: GPUCanvasContext,
         wasmModule: WasmModule,
         isPaperStrokeActive?: () => boolean,
+        onMaterialChange?: () => void,
     ) {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
         this.baseWidth = 0.01;
+        this._onMaterialChange = onMaterialChange;
         this._isPaperStrokeActive = isPaperStrokeActive ?? (() => (
             this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null
         ));
         this._brushMaterial = createBrushMaterial({
             assertAlive: () => this._assertAlive(),
             isStrokeActive: () => this._isPaperStrokeActive(),
-            updateShaderSource: (source) => this._updateShaderSource(source),
+            prepareShaderSource: (source) => this._getStrokePipeline(source),
+            commitShaderSource: (_source, candidate) => { this._strokePipeline = candidate as GPURenderPipeline; },
+            onMaterialChange: () => {
+                this.setNeedsRedraw(true);
+                this._onMaterialChange?.();
+            },
         });
 
         let renderContext: RenderContext | null = null;
@@ -332,8 +346,11 @@ export class Layer {
                 strokesData,
                 brushMaterial: {
                     type: this._brushMaterial.getType(),
-                    version: this._brushMaterial.getVersion() as 1,
+                    version: this._brushMaterial.getVersion(),
                     shaderSource: this._brushMaterial.getShaderSource(),
+                    schema: this._brushMaterial.getSchema(),
+                    values: this._brushMaterial.getValues(),
+                    metadata: this._brushMaterial.getMetadata(),
                 },
             });
         } finally {
@@ -351,6 +368,11 @@ export class Layer {
 
         const decoded = decodeLayerFile(input);
         const shaderSource = decoded.brushMaterial?.shaderSource ?? DEFAULT_WGSL_SOURCE;
+        const candidateMaterialState = this._brushMaterial._prepareState(
+            decoded.brushMaterial?.schema ?? {},
+            decoded.brushMaterial?.values ?? {},
+            decoded.brushMaterial?.metadata ?? {},
+        );
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
         let candidateRenderContext: RenderContext | null = null;
@@ -400,6 +422,7 @@ export class Layer {
             this.renderContext = candidateRenderContext;
             this._strokePipeline = candidatePipeline;
             this._brushMaterial._commitShaderSource(shaderSource);
+            this._brushMaterial._commitState(candidateMaterialState);
             candidateCtx = 0;
             candidateRenderContext = null;
             this._viewer.left = decoded.view.left;
@@ -868,17 +891,6 @@ export class Layer {
     private _getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline> {
         return (this.renderer as WebGPURenderer & StrokePipelineRenderer)
             .getStrokePipeline(shaderSource);
-    }
-
-    private async _updateShaderSource(source: string): Promise<void> {
-        this._assertAlive();
-        const candidatePipeline = await this._getStrokePipeline(source);
-        this._assertAlive();
-        if (this._isPaperStrokeActive()) {
-            throw new Error('Cannot modify BrushMaterial while a stroke is active');
-        }
-        this._strokePipeline = candidatePipeline;
-        this.setNeedsRedraw(true);
     }
 
     private _assertAlive(): void {

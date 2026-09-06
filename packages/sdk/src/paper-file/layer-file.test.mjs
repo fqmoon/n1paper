@@ -11,8 +11,16 @@ const points = new Uint8Array(40).fill(3);
 const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
-    version: 1,
+    version: 2,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
+    schema: {
+        roughness: { type: 'f32', default: 0.5, min: 0, max: 1, step: 0.1 },
+        enabled: { type: 'bool', default: true },
+        tint: { type: 'color', default: [1, 0.5, 0.25, 1] },
+        mode: { type: 'enum', default: 'soft', options: ['soft', 'hard'] },
+    },
+    values: { roughness: 0.8, enabled: false, tint: [0.25, 0.5, 0.75, 1], mode: 'hard' },
+    metadata: { label: 'Kept material', tags: ['test'] },
 };
 
 function validFile(brushMaterial) {
@@ -52,6 +60,15 @@ describe('standalone layer file', () => {
         expect(descriptor.brushMaterial).toEqual(material);
         expect(descriptor).not.toHaveProperty('materialId');
         expect(descriptor).not.toHaveProperty('brushMaterialId');
+    });
+
+    test('normalizes v1 material data to the current complete parameter model', () => {
+        const legacy = rewriteDescriptor(validFile(material), (json) => {
+            json.brushMaterial = { type: 'wgsl', version: 1, shaderSource: material.shaderSource };
+        });
+        expect(decodeLayerFile(legacy).brushMaterial).toEqual({
+            type: 'wgsl', version: 2, shaderSource: material.shaderSource, schema: {}, values: {}, metadata: {},
+        });
     });
 
     test('writes only the known semantic mapping and version fields', () => {
@@ -140,19 +157,19 @@ describe('standalone layer file', () => {
 
     test('rejects an unsupported material version as incompatible', () => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
-            json.brushMaterial.version = 2;
+            json.brushMaterial.version = 3;
         }))).toThrow(/Incompatible layer file/);
     });
 
     test.each([
-        ['missing type', { version: 1, shaderSource: material.shaderSource }],
-        ['missing version', { type: 'wgsl', shaderSource: material.shaderSource }],
-        ['missing shader source', { type: 'wgsl', version: 1 }],
+        ['missing type', { ...material, type: undefined }],
+        ['missing version', { ...material, version: undefined }],
+        ['missing shader source', { ...material, shaderSource: undefined }],
         ['null material', null],
-        ['invalid type', { type: 'glsl', version: 1, shaderSource: material.shaderSource }],
-        ['invalid version', { type: 'wgsl', version: 0, shaderSource: material.shaderSource }],
-        ['invalid shader source', { type: 'wgsl', version: 1, shaderSource: 1 }],
-        ['blank shader source', { type: 'wgsl', version: 1, shaderSource: ' ' }],
+        ['invalid type', { ...material, type: 'glsl' }],
+        ['invalid version', { ...material, version: 0 }],
+        ['invalid shader source', { ...material, shaderSource: 1 }],
+        ['blank shader source', { ...material, shaderSource: ' ' }],
     ])('rejects %s material on encode', (_name, invalidMaterial) => {
         expect(() => encodeLayerFile({
             view,

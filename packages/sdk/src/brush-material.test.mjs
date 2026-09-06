@@ -30,7 +30,7 @@ vi.mock('./webgpu-renderer.ts', () => ({
 
 vi.mock('./layer.ts', () => ({
   Layer: class {
-    constructor(_renderer, _device, _context, _wasmModule, isPaperStrokeActive) {
+    constructor(_renderer, _device, _context, _wasmModule, isPaperStrokeActive, onMaterialChange) {
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.lastViewer = { copyFrom: () => {} };
       this.file = null;
@@ -41,6 +41,7 @@ vi.mock('./layer.ts', () => ({
           if (this.destroyed) throw new Error('Layer has been destroyed');
         },
         isStrokeActive: () => Boolean(isPaperStrokeActive?.()),
+        onMaterialChange,
       });
     }
 
@@ -51,7 +52,12 @@ vi.mock('./layer.ts', () => ({
       const decoded = runtime.decodeLayerFile(file);
       Object.assign(this.viewer, decoded.view);
       if (decoded.brushMaterial) {
-        await this.brushMaterial.setShaderSource(decoded.brushMaterial.shaderSource);
+        await this.brushMaterial.updateDefinition({
+          shaderSource: decoded.brushMaterial.shaderSource,
+          schema: decoded.brushMaterial.schema,
+          metadata: decoded.brushMaterial.metadata,
+        });
+        this.brushMaterial.setValues(decoded.brushMaterial.values);
       }
     }
 
@@ -63,6 +69,9 @@ vi.mock('./layer.ts', () => ({
           type: this.brushMaterial.getType(),
           version: this.brushMaterial.getVersion(),
           shaderSource: this.brushMaterial.getShaderSource(),
+          schema: this.brushMaterial.getSchema(),
+          values: this.brushMaterial.getValues(),
+          metadata: this.brushMaterial.getMetadata(),
         },
       });
     }
@@ -152,7 +161,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   const secondMaterial = second.getBrushMaterial();
 
   expect(firstMaterial.getType()).toBe('wgsl');
-  expect(firstMaterial.getVersion()).toBe(1);
+  expect(firstMaterial.getVersion()).toBe(2);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(defaultWgslSource).toContain('@vertex');
@@ -175,7 +184,7 @@ test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
   await material.setShaderSource(source);
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
-  expect(material.getVersion()).toBe(1);
+  expect(material.getVersion()).toBe(2);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await expect(material.setShaderSource(blank)).rejects.toThrow();
@@ -183,14 +192,14 @@ test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
   expect(material.getShaderSource()).toBe(source);
 });
 
-test('active stroke 期间拒绝修改 BrushMaterial，且 runtime 修改不触发 contentchange', async () => {
+test('active stroke 期间拒绝修改 BrushMaterial，且成功修改产生 material contentchange', async () => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
 
   await material.setShaderSource('runtime-only shader');
-  expect(events).toEqual([]);
+  expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
 
   paper.beginStroke({ x: 0, y: 0 });
   await expect(material.setShaderSource('rejected during stroke'))
@@ -199,7 +208,10 @@ test('active stroke 期间拒绝修改 BrushMaterial，且 runtime 修改不触�
   paper.cancelStroke();
 
   await material.setShaderSource('runtime-only shader after stroke');
-  expect(events).toEqual([]);
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'material' },
+    { type: 'contentchange', source: 'material' },
+  ]);
 });
 
 test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handle 失效', async () => {

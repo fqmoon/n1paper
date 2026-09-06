@@ -141,6 +141,10 @@ export class N1Paper {
       this.renderer.context,
       this.wasmModule,
       () => this._activeStroke,
+      () => {
+        this.requestRender();
+        this._dispatchEvent('contentchange', 'material');
+      },
     );
   }
 

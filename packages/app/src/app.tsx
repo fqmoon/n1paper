@@ -58,7 +58,6 @@ export function App() {
     }
     await binding.material.setShaderSource(source);
     binding.paper.requestRender();
-    binding.autosave.requestAutoSave();
   };
 
   const shaderEditor = useShaderEditorSession({ onApply: applyShaderSource });
