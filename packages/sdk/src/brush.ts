@@ -14,7 +14,7 @@ export class Brush {
     color: number;
     type: string;
 
-    constructor({ name = 'Default Brush', baseWidth = 0.01, color = 0xFFFFFFFF, type = 'brush' }: BrushOptions = {}) {
+    constructor({ name = 'Default Brush', baseWidth = 0.003, color = 0x000000FF, type = 'brush' }: BrushOptions = {}) {
         this.name = name;
         this.baseWidth = baseWidth;
         this.color = color;

@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { Brush, hexToU32RGBA } from 'n1paper';
 
 import { Toolbar } from './toolbar';
 
@@ -17,16 +18,37 @@ const presets = [
 ];
 
 const fakeLayers = [{ id: 'layer-1' }, { id: 'layer-2' }];
+const brushByLayer = new Map([
+  ['layer-1', new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') })],
+  ['layer-2', new Brush({ baseWidth: 0.008, color: hexToU32RGBA('#00ff00') })],
+]);
+const paperListeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
+const emitPaperEvent = (type: 'contentchange' | 'viewchange') => paperListeners.get(type)?.forEach((listener) => listener());
+let activeLayer = fakeLayers[0];
 const paper = {
   layers: {
-    items: fakeLayers,
-    active: fakeLayers[0],
+    get items() { return fakeLayers; },
+    get active() { return activeLayer; },
     add: () => ({ id: 'layer-3' }),
     remove: () => {},
-    activate: () => {},
+    activate: (layer: { id: string }) => {
+      activeLayer = layer;
+      emitPaperEvent('viewchange');
+    },
   },
-  addEventListener: () => {},
-  removeEventListener: () => {},
+  get activeBrush() { return brushByLayer.get(activeLayer.id)!; },
+  setBrush: (brush: Brush) => {
+    brushByLayer.set(activeLayer.id, brush);
+    emitPaperEvent('contentchange');
+  },
+  addEventListener: (type: 'contentchange' | 'viewchange', listener: () => void) => {
+    const listeners = paperListeners.get(type) ?? new Set();
+    listeners.add(listener);
+    paperListeners.set(type, listeners);
+  },
+  removeEventListener: (type: 'contentchange' | 'viewchange', listener: () => void) => {
+    paperListeners.get(type)?.delete(listener);
+  },
 };
 
 function setNativeInputValue(input: HTMLInputElement, value: string) {
@@ -40,10 +62,14 @@ function createToolbar() {
   document.body.innerHTML = '<div id="toolbar-root"></div>';
   const callbacks = {
     paper,
-    brushWidth: 5,
-    brushColor: '#000000',
-    onBrushWidthChange: vi.fn(),
-    onBrushColorChange: vi.fn(),
+    onBrushWidthChange: (width: number) => {
+      const brush = paper.activeBrush;
+      paper.setBrush(new Brush({ baseWidth: width / 1000, color: brush.color }));
+    },
+    onBrushColorChange: (color: string) => {
+      const brush = paper.activeBrush;
+      paper.setBrush(new Brush({ baseWidth: brush.baseWidth, color: hexToU32RGBA(color) }));
+    },
     onClearLayer: vi.fn(),
     onRedo: vi.fn(),
     onSelectPreset: vi.fn(),
@@ -63,6 +89,9 @@ function createToolbar() {
 afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
+  activeLayer = fakeLayers[0];
+  brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }));
+  brushByLayer.set('layer-2', new Brush({ baseWidth: 0.008, color: hexToU32RGBA('#00ff00') }));
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -111,8 +140,18 @@ test('edits the current Brush parameters instead of Mock values', () => {
     setNativeInputValue(width, '12');
     setNativeInputValue(color, '#ff0000');
   });
-  expect(callbacks.onBrushWidthChange).toHaveBeenCalledWith(12);
-  expect(callbacks.onBrushColorChange).toHaveBeenCalledWith('#ff0000');
+  expect(paper.activeBrush.baseWidth).toBe(0.012);
+  expect(paper.activeBrush.color).toBe(hexToU32RGBA('#ff0000'));
+});
+
+test('reflects the active Layer brush after switching layers', () => {
+  createToolbar();
+  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+  act(() => black.click());
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('5');
+  act(() => paper.layers.activate(fakeLayers[1]));
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('8');
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Color"]')?.value).toBe('#00ff00');
 });
 
 test('keeps the Brush and Layer popovers mutually exclusive', () => {

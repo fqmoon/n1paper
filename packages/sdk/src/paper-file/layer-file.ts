@@ -20,9 +20,25 @@ export interface BrushMaterialFileInput {
     version: number;
     shaderSource: string;
 }
+export type BrushFileType = 'brush' | 'eraser';
+export interface BrushFileData {
+    name: string;
+    type: BrushFileType;
+    version: 1;
+    baseWidth: number;
+    color: number;
+}
+export interface BrushFileInput {
+    name?: string;
+    type: string;
+    version: number;
+    baseWidth: number;
+    color: number;
+}
 export interface LayerFileData {
     view: LayerView;
     timeline: LayerTimeline;
+    brush: BrushFileData | null;
     brushMaterial: BrushMaterialFileData | null;
     pointsData: Uint8Array;
     strokesData: Uint8Array;
@@ -34,6 +50,7 @@ const POINTS_STRIDE = 40;
 const STROKES_STRIDE = 16;
 const POINTS_VERSION = 1;
 const STROKES_VERSION = 1;
+const BRUSH_VERSION = 1;
 const BRUSH_MATERIAL_VERSION = 1;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
@@ -80,6 +97,21 @@ function validateTimeline(timeline: unknown): LayerTimeline {
     if (pos > end) fail('timeline.pos must not exceed timeline.end');
     return { pos, end };
 }
+function validateBrush(value: unknown): BrushFileData {
+    requireFields(value, ['type', 'version', 'baseWidth', 'color'], 'brush');
+    if (value.name !== undefined && (typeof value.name !== 'string' || value.name.trim() === '')) fail('brush.name must be a non-blank string');
+    if (value.type !== 'brush' && value.type !== 'eraser') fail('brush.type must be brush or eraser');
+    const version = positiveU32(value.version, 'brush.version');
+    if (version > BRUSH_VERSION) incompatible(`brush.version ${version} exceeds supported version ${BRUSH_VERSION}`);
+    if (typeof value.baseWidth !== 'number' || !Number.isFinite(value.baseWidth) || value.baseWidth <= 0) {
+        fail('brush.baseWidth must be a finite number greater than zero');
+    }
+    const name = value.name === undefined ? 'Default Brush' : value.name as string;
+    const type = value.type as BrushFileType;
+    const baseWidth = value.baseWidth as number;
+    const color = u32(value.color, 'brush.color');
+    return { name, type, version: 1, baseWidth, color };
+}
 function validateBrushMaterial(value: unknown): BrushMaterialFileData {
     requireFields(value, ['type', 'version', 'shaderSource'], 'brushMaterial');
     if (value.type !== 'wgsl') fail('brushMaterial.type must be wgsl');
@@ -102,9 +134,10 @@ function resolvePayload(payloads: Uint8Array[], descriptor: DataDescriptor, name
 }
 
 /** Encode the standalone JSON + PNTS + STRK LAYER container. */
-export function encodeLayerFile({ view, timeline, brushMaterial, pointsData, strokesData }: {
+export function encodeLayerFile({ view, timeline, brush, brushMaterial, pointsData, strokesData }: {
     view: LayerView;
     timeline: LayerTimeline;
+    brush?: BrushFileInput;
     brushMaterial?: BrushMaterialFileInput;
     pointsData: ByteInput;
     strokesData: ByteInput;
@@ -113,9 +146,10 @@ export function encodeLayerFile({ view, timeline, brushMaterial, pointsData, str
     const strokes = asBytes(strokesData, 'strokesData');
     const normalizedView = validateView(view);
     const normalizedTimeline = validateTimeline(timeline);
+    const normalizedBrush = brush === undefined ? undefined : validateBrush(brush);
     const normalizedMaterial = brushMaterial === undefined ? undefined : validateBrushMaterial(brushMaterial);
     return encodeContainer({ payloads: [
-        encodeJsonPayload({ view: normalizedView, timeline: normalizedTimeline, ...(normalizedMaterial === undefined ? {} : { brushMaterial: normalizedMaterial }), points: { chunk: 1, version: POINTS_VERSION }, strokes: { chunk: 2, version: STROKES_VERSION } }),
+        encodeJsonPayload({ view: normalizedView, timeline: normalizedTimeline, ...(normalizedBrush === undefined ? {} : { brush: normalizedBrush }), ...(normalizedMaterial === undefined ? {} : { brushMaterial: normalizedMaterial }), points: { chunk: 1, version: POINTS_VERSION }, strokes: { chunk: 2, version: STROKES_VERSION } }),
         points,
         strokes,
     ] });
@@ -129,11 +163,12 @@ export function decodeLayerFile(input: unknown): LayerFileData {
     requireFields(json, ['view', 'timeline', 'points', 'strokes'], 'descriptor');
     const view = validateView(json.view);
     const timeline = validateTimeline(json.timeline);
+    const brush = Object.prototype.hasOwnProperty.call(json, 'brush') ? validateBrush(json.brush) : null;
     const brushMaterial = Object.prototype.hasOwnProperty.call(json, 'brushMaterial') ? validateBrushMaterial(json.brushMaterial) : null;
     const points = validateDataDescriptor(json.points, 'points', POINTS_VERSION);
     const strokes = validateDataDescriptor(json.strokes, 'strokes', STROKES_VERSION);
     if (points.chunk === strokes.chunk) fail('points.chunk and strokes.chunk must differ');
-    return { view, timeline, brushMaterial, pointsData: resolvePayload(payloads, points, 'points').slice(), strokesData: resolvePayload(payloads, strokes, 'strokes').slice() };
+    return { brush, view, timeline, brushMaterial, pointsData: resolvePayload(payloads, points, 'points').slice(), strokesData: resolvePayload(payloads, strokes, 'strokes').slice() };
 }
 
 export const LAYER_FILE_LAYOUT = Object.freeze({ pointsStride: POINTS_STRIDE, strokesStride: STROKES_STRIDE });

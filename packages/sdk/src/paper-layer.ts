@@ -3,9 +3,12 @@
 
 import type { LayerId } from './layer-id.js';
 import type { BrushMaterial } from './brush-material.js';
+import type { Brush } from './brush.js';
 
 interface PaperLayerRuntime {
   getBrushMaterial(): BrushMaterial;
+  getBrush(): Brush;
+  setBrush(brush: Brush): void;
 }
 
 interface PaperLayerState {
@@ -33,6 +36,17 @@ export class PaperLayer {
   getBrushMaterial(): BrushMaterial {
     this._assertValid();
     return this.#layer.getBrushMaterial();
+  }
+
+  /** The brush state used by subsequent strokes on this Layer. */
+  getBrush(): Brush {
+    this._assertValid();
+    return this.#layer.getBrush();
+  }
+
+  setBrush(brush: Brush): void {
+    this._assertValid();
+    this.#layer.setBrush(brush);
   }
 
   private _assertValid(): void {

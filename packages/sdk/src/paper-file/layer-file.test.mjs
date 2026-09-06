@@ -14,11 +14,19 @@ const material = {
     version: 1,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
+const brush = {
+    name: 'Ink',
+    type: 'brush',
+    version: 1,
+    baseWidth: 0.025,
+    color: 0x12345678,
+};
 
-function validFile(brushMaterial) {
+function validFile(brushMaterial, brushData) {
     return encodeLayerFile({
         view,
         timeline,
+        ...(brushData === undefined ? {} : { brush: brushData }),
         ...(brushMaterial === undefined ? {} : { brushMaterial }),
         pointsData: points,
         strokesData: strokes,
@@ -47,6 +55,13 @@ describe('standalone layer file', () => {
         expect(decoded.pointsData).toEqual(points);
     });
 
+    test('round-trips versioned Layer brush parameters', () => {
+        const encoded = validFile(undefined, brush);
+        const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
+        expect(descriptor.brush).toEqual(brush);
+        expect(decodeLayerFile(encoded).brush).toEqual(brush);
+    });
+
     test('writes complete material data inline without a reference', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile(material)).payloads[0]);
         expect(descriptor.brushMaterial).toEqual(material);
@@ -64,10 +79,11 @@ describe('standalone layer file', () => {
     });
 
     test('ignores unknown fields at every JSON object level', () => {
-        const decoded = decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
+        const decoded = decodeLayerFile(rewriteDescriptor(validFile(material, brush), (json) => {
             json.extra = 'ignored';
             json.view.extra = true;
             json.timeline.extra = true;
+            json.brush.extra = true;
             json.brushMaterial.extra = true;
             json.points.extra = true;
             json.strokes.extra = true;
@@ -77,6 +93,7 @@ describe('standalone layer file', () => {
         }));
         expect(decoded.view).toEqual(view);
         expect(decoded.timeline).toEqual(timeline);
+        expect(decoded.brush).toEqual(brush);
         expect(decoded.brushMaterial).toEqual(material);
         expect(decoded.pointsData).toEqual(points);
         expect(decoded.strokesData).toEqual(strokes);
@@ -124,6 +141,35 @@ describe('standalone layer file', () => {
     });
 
     test.each([
+        ['invalid name type', (json) => { json.brush.name = 1; }],
+        ['blank name', (json) => { json.brush.name = '  '; }],
+        ['missing type', (json) => { delete json.brush.type; }],
+        ['missing version', (json) => { delete json.brush.version; }],
+        ['missing base width', (json) => { delete json.brush.baseWidth; }],
+        ['missing color', (json) => { delete json.brush.color; }],
+        ['null brush', (json) => { json.brush = null; }],
+        ['invalid type', (json) => { json.brush.type = 1; }],
+        ['unsupported type', (json) => { json.brush.type = 'marker'; }],
+        ['blank type', (json) => { json.brush.type = '  '; }],
+        ['invalid base width type', (json) => { json.brush.baseWidth = '0.025'; }],
+        ['zero base width', (json) => { json.brush.baseWidth = 0; }],
+        ['negative base width', (json) => { json.brush.baseWidth = -1; }],
+        ['non-finite base width', (json) => { json.brush.baseWidth = null; }],
+        ['invalid color type', (json) => { json.brush.color = '123'; }],
+        ['negative color', (json) => { json.brush.color = -1; }],
+        ['color outside u32', (json) => { json.brush.color = 0x100000000; }],
+    ])('rejects %s brush parameter data on decode', (_name, mutate) => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), mutate)))
+            .toThrow(/Invalid layer file/);
+    });
+
+    test('rejects an unsupported brush version as incompatible', () => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), (json) => {
+            json.brush.version = 2;
+        }))).toThrow(/Incompatible layer file/);
+    });
+
+    test.each([
         ['missing type', (json) => { delete json.brushMaterial.type; }],
         ['missing version', (json) => { delete json.brushMaterial.version; }],
         ['missing shader source', (json) => { delete json.brushMaterial.shaderSource; }],
@@ -145,6 +191,40 @@ describe('standalone layer file', () => {
     });
 
     test.each([
+        ['invalid name', { ...brush, name: ' ' }],
+        ['missing type', { ...brush, type: undefined }],
+        ['missing version', { ...brush, version: undefined }],
+        ['zero version', { ...brush, version: 0 }],
+        ['missing base width', { ...brush, baseWidth: undefined }],
+        ['missing color', { ...brush, color: undefined }],
+        ['invalid type', { ...brush, type: 1 }],
+        ['unsupported type', { ...brush, type: 'marker' }],
+        ['blank type', { ...brush, type: ' ' }],
+        ['invalid base width', { ...brush, baseWidth: 0 }],
+        ['non-finite base width', { ...brush, baseWidth: Infinity }],
+        ['invalid color', { ...brush, color: -1 }],
+        ['color outside u32', { ...brush, color: 0x100000000 }],
+    ])('rejects %s brush parameter data on encode', (_name, invalidBrush) => {
+        expect(() => encodeLayerFile({
+            view,
+            timeline,
+            brush: invalidBrush,
+            pointsData: points,
+            strokesData: strokes,
+        })).toThrow(/Invalid layer file/);
+    });
+
+    test('rejects an unsupported brush version as incompatible on encode', () => {
+        expect(() => encodeLayerFile({
+            view,
+            timeline,
+            brush: { ...brush, version: 2 },
+            pointsData: points,
+            strokesData: strokes,
+        })).toThrow(/Incompatible layer file/);
+    });
+
+    test.each([
         ['missing type', { ...material, type: undefined }],
         ['missing version', { ...material, version: undefined }],
         ['missing shader source', { ...material, shaderSource: undefined }],
@@ -163,8 +243,17 @@ describe('standalone layer file', () => {
         })).toThrow(/Invalid layer file/);
     });
 
-    test('reads an old descriptor without material as null', () => {
-        expect(decodeLayerFile(validFile()).brushMaterial).toBeNull();
+    test('normalizes a pre-name brush descriptor to the default name', () => {
+        const decoded = decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), (json) => {
+            delete json.brush.name;
+        }));
+        expect(decoded.brush).toEqual({ ...brush, name: 'Default Brush' });
+    });
+
+    test('reads an old descriptor without brush or material as explicit null values', () => {
+        const decoded = decodeLayerFile(validFile());
+        expect(decoded.brush).toBeNull();
+        expect(decoded.brushMaterial).toBeNull();
     });
 
     test('rejects a legacy chunks-only descriptor', () => {

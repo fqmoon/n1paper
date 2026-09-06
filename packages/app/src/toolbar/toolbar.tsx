@@ -3,8 +3,9 @@
 
 import clsx from 'clsx';
 import { Redo2, Undo2 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
+import { Brush } from 'n1paper';
 
 import { BrushPopover } from './brush-popover';
 import { LayerStrip, type LayerStripPaper } from './layer-strip';
@@ -17,12 +18,23 @@ export interface ToolbarPreset {
   type: 'brush' | 'eraser';
 }
 
+/**
+ * Required SDK contract for per-layer brush settings.
+ *
+ * `setBrush` updates the active Layer brush used by a subsequent no-argument
+ * `beginStroke`, without changing completed strokes or stroke undo/redo
+ * history. It emits `contentchange` after an update; layer activation emits
+ * `viewchange`.
+ */
+export interface ToolbarPaper extends LayerStripPaper {
+  readonly activeBrush: Brush | null;
+  setBrush(brush: Brush): void;
+}
+
 export interface ToolbarProps {
-  paper: LayerStripPaper;
+  paper: ToolbarPaper;
   presets: ToolbarPreset[];
   selectedPreset: string;
-  brushWidth: number;
-  brushColor: string;
   onBrushWidthChange(width: number): void;
   onBrushColorChange(color: string): void;
   onClearLayer(): void;
@@ -32,12 +44,37 @@ export interface ToolbarProps {
   onUndo(): void;
 }
 
+function brushColorToHex(color: number): string {
+  return `#${((color >>> 24) & 0xff).toString(16).padStart(2, '0')}${((color >>> 16) & 0xff).toString(16).padStart(2, '0')}${((color >>> 8) & 0xff).toString(16).padStart(2, '0')}`;
+}
+
+function activeLayerBrush(paper: ToolbarPaper): Brush {
+  const brush = paper.activeBrush;
+  if (!brush) throw new Error('An active Layer Brush is required');
+  return brush;
+}
+
+function useActiveLayerBrush(paper: ToolbarPaper): Brush {
+  const subscribe = useCallback((onStoreChange: () => void) => {
+    paper.addEventListener('contentchange', onStoreChange);
+    paper.addEventListener('viewchange', onStoreChange);
+    return () => {
+      paper.removeEventListener('contentchange', onStoreChange);
+      paper.removeEventListener('viewchange', onStoreChange);
+    };
+  }, [paper]);
+  const getSnapshot = useCallback(() => {
+    const brush = activeLayerBrush(paper);
+    return `${paper.layers.active.id}:${brush.name}:${brush.type}:${brush.baseWidth}:${brush.color}`;
+  }, [paper]);
+  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return activeLayerBrush(paper);
+}
+
 export function Toolbar({
   paper,
   presets,
   selectedPreset,
-  brushWidth,
-  brushColor,
   onBrushWidthChange,
   onBrushColorChange,
   onClearLayer,
@@ -47,6 +84,9 @@ export function Toolbar({
   onUndo,
 }: ToolbarProps) {
   const [openPopover, setOpenPopover] = useState<'brush' | 'layer' | null>(null);
+  const brush = useActiveLayerBrush(paper);
+  const brushWidth = brush.baseWidth * 1000;
+  const brushColor = brushColorToHex(brush.color);
 
   const setPopoverOpen = (popover: 'brush' | 'layer', open: boolean) => {
     setOpenPopover((current) => open ? popover : current === popover ? null : current);

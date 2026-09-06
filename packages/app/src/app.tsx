@@ -11,7 +11,7 @@ import { PaperCanvas, type PaperCanvasController } from './components/paper-canv
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
-import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
+import { Toolbar, type ToolbarPaper, type ToolbarPreset } from './toolbar/toolbar';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession } from './shader-editor/shader-editor-session';
 
@@ -29,8 +29,8 @@ type ShaderEditBinding = {
 
 const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
 
-function brushColorToHex(color: number): string {
-  return `#${((color >>> 24) & 0xff).toString(16).padStart(2, '0')}${((color >>> 16) & 0xff).toString(16).padStart(2, '0')}${((color >>> 8) & 0xff).toString(16).padStart(2, '0')}`;
+function asToolbarPaper(paper: N1Paper): ToolbarPaper {
+  return paper;
 }
 
 const presets: Record<string, ToolbarPreset> = {
@@ -43,7 +43,6 @@ export function App() {
   const [paper, setPaper] = useState<N1Paper | null>(null);
   const [workspaceSession, setWorkspaceSession] = useState<WorkspaceSession | null>(null);
   const [selectedPreset, setSelectedPreset] = useState('black');
-  const [brush, setBrush] = useState(() => new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }));
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
@@ -96,17 +95,21 @@ export function App() {
   };
 
   const selectPreset = (id: string) => {
-    const preset = presets[id];
-    const currentPaper = paperRef.current;
-    if (!preset || !currentPaper) return;
-    currentPaper.setBrush(id === 'black' ? brush : eraserBrush);
+    if (!presets[id]) return;
     setSelectedPreset(id);
   };
 
   const updateBrush = (update: Pick<Brush, 'baseWidth' | 'color'>) => {
-    const nextBrush = new Brush({ ...update });
-    paperRef.current?.setBrush(nextBrush);
-    setBrush(nextBrush);
+    const currentPaper = paperRef.current;
+    if (!currentPaper) return;
+    const currentBrush = currentPaper.activeBrush;
+    if (!currentBrush) return;
+    currentPaper.setBrush(new Brush({
+      name: currentBrush.name,
+      baseWidth: update.baseWidth,
+      color: update.color,
+      type: currentBrush.type,
+    }));
   };
 
   const runWorkspaceOperation = async (operation: () => Promise<void>) => {
@@ -255,13 +258,17 @@ export function App() {
               getEraserBrush={() => eraserBrush}
             />
             {paper && <Toolbar
-              paper={paper}
+              paper={asToolbarPaper(paper)}
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
-              brushWidth={brush.baseWidth * 1000}
-              brushColor={brushColorToHex(brush.color)}
-              onBrushWidthChange={(width) => updateBrush({ baseWidth: width / 1000, color: brush.color })}
-              onBrushColorChange={(color) => updateBrush({ baseWidth: brush.baseWidth, color: hexToU32RGBA(color) })}
+              onBrushWidthChange={(width) => {
+                const currentBrush = paper.activeBrush;
+                if (currentBrush) updateBrush({ baseWidth: width / 1000, color: currentBrush.color });
+              }}
+              onBrushColorChange={(color) => {
+                const currentBrush = paper.activeBrush;
+                if (currentBrush) updateBrush({ baseWidth: currentBrush.baseWidth, color: hexToU32RGBA(color) });
+              }}
               onSelectPreset={selectPreset}
               onClearLayer={() => {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();

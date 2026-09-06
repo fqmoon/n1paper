@@ -122,6 +122,9 @@ afterAll(() => {
 test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer.destroyed).toBe(false);
+    const brush = { type: 'brush', baseWidth: 0.02, color: 0x112233FF };
+    layer.setBrush(brush);
+    expect(layer.getBrush()).toBe(brush);
     expect(layer._curRenderType).toBe('history');
     
     // 开始绘制一笔

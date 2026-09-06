@@ -12,6 +12,7 @@ if (!['debug', 'release'].includes(mode)) {
 const dist = new URL('../dist/', import.meta.url);
 const actualFiles = (await readdir(dist, { recursive: true })).sort();
 const declarationFiles = [
+  'brush-material.d.ts',
   'brush.d.ts',
   'n1paper-core.d.ts',
   'index.d.ts',

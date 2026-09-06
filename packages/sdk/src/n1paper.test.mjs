@@ -37,7 +37,10 @@ vi.mock('./layer.ts', () => ({
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.lastViewer = { copyFrom: () => {} };
       this.cleaned = false;
+      this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
     }
+    getBrush() { return this.brush; }
+    setBrush(brush) { this.brush = brush; }
     async importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
@@ -114,6 +117,9 @@ function editor(count = 2) {
   const strokeTargets = [];
   const createLayer = (index) => ({
     viewer: { left: 0, top: 0, zoom: 1, viewToWorld: () => {} },
+    brush: { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF },
+    getBrush() { return this.brush; },
+    setBrush(brush) { this.brush = brush; },
     strokeStart: (...args) => { strokeTargets.push(index); calls.push(['start', ...args]); },
     strokeDrawing: (...args) => calls.push(['point', ...args]),
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
@@ -211,6 +217,22 @@ test('N1Paper 在笔画期间切换当前 Brush 不影响已开始笔画', () =>
   expect(calls[0][7]).toBe(firstBrush);
   expect(calls[1][7]).toBe(firstBrush);
   expect(calls[2][1]).toBe(firstBrush);
+});
+
+test('N1Paper 为每个 Layer 保存独立 Brush，切换后恢复各自状态', () => {
+  const { paper } = editor();
+  const [first, second] = paper.layers.items;
+  const firstBrush = { type: 'brush', baseWidth: 0.01, color: 0x111111FF };
+  const secondBrush = { type: 'brush', baseWidth: 0.02, color: 0x222222FF };
+
+  first.setBrush(firstBrush);
+  paper.layers.activate(second);
+  expect(paper.activeBrush).not.toBe(firstBrush);
+  second.setBrush(secondBrush);
+  expect(paper.activeBrush).toBe(secondBrush);
+  paper.layers.activate(first);
+  expect(paper.activeBrush).toBe(firstBrush);
+  expect(second.getBrush()).toBe(secondBrush);
 });
 
 test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () => {

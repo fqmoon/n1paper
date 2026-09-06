@@ -5,8 +5,9 @@ import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
+import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
-import type { Brush } from './brush.js';
+import { Brush } from './brush.js';
 import { createBrushMaterial, DEFAULT_WGSL_SOURCE } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
 
@@ -41,7 +42,6 @@ export class Layer {
     readonly renderer: WebGPURenderer;
     readonly device: GPUDevice;
     readonly wasmModule: WasmModule;
-    baseWidth: number;
     renderContext!: RenderContext;
     private _viewUniBuf!: GPUBuffer;
     private _uniformBindGroup!: GPUBindGroup;
@@ -57,6 +57,8 @@ export class Layer {
     private _currentDrawingStrokeId: number | null = null;
     private _lastTouchPoint: TouchPoint | null = null;
     private _lastEraserPoint: { x: number; y: number } | null = null;
+    private _strokeBrush: Brush | null = null;
+    private _brush: Brush;
     private _opacity = 1;
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
@@ -64,6 +66,7 @@ export class Layer {
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
     private readonly _onMaterialChange?: () => void;
+    private readonly _onBrushChange?: () => void;
     private readonly _brushMaterial: BrushMaterialWithCommit;
     private _strokePipeline!: GPURenderPipeline;
 
@@ -74,12 +77,14 @@ export class Layer {
         wasmModule: WasmModule,
         isPaperStrokeActive?: () => boolean,
         onMaterialChange?: () => void,
+        onBrushChange?: () => void,
     ) {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
-        this.baseWidth = 0.01;
+        this._brush = new Brush();
         this._onMaterialChange = onMaterialChange;
+        this._onBrushChange = onBrushChange;
         this._isPaperStrokeActive = isPaperStrokeActive ?? (() => (
             this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null
         ));
@@ -181,6 +186,18 @@ export class Layer {
     getBrushMaterial(): BrushMaterial {
         this._assertAlive();
         return this._brushMaterial;
+    }
+
+    getBrush(): Brush {
+        this._assertAlive();
+        return this._brush;
+    }
+
+    setBrush(brush: Brush): void {
+        this._assertAlive();
+        if (!brush) throw new TypeError('Brush is required');
+        this._brush = brush;
+        this._onBrushChange?.();
     }
 
     setOpacity(opacity: number): void {
@@ -330,12 +347,19 @@ export class Layer {
             const strokesData = strokesLength > 0
                 ? new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesLength).slice()
                 : new Uint8Array();
-            return encodeLayerFile({
+            const layerFileInput: Parameters<typeof encodeLayerFile>[0] = {
                 view: { left: this._viewer.left, top: this._viewer.top, zoom: this._viewer.zoom },
                 timeline: {
                     pos: exports.sd_timeline_get_pos(this._wasmCtx),
                     end: exports.sd_timeline_get_end(this._wasmCtx),
                 },
+                brush: {
+                    name: this._brush.name,
+                    type: this._brush.type,
+                    version: 1,
+                    baseWidth: this._brush.baseWidth,
+                    color: this._brush.color,
+                } satisfies BrushFileInput,
                 pointsData,
                 strokesData,
                 brushMaterial: {
@@ -343,7 +367,8 @@ export class Layer {
                     version: this._brushMaterial.getVersion(),
                     shaderSource: this._brushMaterial.getShaderSource(),
                 },
-            });
+            };
+            return encodeLayerFile(layerFileInput);
         } finally {
             if (strokesPtr) exports.free(strokesPtr);
             if (pointsPtr) exports.free(pointsPtr);
@@ -358,6 +383,9 @@ export class Layer {
         }
 
         const decoded = decodeLayerFile(input);
+        const importedBrush = decoded.brush == null
+            ? new Brush()
+            : new Brush(decoded.brush);
         const shaderSource = decoded.brushMaterial?.shaderSource ?? DEFAULT_WGSL_SOURCE;
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
@@ -408,6 +436,7 @@ export class Layer {
             this.renderContext = candidateRenderContext;
             this._strokePipeline = candidatePipeline;
             this._brushMaterial._commitShaderSource(shaderSource);
+            this._brush = importedBrush;
             candidateCtx = 0;
             candidateRenderContext = null;
             this._viewer.left = decoded.view.left;
@@ -415,6 +444,7 @@ export class Layer {
             this._viewer.zoom = decoded.view.zoom;
             this._curRenderType = 'history';
             this._currentDrawingStrokeId = null;
+            this._strokeBrush = null;
             this._lastTouchPoint = null;
             this._lastEraserPoint = null;
             exports.sd_clear_strokecontext(this._wasmDrawingCtx);
@@ -435,8 +465,16 @@ export class Layer {
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
         }
-        if (brush.type === 'eraser') {
-            this.eraseStrokes(x, y, brush.baseWidth);
+        // Lock values, not the mutable Brush object, for the whole gesture.
+        const strokeBrush = new Brush({
+            name: brush.name,
+            baseWidth: brush.baseWidth,
+            color: brush.color,
+            type: brush.type,
+        });
+        this._strokeBrush = strokeBrush;
+        if (strokeBrush.type === 'eraser') {
+            this.eraseStrokes(x, y, strokeBrush.baseWidth);
             return;
         }
 
@@ -462,9 +500,9 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
-        // Compute dynamic width for start point (speed = 0) using brush
-        const width = brush.calculateWidth(pressure, 0, 0);
-        const color = brush.color;
+        // Compute dynamic width for start point (speed = 0) using the locked brush
+        const width = strokeBrush.calculateWidth(pressure, 0, 0);
+        const color = strokeBrush.color;
 
         // drawing stroke
         {
@@ -495,11 +533,11 @@ export class Layer {
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
         }
-        if (brush.type === 'eraser') {
-            this.eraseStrokes(x, y, brush.baseWidth);
+        const strokeBrush = this._strokeBrush ?? brush;
+        if (strokeBrush.type === 'eraser') {
+            this.eraseStrokes(x, y, strokeBrush.baseWidth);
             return;
         }
-
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
             return;
@@ -538,12 +576,9 @@ export class Layer {
             dt = actualTime - lst.time;
         }
 
-        // Compute dynamic width using brush
-        if (!brush) {
-            throw new Error('Brush is required for strokeDrawing');
-        }
-        const width = brush.calculateWidth(pressure, dist, dt);
-        const color = brush.color;
+        // Compute dynamic width using the locked brush
+        const width = strokeBrush.calculateWidth(pressure, dist, dt);
+        const color = strokeBrush.color;
 
         // drawing stroke
         {
@@ -562,7 +597,8 @@ export class Layer {
 
     strokeEnd(brush?: Brush): boolean {
         this._assertAlive();
-        if (brush && brush.type === 'eraser') {
+        const strokeBrush = this._strokeBrush ?? brush;
+        if (strokeBrush?.type === 'eraser') {
             return this.eraseEnd();
         }
 
@@ -607,6 +643,7 @@ export class Layer {
 
         // 5. Clean up
         this._currentDrawingStrokeId = null;
+        this._strokeBrush = null;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         exports.sd_clear_strokecontext(this._wasmSegmentCtx);
         this._lastTouchPoint = null;
@@ -615,7 +652,8 @@ export class Layer {
 
     strokeCancel(brush?: Brush): boolean {
         this._assertAlive();
-        if (brush && brush.type === 'eraser') {
+        const strokeBrush = this._strokeBrush ?? brush;
+        if (strokeBrush?.type === 'eraser') {
             return this.eraseEnd();
         }
 
@@ -625,6 +663,7 @@ export class Layer {
 
         // Reset drawing state
         this._currentDrawingStrokeId = null;
+        this._strokeBrush = null;
         this._curRenderType = 'history';
         this._lastTouchPoint = null;
 
@@ -690,6 +729,7 @@ export class Layer {
         this._assertAlive();
         const before = this._getTimelinePosition();
         this._lastEraserPoint = null;
+        this._strokeBrush = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
             // erase_flush 中执行了 clean_stale_range, 可能修改了 stale 笔画的
@@ -731,6 +771,7 @@ export class Layer {
         if (this._wasmSegmentCtx) exports.sd_clear_strokecontext(this._wasmSegmentCtx);
 
         this._currentDrawingStrokeId = null;
+        this._strokeBrush = null;
         this._lastTouchPoint = null;
         this._lastEraserPoint = null;
 

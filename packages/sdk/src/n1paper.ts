@@ -58,7 +58,6 @@ export class N1Paper {
   private _paperLayers: Map<LayerId, PaperLayer>;
   private _paperLayerStates: Map<LayerId, { valid: boolean }>;
   readonly layers: PaperLayers;
-  activeBrush: Brush | null;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _renderQueued: boolean;
   private _activeStroke: boolean;
@@ -89,7 +88,6 @@ export class N1Paper {
       move: (layer, index) => this._moveLayer(layer, index),
       activate: (layer) => this._activateLayer(layer),
     });
-    this.activeBrush = null;
     this._eventListeners = new Map();
     this._renderQueued = false;
     this._activeStroke = false;
@@ -144,6 +142,9 @@ export class N1Paper {
       () => {
         this.requestRender();
         this._dispatchEvent('contentchange', 'material');
+      },
+      () => {
+        this._dispatchEvent('contentchange', 'brush');
       },
     );
   }
@@ -232,7 +233,19 @@ export class N1Paper {
     if (previousId !== id) this._dispatchEvent('viewchange', 'layeractive');
   }
 
-  setBrush(brush: Brush): void { if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
+  get activeBrush(): Brush | null {
+    return this._layerManager.activeLayer?.getBrush() ?? null;
+  }
+
+  set activeBrush(brush: Brush | null) {
+    if (!brush) throw new TypeError('Brush is required');
+    this.setBrush(brush);
+  }
+
+  setBrush(brush: Brush): void {
+    if (!brush) throw new TypeError('Brush is required');
+    this._activeRuntimeLayer().setBrush(brush);
+  }
 
   beginStroke(sample: StrokeSample, brush?: Brush): void {
     if (this._activeStroke) throw new Error('A stroke is already active');

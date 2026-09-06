@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.ts';
-import { encodeLayerFile } from './layer-file.ts';
+import { decodeLayerFile, encodeLayerFile } from './layer-file.ts';
 import { decodePaperFile, encodePaperFile } from './paper-file.ts';
 
 const emptyLayer = (left) => encodeLayerFile({
@@ -25,6 +25,20 @@ function rewriteDescriptor(input, mutate, payloads = undefined) {
 }
 
 describe('PAPER root file', () => {
+    test('keeps Layer brush parameters inside nested Layer containers', () => {
+        const brush = { name: 'Paper brush', type: 'brush', version: 1, baseWidth: 0.02, color: 0x01020304 };
+        const layer = encodeLayerFile({
+            view: { left: 1, top: 2, zoom: 1.5 },
+            timeline: { pos: 0, end: 0 },
+            brush,
+            pointsData: new Uint8Array(),
+            strokesData: new Uint8Array(),
+        });
+        const paper = encodePaperFile({ layers: [{ id: 'layer-1', file: layer }] });
+        const decoded = decodePaperFile(paper);
+        expect(decodeLayerFile(decoded.layers[0].file).brush).toEqual(brush);
+    });
+
     test('round-trips stable IDs, active layer, and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);
