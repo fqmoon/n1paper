@@ -221,6 +221,8 @@ Shader Editor 的状态和 textarea 逻辑不放入 `toolbar.tsx` 或 Layer Popo
 
 # Phase 1.5：Layer 对象化公共接口
 
+**状态：已完成**
+
 ## 目标
 
 将当前以 `LayerId` 为主的 Layer 公共 API 改为对象式 API。调用方通过 `PaperLayer` 操作 Layer，而不是在常规业务操作中传递 Layer ID。
@@ -278,6 +280,10 @@ interface PaperLayer {
 
 # Phase 2：BrushMaterial 核心运行时数据模型
 
+**状态：已完成**
+
+已实现范围：SDK runtime 数据模型与公开 Layer API；未接入编译、渲染替换、文件持久化、`contentchange` / autosave 或 App 的 Phase 1 Mock UI。
+
 ## 目标
 
 让 BrushMaterial 成为 Layer 的正式运行时数据。先保持 BrushMaterial 极简，不引入 Inspector schema、编译或持久化。
@@ -297,7 +303,7 @@ interface BrushMaterialState {
 
 ## 默认 BrushMaterial
 
-SDK 的 `DEFAULT_WGSL_SOURCE` 是当前 `stroke.wgsl` 的完整源码，也是默认 BrushMaterial 和现有默认 renderer 的唯一权威来源。App Phase 1 的 Mock WGSL 与此无关，不参与 Phase 2。
+SDK 内部 `brush-material` 模块的 `DEFAULT_WGSL_SOURCE` 是当前 `stroke.wgsl` 的完整源码，也是默认 BrushMaterial 和现有默认 renderer 的唯一权威来源。它不是 SDK 根入口的公开 API。App Phase 1 的 Mock WGSL 与此无关，不参与 Phase 2。
 
 新建 Layer 时：
 
@@ -352,7 +358,7 @@ interface BrushMaterial {
 - 接受未编译、尚未验证的源码；Phase 2 不验证 WGSL 语法、Engine ABI 或 GPU pipeline。
 - 拒绝空白字符串，但对接受的文本逐字保存，不 trim、格式化或替换内容。
 - 写入不改变 `type` 或 `version`；调用方不能直接修改这两个字段。
-- Layer 已删除、Paper 已销毁、Paper 已导入替换，或存在 active stroke 时拒绝修改。
+- Layer 已删除、Paper 已销毁或 Paper 已导入替换后，既有 BrushMaterial handle 的读写均报错；存在任意 active stroke 时拒绝修改。
 
 ## Runtime 范围
 
@@ -366,7 +372,7 @@ Phase 2 的 BrushMaterial 仅在当前 runtime 存活：
 ## Phase 2 验收
 
 - 每个存活 Layer 始终拥有独立的 BrushMaterial。
-- 每个 BrushMaterial 都含有 `type`、SDK `version` 和非空 `shaderSource`。
+- 每个 BrushMaterial 都含有 `type`、BrushMaterial `version`（第一版为 `1`）和非空 `shaderSource`。
 - 新建 Layer 会复制 SDK 默认完整 WGSL。
 - 修改一个 Layer 的源码不影响其他 Layer。
 - 未编译源码可在 runtime 中逐字读回。

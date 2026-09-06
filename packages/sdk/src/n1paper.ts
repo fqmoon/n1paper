@@ -135,7 +135,13 @@ export class N1Paper {
     if (!this.renderer || !this.wasmModule || !this.renderer.device || !this.renderer.context) {
       throw new Error('N1Paper has not been initialized');
     }
-    return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
+    return new Layer(
+      this.renderer,
+      this.renderer.device,
+      this.renderer.context,
+      this.wasmModule,
+      () => this._activeStroke,
+    );
   }
 
   private _applyLayerRuntimeState(layers: readonly Layer[], activeIndex: number): void {
@@ -148,15 +154,19 @@ export class N1Paper {
 
   get isStrokeActive() { return this._activeStroke; }
 
-  private _createPaperLayer(id: LayerId): PaperLayer {
+  private _createPaperLayer(id: LayerId, runtimeLayer: Layer = this._layerManager.entries.find((entry) => entry.id === id)!.layer): PaperLayer {
     const state = { valid: true };
-    const Constructor = PaperLayer as unknown as new (id: LayerId, state: { valid: boolean }) => PaperLayer;
-    const layer = new Constructor(id, state);
+    const Constructor = PaperLayer as unknown as new (
+      id: LayerId,
+      state: { valid: boolean },
+      layer: Layer,
+    ) => PaperLayer;
+    const layer = new Constructor(id, state, runtimeLayer);
     this._paperLayerStates.set(id, state);
     return layer;
   }
   private _createPaperLayers(): void {
-    this._paperLayers = new Map(this._layerManager.ids.map((id) => [id, this._createPaperLayer(id)]));
+    this._paperLayers = new Map(this._layerManager.entries.map(({ id, layer }) => [id, this._createPaperLayer(id, layer)]));
   }
   private _invalidatePaperLayer(id: LayerId): void {
     const state = this._paperLayerStates.get(id);
@@ -184,8 +194,8 @@ export class N1Paper {
 
   private _addLayer(index = this._layerManager.layers.length): PaperLayer {
     this._assertIdle();
-    const { id } = this._layerManager.add(index);
-    const paperLayer = this._createPaperLayer(id);
+    const { id, layer } = this._layerManager.add(index);
+    const paperLayer = this._createPaperLayer(id, layer);
     this._paperLayers.set(id, paperLayer);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');

@@ -7,6 +7,8 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import type { Brush } from './brush.js';
+import { createBrushMaterial } from './brush-material.js';
+import type { BrushMaterial } from './brush-material.js';
 
 interface TouchPoint {
     viewX: number;
@@ -46,12 +48,27 @@ export class Layer {
     private _sizeofPoint!: number;
     private _needsRedraw = false;
     private destroyed = false;
+    private readonly _isPaperStrokeActive: () => boolean;
+    private readonly _brushMaterial: BrushMaterial;
 
-    constructor(renderer: WebGPURenderer, device: GPUDevice, context: GPUCanvasContext, wasmModule: WasmModule) {
+    constructor(
+        renderer: WebGPURenderer,
+        device: GPUDevice,
+        context: GPUCanvasContext,
+        wasmModule: WasmModule,
+        isPaperStrokeActive?: () => boolean,
+    ) {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
         this.baseWidth = 0.01;
+        this._isPaperStrokeActive = isPaperStrokeActive ?? (() => (
+            this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null
+        ));
+        this._brushMaterial = createBrushMaterial({
+            assertAlive: () => this._assertAlive(),
+            isStrokeActive: () => this._isPaperStrokeActive(),
+        });
 
         let renderContext: RenderContext | null = null;
         let viewUniBuf: GPUBuffer | null = null;
@@ -133,6 +150,11 @@ export class Layer {
 
     getOpacity() {
         return this._opacity;
+    }
+
+    getBrushMaterial(): BrushMaterial {
+        this._assertAlive();
+        return this._brushMaterial;
     }
 
     setOpacity(opacity: number): void {

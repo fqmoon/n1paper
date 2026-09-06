@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import strokeShaderCode from './stroke.wgsl?raw';
+import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
 import textureShaderCode from './texture.wgsl?raw';
 
 export interface CompositeLayer {
@@ -183,7 +183,7 @@ export class WebGPURenderer {
         });
 
         const shaderModule = this.device.createShaderModule({
-            code: strokeShaderCode
+            code: DEFAULT_WGSL_SOURCE
         });
 
         this.sdfPipeline = this.device.createRenderPipeline({
@@ -262,7 +262,7 @@ export class WebGPURenderer {
                 const type = msg.type;
                 console.log(`[${type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
                 if (type === 'error') {
-                    const lines = strokeShaderCode.split('\n');
+                    const lines = DEFAULT_WGSL_SOURCE.split('\n');
                     console.log(`%c 出错行内容: ${lines[msg.lineNum - 1]}`, 'color: red; font-weight: bold;');
                 }
             });
