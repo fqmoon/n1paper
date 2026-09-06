@@ -27,7 +27,12 @@ interface BrushMaterialState {
     shaderSource: string;
 }
 
-class RuntimeBrushMaterial implements BrushMaterial {
+interface RuntimeBrushMaterialInternals {
+    /** Commits a shader that has already been validated by the owning Layer. */
+    _commitShaderSource(source: string): void;
+}
+
+class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInternals {
     private readonly _owner: BrushMaterialOwner;
     private readonly _state: BrushMaterialState;
 
@@ -55,6 +60,10 @@ class RuntimeBrushMaterial implements BrushMaterial {
         return this._state.shaderSource;
     }
 
+    _commitShaderSource(source: string): void {
+        this._state.shaderSource = source;
+    }
+
     async setShaderSource(source: string): Promise<void> {
         this._owner.assertAlive();
         if (typeof source !== 'string') {
@@ -76,6 +85,6 @@ class RuntimeBrushMaterial implements BrushMaterial {
     }
 }
 
-export function createBrushMaterial(owner: BrushMaterialOwner): BrushMaterial {
+export function createBrushMaterial(owner: BrushMaterialOwner): BrushMaterial & RuntimeBrushMaterialInternals {
     return new RuntimeBrushMaterial(owner);
 }

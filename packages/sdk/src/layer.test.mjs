@@ -4,6 +4,7 @@
 import { test, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { Layer } from './layer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
+import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 
 let device;
 let mockWasmModule;
@@ -241,21 +242,26 @@ test('Layer clear 在没有 stroke 时不报告内容变化', () => {
     layer.destroy();
 });
 
-test('Layer 能够独立导出并事务性导入 LAYER 文件', () => {
+test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     source.viewer.left = 3;
     source.viewer.top = -4;
     source.viewer.zoom = 2;
+    await source.getBrushMaterial().setShaderSource('persisted layer shader');
     const file = source.exportLayerFile();
+    expect(decodeLayerFile(file).brushMaterial).toEqual({
+        type: 'wgsl', version: 1, shaderSource: 'persisted layer shader',
+    });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     target.setOpacity(0.4);
     const viewerRef = target.viewer;
-    target.importLayerFile(file);
+    await target.importLayerFile(file);
     expect(target.viewer).toBe(viewerRef);
     expect(target.viewer.left).toBe(3);
     expect(target.viewer.top).toBe(-4);
     expect(target.viewer.zoom).toBe(2);
+    expect(target.getBrushMaterial().getShaderSource()).toBe('persisted layer shader');
     expect(target.getOpacity()).toBe(0.4);
     expect(target.getNeedsRedraw()).toBe(true);
 
@@ -263,15 +269,51 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件', () => {
     target.destroy();
 });
 
-test('Layer 在活动手势期间拒绝导入', () => {
+test('Layer legacy 文件导入时使用默认 BrushMaterial', async () => {
+    const legacyFile = encodeLayerFile({
+        view: { left: 0, top: 0, zoom: 1 },
+        timeline: { pos: 0, end: 0 },
+        pointsData: new Uint8Array(),
+        strokesData: new Uint8Array(),
+    });
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await layer.getBrushMaterial().setShaderSource('old runtime shader');
+    await layer.importLayerFile(legacyFile);
+    expect(layer.getBrushMaterial().getShaderSource()).toContain('@vertex');
+    layer.destroy();
+});
+
+test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await source.getBrushMaterial().setShaderSource('persisted shader that fails');
+    const file = source.exportLayerFile();
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.viewer.left = 7;
+    const oldContext = target._wasmCtx;
+    const oldPipeline = target._strokePipeline;
+    mockRenderer.getStrokePipeline = () => { throw new Error('import pipeline failed'); };
+    try {
+        await expect(target.importLayerFile(file)).rejects.toThrow('import pipeline failed');
+        expect(target._wasmCtx).toBe(oldContext);
+        expect(target._strokePipeline).toBe(oldPipeline);
+        expect(target.viewer.left).toBe(7);
+        expect(target.getBrushMaterial().getShaderSource()).toContain('@vertex');
+    } finally {
+        mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        source.destroy();
+        target.destroy();
+    }
+});
+
+test('Layer 在活动手势期间拒绝导入', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
-    expect(() => layer.importLayerFile(new Uint8Array())).toThrow(/gesture/);
+    await expect(layer.importLayerFile(new Uint8Array())).rejects.toThrow(/gesture/);
     layer.strokeCancel();
     layer.destroy();
 });
 
-test('Layer 在 WASM decode 失败时保持原状态', () => {
+test('Layer 在 WASM decode 失败时保持原状态', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const file = source.exportLayerFile();
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -281,7 +323,7 @@ test('Layer 在 WASM decode 失败时保持原状态', () => {
     const originalDecode = mockWasmModule.instance.exports.sd_stroke_decode;
     mockWasmModule.instance.exports.sd_stroke_decode = () => 4;
     try {
-        expect(() => target.importLayerFile(file)).toThrow(/stroke decode/);
+        await expect(target.importLayerFile(file)).rejects.toThrow(/stroke decode/);
         expect(target._wasmCtx).toBe(oldContext);
         expect(target.viewer.left).toBe(7);
         expect(target.getOpacity()).toBe(0.3);
@@ -292,7 +334,7 @@ test('Layer 在 WASM decode 失败时保持原状态', () => {
     }
 });
 
-test('Layer 在 LAYER version 不兼容时保持原状态', () => {
+test('Layer 在 LAYER version 不兼容时保持原状态', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
@@ -305,7 +347,7 @@ test('Layer 在 LAYER version 不兼容时保持原状态', () => {
     target.viewer.left = 7;
     target.setOpacity(0.3);
     const oldContext = target._wasmCtx;
-    expect(() => target.importLayerFile(file)).toThrow(/Incompatible layer file/);
+    await expect(target.importLayerFile(file)).rejects.toThrow(/Incompatible layer file/);
     expect(target._wasmCtx).toBe(oldContext);
     expect(target.viewer.left).toBe(7);
     expect(target.getOpacity()).toBe(0.3);

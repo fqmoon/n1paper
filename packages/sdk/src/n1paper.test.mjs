@@ -38,7 +38,7 @@ vi.mock('./layer.ts', () => ({
       this.lastViewer = { copyFrom: () => {} };
       this.cleaned = false;
     }
-    importLayerFile(file) {
+    async importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
       this.file = file;
@@ -274,13 +274,23 @@ test('N1Paper 原子更新视图缩放和锚点位移', () => {
   expect(changes[0]).toEqual({ event: { type: 'viewchange', source: 'view' }, view });
 });
 
-test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 contentchange', () => {
+test('N1Paper importPaperFile 使用 async Promise contract', async () => {
+  const paper = importEditor();
+  const pending = paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'top', file: layerFile(1) },
+  ] }));
+  expect(pending).toBeInstanceOf(Promise);
+  await pending;
+});
+
+test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 contentchange', async () => {
   const paper = importEditor([0, 0, 1], [1, -1, 2]);
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: [
+  await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'top', file: layerFile(1, -1, 2) },
     { id: 'bottom', file: layerFile(0, 0) },
   ] }));
@@ -288,14 +298,14 @@ test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 co
   expect(events).toEqual([{ type: 'contentchange', source: 'load' }]);
 });
 
-test('N1Paper 导入重排图层且某个相同 ID 的 Viewer 变化时发送一次 viewchange', () => {
+test('N1Paper 导入重排图层且某个相同 ID 的 Viewer 变化时发送一次 viewchange', async () => {
   const paper = importEditor();
   paper.layers.activate(layerById(paper, 'top'));
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: [
+  await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'top', file: layerFile(3) },
     { id: 'bottom', file: layerFile(0, 0) },
   ] }));
@@ -307,13 +317,13 @@ test('N1Paper 导入重排图层且某个相同 ID 的 Viewer 变化时发送一
   expect(paper.getView()).toEqual({ left: 3, top: -3, zoom: 1 });
 });
 
-test('N1Paper 导入新增 Layer ID 时发送一次 viewchange', () => {
+test('N1Paper 导入新增 Layer ID 时发送一次 viewchange', async () => {
   const paper = importEditor();
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: [
+  await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0, 0) },
     { id: 'new', file: layerFile(0, 0) },
   ] }));
@@ -324,14 +334,14 @@ test('N1Paper 导入新增 Layer ID 时发送一次 viewchange', () => {
   ]);
 });
 
-test('N1Paper 导入单层时在当前 ID 缺失后回退首层并发送 viewchange', () => {
+test('N1Paper 导入单层时在当前 ID 缺失后回退首层并发送 viewchange', async () => {
   const paper = importEditor();
   paper.layers.activate(layerById(paper, 'top'));
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(0) }] }));
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(0) }] }));
 
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['only']);
   expect(paper.layers.active.id).toBe('only');
@@ -341,11 +351,11 @@ test('N1Paper 导入单层时在当前 ID 缺失后回退首层并发送 viewcha
   ]);
 });
 
-test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () => {
+test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', async () => {
   const paper = importEditor();
   paper.layers.activate(layerById(paper, 'top'));
 
-  paper.importPaperFile(encodePaperFile({ layers: [
+  await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0, 0) },
     { id: 'middle', file: layerFile(1) },
     { id: 'top', file: layerFile(2) },
@@ -356,9 +366,9 @@ test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () =>
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 0.5, 1]);
 });
 
-test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', () => {
+test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', async () => {
   const source = importEditor();
-  source.importPaperFile(encodePaperFile({ layers: [
+  await source.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0, 0) },
     { id: 'top', file: layerFile(2, -2, 2) },
   ] }));
@@ -369,7 +379,7 @@ test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', 
   const events = [];
   target.addEventListener('contentchange', (event) => events.push(event));
   target.addEventListener('viewchange', (event) => events.push(event));
-  target.importPaperFile(exported);
+  await target.importPaperFile(exported);
 
   expect(decodePaperFile(exported).activeLayerId).toBe('top');
   expect(target.layers.items.map((layer) => layer.id)).toEqual(['bottom', 'top']);
@@ -382,10 +392,10 @@ test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', 
   ]);
 });
 
-test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', () => {
+test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', async () => {
   const paper = importEditor();
   paper.layers.activate(layerById(paper, 'top'));
-  paper.importPaperFile(encodePaperFile({
+  await paper.importPaperFile(encodePaperFile({
     layers: [
       { id: 'bottom', file: layerFile(0, 0) },
       { id: 'top', file: layerFile(1) },
@@ -397,7 +407,7 @@ test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', () => 
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
 });
 
-test('N1Paper 导入无效活动层字段时保留原状态且不发送事件', () => {
+test('N1Paper 导入无效活动层字段时保留原状态且不发送事件', async () => {
   const paper = importEditor();
   const originalManager = paper._layerManager;
   const events = [];
@@ -414,18 +424,18 @@ test('N1Paper 导入无效活动层字段时保留原状态且不发送事件', 
     return encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
   })();
 
-  expect(() => paper.importPaperFile(malformed)).toThrow(/activeLayerId/);
+  await expect(paper.importPaperFile(malformed)).rejects.toThrow(/activeLayerId/);
   expect(paper._layerManager).toBe(originalManager);
   expect(paper.layers.active.id).toBe('bottom');
   expect(events).toEqual([]);
 });
 
-test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', () => {
+test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', async () => {
   const paper = importEditor();
   const previousLayers = paper._layerManager.layers;
   paper.layers.activate(layerById(paper, 'top'));
 
-  paper.importPaperFile(encodePaperFile({ layers: [
+  await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'top', file: layerFile(0, 0) },
     { id: 'bottom', file: layerFile(1) },
   ] }));
@@ -466,23 +476,23 @@ test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
   expect(paper.getView()).toEqual({ left: -0.2, top: 0.3, zoom: 1 });
 });
 
-test.each([1, 2, 3])('N1Paper 保存并加载 %i 层时保留真实图层顺序', (count) => {
+test.each([1, 2, 3])('N1Paper 保存并加载 %i 层时保留真实图层顺序', async (count) => {
   const paper = importEditor();
   const files = Array.from({ length: count }, (_, index) => layerFile(index + 1));
   const expectedIds = Array.from({ length: count }, (_, index) => `layer-${index}`);
 
-  paper.importPaperFile(encodePaperFile({ layers: paperLayers(files) }));
+  await paper.importPaperFile(encodePaperFile({ layers: paperLayers(files) }));
   const exported = paper.exportPaperFile();
 
   expect(decodePaperFile(exported).layers).toEqual(paperLayers(files));
-  paper.importPaperFile(exported);
+  await paper.importPaperFile(exported);
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(expectedIds);
   expect(paper._layerManager.layers.map((layer) => layer.file)).toEqual(files);
 });
 
-test('N1Paper 删除非末尾当前图层时选择其后继层', () => {
+test('N1Paper 删除非末尾当前图层时选择其后继层', async () => {
   const paper = importEditor();
-  paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(1), layerFile(2), layerFile(3)]) }));
+  await paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(1), layerFile(2), layerFile(3)]) }));
   const [, middle] = paper._layerManager.layers;
   paper.layers.activate(layerById(paper, 'layer-1'));
 
@@ -493,7 +503,7 @@ test('N1Paper 删除非末尾当前图层时选择其后继层', () => {
   expect(paper.layers.active.id).toBe('layer-2');
 });
 
-test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
+test('N1Paper 导入失败时保留原状态且不发送变化事件', async () => {
   const paper = importEditor([1, -1, 2], [2, -2, 3]);
   const originalLayers = paper._layerManager.layers;
   const events = [];
@@ -502,8 +512,8 @@ test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
   runtime.layerImportErrorAt = 3;
   const createdBefore = runtime.createdLayers.length;
 
-  expect(() => paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(4), layerFile(5)]) })))
-    .toThrow('candidate import failed');
+  await expect(paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(4), layerFile(5)]) })))
+    .rejects.toThrow('candidate import failed');
 
   const candidates = runtime.createdLayers.slice(createdBefore);
   expect(candidates).toHaveLength(3);
@@ -589,15 +599,15 @@ test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 
   expect(() => paper.layers.activate(bottom)).toThrow(/no longer valid/);
 });
 
-test('N1Paper PaperLayer handles are invalidated only by successful replacement or destroy', () => {
+test('N1Paper PaperLayer handles are invalidated only by successful replacement or destroy', async () => {
   const paper = importEditor();
   const old = paper.layers.items[0];
   runtime.layerImportErrorAt = 1;
-  expect(() => paper.importPaperFile(encodePaperFile({ layers: [{ id: 'bottom', file: layerFile(0) }] }))).toThrow(/candidate import failed/);
+  await expect(paper.importPaperFile(encodePaperFile({ layers: [{ id: 'bottom', file: layerFile(0) }] }))).rejects.toThrow(/candidate import failed/);
   expect(paper.layers.items[0]).toBe(old);
 
   runtime.layerImportErrorAt = null;
-  paper.importPaperFile(encodePaperFile({ layers: [
+  await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0) }, { id: 'top', file: layerFile(1) },
   ] }));
   expect(() => old.id).toThrow(/no longer valid/);

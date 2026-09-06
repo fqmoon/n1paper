@@ -46,12 +46,26 @@ vi.mock('./layer.ts', () => ({
 
     getBrushMaterial() { return this.brushMaterial; }
 
-    importLayerFile(file) {
+    async importLayerFile(file) {
       this.file = file;
-      Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
+      const decoded = runtime.decodeLayerFile(file);
+      Object.assign(this.viewer, decoded.view);
+      if (decoded.brushMaterial) {
+        await this.brushMaterial.setShaderSource(decoded.brushMaterial.shaderSource);
+      }
     }
 
-    exportLayerFile() { return this.file; }
+    exportLayerFile() {
+      const decoded = runtime.decodeLayerFile(this.file);
+      return encodeLayerFile({
+        ...decoded,
+        brushMaterial: {
+          type: this.brushMaterial.getType(),
+          version: this.brushMaterial.getVersion(),
+          shaderSource: this.brushMaterial.getShaderSource(),
+        },
+      });
+    }
 
     strokeStart() {}
     strokeDrawing() {}
@@ -202,7 +216,7 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
   expect(survivorMaterial.getShaderSource()).toBe(defaultWgslSource);
 
   await survivorMaterial.setShaderSource('before import');
-  paper.importPaperFile(importablePaperFile('layer-0', 'layer-1'));
+  await paper.importPaperFile(importablePaperFile('layer-0', 'layer-1'));
   expect(() => survivor.id).toThrow(/no longer valid/i);
   expect(() => survivor.getBrushMaterial()).toThrow(/no longer valid/i);
   expect(() => survivorMaterial.getShaderSource()).toThrow();
@@ -216,24 +230,24 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
   expect(() => currentMaterial.getType()).toThrow();
 });
 
-test('export/import 不持久化 runtime BrushMaterial，且导出不清除当前 runtime 状态', async () => {
+test('export/import 持久化 BrushMaterial，且导出不清除当前 runtime 状态', async () => {
   const sourcePaper = createPaper();
   const sourceMaterial = sourcePaper.layers.active.getBrushMaterial();
-  const shader = 'runtime shader must not enter PAPER';
+  const shader = 'runtime shader persisted in PAPER';
   await sourceMaterial.setShaderSource(shader);
   const events = [];
   sourcePaper.addEventListener('contentchange', (event) => events.push(event));
 
   const exported = sourcePaper.exportPaperFile();
-  const descriptor = decodeJsonPayload(decodeContainer(exported).payloads[0]);
-  expect(JSON.stringify(descriptor)).not.toContain(shader);
+  const paperContainer = decodeContainer(exported);
+  const layerDescriptor = decodeJsonPayload(decodeContainer(paperContainer.payloads[1]).payloads[0]);
+  expect(JSON.stringify(layerDescriptor)).toContain(shader);
   expect(sourceMaterial.getShaderSource()).toBe(shader);
   expect(events).toEqual([]);
 
   const targetPaper = createPaper();
-  targetPaper.importPaperFile(exported);
+  await targetPaper.importPaperFile(exported);
   expect(decodePaperFile(exported).layers).toHaveLength(2);
-  expect(targetPaper.layers.items.every((layer) => (
-    layer.getBrushMaterial().getShaderSource() === defaultWgslSource
-  ))).toBe(true);
+  expect(targetPaper.layers.items[0].getBrushMaterial().getShaderSource()).toBe(shader);
+  expect(targetPaper.layers.items[1].getBrushMaterial().getShaderSource()).toBe(defaultWgslSource);
 });

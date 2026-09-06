@@ -458,6 +458,8 @@ success?
 
 # Phase 4：BrushMaterial 持久化
 
+**状态：已完成**
+
 ## 目标
 
 BrushMaterial 跟随 Layer 保存进 PAPER / Layer 数据。

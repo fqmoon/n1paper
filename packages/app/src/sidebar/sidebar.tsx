@@ -24,7 +24,7 @@ interface MediaQueryListLike {
 
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): void;
+  importPaperFile(bytes: Uint8Array): Promise<void>;
 }
 
 export interface SidebarProps {

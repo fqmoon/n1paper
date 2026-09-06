@@ -15,7 +15,7 @@ let reactRoot: Root | undefined;
 
 function renderHook(workspace: PaperWorkspace, paper: {
   exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): void;
+  importPaperFile(bytes: Uint8Array): Promise<void>;
 }, autosave: AutosaveScheduler, blankPaperBytes: Uint8Array, archiveWorkspace?: () => Promise<Blob>) {
   let result: ReturnType<typeof usePaperWorkspace> | undefined;
   const root = document.createElement('div');
@@ -76,7 +76,7 @@ test('refreshes state after selecting, creating, renaming, and deleting Papers',
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const flush = vi.spyOn(autosave, 'flush');
-  const imported = vi.fn();
+  const imported = vi.fn(async () => {});
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
@@ -118,7 +118,7 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
     createPaper: async () => { throw new Error('creation failed'); },
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
-  const imported = vi.fn();
+  const imported = vi.fn(async () => {});
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
@@ -151,7 +151,7 @@ test('imports a Paper as the current Paper after flushing the previous Paper', a
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   vi.spyOn(autosave, 'flush').mockImplementation(async () => { calls.push('flush'); });
-  const imported = vi.fn((bytes: Uint8Array) => { calls.push(`import:${bytes[0]}`); });
+  const imported = vi.fn(async (bytes: Uint8Array) => { calls.push(`import:${bytes[0]}`); });
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
@@ -184,7 +184,7 @@ test('does not create a Paper for invalid import data and restores the runtime i
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   let runtimeBytes = new Uint8Array([9]);
-  const imported = vi.fn((bytes: Uint8Array) => {
+  const imported = vi.fn(async (bytes: Uint8Array) => {
     runtimeBytes = new Uint8Array(bytes);
     if (bytes[0] === 0) throw new Error('invalid file');
   });
@@ -230,7 +230,7 @@ test('moves a Paper to the top, refreshes the list, and does not flush autosave'
   const flush = vi.spyOn(autosave, 'flush');
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(),
-    importPaperFile: () => {},
+    importPaperFile: async () => {},
   }, autosave, new Uint8Array());
 
   await act(async () => { await Promise.resolve(); });
@@ -270,7 +270,7 @@ test('discards pending autosave and waits before clearing the Workspace and crea
     calls.push('wait');
     await autosaveBarrier;
   });
-  const imported = vi.fn((bytes: Uint8Array) => calls.push(`import:${bytes[0]}`));
+  const imported = vi.fn(async (bytes: Uint8Array) => { calls.push(`import:${bytes[0]}`); });
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
@@ -301,7 +301,7 @@ test('flushes before exporting the requested Paper without changing the current 
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const flush = vi.spyOn(autosave, 'flush');
-  const imported = vi.fn();
+  const imported = vi.fn(async () => {});
   const createObjectUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:paper');
   let clickedAnchor: HTMLAnchorElement | undefined;
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
@@ -365,7 +365,7 @@ test('flushes a pending autosave before dumping and downloading the Workspace ar
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(),
-    importPaperFile: () => {},
+    importPaperFile: async () => {},
   }, autosave, new Uint8Array(), archiveWorkspace);
 
   await act(async () => { await Promise.resolve(); });

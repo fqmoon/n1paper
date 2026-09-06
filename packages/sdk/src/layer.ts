@@ -7,8 +7,12 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import type { Brush } from './brush.js';
-import { createBrushMaterial } from './brush-material.js';
+import { createBrushMaterial, DEFAULT_WGSL_SOURCE } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
+
+interface BrushMaterialWithCommit extends BrushMaterial {
+    _commitShaderSource(source: string): void;
+}
 
 interface StrokePipelineRenderer {
     getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline>;
@@ -59,7 +63,7 @@ export class Layer {
     private _needsRedraw = false;
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
-    private readonly _brushMaterial: BrushMaterial;
+    private readonly _brushMaterial: BrushMaterialWithCommit;
     private _strokePipeline!: GPURenderPipeline;
 
     constructor(
@@ -326,6 +330,11 @@ export class Layer {
                 },
                 pointsData,
                 strokesData,
+                brushMaterial: {
+                    type: this._brushMaterial.getType(),
+                    version: this._brushMaterial.getVersion() as 1,
+                    shaderSource: this._brushMaterial.getShaderSource(),
+                },
             });
         } finally {
             if (strokesPtr) exports.free(strokesPtr);
@@ -334,13 +343,14 @@ export class Layer {
         }
     }
 
-    importLayerFile(input: unknown): void {
+    async importLayerFile(input: unknown): Promise<void> {
         this._assertAlive();
         if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
             throw new Error('Cannot import a layer while a gesture is active');
         }
 
         const decoded = decodeLayerFile(input);
+        const shaderSource = decoded.brushMaterial?.shaderSource ?? DEFAULT_WGSL_SOURCE;
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
         let candidateRenderContext: RenderContext | null = null;
@@ -376,10 +386,20 @@ export class Layer {
             candidateRenderContext = new RenderContext(this.renderer, this.device, this.renderContext.getContext(), this.wasmModule);
             this._uploadHistoryFromContext(candidateCtx, candidateRenderContext);
 
+            // Compile before changing any Layer state. A rejected shader therefore
+            // only tears down these candidates and cannot affect the old document.
+            const candidatePipeline = await this._getStrokePipeline(shaderSource);
+            this._assertAlive();
+            if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
+                throw new Error('Cannot import a layer while a gesture is active');
+            }
+
             const oldCtx = this._wasmCtx;
             const oldRenderContext = this.renderContext;
             this._wasmCtx = candidateCtx;
             this.renderContext = candidateRenderContext;
+            this._strokePipeline = candidatePipeline;
+            this._brushMaterial._commitShaderSource(shaderSource);
             candidateCtx = 0;
             candidateRenderContext = null;
             this._viewer.left = decoded.view.left;

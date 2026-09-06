@@ -132,7 +132,7 @@ export function App() {
 
         let paperId = workspace.getCurrentPaperId();
         if (paperId === null) paperId = (await workspace.createPaper(blankPaperBytes.slice())).id;
-        else nextPaper.importPaperFile(await workspace.loadPaper(paperId));
+        else await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
 
         selectPreset('black');
         const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });

@@ -9,9 +9,20 @@ const view = { left: 1.25, top: -2.5, zoom: 1.5 };
 const timeline = { pos: 1, end: 2 };
 const points = new Uint8Array(40).fill(3);
 const strokes = new Uint8Array(32).fill(4);
+const material = {
+    type: 'wgsl',
+    version: 1,
+    shaderSource: '\n\tlet source = "kept exactly";  \n',
+};
 
-function validFile() {
-    return encodeLayerFile({ view, timeline, pointsData: points, strokesData: strokes });
+function validFile(brushMaterial) {
+    return encodeLayerFile({
+        view,
+        timeline,
+        ...(brushMaterial === undefined ? {} : { brushMaterial }),
+        pointsData: points,
+        strokesData: strokes,
+    });
 }
 
 function rewriteDescriptor(input, mutate) {
@@ -24,15 +35,23 @@ function rewriteDescriptor(input, mutate) {
 }
 
 describe('standalone layer file', () => {
-    test('round-trips view, timeline, and independent data copies', () => {
-        const encoded = validFile();
+    test('round-trips view, timeline, material, and independent data copies', () => {
+        const encoded = validFile(material);
         const decoded = decodeLayerFile(encoded);
         expect(decoded.view).toEqual(view);
         expect(decoded.timeline).toEqual(timeline);
+        expect(decoded.brushMaterial).toEqual(material);
         expect(decoded.pointsData).toEqual(points);
         expect(decoded.strokesData).toEqual(strokes);
         encoded.fill(0);
         expect(decoded.pointsData).toEqual(points);
+    });
+
+    test('writes complete material data inline without a reference', () => {
+        const descriptor = decodeJsonPayload(decodeContainer(validFile(material)).payloads[0]);
+        expect(descriptor.brushMaterial).toEqual(material);
+        expect(descriptor).not.toHaveProperty('materialId');
+        expect(descriptor).not.toHaveProperty('brushMaterialId');
     });
 
     test('writes only the known semantic mapping and version fields', () => {
@@ -45,16 +64,20 @@ describe('standalone layer file', () => {
     });
 
     test('ignores unknown fields at every JSON object level', () => {
-        const decoded = decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
+        const decoded = decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
             json.extra = 'ignored';
             json.view.extra = true;
             json.timeline.extra = true;
+            json.brushMaterial.extra = true;
             json.points.extra = true;
             json.strokes.extra = true;
             json.chunks = [{ preserveIfUnknown: true }];
+            json.materialId = 'not semantic';
+            json.brushMaterialId = 'not semantic';
         }));
         expect(decoded.view).toEqual(view);
         expect(decoded.timeline).toEqual(timeline);
+        expect(decoded.brushMaterial).toEqual(material);
         expect(decoded.pointsData).toEqual(points);
         expect(decoded.strokesData).toEqual(strokes);
     });
@@ -98,6 +121,50 @@ describe('standalone layer file', () => {
         ['strokes', (json) => { json.strokes.version = 2; }],
     ])('rejects unsupported %s version as incompatible', (_name, mutate) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(), mutate))).toThrow(/Incompatible layer file/);
+    });
+
+    test.each([
+        ['missing type', (json) => { delete json.brushMaterial.type; }],
+        ['missing version', (json) => { delete json.brushMaterial.version; }],
+        ['missing shader source', (json) => { delete json.brushMaterial.shaderSource; }],
+        ['null material', (json) => { json.brushMaterial = null; }],
+        ['invalid type', (json) => { json.brushMaterial.type = 'glsl'; }],
+        ['invalid version type', (json) => { json.brushMaterial.version = '1'; }],
+        ['zero version', (json) => { json.brushMaterial.version = 0; }],
+        ['invalid shader source type', (json) => { json.brushMaterial.shaderSource = 1; }],
+        ['blank shader source', (json) => { json.brushMaterial.shaderSource = ' \n\t'; }],
+    ])('rejects %s material on decode', (_name, mutate) => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), mutate)))
+            .toThrow(/Invalid layer file/);
+    });
+
+    test('rejects an unsupported material version as incompatible', () => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
+            json.brushMaterial.version = 2;
+        }))).toThrow(/Incompatible layer file/);
+    });
+
+    test.each([
+        ['missing type', { version: 1, shaderSource: material.shaderSource }],
+        ['missing version', { type: 'wgsl', shaderSource: material.shaderSource }],
+        ['missing shader source', { type: 'wgsl', version: 1 }],
+        ['null material', null],
+        ['invalid type', { type: 'glsl', version: 1, shaderSource: material.shaderSource }],
+        ['invalid version', { type: 'wgsl', version: 0, shaderSource: material.shaderSource }],
+        ['invalid shader source', { type: 'wgsl', version: 1, shaderSource: 1 }],
+        ['blank shader source', { type: 'wgsl', version: 1, shaderSource: ' ' }],
+    ])('rejects %s material on encode', (_name, invalidMaterial) => {
+        expect(() => encodeLayerFile({
+            view,
+            timeline,
+            brushMaterial: invalidMaterial,
+            pointsData: points,
+            strokesData: strokes,
+        })).toThrow(/Invalid layer file/);
+    });
+
+    test('reads an old descriptor without material as null', () => {
+        expect(decodeLayerFile(validFile()).brushMaterial).toBeNull();
     });
 
     test('rejects a legacy chunks-only descriptor', () => {

@@ -328,7 +328,7 @@ export class N1Paper {
     return encodePaperFile({ layers, activeLayerId: this._layerManager.activeId });
   }
 
-  importPaperFile(input: unknown): void {
+  async importPaperFile(input: unknown): Promise<void> {
     this._assertIdle();
     const { layers, activeLayerId } = decodePaperFile(input);
     const candidates: { id: LayerId; layer: Layer }[] = [];
@@ -337,7 +337,7 @@ export class N1Paper {
       for (const { id, file } of layers) {
         const layer = this._createLayer();
         candidates.push({ id, layer });
-        layer.importLayerFile(file);
+        await layer.importLayerFile(file);
       }
       nextManager = LayerManager.fromEntries(
         () => this._createLayer(),

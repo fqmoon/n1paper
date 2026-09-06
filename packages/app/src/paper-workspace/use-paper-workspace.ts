@@ -13,7 +13,7 @@ import type { PaperWorkspace } from './paper-workspace';
 
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): void;
+  importPaperFile(bytes: Uint8Array): Promise<void>;
 }
 
 interface UsePaperWorkspaceOptions {
@@ -50,11 +50,11 @@ export function usePaperWorkspace({
       if (id === workspace.getCurrentPaperId()) return;
       await autosave.flush();
       const previousBytes = paper.exportPaperFile();
-      paper.importPaperFile(await workspace.loadPaper(id));
+      await paper.importPaperFile(await workspace.loadPaper(id));
       try {
         await workspace.setCurrentPaper(id);
       } catch (caught) {
-        paper.importPaperFile(previousBytes);
+        await paper.importPaperFile(previousBytes);
         throw caught;
       }
       await refreshPaperList();
@@ -65,11 +65,11 @@ export function usePaperWorkspace({
     onWorkspaceOperation(async () => {
       await autosave.flush();
       const previousBytes = paper.exportPaperFile();
-      paper.importPaperFile(blankPaperBytes);
+      await paper.importPaperFile(blankPaperBytes);
       try {
         await workspace.createPaper(blankPaperBytes.slice());
       } catch (caught) {
-        paper.importPaperFile(previousBytes);
+        await paper.importPaperFile(previousBytes);
         throw caught;
       }
       await refreshPaperList();
@@ -84,10 +84,10 @@ export function usePaperWorkspace({
 
       // SDK import validates the file before its bytes are persisted to the Workspace.
       try {
-        paper.importPaperFile(bytes);
+        await paper.importPaperFile(bytes);
         await workspace.createPaper(bytes.slice(), { name: makeImportedPaperName(file.name) });
       } catch (caught) {
-        paper.importPaperFile(previousBytes);
+        await paper.importPaperFile(previousBytes);
         throw caught;
       }
       await refreshPaperList();
@@ -130,8 +130,8 @@ export function usePaperWorkspace({
       if (deletingCurrentPaper) {
         if (nextPaperId === null) {
           await workspace.createPaper(blankPaperBytes.slice());
-          paper.importPaperFile(blankPaperBytes);
-        } else paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+          await paper.importPaperFile(blankPaperBytes);
+        } else await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
       }
       await refreshPaperList();
     });
@@ -142,7 +142,7 @@ export function usePaperWorkspace({
       autosave.discardPending();
       await autosave.waitForIdle();
       await workspace.clear();
-      paper.importPaperFile(blankPaperBytes);
+      await paper.importPaperFile(blankPaperBytes);
       await workspace.createPaper(blankPaperBytes.slice());
       await refreshPaperList();
     });
