@@ -573,6 +573,8 @@ autosave
 
 # Phase 6：Brush Popover 接入真实 Brush 参数
 
+**状态：已完成**
+
 ## 目标
 
 将 Phase 1 的 Mock Width / Color 控件接入当前 Brush。Brush 参数只用于采集随后创建的 StrokePoint；它们不属于 BrushMaterial，不写入 Layer，不影响已有笔画。
@@ -608,6 +610,8 @@ BrushMaterial 继续只保存完整 WGSL 源码。材质行为直接在 WGSL 中
 
 # Phase 6.5：移除 BrushMaterial Parameter Model
 
+**状态：已完成**
+
 ## 目标
 
 彻底移除已有的 BrushMaterial 参数模型，使 BrushMaterial 重新且仅表示 Layer 的完整 WGSL 渲染配置。
@@ -616,10 +620,10 @@ BrushMaterial 继续只保存完整 WGSL 源码。材质行为直接在 WGSL 中
 
 ## Gate
 
-- BrushMaterial 的可观察数据只包含 `type`、`version` 和 `shaderSource`；不再存在 schema、parameter values、metadata 或其 defaults。
+- BrushMaterial 的可观察数据只包含 `type: 'wgsl'`、`version: 1` 和 `shaderSource`；不再存在 schema、parameter values、metadata 或其 defaults。
 - SDK 不再向调用方提供定义、读取或修改 BrushMaterial 参数的能力。
-- 导出后的 Paper / Layer 不包含任何 BrushMaterial 参数定义或参数值；导入也不接受或恢复这些数据。
-- 默认 BrushMaterial 与任意 Layer 的 BrushMaterial 都遵守相同的三字段完整源码模型。
+- 导出的 Paper / Layer 仅保存这三个 BrushMaterial 字段；导入也仅读取这些字段，参数相关字段不恢复到运行时状态。
+- 默认 BrushMaterial 与任意 Layer 的 BrushMaterial 都遵守相同的 version 1 三字段完整源码模型。
 - 移除参数模型不得改变完整 WGSL 的逐字保存、候选编译、Layer 独立渲染、导出导入自包含及 Shader Editor 的既有语义。
 - Brush Popover 的 Width / Color 仍只是当前 Brush 的输入参数，不得成为或映射为 BrushMaterial 参数。
 
@@ -722,6 +726,9 @@ Real Shader Editing
         ↓
 Phase 6
 Real Brush Parameters
+        ↓
+Phase 6.5
+Remove BrushMaterial Parameter Model
         ↓
 Phase 7
 Copy-based BrushMaterial Library

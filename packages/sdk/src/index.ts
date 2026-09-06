@@ -8,11 +8,4 @@ export { Brush, hexToU32RGBA } from './brush.js';
 export type {
   BrushMaterial,
   BrushMaterialDefinitionUpdate,
-  BrushMaterialMetadata,
-  BrushMaterialMetadataValue,
-  BrushMaterialParameterDefinition,
-  BrushMaterialParameterType,
-  BrushMaterialParameterValue,
-  BrushMaterialSchema,
-  BrushMaterialValues,
 } from './brush-material.js';

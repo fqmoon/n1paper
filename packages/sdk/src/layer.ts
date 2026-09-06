@@ -8,16 +8,10 @@ import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-fil
 import type { WasmModule } from './runtime-types.js';
 import type { Brush } from './brush.js';
 import { createBrushMaterial, DEFAULT_WGSL_SOURCE } from './brush-material.js';
-import type { BrushMaterial, BrushMaterialStateSnapshot } from './brush-material.js';
+import type { BrushMaterial } from './brush-material.js';
 
 interface BrushMaterialWithCommit extends BrushMaterial {
     _commitShaderSource(source: string): void;
-    _prepareState(
-        schema: ReturnType<BrushMaterial['getSchema']>,
-        values: ReturnType<BrushMaterial['getValues']>,
-        metadata: ReturnType<BrushMaterial['getMetadata']>,
-    ): BrushMaterialStateSnapshot;
-    _commitState(state: BrushMaterialStateSnapshot): void;
 }
 
 interface StrokePipelineRenderer {
@@ -348,9 +342,6 @@ export class Layer {
                     type: this._brushMaterial.getType(),
                     version: this._brushMaterial.getVersion(),
                     shaderSource: this._brushMaterial.getShaderSource(),
-                    schema: this._brushMaterial.getSchema(),
-                    values: this._brushMaterial.getValues(),
-                    metadata: this._brushMaterial.getMetadata(),
                 },
             });
         } finally {
@@ -368,11 +359,6 @@ export class Layer {
 
         const decoded = decodeLayerFile(input);
         const shaderSource = decoded.brushMaterial?.shaderSource ?? DEFAULT_WGSL_SOURCE;
-        const candidateMaterialState = this._brushMaterial._prepareState(
-            decoded.brushMaterial?.schema ?? {},
-            decoded.brushMaterial?.values ?? {},
-            decoded.brushMaterial?.metadata ?? {},
-        );
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
         let candidateRenderContext: RenderContext | null = null;
@@ -422,7 +408,6 @@ export class Layer {
             this.renderContext = candidateRenderContext;
             this._strokePipeline = candidatePipeline;
             this._brushMaterial._commitShaderSource(shaderSource);
-            this._brushMaterial._commitState(candidateMaterialState);
             candidateCtx = 0;
             candidateRenderContext = null;
             this._viewer.left = decoded.view.left;

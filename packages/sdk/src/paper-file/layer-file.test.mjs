@@ -11,16 +11,8 @@ const points = new Uint8Array(40).fill(3);
 const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
-    version: 2,
+    version: 1,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
-    schema: {
-        roughness: { type: 'f32', default: 0.5, min: 0, max: 1, step: 0.1 },
-        enabled: { type: 'bool', default: true },
-        tint: { type: 'color', default: [1, 0.5, 0.25, 1] },
-        mode: { type: 'enum', default: 'soft', options: ['soft', 'hard'] },
-    },
-    values: { roughness: 0.8, enabled: false, tint: [0.25, 0.5, 0.75, 1], mode: 'hard' },
-    metadata: { label: 'Kept material', tags: ['test'] },
 };
 
 function validFile(brushMaterial) {
@@ -60,15 +52,6 @@ describe('standalone layer file', () => {
         expect(descriptor.brushMaterial).toEqual(material);
         expect(descriptor).not.toHaveProperty('materialId');
         expect(descriptor).not.toHaveProperty('brushMaterialId');
-    });
-
-    test('normalizes v1 material data to the current complete parameter model', () => {
-        const legacy = rewriteDescriptor(validFile(material), (json) => {
-            json.brushMaterial = { type: 'wgsl', version: 1, shaderSource: material.shaderSource };
-        });
-        expect(decodeLayerFile(legacy).brushMaterial).toEqual({
-            type: 'wgsl', version: 2, shaderSource: material.shaderSource, schema: {}, values: {}, metadata: {},
-        });
     });
 
     test('writes only the known semantic mapping and version fields', () => {

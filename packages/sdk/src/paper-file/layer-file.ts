@@ -8,30 +8,17 @@ import {
     encodeJsonPayload,
 } from './container.js';
 import type { ByteInput } from './container.js';
-import {
-    normalizeBrushMaterialMetadata,
-    normalizeBrushMaterialSchema,
-    normalizeBrushMaterialValues,
-} from '../brush-material.js';
-import type { BrushMaterialMetadata, BrushMaterialSchema, BrushMaterialValues } from '../brush-material.js';
-
 export interface LayerView { left: number; top: number; zoom: number; }
 export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
     type: 'wgsl';
-    version: 2;
+    version: 1;
     shaderSource: string;
-    schema: BrushMaterialSchema;
-    values: BrushMaterialValues;
-    metadata: BrushMaterialMetadata;
 }
 export interface BrushMaterialFileInput {
     type: 'wgsl';
     version: number;
     shaderSource: string;
-    schema?: BrushMaterialSchema;
-    values?: BrushMaterialValues;
-    metadata?: BrushMaterialMetadata;
 }
 export interface LayerFileData {
     view: LayerView;
@@ -47,7 +34,7 @@ const POINTS_STRIDE = 40;
 const STROKES_STRIDE = 16;
 const POINTS_VERSION = 1;
 const STROKES_VERSION = 1;
-const BRUSH_MATERIAL_VERSION = 2;
+const BRUSH_MATERIAL_VERSION = 1;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
 function incompatible(message: string): never { throw new RangeError(`Incompatible layer file: ${message}`); }
@@ -99,14 +86,7 @@ function validateBrushMaterial(value: unknown): BrushMaterialFileData {
     const version = positiveU32(value.version, 'brushMaterial.version');
     if (version > BRUSH_MATERIAL_VERSION) incompatible(`brushMaterial.version ${version} exceeds supported version ${BRUSH_MATERIAL_VERSION}`);
     if (typeof value.shaderSource !== 'string' || value.shaderSource.trim() === '') fail('brushMaterial.shaderSource must be a non-blank string');
-    if (version === 1) return { type: 'wgsl', version: 2, shaderSource: value.shaderSource, schema: {}, values: {}, metadata: {} };
-    requireFields(value, ['schema', 'values', 'metadata'], 'brushMaterial');
-    try {
-        const schema = normalizeBrushMaterialSchema(value.schema);
-        return { type: 'wgsl', version: 2, shaderSource: value.shaderSource, schema, values: normalizeBrushMaterialValues(schema, value.values), metadata: normalizeBrushMaterialMetadata(value.metadata) };
-    } catch (error) {
-        fail((error as Error).message.replace(/^Invalid BrushMaterial: /, 'brushMaterial.'));
-    }
+    return { type: 'wgsl', version: 1, shaderSource: value.shaderSource };
 }
 function validateDataDescriptor(value: unknown, name: string, supportedVersion: number): DataDescriptor {
     requireFields(value, ['chunk', 'version'], name);
