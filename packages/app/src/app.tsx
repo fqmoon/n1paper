@@ -95,7 +95,18 @@ export function App() {
   };
 
   const selectPreset = (id: string) => {
-    if (!presets[id]) return;
+    const preset = presets[id];
+    if (!preset) return;
+    const currentPaper = paperRef.current;
+    const currentBrush = currentPaper?.activeBrush;
+    if (currentPaper && currentBrush) {
+      currentPaper.setBrush(new Brush({
+        name: currentBrush.name,
+        baseWidth: currentBrush.baseWidth,
+        color: currentBrush.color,
+        type: preset.type,
+      }));
+    }
     setSelectedPreset(id);
   };
 
