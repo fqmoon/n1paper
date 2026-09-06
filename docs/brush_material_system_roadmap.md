@@ -10,7 +10,7 @@
 核心方向：
 
 - BrushMaterial 数据属于 Layer，并随 Layer 持久化。
-- Brush 是用户交互入口，Brush 面板最终演进为 Inspector。
+- Brush 是用户交互入口，Brush Popover 只编辑 Brush 自身的输入参数。
 - 每个 Layer 保存完整 Shader 源码，不使用任何 Shader / Material 引用。
 - 默认画笔也必须保存完整 Shader 副本，不存在 `builtin/default` 之类运行时引用。
 - BrushMaterial Library 采用严格的 Copy Semantics：从库中应用材质时复制完整数据，之后与库完全解耦。
@@ -32,29 +32,28 @@ Paper
    └─ BrushMaterial
       ├─ Type
       ├─ Version
-      ├─ WGSL Source
-      ├─ Parameter Schema
-      ├─ Parameter Values
-      └─ Metadata
+      └─ WGSL Source
 ```
 
 第一阶段无需实现完整 `BrushMaterial` 数据结构，但后续实现必须以该方向为目标。
 
-### Brush 与 Inspector
+### Brush 与 BrushMaterial
 
-Brush 是 BrushMaterial 的主要 UI 入口。
+Brush 用于采集随后创建的 Stroke；BrushMaterial 是 Layer 的完整 WGSL 渲染配置。Brush 参数与 BrushMaterial 源码彼此独立。
 
 ```text
 Toolbar
    ↓
 Brush Button
    ↓
-Brush Popover
+Brush Popover（Brush 参数）
+
+Shader Editor
    ↓
-Material Inspector
+Edit WGSL（BrushMaterial 源码）
 ```
 
-Brush Popover 在第一阶段只是 Mock 面板，但结构应允许后续直接扩展为 Inspector，不应再做一次入口迁移。
+Brush Popover 始终只编辑 Brush 自己的参数，不演进为 Material Inspector。Shader Editor 只负责编辑完整 WGSL 源码。
 
 ### BrushMaterial Library
 
@@ -111,10 +110,7 @@ Brush Popover 作为独立组件实现，内容结构为：
 ┌─────────────────────────┐
 │ Brush                   │
 │                         │
-│ Material                │
-│ Default / Mock Material │
-│                         │
-│ Fixed Parameters        │
+│ Brush Parameters        │
 │ Width        ───●────   │
 │ Color        ●          │
 │                         │
@@ -130,7 +126,7 @@ Brush Popover 作为独立组件实现，内容结构为：
 - 修改 Mock 控件不得影响真实绘制，也不写入 App、Paper 或 Layer 级 Mock 状态。
 - `Edit WGSL` 打开 Shader Editor。
 - Popover 不承担 Layer 删除、清空、排序等 Layer 管理操作。
-- UI 语义明确为“当前 Layer 的 Brush / Material”。
+- Width / Color 的 UI 语义明确为当前 Brush；`Edit WGSL` 的目标语义明确为当前 Layer 的 BrushMaterial。
 
 ## Shader Editor Mock Modal
 
@@ -194,7 +190,8 @@ Shader Editor 的状态和 textarea 逻辑不放入 `toolbar.tsx` 或 Layer Popo
 - 跨 Popover / Editor 会话保存 Width、Color 或 Shader 草稿 / 已应用内容。
 - WGSL 编译。
 - Pipeline 替换。
-- 参数 schema。
+- BrushMaterial 参数模型。
+- Material Uniform。
 - Inspector 自动生成。
 - Material Library。
 - Shader 实际影响渲染。
@@ -287,7 +284,7 @@ interface PaperLayer {
 
 ## 目标
 
-让 BrushMaterial 成为 Layer 的正式运行时数据。先保持 BrushMaterial 极简，不引入 Inspector schema、编译或持久化。
+让 BrushMaterial 成为 Layer 的正式运行时数据。先保持 BrushMaterial 极简，不引入独立参数模型、编译或持久化。
 
 ```ts
 interface BrushMaterialState {
@@ -298,7 +295,7 @@ interface BrushMaterialState {
 ```
 
 - `type` 表示源码类型；第一版固定为 `'wgsl'`，为未来扩展其他材质/源码类型预留标签。
-- `version` 是 BrushMaterial 自身的数字版本号；第一版为 `1`，不是 SDK 或 WGSL 规范版本。
+- `version` 是 BrushMaterial 文档/序列化格式版本号；第一版为 `1`，不是 SDK、WGSL 或用户定义材质版本。
 - `shaderSource` 保存完整源码文本，字段命名在运行时和后续持久化中保持一致。
 - Layer 在可用状态下必须始终拥有 BrushMaterial。
 
@@ -574,207 +571,63 @@ autosave
 
 ---
 
-# Phase 6.1：BrushMaterial Parameter Model
+# Phase 6：Brush Popover 接入真实 Brush 参数
 
 ## 目标
 
-建立 BrushMaterial 的参数数据框架，但暂不将参数接入 GPU，也不实现 Inspector。
+将 Phase 1 的 Mock Width / Color 控件接入当前 Brush。Brush 参数只用于采集随后创建的 StrokePoint；它们不属于 BrushMaterial，不写入 Layer，不影响已有笔画。
 
-BrushMaterial 扩展为：
-
-```text
-BrushMaterial
-├─ Type
-├─ Version
-├─ WGSL Source
-├─ Parameter Schema
-├─ Parameter Values
-└─ Metadata
-```
-
-该阶段只建立参数的运行时模型、持久化格式和修改语义，不改变现有 Shader 的渲染结果。
-
-## Parameter Schema
-
-第一批支持：
-
-```text
-f32
-i32
-bool
-color
-enum
-```
-
-Schema 描述参数的稳定业务身份、类型、默认值及必要的 UI 约束。
-
-Parameter Values 保存当前 Layer BrushMaterial 的实际参数值。
-
-参数值必须与 Schema 保持一致；Schema 更新后，对现有 Values 进行归一化：
-
-- key 与类型兼容的参数保留现有值。
-- 新参数使用默认值。
-- 类型不兼容的参数恢复默认值。
-- 已删除参数对应的值被移除。
-
-后续再考虑：
-
-```text
-texture
-curve
-layer input
-previous frame input
-```
-
-## BrushMaterial Version
-
-引入 Parameter Schema / Values 后，BrushMaterial 格式升级为新的版本。
-
-旧版本 BrushMaterial 导入时自动补全空 Schema、空 Values 和默认 Metadata，并规范化为当前运行时结构。
-
-导出始终写入当前完整 BrushMaterial 数据。
+BrushMaterial 继续只保存完整 WGSL 源码。材质行为直接在 WGSL 中硬编码；不提供 Schema、Parameter Values、Material Uniform 或自动生成的参数面板。
 
 ## 修改语义
 
-BrushMaterial 的 Shader、Schema、Values 和 Metadata 都属于 Layer 的持久化内容。
+修改 Brush 参数立即更新当前 Brush，并只影响之后开始的笔画。Brush 参数不属于 Paper 持久化内容，也不进入笔画 Undo / Redo 历史。
 
-成功修改后统一产生 Material 来源的 `contentchange`，由现有 Paper autosave 链路处理持久化。
-
-无实际变化的写入不产生新的内容变更。
-
-Shader 与 Schema 等定义性内容需要作为一致的 Material 状态提交，不允许一次失败的修改留下部分更新结果。
-
-## Phase 6.1 非目标
+## Phase 6 非目标
 
 本阶段明确不做：
 
-- GPU Parameter Buffer。
-- Material Uniform。
-- Brush Inspector 自动生成。
-- 参数影响实际 Shader 渲染。
-- Width 等现有 Stroke 数据模型修改。
+- BrushMaterial 参数模型。
+- Material Uniform 或其他 Material GPU binding。
+- Shader Editor Parameter Panel。
+- 修改现有 StrokePoint 数据格式。
+- Width Material 参数。
+- 将 Brush 的 Color 变为 Material 参数。
 - Shader reflection。
 - WGSL 注释 DSL。
-- 可视化 Schema Editor。
-- Material Library。
+- per-stroke Material。
 
-## Phase 6.1 验收
+## Phase 6 验收
 
-- BrushMaterial 可以保存 Parameter Schema 和 Parameter Values。
-- 不同 BrushMaterial 可以拥有不同的参数定义。
-- Schema / Values 可以随 Layer BrushMaterial 导出和恢复。
-- 旧 BrushMaterial 可以规范化到新的运行时结构。
-- Material 参数修改进入统一 `contentchange` / autosave 语义。
-- 参数框架的引入不改变现有 Paper 的渲染结果。
+- Brush Popover 的 Width / Color 编辑当前 Brush，并只影响后续笔画。
+- Brush Popover 不显示或编辑 BrushMaterial 数据。
+- BrushMaterial 仍只通过完整 WGSL 源码定义渲染行为。
+- 默认状态下现有 Paper 的视觉结果保持一致。
 
 ---
 
-# Phase 6.2：Material Uniform + Brush Inspector
+# Phase 6.5：移除 BrushMaterial Parameter Model
 
 ## 目标
 
-将 BrushMaterial 参数接入 GPU，并将 Brush Popover 正式升级为 schema-driven Inspector。
+彻底移除已有的 BrushMaterial 参数模型，使 BrushMaterial 重新且仅表示 Layer 的完整 WGSL 渲染配置。
 
-完整链路：
+本项目尚未发布该参数模型；允许破坏性改动，不保留运行时 API、文件格式或导入数据的兼容路径。
 
-```text
-BrushMaterial.schema
-      ↓
-Inspector Renderer
-      ↓
-UI Controls
-      ↓
-BrushMaterial.values
-      ↓
-Material Parameter Buffer
-      ↓
-WGSL
-```
+## Gate
 
-UI 不应了解具体 BrushMaterial 类型，也不应为具体画笔硬编码参数控件。
+- BrushMaterial 的可观察数据只包含 `type`、`version` 和 `shaderSource`；不再存在 schema、parameter values、metadata 或其 defaults。
+- SDK 不再向调用方提供定义、读取或修改 BrushMaterial 参数的能力。
+- 导出后的 Paper / Layer 不包含任何 BrushMaterial 参数定义或参数值；导入也不接受或恢复这些数据。
+- 默认 BrushMaterial 与任意 Layer 的 BrushMaterial 都遵守相同的三字段完整源码模型。
+- 移除参数模型不得改变完整 WGSL 的逐字保存、候选编译、Layer 独立渲染、导出导入自包含及 Shader Editor 的既有语义。
+- Brush Popover 的 Width / Color 仍只是当前 Brush 的输入参数，不得成为或映射为 BrushMaterial 参数。
 
-## Material GPU 参数
+## 非目标
 
-Renderer 提供固定、由引擎管理的 Material 参数绑定。
-
-不同 BrushMaterial 可以通过 Parameter Schema / Values 使用该参数区域，但不得自行声明任意 WebGPU bind group 或改变 Renderer 的资源布局。
-
-参数值修改只更新对应 GPU 参数并重新渲染，不重新编译 Shader。
-
-只有 WGSL Source 等需要改变 Pipeline 的内容才进入 Shader candidate compile 流程。
-
-## 第一版默认参数
-
-第一版默认 BrushMaterial 只声明一个 Material 参数：
-
-```text
-color
-```
-
-默认值为白色：
-
-```text
-[1, 1, 1, 1]
-```
-
-现有 StrokePoint 中的 color 数据保持不变。
-
-默认 Shader 在渲染阶段组合两者：
-
-```text
-final color = StrokePoint.color × BrushMaterial.color
-```
-
-因此默认 Material 参数不会改变现有 Paper 的视觉结果；修改 Material Color 后，则允许当前 Layer 中已有笔画整体发生颜色变化。
-
-本阶段不增加 `widthScale`，也不修改现有 StrokePoint width 或 Brush width 计算逻辑。
-
-## Brush Inspector
-
-Brush Popover 根据当前 BrushMaterial 的 Parameter Schema 自动生成参数控件。
-
-第一批 Schema 类型对应基础 UI 控件，例如：
-
-```text
-f32    → numeric control
-i32    → numeric control
-bool   → checkbox
-color  → color control
-vec2   → x / y controls
-enum   → select
-```
-
-具体 BrushMaterial 不在 React 中拥有专用 Inspector 实现。
-
-Shader / Schema 修改后，Inspector 结构可以随新的 Schema 发生变化。
-
-Shader 编辑入口继续位于 Brush Inspector 内。
-
-## Phase 6.2 非目标
-
-本阶段明确不做：
-
-- Width Material 参数。
-- 修改现有 StrokePoint 数据格式。
-- texture。
-- curve。
-- layer input。
-- previous frame input。
-- 任意 WebGPU binding。
-- Shader reflection。
-- 可视化 Schema Editor。
-- per-stroke Material。
-- Material Library。
-
-## Phase 6.2 验收
-
-- Parameter Values 可以通过固定 Material GPU 参数区域供 WGSL 使用。
-- 参数修改不触发 Shader Pipeline 重新编译。
-- Brush Inspector 根据 Schema 自动变化。
-- Inspector 不包含具体 BrushMaterial 的硬编码 React UI。
-- 默认 BrushMaterial 只增加 `color` 参数。
-- 默认状态下现有 Paper 的视觉结果保持一致。
-- 修改 Material Color 后，当前 Layer 已有笔画可以随 Material 一起改变颜色。
+- 不建立任何替代性的 Material 参数模型。
+- 不提供旧参数 API 或旧文件数据的迁移、兼容或降级路径。
+- 不增加 Material Uniform、其他 Material GPU binding、shader reflection 或 schema-driven UI。
 
 ---
 
@@ -799,9 +652,6 @@ Layer BrushMaterial
 - type。
 - version。
 - shaderSource。
-- schema。
-- parameter values / defaults。
-- metadata。
 
 复制后双方无引用关系。
 
@@ -870,12 +720,8 @@ BrushMaterial Persistence
 Phase 5
 Real Shader Editing
         ↓
-Phase 6.1
-BrushMaterial Parameter Model
-        ↓
-Phase 6.2
-Material Uniform
-+ Schema-driven Inspector
+Phase 6
+Real Brush Parameters
         ↓
 Phase 7
 Copy-based BrushMaterial Library
@@ -887,9 +733,7 @@ Copy-based BrushMaterial Library
 - Layer 对象式公共接口必须早于 BrushMaterial 公共能力。
 - BrushMaterial 数据模型必须早于真实 Shader 编辑。
 - Shader 编译必须早于 Shader 持久化正式落地。
-- Parameter Model 必须早于 GPU 参数与 Inspector。
-- Inspector 必须晚于 Schema。
-- Material 参数值修改不应要求重新编译 Shader。
+- Brush 参数接入不得改变 BrushMaterial 的完整源码持久化模型。
 - BrushMaterial Library 必须晚于 BrushMaterial 自身稳定。
 - BrushMaterial Library 永远不改变 Paper 自包含原则。
 
@@ -911,22 +755,19 @@ Paper
    └─ BrushMaterial
       ├─ Type
       ├─ Version
-      ├─ WGSL Source
-      ├─ Parameter Schema
-      ├─ Parameter Values
-      └─ Metadata
+      └─ WGSL Source
              ↑
              |
-       Brush Inspector
+       Shader Editor
              |
-        Edit WGSL
+          Edit WGSL
 ```
 
 Layer 负责拥有 BrushMaterial。
 
-Brush 负责编辑 BrushMaterial。
+Brush 负责采集新笔画的输入参数。
 
-Inspector 负责解释 BrushMaterial 参数。
+Shader Editor 负责编辑 BrushMaterial 的完整 WGSL 源码。
 
 BrushMaterial Library 负责提供可复制模板。
 

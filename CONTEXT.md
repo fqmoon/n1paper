@@ -22,3 +22,9 @@ _Avoid_: 笔记, Note
 
 **笔画样本 (Stroke Sample)**:
 由宿主从输入事件转换出的归一化 `{ x, y, pressure, tilt, ori, time }`；SDK 不接收 DOM 事件。
+
+**画笔 (Brush)**:
+用于采集新笔画输入的交互工具；其参数只影响随后创建的笔画，不是图层材质参数。
+
+**画笔材质 (BrushMaterial)**:
+由图层拥有的完整、可持久化 WGSL 渲染配置；材质行为直接由 Shader 源码定义，不提供独立参数模型。
