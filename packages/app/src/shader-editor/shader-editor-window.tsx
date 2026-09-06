@@ -51,6 +51,11 @@ export function ShaderEditorWindow({
     modal.classList.add(styles.invalidDismissal);
   }
 
+  function requestClose(eventDetails?: { cancel(): void }) {
+    const closed = onRequestClose();
+    if (!closed) eventDetails?.cancel();
+  }
+
   async function applyDraft() {
     if (applyingRef.current) return;
     applyingRef.current = true;
@@ -80,10 +85,13 @@ export function ShaderEditorWindow({
       open
       modal
       onOpenChange={(open, eventDetails) => {
-        if (!open) {
-          eventDetails.cancel();
-          indicateInvalidDismissal();
+        if (open) return;
+        if (eventDetails.reason === 'escape-key' && !isApplying) {
+          requestClose(eventDetails);
+          return;
         }
+        eventDetails.cancel();
+        indicateInvalidDismissal();
       }}
     >
       <DialogPrimitive.Portal>
@@ -94,7 +102,7 @@ export function ShaderEditorWindow({
               <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
               <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
             </div>
-            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={onRequestClose} disabled={isApplying}>
+            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
               <X size={18} aria-hidden="true" />
             </button>
           </div>

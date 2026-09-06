@@ -68,6 +68,16 @@ test('rejects outside presses with visual feedback instead of requesting a close
   expect(document.querySelector('[data-slot="shader-editor-modal"]')!.className).toContain('invalidDismissal');
 });
 
+test('routes Escape through the explicit close action without invalid-dismissal feedback', () => {
+  const onRequestClose = vi.fn(() => true);
+  renderEditor({ onRequestClose });
+
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+
+  expect(onRequestClose).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')!.className).not.toContain('invalidDismissal');
+});
+
 test('applies the draft and remains open', async () => {
   const values = renderEditor({ draft: 'draft source' });
   await act(async () => {
