@@ -15,7 +15,6 @@ import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession } from './shader-editor/shader-editor-session';
 
-type Preset = ToolbarPreset & { brush: Brush };
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
   blankPaperBytes: Uint8Array;
@@ -29,9 +28,14 @@ type ShaderEditBinding = {
 };
 
 const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
-const presets: Record<string, Preset> = {
-  black: { brush: new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }), label: '画笔 1 (黑)', color: '#000000', id: 'black', type: 'brush' },
-  eraser: { brush: eraserBrush, label: '橡皮擦', color: '#007aff', id: 'eraser', type: 'eraser' },
+
+function brushColorToHex(color: number): string {
+  return `#${((color >>> 24) & 0xff).toString(16).padStart(2, '0')}${((color >>> 16) & 0xff).toString(16).padStart(2, '0')}${((color >>> 8) & 0xff).toString(16).padStart(2, '0')}`;
+}
+
+const presets: Record<string, ToolbarPreset> = {
+  black: { label: '画笔 1 (黑)', color: '#000000', id: 'black', type: 'brush' },
+  eraser: { label: '橡皮擦', color: '#007aff', id: 'eraser', type: 'eraser' },
 };
 
 export function App() {
@@ -39,6 +43,7 @@ export function App() {
   const [paper, setPaper] = useState<N1Paper | null>(null);
   const [workspaceSession, setWorkspaceSession] = useState<WorkspaceSession | null>(null);
   const [selectedPreset, setSelectedPreset] = useState('black');
+  const [brush, setBrush] = useState(() => new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }));
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
@@ -94,8 +99,14 @@ export function App() {
     const preset = presets[id];
     const currentPaper = paperRef.current;
     if (!preset || !currentPaper) return;
-    currentPaper.setBrush(preset.brush);
+    currentPaper.setBrush(id === 'black' ? brush : eraserBrush);
     setSelectedPreset(id);
+  };
+
+  const updateBrush = (update: Pick<Brush, 'baseWidth' | 'color'>) => {
+    const nextBrush = new Brush({ ...update });
+    paperRef.current?.setBrush(nextBrush);
+    setBrush(nextBrush);
   };
 
   const runWorkspaceOperation = async (operation: () => Promise<void>) => {
@@ -247,6 +258,10 @@ export function App() {
               paper={paper}
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
+              brushWidth={brush.baseWidth * 1000}
+              brushColor={brushColorToHex(brush.color)}
+              onBrushWidthChange={(width) => updateBrush({ baseWidth: width / 1000, color: brush.color })}
+              onBrushColorChange={(color) => updateBrush({ baseWidth: brush.baseWidth, color: hexToU32RGBA(color) })}
               onSelectPreset={selectPreset}
               onClearLayer={() => {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();

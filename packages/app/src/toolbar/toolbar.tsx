@@ -3,7 +3,7 @@
 
 import clsx from 'clsx';
 import { Redo2, Undo2 } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { BrushPopover } from './brush-popover';
@@ -21,6 +21,10 @@ export interface ToolbarProps {
   paper: LayerStripPaper;
   presets: ToolbarPreset[];
   selectedPreset: string;
+  brushWidth: number;
+  brushColor: string;
+  onBrushWidthChange(width: number): void;
+  onBrushColorChange(color: string): void;
   onClearLayer(): void;
   onEditShader?(): void;
   onRedo(): void;
@@ -32,6 +36,10 @@ export function Toolbar({
   paper,
   presets,
   selectedPreset,
+  brushWidth,
+  brushColor,
+  onBrushWidthChange,
+  onBrushColorChange,
   onClearLayer,
   onEditShader,
   onRedo,
@@ -39,17 +47,6 @@ export function Toolbar({
   onUndo,
 }: ToolbarProps) {
   const [openPopover, setOpenPopover] = useState<'brush' | 'layer' | null>(null);
-  const subscribe = useCallback((onStoreChange: () => void) => {
-    paper.addEventListener('contentchange', onStoreChange);
-    paper.addEventListener('viewchange', onStoreChange);
-    return () => {
-      paper.removeEventListener('contentchange', onStoreChange);
-      paper.removeEventListener('viewchange', onStoreChange);
-    };
-  }, [paper]);
-  const getSnapshot = useCallback(() => paper.layers.active.id, [paper]);
-  const activeLayerId = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  useEffect(() => setOpenPopover(null), [activeLayerId]);
 
   const setPopoverOpen = (popover: 'brush' | 'layer', open: boolean) => {
     setOpenPopover((current) => open ? popover : current === popover ? null : current);
@@ -61,7 +58,7 @@ export function Toolbar({
 
   const renderPreset = (preset: ToolbarPreset) => {
     const isSelected = preset.id === selectedPreset;
-    const colorStyle = { '--brush-color': preset.color } as CSSProperties;
+    const colorStyle = { '--brush-color': preset.id === 'black' ? brushColor : preset.color } as CSSProperties;
     const button = (
       <button
         className={clsx(styles.presetButton, isSelected && styles.active)}
@@ -81,9 +78,12 @@ export function Toolbar({
     return (
       <BrushPopover
         key={preset.id}
-        layerId={activeLayerId}
+        width={brushWidth}
+        color={brushColor}
         open={openPopover === 'brush'}
         onOpenChange={(open) => setPopoverOpen('brush', open)}
+        onWidthChange={onBrushWidthChange}
+        onColorChange={onBrushColorChange}
         onEditShader={() => { setOpenPopover(null); onEditShader?.(); }}
       >
         {button}

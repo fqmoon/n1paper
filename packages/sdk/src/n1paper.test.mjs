@@ -197,6 +197,22 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   expect(changes).toEqual([{ type: 'contentchange', source: 'stroke' }]);
 });
 
+test('N1Paper 在笔画期间切换当前 Brush 不影响已开始笔画', () => {
+  const { paper, calls } = editor();
+  const firstBrush = paper.activeBrush;
+  const nextBrush = { type: 'brush' };
+
+  paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
+  paper.setBrush(nextBrush);
+  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
+  paper.endStroke();
+
+  expect(paper.activeBrush).toBe(nextBrush);
+  expect(calls[0][7]).toBe(firstBrush);
+  expect(calls[1][7]).toBe(firstBrush);
+  expect(calls[2][1]).toBe(firstBrush);
+});
+
 test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () => {
   const { paper, calls, strokeTargets } = editor(3);
   const eraserBrush = { type: 'eraser' };

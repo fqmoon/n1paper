@@ -29,10 +29,21 @@ const paper = {
   removeEventListener: () => {},
 };
 
+function setNativeInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  if (!setter) throw new Error('HTMLInputElement value setter is unavailable');
+  setter.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function createToolbar() {
   document.body.innerHTML = '<div id="toolbar-root"></div>';
   const callbacks = {
     paper,
+    brushWidth: 5,
+    brushColor: '#000000',
+    onBrushWidthChange: vi.fn(),
+    onBrushColorChange: vi.fn(),
     onClearLayer: vi.fn(),
     onRedo: vi.fn(),
     onSelectPreset: vi.fn(),
@@ -83,6 +94,25 @@ test('opens and toggles the Brush Popover only on a repeated active black click'
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
   act(() => black.click());
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+});
+
+test('edits the current Brush parameters instead of Mock values', () => {
+  const callbacks = createToolbar();
+  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+
+  act(() => black.click());
+  const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
+  const color = document.querySelector<HTMLInputElement>('input[aria-label="Color"]')!;
+  expect(width.value).toBe('5');
+  expect(color.value).toBe('#000000');
+  expect(document.querySelector('input[aria-label="Mock Width"]')).toBeNull();
+
+  act(() => {
+    setNativeInputValue(width, '12');
+    setNativeInputValue(color, '#ff0000');
+  });
+  expect(callbacks.onBrushWidthChange).toHaveBeenCalledWith(12);
+  expect(callbacks.onBrushColorChange).toHaveBeenCalledWith('#ff0000');
 });
 
 test('keeps the Brush and Layer popovers mutually exclusive', () => {

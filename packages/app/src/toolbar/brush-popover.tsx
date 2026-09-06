@@ -8,34 +8,41 @@ import styles from './toolbar.module.css';
 
 interface BrushPopoverProps {
   children: ReactElement;
-  layerId: string;
+  width: number;
+  color: string;
   open: boolean;
   onOpenChange(open: boolean): void;
+  onWidthChange(width: number): void;
+  onColorChange(color: string): void;
   onEditShader(): void;
 }
 
-export function BrushPopover({ children, layerId, open, onOpenChange, onEditShader }: BrushPopoverProps) {
+export function BrushPopover({ children, width, color, open, onOpenChange, onWidthChange, onColorChange, onEditShader }: BrushPopoverProps) {
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <PopoverPrimitive.Trigger render={children} />
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner className={styles.brushPopoverPositioner} side="top" align="center" sideOffset={12}>
           <PopoverPrimitive.Popup data-slot="brush-popover" className={styles.brushPopover} aria-label="Brush Popover">
-            <PopoverPrimitive.Title className={styles.brushPopoverTitle}>画笔设置 · 图层 {layerId}</PopoverPrimitive.Title>
+            <PopoverPrimitive.Title className={styles.brushPopoverTitle}>画笔设置</PopoverPrimitive.Title>
             <label className={styles.brushControl}>
-              <span>Mock Width</span>
+              <span>Width</span>
               <input
-                aria-label="Mock Width"
+                aria-label="Width"
                 type="number"
                 min="1"
                 max="100"
                 step="1"
-                defaultValue={5}
+                value={width}
+                onChange={(event) => {
+                  const nextWidth = event.currentTarget.valueAsNumber;
+                  if (Number.isFinite(nextWidth)) onWidthChange(nextWidth);
+                }}
               />
             </label>
             <label className={styles.brushControl}>
               <span>Color</span>
-              <input aria-label="Color" type="color" defaultValue="#000000" />
+              <input aria-label="Color" type="color" value={color} onChange={(event) => onColorChange(event.currentTarget.value)} />
             </label>
             <button className={styles.shaderEditButton} type="button" onClick={onEditShader}>
               Edit WGSL

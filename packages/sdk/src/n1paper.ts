@@ -232,7 +232,7 @@ export class N1Paper {
     if (previousId !== id) this._dispatchEvent('viewchange', 'layeractive');
   }
 
-  setBrush(brush: Brush): void { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
+  setBrush(brush: Brush): void { if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
 
   beginStroke(sample: StrokeSample, brush?: Brush): void {
     if (this._activeStroke) throw new Error('A stroke is already active');
