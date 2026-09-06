@@ -31,6 +31,7 @@ function createRenderer() {
     createCommandEncoder: vi.fn(() => encoder),
     createPipelineLayout: vi.fn(() => ({})),
     createRenderPipeline: vi.fn(() => ({})),
+    createRenderPipelineAsync: vi.fn(async () => ({})),
     createSampler: vi.fn(() => ({})),
     createShaderModule: vi.fn(() => ({ getCompilationInfo: vi.fn(async () => ({ messages: [] })) })),
     destroy: vi.fn(),
@@ -78,6 +79,7 @@ test('enforces frame and render pass ordering', async () => {
   expect(() => renderer.beginFrame()).toThrow('already active');
   expect(() => renderer.drawStrokes({})).toThrow('No active render pass');
   renderer.beginRenderPass(texture, {});
+  expect(pass.setPipeline).toHaveBeenLastCalledWith(renderer.sdfPipeline);
   expect(() => renderer.endFrame()).toThrow('render pass is active');
   renderer.drawStrokes({});
   renderer.endRenderPass();
@@ -86,6 +88,35 @@ test('enforces frame and render pass ordering', async () => {
 
   expect(pass.draw).toHaveBeenCalledWith(4);
   expect(device.queue.submit).toHaveBeenCalledTimes(1);
+  renderer.destroy();
+});
+
+test('selects a stroke pipeline for a render pass', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  renderer.beginFrame();
+
+  const selectedPipeline = {};
+  renderer.beginRenderPass(texture, {}, false, selectedPipeline);
+  expect(pass.setPipeline).toHaveBeenCalledWith(selectedPipeline);
+  renderer.endRenderPass();
+  renderer.endFrame();
+  renderer.destroy();
+});
+
+test('caches pipelines by complete source and does not cache failed candidates', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  const source = 'shader A';
+  const first = await renderer.getStrokePipeline(source);
+  expect(await renderer.getStrokePipeline(source)).toBe(first);
+
+  device.createRenderPipelineAsync.mockRejectedValueOnce(new Error('candidate failed'));
+  await expect(renderer.getStrokePipeline('shader B')).rejects.toThrow('candidate failed');
+  const recovered = await renderer.getStrokePipeline('shader B');
+  expect(recovered).not.toBe(first);
+  expect(await renderer.getStrokePipeline('shader B')).toBe(recovered);
   renderer.destroy();
 });
 

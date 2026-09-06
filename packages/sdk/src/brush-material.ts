@@ -8,7 +8,7 @@ export interface BrushMaterial {
     getType(): 'wgsl';
     getVersion(): number;
     getShaderSource(): string;
-    setShaderSource(source: string): void;
+    setShaderSource(source: string): Promise<void>;
 }
 
 /** The complete built-in stroke shader used by the default renderer. */
@@ -17,6 +17,8 @@ export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
 interface BrushMaterialOwner {
     assertAlive(): void;
     isStrokeActive(): boolean;
+    /** Updates the owner with a validated candidate before it is committed. */
+    updateShaderSource?(source: string): void | Promise<void>;
 }
 
 interface BrushMaterialState {
@@ -53,7 +55,7 @@ class RuntimeBrushMaterial implements BrushMaterial {
         return this._state.shaderSource;
     }
 
-    setShaderSource(source: string): void {
+    async setShaderSource(source: string): Promise<void> {
         this._owner.assertAlive();
         if (typeof source !== 'string') {
             throw new TypeError('BrushMaterial shader source must be a string');
@@ -61,6 +63,12 @@ class RuntimeBrushMaterial implements BrushMaterial {
         if (source.trim() === '') {
             throw new TypeError('BrushMaterial shader source must not be blank');
         }
+        if (this._owner.isStrokeActive()) {
+            throw new Error('Cannot modify BrushMaterial while a stroke is active');
+        }
+
+        await this._owner.updateShaderSource?.(source);
+        this._owner.assertAlive();
         if (this._owner.isStrokeActive()) {
             throw new Error('Cannot modify BrushMaterial while a stroke is active');
         }

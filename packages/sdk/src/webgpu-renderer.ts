@@ -20,6 +20,10 @@ export class WebGPURenderer {
     private _sceneUniBuf!: GPUBuffer;
     private _compositeLayout!: GPUBindGroupLayout;
     private _compositePipeline!: GPURenderPipeline;
+    private _strokePipelineLayout!: GPUPipelineLayout;
+    private _strokeFormat!: GPUTextureFormat;
+    private _strokePipelines = new Map<string, GPURenderPipeline>();
+    private _strokePipelineCandidates = new Map<string, Promise<GPURenderPipeline>>();
     private _sampler!: GPUSampler;
     private currentEncoder: GPUCommandEncoder | null = null;
     private currentPass: GPURenderPassEncoder | null = null;
@@ -117,6 +121,8 @@ export class WebGPURenderer {
             } catch {
                 // 保留初始化失败的原始异常。
             }
+            this._strokePipelines.clear();
+            this._strokePipelineCandidates.clear();
             this.state = 'destroyed';
             throw error;
         }
@@ -137,6 +143,7 @@ export class WebGPURenderer {
     }
 
     private async _createSdfPipeline(format: GPUTextureFormat): Promise<void> {
+        this._strokeFormat = format;
         this._strokeLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
@@ -182,23 +189,13 @@ export class WebGPURenderer {
             bindGroupLayouts: [this._strokeLayout, this._uniformLayout]
         });
 
-        const shaderModule = this.device.createShaderModule({
+        this._strokePipelineLayout = pipelineLayout;
+        const defaultShaderModule = this.device.createShaderModule({
             code: DEFAULT_WGSL_SOURCE
         });
-
-        this.sdfPipeline = this.device.createRenderPipeline({
-            layout: pipelineLayout,
-            vertex: {
-                module: shaderModule,
-                entryPoint: 'vs_main',
-            },
-            fragment: {
-                module: shaderModule,
-                entryPoint: 'fs_main',
-                targets: [{ format }]
-            },
-            primitive: { topology: 'triangle-strip' }
-        });
+        const defaultPipeline = this._createStrokePipeline(defaultShaderModule, format);
+        this.sdfPipeline = defaultPipeline;
+        this._strokePipelines.set(DEFAULT_WGSL_SOURCE, defaultPipeline);
 
         const compositeShaderModule = this.device.createShaderModule({
             code: textureShaderCode
@@ -255,7 +252,7 @@ export class WebGPURenderer {
             minFilter: 'linear',
         });
 
-        const compInfo = await shaderModule.getCompilationInfo();
+        const compInfo = await defaultShaderModule.getCompilationInfo();
         if (compInfo.messages.length > 0) {
             console.warn('WGSL 编译报告:');
             compInfo.messages.forEach((msg: GPUCompilationMessage) => {
@@ -266,6 +263,64 @@ export class WebGPURenderer {
                     console.log(`%c 出错行内容: ${lines[msg.lineNum - 1]}`, 'color: red; font-weight: bold;');
                 }
             });
+        }
+    }
+
+    private _createStrokePipeline(shaderModule: GPUShaderModule, format = this._strokeFormat): GPURenderPipeline {
+        return this.device.createRenderPipeline({
+            layout: this._strokePipelineLayout,
+            vertex: {
+                module: shaderModule,
+                entryPoint: 'vs_main',
+            },
+            fragment: {
+                module: shaderModule,
+                entryPoint: 'fs_main',
+                targets: [{ format }]
+            },
+            primitive: { topology: 'triangle-strip' }
+        });
+    }
+
+    /** Return the cached fixed-ABI pipeline for a complete WGSL source. */
+    async getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline> {
+        this._assertReady();
+        if (typeof shaderSource !== 'string') {
+            throw new TypeError('shaderSource must be a string');
+        }
+
+        const cachedPipeline = this._strokePipelines.get(shaderSource);
+        if (cachedPipeline) return cachedPipeline;
+
+        const pendingCandidate = this._strokePipelineCandidates.get(shaderSource);
+        if (pendingCandidate) return pendingCandidate;
+
+        const candidate = (async () => {
+            const shaderModule = this.device.createShaderModule({ code: shaderSource });
+            const pipeline = await this.device.createRenderPipelineAsync({
+                layout: this._strokePipelineLayout,
+                vertex: {
+                    module: shaderModule,
+                    entryPoint: 'vs_main',
+                },
+                fragment: {
+                    module: shaderModule,
+                    entryPoint: 'fs_main',
+                    targets: [{ format: this._strokeFormat }]
+                },
+                primitive: { topology: 'triangle-strip' }
+            });
+            this._assertReady();
+            this._strokePipelines.set(shaderSource, pipeline);
+            return pipeline;
+        })();
+        this._strokePipelineCandidates.set(shaderSource, candidate);
+        try {
+            return await candidate;
+        } finally {
+            if (this._strokePipelineCandidates.get(shaderSource) === candidate) {
+                this._strokePipelineCandidates.delete(shaderSource);
+            }
         }
     }
 
@@ -300,6 +355,8 @@ export class WebGPURenderer {
             this.currentPass = null;
             this.currentEncoder = null;
             this.resources.clear();
+            this._strokePipelines.clear();
+            this._strokePipelineCandidates.clear();
             this.state = 'destroyed';
         }
 
@@ -350,7 +407,12 @@ export class WebGPURenderer {
         }
     }
 
-    beginRenderPass(texture: GPUTexture, uniformBindGroup: GPUBindGroup, clear = false): void {
+    beginRenderPass(
+        texture: GPUTexture,
+        uniformBindGroup: GPUBindGroup,
+        clear = false,
+        strokePipeline?: GPURenderPipeline,
+    ): void {
         const encoder = this._requireEncoder();
         if (this.currentPass) {
             throw new Error('A render pass is already active');
@@ -366,7 +428,7 @@ export class WebGPURenderer {
         });
 
         const pass = this._requirePass();
-        pass.setPipeline(this.sdfPipeline);
+        pass.setPipeline(strokePipeline ?? this.sdfPipeline);
         pass.setBindGroup(1, uniformBindGroup);
     }
 

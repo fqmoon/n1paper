@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { test, expect, beforeAll, afterAll } from 'vitest';
+import { test, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { Layer } from './layer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 
@@ -9,6 +9,8 @@ let device;
 let mockWasmModule;
 let mockRenderer;
 let mockContext;
+let pipelineRequests;
+let renderPasses;
 
 const mockBrush = {
     calculateWidth: () => 0.01,
@@ -84,11 +86,24 @@ beforeAll(async () => {
 
     mockRenderer = {
         updateViewer: () => {},
+        sdfPipeline: { shaderSource: 'default' },
+        getStrokePipeline: (shaderSource) => {
+            pipelineRequests.push(shaderSource);
+            return { shaderSource };
+        },
         drawStrokes: () => {},
-        beginRenderPass: () => {},
+        beginRenderPass: (...args) => { renderPasses.push(args); },
         endRenderPass: () => {},
         createLayerUniformBindGroup: () => ({})
     };
+
+    pipelineRequests = [];
+    renderPasses = [];
+});
+
+beforeEach(() => {
+    pipelineRequests.length = 0;
+    renderPasses.length = 0;
 
     mockContext = {};
 });
@@ -129,11 +144,37 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(() => {
         layer.render();
     }).not.toThrow();
+    expect(renderPasses.at(-1)[3]).toBe(layer._strokePipeline);
 
     // 测试清理
     layer.destroy();
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
+});
+
+test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const material = layer.getBrushMaterial();
+    const oldSource = material.getShaderSource();
+    const nextSource = 'custom layer shader';
+
+    await material.setShaderSource(nextSource);
+    expect(material.getShaderSource()).toBe(nextSource);
+    expect(layer._strokePipeline).toEqual({ shaderSource: nextSource });
+    expect(layer.getNeedsRedraw()).toBe(true);
+
+    const committedPipeline = layer._strokePipeline;
+    mockRenderer.getStrokePipeline = () => {
+        throw new Error('pipeline failed');
+    };
+    await expect(material.setShaderSource('rejected shader')).rejects.toThrow('pipeline failed');
+    expect(material.getShaderSource()).toBe(nextSource);
+    expect(layer._strokePipeline).toBe(committedPipeline);
+    expect(layer.getNeedsRedraw()).toBe(true);
+
+    mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+    layer.destroy();
+    expect(oldSource).toContain('@vertex');
 });
 
 test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {

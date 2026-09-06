@@ -10,6 +10,16 @@ import type { Brush } from './brush.js';
 import { createBrushMaterial } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
 
+interface StrokePipelineRenderer {
+    getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline>;
+    beginRenderPass(
+        texture: GPUTexture,
+        uniformBindGroup: GPUBindGroup,
+        clear?: boolean,
+        pipeline?: GPURenderPipeline,
+    ): void;
+}
+
 interface TouchPoint {
     viewX: number;
     viewY: number;
@@ -50,6 +60,7 @@ export class Layer {
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
     private readonly _brushMaterial: BrushMaterial;
+    private _strokePipeline!: GPURenderPipeline;
 
     constructor(
         renderer: WebGPURenderer,
@@ -68,6 +79,7 @@ export class Layer {
         this._brushMaterial = createBrushMaterial({
             assertAlive: () => this._assertAlive(),
             isStrokeActive: () => this._isPaperStrokeActive(),
+            updateShaderSource: (source) => this._updateShaderSource(source),
         });
 
         let renderContext: RenderContext | null = null;
@@ -82,6 +94,8 @@ export class Layer {
         try {
             this._viewer = new Viewer();
             this._lastViewer = new Viewer();
+
+            this._strokePipeline = this.renderer.sdfPipeline;
 
             renderContext = new RenderContext(renderer, device, context, wasmModule);
             this.renderContext = renderContext;
@@ -771,7 +785,12 @@ export class Layer {
 
         let bindGroup = this._getCurStrokesGpuObj().getBindGroup();
         if (bindGroup) {
-            this.renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, clear);
+            (this.renderer as WebGPURenderer & StrokePipelineRenderer).beginRenderPass(
+                this.persistTex,
+                this._uniformBindGroup,
+                clear,
+                this._strokePipeline,
+            );
             this.renderer.drawStrokes(bindGroup);
             this.renderer.endRenderPass();
         } else {
@@ -824,6 +843,22 @@ export class Layer {
         attempt(() => this._opacityBuf.destroy());
 
         if (hasDestroyError) throw destroyError;
+    }
+
+    private _getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline> {
+        return (this.renderer as WebGPURenderer & StrokePipelineRenderer)
+            .getStrokePipeline(shaderSource);
+    }
+
+    private async _updateShaderSource(source: string): Promise<void> {
+        this._assertAlive();
+        const candidatePipeline = await this._getStrokePipeline(source);
+        this._assertAlive();
+        if (this._isPaperStrokeActive()) {
+            throw new Error('Cannot modify BrushMaterial while a stroke is active');
+        }
+        this._strokePipeline = candidatePipeline;
+        this.setNeedsRedraw(true);
     }
 
     private _assertAlive(): void {

@@ -336,7 +336,7 @@ const material = paper.layers.active.getBrushMaterial();
 material?.getType();
 material?.getVersion();
 material?.getShaderSource();
-material?.setShaderSource(source);
+await material?.setShaderSource(source);
 ```
 
 ```ts
@@ -349,7 +349,7 @@ interface BrushMaterial {
   getType(): 'wgsl';
   getVersion(): number;
   getShaderSource(): string;
-  setShaderSource(source: string): void;
+  setShaderSource(source: string): Promise<void>;
 }
 ```
 
@@ -383,6 +383,8 @@ Phase 2 的 BrushMaterial 仅在当前 runtime 存活：
 
 # Phase 3：Per-Layer WGSL 编译与渲染
 
+**状态：SDK 核心已完成；待 App 在成功更新后主动调用 `paper.requestRender()`。**
+
 ## 目标
 
 不同 Layer 可以真正使用不同 WGSL 渲染。
@@ -415,11 +417,13 @@ Layer C -> Shader C -> Pipeline C
 
 ```text
 shaderSource
-   ↓ hash
+   ↓ cache key
 Pipeline Cache
    ↓
 GPU Pipeline
 ```
+
+当前实现直接以完整 `shaderSource` 作为 cache key；相同源码可复用已完成的 pipeline，并合并同一源码的并发候选编译。后续如有性能需要可改用 hash，但不是 Phase 3 的功能前提。
 
 相同源码的不同 Layer 可以共用编译后的 pipeline。
 
@@ -439,11 +443,13 @@ success?
 
 禁止先写入 Layer BrushMaterial 再尝试编译。
 
+候选编译成功后，SDK 只负责替换 Layer pipeline 并标记该 Layer 需要重绘；SDK 不直接持有 `N1Paper` 的帧调度能力。App 或其他调用方在 `await material.setShaderSource(source)` 成功后，必须主动调用 `paper.requestRender()`，使新 pipeline 在下一帧实际渲染。编译失败时不得请求这次更新对应的重绘。
+
 ## Phase 3 验收
 
 - 两个 Layer 可以使用不同 Shader。
-- Shader 修改成功后渲染结果更新。
-- Shader 编译失败时旧 Shader 保持可用。
+- Shader 修改成功后，调用方主动请求渲染，下一帧使用新 pipeline 更新渲染结果。
+- Shader 编译失败时旧 Shader 保持可用，且不为失败候选请求重绘。
 - 切换 Layer 不触发无意义的 Shader 重建。
 - 相同源码可复用 pipeline。
 - active layer 只决定编辑目标，不决定哪些 Layer 被渲染。

@@ -103,7 +103,35 @@ function importablePaperFile(...ids) {
   });
 }
 
-test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', () => {
+test('候选更新 hook 可同步或异步完成，失败时保持已提交源码', async () => {
+  let releaseCandidate;
+  const candidateReady = new Promise((resolve) => { releaseCandidate = resolve; });
+  const owner = {
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    updateShaderSource: vi.fn(() => candidateReady),
+  };
+  const material = createBrushMaterial(owner);
+
+  const pending = material.setShaderSource('async candidate');
+  expect(material.getShaderSource()).toBe(defaultWgslSource);
+  releaseCandidate();
+  await pending;
+  expect(material.getShaderSource()).toBe('async candidate');
+
+  owner.updateShaderSource.mockImplementation(() => {
+    throw new Error('candidate compilation failed');
+  });
+  await expect(material.setShaderSource('invalid candidate'))
+    .rejects.toThrow('candidate compilation failed');
+  expect(material.getShaderSource()).toBe('async candidate');
+
+  owner.updateShaderSource.mockImplementation(() => undefined);
+  await material.setShaderSource('sync candidate');
+  expect(material.getShaderSource()).toBe('sync candidate');
+});
+
+test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', async () => {
   const paper = createPaper();
   const [first, second] = paper.layers.items;
   const firstMaterial = first.getBrushMaterial();
@@ -116,7 +144,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', ()
   expect(defaultWgslSource).toContain('@vertex');
   expect(defaultWgslSource).toContain('@fragment');
 
-  firstMaterial.setShaderSource('not valid WGSL, but accepted as runtime text');
+  await firstMaterial.setShaderSource('not valid WGSL, but accepted as runtime text');
 
   expect(firstMaterial.getShaderSource()).toBe('not valid WGSL, but accepted as runtime text');
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
@@ -125,46 +153,47 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', ()
   expect(added.getBrushMaterial().getShaderSource()).toBe(defaultWgslSource);
 });
 
-test('BrushMaterial 逐字保存源码并拒绝空白源码', () => {
+test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
   const source = '\n  // deliberately uncompiled\nfn shade() -> f32 { return 0.25; }\n\t';
 
-  material.setShaderSource(source);
+  await material.setShaderSource(source);
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
   expect(material.getVersion()).toBe(1);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
-    expect(() => material.setShaderSource(blank)).toThrow();
+    await expect(material.setShaderSource(blank)).rejects.toThrow();
   }
   expect(material.getShaderSource()).toBe(source);
 });
 
-test('active stroke 期间拒绝修改 BrushMaterial，且 runtime 修改不触发 contentchange', () => {
+test('active stroke 期间拒绝修改 BrushMaterial，且 runtime 修改不触发 contentchange', async () => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
 
-  material.setShaderSource('runtime-only shader');
+  await material.setShaderSource('runtime-only shader');
   expect(events).toEqual([]);
 
   paper.beginStroke({ x: 0, y: 0 });
-  expect(() => material.setShaderSource('rejected during stroke')).toThrow(/stroke is active/i);
+  await expect(material.setShaderSource('rejected during stroke'))
+    .rejects.toThrow(/stroke is active/i);
   expect(material.getShaderSource()).toBe('runtime-only shader');
   paper.cancelStroke();
 
-  material.setShaderSource('runtime-only shader after stroke');
+  await material.setShaderSource('runtime-only shader after stroke');
   expect(events).toEqual([]);
 });
 
-test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handle 失效', () => {
+test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handle 失效', async () => {
   const paper = createPaper();
   const [removed, survivor] = paper.layers.items;
   const removedMaterial = removed.getBrushMaterial();
   const survivorMaterial = survivor.getBrushMaterial();
-  removedMaterial.setShaderSource('removed layer shader');
+  await removedMaterial.setShaderSource('removed layer shader');
 
   paper.layers.remove(removed);
   expect(() => removed.id).toThrow(/no longer valid/i);
@@ -172,7 +201,7 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
   expect(() => removedMaterial.getShaderSource()).toThrow();
   expect(survivorMaterial.getShaderSource()).toBe(defaultWgslSource);
 
-  survivorMaterial.setShaderSource('before import');
+  await survivorMaterial.setShaderSource('before import');
   paper.importPaperFile(importablePaperFile('layer-0', 'layer-1'));
   expect(() => survivor.id).toThrow(/no longer valid/i);
   expect(() => survivor.getBrushMaterial()).toThrow(/no longer valid/i);
@@ -187,11 +216,11 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
   expect(() => currentMaterial.getType()).toThrow();
 });
 
-test('export/import 不持久化 runtime BrushMaterial，且导出不清除当前 runtime 状态', () => {
+test('export/import 不持久化 runtime BrushMaterial，且导出不清除当前 runtime 状态', async () => {
   const sourcePaper = createPaper();
   const sourceMaterial = sourcePaper.layers.active.getBrushMaterial();
   const shader = 'runtime shader must not enter PAPER';
-  sourceMaterial.setShaderSource(shader);
+  await sourceMaterial.setShaderSource(shader);
   const events = [];
   sourcePaper.addEventListener('contentchange', (event) => events.push(event));
 
