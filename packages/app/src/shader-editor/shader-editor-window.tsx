@@ -3,13 +3,21 @@
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import styles from './shader-editor-window.module.css';
 
-export const DEFAULT_WGSL_SOURCE = `// Mock WGSL source\nfn shade() -> f32 {\n  return 1.0;\n}`;
-
 export interface ShaderTarget { paperId: string; layerId: string; }
+
+function describeApplyError(error: unknown) {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string' && error) return error;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return '应用失败，发生未知错误';
+}
 
 interface ShaderEditorWindowProps {
   target: ShaderTarget;
@@ -17,7 +25,7 @@ interface ShaderEditorWindowProps {
   /** Dirty state is computed by the session boundary, not by this view. */
   dirty: boolean;
   onDraftChange(draft: string): void;
-  onApply(source: string): void;
+  onApply(source: string): void | Promise<void>;
   onRequestClose(): boolean;
 }
 
@@ -30,6 +38,9 @@ export function ShaderEditorWindow({
   onRequestClose,
 }: ShaderEditorWindowProps) {
   const modalRef = useRef<HTMLDivElement>(null);
+  const applyingRef = useRef(false);
+  const [isApplying, setIsApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   function indicateInvalidDismissal() {
     const modal = modalRef.current;
@@ -39,6 +50,30 @@ export function ShaderEditorWindow({
     void modal.offsetWidth;
     modal.classList.add(styles.invalidDismissal);
   }
+
+  async function applyDraft() {
+    if (applyingRef.current) return;
+    applyingRef.current = true;
+    setIsApplying(true);
+    setApplyError(null);
+    try {
+      await onApply(draft);
+    } catch (error) {
+      setApplyError(describeApplyError(error));
+    } finally {
+      applyingRef.current = false;
+      setIsApplying(false);
+    }
+  }
+
+  const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : 'applied';
+  const statusText = applyError
+    ? `应用失败：${applyError}`
+    : isApplying
+      ? '正在应用…'
+      : dirty
+        ? '有未应用更改'
+        : '已应用';
 
   return (
     <DialogPrimitive.Root
@@ -59,7 +94,7 @@ export function ShaderEditorWindow({
               <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
               <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
             </div>
-            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={onRequestClose}>
+            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={onRequestClose} disabled={isApplying}>
               <X size={18} aria-hidden="true" />
             </button>
           </div>
@@ -67,16 +102,26 @@ export function ShaderEditorWindow({
             <textarea
               aria-label="WGSL 草稿"
               value={draft}
-              onChange={(event) => onDraftChange(event.target.value)}
+              onChange={(event) => {
+                setApplyError(null);
+                onDraftChange(event.target.value);
+              }}
               spellCheck={false}
+              disabled={isApplying}
             />
-            <div className={styles.status} data-compile-state="success">
-              模拟编译：成功{dirty ? ' · 未应用' : ''}
+            <div
+              className={styles.status}
+              data-apply-state={statusState}
+              role={applyError ? 'alert' : undefined}
+            >
+              {statusText}
             </div>
           </div>
           <div className={styles.footer}>
             <span className={styles.footerSpacer} />
-            <button type="button" onClick={() => onApply(draft)}>应用</button>
+            <button type="button" onClick={() => void applyDraft()} disabled={isApplying}>
+              {isApplying ? '应用中…' : '应用'}
+            </button>
           </div>
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>

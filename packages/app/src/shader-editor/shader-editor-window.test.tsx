@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { DEFAULT_WGSL_SOURCE, ShaderEditorWindow } from './shader-editor-window';
+import { ShaderEditorWindow } from './shader-editor-window';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,7 +21,7 @@ afterEach(() => {
 function renderEditor(overrides: Partial<React.ComponentProps<typeof ShaderEditorWindow>> = {}) {
   const values = {
     target: { paperId: 'paper-1', layerId: 'layer-1' },
-    draft: DEFAULT_WGSL_SOURCE,
+    draft: '@fragment fn fragment_main() {}',
     dirty: false,
     onDraftChange: vi.fn(),
     onApply: vi.fn(),
@@ -44,6 +44,7 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
   expect(document.querySelector('[data-slot="shader-editor-backdrop"]')).not.toBeNull();
   expect(modal.textContent).toContain('paper-1');
   expect(modal.textContent).toContain('layer-1');
+  expect(modal.textContent).not.toContain('模拟编译');
   expect(modal.querySelector('[aria-label="调整 Shader Window 大小"]')).toBeNull();
   const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
   const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
@@ -67,12 +68,59 @@ test('rejects outside presses with visual feedback instead of requesting a close
   expect(document.querySelector('[data-slot="shader-editor-modal"]')!.className).toContain('invalidDismissal');
 });
 
-test('applies the draft and remains open', () => {
+test('applies the draft and remains open', async () => {
   const values = renderEditor({ draft: 'draft source' });
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '应用')!.click());
+  await act(async () => {
+    Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '应用')!.click();
+    await Promise.resolve();
+  });
   expect(values.onApply).toHaveBeenCalledWith('draft source');
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
   expect(Array.from(document.querySelectorAll('button')).some((button) => button.textContent === '重置')).toBe(false);
+});
+
+test('waits for an asynchronous apply and prevents duplicate submissions', async () => {
+  let resolveApply!: () => void;
+  const onApply = vi.fn(() => new Promise<void>((resolve) => { resolveApply = resolve; }));
+  renderEditor({ draft: 'draft source', dirty: true, onApply });
+  const button = Array.from(document.querySelectorAll('button')).find((candidate) => candidate.textContent === '应用')!;
+
+  await act(async () => {
+    button.click();
+    await Promise.resolve();
+  });
+  expect(onApply).toHaveBeenCalledOnce();
+  expect(button.disabled).toBe(true);
+  expect(button.textContent).toBe('应用中…');
+
+  act(() => button.click());
+  expect(onApply).toHaveBeenCalledOnce();
+
+  await act(async () => {
+    resolveApply();
+    await Promise.resolve();
+  });
+  expect(button.disabled).toBe(false);
+  expect(button.textContent).toBe('应用');
+});
+
+test('displays the actual asynchronous apply error and keeps the editor open', async () => {
+  const onApply = vi.fn(async () => { throw new Error('WGSL 编译失败'); });
+  renderEditor({ draft: 'invalid source', dirty: true, onApply });
+  const button = Array.from(document.querySelectorAll('button')).find((candidate) => candidate.textContent === '应用')!;
+
+  await act(async () => {
+    button.click();
+    await Promise.resolve();
+  });
+
+  const modal = document.querySelector('[data-slot="shader-editor-modal"]')!;
+  const status = modal.querySelector('[role="alert"]')!;
+  expect(onApply).toHaveBeenCalledOnce();
+  expect(status.textContent).toContain('WGSL 编译失败');
+  expect(status.getAttribute('data-apply-state')).toBe('error');
+  expect(modal).not.toBeNull();
+  expect(button.disabled).toBe(false);
 });
 
 test('uses the header close button as the explicit close action', () => {

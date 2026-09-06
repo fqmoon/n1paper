@@ -81,24 +81,43 @@ test('keeps its target fixed for the open modal session', () => {
   expect(confirmDiscard).not.toHaveBeenCalled();
 });
 
-test('apply updates the dirty baseline', () => {
+test('apply updates the dirty baseline after synchronous apply succeeds', async () => {
   const onApply = vi.fn();
   const session = new ShaderEditorSession({ onApply });
   session.open(target, 'source');
   session.changeDraft('edited');
-  session.apply('edited');
+  await session.apply('edited');
 
   expect(session.hasUnsavedChanges).toBe(false);
   expect(onApply).toHaveBeenCalledWith('edited', target);
 });
 
-test('does not update the baseline when applying externally fails', () => {
-  const onApply = vi.fn(() => { throw new Error('apply failed'); });
+test('waits for an asynchronous apply before updating the baseline', async () => {
+  let resolveApply!: () => void;
+  const onApply = vi.fn(() => new Promise<void>((resolve) => { resolveApply = resolve; }));
+  const session = new ShaderEditorSession({ onApply });
+  session.open(target, 'source');
+  session.changeDraft('edited');
+
+  const applyPromise = session.apply('edited');
+  expect(session.getSnapshot()).toMatchObject({ draft: 'edited', committedSource: 'source' });
+  expect(session.hasUnsavedChanges).toBe(true);
+
+  resolveApply();
+  await applyPromise;
+
+  expect(session.hasUnsavedChanges).toBe(false);
+  expect(session.getSnapshot()).toMatchObject({ draft: 'edited', committedSource: 'edited' });
+  expect(onApply).toHaveBeenCalledWith('edited', target);
+});
+
+test('preserves the draft and baseline and exposes an asynchronous apply failure to the window', async () => {
+  const onApply = vi.fn(async () => { throw new Error('compile failed'); });
   const session = new ShaderEditorSession({ confirmDiscard: vi.fn(() => true), onApply });
   session.open(target, 'source');
   session.changeDraft('edited');
 
-  expect(() => session.apply('edited')).toThrow('apply failed');
+  await expect(session.apply('edited')).rejects.toThrow('compile failed');
   expect(session.getSnapshot()).toMatchObject({ draft: 'edited', committedSource: 'source' });
   expect(session.hasUnsavedChanges).toBe(true);
 });

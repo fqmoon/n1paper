@@ -12,7 +12,7 @@ export interface ShaderEditorSessionSnapshot {
 }
 
 export interface ShaderEditorSessionOptions {
-  onApply?(source: string, target: ShaderTarget): void;
+  onApply?(source: string, target: ShaderTarget): void | Promise<void>;
   confirmDiscard?(message: string): boolean;
 }
 
@@ -20,6 +20,7 @@ export interface ShaderEditorSessionOptions {
 export class ShaderEditorSession {
   private options: ShaderEditorSessionOptions;
   private listeners = new Set<() => void>();
+  private sessionToken: object | null = null;
   private snapshot: ShaderEditorSessionSnapshot = {
     target: null,
     draft: '',
@@ -73,6 +74,7 @@ export class ShaderEditorSession {
   requestClose = () => {
     if (!this.snapshot.target) return true;
     if (this.isDirty() && !this.confirmDiscard()) return false;
+    this.sessionToken = null;
     this.setSnapshot({ target: null, draft: '', committedSource: '' });
     return true;
   };
@@ -81,6 +83,7 @@ export class ShaderEditorSession {
   open = (target: ShaderTarget, committedSource: string) => {
     const current = this.snapshot.target;
     if (current) return current.paperId === target.paperId && current.layerId === target.layerId;
+    this.sessionToken = {};
     this.setSnapshot({ target, draft: committedSource, committedSource });
     return true;
   };
@@ -90,11 +93,28 @@ export class ShaderEditorSession {
     this.setSnapshot({ draft });
   };
 
-  apply = (source: string) => {
+  apply = (source: string): Promise<void> => {
     const target = this.snapshot.target;
-    if (!target) return;
-    this.options.onApply?.(source, target);
-    this.setSnapshot({ draft: source, committedSource: source });
+    const sessionToken = this.sessionToken;
+    if (!target || !sessionToken) return Promise.resolve();
+
+    let applyResult: void | Promise<void>;
+    try {
+      applyResult = this.options.onApply?.(source, target);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+
+    const commit = () => {
+      if (this.snapshot.target !== target || this.sessionToken !== sessionToken) return;
+      this.setSnapshot({ draft: source, committedSource: source });
+    };
+
+    if (applyResult === undefined) {
+      commit();
+      return Promise.resolve();
+    }
+    return Promise.resolve(applyResult).then(commit);
   };
 
 }

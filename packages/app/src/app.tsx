@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useRef, useState } from 'react';
-import { Brush, hexToU32RGBA, N1Paper } from 'n1paper';
+import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
@@ -12,7 +12,7 @@ import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPreset } from './toolbar/toolbar';
-import { DEFAULT_WGSL_SOURCE, ShaderEditorWindow } from './shader-editor/shader-editor-window';
+import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession } from './shader-editor/shader-editor-session';
 
 type Preset = ToolbarPreset & { brush: Brush };
@@ -20,6 +20,12 @@ type WorkspaceSession = {
   autosave: AutosaveScheduler;
   blankPaperBytes: Uint8Array;
   workspace: PaperWorkspace;
+};
+type ShaderEditBinding = {
+  target: ShaderTarget;
+  paper: N1Paper;
+  material: BrushMaterial;
+  autosave: AutosaveScheduler;
 };
 
 const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
@@ -43,15 +49,46 @@ export function App() {
   const statusEventsRef = useRef(new EventTarget());
   const statusElementRef = useRef<HTMLDivElement>(null);
   const workspaceBusyRef = useRef(false);
+  const shaderBindingRef = useRef<ShaderEditBinding | null>(null);
 
-  const shaderEditor = useShaderEditorSession({});
+  const applyShaderSource = async (source: string, target: ShaderTarget) => {
+    const binding = shaderBindingRef.current;
+    if (!binding || binding.target.paperId !== target.paperId || binding.target.layerId !== target.layerId) {
+      throw new Error('Shader Editor session target is no longer available');
+    }
+    await binding.material.setShaderSource(source);
+    binding.paper.requestRender();
+    binding.autosave.requestAutoSave();
+  };
+
+  const shaderEditor = useShaderEditorSession({ onApply: applyShaderSource });
   const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
 
   const openShaderWindow = () => {
-    const layerId = paper?.layers.active.id;
-    const paperId = workspaceRef.current?.getCurrentPaperId();
-    if (!layerId || !paperId) return;
-    shaderSession.open({ paperId, layerId }, DEFAULT_WGSL_SOURCE);
+    if (shaderTarget) return;
+    const currentPaper = paperRef.current;
+    const workspace = workspaceRef.current;
+    const currentWorkspaceSession = workspaceSession;
+    const activeLayer = currentPaper?.layers.active;
+    const paperId = workspace?.getCurrentPaperId();
+    if (!currentPaper || !workspace || !currentWorkspaceSession || !activeLayer || !paperId) return;
+
+    const material = activeLayer.getBrushMaterial();
+    const committedSource = material.getShaderSource();
+    const target = { paperId, layerId: activeLayer.id };
+    if (!shaderSession.open(target, committedSource)) return;
+    shaderBindingRef.current = {
+      target,
+      paper: currentPaper,
+      material,
+      autosave: currentWorkspaceSession.autosave,
+    };
+  };
+
+  const requestShaderClose = () => {
+    const closed = shaderSession.requestClose();
+    if (closed) shaderBindingRef.current = null;
+    return closed;
   };
 
   const selectPreset = (id: string) => {
@@ -231,7 +268,7 @@ export function App() {
           dirty={shaderDirty}
           onDraftChange={shaderSession.changeDraft}
           onApply={shaderSession.apply}
-          onRequestClose={shaderSession.requestClose}
+          onRequestClose={requestShaderClose}
         />
       )}
       <div className="workspace-loading" role="status" aria-live="polite" hidden={!loading}>

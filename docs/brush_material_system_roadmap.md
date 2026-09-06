@@ -383,7 +383,7 @@ Phase 2 的 BrushMaterial 仅在当前 runtime 存活：
 
 # Phase 3：Per-Layer WGSL 编译与渲染
 
-**状态：SDK 核心已完成；待 App 在成功更新后主动调用 `paper.requestRender()`。**
+**状态：已完成**
 
 ## 目标
 
@@ -520,6 +520,8 @@ Paper 导入时 Shader 也必须在候选状态中验证。
 ---
 
 # Phase 5：Shader Editor 接入真实 BrushMaterial
+
+**状态：已完成**
 
 ## 目标
 
