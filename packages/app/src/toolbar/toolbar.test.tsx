@@ -16,14 +16,14 @@ const presets = [
   { id: 'eraser', label: '橡皮擦', color: '#007aff', type: 'eraser' as const },
 ];
 
+const fakeLayers = [{ id: 'layer-1' }, { id: 'layer-2' }];
 const paper = {
   layers: {
-    ids: ['layer-1', 'layer-2'],
-    count: 2,
-    activeId: 'layer-1',
-    add: () => 'layer-3',
+    items: fakeLayers,
+    active: fakeLayers[0],
+    add: () => ({ id: 'layer-3' }),
     remove: () => {},
-    setActive: () => {},
+    activate: () => {},
   },
   addEventListener: () => {},
   removeEventListener: () => {},

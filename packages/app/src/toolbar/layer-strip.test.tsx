@@ -16,55 +16,23 @@ type FakePaper = LayerStripPaper & {
 };
 
 function createPaper(count = 2): FakePaper {
-  let ids = Array.from({ length: count }, (_, index) => `layer-${index + 1}`);
-  let activeId = ids[0];
-  let nextId = count + 1;
+  let layers = Array.from({ length: count }, (_, index) => ({ id: `layer-${index + 1}` }));
+  let active = layers[0]; let nextId = count + 1;
   const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
-  const emit = (type: 'contentchange' | 'viewchange') => {
-    listeners.get(type)?.forEach((listener) => listener());
+  const emit = (type: 'contentchange' | 'viewchange') => listeners.get(type)?.forEach((listener) => listener());
+  const requireCurrent = (layer: { id: string }) => {
+    if (!layers.includes(layer)) throw new RangeError('Invalid layer');
   };
   const paper: FakePaper = {
     layers: {
-      get ids() { return ids.slice(); },
-      get count() { return ids.length; },
-      get activeId() { return activeId; },
-      add() {
-        const id = `layer-${nextId++}`;
-        ids = [...ids, id];
-        emit('contentchange');
-        return id;
-      },
-      remove(id) {
-        if (ids.length <= 1) throw new RangeError('Layer collection must contain at least one layer');
-        const index = ids.indexOf(id);
-        if (index < 0) throw new RangeError('Invalid layer ID');
-        const wasActive = activeId === id;
-        ids = ids.filter((candidate) => candidate !== id);
-        if (wasActive) activeId = ids[Math.min(index, ids.length - 1)];
-        emit('contentchange');
-        if (wasActive) emit('viewchange');
-      },
-      setActive(id) {
-        if (!ids.includes(id)) throw new RangeError('Invalid layer ID');
-        if (activeId === id) return;
-        activeId = id;
-        emit('viewchange');
-      },
+      get items() { return layers.slice(); }, get active() { return active; },
+      add() { const layer = { id: `layer-${nextId++}` }; layers = [...layers, layer]; emit('contentchange'); return layer; },
+      remove(layer) { requireCurrent(layer); if (layers.length <= 1) throw new RangeError('Layer collection must contain at least one layer'); const index = layers.indexOf(layer); const wasActive = active === layer; layers = layers.filter((candidate) => candidate !== layer); if (wasActive) active = layers[Math.min(index, layers.length - 1)]; emit('contentchange'); if (wasActive) emit('viewchange'); },
+      activate(layer) { requireCurrent(layer); if (active === layer) return; active = layer; emit('viewchange'); },
     },
-    addEventListener(type, listener) {
-      const typeListeners = listeners.get(type) ?? new Set();
-      typeListeners.add(listener);
-      listeners.set(type, typeListeners);
-    },
-    removeEventListener(type, listener) {
-      listeners.get(type)?.delete(listener);
-    },
-    replaceLayers(nextIds, nextActive = nextIds[0]) {
-      ids = nextIds.slice();
-      activeId = nextIds.includes(nextActive) ? nextActive : nextIds[0];
-      emit('contentchange');
-      emit('viewchange');
-    },
+    addEventListener(type, listener) { const typeListeners = listeners.get(type) ?? new Set(); typeListeners.add(listener); listeners.set(type, typeListeners); },
+    removeEventListener(type, listener) { listeners.get(type)?.delete(listener); },
+    replaceLayers(nextIds, nextActive = nextIds[0]) { layers = nextIds.map((id) => ({ id })); active = layers.find((layer) => layer.id === nextActive) ?? layers[0]; emit('contentchange'); emit('viewchange'); },
   };
   return paper;
 }
@@ -116,7 +84,7 @@ test('renders three SDK layers and switches the SDK active layer', () => {
   expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1', '2', '3']);
   act(() => layerButtons(strip)[2].click());
 
-  expect(paper.layers.activeId).toBe('layer-3');
+  expect(paper.layers.active.id).toBe('layer-3');
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
   expect(openPopover()).toBeNull();
 });
@@ -169,8 +137,8 @@ test('adds through SDK and activates the returned layer', () => {
   const paper = createPaper();
   const { strip } = createLayerStrip(paper);
   act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
-  expect(paper.layers.ids).toEqual(['layer-1', 'layer-2', 'layer-3']);
-  expect(paper.layers.activeId).toBe('layer-3');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', 'layer-3']);
+  expect(paper.layers.active.id).toBe('layer-3');
   expect(layerButtons(strip)[2].getAttribute('aria-pressed')).toBe('true');
 });
 
@@ -180,8 +148,8 @@ test('deletes through SDK and follows its active-layer fallback', () => {
   act(() => layerButtons(strip)[1].click());
   act(() => layerButtons(strip)[1].click());
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 2"]')!.click());
-  expect(paper.layers.ids).toEqual(['layer-1', 'layer-3']);
-  expect(paper.layers.activeId).toBe('layer-3');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-3']);
+  expect(paper.layers.active.id).toBe('layer-3');
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   expect(openPopover()).toBeNull();
 });

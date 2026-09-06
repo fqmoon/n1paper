@@ -48,7 +48,7 @@ export function App() {
   const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
 
   const openShaderWindow = () => {
-    const layerId = paper?.layers.activeId;
+    const layerId = paper?.layers.active.id;
     const paperId = workspaceRef.current?.getCurrentPaperId();
     if (!layerId || !paperId) return;
     shaderSession.open({ paperId, layerId }, DEFAULT_WGSL_SOURCE);

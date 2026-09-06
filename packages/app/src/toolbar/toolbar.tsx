@@ -47,7 +47,7 @@ export function Toolbar({
       paper.removeEventListener('viewchange', onStoreChange);
     };
   }, [paper]);
-  const getSnapshot = useCallback(() => paper.layers.activeId, [paper]);
+  const getSnapshot = useCallback(() => paper.layers.active.id, [paper]);
   const activeLayerId = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   useEffect(() => setOpenPopover(null), [activeLayerId]);
 

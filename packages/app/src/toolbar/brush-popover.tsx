@@ -8,7 +8,7 @@ import styles from './toolbar.module.css';
 
 interface BrushPopoverProps {
   children: ReactElement;
-  layerId: string | null;
+  layerId: string;
   open: boolean;
   onOpenChange(open: boolean): void;
   onEditShader(): void;
@@ -21,7 +21,7 @@ export function BrushPopover({ children, layerId, open, onOpenChange, onEditShad
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner className={styles.brushPopoverPositioner} side="top" align="center" sideOffset={12}>
           <PopoverPrimitive.Popup data-slot="brush-popover" className={styles.brushPopover} aria-label="Brush Popover">
-            <PopoverPrimitive.Title className={styles.brushPopoverTitle}>画笔设置 · 图层 {layerId ?? '—'}</PopoverPrimitive.Title>
+            <PopoverPrimitive.Title className={styles.brushPopoverTitle}>画笔设置 · 图层 {layerId}</PopoverPrimitive.Title>
             <label className={styles.brushControl}>
               <span>Mock Width</span>
               <input
@@ -37,7 +37,7 @@ export function BrushPopover({ children, layerId, open, onOpenChange, onEditShad
               <span>Color</span>
               <input aria-label="Color" type="color" defaultValue="#000000" />
             </label>
-            <button className={styles.shaderEditButton} type="button" onClick={onEditShader} disabled={!layerId}>
+            <button className={styles.shaderEditButton} type="button" onClick={onEditShader}>
               Edit WGSL
             </button>
           </PopoverPrimitive.Popup>

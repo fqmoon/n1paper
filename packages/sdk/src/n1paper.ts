@@ -5,7 +5,8 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import { LayerManager } from './layer-manager.js';
-import { PaperLayersFacade } from './paper-layers-facade.js';
+import { PaperLayers } from './paper-layers.js';
+import { PaperLayer } from './paper-layer.js';
 import type { LayerId } from './layer-id.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
@@ -54,7 +55,9 @@ export class N1Paper {
   renderer: WebGPURenderer | null;
   wasmModule: WasmModule | null;
   private _layerManager: LayerManager<Layer>;
-  readonly layers: PaperLayersFacade;
+  private _paperLayers: Map<LayerId, PaperLayer>;
+  private _paperLayerStates: Map<LayerId, { valid: boolean }>;
+  readonly layers: PaperLayers;
   activeBrush: Brush | null;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _renderQueued: boolean;
@@ -76,14 +79,15 @@ export class N1Paper {
     this.renderer = null;
     this.wasmModule = null;
     this._layerManager = new LayerManager(() => this._createLayer());
-    this.layers = new PaperLayersFacade({
-      getIds: () => this.layerIds,
-      getCount: () => this.layerCount,
-      getActiveId: () => this.activeLayerId,
+    this._paperLayers = new Map();
+    this._paperLayerStates = new Map();
+    this.layers = new PaperLayers({
+      getItems: () => this._getPaperLayers(),
+      getActive: () => this._getActivePaperLayer(),
       add: (index) => this._addLayer(index),
-      remove: (id) => this._removeLayer(id),
-      move: (id, index) => this._moveLayer(id, index),
-      setActive: (id) => this._setActiveLayerId(id),
+      remove: (layer) => this._removeLayer(layer),
+      move: (layer, index) => this._moveLayer(layer, index),
+      activate: (layer) => this._activateLayer(layer),
     });
     this.activeBrush = null;
     this._eventListeners = new Map();
@@ -106,6 +110,7 @@ export class N1Paper {
     this.renderer = new WebGPURenderer(this.canvas);
     await this.renderer.init();
     this._layerManager.createInitial();
+    this._createPaperLayers();
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.resize();
   }
@@ -126,14 +131,14 @@ export class N1Paper {
     }
   }
 
-  _createLayer(): Layer {
+  private _createLayer(): Layer {
     if (!this.renderer || !this.wasmModule || !this.renderer.device || !this.renderer.context) {
       throw new Error('N1Paper has not been initialized');
     }
     return new Layer(this.renderer, this.renderer.device, this.renderer.context, this.wasmModule);
   }
 
-  _applyLayerRuntimeState(layers: readonly Layer[], activeIndex: number): void {
+  private _applyLayerRuntimeState(layers: readonly Layer[], activeIndex: number): void {
     layers.forEach((layer: Layer, index: number) => {
       layer.setOpacity(index === activeIndex ? 1 : 0.5);
       layer.lastViewer?.copyFrom(layer.viewer);
@@ -141,50 +146,76 @@ export class N1Paper {
     });
   }
 
-  /** Stable Layer IDs in display and compositing order. */
-  get layerIds(): readonly LayerId[] { return this._layerManager.ids; }
-  get layerCount(): number { return this._layerManager.layers.length; }
-  get activeLayerId() { return this._layerManager.activeId; }
-  get activeLayer() { return this._layerManager.activeLayer; }
   get isStrokeActive() { return this._activeStroke; }
 
-  private _addLayer(index = this.layerCount): LayerId {
-    this._assertIdle();
-    const { id } = this._layerManager.add(index);
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
-    this.requestRender();
-    this._dispatchEvent('contentchange', 'layeradd');
+  private _createPaperLayer(id: LayerId): PaperLayer {
+    const state = { valid: true };
+    const Constructor = PaperLayer as unknown as new (id: LayerId, state: { valid: boolean }) => PaperLayer;
+    const layer = new Constructor(id, state);
+    this._paperLayerStates.set(id, state);
+    return layer;
+  }
+  private _createPaperLayers(): void {
+    this._paperLayers = new Map(this._layerManager.ids.map((id) => [id, this._createPaperLayer(id)]));
+  }
+  private _invalidatePaperLayer(id: LayerId): void {
+    const state = this._paperLayerStates.get(id);
+    if (state) state.valid = false;
+  }
+  private _getPaperLayers(): readonly PaperLayer[] {
+    this._assertReady();
+    return this._layerManager.ids.map((id) => this._paperLayers.get(id)!);
+  }
+  private _getActivePaperLayer(): PaperLayer {
+    this._assertReady();
+    return this._paperLayers.get(this._layerManager.activeId!)!;
+  }
+  private _requireCurrentPaperLayer(layer: PaperLayer): LayerId {
+    this._assertReady();
+    if (!(layer instanceof PaperLayer)) throw new TypeError('Layer must be a current PaperLayer');
+    const id = layer.id;
+    if (this._paperLayers.get(id) !== layer) throw new RangeError('Layer does not belong to this Paper');
     return id;
   }
+  private _activeRuntimeLayer(): Layer {
+    this._assertReady();
+    return this._layerManager.activeLayer!;
+  }
 
-  private _removeLayer(id: LayerId): void {
+  private _addLayer(index = this._layerManager.layers.length): PaperLayer {
     this._assertIdle();
-    const wasActive = id === this.activeLayerId;
-    const removed = this._layerManager.remove(id);
+    const { id } = this._layerManager.add(index);
+    const paperLayer = this._createPaperLayer(id);
+    this._paperLayers.set(id, paperLayer);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
-    removed.layer.destroy();
-    this.requestRender();
-    this._dispatchEvent('contentchange', 'layerremove');
+    this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');
+    return paperLayer;
+  }
+  private _removeLayer(layer: PaperLayer): void {
+    this._assertIdle();
+    const id = this._requireCurrentPaperLayer(layer);
+    const wasActive = id === this._layerManager.activeId;
+    const removed = this._layerManager.remove(id);
+    this._paperLayers.delete(id); this._invalidatePaperLayer(id); this._paperLayerStates.delete(id);
+    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
+    removed.layer.destroy(); this.requestRender(); this._dispatchEvent('contentchange', 'layerremove');
     if (wasActive) this._dispatchEvent('viewchange', 'layerremove');
   }
-
-  private _moveLayer(id: LayerId, index: number): boolean {
+  private _moveLayer(layer: PaperLayer, index: number): boolean {
     this._assertIdle();
-    const changed = this._layerManager.move(id, index);
+    const changed = this._layerManager.move(this._requireCurrentPaperLayer(layer), index);
     if (!changed) return false;
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
-    this.requestRender();
-    this._dispatchEvent('contentchange', 'layerreorder');
-    return true;
+    this.requestRender(); this._dispatchEvent('contentchange', 'layerreorder'); return true;
   }
-
-  private _setActiveLayerId(id: LayerId): void {
+  private _activateLayer(layer: PaperLayer): void {
     this._assertIdle();
-    const previousId = this.activeLayerId;
+    const id = this._requireCurrentPaperLayer(layer);
+    const previousId = this._layerManager.activeId;
     this._layerManager.setActiveId(id);
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender();
-    if (previousId !== this.activeLayerId) this._dispatchEvent('viewchange', 'layeractive');
+    if (previousId !== id) this._dispatchEvent('viewchange', 'layeractive');
   }
 
   setBrush(brush: Brush): void { this._assertIdle(); if (!brush) throw new TypeError('Brush is required'); this.activeBrush = brush; }
@@ -192,7 +223,7 @@ export class N1Paper {
   beginStroke(sample: StrokeSample, brush?: Brush): void {
     if (this._activeStroke) throw new Error('A stroke is already active');
     brush ??= this.activeBrush ?? undefined;
-    if (!this.activeLayer || !brush) throw new Error('Set both an active layer and Brush before drawing');
+    if (!this._activeRuntimeLayer() || !brush) throw new Error('Set both an active layer and Brush before drawing');
     this._strokeBrush = brush;
     try { this._draw('strokeStart', sample); }
     catch (error) { this._strokeBrush = null; throw error; }
@@ -205,7 +236,7 @@ export class N1Paper {
     if (!this._activeStroke) throw new Error('No active stroke');
     const brush = this._strokeBrush;
     let changed;
-    try { changed = this.activeLayer?.strokeEnd(brush ?? undefined) ?? false; }
+    try { changed = this._activeRuntimeLayer()?.strokeEnd(brush ?? undefined) ?? false; }
     finally { this._activeStroke = false; this._strokeBrush = null; }
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
@@ -215,7 +246,7 @@ export class N1Paper {
     if (!this._activeStroke) throw new Error('No active stroke');
     const brush = this._strokeBrush;
     let changed;
-    try { changed = this.activeLayer?.strokeCancel(brush ?? undefined) ?? false; }
+    try { changed = this._activeRuntimeLayer()?.strokeCancel(brush ?? undefined) ?? false; }
     finally { this._activeStroke = false; this._strokeBrush = null; }
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
@@ -224,16 +255,16 @@ export class N1Paper {
   _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
     const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now() } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
-    const layer = this.activeLayer;
+    const layer = this._activeRuntimeLayer();
     const brush = this._strokeBrush;
     if (!layer || !brush || x === undefined || y === undefined) throw new Error('No active layer or Brush');
     layer[method](x, y, pressure, tilt, ori, time, brush);
     if (shouldRequestRenderForStroke(brush, layer)) this.requestRender();
   }
 
-  undo() { this._assertIdle(); const changed = this.activeLayer?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
-  redo() { this._assertIdle(); const changed = this.activeLayer?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
-  clearLayer() { this._assertIdle(); const changed = this.activeLayer?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
+  undo() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
+  redo() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
+  clearLayer() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
   getView() {
     const { left, top, zoom } = this._requireViewer();
@@ -317,6 +348,9 @@ export class N1Paper {
       return !previousLayer || !Viewer.isEqual(layer.viewer, previousLayer.viewer);
     });
     this._layerManager = nextManager;
+    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
+    this._paperLayers.clear(); this._paperLayerStates.clear();
+    this._createPaperLayers();
     previousManager.destroy();
     this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
@@ -336,12 +370,12 @@ export class N1Paper {
     layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
     this.renderer.compositeLayers(layers); this.renderer.endFrame(null);
   }
-  private _requireViewer(): Viewer {
-    const layer = this.activeLayer;
-    if (!layer) throw new Error('N1Paper has not been initialized');
-    return layer.viewer;
-  }
+  private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
 
-  _assertIdle() { if (this.destroyed) throw new Error('N1Paper has been destroyed'); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
-  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); this._layerManager.destroy(); this.renderer?.destroy(); this.destroyed = true; }
+  private _assertReady(): void {
+    if (this.destroyed) throw new Error('N1Paper has been destroyed');
+    if (!this.renderer || !this.wasmModule || !this._layerManager.activeLayer) throw new Error('N1Paper has not been initialized');
+  }
+  _assertIdle() { this._assertReady(); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
+  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id); this._paperLayers.clear(); this._paperLayerStates.clear(); this._layerManager.destroy(); this.renderer?.destroy(); this.destroyed = true; }
 }

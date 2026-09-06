@@ -243,7 +243,7 @@ const createdLayer = paper.layers.add();
 ```ts
 interface PaperLayers {
   readonly items: readonly PaperLayer[];
-  readonly active: PaperLayer | null;
+  readonly active: PaperLayer;
 
   add(index?: number): PaperLayer;
   remove(layer: PaperLayer): void;
@@ -325,7 +325,7 @@ materialRef
 Phase 1.5 的对象式 Layer API 上增加 BrushMaterial 对象：
 
 ```ts
-const material = paper.layers.active?.getBrushMaterial();
+const material = paper.layers.active.getBrushMaterial();
 
 material?.getType();
 material?.getVersion();

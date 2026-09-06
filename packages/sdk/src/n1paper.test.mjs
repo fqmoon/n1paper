@@ -82,13 +82,18 @@ function paperLayers(files) {
   return files.map((file, index) => ({ id: `layer-${index}`, file }));
 }
 
+function layerById(paper, id) {
+  return paper.layers.items.find((layer) => layer.id === id);
+}
+
 function installManager(paper, entries, activeId = null) {
   paper._layerManager = LayerManager.fromEntries(() => paper._createLayer(), entries, activeId);
+  paper._createPaperLayers();
 }
 
 function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
-  paper.renderer = { device: {}, context: {} };
+  paper.renderer = { device: {}, context: {}, destroy() {} };
   paper.wasmModule = {};
   installManager(paper, [
     { id: 'bottom', layer: paper._createLayer() },
@@ -103,6 +108,8 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
 
 function editor(count = 2) {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  paper.renderer = { device: {}, context: {}, destroy() {} };
+  paper.wasmModule = {};
   const calls = [];
   const strokeTargets = [];
   const createLayer = (index) => ({
@@ -178,7 +185,7 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   expect(paper.isStrokeActive).toBe(false);
   paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
   expect(paper.isStrokeActive).toBe(true);
-  expect(() => paper.layers.setActive('second')).toThrow(/stroke is active/);
+  expect(() => paper.layers.activate(layerById(paper, 'second'))).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
   paper.endStroke();
   expect(paper.isStrokeActive).toBe(false);
@@ -194,14 +201,14 @@ test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () 
   const { paper, calls, strokeTargets } = editor(3);
   const eraserBrush = { type: 'eraser' };
 
-  paper.layers.setActive('third');
+  paper.layers.activate(layerById(paper, 'third'));
   paper.setBrush({ type: 'brush' });
   paper.beginStroke({ x: 0.2, y: -0.3 }, paper.activeBrush);
   paper.endStroke();
   paper.beginStroke({ x: 0.3, y: -0.4 }, eraserBrush);
   paper.endStroke();
 
-  expect(paper.layers.activeId).toBe('third');
+  expect(paper.layers.active.id).toBe('third');
   expect(strokeTargets).toEqual([2, 2]);
 });
 
@@ -283,7 +290,7 @@ test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 co
 
 test('N1Paper 导入重排图层且某个相同 ID 的 Viewer 变化时发送一次 viewchange', () => {
   const paper = importEditor();
-  paper.layers.setActive('top');
+  paper.layers.activate(layerById(paper, 'top'));
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
@@ -319,15 +326,15 @@ test('N1Paper 导入新增 Layer ID 时发送一次 viewchange', () => {
 
 test('N1Paper 导入单层时在当前 ID 缺失后回退首层并发送 viewchange', () => {
   const paper = importEditor();
-  paper.layers.setActive('top');
+  paper.layers.activate(layerById(paper, 'top'));
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
 
   paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(0) }] }));
 
-  expect(paper.layers.ids).toEqual(['only']);
-  expect(paper.activeLayerId).toBe('only');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['only']);
+  expect(paper.layers.active.id).toBe('only');
   expect(events).toEqual([
     { type: 'contentchange', source: 'load' },
     { type: 'viewchange', source: 'load' },
@@ -336,7 +343,7 @@ test('N1Paper 导入单层时在当前 ID 缺失后回退首层并发送 viewcha
 
 test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () => {
   const paper = importEditor();
-  paper.layers.setActive('top');
+  paper.layers.activate(layerById(paper, 'top'));
 
   paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0, 0) },
@@ -344,8 +351,8 @@ test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', () =>
     { id: 'top', file: layerFile(2) },
   ] }));
 
-  expect(paper.layers.ids).toEqual(['bottom', 'middle', 'top']);
-  expect(paper.activeLayerId).toBe('top');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['bottom', 'middle', 'top']);
+  expect(paper.layers.active.id).toBe('top');
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 0.5, 1]);
 });
 
@@ -355,7 +362,7 @@ test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', 
     { id: 'bottom', file: layerFile(0, 0) },
     { id: 'top', file: layerFile(2, -2, 2) },
   ] }));
-  source.layers.setActive('top');
+  source.layers.activate(layerById(source, 'top'));
   const exported = source.exportPaperFile();
 
   const target = importEditor();
@@ -365,8 +372,8 @@ test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', 
   target.importPaperFile(exported);
 
   expect(decodePaperFile(exported).activeLayerId).toBe('top');
-  expect(target.layers.ids).toEqual(['bottom', 'top']);
-  expect(target.activeLayerId).toBe('top');
+  expect(target.layers.items.map((layer) => layer.id)).toEqual(['bottom', 'top']);
+  expect(target.layers.active.id).toBe('top');
   expect(target._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 1]);
   expect(target.getView()).toEqual({ left: 2, top: -2, zoom: 2 });
   expect(events).toEqual([
@@ -377,7 +384,7 @@ test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', 
 
 test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', () => {
   const paper = importEditor();
-  paper.layers.setActive('top');
+  paper.layers.activate(layerById(paper, 'top'));
   paper.importPaperFile(encodePaperFile({
     layers: [
       { id: 'bottom', file: layerFile(0, 0) },
@@ -386,7 +393,7 @@ test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', () => 
     activeLayerId: 'bottom',
   }));
 
-  expect(paper.activeLayerId).toBe('bottom');
+  expect(paper.layers.active.id).toBe('bottom');
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
 });
 
@@ -409,21 +416,21 @@ test('N1Paper 导入无效活动层字段时保留原状态且不发送事件', 
 
   expect(() => paper.importPaperFile(malformed)).toThrow(/activeLayerId/);
   expect(paper._layerManager).toBe(originalManager);
-  expect(paper.activeLayerId).toBe('bottom');
+  expect(paper.layers.active.id).toBe('bottom');
   expect(events).toEqual([]);
 });
 
 test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状态', () => {
   const paper = importEditor();
   const previousLayers = paper._layerManager.layers;
-  paper.layers.setActive('top');
+  paper.layers.activate(layerById(paper, 'top'));
 
   paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'top', file: layerFile(0, 0) },
     { id: 'bottom', file: layerFile(1) },
   ] }));
 
-  expect(paper.activeLayerId).toBe('top');
+  expect(paper.layers.active.id).toBe('top');
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
   expect(previousLayers.every((layer) => layer.cleaned)).toBe(true);
 });
@@ -433,9 +440,9 @@ test('N1Paper 通过 ID 切换活动层时发送一次 viewchange', () => {
   const events = [];
   paper.addEventListener('viewchange', (event) => events.push(event));
 
-  paper.layers.setActive('top');
-  paper.layers.setActive('top');
-  paper.layers.setActive('bottom');
+  paper.layers.activate(layerById(paper, 'top'));
+  paper.layers.activate(layerById(paper, 'top'));
+  paper.layers.activate(layerById(paper, 'bottom'));
 
   expect(events).toEqual([
     { type: 'viewchange', source: 'layeractive' },
@@ -450,12 +457,12 @@ test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
   expect(paper._layerManager.layers[0].viewer).toMatchObject({ left: -0.2, top: 0.3, zoom: 1 });
   expect(paper._layerManager.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 1 });
 
-  paper.layers.setActive('second');
+  paper.layers.activate(layerById(paper, 'second'));
   expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
   paper.zoomAt(2, 0, 0);
   expect(paper._layerManager.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 2 });
 
-  paper.layers.setActive('first');
+  paper.layers.activate(layerById(paper, 'first'));
   expect(paper.getView()).toEqual({ left: -0.2, top: 0.3, zoom: 1 });
 });
 
@@ -469,7 +476,7 @@ test.each([1, 2, 3])('N1Paper 保存并加载 %i 层时保留真实图层顺序'
 
   expect(decodePaperFile(exported).layers).toEqual(paperLayers(files));
   paper.importPaperFile(exported);
-  expect(paper.layers.ids).toEqual(expectedIds);
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(expectedIds);
   expect(paper._layerManager.layers.map((layer) => layer.file)).toEqual(files);
 });
 
@@ -477,13 +484,13 @@ test('N1Paper 删除非末尾当前图层时选择其后继层', () => {
   const paper = importEditor();
   paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(1), layerFile(2), layerFile(3)]) }));
   const [, middle] = paper._layerManager.layers;
-  paper.layers.setActive('layer-1');
+  paper.layers.activate(layerById(paper, 'layer-1'));
 
-  paper.layers.remove('layer-1');
+  paper.layers.remove(layerById(paper, 'layer-1'));
 
   expect(middle.cleaned).toBe(true);
-  expect(paper.layers.ids).toEqual(['layer-0', 'layer-2']);
-  expect(paper.activeLayerId).toBe('layer-2');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-0', 'layer-2']);
+  expect(paper.layers.active.id).toBe('layer-2');
 });
 
 test('N1Paper 导入失败时保留原状态且不发送变化事件', () => {
@@ -513,12 +520,12 @@ test('N1Paper 通过 layers 门面管理稳定 ID 图层并公开只读顺序快
   paper.addEventListener('contentchange', (event) => events.push(event));
 
   const id = paper.layers.add(1);
-  const ids = paper.layers.ids;
+  const ids = paper.layers.items.map((layer) => layer.id);
   ids.pop();
 
-  expect(paper.layers.count).toBe(3);
-  expect(paper.layers.ids).toEqual(['bottom', id, 'top']);
-  expect(paper.layers.activeId).toBe('bottom');
+  expect(paper.layers.items.length).toBe(3);
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['bottom', id.id, 'top']);
+  expect(paper.layers.active.id).toBe('bottom');
   expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5, 0.5]);
   expect(paper.requestRender).toHaveBeenCalledOnce();
   expect(events).toEqual([{ type: 'contentchange', source: 'layeradd' }]);
@@ -528,15 +535,15 @@ test('N1Paper 删除当前图层时释放资源、回退并通知视图变化', 
   const paper = importEditor();
   const [bottom, top] = paper._layerManager.layers;
   const events = [];
-  paper.layers.setActive('top');
+  paper.layers.activate(layerById(paper, 'top'));
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
   paper.requestRender.mockClear();
 
-  paper.layers.remove('top');
+  paper.layers.remove(layerById(paper, 'top'));
 
-  expect(paper.layers.ids).toEqual(['bottom']);
-  expect(paper.layers.activeId).toBe('bottom');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['bottom']);
+  expect(paper.layers.active.id).toBe('bottom');
   expect(top.cleaned).toBe(true);
   expect(bottom.cleaned).toBe(false);
   expect(paper.requestRender).toHaveBeenCalledOnce();
@@ -544,7 +551,7 @@ test('N1Paper 删除当前图层时释放资源、回退并通知视图变化', 
     { type: 'contentchange', source: 'layerremove' },
     { type: 'viewchange', source: 'layerremove' },
   ]);
-  expect(() => paper.layers.remove('bottom')).toThrow(/at least one/);
+  expect(() => paper.layers.remove(layerById(paper, 'bottom'))).toThrow(/at least one/);
 });
 
 test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更', () => {
@@ -553,14 +560,59 @@ test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
 
-  expect(paper.layers.move('second', 0)).toBe(true);
+  expect(paper.layers.move(layerById(paper, 'second'), 0)).toBe(true);
   expect(paper._layerManager.layers).toEqual([layers[1], layers[0]]);
-  expect(paper.layers.move('second', 0)).toBe(false);
+  expect(paper.layers.move(layerById(paper, 'second'), 0)).toBe(false);
   expect(events).toEqual([{ type: 'contentchange', source: 'layerreorder' }]);
 
   paper.beginStroke({ x: 0, y: 0 });
   expect(() => paper.layers.add()).toThrow(/stroke is active/);
-  expect(() => paper.layers.remove('first')).toThrow(/stroke is active/);
-  expect(() => paper.layers.move('first', 0)).toThrow(/stroke is active/);
+  expect(() => paper.layers.remove(layerById(paper, 'first'))).toThrow(/stroke is active/);
+  expect(() => paper.layers.move(layerById(paper, 'first'), 0)).toThrow(/stroke is active/);
   paper.cancelStroke();
+});
+
+test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 对象', () => {
+  const paper = importEditor();
+  const [bottom, top] = paper.layers.items;
+  expect(paper.layers.active).toBe(bottom);
+  expect(paper.layers.move(top, 0)).toBe(true);
+  expect(paper.layers.items).toEqual([top, bottom]);
+  paper.layers.activate(top);
+  expect(paper.layers.active).toBe(top);
+
+  const foreign = importEditor().layers.items[0];
+  expect(() => paper.layers.activate(foreign)).toThrow(/belong/);
+  expect(() => paper.layers.activate({ id: top.id })).toThrow(/current PaperLayer/);
+  paper.layers.remove(bottom);
+  expect(() => bottom.id).toThrow(/no longer valid/);
+  expect(() => paper.layers.activate(bottom)).toThrow(/no longer valid/);
+});
+
+test('N1Paper PaperLayer handles are invalidated only by successful replacement or destroy', () => {
+  const paper = importEditor();
+  const old = paper.layers.items[0];
+  runtime.layerImportErrorAt = 1;
+  expect(() => paper.importPaperFile(encodePaperFile({ layers: [{ id: 'bottom', file: layerFile(0) }] }))).toThrow(/candidate import failed/);
+  expect(paper.layers.items[0]).toBe(old);
+
+  runtime.layerImportErrorAt = null;
+  paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0) }, { id: 'top', file: layerFile(1) },
+  ] }));
+  expect(() => old.id).toThrow(/no longer valid/);
+  expect(paper.layers.items[0].id).toBe('bottom');
+  const current = paper.layers.items[0];
+  paper.destroy();
+  expect(() => current.id).toThrow(/no longer valid/);
+});
+
+test('N1Paper Layer collection reads require a ready, non-destroyed Paper', () => {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  expect(() => paper.layers.items).toThrow('N1Paper has not been initialized');
+  expect(() => paper.layers.active).toThrow('N1Paper has not been initialized');
+  const ready = importEditor();
+  ready.destroy();
+  expect(() => ready.layers.items).toThrow('N1Paper has been destroyed');
+  expect(() => ready.layers.active).toThrow('N1Paper has been destroyed');
 });
