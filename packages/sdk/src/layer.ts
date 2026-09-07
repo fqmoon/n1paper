@@ -815,21 +815,24 @@ export class Layer {
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
 
-        // If currently drawing, write the accumulated drawing segment data to GPU
-        // and clear/seed it for the next frame
+        // While drawing, evaluate the complete active stroke only within the
+        // newly appended segment's dirty AABB, then clear/seed that segment for
+        // the next frame.
         if (this._curRenderType === 'drawing' && this._currentDrawingStrokeId !== null) {
             const exports = this.wasmModule.instance.exports;
-            const ctx = this._wasmSegmentCtx;
-            const pointCount = exports.sd_get_point_count(ctx);
-            if (pointCount > 0) {
-                const pointsPtr = exports.sd_get_points(ctx);
+            const segmentCtx = this._wasmSegmentCtx;
+            const segmentPointCount = exports.sd_get_point_count(segmentCtx);
+            if (segmentPointCount > 0) {
+                const drawingCtx = this._wasmDrawingCtx;
+                const pointCount = exports.sd_get_point_count(drawingCtx);
+                const pointsPtr = exports.sd_get_points(drawingCtx);
                 const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
 
-                const strokesPtr = exports.sd_get_strokes(ctx);
-                const strokesCount = exports.sd_get_stroke_count(ctx);
+                const strokesPtr = exports.sd_get_strokes(drawingCtx);
+                const strokesCount = exports.sd_get_stroke_count(drawingCtx);
                 const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
 
-                const strokeAABB = exports.sd_get_aabb(ctx);
+                const strokeAABB = exports.sd_get_aabb(segmentCtx);
                 const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
 
                 this._getCurStrokesGpuObj().writeAllData({
@@ -842,12 +845,12 @@ export class Layer {
                 });
 
                 // Reset segment context and seed it with the last point for the next frame
-                exports.sd_clear_strokecontext(ctx);
-                const reseedStrokeId = exports.sd_create_stroke(ctx);
-                exports.sd_set_stroke_always_visible(ctx, reseedStrokeId);
+                exports.sd_clear_strokecontext(segmentCtx);
+                const reseedStrokeId = exports.sd_create_stroke(segmentCtx);
+                exports.sd_set_stroke_always_visible(segmentCtx, reseedStrokeId);
                 const lst = this._lastTouchPoint;
                 if (lst) {
-                    exports.sd_add_point(ctx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);
+                    exports.sd_add_point(segmentCtx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);
                 }
             }
         }

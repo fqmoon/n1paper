@@ -21,6 +21,10 @@ fn viewToWorld(pos: vec2f, viewer: Viewer) -> vec2f {
   return pos / viewer.zoom + offset;
 }
 
+fn pixelWorldSize() -> f32 {
+  return 1.0 / (scene.resolution.x * viewer.zoom);
+}
+
 // view space: origin at top-left, range is x=[0, 1] y=[0, -n]
 fn viewToProj(pos: vec2f, aspect: f32) -> vec2f {
   return pos * vec2f(2f, 2f * aspect) + vec2f(-1f, 1f);
@@ -93,7 +97,9 @@ fn getVertex(aabb: vec4f, index: u32) -> vec2f {
 
 @vertex
 fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f {
-    let worldPos = getVertex(stroke_aabb, vertexIndex);
+    let aa = 0.5 * pixelWorldSize();
+    let expandedAabb = stroke_aabb + vec4f(-aa, -aa, aa, aa);
+    let worldPos = getVertex(expandedAabb, vertexIndex);
     let viewPos = worldToView(worldPos, viewer);
     let aspect = scene.resolution.x / scene.resolution.y;
     let projPos = viewToProj(viewPos, aspect);
@@ -112,13 +118,14 @@ fn unpackColor(color: u32) -> vec4f {
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let viewPos = position.xy / vec2f(scene.resolution.x, -scene.resolution.x);
   let worldPos = viewToWorld(viewPos, viewer);
+  let aa = 0.5 * pixelWorldSize();
   
   var minDis = 9999999.0f;
   var finalColor = vec4f(1.0, 1.0, 1.0, 1.0);
 
   for(var s = stroke_cnt; s > 0u; s-=1){
     // 早期退出：如果像素已经确认在某个笔画内部，直接终止笔画遍历
-    if (minDis < 0.0f) {
+    if (minDis <= -aa) {
         break;
     }
     
@@ -129,7 +136,7 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     
     let p_min = stroke.aabb_min;
     let p_max = stroke.aabb_max;
-    if (worldPos.x < p_min.x || worldPos.x > p_max.x || worldPos.y < p_min.y || worldPos.y > p_max.y) {
+    if (worldPos.x < p_min.x - aa || worldPos.x > p_max.x + aa || worldPos.y < p_min.y - aa || worldPos.y > p_max.y + aa) {
         continue;
     }
 
@@ -159,8 +166,8 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             let max_w = max(w1, w2);
             
             // 加强局部剔除：线段级 AABB 筛除
-            let seg_min = min(p1, p2) - vec2f(max_w);
-            let seg_max = max(p1, p2) + vec2f(max_w);
+            let seg_min = min(p1, p2) - vec2f(max_w + aa);
+            let seg_max = max(p1, p2) + vec2f(max_w + aa);
             if (worldPos.x < seg_min.x || worldPos.x > seg_max.x || worldPos.y < seg_min.y || worldPos.y > seg_max.y) {
                 continue;
             }
@@ -188,15 +195,16 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             }
             
             // 早期退出：如果该像素已在线段内部，停止当前笔画的其他线段遍历
-            if (minDis < 0.0f) {
+            if (minDis <= -aa) {
                 break;
             }
         }
     }
   }
 
-  if (minDis >= 0.0f) {
+  let coverage = 1.0 - smoothstep(-aa, aa, minDis);
+  if (coverage <= 0.0) {
       discard;
   }
-  return finalColor;
+  return vec4f(finalColor.rgb, finalColor.a * coverage);
 }
