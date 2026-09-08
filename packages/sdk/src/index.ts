@@ -9,3 +9,4 @@ export type {
   BrushMaterial,
   BrushMaterialDefinitionUpdate,
 } from './brush-material.js';
+export { SHADER_API_VERSION } from './shader-abi.js';

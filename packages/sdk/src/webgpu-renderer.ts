@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
+import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, shaderPipelineKey } from './shader-abi.js';
 import textureShaderCode from './texture.wgsl?raw';
 
 export interface CompositeLayer {
@@ -147,23 +148,23 @@ export class WebGPURenderer {
         this._strokeLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'read-only-storage' }
             }, {
                 binding: 1,
-                visibility: GPUShaderStage.FRAGMENT,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'read-only-storage' }
             }, {
                 binding: 2,
-                visibility: GPUShaderStage.FRAGMENT,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'uniform' }
             }, {
                 binding: 3,
-                visibility: GPUShaderStage.VERTEX,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'uniform' }
             }, {
                 binding: 4,
-                visibility: GPUShaderStage.FRAGMENT,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'uniform' }
             }]
         });
@@ -191,11 +192,16 @@ export class WebGPURenderer {
 
         this._strokePipelineLayout = pipelineLayout;
         const defaultShaderModule = this.device.createShaderModule({
-            code: DEFAULT_WGSL_SOURCE
+            code: composeShaderSource(DEFAULT_WGSL_SOURCE, 1)
         });
+        const defaultCompilation = await defaultShaderModule.getCompilationInfo();
+        const defaultErrors = defaultCompilation.messages.filter((message) => message.type === 'error');
+        if (defaultErrors.length > 0) {
+            throw new Error(defaultErrors.map((message) => `Default Shader ABI WGSL line ${message.lineNum}:${message.linePos}: ${message.message}`).join('\n'));
+        }
         const defaultPipeline = this._createStrokePipeline(defaultShaderModule, format);
         this.sdfPipeline = defaultPipeline;
-        this._strokePipelines.set(DEFAULT_WGSL_SOURCE, defaultPipeline);
+        this._strokePipelines.set(shaderPipelineKey(DEFAULT_WGSL_SOURCE, 1), defaultPipeline);
 
         const compositeShaderModule = this.device.createShaderModule({
             code: textureShaderCode
@@ -223,11 +229,11 @@ export class WebGPURenderer {
             }),
             vertex: {
                 module: compositeShaderModule,
-                entryPoint: 'vs_main',
+                entryPoint: 'n1_internal_vertex_main',
             },
             fragment: {
                 module: compositeShaderModule,
-                entryPoint: 'fs_main',
+                entryPoint: 'n1_internal_fragment_main',
                 targets: [{
                     format,
                     blend: {
@@ -252,16 +258,10 @@ export class WebGPURenderer {
             minFilter: 'linear',
         });
 
-        const compInfo = await defaultShaderModule.getCompilationInfo();
-        if (compInfo.messages.length > 0) {
-            console.warn('WGSL 编译报告:');
-            compInfo.messages.forEach((msg: GPUCompilationMessage) => {
-                const type = msg.type;
-                console.log(`[${type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
-                if (type === 'error') {
-                    const lines = DEFAULT_WGSL_SOURCE.split('\n');
-                    console.log(`%c 出错行内容: ${lines[msg.lineNum - 1]}`, 'color: red; font-weight: bold;');
-                }
+        if (defaultCompilation.messages.length > 0) {
+            console.warn('Default Shader ABI WGSL 编译报告:');
+            defaultCompilation.messages.forEach((msg: GPUCompilationMessage) => {
+                console.log(`[${msg.type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
             });
         }
     }
@@ -271,55 +271,68 @@ export class WebGPURenderer {
             layout: this._strokePipelineLayout,
             vertex: {
                 module: shaderModule,
-                entryPoint: 'vs_main',
+                entryPoint: 'n1_vertex_main',
             },
             fragment: {
                 module: shaderModule,
-                entryPoint: 'fs_main',
+                entryPoint: 'n1_fragment_main',
                 targets: [{ format }]
             },
             primitive: { topology: 'triangle-strip' }
         });
     }
 
-    /** Return the cached fixed-ABI pipeline for a complete WGSL source. */
-    async getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline> {
+    /** Return a cached Shader ABI pipeline for a user-owned WGSL module. */
+    async getStrokePipeline(shaderSource: string, shaderApiVersion = 1): Promise<GPURenderPipeline> {
         this._assertReady();
         if (typeof shaderSource !== 'string') {
             throw new TypeError('shaderSource must be a string');
         }
-
-        const cachedPipeline = this._strokePipelines.get(shaderSource);
+        const cacheKey = shaderPipelineKey(shaderSource, shaderApiVersion);
+        const cachedPipeline = this._strokePipelines.get(cacheKey);
         if (cachedPipeline) return cachedPipeline;
 
-        const pendingCandidate = this._strokePipelineCandidates.get(shaderSource);
+        const pendingCandidate = this._strokePipelineCandidates.get(cacheKey);
         if (pendingCandidate) return pendingCandidate;
 
         const candidate = (async () => {
-            const shaderModule = this.device.createShaderModule({ code: shaderSource });
+            for (const diagnostic of scanShaderAbiUsage(shaderSource)) {
+                console.warn(`Shader ABI v${shaderApiVersion} warning at user line ${diagnostic.line}: ${diagnostic.message}`);
+            }
+            const composition = composeShaderModule(shaderSource, shaderApiVersion);
+            const shaderModule = this.device.createShaderModule({ code: composition.source });
+            const compilation = await shaderModule.getCompilationInfo();
+            const errors = compilation.messages.filter((message) => message.type === 'error');
+            if (errors.length > 0) {
+                throw new Error(errors.map((message) => {
+                    const userLine = composition.userLineForComposedLine(message.lineNum);
+                    const location = userLine === null ? 'Shader ABI runtime' : `user WGSL line ${userLine}`;
+                    return `${location}:${message.linePos}: ${message.message}`;
+                }).join('\n'));
+            }
             const pipeline = await this.device.createRenderPipelineAsync({
                 layout: this._strokePipelineLayout,
                 vertex: {
                     module: shaderModule,
-                    entryPoint: 'vs_main',
+                    entryPoint: 'n1_vertex_main',
                 },
                 fragment: {
                     module: shaderModule,
-                    entryPoint: 'fs_main',
+                    entryPoint: 'n1_fragment_main',
                     targets: [{ format: this._strokeFormat }]
                 },
                 primitive: { topology: 'triangle-strip' }
             });
             this._assertReady();
-            this._strokePipelines.set(shaderSource, pipeline);
+            this._strokePipelines.set(cacheKey, pipeline);
             return pipeline;
         })();
-        this._strokePipelineCandidates.set(shaderSource, candidate);
+        this._strokePipelineCandidates.set(cacheKey, candidate);
         try {
             return await candidate;
         } finally {
-            if (this._strokePipelineCandidates.get(shaderSource) === candidate) {
-                this._strokePipelineCandidates.delete(shaderSource);
+            if (this._strokePipelineCandidates.get(cacheKey) === candidate) {
+                this._strokePipelineCandidates.delete(cacheKey);
             }
         }
     }

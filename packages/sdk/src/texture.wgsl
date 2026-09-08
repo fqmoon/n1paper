@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-struct VertexOutput {
+struct N1InternalVertexOutput {
     @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
 };
 
 @vertex
-fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VertexOutput {
-    var pos = array<vec2f, 4>(
+fn n1_internal_vertex_main(@builtin(vertex_index) vertex_index: u32) -> N1InternalVertexOutput {
+    var positions = array<vec2f, 4>(
         vec2f(-1.0, -1.0),
         vec2f( 1.0, -1.0),
         vec2f(-1.0,  1.0),
         vec2f( 1.0,  1.0)
     );
-    var uv = array<vec2f, 4>(
+    var uvs = array<vec2f, 4>(
         vec2f(0.0, 1.0),
         vec2f(1.0, 1.0),
         vec2f(0.0, 0.0),
         vec2f(1.0, 0.0)
     );
 
-    var out: VertexOutput;
-    out.position = vec4f(pos[vertexIndex], 0.0, 1.0);
-    out.uv = uv[vertexIndex];
-    return out;
+    var output: N1InternalVertexOutput;
+    output.position = vec4f(positions[vertex_index], 0.0, 1.0);
+    output.uv = uvs[vertex_index];
+    return output;
 }
 
-@group(0) @binding(0) var myTexture: texture_2d<f32>;
-@group(0) @binding(1) var mySampler: sampler;
-@group(0) @binding(2) var<uniform> opacity: f32;
+@group(0) @binding(0) var n1_internal_texture: texture_2d<f32>;
+@group(0) @binding(1) var n1_internal_sampler: sampler;
+@group(0) @binding(2) var<uniform> n1_internal_opacity: f32;
 
 @fragment
-fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
-    let texColor = textureSample(myTexture, mySampler, uv);
-    return vec4f(texColor.rgb, texColor.a * opacity);
+fn n1_internal_fragment_main(@location(0) uv: vec2f) -> @location(0) vec4f {
+    let texture_color = textureSample(n1_internal_texture, n1_internal_sampler, uv);
+    return vec4f(texture_color.rgb, texture_color.a * n1_internal_opacity);
 }

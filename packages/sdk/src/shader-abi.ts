@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
+
+export const SHADER_API_VERSION = 1 as const;
+
+export interface ShaderDiagnostic {
+    kind: 'warning';
+    line: number;
+    message: string;
+}
+
+function stripComments(source: string): string {
+    let result = '';
+    let index = 0;
+    let blockDepth = 0;
+    while (index < source.length) {
+        if (blockDepth > 0) {
+            if (source.startsWith('/*', index)) { blockDepth++; index += 2; continue; }
+            if (source.startsWith('*/', index)) { blockDepth--; index += 2; continue; }
+            result += source[index] === '\n' ? '\n' : ' ';
+            index++;
+            continue;
+        }
+        if (source.startsWith('//', index)) {
+            while (index < source.length && source[index] !== '\n') { result += ' '; index++; }
+            continue;
+        }
+        if (source.startsWith('/*', index)) { blockDepth = 1; index += 2; continue; }
+        result += source[index++];
+    }
+    return result;
+}
+
+/** Non-blocking ABI hygiene diagnostics for a user-owned WGSL module. */
+export function scanShaderAbiUsage(source: string): ShaderDiagnostic[] {
+    const clean = stripComments(source);
+    const diagnostics: ShaderDiagnostic[] = [];
+    const addMatches = (pattern: RegExp, message: string) => {
+        for (const match of clean.matchAll(pattern)) {
+            const line = clean.slice(0, match.index).split('\n').length;
+            diagnostics.push({ kind: 'warning', line, message });
+        }
+    };
+    addMatches(/\b(?:__n1_|n1_internal_)[A-Za-z0-9_]*\b/g, '“n1_internal_*” 是 n1paper runtime 私有命名空间，不保证兼容性。');
+    addMatches(/@(group|binding)\s*\(/g, '自定义 GPU binding 不属于 Shader ABI v1，不保证兼容性。');
+    return diagnostics;
+}
+
+export interface ShaderComposition {
+    source: string;
+    /** Maps a final-module line to its user-source line, when it has one. */
+    userLineForComposedLine(line: number): number | null;
+}
+
+function splitLeadingDirectives(source: string): { prefix: string; body: string } {
+    const lines = source.split('\n');
+    let end = 0;
+    let inBlockComment = false;
+    for (; end < lines.length; end++) {
+        const line = lines[end];
+        const trimmed = line.trim();
+        if (inBlockComment) {
+            if (trimmed.includes('*/')) inBlockComment = false;
+            continue;
+        }
+        if (trimmed === '' || trimmed.startsWith('//')) continue;
+        if (trimmed.startsWith('/*')) {
+            if (!trimmed.includes('*/')) inBlockComment = true;
+            continue;
+        }
+        if (/^(enable|requires|diagnostic)\b/.test(trimmed)) continue;
+        break;
+    }
+    return { prefix: lines.slice(0, end).join('\n'), body: lines.slice(end).join('\n') };
+}
+
+/** Composes a module while keeping WGSL directives before runtime declarations. */
+export function composeShaderModule(source: string, shaderApiVersion: number): ShaderComposition {
+    if (shaderApiVersion !== SHADER_API_VERSION) {
+        throw new Error(`Unsupported Shader API version: ${shaderApiVersion}`);
+    }
+    const { prefix, body } = splitLeadingDirectives(source);
+    const prefixLines = prefix === '' ? 0 : prefix.split('\n').length;
+    const runtimeLines = RUNTIME_PRELUDE.split('\n').length;
+    const composed = `${prefix}${prefix === '' ? '' : '\n'}${RUNTIME_PRELUDE}\n${body}`;
+    return {
+        source: composed,
+        userLineForComposedLine(line: number): number | null {
+            if (line <= prefixLines) return line;
+            const bodyStart = prefixLines + runtimeLines + 1;
+            return line >= bodyStart ? line - runtimeLines : null;
+        },
+    };
+}
+
+export function composeShaderSource(source: string, shaderApiVersion: number): string {
+    return composeShaderModule(source, shaderApiVersion).source;
+}
+
+export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
+    return `shader-api:${shaderApiVersion};runtime:1;${source}`;
+}

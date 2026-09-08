@@ -47,23 +47,23 @@ export class StrokesGpuObject {
             this._layout = this._device.createBindGroupLayout({
                 entries: [{
                     binding: 0,
-                    visibility: GPUShaderStage.FRAGMENT,
+                    visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "read-only-storage" }
                 }, {
                     binding: 1,
-                    visibility: GPUShaderStage.FRAGMENT,
+                    visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "read-only-storage" }
                 }, {
                     binding: 2,
-                    visibility: GPUShaderStage.FRAGMENT,
+                    visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "uniform" }
                 }, {
                     binding: 3,
-                    visibility: GPUShaderStage.VERTEX,
+                    visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "uniform" }
                 }, {
                     binding: 4,
-                    visibility: GPUShaderStage.FRAGMENT,
+                    visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "uniform" }
                 }]
             });

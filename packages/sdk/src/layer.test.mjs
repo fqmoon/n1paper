@@ -253,7 +253,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 1, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 2, shaderApiVersion: 1, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);

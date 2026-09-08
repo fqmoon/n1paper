@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+// n1paper Shader ABI v1 runtime. Everything named n1_internal_ is private.
+struct N1Bounds {
+    min: vec2f,
+    max: vec2f,
+};
+
+struct N1Point {
+    position: vec3f,
+    width: f32,
+    pressure: f32,
+    tilt: f32,
+    orientation: f32,
+    color: vec4f,
+    time: vec2<u32>,
+};
+
+struct N1Stroke {
+    index: u32,
+};
+
+struct N1Viewer {
+    x: f32,
+    y: f32,
+    zoom: f32,
+};
+
+struct N1InternalSceneUniforms {
+    resolution: vec2f,
+};
+
+struct N1InternalViewer {
+    x: f32,
+    y: f32,
+    zoom: f32,
+};
+
+struct N1InternalStrokePoint {
+    x: f32,
+    y: f32,
+    z: f32,
+    width: f32,
+    color: u32,
+    pressure: f32,
+    tilt: f32,
+    orientation: f32,
+    time: vec2<u32>,
+};
+
+struct N1InternalStroke {
+    point_index: u32,
+    point_count: u32,
+    bounds_min: vec2f,
+    bounds_max: vec2f,
+    created_at: u32,
+    erased_at: u32,
+};
+
+@group(0) @binding(0) var<storage, read> n1_internal_points: array<N1InternalStrokePoint>;
+@group(0) @binding(1) var<storage, read> n1_internal_strokes: array<N1InternalStroke>;
+@group(0) @binding(2) var<uniform> n1_internal_stroke_count: u32;
+@group(0) @binding(3) var<uniform> n1_internal_draw_bounds: vec4f;
+@group(0) @binding(4) var<uniform> n1_internal_timeline_position: u32;
+@group(1) @binding(0) var<uniform> n1_internal_scene: N1InternalSceneUniforms;
+@group(1) @binding(1) var<uniform> n1_internal_viewer: N1InternalViewer;
+
+fn n1_internal_unpack_color(color: u32) -> vec4f {
+    return vec4f(
+        f32((color >> 24u) & 0xFFu) / 255.0,
+        f32((color >> 16u) & 0xFFu) / 255.0,
+        f32((color >> 8u) & 0xFFu) / 255.0,
+        f32(color & 0xFFu) / 255.0,
+    );
+}
+
+fn n1_point_count() -> u32 { return arrayLength(&n1_internal_points); }
+fn n1_point(index: u32) -> N1Point {
+    let point = n1_internal_points[index];
+    return N1Point(
+        vec3f(point.x, point.y, point.z), point.width, point.pressure,
+        point.tilt, point.orientation, n1_internal_unpack_color(point.color), point.time,
+    );
+}
+fn n1_stroke_count() -> u32 { return n1_internal_stroke_count; }
+fn n1_stroke(index: u32) -> N1Stroke { return N1Stroke(index); }
+fn n1_stroke_point_begin(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].point_index; }
+fn n1_stroke_point_count(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].point_count; }
+fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds {
+    let value = n1_internal_strokes[stroke.index];
+    return N1Bounds(value.bounds_min, value.bounds_max);
+}
+fn n1_stroke_created_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].created_at; }
+fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].erased_at; }
+fn n1_draw_bounds() -> N1Bounds { return N1Bounds(n1_internal_draw_bounds.xy, n1_internal_draw_bounds.zw); }
+fn n1_timeline_position() -> u32 { return n1_internal_timeline_position; }
+fn n1_resolution() -> vec2f { return n1_internal_scene.resolution; }
+fn n1_viewer() -> N1Viewer {
+    return N1Viewer(n1_internal_viewer.x, n1_internal_viewer.y, n1_internal_viewer.zoom);
+}

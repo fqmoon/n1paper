@@ -1,210 +1,115 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-struct SceneUniforms {
-    resolution: vec2f, // 画布的宽和高
-};
-
-struct Viewer {
-    x: f32,
-    y: f32,
-    zoom: f32,
-};
-
-fn worldToView(pos: vec2f, viewer: Viewer) -> vec2f {
-  let offset = vec2f(viewer.x, viewer.y);
-  return (pos - offset) * viewer.zoom;
+fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
+    let point_to_start = point - start;
+    let segment = end - start;
+    return clamp(dot(point_to_start, segment) / dot(segment, segment), 0.0, 1.0);
 }
 
-fn viewToWorld(pos: vec2f, viewer: Viewer) -> vec2f {
-  let offset = vec2f(viewer.x, viewer.y);
-  return pos / viewer.zoom + offset;
+fn elliptical_radius(direction: vec2f, width: f32, tilt: f32, orientation: f32) -> f32 {
+    if (tilt < 0.0 || orientation < 0.0) { return width; }
+    let minor_width = width * (0.3 + 0.7 * sin(tilt));
+    let major_axis = vec2f(cos(orientation), sin(orientation));
+    let minor_axis = vec2f(-sin(orientation), cos(orientation));
+    let major_projection = dot(direction, major_axis);
+    let minor_projection = dot(direction, minor_axis);
+    let inverse_radius_squared = (major_projection * major_projection) / (width * width)
+        + (minor_projection * minor_projection) / (minor_width * minor_width);
+    return 1.0 / sqrt(inverse_radius_squared);
 }
 
-fn pixelWorldSize() -> f32 {
-  return 1.0 / (scene.resolution.x * viewer.zoom);
+fn vertex_for_bounds(bounds: N1Bounds, index: u32) -> vec2f {
+    if (index == 0u) { return bounds.min; }
+    if (index == 1u) { return vec2f(bounds.max.x, bounds.min.y); }
+    if (index == 2u) { return vec2f(bounds.min.x, bounds.max.y); }
+    return bounds.max;
 }
 
-// view space: origin at top-left, range is x=[0, 1] y=[0, -n]
-fn viewToProj(pos: vec2f, aspect: f32) -> vec2f {
-  return pos * vec2f(2f, 2f * aspect) + vec2f(-1f, 1f);
+fn world_to_clip(position: vec2f, viewer: N1Viewer, resolution: vec2f) -> vec4f {
+    let view_position = (position - vec2f(viewer.x, viewer.y)) * viewer.zoom;
+    let aspect = resolution.x / resolution.y;
+    return vec4f(view_position * vec2f(2.0, 2.0 * aspect) + vec2f(-1.0, 1.0), 0.0, 1.0);
 }
 
-@group(1) @binding(0) var<uniform> scene: SceneUniforms;
-@group(1) @binding(1) var<uniform> viewer: Viewer;
-@group(0) @binding(0) var<storage, read> points: array<StrokePoint>;
-@group(0) @binding(1) var<storage, read> strokes: array<Stroke>;
-@group(0) @binding(2) var<uniform> stroke_cnt: u32;
-@group(0) @binding(3) var<uniform> stroke_aabb: vec4f;
-@group(0) @binding(4) var<uniform> timeline_pos: u32;
-
-struct StrokePoint {
-    x: f32,
-    y: f32,
-    z: f32,
-    width: f32,
-    color: u32,
-    pressure: f32,
-    tilt: f32,
-    ori: f32,
-    time: vec2<u32>,
-};
-
-struct Stroke {
-    point_idx: u32,
-    point_count: u32,
-    aabb_min: vec2f,
-    aabb_max: vec2f,
-    created_at: u32,
-    erased_at: u32,
-};
-
-fn nearestK(p: vec2f, a: vec2f, b: vec2f) -> f32 {
-  let ap = p - a;
-  let ab = b - a;
-
-  let k = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
-  return k;
+fn view_to_world(position: vec2f, viewer: N1Viewer) -> vec2f {
+    return position / viewer.zoom + vec2f(viewer.x, viewer.y);
 }
 
-fn getEllipticalRadius(d_dir: vec2f, w: f32, tilt: f32, ori: f32) -> f32 {
-    if (tilt < 0.0 || ori < 0.0) {
-        return w; // Circular brush fallback
-    }
-
-    // Calculate ellipse axes
-    let w_major = w;
-    // As tilt (altitudeAngle in radians) goes from 0 to pi/2, scale minor axis from 0.3 * w to w
-    let w_minor = w * (0.3 + 0.7 * sin(tilt));
-
-    let u = vec2f(cos(ori), sin(ori));
-    let v = vec2f(-sin(ori), cos(ori));
-
-    let cos_theta = dot(d_dir, u);
-    let sin_theta = dot(d_dir, v);
-
-    let invR2 = (cos_theta * cos_theta) / (w_major * w_major) + (sin_theta * sin_theta) / (w_minor * w_minor);
-    return 1.0 / sqrt(invR2);
-}
-
-fn getVertex(aabb: vec4f, index: u32) -> vec2f {
-    if (index == 0u) { return aabb.xy; }
-    else if (index == 1u) { return aabb.zy; }
-    else if (index == 2u) { return aabb.xw; }
-    else if (index == 3u) { return aabb.zw; }
-    else { return aabb.xy; }
+fn pixel_world_size(viewer: N1Viewer, resolution: vec2f) -> f32 {
+    return 1.0 / (resolution.x * viewer.zoom);
 }
 
 @vertex
-fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4f {
-    let aa = 0.5 * pixelWorldSize();
-    let expandedAabb = stroke_aabb + vec4f(-aa, -aa, aa, aa);
-    let worldPos = getVertex(expandedAabb, vertexIndex);
-    let viewPos = worldToView(worldPos, viewer);
-    let aspect = scene.resolution.x / scene.resolution.y;
-    let projPos = viewToProj(viewPos, aspect);
-    return vec4f(projPos, 0.0, 1.0);
-}
-
-fn unpackColor(color: u32) -> vec4f {
-    let r = f32((color >> 24u) & 0xFFu) / 255.0;
-    let g = f32((color >> 16u) & 0xFFu) / 255.0;
-    let b = f32((color >> 8u) & 0xFFu) / 255.0;
-    let a = f32(color & 0xFFu) / 255.0;
-    return vec4f(r, g, b, a);
+fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
+    let viewer = n1_viewer();
+    let resolution = n1_resolution();
+    let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
+    let bounds = n1_draw_bounds();
+    let expanded_bounds = N1Bounds(bounds.min - vec2f(anti_alias), bounds.max + vec2f(anti_alias));
+    return world_to_clip(vertex_for_bounds(expanded_bounds, vertex_index), viewer, resolution);
 }
 
 @fragment
-fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-  let viewPos = position.xy / vec2f(scene.resolution.x, -scene.resolution.x);
-  let worldPos = viewToWorld(viewPos, viewer);
-  let aa = 0.5 * pixelWorldSize();
-  
-  var minDis = 9999999.0f;
-  var finalColor = vec4f(1.0, 1.0, 1.0, 1.0);
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let resolution = n1_resolution();
+  let viewer = n1_viewer();
+  let view_position = position.xy / vec2f(resolution.x, -resolution.x);
+  let world_position = view_to_world(view_position, viewer);
+  let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
+  let timeline_position = n1_timeline_position();
+  var min_distance = 9999999.0;
+  var final_color = vec4f(1.0);
 
-  for(var s = stroke_cnt; s > 0u; s-=1){
-    // 早期退出：如果像素已经确认在某个笔画内部，直接终止笔画遍历
-    if (minDis <= -aa) {
-        break;
-    }
-    
-    let stroke = strokes[s - 1u];
-    if (stroke.created_at == 0xFFFFFFFFu || stroke.created_at > timeline_pos || stroke.erased_at <= timeline_pos) {
-        continue;
-    }
-    
-    let p_min = stroke.aabb_min;
-    let p_max = stroke.aabb_max;
-    if (worldPos.x < p_min.x - aa || worldPos.x > p_max.x + aa || worldPos.y < p_min.y - aa || worldPos.y > p_max.y + aa) {
-        continue;
-    }
+  for (var stroke_index = n1_stroke_count(); stroke_index > 0u; stroke_index -= 1u) {
+    if (min_distance <= -anti_alias) { break; }
+    let stroke = n1_stroke(stroke_index - 1u);
+    if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { continue; }
 
-    if (stroke.point_count == 1u){ // point distance
-        let point = points[stroke.point_idx];
-        let q = vec2f(point.x, point.y);
-        let dis = length(worldPos - q);
-        var dis_rel = dis - point.width;
-        
-        if (point.tilt >= 0.0 && point.ori >= 0.0 && dis > 1e-6) {
-            let d_dir = (worldPos - q) / dis;
-            let R = getEllipticalRadius(d_dir, point.width, point.tilt, point.ori);
-            dis_rel = dis - R;
+    let bounds = n1_stroke_bounds(stroke);
+    if (world_position.x < bounds.min.x - anti_alias || world_position.x > bounds.max.x + anti_alias
+        || world_position.y < bounds.min.y - anti_alias || world_position.y > bounds.max.y + anti_alias) { continue; }
+
+    let begin = n1_stroke_point_begin(stroke);
+    let count = n1_stroke_point_count(stroke);
+    if (count == 1u) {
+        let point = n1_point(begin);
+        let center = point.position.xy;
+        let distance = length(world_position - center);
+        var relative_distance = distance - point.width;
+        if (point.tilt >= 0.0 && point.orientation >= 0.0 && distance > 1e-6) {
+            relative_distance = distance - elliptical_radius((world_position - center) / distance, point.width, point.tilt, point.orientation);
         }
-        
-        if (dis_rel < minDis) {
-            minDis = dis_rel;
-            finalColor = unpackColor(point.color);
-        }
-    } else { // line distance
-        let end_idx = stroke.point_idx + stroke.point_count - 1u;
-        for(var i = stroke.point_idx; i < end_idx; i+=1){
-            let p1 = vec2f(points[i].x, points[i].y);
-            let p2 = vec2f(points[i+1].x, points[i+1].y);
-            let w1 = points[i].width;
-            let w2 = points[i+1].width;
-            let max_w = max(w1, w2);
-            
-            // 加强局部剔除：线段级 AABB 筛除
-            let seg_min = min(p1, p2) - vec2f(max_w + aa);
-            let seg_max = max(p1, p2) + vec2f(max_w + aa);
-            if (worldPos.x < seg_min.x || worldPos.x > seg_max.x || worldPos.y < seg_min.y || worldPos.y > seg_max.y) {
-                continue;
+        if (relative_distance < min_distance) { min_distance = relative_distance; final_color = point.color; }
+    } else {
+        let end = begin + count - 1u;
+        for (var point_index = begin; point_index < end; point_index += 1u) {
+            let first = n1_point(point_index);
+            let second = n1_point(point_index + 1u);
+            let maximum_width = max(first.width, second.width);
+            let segment_min = min(first.position.xy, second.position.xy) - vec2f(maximum_width + anti_alias);
+            let segment_max = max(first.position.xy, second.position.xy) + vec2f(maximum_width + anti_alias);
+            if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
+            let k = nearest_k(world_position, first.position.xy, second.position.xy);
+            let center = mix(first.position.xy, second.position.xy, k);
+            let width = mix(first.width, second.width, k);
+            let distance = length(world_position - center);
+            var relative_distance = distance - width;
+            let tilt = mix(first.tilt, second.tilt, k);
+            let orientation = mix(first.orientation, second.orientation, k);
+            if (tilt >= 0.0 && orientation >= 0.0 && distance > 1e-6) {
+                relative_distance = distance - elliptical_radius((world_position - center) / distance, width, tilt, orientation);
             }
-            
-            let k = nearestK(worldPos, p1, p2);
-            let q = mix(p1, p2, k);
-            let w = mix(w1, w2, k);
-            
-            let dis = length(worldPos - q);
-            var dis_rel = dis - w;
-            
-            let tilt = mix(points[i].tilt, points[i+1].tilt, k);
-            let ori = mix(points[i].ori, points[i+1].ori, k);
-            if (tilt >= 0.0 && ori >= 0.0 && dis > 1e-6) {
-                let d_dir = (worldPos - q) / dis;
-                let R = getEllipticalRadius(d_dir, w, tilt, ori);
-                dis_rel = dis - R;
+            if (relative_distance < min_distance) {
+                min_distance = relative_distance;
+                final_color = mix(first.color, second.color, k);
             }
-            
-            if (dis_rel < minDis) {
-                minDis = dis_rel;
-                let c1 = unpackColor(points[i].color);
-                let c2 = unpackColor(points[i+1].color);
-                finalColor = mix(c1, c2, k);
-            }
-            
-            // 早期退出：如果该像素已在线段内部，停止当前笔画的其他线段遍历
-            if (minDis <= -aa) {
-                break;
-            }
+            if (min_distance <= -anti_alias) { break; }
         }
     }
   }
 
-  let coverage = 1.0 - smoothstep(-aa, aa, minDis);
-  if (coverage <= 0.0) {
-      discard;
-  }
-  return vec4f(finalColor.rgb, finalColor.a * coverage);
+  let coverage = 1.0 - smoothstep(-anti_alias, anti_alias, min_distance);
+  if (coverage <= 0.0) { discard; }
+  return vec4f(final_color.rgb, final_color.a * coverage);
 }

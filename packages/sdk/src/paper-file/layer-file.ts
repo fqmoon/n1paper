@@ -12,12 +12,14 @@ export interface LayerView { left: number; top: number; zoom: number; }
 export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
     type: 'wgsl';
-    version: 1;
+    version: 2;
+    shaderApiVersion: 1;
     shaderSource: string;
 }
 export interface BrushMaterialFileInput {
     type: 'wgsl';
     version: number;
+    shaderApiVersion: number;
     shaderSource: string;
 }
 export type BrushFileType = 'brush' | 'eraser';
@@ -51,7 +53,7 @@ const STROKES_STRIDE = 16;
 const POINTS_VERSION = 1;
 const STROKES_VERSION = 1;
 const BRUSH_VERSION = 1;
-const BRUSH_MATERIAL_VERSION = 1;
+const BRUSH_MATERIAL_VERSION = 2;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
 function incompatible(message: string): never { throw new RangeError(`Incompatible layer file: ${message}`); }
@@ -113,12 +115,14 @@ function validateBrush(value: unknown): BrushFileData {
     return { name, type, version: 1, baseWidth, color };
 }
 function validateBrushMaterial(value: unknown): BrushMaterialFileData {
-    requireFields(value, ['type', 'version', 'shaderSource'], 'brushMaterial');
+    requireFields(value, ['type', 'version', 'shaderApiVersion', 'shaderSource'], 'brushMaterial');
     if (value.type !== 'wgsl') fail('brushMaterial.type must be wgsl');
     const version = positiveU32(value.version, 'brushMaterial.version');
-    if (version > BRUSH_MATERIAL_VERSION) incompatible(`brushMaterial.version ${version} exceeds supported version ${BRUSH_MATERIAL_VERSION}`);
+    if (version !== BRUSH_MATERIAL_VERSION) incompatible(`brushMaterial.version ${version} is not supported; version ${BRUSH_MATERIAL_VERSION} is required`);
+    const shaderApiVersion = positiveU32(value.shaderApiVersion, 'brushMaterial.shaderApiVersion');
+    if (shaderApiVersion !== 1) incompatible(`brushMaterial.shaderApiVersion ${shaderApiVersion} is not supported`);
     if (typeof value.shaderSource !== 'string' || value.shaderSource.trim() === '') fail('brushMaterial.shaderSource must be a non-blank string');
-    return { type: 'wgsl', version: 1, shaderSource: value.shaderSource };
+    return { type: 'wgsl', version: 2, shaderApiVersion: 1, shaderSource: value.shaderSource };
 }
 function validateDataDescriptor(value: unknown, name: string, supportedVersion: number): DataDescriptor {
     requireFields(value, ['chunk', 'version'], name);

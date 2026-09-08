@@ -10,7 +10,8 @@ export interface BrushMaterialDefinitionUpdate {
 /** The runtime material owned by a single Layer. */
 export interface BrushMaterial {
     getType(): 'wgsl';
-    getVersion(): 1;
+    getVersion(): 2;
+    getShaderApiVersion(): 1;
     getShaderSource(): string;
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void>;
     setShaderSource(source: string): Promise<void>;
@@ -18,7 +19,7 @@ export interface BrushMaterial {
 
 /** The complete built-in stroke shader used by the default renderer. */
 export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
-const MATERIAL_VERSION = 1;
+const MATERIAL_VERSION = 2 as const;
 
 interface BrushMaterialOwner {
     assertAlive(): void;
@@ -32,7 +33,8 @@ interface BrushMaterialOwner {
 
 interface BrushMaterialState {
     type: 'wgsl';
-    version: 1;
+    version: 2;
+    shaderApiVersion: 1;
     shaderSource: string;
 }
 
@@ -53,13 +55,15 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     private readonly _state: BrushMaterialState = {
         type: 'wgsl',
         version: MATERIAL_VERSION,
+        shaderApiVersion: 1,
         shaderSource: DEFAULT_WGSL_SOURCE,
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
     constructor(owner: BrushMaterialOwner) { this._owner = owner; }
     getType(): 'wgsl' { this._owner.assertAlive(); return this._state.type; }
-    getVersion(): 1 { this._owner.assertAlive(); return this._state.version; }
+    getVersion(): 2 { this._owner.assertAlive(); return this._state.version; }
+    getShaderApiVersion(): 1 { this._owner.assertAlive(); return this._state.shaderApiVersion; }
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
     _commitShaderSource(source: string): void { this._state.shaderSource = source; }
 

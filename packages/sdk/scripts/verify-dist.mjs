@@ -29,6 +29,7 @@ const declarationFiles = [
   'render-context.d.ts',
   'render-scheduling.d.ts',
   'runtime-types.d.ts',
+  'shader-abi.d.ts',
   'strokes-gpu-object.d.ts',
   'viewer.d.ts',
   'webgpu-renderer.d.ts',

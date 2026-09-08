@@ -11,7 +11,8 @@ const points = new Uint8Array(40).fill(3);
 const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
-    version: 1,
+    version: 2,
+    shaderApiVersion: 1,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
 const brush = {
@@ -172,6 +173,8 @@ describe('standalone layer file', () => {
     test.each([
         ['missing type', (json) => { delete json.brushMaterial.type; }],
         ['missing version', (json) => { delete json.brushMaterial.version; }],
+        ['missing Shader API version', (json) => { delete json.brushMaterial.shaderApiVersion; }],
+        ['invalid Shader API version type', (json) => { json.brushMaterial.shaderApiVersion = '1'; }],
         ['missing shader source', (json) => { delete json.brushMaterial.shaderSource; }],
         ['null material', (json) => { json.brushMaterial = null; }],
         ['invalid type', (json) => { json.brushMaterial.type = 'glsl'; }],
@@ -184,9 +187,15 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
-    test('rejects an unsupported material version as incompatible', () => {
+    test.each([1, 3])('rejects material schema v%s as incompatible', (version) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
-            json.brushMaterial.version = 3;
+            json.brushMaterial.version = version;
+        }))).toThrow(/Incompatible layer file/);
+    });
+
+    test('rejects an unsupported Shader API version as incompatible', () => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
+            json.brushMaterial.shaderApiVersion = 2;
         }))).toThrow(/Incompatible layer file/);
     });
 
@@ -227,6 +236,8 @@ describe('standalone layer file', () => {
     test.each([
         ['missing type', { ...material, type: undefined }],
         ['missing version', { ...material, version: undefined }],
+        ['missing Shader API version', { ...material, shaderApiVersion: undefined }],
+        ['invalid Shader API version', { ...material, shaderApiVersion: 0 }],
         ['missing shader source', { ...material, shaderSource: undefined }],
         ['null material', null],
         ['invalid type', { ...material, type: 'glsl' }],

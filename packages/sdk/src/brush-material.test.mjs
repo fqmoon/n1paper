@@ -75,6 +75,7 @@ vi.mock('./layer.ts', () => ({
         brushMaterial: {
           type: this.brushMaterial.getType(),
           version: this.brushMaterial.getVersion(),
+          shaderApiVersion: this.brushMaterial.getShaderApiVersion(),
           shaderSource: this.brushMaterial.getShaderSource(),
         },
       });
@@ -165,7 +166,8 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   const secondMaterial = second.getBrushMaterial();
 
   expect(firstMaterial.getType()).toBe('wgsl');
-  expect(firstMaterial.getVersion()).toBe(1);
+  expect(firstMaterial.getVersion()).toBe(2);
+  expect(firstMaterial.getShaderApiVersion()).toBe(1);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(defaultWgslSource).toContain('@vertex');
@@ -188,7 +190,8 @@ test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
   await material.setShaderSource(source);
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
-  expect(material.getVersion()).toBe(1);
+  expect(material.getVersion()).toBe(2);
+  expect(material.getShaderApiVersion()).toBe(1);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await expect(material.setShaderSource(blank)).rejects.toThrow();

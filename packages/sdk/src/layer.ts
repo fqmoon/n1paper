@@ -16,7 +16,7 @@ interface BrushMaterialWithCommit extends BrushMaterial {
 }
 
 interface StrokePipelineRenderer {
-    getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline>;
+    getStrokePipeline(shaderSource: string, shaderApiVersion: number): Promise<GPURenderPipeline>;
     beginRenderPass(
         texture: GPUTexture,
         uniformBindGroup: GPUBindGroup,
@@ -365,6 +365,7 @@ export class Layer {
                 brushMaterial: {
                     type: this._brushMaterial.getType(),
                     version: this._brushMaterial.getVersion(),
+                    shaderApiVersion: this._brushMaterial.getShaderApiVersion(),
                     shaderSource: this._brushMaterial.getShaderSource(),
                 },
             };
@@ -387,6 +388,7 @@ export class Layer {
             ? new Brush()
             : new Brush(decoded.brush);
         const shaderSource = decoded.brushMaterial?.shaderSource ?? DEFAULT_WGSL_SOURCE;
+        const shaderApiVersion = decoded.brushMaterial?.shaderApiVersion ?? 1;
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
         let candidateRenderContext: RenderContext | null = null;
@@ -424,7 +426,7 @@ export class Layer {
 
             // Compile before changing any Layer state. A rejected shader therefore
             // only tears down these candidates and cannot affect the old document.
-            const candidatePipeline = await this._getStrokePipeline(shaderSource);
+            const candidatePipeline = await this._getStrokePipeline(shaderSource, shaderApiVersion);
             this._assertAlive();
             if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
                 throw new Error('Cannot import a layer while a gesture is active');
@@ -917,9 +919,9 @@ export class Layer {
         if (hasDestroyError) throw destroyError;
     }
 
-    private _getStrokePipeline(shaderSource: string): Promise<GPURenderPipeline> {
+    private _getStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<GPURenderPipeline> {
         return (this.renderer as WebGPURenderer & StrokePipelineRenderer)
-            .getStrokePipeline(shaderSource);
+            .getStrokePipeline(shaderSource, shaderApiVersion);
     }
 
     private _assertAlive(): void {
