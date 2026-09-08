@@ -32,7 +32,8 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/n1paper.js"
     },
-    "./n1paper-core.wasm": "./dist/n1paper-core.wasm"
+    "./n1paper-core.wasm": "./dist/n1paper-core.wasm",
+    "./shader-api-v1.md": "./dist/shader-api-v1.md"
   },
   "files": ["dist"],
   "scripts": {

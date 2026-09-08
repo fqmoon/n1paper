@@ -2,8 +2,10 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { X } from 'lucide-react';
+import { CircleHelp, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+
+import shaderApiV1Documentation from 'n1paper/shader-api-v1.md?raw';
 
 import styles from './shader-editor-window.module.css';
 
@@ -41,6 +43,7 @@ export function ShaderEditorWindow({
   const applyingRef = useRef(false);
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
 
   function indicateInvalidDismissal() {
     const modal = modalRef.current;
@@ -102,28 +105,45 @@ export function ShaderEditorWindow({
               <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
               <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
             </div>
-            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <div className={styles.editorBody}>
-            <textarea
-              aria-label="WGSL 草稿"
-              value={draft}
-              onChange={(event) => {
-                setApplyError(null);
-                onDraftChange(event.target.value);
-              }}
-              spellCheck={false}
-              disabled={isApplying}
-            />
-            <div
-              className={styles.status}
-              data-apply-state={statusState}
-              role={applyError ? 'alert' : undefined}
-            >
-              {statusText}
+            <div className={styles.headerActions}>
+              <button
+                className={styles.helpButton}
+                type="button"
+                aria-controls="shader-abi-help"
+                aria-expanded={showHelp}
+                onClick={() => setShowHelp((shown) => !shown)}
+              >
+                <CircleHelp size={17} aria-hidden="true" />
+                {showHelp ? '编辑' : '帮助'}
+              </button>
+              <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
+                <X size={18} aria-hidden="true" />
+              </button>
             </div>
+          </div>
+          <div className={`${styles.editorBody} ${showHelp ? styles.helpOpen : ''}`}>
+            <div className={styles.editorPane}>
+              <textarea
+                aria-label="WGSL 草稿"
+                value={draft}
+                onChange={(event) => {
+                  setApplyError(null);
+                  onDraftChange(event.target.value);
+                }}
+                spellCheck={false}
+                disabled={isApplying}
+              />
+              <div
+                className={styles.status}
+                data-apply-state={statusState}
+                role={applyError ? 'alert' : undefined}
+              >
+                {statusText}
+              </div>
+            </div>
+            <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v1 帮助" hidden={!showHelp}>
+              <pre>{shaderApiV1Documentation}</pre>
+            </aside>
           </div>
           <div className={styles.footer}>
             <span className={styles.footerSpacer} />

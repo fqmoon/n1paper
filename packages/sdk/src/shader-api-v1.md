@@ -1,0 +1,119 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
+# Shader API v1
+
+Shader API v1 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。
+
+所有坐标与 bounds 均使用 world unit。API 中的 index 仅在相应 `count` 返回的范围内有效。
+
+## Entry points
+
+```wgsl
+@vertex fn n1_vertex_main(...)
+@fragment fn n1_fragment_main(...)
+```
+
+- `n1_vertex_main`：每次 stroke draw 的 vertex entry point。负责计算 raster bounds、vertex-to-fragment varying 与 clip coordinate。
+- `n1_fragment_main`：对应的 fragment entry point。负责 stroke 解释、SDF、anti-aliasing、discard 和最终像素输出。
+
+两者的参数、返回类型和 varying 由 Shader 自行定义，但必须符合 WGSL 的 vertex 与 fragment stage 规则。
+
+## 数据类型
+
+```wgsl
+struct N1Bounds { min: vec2f, max: vec2f }
+```
+
+- `min`：bounds 的最小 world coordinate。
+- `max`：bounds 的最大 world coordinate。
+
+```wgsl
+struct N1Point {
+  position: vec3f, width: f32, pressure: f32, tilt: f32,
+  orientation: f32, color: vec4f, time: vec2<u32>,
+}
+```
+
+- `position`：采样点的 world position。`z` 会被保留，但 v1 不赋予其 renderer 语义。
+- `width`：brush radius，单位为 world unit。
+- `pressure`：宿主输入压力，通常为 `0` 至 `1`；负值表示设备未提供 pressure。
+- `tilt`、`orientation`：radian；负值表示设备未提供。Shader 应为该情形提供自己的 fallback。
+- `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。
+- `time`：无符号 64-bit sample timestamp 的低、高 32 bit；宿主 timestamp 单位为 millisecond。
+
+```wgsl
+struct N1Stroke { index: u32 }
+```
+
+- `index`：Stroke 的逻辑 index。只应使用 `n1_stroke` 返回的值调用接受 `N1Stroke` 的 accessor。
+
+```wgsl
+struct N1Viewer { x: f32, y: f32, zoom: f32 }
+```
+
+- `x`、`y`：viewer 的 world-space origin。
+- `zoom`：viewer zoom。
+
+View space 的原点在左上，正 world Y 映射至负 view Y。
+
+## Point 与 Stroke
+
+```wgsl
+fn n1_point_count() -> u32;
+fn n1_point(index: u32) -> N1Point;
+fn n1_stroke_count() -> u32;
+fn n1_stroke(index: u32) -> N1Stroke;
+```
+
+- `n1_point_count`：返回可访问 Point 数量。
+- `n1_point`：返回指定逻辑 index 的 Point。
+- `n1_stroke_count`：返回可访问 Stroke 数量。
+- `n1_stroke`：返回指定逻辑 index 的 Stroke handle。
+
+Stroke 与 Point index 在逻辑上连续。每个 Stroke 对应一个连续 Point range，range 内 Point 顺序与采样顺序一致。逻辑 index 不代表 GPU byte address 或 storage layout。
+
+```wgsl
+fn n1_stroke_point_begin(stroke: N1Stroke) -> u32;
+fn n1_stroke_point_count(stroke: N1Stroke) -> u32;
+fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds;
+```
+
+- `n1_stroke_point_begin`：返回 Stroke 的连续 Point range 起点。
+- `n1_stroke_point_count`：返回 Stroke 中的 Point 数量。
+- `n1_stroke_bounds`：返回该 Stroke 的 Point bounds。
+
+## Timeline
+
+```wgsl
+fn n1_stroke_created_at(stroke: N1Stroke) -> u32;
+fn n1_stroke_erased_at(stroke: N1Stroke) -> u32;
+fn n1_timeline_position() -> u32;
+```
+
+- `n1_stroke_created_at`：返回 Stroke 的创建时间。
+- `n1_stroke_erased_at`：返回 Stroke 的擦除时间。
+- `n1_timeline_position`：返回当前逻辑历史位置。
+
+每个有限 timeline position 都小于 runtime 的无限时间表示。无需识别 sentinel，通常以以下条件判断 Stroke 是否可见：
+
+```wgsl
+let visible = n1_stroke_created_at(stroke) <= n1_timeline_position()
+  && n1_timeline_position() < n1_stroke_erased_at(stroke);
+```
+
+## 当前 draw 与 Viewer
+
+```wgsl
+fn n1_draw_bounds() -> N1Bounds;
+fn n1_resolution() -> vec2f;
+fn n1_viewer() -> N1Viewer;
+```
+
+- `n1_draw_bounds`：当前 draw 的建议 raster bounds，不构成 clipping；Shader 可以忽略或扩展它。空 draw 的 bounds 为 `(0, 0)` 至 `(0, 0)`。
+- `n1_resolution`：render target 的像素尺寸。
+- `n1_viewer`：返回当前 viewer。Shader 负责结合 viewer 与 resolution 计算 world、view 和 WebGPU clip coordinate 之间的转换，以及一个水平 render-target pixel 对应的 world unit 大小。
+
+## 使用限制
+
+`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v1，兼容性不受保证。

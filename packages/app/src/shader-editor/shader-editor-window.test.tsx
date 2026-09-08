@@ -56,6 +56,18 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
+test('shows the Shader API documentation in a help panel', () => {
+  renderEditor();
+  const help = document.querySelector<HTMLElement>('[aria-label="Shader ABI v1 帮助"]')!;
+  expect(help.hidden).toBe(true);
+
+  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
+
+  expect(help.hidden).toBe(false);
+  expect(help.textContent).toContain('Shader API v1');
+  expect(help.textContent).toContain('n1_vertex_main');
+});
+
 test('rejects outside presses with visual feedback instead of requesting a close', () => {
   const onRequestClose = vi.fn(() => true);
   renderEditor({ onRequestClose });

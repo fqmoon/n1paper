@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
 
 const wasmModes = new Set(['debug', 'release']);
+
+const shaderApiDocumentation = {
+  name: 'shader-api-documentation',
+  async generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: 'shader-api-v1.md',
+      source: await readFile(new URL('./src/shader-api-v1.md', import.meta.url)),
+    });
+  },
+};
 
 export default defineConfig(({ mode }) => {
   if (!wasmModes.has(mode)) {
@@ -14,6 +26,7 @@ export default defineConfig(({ mode }) => {
   const wasmCore = fileURLToPath(new URL(`./wasm/build/${mode}/n1paper-core.js`, import.meta.url));
 
   return {
+    plugins: [shaderApiDocumentation],
     publicDir: false,
     resolve: {
       alias: {
