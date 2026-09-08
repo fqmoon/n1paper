@@ -12,6 +12,7 @@ export class CanvasInput {
   private readonly _documentTarget: Document;
   private readonly _pointers: Map<number, InputPoint>;
   private readonly _machine: InteractionMachine;
+  private _drawingPointerId: number | null;
   private readonly _listeners: {
     pointerdown: (event: PointerEvent) => void;
     pointermove: (event: PointerEvent) => void;
@@ -42,6 +43,7 @@ export class CanvasInput {
     this._documentTarget = documentTarget;
     this._pointers = new Map();
     this._machine = new InteractionMachine({ paper, getEraserBrush, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._drawingPointerId = null;
 
     this._listeners = {
       pointerdown: (event) => this._onPointerDown(event),
@@ -100,19 +102,35 @@ export class CanvasInput {
     this._pointers.set(point.id, point);
     this._canvas.setPointerCapture?.(point.id);
 
+    if (this._pointers.size === 1 && intent !== 'pan') this._drawingPointerId = point.id;
+    else this._drawingPointerId = null;
     this._machine.pointerDown(this._getPoints(), intent);
   }
 
   _onPointerMove(event: PointerEvent) {
     if (!this._pointers.has(event.pointerId)) return;
-    const point = this._pointFromEvent(event);
-    this._pointers.set(point.id, point);
-    this._machine.pointerMove(this._getPoints(), point);
+    const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
+    for (const sample of samples) {
+      const point = this._pointFromEvent(sample);
+      this._pointers.set(point.id, point);
+      this._machine.pointerMove(this._getPoints(), point);
+    }
+  }
+
+  _getMoveSamples(event: PointerEvent): PointerEvent[] {
+    const samples = event.getCoalescedEvents?.();
+    return samples?.length ? samples : [event];
   }
 
   _onPointerEnd(event: PointerEvent, reason: 'up' | 'cancel') {
     if (!this._pointers.has(event.pointerId)) return;
+    if (reason === 'up' && this._drawingPointerId === event.pointerId) {
+      const point = this._pointFromEvent(event);
+      this._pointers.set(point.id, point);
+      this._machine.pointerMove(this._getPoints(), point);
+    }
     this._pointers.delete(event.pointerId);
+    if (this._drawingPointerId === event.pointerId) this._drawingPointerId = null;
     if (this._canvas.hasPointerCapture?.(event.pointerId)) this._canvas.releasePointerCapture(event.pointerId);
 
     this._machine.pointerEnd(this._getPoints(), reason);
@@ -142,6 +160,7 @@ export class CanvasInput {
 
   endActiveStroke() {
     this._machine.endActiveStroke();
+    this._drawingPointerId = null;
     for (const id of this._pointers.keys()) {
       if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
     }
@@ -153,6 +172,7 @@ export class CanvasInput {
       if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
     }
     this._pointers.clear();
+    this._drawingPointerId = null;
     this._machine.reset();
   }
 

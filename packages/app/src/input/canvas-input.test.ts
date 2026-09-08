@@ -21,6 +21,7 @@ function event(type: string, properties: Record<string, unknown> = {}): Event {
     pressure: 0.4,
     altitudeAngle: 0.5,
     azimuthAngle: 0.6,
+    timeStamp: 100,
     deltaY: 0,
     ...properties,
   }).map(([key, property]) => [key, { value: property }])));
@@ -61,6 +62,48 @@ test('draws one-pointer strokes and preserves normalized samples', () => {
   expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
 });
 
+test('consumes coalesced drawing samples in order', () => {
+  canvas.dispatchEvent(event('pointerdown', { offsetX: 10, offsetY: 20 }));
+  const samples = [
+    event('pointermove', { offsetX: 20, offsetY: 30, pressure: 0.2, timeStamp: 101 }),
+    event('pointermove', { offsetX: 40, offsetY: 50, pressure: 0.4, timeStamp: 102 }),
+    event('pointermove', { offsetX: 60, offsetY: 70, pressure: 0.6, timeStamp: 103 }),
+  ];
+  canvas.dispatchEvent(event('pointermove', {
+    offsetX: 80,
+    getCoalescedEvents: () => samples,
+  }));
+
+  expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, expect.objectContaining({ x: 0.1, y: -0.15, pressure: 0.2, time: 101 }));
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({ x: 0.2, y: -0.25, pressure: 0.4, time: 102 }));
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(3, expect.objectContaining({ x: 0.3, y: -0.35, pressure: 0.6, time: 103 }));
+});
+
+test('falls back to the dispatched event when coalesced samples are empty', () => {
+  canvas.dispatchEvent(event('pointerdown'));
+  canvas.dispatchEvent(event('pointermove', {
+    offsetX: 80,
+    offsetY: 40,
+    pressure: 0.7,
+    timeStamp: 101,
+    getCoalescedEvents: () => [],
+  }));
+
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).toHaveBeenCalledWith(expect.objectContaining({ x: 0.4, y: -0.2, pressure: 0.7, time: 101 }));
+});
+
+test('adds the pointerup position before ending a stroke', () => {
+  canvas.dispatchEvent(event('pointerdown', { offsetX: 20 }));
+  canvas.dispatchEvent(event('pointermove', { offsetX: 40, timeStamp: 101 }));
+  canvas.dispatchEvent(event('pointerup', { offsetX: 60, timeStamp: 102 }));
+
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, expect.objectContaining({ x: 0.2, time: 101 }));
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({ x: 0.3, time: 102 }));
+  expect(paper.addStrokePoint.mock.invocationCallOrder[1]).toBeLessThan(paper.endStroke.mock.invocationCallOrder[0]);
+});
+
 test('ends an active stroke and resets pointer input for a forced operation', () => {
   canvas.dispatchEvent(event('pointerdown'));
 
@@ -74,9 +117,20 @@ test('ends an active stroke and resets pointer input for a forced operation', ()
 test('cancels drawing and changes to two-pointer pan and zoom', () => {
   canvas.dispatchEvent(event('pointerdown', { pointerId: 1, offsetX: 20, offsetY: 20 }));
   canvas.dispatchEvent(event('pointerdown', { pointerId: 2, offsetX: 60, offsetY: 20 }));
-  canvas.dispatchEvent(event('pointermove', { pointerId: 2, offsetX: 80, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointermove', {
+    pointerId: 2,
+    offsetX: 80,
+    offsetY: 20,
+    getCoalescedEvents: () => [
+      event('pointermove', { pointerId: 2, offsetX: 70, offsetY: 20 }),
+      event('pointermove', { pointerId: 2, offsetX: 75, offsetY: 20 }),
+      event('pointermove', { pointerId: 2, offsetX: 80, offsetY: 20 }),
+    ],
+  }));
 
   expect(paper.cancelStroke).toHaveBeenCalledOnce();
+  expect(paper.transformView).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
   const transform = paper.transformView.mock.calls[0][0];
   expect(transform.zoom).toBeCloseTo(3);
   expect([transform.anchorX, transform.anchorY]).toEqual([0.2, -0.1]);
@@ -104,6 +158,7 @@ test('uses Space plus left mouse dragging and updates the cursor', () => {
   expect(canvas.style.cursor).toBe('grabbing');
 
   canvas.dispatchEvent(event('pointerup'));
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
   window.dispatchEvent(event('keyup', { code: 'Space' }));
   expect(canvas.style.cursor).toBe('default');
 });
@@ -113,7 +168,7 @@ test('maps mouse buttons to drawing, temporary erasing, and panning', () => {
   canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', button: 0, offsetX: 40 }));
   canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse', button: 0 }));
   expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.any(Object));
-  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).toHaveBeenCalledTimes(2);
   expect(paper.endStroke).toHaveBeenCalledOnce();
 
   const rightDown = event('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 2 });
@@ -151,8 +206,9 @@ test('keeps touch and pen input as drawing', () => {
 
 test('cancels drawing on pointer cancellation and window blur', () => {
   canvas.dispatchEvent(event('pointerdown'));
-  canvas.dispatchEvent(event('pointercancel'));
+  canvas.dispatchEvent(event('pointercancel', { offsetX: 40 }));
   expect(paper.cancelStroke).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
 
   canvas.dispatchEvent(event('pointerdown', { pointerId: 2 }));
   window.dispatchEvent(new Event('blur'));
