@@ -26,8 +26,6 @@ interface StrokePipelineRenderer {
 }
 
 interface TouchPoint {
-    viewX: number;
-    viewY: number;
     x: number;
     y: number;
     pressure: number;
@@ -494,16 +492,14 @@ export class Layer {
         }
         const actualTime = (time !== undefined) ? time : 0;
 
-        const viewX = x;
-        const viewY = y;
-
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
 
-        // Compute dynamic width for start point (speed = 0) using the locked brush
-        const width = strokeBrush.calculateWidth(pressure, 0, 0);
+        // Store the locked brush's maximum visual radius. The Material computes
+        // any pressure- and speed-dependent reduction during rendering.
+        const width = strokeBrush.calculateWidth();
         const color = strokeBrush.color;
 
         // drawing stroke
@@ -527,7 +523,7 @@ export class Layer {
             this._curRenderType = 'drawing';
         }
 
-        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
     strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
@@ -559,27 +555,14 @@ export class Layer {
         }
         const actualTime = (time !== undefined) ? time : 0;
 
-        const viewX = x;
-        const viewY = y;
-
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
 
-        // Compute distance and time delta in view space
-        const lst = this._lastTouchPoint;
-        let dist = 0;
-        let dt = 0;
-        if (lst) {
-            const dx = viewX - lst.viewX;
-            const dy = viewY - lst.viewY;
-            dist = Math.sqrt(dx * dx + dy * dy);
-            dt = actualTime - lst.time;
-        }
-
-        // Compute dynamic width using the locked brush
-        const width = strokeBrush.calculateWidth(pressure, dist, dt);
+        // Store the maximum visual radius; the Material derives the actual
+        // width from this Point and its neighbouring samples.
+        const width = strokeBrush.calculateWidth();
         const color = strokeBrush.color;
 
         // drawing stroke
@@ -594,7 +577,7 @@ export class Layer {
             exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
         }
 
-        this._lastTouchPoint = { viewX, viewY, x, y, pressure, tilt, ori, time: actualTime, width, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, width, color };
     }
 
     strokeEnd(brush?: Brush): boolean {

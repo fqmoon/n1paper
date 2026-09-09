@@ -21,24 +21,9 @@ export class Brush {
         this.type = type;
     }
 
-    /** Calculate dynamic width based on pressure and speed. */
-    calculateWidth(pressure: number | null | undefined, dist: number, dt: number): number {
-        // 1. Determine pressure factor
-        let pressureFactor = 1.0;
-        if (pressure !== undefined && pressure !== null && pressure >= 0.0) {
-            // Map pressure from [0, 1] to [0.4, 1.6]
-            pressureFactor = 0.4 + 1.2 * pressure;
-        }
-
-        // 2. Determine speed factor
-        let speedFactor = 1.0;
-        if (dt > 0 && dist > 0) {
-            const speed = dist / dt; // screen coordinate units per millisecond
-            // Map speed to factor from 1.0 (slow) to 0.3 (fast)
-            speedFactor = Math.max(0.3, 1.0 - speed * 100.0);
-        }
-
-        return this.baseWidth * pressureFactor * speedFactor;
+    /** Return the Point's maximum allowed visual radius. */
+    calculateWidth(): number {
+        return this.baseWidth;
     }
 }
 

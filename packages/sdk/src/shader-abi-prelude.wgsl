@@ -9,6 +9,8 @@ struct N1Bounds {
 
 struct N1Point {
     position: vec3f,
+    // Maximum allowed visual radius; Materials may only shrink it unless they
+    // explicitly handle expanded bounds themselves.
     width: f32,
     pressure: f32,
     tilt: f32,

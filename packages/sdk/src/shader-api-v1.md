@@ -36,7 +36,7 @@ struct N1Point {
 ```
 
 - `position`：采样点的 world position。`z` 会被保留，但 v1 不赋予其 renderer 语义。
-- `width`：brush radius，单位为 world unit。
+- `width`：该 Point 的最大允许视觉半径，单位为 world unit。默认 Material 可根据 pressure、time 和相邻 Point position 计算更小的实际半径；其结果不得超过 `width`。
 - `pressure`：宿主输入压力，通常为 `0` 至 `1`；负值表示设备未提供 pressure。
 - `tilt`、`orientation`：radian；负值表示设备未提供。Shader 应为该情形提供自己的 fallback。
 - `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。
@@ -56,6 +56,16 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 - `zoom`：viewer zoom。
 
 View space 的原点在左上，正 world Y 映射至负 view Y。
+
+## 默认 Material 的宽度规则
+
+内置默认 Material 将 `width` 作为最大视觉半径，并在 fragment stage 计算实际半径。该规则仅描述默认 Material；自定义 Material 可以使用其他外观规则，但除非自行处理扩张 bounds，否则不得绘制到 `width` 之外。
+
+- 有效 pressure 会先 clamp 至 `0` 至 `1`，并映射为 `0.4` 至 `1.0` 的宽度因子；缺失 pressure（负值）的因子为 `1.0`。
+- 每个 Point pair 的 speed 是两点 world position 的距离除以其 timestamp delta，单位为 world unit / millisecond。它与当前 viewer zoom 无关。
+- 每段共用其 Point pair 的 speed 因子：`max(0.3, 1 - speed × 100)`。pressure 因子沿该段插值。
+- 单点以及 timestamp delta 不为正的 Point pair 使用 speed 因子 `1.0`。
+- 默认 Material 的实际半径始终不超过插值后的 `width`。
 
 ## Point 与 Stroke
 
@@ -81,7 +91,7 @@ fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds;
 
 - `n1_stroke_point_begin`：返回 Stroke 的连续 Point range 起点。
 - `n1_stroke_point_count`：返回 Stroke 中的 Point 数量。
-- `n1_stroke_bounds`：返回该 Stroke 的 Point bounds。
+- `n1_stroke_bounds`：返回宿主按各 Point `width` 建立的保守 Stroke bounds。默认 Material 在 `actualWidth ≤ point.width` 时可用它作 early culling。若 Material 会将任何 Point 渲染到该 bounds 之外，必须自行扩张或避免该 culling，并在 vertex stage 扩张 raster bounds。
 
 ## Timeline
 
@@ -110,7 +120,7 @@ fn n1_resolution() -> vec2f;
 fn n1_viewer() -> N1Viewer;
 ```
 
-- `n1_draw_bounds`：当前 draw 的建议 raster bounds，不构成 clipping；Shader 可以忽略或扩展它。空 draw 的 bounds 为 `(0, 0)` 至 `(0, 0)`。
+- `n1_draw_bounds`：当前 draw 的宿主保守 raster bounds，不构成 clipping；Shader 可以忽略或扩展它。vertex stage 必须为所有可能产生 coverage 的像素生成相应的 raster geometry。若 Material 在 Point `width` 之外绘制，必须在此处自行扩张，并负责其 bounds 与交互语义。空 draw 的 bounds 为 `(0, 0)` 至 `(0, 0)`。
 - `n1_resolution`：render target 的像素尺寸。
 - `n1_viewer`：返回当前 viewer。Shader 负责结合 viewer 与 resolution 计算 world、view 和 WebGPU clip coordinate 之间的转换，以及一个水平 render-target pixel 对应的 world unit 大小。
 

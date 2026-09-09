@@ -4,7 +4,39 @@
 fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
     let point_to_start = point - start;
     let segment = end - start;
-    return clamp(dot(point_to_start, segment) / dot(segment, segment), 0.0, 1.0);
+    let segment_length_squared = dot(segment, segment);
+    if (segment_length_squared <= 1e-12) { return 0.0; }
+    return clamp(dot(point_to_start, segment) / segment_length_squared, 0.0, 1.0);
+}
+
+fn pressure_width_factor(pressure: f32) -> f32 {
+    if (pressure < 0.0) { return 1.0; }
+    return 0.4 + 0.6 * clamp(pressure, 0.0, 1.0);
+}
+
+fn timestamp_delta_ms(start: vec2<u32>, end: vec2<u32>) -> f32 {
+    if (end.y < start.y || (end.y == start.y && end.x <= start.x)) { return 0.0; }
+    let low = end.x - start.x;
+    var high = end.y - start.y;
+    if (end.x < start.x) { high -= 1u; }
+    return f32(high) * 4294967296.0 + f32(low);
+}
+
+fn segment_speed_width_factor(first: N1Point, second: N1Point) -> f32 {
+    let dt = timestamp_delta_ms(first.time, second.time);
+    if (dt <= 0.0) { return 1.0; }
+    let speed = distance(first.position.xy, second.position.xy) / dt;
+    return max(0.3, 1.0 - speed * 100.0);
+}
+
+fn point_actual_width(point: N1Point) -> f32 {
+    return point.width * pressure_width_factor(point.pressure);
+}
+
+fn segment_actual_width(first: N1Point, second: N1Point, k: f32) -> f32 {
+    let maximum_width = mix(first.width, second.width, k);
+    let pressure_factor = mix(pressure_width_factor(first.pressure), pressure_width_factor(second.pressure), k);
+    return maximum_width * pressure_factor * segment_speed_width_factor(first, second);
 }
 
 fn elliptical_radius(direction: vec2f, width: f32, tilt: f32, orientation: f32) -> f32 {
@@ -76,9 +108,10 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let point = n1_point(begin);
         let center = point.position.xy;
         let distance = length(world_position - center);
-        var relative_distance = distance - point.width;
+        let width = point_actual_width(point);
+        var relative_distance = distance - width;
         if (point.tilt >= 0.0 && point.orientation >= 0.0 && distance > 1e-6) {
-            relative_distance = distance - elliptical_radius((world_position - center) / distance, point.width, point.tilt, point.orientation);
+            relative_distance = distance - elliptical_radius((world_position - center) / distance, width, point.tilt, point.orientation);
         }
         if (relative_distance < min_distance) { min_distance = relative_distance; final_color = point.color; }
     } else {
@@ -92,7 +125,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
             let k = nearest_k(world_position, first.position.xy, second.position.xy);
             let center = mix(first.position.xy, second.position.xy, k);
-            let width = mix(first.width, second.width, k);
+            let width = segment_actual_width(first, second, k);
             let distance = length(world_position - center);
             var relative_distance = distance - width;
             let tilt = mix(first.tilt, second.tilt, k);
