@@ -76,6 +76,12 @@ function layerFile(left, top = -left, zoom = 1) {
   return encodeLayerFile({
     view: { left, top, zoom },
     timeline: { pos: 0, end: 0 },
+    brushMaterial: {
+      type: 'wgsl',
+      version: 3,
+      shaderApiVersion: 2,
+      shaderSource: '@vertex fn vertex() {}',
+    },
     pointsData: new Uint8Array(),
     strokesData: new Uint8Array(),
   });
@@ -189,10 +195,10 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   const changes = [];
   paper.addEventListener('contentchange', (event) => changes.push(event));
   expect(paper.isStrokeActive).toBe(false);
-  paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
+  paper.beginStroke({ x: 0.2, y: -0.3, time: 1, viewSpeed: 0 });
   expect(paper.isStrokeActive).toBe(true);
   expect(() => paper.layers.activate(layerById(paper, 'second'))).toThrow(/stroke is active/);
-  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
+  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2, viewSpeed: 0 });
   paper.endStroke();
   expect(paper.isStrokeActive).toBe(false);
   expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
@@ -208,9 +214,9 @@ test('N1Paper 在笔画期间切换当前 Brush 不影响已开始笔画', () =>
   const firstBrush = paper.activeBrush;
   const nextBrush = { type: 'brush' };
 
-  paper.beginStroke({ x: 0.2, y: -0.3, time: 1 });
+  paper.beginStroke({ x: 0.2, y: -0.3, time: 1, viewSpeed: 0 });
   paper.setBrush(nextBrush);
-  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
+  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2, viewSpeed: 0 });
   paper.endStroke();
 
   expect(paper.activeBrush).toBe(nextBrush);
@@ -241,7 +247,7 @@ test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () 
 
   paper.layers.activate(layerById(paper, 'third'));
   paper.setBrush({ type: 'brush' });
-  paper.beginStroke({ x: 0.2, y: -0.3 }, paper.activeBrush);
+  paper.beginStroke({ x: 0.2, y: -0.3, viewSpeed: 0 }, paper.activeBrush);
   paper.endStroke();
   paper.beginStroke({ x: 0.3, y: -0.4 }, eraserBrush);
   paper.endStroke();
@@ -271,7 +277,7 @@ test('N1Paper 取消笔画后释放锁定的 Brush', () => {
   const { paper, calls } = editor();
   const eraserBrush = { type: 'eraser' };
 
-  paper.beginStroke({ x: 0.2, y: -0.3 }, eraserBrush);
+  paper.beginStroke({ x: 0.2, y: -0.3, viewSpeed: 0 }, eraserBrush);
   paper.cancelStroke();
 
   expect(calls.at(-1)).toEqual(['cancel', eraserBrush]);
@@ -613,7 +619,7 @@ test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更
   expect(paper.layers.move(layerById(paper, 'second'), 0)).toBe(false);
   expect(events).toEqual([{ type: 'contentchange', source: 'layerreorder' }]);
 
-  paper.beginStroke({ x: 0, y: 0 });
+  paper.beginStroke({ x: 0, y: 0, viewSpeed: 0 });
   expect(() => paper.layers.add()).toThrow(/stroke is active/);
   expect(() => paper.layers.remove(layerById(paper, 'first'))).toThrow(/stroke is active/);
   expect(() => paper.layers.move(layerById(paper, 'first'), 0)).toThrow(/stroke is active/);

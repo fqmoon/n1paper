@@ -4,7 +4,17 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { InteractionMachine } from './interaction-machine';
 
-const first = { id: 1, type: 'pointerdown', x: 0.1, y: -0.1, pressure: -1, tilt: -1, ori: -1, time: 1 };
+const first = {
+  id: 1,
+  type: 'pointerdown',
+  x: 0.1,
+  y: -0.1,
+  pressure: -1,
+  tilt: -1,
+  ori: -1,
+  time: 1,
+  viewSpeed: 0,
+};
 const second = { ...first, id: 2, x: 0.2 };
 
 let paper: any;

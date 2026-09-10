@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
-import type { InputPoint } from './gesture';
+import { viewSpeed, type InputPoint } from './gesture';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
@@ -66,12 +66,12 @@ export class CanvasInput {
     windowTarget.addEventListener('blur', this._listeners.blur);
   }
 
-  _pointFromEvent(event: PointerEvent | WheelEvent): InputPoint {
+  _pointFromEvent(event: PointerEvent | WheelEvent, previous: InputPoint | null = null): InputPoint {
     const pointerEvent = event as PointerEvent;
     const rect = this._canvas.getBoundingClientRect();
     const offsetX = Number.isFinite(event.offsetX) ? event.offsetX : event.clientX - rect.left;
     const offsetY = Number.isFinite(event.offsetY) ? event.offsetY : event.clientY - rect.top;
-    return {
+    const point = {
       id: pointerEvent.pointerId,
       type: event.type,
       x: offsetX / rect.width,
@@ -80,7 +80,9 @@ export class CanvasInput {
       tilt: pointerEvent.altitudeAngle ?? -1,
       ori: pointerEvent.azimuthAngle ?? -1,
       time: event.timeStamp,
+      viewSpeed: 0,
     };
+    return { ...point, viewSpeed: viewSpeed(previous, point) };
   }
 
   _getPoints(): InputPoint[] { return [...this._pointers.values()]; }
@@ -111,7 +113,7 @@ export class CanvasInput {
     if (!this._pointers.has(event.pointerId)) return;
     const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
     for (const sample of samples) {
-      const point = this._pointFromEvent(sample);
+      const point = this._pointFromEvent(sample, this._pointers.get(event.pointerId) ?? null);
       this._pointers.set(point.id, point);
       this._machine.pointerMove(this._getPoints(), point);
     }
@@ -125,7 +127,7 @@ export class CanvasInput {
   _onPointerEnd(event: PointerEvent, reason: 'up' | 'cancel') {
     if (!this._pointers.has(event.pointerId)) return;
     if (reason === 'up' && this._drawingPointerId === event.pointerId) {
-      const point = this._pointFromEvent(event);
+      const point = this._pointFromEvent(event, this._pointers.get(event.pointerId) ?? null);
       this._pointers.set(point.id, point);
       this._machine.pointerMove(this._getPoints(), point);
     }

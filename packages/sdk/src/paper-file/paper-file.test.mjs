@@ -6,9 +6,17 @@ import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload 
 import { decodeLayerFile, encodeLayerFile } from './layer-file.ts';
 import { decodePaperFile, encodePaperFile } from './paper-file.ts';
 
+const material = {
+    type: 'wgsl',
+    version: 3,
+    shaderApiVersion: 2,
+    shaderSource: '@vertex fn vertex() {}',
+};
+
 const emptyLayer = (left) => encodeLayerFile({
     view: { left, top: left + 1, zoom: 1.5 },
     timeline: { pos: 0, end: 0 },
+    brushMaterial: material,
     pointsData: new Uint8Array(),
     strokesData: new Uint8Array(),
 });
@@ -31,6 +39,7 @@ describe('PAPER root file', () => {
             view: { left: 1, top: 2, zoom: 1.5 },
             timeline: { pos: 0, end: 0 },
             brush,
+            brushMaterial: material,
             pointsData: new Uint8Array(),
             strokesData: new Uint8Array(),
         });

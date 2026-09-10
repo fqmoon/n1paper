@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
-import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, shaderPipelineKey } from './shader-abi.js';
+import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 import textureShaderCode from './texture.wgsl?raw';
 
 export interface CompositeLayer {
@@ -192,7 +192,7 @@ export class WebGPURenderer {
 
         this._strokePipelineLayout = pipelineLayout;
         const defaultShaderModule = this.device.createShaderModule({
-            code: composeShaderSource(DEFAULT_WGSL_SOURCE, 1)
+            code: composeShaderSource(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION)
         });
         const defaultCompilation = await defaultShaderModule.getCompilationInfo();
         const defaultErrors = defaultCompilation.messages.filter((message) => message.type === 'error');
@@ -201,7 +201,7 @@ export class WebGPURenderer {
         }
         const defaultPipeline = this._createStrokePipeline(defaultShaderModule, format);
         this.sdfPipeline = defaultPipeline;
-        this._strokePipelines.set(shaderPipelineKey(DEFAULT_WGSL_SOURCE, 1), defaultPipeline);
+        this._strokePipelines.set(shaderPipelineKey(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION), defaultPipeline);
 
         const compositeShaderModule = this.device.createShaderModule({
             code: textureShaderCode
@@ -283,7 +283,7 @@ export class WebGPURenderer {
     }
 
     /** Return a cached Shader ABI pipeline for a user-owned WGSL module. */
-    async getStrokePipeline(shaderSource: string, shaderApiVersion = 1): Promise<GPURenderPipeline> {
+    async getStrokePipeline(shaderSource: string, shaderApiVersion = SHADER_API_VERSION): Promise<GPURenderPipeline> {
         this._assertReady();
         if (typeof shaderSource !== 'string') {
             throw new TypeError('shaderSource must be a string');

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader ABI v1 runtime. Everything named n1_internal_ is private.
+// n1paper Shader ABI v2 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
 };
 
 struct N1Point {
-    position: vec3f,
+    position: vec2f,
     // Maximum allowed visual radius; Materials may only shrink it unless they
     // explicitly handle expanded bounds themselves.
     width: f32,
@@ -17,6 +17,8 @@ struct N1Point {
     orientation: f32,
     color: vec4f,
     time: vec2<u32>,
+    // Viewport widths per second relative to the previous Point.
+    viewSpeed: f32,
 };
 
 struct N1Stroke {
@@ -42,13 +44,16 @@ struct N1InternalViewer {
 struct N1InternalStrokePoint {
     x: f32,
     y: f32,
-    z: f32,
     width: f32,
     color: u32,
     pressure: f32,
     tilt: f32,
     orientation: f32,
+    // Explicit padding keeps time 8-byte aligned and the point stride at 48 bytes.
+    _padding: u32,
     time: vec2<u32>,
+    view_speed: f32,
+    _tail_padding: u32,
 };
 
 struct N1InternalStroke {
@@ -81,8 +86,8 @@ fn n1_point_count() -> u32 { return arrayLength(&n1_internal_points); }
 fn n1_point(index: u32) -> N1Point {
     let point = n1_internal_points[index];
     return N1Point(
-        vec3f(point.x, point.y, point.z), point.width, point.pressure,
-        point.tilt, point.orientation, n1_internal_unpack_color(point.color), point.time,
+        vec2f(point.x, point.y), point.width, point.pressure,
+        point.tilt, point.orientation, n1_internal_unpack_color(point.color), point.time, point.view_speed,
     );
 }
 fn n1_stroke_count() -> u32 { return n1_internal_stroke_count; }

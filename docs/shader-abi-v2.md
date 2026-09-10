@@ -1,9 +1,9 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader ABI v1 实现说明
+# Shader ABI v2 实现说明
 
-本文记录 n1paper 对 Shader API v1 的实现策略。面向 Shader 作者的接口参考见 [Shader API v1](../packages/sdk/src/shader-api-v1.md)。
+本文记录 n1paper 对 Shader API v2 的实现策略。面向 Shader 作者的接口参考见 [Shader API v2](../packages/sdk/src/shader-api-v2.md)。
 
 ## Module composition
 
@@ -21,10 +21,10 @@ renderer 以 `triangle-strip` topology 执行一次 `draw(4, 1)`。topology、ve
 
 ## 持久化
 
-使用 v1 API 的 Material 持久化为：
+使用 v2 API 的 Material 持久化为：
 
 ```ts
-{ type: 'wgsl', version: 2, shaderApiVersion: 1, shaderSource: string }
+{ type: 'wgsl', version: 3, shaderApiVersion: 2, shaderSource: string }
 ```
 
-`version` 是 Material file schema version；`shaderApiVersion` 是 WGSL API version。Material schema v1 保存的是没有 API version 的 raw-binding WGSL，因此会被有意拒绝导入。
+`version` 是 Material file schema version；`shaderApiVersion` 是 WGSL API version。旧 Material schema 和旧 Shader API 均会被有意拒绝导入。

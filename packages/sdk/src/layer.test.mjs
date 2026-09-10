@@ -41,10 +41,10 @@ beforeAll(async () => {
             exports: {
                 sd_new_strokecontext: () => nextContext++,
                 sd_sizeof_stroke: () => 32,
-                sd_sizeof_point: () => 16,
+                sd_sizeof_point: () => 48,
                 sd_create_stroke: () => 0,
                 sd_set_stroke_always_visible: () => {},
-                sd_add_point: () => {},
+                sd_add_point: (_ctx, _x, _y, _width, _color, _pressure, _tilt, _ori, _timeLow, _timeHigh, _viewSpeed) => {},
                 sd_get_points: () => 0,
                 sd_get_point_count: () => 1,
                 sd_get_strokes: () => 0,
@@ -66,10 +66,10 @@ beforeAll(async () => {
                 sd_timeline_can_redo: () => false,
                 sd_timeline_undo: () => {},
                 sd_timeline_redo: () => {},
-                sd_stroke_measure_points: (_ctx, ptr) => { writeLength(ptr, 40); return 0; },
+                sd_stroke_measure_points: (_ctx, ptr) => { writeLength(ptr, 48); return 0; },
                 sd_stroke_measure_strokes: (_ctx, ptr) => { writeLength(ptr, 16); return 0; },
                 sd_stroke_encode: (_ctx, pointsPtr, _pointsLength, strokesPtr, _strokesLength) => {
-                    heap.fill(0, pointsPtr, pointsPtr + 40);
+                    heap.fill(0, pointsPtr, pointsPtr + 48);
                     heap.fill(0, strokesPtr, strokesPtr + 16);
                     return 0;
                 },
@@ -128,13 +128,13 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(layer._curRenderType).toBe('history');
     
     // 开始绘制一笔
-    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
+    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush, 0);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._lastTouchPoint).toBeDefined();
     expect(layer._lastTouchPoint.x).toBe(0.5);
 
     // 绘制中
-    layer.strokeDrawing(0.6, 0.6, 0.5, 0.0, 0.0, 0, mockBrush);
+    layer.strokeDrawing(0.6, 0.6, 0.5, 0.0, 0.0, 0, mockBrush, 0);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._lastTouchPoint.x).toBe(0.6);
 
@@ -185,13 +185,13 @@ test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     
     // 开始绘制一笔
-    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0, 0, mockBrush);
+    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0, 0, mockBrush, 0);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._currentDrawingStrokeId).not.toBeNull();
     expect(layer._lastTouchPoint).toBeDefined();
 
     // 绘制中
-    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0, 0, mockBrush);
+    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0, 0, mockBrush, 0);
     expect(layer._curRenderType).toBe('drawing');
 
     // 触发取消
@@ -253,7 +253,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 2, shaderApiVersion: 1, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 2, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -272,17 +272,27 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     target.destroy();
 });
 
-test('Layer legacy 文件导入时使用默认 BrushMaterial', async () => {
-    const legacyFile = encodeLayerFile({
+test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
+    const validFile = encodeLayerFile({
         view: { left: 0, top: 0, zoom: 1 },
         timeline: { pos: 0, end: 0 },
+        brushMaterial: {
+            type: 'wgsl',
+            version: 3,
+            shaderApiVersion: 2,
+            shaderSource: '@vertex fn vertex() {}',
+        },
         pointsData: new Uint8Array(),
         strokesData: new Uint8Array(),
     });
+    const container = decodeContainer(validFile);
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    delete descriptor.brushMaterial;
+    const legacyFile = encodeContainer({
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
+    });
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    await layer.getBrushMaterial().setShaderSource('old runtime shader');
-    await layer.importLayerFile(legacyFile);
-    expect(layer.getBrushMaterial().getShaderSource()).toContain('@vertex');
+    await expect(layer.importLayerFile(legacyFile)).rejects.toThrow(/required/);
     layer.destroy();
 });
 
@@ -310,7 +320,7 @@ test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
 
 test('Layer 在活动手势期间拒绝导入', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush);
+    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush, 0);
     await expect(layer.importLayerFile(new Uint8Array())).rejects.toThrow(/gesture/);
     layer.strokeCancel();
     layer.destroy();
@@ -341,7 +351,7 @@ test('Layer 在 LAYER version 不兼容时保持原状态', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
-    descriptor.points.version = 2;
+    descriptor.points.version = 1;
     const file = encodeContainer({
         payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
     });

@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 1 as const;
+export const SHADER_API_VERSION = 2 as const;
 
 export interface ShaderDiagnostic {
     kind: 'warning';
@@ -44,7 +44,7 @@ export function scanShaderAbiUsage(source: string): ShaderDiagnostic[] {
         }
     };
     addMatches(/\b(?:__n1_|n1_internal_)[A-Za-z0-9_]*\b/g, '“n1_internal_*” 是 n1paper runtime 私有命名空间，不保证兼容性。');
-    addMatches(/@(group|binding)\s*\(/g, '自定义 GPU binding 不属于 Shader ABI v1，不保证兼容性。');
+    addMatches(/@(group|binding)\s*\(/g, '自定义 GPU binding 不属于 Shader ABI v2，不保证兼容性。');
     return diagnostics;
 }
 
@@ -100,5 +100,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:1;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:2;${source}`;
 }

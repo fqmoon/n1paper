@@ -14,29 +14,29 @@ fn pressure_width_factor(pressure: f32) -> f32 {
     return 0.4 + 0.6 * clamp(pressure, 0.0, 1.0);
 }
 
-fn timestamp_delta_ms(start: vec2<u32>, end: vec2<u32>) -> f32 {
-    if (end.y < start.y || (end.y == start.y && end.x <= start.x)) { return 0.0; }
-    let low = end.x - start.x;
-    var high = end.y - start.y;
-    if (end.x < start.x) { high -= 1u; }
-    return f32(high) * 4294967296.0 + f32(low);
+fn normalize_view_speed(view_speed: f32) -> f32 {
+    // NaN compares unequal to itself. Negative infinity is covered by the
+    // negative-value check; positive infinity is capped by the upper bound.
+    if (view_speed != view_speed || view_speed < 0.0) { return 0.0; }
+    return min(view_speed, 7.0);
 }
 
-fn segment_speed_width_factor(first: N1Point, second: N1Point) -> f32 {
-    let dt = timestamp_delta_ms(first.time, second.time);
-    if (dt <= 0.0) { return 1.0; }
-    let speed = distance(first.position.xy, second.position.xy) / dt;
-    return max(0.3, 1.0 - speed * 100.0);
+fn view_speed_width_factor(view_speed: f32) -> f32 {
+    // viewSpeed is viewport-widths per second. Seven is the maximum effective
+    // speed because it produces the minimum width factor of 0.3.
+    let normalized_view_speed = normalize_view_speed(view_speed);
+    return max(0.3, 1.0 - normalized_view_speed * 0.1);
 }
 
 fn point_actual_width(point: N1Point) -> f32 {
-    return point.width * pressure_width_factor(point.pressure);
+    return point.width * pressure_width_factor(point.pressure) * view_speed_width_factor(point.viewSpeed);
 }
 
 fn segment_actual_width(first: N1Point, second: N1Point, k: f32) -> f32 {
     let maximum_width = mix(first.width, second.width, k);
     let pressure_factor = mix(pressure_width_factor(first.pressure), pressure_width_factor(second.pressure), k);
-    return maximum_width * pressure_factor * segment_speed_width_factor(first, second);
+    // The second Point owns the speed of this incoming segment.
+    return maximum_width * pressure_factor * view_speed_width_factor(second.viewSpeed);
 }
 
 fn elliptical_radius(direction: vec2f, width: f32, tilt: f32, orientation: f32) -> f32 {
@@ -106,7 +106,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let count = n1_stroke_point_count(stroke);
     if (count == 1u) {
         let point = n1_point(begin);
-        let center = point.position.xy;
+        let center = point.position;
         let distance = length(world_position - center);
         let width = point_actual_width(point);
         var relative_distance = distance - width;
@@ -120,11 +120,11 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             let first = n1_point(point_index);
             let second = n1_point(point_index + 1u);
             let maximum_width = max(first.width, second.width);
-            let segment_min = min(first.position.xy, second.position.xy) - vec2f(maximum_width + anti_alias);
-            let segment_max = max(first.position.xy, second.position.xy) + vec2f(maximum_width + anti_alias);
+            let segment_min = min(first.position, second.position) - vec2f(maximum_width + anti_alias);
+            let segment_max = max(first.position, second.position) + vec2f(maximum_width + anti_alias);
             if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
-            let k = nearest_k(world_position, first.position.xy, second.position.xy);
-            let center = mix(first.position.xy, second.position.xy, k);
+            let k = nearest_k(world_position, first.position, second.position);
+            let center = mix(first.position, second.position, k);
             let width = segment_actual_width(first, second, k);
             let distance = length(world_position - center);
             var relative_distance = distance - width;

@@ -1,9 +1,9 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader API v1
+# Shader API v2
 
-Shader API v1 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。
+Shader API v2 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v2 不兼容旧 Shader API 或旧 Material schema。
 
 所有坐标与 bounds 均使用 world unit。API 中的 index 仅在相应 `count` 返回的范围内有效。
 
@@ -30,17 +30,18 @@ struct N1Bounds { min: vec2f, max: vec2f }
 
 ```wgsl
 struct N1Point {
-  position: vec3f, width: f32, pressure: f32, tilt: f32,
-  orientation: f32, color: vec4f, time: vec2<u32>,
+  position: vec2f, width: f32, pressure: f32, tilt: f32,
+  orientation: f32, color: vec4f, time: vec2<u32>, viewSpeed: f32,
 }
 ```
 
-- `position`：采样点的 world position。`z` 会被保留，但 v1 不赋予其 renderer 语义。
-- `width`：该 Point 的最大允许视觉半径，单位为 world unit。默认 Material 可根据 pressure、time 和相邻 Point position 计算更小的实际半径；其结果不得超过 `width`。
-- `pressure`：宿主输入压力，通常为 `0` 至 `1`；负值表示设备未提供 pressure。
+- `position`：采样点的二维 world position。
+- `width`：该 Point 的最大允许视觉半径，单位为 world unit。默认 Material 只能根据其他 Point 属性将它缩小；实际半径不得超过 `width`。
+- `pressure`：宿主输入压力，通常为 `0` 至 `1`；负值表示设备未提供 pressure。该原始值由 Shader 解释，CPU 不预折算实际宽度。
 - `tilt`、`orientation`：radian；负值表示设备未提供。Shader 应为该情形提供自己的 fallback。
 - `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。
 - `time`：无符号 64-bit sample timestamp 的低、高 32 bit；宿主 timestamp 单位为 millisecond。
+- `viewSpeed`：该 Point 相对于前一个 Point 的入段速度，单位为 viewport-width / second。它是采样时存储的原始值，不得由 Shader 使用当前 Viewer、world position 或 timestamp 重新推导；直接 WASM 输入可能包含非有限值。第一个 Point 没有前一点，其 `viewSpeed` 为 `0`。
 
 ```wgsl
 struct N1Stroke { index: u32 }
@@ -62,10 +63,9 @@ View space 的原点在左上，正 world Y 映射至负 view Y。
 内置默认 Material 将 `width` 作为最大视觉半径，并在 fragment stage 计算实际半径。该规则仅描述默认 Material；自定义 Material 可以使用其他外观规则，但除非自行处理扩张 bounds，否则不得绘制到 `width` 之外。
 
 - 有效 pressure 会先 clamp 至 `0` 至 `1`，并映射为 `0.4` 至 `1.0` 的宽度因子；缺失 pressure（负值）的因子为 `1.0`。
-- 每个 Point pair 的 speed 是两点 world position 的距离除以其 timestamp delta，单位为 world unit / millisecond。它与当前 viewer zoom 无关。
-- 每段共用其 Point pair 的 speed 因子：`max(0.3, 1 - speed × 100)`。pressure 因子沿该段插值。
-- 单点以及 timestamp delta 不为正的 Point pair 使用 speed 因子 `1.0`。
-- 默认 Material 的实际半径始终不超过插值后的 `width`。
+- 默认 Material 先将 `viewSpeed` 规范化：NaN、`-Infinity` 和有限负值为 `0`；正值上限为 `7`，因此 `+Infinity` 也为 `7`。速度因子随后仅使用该规范化值计算：`max(0.3, 1 - normalizedViewSpeed × 0.1)`。速度单位为 viewport-width / second；`7` 是达到 `0.3` 最小因子的最大有效速度。
+- 单点使用该 Point 的 `viewSpeed`。Point pair 对应的线段使用后一个 Point 的入段 `viewSpeed`；pressure 因子沿该段插值。
+- 默认 Material 的实际半径始终不超过对应的 `width`（插值后的 `width` 对线段而言）。
 
 ## Point 与 Stroke
 
@@ -90,7 +90,7 @@ fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds;
 ```
 
 - `n1_stroke_point_begin`：返回 Stroke 的连续 Point range 起点。
-- `n1_stroke_point_count`：返回 Stroke 中的 Point 数量。
+- `n1_stroke_point_count`：返回 Stroke 的连续 Point 数量。
 - `n1_stroke_bounds`：返回宿主按各 Point `width` 建立的保守 Stroke bounds。默认 Material 在 `actualWidth ≤ point.width` 时可用它作 early culling。若 Material 会将任何 Point 渲染到该 bounds 之外，必须自行扩张或避免该 culling，并在 vertex stage 扩张 raster bounds。
 
 ## Timeline
@@ -126,4 +126,4 @@ fn n1_viewer() -> N1Viewer;
 
 ## 使用限制
 
-`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v1，兼容性不受保证。
+`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v2，兼容性不受保证。

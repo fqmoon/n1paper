@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import defaultWgslSource from './stroke.wgsl?raw';
+import { SHADER_API_VERSION } from './shader-abi.js';
 
 export interface BrushMaterialDefinitionUpdate {
     shaderSource?: string;
@@ -10,8 +11,8 @@ export interface BrushMaterialDefinitionUpdate {
 /** The runtime material owned by a single Layer. */
 export interface BrushMaterial {
     getType(): 'wgsl';
-    getVersion(): 2;
-    getShaderApiVersion(): 1;
+    getVersion(): 3;
+    getShaderApiVersion(): typeof SHADER_API_VERSION;
     getShaderSource(): string;
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void>;
     setShaderSource(source: string): Promise<void>;
@@ -19,7 +20,7 @@ export interface BrushMaterial {
 
 /** The complete built-in stroke shader used by the default renderer. */
 export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
-const MATERIAL_VERSION = 2 as const;
+const MATERIAL_VERSION = 3 as const;
 
 interface BrushMaterialOwner {
     assertAlive(): void;
@@ -33,8 +34,8 @@ interface BrushMaterialOwner {
 
 interface BrushMaterialState {
     type: 'wgsl';
-    version: 2;
-    shaderApiVersion: 1;
+    version: 3;
+    shaderApiVersion: typeof SHADER_API_VERSION;
     shaderSource: string;
 }
 
@@ -55,15 +56,15 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     private readonly _state: BrushMaterialState = {
         type: 'wgsl',
         version: MATERIAL_VERSION,
-        shaderApiVersion: 1,
+        shaderApiVersion: SHADER_API_VERSION,
         shaderSource: DEFAULT_WGSL_SOURCE,
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
     constructor(owner: BrushMaterialOwner) { this._owner = owner; }
     getType(): 'wgsl' { this._owner.assertAlive(); return this._state.type; }
-    getVersion(): 2 { this._owner.assertAlive(); return this._state.version; }
-    getShaderApiVersion(): 1 { this._owner.assertAlive(); return this._state.shaderApiVersion; }
+    getVersion(): 3 { this._owner.assertAlive(); return this._state.version; }
+    getShaderApiVersion(): typeof SHADER_API_VERSION { this._owner.assertAlive(); return this._state.shaderApiVersion; }
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
     _commitShaderSource(source: string): void { this._state.shaderSource = source; }
 

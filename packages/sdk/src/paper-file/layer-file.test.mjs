@@ -7,12 +7,12 @@ import { decodeLayerFile, encodeLayerFile } from './layer-file.ts';
 
 const view = { left: 1.25, top: -2.5, zoom: 1.5 };
 const timeline = { pos: 1, end: 2 };
-const points = new Uint8Array(40).fill(3);
+const points = new Uint8Array(48).fill(3);
 const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
-    version: 2,
-    shaderApiVersion: 1,
+    version: 3,
+    shaderApiVersion: 2,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
 const brush = {
@@ -23,12 +23,12 @@ const brush = {
     color: 0x12345678,
 };
 
-function validFile(brushMaterial, brushData) {
+function validFile(brushMaterial = material, brushData) {
     return encodeLayerFile({
         view,
         timeline,
         ...(brushData === undefined ? {} : { brush: brushData }),
-        ...(brushMaterial === undefined ? {} : { brushMaterial }),
+        brushMaterial,
         pointsData: points,
         strokesData: strokes,
     });
@@ -72,7 +72,7 @@ describe('standalone layer file', () => {
 
     test('writes only the known semantic mapping and version fields', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile()).payloads[0]);
-        expect(descriptor.points).toEqual({ chunk: 1, version: 1 });
+        expect(descriptor.points).toEqual({ chunk: 1, version: 2 });
         expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
         expect(descriptor).not.toHaveProperty('chunks');
         expect(descriptor.points).not.toHaveProperty('fields');
@@ -135,7 +135,7 @@ describe('standalone layer file', () => {
     });
 
     test.each([
-        ['points', (json) => { json.points.version = 2; }],
+        ['points', (json) => { json.points.version = 3; }],
         ['strokes', (json) => { json.strokes.version = 2; }],
     ])('rejects unsupported %s version as incompatible', (_name, mutate) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(), mutate))).toThrow(/Incompatible layer file/);
@@ -164,6 +164,12 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
+    test('rejects PNTS v1 as incompatible', () => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
+            json.points.version = 1;
+        }))).toThrow(/Incompatible layer file/);
+    });
+
     test('rejects an unsupported brush version as incompatible', () => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), (json) => {
             json.brush.version = 2;
@@ -187,7 +193,7 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
-    test.each([1, 3])('rejects material schema v%s as incompatible', (version) => {
+    test.each([1, 2, 4])('rejects material schema v%s as incompatible', (version) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
             json.brushMaterial.version = version;
         }))).toThrow(/Incompatible layer file/);
@@ -195,7 +201,7 @@ describe('standalone layer file', () => {
 
     test('rejects an unsupported Shader API version as incompatible', () => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
-            json.brushMaterial.shaderApiVersion = 2;
+            json.brushMaterial.shaderApiVersion = 1;
         }))).toThrow(/Incompatible layer file/);
     });
 
@@ -261,10 +267,11 @@ describe('standalone layer file', () => {
         expect(decoded.brush).toEqual({ ...brush, name: 'Default Brush' });
     });
 
-    test('reads an old descriptor without brush or material as explicit null values', () => {
-        const decoded = decodeLayerFile(validFile());
-        expect(decoded.brush).toBeNull();
-        expect(decoded.brushMaterial).toBeNull();
+    test('rejects a descriptor without the required BrushMaterial', () => {
+        const legacy = rewriteDescriptor(validFile(), (json) => {
+            delete json.brushMaterial;
+        });
+        expect(() => decodeLayerFile(legacy)).toThrow(/required/);
     });
 
     test('rejects a legacy chunks-only descriptor', () => {

@@ -8,7 +8,7 @@ import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-fil
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
-import { createBrushMaterial, DEFAULT_WGSL_SOURCE } from './brush-material.js';
+import { createBrushMaterial } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
 
 interface BrushMaterialWithCommit extends BrushMaterial {
@@ -25,6 +25,13 @@ interface StrokePipelineRenderer {
     ): void;
 }
 
+function splitTimestamp(time: number): [low: number, high: number] {
+    // DOMHighResTimeStamp is a finite millisecond number. Keep the point
+    // storage's u64 representation while making the raw WASM ABI explicit.
+    const timestamp = Number.isFinite(time) && time > 0 ? Math.trunc(time) : 0;
+    return [timestamp >>> 0, Math.floor(timestamp / 0x1_0000_0000) >>> 0];
+}
+
 interface TouchPoint {
     x: number;
     y: number;
@@ -32,6 +39,7 @@ interface TouchPoint {
     tilt: number;
     ori: number;
     time: number;
+    viewSpeed: number;
     width: number;
     color: number;
 }
@@ -385,8 +393,7 @@ export class Layer {
         const importedBrush = decoded.brush == null
             ? new Brush()
             : new Brush(decoded.brush);
-        const shaderSource = decoded.brushMaterial?.shaderSource ?? DEFAULT_WGSL_SOURCE;
-        const shaderApiVersion = decoded.brushMaterial?.shaderApiVersion ?? 1;
+        const { shaderSource, shaderApiVersion } = decoded.brushMaterial;
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;
         let candidateRenderContext: RenderContext | null = null;
@@ -460,7 +467,7 @@ export class Layer {
         }
     }
 
-    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
+    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewSpeed: number): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
@@ -472,6 +479,9 @@ export class Layer {
             color: brush.color,
             type: brush.type,
         });
+        if (strokeBrush.type !== 'eraser' && typeof viewSpeed !== 'number') {
+            throw new TypeError('Stroke points require numeric viewSpeed');
+        }
         this._strokeBrush = strokeBrush;
         if (strokeBrush.type === 'eraser') {
             this.eraseStrokes(x, y, strokeBrush.baseWidth);
@@ -491,6 +501,7 @@ export class Layer {
             ori = -1.0;
         }
         const actualTime = (time !== undefined) ? time : 0;
+        const [timeLow, timeHigh] = splitTimestamp(actualTime);
 
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
@@ -510,7 +521,7 @@ export class Layer {
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_set_stroke_always_visible(ctx, strokeId);
             this._currentDrawingStrokeId = strokeId;
-            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
         }
         {
             // 2. Initialize _wasmSegmentCtx to accumulate points since last render
@@ -518,15 +529,15 @@ export class Layer {
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_set_stroke_always_visible(ctx, strokeId);
-            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
 
             this._curRenderType = 'drawing';
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, width, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewSpeed, width, color };
     }
 
-    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush): void {
+    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewSpeed: number): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
@@ -554,6 +565,8 @@ export class Layer {
             ori = -1.0;
         }
         const actualTime = (time !== undefined) ? time : 0;
+        const [timeLow, timeHigh] = splitTimestamp(actualTime);
+        if (typeof viewSpeed !== 'number') throw new TypeError('Stroke points require numeric viewSpeed');
 
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
@@ -569,15 +582,15 @@ export class Layer {
         {
             // 1. Accumulate point into _wasmDrawingCtx
             const ctx = this._wasmDrawingCtx;
-            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
         }
         {
             // 2. Accumulate point into _wasmSegmentCtx for frame-rate rendering
             const ctx = this._wasmSegmentCtx;
-            exports.sd_add_point(ctx, x, y, 0.0, width, color, pressure, tilt, ori, actualTime);
+            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, width, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewSpeed, width, color };
     }
 
     strokeEnd(brush?: Brush): boolean {
@@ -835,7 +848,8 @@ export class Layer {
                 exports.sd_set_stroke_always_visible(segmentCtx, reseedStrokeId);
                 const lst = this._lastTouchPoint;
                 if (lst) {
-                    exports.sd_add_point(segmentCtx, lst.x, lst.y, 0.0, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, lst.time);
+                    const [timeLow, timeHigh] = splitTimestamp(lst.time);
+                    exports.sd_add_point(segmentCtx, lst.x, lst.y, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, timeLow, timeHigh, lst.viewSpeed);
                 }
             }
         }

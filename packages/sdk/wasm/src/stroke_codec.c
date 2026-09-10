@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
 #include "stroke_codec.h"
 #include "stroke.h"
 #include "stroke_context.h"
@@ -7,8 +9,10 @@
 #include <string.h>
 #include <limits.h>
 
-#define POINT_STRIDE 40u
+#define POINT_STRIDE 48u
 #define STROKE_STRIDE 16u
+#define POINT_PADDING_OFFSET 28u
+#define POINT_TAIL_PADDING_OFFSET 44u
 #define MAX_BYTES (64u * 1024u * 1024u)
 
 static void put32(uint8_t *p, uint32_t v)
@@ -55,7 +59,9 @@ static float getf(const uint8_t *p)
 
 static bool finite_point(const StrokePoint *p)
 {
-    return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->z) && isfinite(p->width) && isfinite(p->pressure) && isfinite(p->tilt) && isfinite(p->ori);
+    // view_speed is normalized by the shader ownership at render time; the
+    // storage codec preserves non-finite values instead of rejecting them.
+    return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->width) && isfinite(p->pressure) && isfinite(p->tilt) && isfinite(p->ori);
 }
 
 static bool valid_ctx(const StrokeContext *ctx)
@@ -130,15 +136,17 @@ int32_t stroke_codec_encode(const StrokeContext *ctx, uint8_t *pd, uint32_t pc, 
     {
         const StrokePoint *p = StrokeContext_get_point_at(ctx, i);
         uint8_t *d = pd + i * POINT_STRIDE;
-        putf(d, p->x);
-        putf(d + 4, p->y);
-        putf(d + 8, p->z);
-        putf(d + 12, p->width);
-        put32(d + 16, p->color);
-        putf(d + 20, p->pressure);
-        putf(d + 24, p->tilt);
-        putf(d + 28, p->ori);
-        put64(d + 32, p->time);
+        putf(d, p->x);                  // x @ 0
+        putf(d + 4, p->y);              // y @ 4
+        putf(d + 8, p->width);           // width @ 8
+        put32(d + 12, p->color);         // color @ 12
+        putf(d + 16, p->pressure);       // pressure @ 16
+        putf(d + 20, p->tilt);           // tilt @ 20
+        putf(d + 24, p->ori);            // orientation @ 24
+        put32(d + POINT_PADDING_OFFSET, 0); // explicit padding @ 28
+        put64(d + 32, p->time);          // time @ 32
+        putf(d + 40, p->view_speed);     // viewSpeed @ 40
+        put32(d + POINT_TAIL_PADDING_OFFSET, 0); // tail padding @ 44
     }
     for (uint32_t i = 0; i < sl / STROKE_STRIDE; i++)
     {
@@ -165,13 +173,14 @@ static void decode_point(const uint8_t *d, StrokePoint *p)
 {
     p->x = getf(d);
     p->y = getf(d + 4);
-    p->z = getf(d + 8);
-    p->width = getf(d + 12);
-    p->color = get32(d + 16);
-    p->pressure = getf(d + 20);
-    p->tilt = getf(d + 24);
-    p->ori = getf(d + 28);
+    p->width = getf(d + 8);
+    p->color = get32(d + 12);
+    p->pressure = getf(d + 16);
+    p->tilt = getf(d + 20);
+    p->ori = getf(d + 24);
+    // @28..@31 and @44..@47 are reserved padding, not Point fields.
     p->time = get64(d + 32);
+    p->view_speed = getf(d + 40);
 }
 
 int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, const uint8_t *pd, uint32_t pl, uint32_t pn, uint32_t ps, const uint8_t *sd, uint32_t sl, uint32_t sn, uint32_t ss)
@@ -198,8 +207,9 @@ int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, cons
     replacement.timeline.end = end;
     for (uint32_t i = 0; i < pn; i++)
     {
-        StrokePoint p;
-        decode_point(pd + i * ps, &p);
+        StrokePoint p = {0};
+        const uint8_t *data = pd + i * ps;
+        decode_point(data, &p);
         if (!finite_point(&p))
         {
             StrokeContext_deinit(&replacement);

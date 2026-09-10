@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { CircleHelp, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-import shaderApiV1Documentation from 'n1paper/shader-api-v1.md?raw';
+import shaderApiV2Documentation from 'n1paper/shader-api-v2.md?raw';
 
 import styles from './shader-editor-window.module.css';
 
@@ -141,8 +141,8 @@ export function ShaderEditorWindow({
                 {statusText}
               </div>
             </div>
-            <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v1 帮助" hidden={!showHelp}>
-              <pre>{shaderApiV1Documentation}</pre>
+            <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v2 帮助" hidden={!showHelp}>
+              <pre>{shaderApiV2Documentation}</pre>
             </aside>
           </div>
           <div className={styles.footer}>

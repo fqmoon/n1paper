@@ -58,13 +58,13 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
 
 test('shows the Shader API documentation in a help panel', () => {
   renderEditor();
-  const help = document.querySelector<HTMLElement>('[aria-label="Shader ABI v1 帮助"]')!;
+  const help = document.querySelector<HTMLElement>('[aria-label="Shader ABI v2 帮助"]')!;
   expect(help.hidden).toBe(true);
 
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
 
   expect(help.hidden).toBe(false);
-  expect(help.textContent).toContain('Shader API v1');
+  expect(help.textContent).toContain('Shader API v2');
   expect(help.textContent).toContain('n1_vertex_main');
 });
 

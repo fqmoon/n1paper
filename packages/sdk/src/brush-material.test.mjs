@@ -110,6 +110,12 @@ function layerFile(left = 0, top = 0, zoom = 1) {
     timeline: { pos: 0, end: 0 },
     pointsData: new Uint8Array(),
     strokesData: new Uint8Array(),
+    brushMaterial: {
+      type: 'wgsl',
+      version: 3,
+      shaderApiVersion: 2,
+      shaderSource: defaultWgslSource,
+    },
   });
 }
 
@@ -166,12 +172,19 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   const secondMaterial = second.getBrushMaterial();
 
   expect(firstMaterial.getType()).toBe('wgsl');
-  expect(firstMaterial.getVersion()).toBe(2);
-  expect(firstMaterial.getShaderApiVersion()).toBe(1);
+  expect(firstMaterial.getVersion()).toBe(3);
+  expect(firstMaterial.getShaderApiVersion()).toBe(2);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(defaultWgslSource).toContain('@vertex');
   expect(defaultWgslSource).toContain('@fragment');
+  expect(defaultWgslSource).toContain('point.position');
+  expect(defaultWgslSource).not.toContain('point.position.xy');
+  expect(defaultWgslSource).toContain('point.viewSpeed');
+  expect(defaultWgslSource).toContain('fn normalize_view_speed');
+  expect(defaultWgslSource).toContain('view_speed != view_speed');
+  expect(defaultWgslSource).toContain('return min(view_speed, 7.0)');
+  expect(defaultWgslSource).not.toContain('timestamp_delta_ms');
 
   await firstMaterial.setShaderSource('not valid WGSL, but accepted as runtime text');
 
@@ -190,8 +203,8 @@ test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
   await material.setShaderSource(source);
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
-  expect(material.getVersion()).toBe(2);
-  expect(material.getShaderApiVersion()).toBe(1);
+  expect(material.getVersion()).toBe(3);
+  expect(material.getShaderApiVersion()).toBe(2);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await expect(material.setShaderSource(blank)).rejects.toThrow();
@@ -208,7 +221,7 @@ test('active stroke 期间拒绝修改 BrushMaterial，且成功修改产生 mat
   await material.setShaderSource('runtime-only shader');
   expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
 
-  paper.beginStroke({ x: 0, y: 0 });
+  paper.beginStroke({ x: 0, y: 0, viewSpeed: 0 });
   await expect(material.setShaderSource('rejected during stroke'))
     .rejects.toThrow(/stroke is active/i);
   expect(material.getShaderSource()).toBe('runtime-only shader');

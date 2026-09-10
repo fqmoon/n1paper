@@ -33,7 +33,7 @@
       "import": "./dist/n1paper.js"
     },
     "./n1paper-core.wasm": "./dist/n1paper-core.wasm",
-    "./shader-api-v1.md": "./dist/shader-api-v1.md"
+    "./shader-api-v2.md": "./dist/shader-api-v2.md"
   },
   "files": ["dist"],
   "scripts": {

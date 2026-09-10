@@ -15,8 +15,8 @@ static void add_stroke(StrokeContext *ctx, float x, uint64_t t)
     StrokeContext *src = StrokeContext_new();
     assert(src);
     assert(StrokeContext_create_stroke(src) == 0);
-    StrokeContext_last_stroke_add_point(src, x, 0, 0, 1, 0xff00ffff, .5f, .1f, .2f, t);
-    StrokeContext_last_stroke_add_point(src, x + 1, 0, 0, 1, 0xff00ffff, .6f, .2f, .3f, t + 1);
+    StrokeContext_last_stroke_add_point(src, x, 0, 1, 0xff00ffff, .5f, .1f, .2f, t, 3.0f);
+    StrokeContext_last_stroke_add_point(src, x + 1, 0, 1, 0xff00ffff, .6f, .2f, .3f, t + 1, 4.0f);
     StrokeContext_concat(ctx, src);
     StrokeContext_delete(src);
 }
@@ -59,6 +59,27 @@ static int decode(StrokeContext *c, uint32_t pos, uint32_t end, const uint8_t *p
     return stroke_codec_decode(c, pos, end, p, pl, pn, ps, s, sl, sn, ss);
 }
 
+static uint32_t read_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static float read_float(const uint8_t *p)
+{
+    uint32_t bits = read_u32(p);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static uint64_t read_u64(const uint8_t *p)
+{
+    uint64_t value = 0;
+    for (uint32_t i = 0; i < 8; i++)
+        value |= (uint64_t)p[i] << (i * 8);
+    return value;
+}
+
 static void test_round_trip(void)
 {
     StrokeContext *c = history();
@@ -69,9 +90,20 @@ static void test_round_trip(void)
     uint8_t *p, *s;
     uint32_t pl, sl;
     encode(c, &p, &pl, &s, &sl);
-    assert(pl == 160 && sl == 32);
+    assert(pl == 192 && sl == 32);
+    assert(read_float(p) == 0.0f);
+    assert(read_float(p + 4) == 0.0f);
+    assert(read_float(p + 8) == 1.0f);
+    assert(read_u32(p + 12) == 0xff00ffff);
+    assert(read_float(p + 16) == .5f);
+    assert(read_float(p + 20) == .1f);
+    assert(read_float(p + 24) == .2f);
+    assert(read_u32(p + 28) == 0);
+    assert(read_u64(p + 32) == 100);
+    assert(read_float(p + 40) == 3.0f);
+    assert(read_u32(p + 44) == 0);
     StrokeContext *d = StrokeContext_new();
-    assert(decode(d, c->timeline.pos, c->timeline.end, p, pl, 4, 40, s, sl, 2, 16) == 0);
+    assert(decode(d, c->timeline.pos, c->timeline.end, p, pl, 4, 48, s, sl, 2, 16) == 0);
     same(c, d);
     free(p);
     free(s);
@@ -86,16 +118,17 @@ static void test_validation_and_transaction(void)
     uint32_t pl, sl;
     encode(c, &p, &pl, &s, &sl);
     uint32_t old = StrokeContext_get_point_count(target);
-    assert(decode(target, 1, 0, p, pl, 4, 40, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
+    assert(decode(target, 1, 0, p, pl, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
     assert(StrokeContext_get_point_count(target) == old);
     assert(decode(target, 2, 2, p, pl, 4, 39, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
-    assert(decode(target, 2, 2, p, pl - 1, 4, 40, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
-    assert(decode(target, 2, 2, p, pl, 4, 40, s, sl, 2, 16) == 0);
+    assert(decode(target, 2, 2, p, pl, 4, 40, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
+    assert(decode(target, 2, 2, p, pl - 1, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
+    assert(decode(target, 2, 2, p, pl, 4, 48, s, sl, 2, 16) == 0);
     s[0] = 5;
     s[1] = 0;
     s[2] = 0;
     s[3] = 0;
-    assert(decode(target, 2, 2, p, pl, 4, 40, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
+    assert(decode(target, 2, 2, p, pl, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
     assert(StrokeContext_get_point_count(target) == 4);
     free(p);
     free(s);
@@ -119,6 +152,8 @@ static void test_capacity_and_bad_point(void)
     free(p);
     free(s);
     c = history();
+    StrokeContext_get_point_at(c, 0)->view_speed = NAN;
+    assert(stroke_codec_measure_points(c, &pl) == 0);
     assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
     assert(stroke_codec_measure_points(c, &pl) == SD_STROKE_CODEC_ACTIVE_GESTURE);
     StrokeContext_delete(c);
