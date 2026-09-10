@@ -57,7 +57,7 @@ bool check_stroke_segment_collision(const StrokeContext *ctx, const Stroke *stro
         if (p)
         {
             float dist_sq = point_to_segment_dist_sq(p->x, p->y, x1, y1, x2, y2);
-            float r_sum = radius + p->width;
+            float r_sum = radius + p->reference_radius;
             if (dist_sq <= r_sum * r_sum)
             {
                 return true;

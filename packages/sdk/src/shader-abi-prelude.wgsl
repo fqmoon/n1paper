@@ -9,16 +9,16 @@ struct N1Bounds {
 
 struct N1Point {
     position: vec2f,
-    // Maximum allowed visual radius; Materials may only shrink it unless they
-    // explicitly handle expanded bounds themselves.
-    width: f32,
+    // Host bounds and CPU eraser reference radius. It does not limit final
+    // Material coverage.
+    referenceRadius: f32,
     pressure: f32,
     tilt: f32,
     orientation: f32,
     color: vec4f,
     time: vec2<u32>,
     // Viewport widths per second relative to the previous Point.
-    viewSpeed: f32,
+    viewportSpeed: f32,
 };
 
 struct N1Stroke {
@@ -44,7 +44,7 @@ struct N1InternalViewer {
 struct N1InternalStrokePoint {
     x: f32,
     y: f32,
-    width: f32,
+    referenceRadius: f32,
     color: u32,
     pressure: f32,
     tilt: f32,
@@ -52,7 +52,7 @@ struct N1InternalStrokePoint {
     // Explicit padding keeps time 8-byte aligned and the point stride at 48 bytes.
     _padding: u32,
     time: vec2<u32>,
-    view_speed: f32,
+    viewport_speed: f32,
     _tail_padding: u32,
 };
 
@@ -82,12 +82,11 @@ fn n1_internal_unpack_color(color: u32) -> vec4f {
     );
 }
 
-fn n1_point_count() -> u32 { return arrayLength(&n1_internal_points); }
 fn n1_point(index: u32) -> N1Point {
     let point = n1_internal_points[index];
     return N1Point(
-        vec2f(point.x, point.y), point.width, point.pressure,
-        point.tilt, point.orientation, n1_internal_unpack_color(point.color), point.time, point.view_speed,
+        vec2f(point.x, point.y), point.referenceRadius, point.pressure,
+        point.tilt, point.orientation, n1_internal_unpack_color(point.color), point.time, point.viewport_speed,
     );
 }
 fn n1_stroke_count() -> u32 { return n1_internal_stroke_count; }

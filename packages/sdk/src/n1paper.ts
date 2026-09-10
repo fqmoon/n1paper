@@ -25,8 +25,8 @@ export interface StrokeSample {
   tilt?: number;
   ori?: number;
   time?: number;
-  /** View-space distance per second, supplied by the App. */
-  viewSpeed: number;
+  /** Viewport-relative speed in viewport-width / second, supplied by the App. */
+  viewportSpeed: number;
 }
 
 type PaperEventType = 'contentchange' | 'viewchange';
@@ -282,18 +282,18 @@ export class N1Paper {
   }
 
   _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
-    const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now(), viewSpeed } = sample ?? {};
+    const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now(), viewportSpeed } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
     const layer = this._activeRuntimeLayer();
     const brush = this._strokeBrush;
     if (!layer || !brush || x === undefined || y === undefined) throw new Error('No active layer or Brush');
     // Eraser gestures do not create Points. Pen Points carry the App's
-    // view-space speed without deriving it from DOM state here. Non-finite
+    // viewport-relative speed without deriving it from DOM state here. Non-finite
     // values are preserved for the shader's rendering normalization.
-    if (brush.type !== 'eraser' && typeof viewSpeed !== 'number') {
-      throw new TypeError('Stroke samples require numeric viewSpeed');
+    if (brush.type !== 'eraser' && typeof viewportSpeed !== 'number') {
+      throw new TypeError('Stroke samples require numeric viewportSpeed');
     }
-    layer[method](x, y, pressure, tilt, ori, time, brush, viewSpeed);
+    layer[method](x, y, pressure, tilt, ori, time, brush, viewportSpeed);
     if (shouldRequestRenderForStroke(brush, layer)) this.requestRender();
   }
 

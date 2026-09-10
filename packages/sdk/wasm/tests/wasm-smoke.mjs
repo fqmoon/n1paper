@@ -42,7 +42,7 @@ if (e.sd_stroke_encode(context, pointPtr, 39, strokePtr, 16) !== 3) throw new Er
 if (e.sd_stroke_encode(context, pointPtr, 48, strokePtr, 16) !== 0) throw new Error('WASM Stroke encode failed');
 const pointData = new DataView(u8().buffer, pointPtr, 48);
 if (pointData.getUint32(32, true) !== 123 || pointData.getUint32(36, true) !== 1 || pointData.getFloat32(40, true) !== 8.0) {
-    throw new Error('timestamp/viewSpeed ABI mismatch');
+    throw new Error('timestamp/viewportSpeed ABI mismatch');
 }
 const restored = e.sd_new_strokecontext();
 if (e.sd_stroke_decode(restored, 1, 1, pointPtr, 48, 1, 48, strokePtr, 16, 1, 16) !== 0

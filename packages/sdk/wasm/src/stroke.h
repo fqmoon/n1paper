@@ -24,7 +24,7 @@ void Stroke_init(Stroke *stroke);
 void Stroke_deinit(Stroke *stroke);
 void Stroke_copy(Stroke *dst, const Stroke *src);
 
-void Stroke_add_point(Stroke *stroke, float x, float y, float width);
+void Stroke_add_point(Stroke *stroke, float x, float y, float reference_radius);
 
 uint32_t Stroke_get_point_idx(const Stroke *stroke);
 uint32_t Stroke_get_point_count(const Stroke *stroke);

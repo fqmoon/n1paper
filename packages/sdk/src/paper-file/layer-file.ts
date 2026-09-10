@@ -48,7 +48,7 @@ export interface LayerFileData {
 
 type JsonObject = Record<string, unknown>;
 type DataDescriptor = { chunk: number; version: number };
-// PNTS v2 appends the App-supplied viewSpeed field and uses the matching
+// PNTS v2 appends the App-supplied viewportSpeed field and uses the matching
 // 48-byte GPU/WASM point layout. PNTS v1 is intentionally rejected.
 const POINTS_STRIDE = 48;
 const STROKES_STRIDE = 16;

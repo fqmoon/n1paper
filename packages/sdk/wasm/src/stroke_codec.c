@@ -59,9 +59,9 @@ static float getf(const uint8_t *p)
 
 static bool finite_point(const StrokePoint *p)
 {
-    // view_speed is normalized by the shader ownership at render time; the
+    // viewport_speed is normalized by the shader ownership at render time; the
     // storage codec preserves non-finite values instead of rejecting them.
-    return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->width) && isfinite(p->pressure) && isfinite(p->tilt) && isfinite(p->ori);
+    return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->reference_radius) && isfinite(p->pressure) && isfinite(p->tilt) && isfinite(p->ori);
 }
 
 static bool valid_ctx(const StrokeContext *ctx)
@@ -138,14 +138,14 @@ int32_t stroke_codec_encode(const StrokeContext *ctx, uint8_t *pd, uint32_t pc, 
         uint8_t *d = pd + i * POINT_STRIDE;
         putf(d, p->x);                  // x @ 0
         putf(d + 4, p->y);              // y @ 4
-        putf(d + 8, p->width);           // width @ 8
+        putf(d + 8, p->reference_radius);           // reference_radius @ 8
         put32(d + 12, p->color);         // color @ 12
         putf(d + 16, p->pressure);       // pressure @ 16
         putf(d + 20, p->tilt);           // tilt @ 20
         putf(d + 24, p->ori);            // orientation @ 24
         put32(d + POINT_PADDING_OFFSET, 0); // explicit padding @ 28
         put64(d + 32, p->time);          // time @ 32
-        putf(d + 40, p->view_speed);     // viewSpeed @ 40
+        putf(d + 40, p->viewport_speed);     // viewportSpeed @ 40
         put32(d + POINT_TAIL_PADDING_OFFSET, 0); // tail padding @ 44
     }
     for (uint32_t i = 0; i < sl / STROKE_STRIDE; i++)
@@ -173,14 +173,14 @@ static void decode_point(const uint8_t *d, StrokePoint *p)
 {
     p->x = getf(d);
     p->y = getf(d + 4);
-    p->width = getf(d + 8);
+    p->reference_radius = getf(d + 8);
     p->color = get32(d + 12);
     p->pressure = getf(d + 16);
     p->tilt = getf(d + 20);
     p->ori = getf(d + 24);
     // @28..@31 and @44..@47 are reserved padding, not Point fields.
     p->time = get64(d + 32);
-    p->view_speed = getf(d + 40);
+    p->viewport_speed = getf(d + 40);
 }
 
 int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, const uint8_t *pd, uint32_t pl, uint32_t pn, uint32_t ps, const uint8_t *sd, uint32_t sl, uint32_t sn, uint32_t ss)
@@ -241,7 +241,7 @@ int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, cons
         for (uint32_t j = 0; j < count; j++)
         {
             const StrokePoint *p = StrokeContext_get_point_at(&replacement, idx + j);
-            Stroke_add_point(s, p->x, p->y, p->width);
+            Stroke_add_point(s, p->x, p->y, p->reference_radius);
         }
     }
     StrokeContext_recompute_aabb(&replacement);

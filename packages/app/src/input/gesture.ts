@@ -10,7 +10,7 @@ export interface InputPoint {
   tilt: number;
   ori: number;
   time: number;
-  viewSpeed: number;
+  viewportSpeed: number;
 }
 
 export interface Gesture {
@@ -34,7 +34,7 @@ export function pointDelta(from: InputPoint, to: InputPoint): [number, number] {
 }
 
 /** Returns viewport-widths per second for the segment ending at `to`. */
-export function viewSpeed(from: InputPoint | null, to: InputPoint): number {
+export function viewportSpeed(from: InputPoint | null, to: InputPoint): number {
   if (!from) return 0;
   const deltaTime = to.time - from.time;
   if (!(deltaTime > 0)) return 0;

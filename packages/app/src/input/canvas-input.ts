@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
-import { viewSpeed, type InputPoint } from './gesture';
+import { viewportSpeed, type InputPoint } from './gesture';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
@@ -80,9 +80,9 @@ export class CanvasInput {
       tilt: pointerEvent.altitudeAngle ?? -1,
       ori: pointerEvent.azimuthAngle ?? -1,
       time: event.timeStamp,
-      viewSpeed: 0,
+      viewportSpeed: 0,
     };
-    return { ...point, viewSpeed: viewSpeed(previous, point) };
+    return { ...point, viewportSpeed: viewportSpeed(previous, point) };
   }
 
   _getPoints(): InputPoint[] { return [...this._pointers.values()]; }

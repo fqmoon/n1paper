@@ -13,7 +13,7 @@ const first = {
   tilt: -1,
   ori: -1,
   time: 1,
-  viewSpeed: 0,
+  viewportSpeed: 0,
 };
 const second = { ...first, id: 2, x: 0.2 };
 

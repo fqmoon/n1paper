@@ -21,7 +21,7 @@ export class Brush {
         this.type = type;
     }
 
-    /** Return the Point's maximum allowed visual radius. */
+    /** Return the Point's Host bounds and eraser reference radius. */
     calculateWidth(): number {
         return this.baseWidth;
     }

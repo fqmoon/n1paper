@@ -39,8 +39,8 @@ interface TouchPoint {
     tilt: number;
     ori: number;
     time: number;
-    viewSpeed: number;
-    width: number;
+    viewportSpeed: number;
+    referenceRadius: number;
     color: number;
 }
 
@@ -467,7 +467,7 @@ export class Layer {
         }
     }
 
-    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewSpeed: number): void {
+    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewportSpeed: number): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
@@ -479,8 +479,8 @@ export class Layer {
             color: brush.color,
             type: brush.type,
         });
-        if (strokeBrush.type !== 'eraser' && typeof viewSpeed !== 'number') {
-            throw new TypeError('Stroke points require numeric viewSpeed');
+        if (strokeBrush.type !== 'eraser' && typeof viewportSpeed !== 'number') {
+            throw new TypeError('Stroke points require numeric viewportSpeed');
         }
         this._strokeBrush = strokeBrush;
         if (strokeBrush.type === 'eraser') {
@@ -508,9 +508,9 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
-        // Store the locked brush's maximum visual radius. The Material computes
-        // any pressure- and speed-dependent reduction during rendering.
-        const width = strokeBrush.calculateWidth();
+        // Store the locked brush's reference radius for Host bounds and eraser
+        // geometry. The Material computes its visual radius during rendering.
+        const referenceRadius = strokeBrush.calculateWidth();
         const color = strokeBrush.color;
 
         // drawing stroke
@@ -521,7 +521,7 @@ export class Layer {
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_set_stroke_always_visible(ctx, strokeId);
             this._currentDrawingStrokeId = strokeId;
-            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
+            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
         }
         {
             // 2. Initialize _wasmSegmentCtx to accumulate points since last render
@@ -529,15 +529,15 @@ export class Layer {
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_set_stroke_always_visible(ctx, strokeId);
-            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
+            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
 
             this._curRenderType = 'drawing';
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewSpeed, width, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewportSpeed, referenceRadius, color };
     }
 
-    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewSpeed: number): void {
+    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewportSpeed: number): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
@@ -566,31 +566,31 @@ export class Layer {
         }
         const actualTime = (time !== undefined) ? time : 0;
         const [timeLow, timeHigh] = splitTimestamp(actualTime);
-        if (typeof viewSpeed !== 'number') throw new TypeError('Stroke points require numeric viewSpeed');
+        if (typeof viewportSpeed !== 'number') throw new TypeError('Stroke points require numeric viewportSpeed');
 
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
 
-        // Store the maximum visual radius; the Material derives the actual
-        // width from this Point and its neighbouring samples.
-        const width = strokeBrush.calculateWidth();
+        // Store the reference radius for Host bounds and eraser geometry. The
+        // Material derives its visual radius from this Point and neighbours.
+        const referenceRadius = strokeBrush.calculateWidth();
         const color = strokeBrush.color;
 
         // drawing stroke
         {
             // 1. Accumulate point into _wasmDrawingCtx
             const ctx = this._wasmDrawingCtx;
-            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
+            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
         }
         {
             // 2. Accumulate point into _wasmSegmentCtx for frame-rate rendering
             const ctx = this._wasmSegmentCtx;
-            exports.sd_add_point(ctx, x, y, width, color, pressure, tilt, ori, timeLow, timeHigh, viewSpeed);
+            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewSpeed, width, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewportSpeed, referenceRadius, color };
     }
 
     strokeEnd(brush?: Brush): boolean {
@@ -849,7 +849,7 @@ export class Layer {
                 const lst = this._lastTouchPoint;
                 if (lst) {
                     const [timeLow, timeHigh] = splitTimestamp(lst.time);
-                    exports.sd_add_point(segmentCtx, lst.x, lst.y, lst.width, lst.color, lst.pressure, lst.tilt, lst.ori, timeLow, timeHigh, lst.viewSpeed);
+                    exports.sd_add_point(segmentCtx, lst.x, lst.y, lst.referenceRadius, lst.color, lst.pressure, lst.tilt, lst.ori, timeLow, timeHigh, lst.viewportSpeed);
                 }
             }
         }

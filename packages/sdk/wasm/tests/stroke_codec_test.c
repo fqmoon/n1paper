@@ -152,7 +152,7 @@ static void test_capacity_and_bad_point(void)
     free(p);
     free(s);
     c = history();
-    StrokeContext_get_point_at(c, 0)->view_speed = NAN;
+    StrokeContext_get_point_at(c, 0)->viewport_speed = NAN;
     assert(stroke_codec_measure_points(c, &pl) == 0);
     assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
     assert(stroke_codec_measure_points(c, &pl) == SD_STROKE_CODEC_ACTIVE_GESTURE);

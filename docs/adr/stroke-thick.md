@@ -19,27 +19,27 @@ Shader 还必须能够在笔画重放和 viewer zoom 改变后得到与采样时
 
 ### 1. 速度语义
 
-继续使用**视口相对速度**，而不是 `mm/s` 或其他物理速度单位。Point 的 `viewSpeed` 定义为：
+继续使用**视口相对速度**，而不是 `mm/s` 或其他物理速度单位。Point 的 `viewportSpeed` 定义为：
 
 ```text
-viewSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）
+viewportSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）
 ```
 
-其单位是 `viewport-width / second`。因此，`viewSpeed = 1` 表示该点相对前一点的入段位移，在一秒内相当于一个 viewport width。
+其单位是 `viewport-width / second`。因此，`viewportSpeed = 1` 表示该点相对前一点的入段位移，在一秒内相当于一个 viewport width。
 
-`viewSpeed` 是相对前一点的入段速度，而不是整条 Stroke 的平均速度。首点以及 timestamp delta 非正的 Point 也必须具有有限的 `viewSpeed` 值；本 ADR 不进一步规定这些情形所使用的具体有限 fallback 数值。
+`viewportSpeed` 是相对前一点的入段速度，而不是整条 Stroke 的平均速度。首点以及 timestamp delta 非正的 Point 也必须具有有限的 `viewportSpeed` 值；本 ADR 不进一步规定这些情形所使用的具体有限 fallback 数值。
 
 ### 2. 数据流与 Shader ABI
 
-`viewSpeed` 在输入采样时根据当时的 viewport 数据确定，并作为 Point 的持久化属性随 Point 保存、传递和重放。它不是仅存在于 DOM 输入事件或渲染期间的临时派生值。
+`viewportSpeed` 在输入采样时根据当时的 viewport 数据确定，并作为 Point 的持久化属性随 Point 保存、传递和重放。它不是仅存在于 DOM 输入事件或渲染期间的临时派生值。
 
-新的 Shader ABI 公开 Point 的 `viewSpeed`。默认 Material 直接使用该属性进行速度相关的宽度计算，不再从 world position 与 timestamp 推导速度，也不使用当前 viewer 的 zoom 反推采样时的速度。默认宽度响应为：
+新的 Shader ABI 公开 Point 的 `viewportSpeed`。默认 Material 直接使用该属性进行速度相关的宽度计算，不再从 world position 与 timestamp 推导速度，也不使用当前 viewer 的 zoom 反推采样时的速度。默认宽度响应为：
 
 ```text
-width = baseWidth × max(0.3, 1 - viewSpeed × 0.1)
+width = baseWidth × max(0.3, 1 - viewportSpeed × 0.1)
 ```
 
-在 Shader 进行宽度计算前，`viewSpeed` 必须规范化到 `[0, 7]`：NaN、`-Infinity` 和有限负数规范化为 `0`；`+Infinity` 规范化为最大有效速度 `7`；有限值超过 `7` 时也取 `7`。因此非有限输入不会把宽度计算传播为非有限结果。
+在 Shader 进行宽度计算前，`viewportSpeed` 必须规范化到 `[0, 7]`：NaN、`-Infinity` 和有限负数规范化为 `0`；`+Infinity` 规范化为最大有效速度 `7`；有限值超过 `7` 时也取 `7`。因此非有限输入不会把宽度计算传播为非有限结果。
 
 这意味着本决定包含真实的数据模型和 ABI 变化，而不只是单位名称或文案修改：Point 的持久化结构和公开 Shader ABI 均发生破坏性升级。旧 Point 数据和旧 Shader ABI 不需要兼容；本次升级不承担旧数据迁移或旧材质继续工作的承诺。
 
@@ -64,12 +64,12 @@ width = baseWidth × max(0.3, 1 - viewSpeed × 0.1)
 
 ### 3. 采样时确定，重放时复用
 
-将 `viewSpeed` 在采样时写入 Point，可以让原始输入、持久化数据、导入数据和 Shader 对同一 Point 序列使用同一速度语义。当前 viewer 的 zoom 或后续相机状态不会改变已经采集的速度值。
+将 `viewportSpeed` 在采样时写入 Point，可以让原始输入、持久化数据、导入数据和 Shader 对同一 Point 序列使用同一速度语义。当前 viewer 的 zoom 或后续相机状态不会改变已经采集的速度值。
 
 ## 后果
 
 - **多端体验一致**：速度以 viewport width 为参照，避免依赖 DPI 换算和不可靠的物理尺寸。
-- **重放语义稳定**：默认 Material 读取持久化的 `viewSpeed`，不会因为重放时的 viewer zoom 与采样时不同而重新解释速度。
-- **默认响应明确**：宽度使用 `max(0.3, 1 - viewSpeed × 0.1)`，并在 Shader 内将速度规范化到 `[0, 7]`。
+- **重放语义稳定**：默认 Material 读取持久化的 `viewportSpeed`，不会因为重放时的 viewer zoom 与采样时不同而重新解释速度。
+- **默认响应明确**：宽度使用 `max(0.3, 1 - viewportSpeed × 0.1)`，并在 Shader 内将速度规范化到 `[0, 7]`。
 - **升级范围明确**：Point 持久化格式和 Shader ABI 需要同步升级；旧数据与旧材质无需兼容。
-- **稳定性问题仍需单独处理**：视口单位和持久化 `viewSpeed` 本身不等于速度滤波，也不承诺单凭本次升级消除 trackpad 的宽度抖动。速度滤波属于独立的后续行为定义。
+- **稳定性问题仍需单独处理**：视口单位和持久化 `viewportSpeed` 本身不等于速度滤波，也不承诺单凭本次升级消除 trackpad 的宽度抖动。速度滤波属于独立的后续行为定义。

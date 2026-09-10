@@ -53,11 +53,11 @@ extern "C"
     SD_API void sd_clear_strokecontext(StrokeContext *ctx);
     SD_API uint32_t sd_create_stroke(StrokeContext *ctx);
     // The exported WASM boundary splits the 64-bit timestamp explicitly; this
-    // prevents Emscripten's i64 legalization from shifting view_speed.
+    // prevents Emscripten's i64 legalization from shifting viewport_speed.
     SD_API void sd_add_point(
-        StrokeContext *ctx, float x, float y, float width, uint32_t color,
+        StrokeContext *ctx, float x, float y, float reference_radius, uint32_t color,
         float pressure, float tilt, float ori, uint32_t time_low, uint32_t time_high,
-        float view_speed);
+        float viewport_speed);
 
     SD_API StrokePoint *sd_get_points(StrokeContext *ctx);
     SD_API uint32_t sd_get_point_count(StrokeContext *ctx);
