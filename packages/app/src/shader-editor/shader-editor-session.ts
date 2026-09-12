@@ -109,6 +109,12 @@ export class ShaderEditorSession {
     this.setSnapshot({ draft });
   };
 
+  /** Synchronize an open session with the externally committed source. */
+  reset = (source: string) => {
+    if (!this.snapshot.target || !this.sessionToken) return;
+    this.setSnapshot({ draft: source, committedSource: source });
+  };
+
   apply = (source: string): Promise<void> => {
     const target = this.snapshot.target;
     const sessionToken = this.sessionToken;

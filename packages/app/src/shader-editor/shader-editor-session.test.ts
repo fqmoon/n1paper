@@ -96,6 +96,28 @@ test('captures the current draft as a standalone template snapshot', () => {
   expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 2 });
 });
 
+test('resets an open draft and baseline to the supplied source', () => {
+  const session = createSession();
+  session.open(target, 'source');
+  session.changeDraft('edited');
+
+  session.reset('external source');
+
+  expect(session.getSnapshot()).toMatchObject({ target, draft: 'external source', committedSource: 'external source' });
+  expect(session.hasUnsavedChanges).toBe(false);
+});
+
+test('reset is a no-op when no session is open', () => {
+  const session = createSession();
+  const listener = vi.fn();
+  session.subscribe(listener);
+
+  session.reset('external source');
+
+  expect(session.getSnapshot()).toEqual({ target: null, draft: '', committedSource: '' });
+  expect(listener).not.toHaveBeenCalled();
+});
+
 test('apply updates the dirty baseline after synchronous apply succeeds', async () => {
   const onApply = vi.fn();
   const session = new ShaderEditorSession({ onApply });

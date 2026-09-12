@@ -3,11 +3,12 @@
 
 import { expect, test, vi } from 'vitest';
 
-import { applyShaderTemplateToActiveLayer } from './app';
+import { applyShaderTemplateToActiveLayer, applyShaderTemplateWithEditor } from './app';
 
 function makePaper() {
   const firstMaterial = {
     getShaderApiVersion: vi.fn(() => 2),
+    getShaderSource: vi.fn(() => 'material shader'),
     setShaderSource: vi.fn(async () => undefined),
   };
   const paper = {
@@ -17,6 +18,19 @@ function makePaper() {
     requestRender: vi.fn(),
   };
   return { firstMaterial, paper };
+}
+
+function makeEditor(target: { paperId: string; layerId: string }, dirty = false) {
+  const session = {
+    getSnapshot: vi.fn(() => ({ target })),
+    isDirty: vi.fn(() => dirty),
+    reset: vi.fn(),
+  };
+  return {
+    session,
+    target,
+    confirmOverwrite: vi.fn(() => true),
+  };
 }
 
 test('applies a template to the active Layer material and requests a render', async () => {
@@ -45,4 +59,70 @@ test('rejects a template with a different Shader API version before mutation', a
     .rejects.toThrow('Unsupported Shader API version: 1');
   expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
   expect(paper.requestRender).not.toHaveBeenCalled();
+});
+
+test('asks before overwriting a dirty Editor session and cancels without a write', async () => {
+  const { firstMaterial, paper } = makePaper();
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'layer-1' }, true);
+  editor.confirmOverwrite.mockReturnValue(false);
+
+  await expect(applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 2 }, editor))
+    .resolves.toBe(false);
+
+  expect(editor.confirmOverwrite).toHaveBeenCalledOnce();
+  expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
+  expect(firstMaterial.getShaderSource).not.toHaveBeenCalled();
+  expect(editor.session.reset).not.toHaveBeenCalled();
+  expect(paper.requestRender).not.toHaveBeenCalled();
+});
+
+test('resets a matching Editor from the written Material source after application', async () => {
+  const { firstMaterial, paper } = makePaper();
+  firstMaterial.getShaderSource.mockReturnValue('material source after write');
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'layer-1' });
+
+  await expect(applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 2 }, editor))
+    .resolves.toBe(true);
+
+  expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('template');
+  expect(firstMaterial.getShaderSource).toHaveBeenCalledOnce();
+  expect(editor.session.reset).toHaveBeenCalledWith('material source after write');
+});
+
+test('preserves Editor state when template writing fails', async () => {
+  const { firstMaterial, paper } = makePaper();
+  firstMaterial.setShaderSource.mockRejectedValueOnce(new Error('compile failed'));
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'layer-1' });
+
+  await expect(applyShaderTemplateWithEditor(paper, { shaderSource: 'invalid', shaderApiVersion: 2 }, editor))
+    .rejects.toThrow('compile failed');
+
+  expect(firstMaterial.getShaderSource).not.toHaveBeenCalled();
+  expect(editor.session.reset).not.toHaveBeenCalled();
+});
+
+test('does not confirm or reset when the Editor targets a different Layer', async () => {
+  const { firstMaterial, paper } = makePaper();
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'editor-layer' }, true);
+  editor.target = { paperId: 'paper-1', layerId: 'active-layer' };
+
+  await applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 2 }, editor);
+
+  expect(editor.confirmOverwrite).not.toHaveBeenCalled();
+  expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('template');
+  expect(firstMaterial.getShaderSource).toHaveBeenCalledOnce();
+  expect(editor.session.reset).not.toHaveBeenCalled();
+});
+
+test('does not reset if the Editor target changes during application', async () => {
+  const { firstMaterial, paper } = makePaper();
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'layer-1' });
+  editor.session.getSnapshot
+    .mockReturnValueOnce({ target: { paperId: 'paper-1', layerId: 'layer-1' } })
+    .mockReturnValueOnce({ target: { paperId: 'paper-1', layerId: 'layer-2' } });
+
+  await applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 2 }, editor);
+
+  expect(firstMaterial.getShaderSource).toHaveBeenCalledOnce();
+  expect(editor.session.reset).not.toHaveBeenCalled();
 });

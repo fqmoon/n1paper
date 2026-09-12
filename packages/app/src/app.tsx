@@ -34,10 +34,24 @@ type ShaderEditBinding = {
 export interface ActiveLayerShaderPaper {
   readonly layers: {
     readonly active: {
-      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'setShaderSource'>;
+      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource'>;
     } | null;
   };
   requestRender(): void;
+}
+
+interface ShaderTemplateMaterial extends Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource'> {}
+
+interface ShaderTemplateEditorSession {
+  getSnapshot(): { target: ShaderTarget | null };
+  isDirty(): boolean;
+  reset(source: string): void;
+}
+
+export interface ShaderTemplateEditorCoordinator {
+  session: ShaderTemplateEditorSession;
+  target: ShaderTarget | null;
+  confirmOverwrite(): boolean;
 }
 
 export interface AppTemplateStore {
@@ -67,10 +81,10 @@ function describeError(caught: unknown) {
 }
 
 /** Apply a template to the active Layer at call time, never to a stored Brush. */
-export async function applyShaderTemplateToActiveLayer(
+async function writeShaderTemplateToActiveLayer(
   paper: ActiveLayerShaderPaper,
   template: Pick<StoredShaderTemplate, 'shaderSource' | 'shaderApiVersion'>,
-): Promise<void> {
+): Promise<ShaderTemplateMaterial> {
   const activeLayer = paper.layers.active;
   if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
   const material = activeLayer.getBrushMaterial();
@@ -81,6 +95,39 @@ export async function applyShaderTemplateToActiveLayer(
   // not retain a mutable reference to the template record.
   await material.setShaderSource(template.shaderSource.slice());
   paper.requestRender();
+  return material;
+}
+
+export async function applyShaderTemplateToActiveLayer(
+  paper: ActiveLayerShaderPaper,
+  template: Pick<StoredShaderTemplate, 'shaderSource' | 'shaderApiVersion'>,
+): Promise<void> {
+  await writeShaderTemplateToActiveLayer(paper, template);
+}
+
+function hasSameShaderTarget(left: ShaderTarget | null, right: ShaderTarget | null): boolean {
+  return left !== null
+    && right !== null
+    && left.paperId === right.paperId
+    && left.layerId === right.layerId;
+}
+
+/** Coordinate template application with the App-owned Shader Editor session. */
+export async function applyShaderTemplateWithEditor(
+  paper: ActiveLayerShaderPaper,
+  template: Pick<StoredShaderTemplate, 'shaderSource' | 'shaderApiVersion'>,
+  editor: ShaderTemplateEditorCoordinator,
+): Promise<boolean> {
+  const editorTarget = editor.session.getSnapshot().target;
+  const targetMatches = hasSameShaderTarget(editorTarget, editor.target);
+  if (targetMatches && editor.session.isDirty() && !editor.confirmOverwrite()) return false;
+
+  const material = await writeShaderTemplateToActiveLayer(paper, template);
+  const appliedSource = material.getShaderSource();
+  if (targetMatches && hasSameShaderTarget(editor.session.getSnapshot().target, editor.target)) {
+    editor.session.reset(appliedSource);
+  }
+  return true;
 }
 
 function asLibraryTemplate(template: StoredShaderTemplate, isSystem: boolean): LibraryShaderTemplate {
@@ -168,9 +215,21 @@ export function App({
   const applyTemplate = async (template: LibraryShaderTemplate) => {
     const currentPaper = paperRef.current;
     if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
+    const activeLayer = currentPaper.layers.active;
+    const paperId = workspaceRef.current?.getCurrentPaperId();
+    const activeTarget = activeLayer && paperId !== null && paperId !== undefined
+      ? { paperId, layerId: activeLayer.id }
+      : null;
+    const resettableShaderSession = shaderSession as typeof shaderSession & {
+      reset(source: string): void;
+    };
     try {
       inputRef.current?.endActiveStroke();
-      await applyShaderTemplateToActiveLayer(currentPaper, template);
+      await applyShaderTemplateWithEditor(currentPaper, template, {
+        session: resettableShaderSession,
+        target: activeTarget,
+        confirmOverwrite: () => confirm('当前 Shader Editor 有未应用的更改，确定覆盖吗？'),
+      });
     } catch (caught) {
       reportTemplateError(caught);
       throw caught;

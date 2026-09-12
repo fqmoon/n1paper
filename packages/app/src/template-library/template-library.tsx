@@ -6,7 +6,7 @@ import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { ArrowLeft, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { SaveTemplateDialogState, ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
 import styles from './template-library.module.css';
@@ -65,6 +65,13 @@ export function TemplateNameDialog({
   const submittingRef = useRef(false);
   const [name, setName] = useState(defaultName);
   const [invalid, setInvalid] = useState(false);
+  const selectInputOnMount = useCallback((input: HTMLInputElement | null) => {
+    inputRef.current = input;
+    if (input && open) {
+      input.focus();
+      input.select();
+    }
+  }, [open]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -104,14 +111,14 @@ export function TemplateNameDialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className={styles.nameBackdrop} />
-        <DialogPrimitive.Popup className={styles.namePopup} aria-label={title}>
+        <DialogPrimitive.Popup initialFocus={false} className={styles.namePopup} aria-label={title}>
           <div className={styles.nameHeader}>
             <DialogPrimitive.Title className={styles.nameTitle}>{title}</DialogPrimitive.Title>
             {description && <DialogPrimitive.Description className={styles.nameDescription}>{description}</DialogPrimitive.Description>}
           </div>
           <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
             <Input
-              ref={inputRef}
+              ref={selectInputOnMount}
               aria-label={inputLabel}
               aria-invalid={invalid || Boolean(error) ? 'true' : undefined}
               value={name}
