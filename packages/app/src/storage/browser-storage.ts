@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { parseShaderTemplateCollection, isReservedSystemShaderTemplateUuid, type ShaderTemplate } from '../templates/shader-template';
+import { isReservedSystemShaderTemplateUuid, parseShaderTemplate, type ShaderTemplate } from '../templates/shader-template';
 import { createIndexedDatabase, type DatabaseDump, type TransactionAccess } from './indexed-db';
 
 const DATABASE_NAME = 'n1paper';
@@ -10,9 +10,9 @@ const PAPER_METADATA_STORE = 'paper-metadata';
 const PAPER_DATA_STORE = 'paper-data';
 const WORKSPACE_STORE = 'workspace';
 const SHADER_TEMPLATE_STORE = 'shader-templates';
-const SHADER_TEMPLATES_KEY = 'templates';
 const WORKSPACE_METADATA_KEY = 'metadata';
-const STORE_NAMES = [PAPER_METADATA_STORE, PAPER_DATA_STORE, WORKSPACE_STORE, SHADER_TEMPLATE_STORE];
+const WORKSPACE_STORE_NAMES = [PAPER_METADATA_STORE, PAPER_DATA_STORE, WORKSPACE_STORE];
+const STORE_NAMES = [...WORKSPACE_STORE_NAMES, SHADER_TEMPLATE_STORE];
 
 export interface PaperMetadata {
     id: string;
@@ -26,20 +26,22 @@ export interface WorkspaceMetadata {
     currentPaperId: string | null;
 }
 
-export interface ShaderTemplateStorageAccess {
-    getShaderTemplates(): Promise<ShaderTemplate[]>;
-    putShaderTemplates(templates: readonly ShaderTemplate[]): Promise<IDBValidKey>;
-    /** Aliases for callers that use the user-catalogue terminology. */
-    getUserShaderTemplates(): Promise<ShaderTemplate[]>;
-    putUserShaderTemplates(templates: readonly ShaderTemplate[]): Promise<IDBValidKey>;
+export interface ShaderTemplateRecord extends ShaderTemplate {
+    readonly createdAt: number;
 }
 
+/**
+ * Persistence contract for user templates. UUID is the record key; mutation
+ * methods return only completion, rather than IndexedDB's key or transaction.
+ */
 export interface ShaderTemplateStorage {
-    loadShaderTemplates(): Promise<ShaderTemplate[]>;
-    saveShaderTemplates(templates: readonly ShaderTemplate[]): Promise<void>;
+    listShaderTemplates(): Promise<ShaderTemplateRecord[]>;
+    insertShaderTemplate(record: ShaderTemplateRecord): Promise<void>;
+    replaceShaderTemplate(record: ShaderTemplateRecord): Promise<void>;
+    deleteShaderTemplate(uuid: string): Promise<void>;
 }
 
-export interface WorkspaceStorageAccess extends ShaderTemplateStorageAccess {
+export interface WorkspaceStorageAccess {
     listPaperMetadata(): Promise<PaperMetadata[]>;
     getPaperMetadata(id: string): Promise<PaperMetadata | null>;
     countPaperMetadata(): Promise<number>;
@@ -100,18 +102,30 @@ function validateWorkspaceMetadata(metadata: unknown): asserts metadata is Works
     }
 }
 
-function copyShaderTemplates(templates: readonly ShaderTemplate[]): ShaderTemplate[] {
-    return templates.map((template) => ({ ...template }));
+function validateShaderTemplateUuid(uuid: unknown): asserts uuid is string {
+    if (typeof uuid !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uuid)) {
+        throw new TypeError('Shader template uuid must be a canonical UUID');
+    }
 }
 
-function validatePersistedShaderTemplates(value: unknown): ShaderTemplate[] {
-    const templates = parseShaderTemplateCollection(value);
-    for (const template of templates) {
-        if (isReservedSystemShaderTemplateUuid(template.uuid)) {
-            throw new TypeError(`System shader template cannot be persisted: ${template.uuid}`);
-        }
+function validatePersistedShaderTemplateRecord(value: unknown): ShaderTemplateRecord {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        throw new TypeError('Shader template record must be an object');
     }
-    return copyShaderTemplates(templates);
+    const record = value as Record<string, unknown>;
+    const template = parseShaderTemplate(record);
+    if (isReservedSystemShaderTemplateUuid(template.uuid)) {
+        throw new TypeError(`System shader template cannot be persisted: ${template.uuid}`);
+    }
+    if (typeof record.createdAt !== 'number' || !Number.isFinite(record.createdAt)) {
+        throw new TypeError('Shader template createdAt must be a finite number');
+    }
+    return { ...template, createdAt: record.createdAt };
+}
+
+function validateShaderTemplateRecords(value: unknown): ShaderTemplateRecord[] {
+    if (!Array.isArray(value)) throw new TypeError('Stored shader template records must be an array');
+    return value.map(validatePersistedShaderTemplateRecord);
 }
 
 function createWorkspaceAccess(transaction: TransactionAccess): WorkspaceStorageAccess {
@@ -140,23 +154,6 @@ function createWorkspaceAccess(transaction: TransactionAccess): WorkspaceStorage
             if (metadata !== null) validateWorkspaceMetadata(metadata);
             return metadata;
         },
-        async getShaderTemplates() {
-            const templates = await transaction.get<unknown>(SHADER_TEMPLATE_STORE, SHADER_TEMPLATES_KEY);
-            return templates === undefined ? [] : validatePersistedShaderTemplates(templates);
-        },
-        putShaderTemplates(templates) {
-            return transaction.put(
-                SHADER_TEMPLATE_STORE,
-                validatePersistedShaderTemplates(templates),
-                SHADER_TEMPLATES_KEY,
-            );
-        },
-        getUserShaderTemplates() {
-            return this.getShaderTemplates();
-        },
-        putUserShaderTemplates(templates) {
-            return this.putShaderTemplates(templates);
-        },
         addPaperMetadata(metadata) {
             validatePaperMetadata(metadata);
             return transaction.add(PAPER_METADATA_STORE, metadata, metadata.id);
@@ -177,23 +174,45 @@ function createWorkspaceAccess(transaction: TransactionAccess): WorkspaceStorage
 }
 
 export function readWorkspace<T>(operation: (storage: WorkspaceStorageAccess) => Promise<T> | T): Promise<T> {
-    return database.read(STORE_NAMES, (transaction) => operation(createWorkspaceAccess(transaction)));
+    return database.read(WORKSPACE_STORE_NAMES, (transaction) => operation(createWorkspaceAccess(transaction)));
 }
 
 export function writeWorkspace<T>(operation: (storage: WorkspaceStorageAccess) => Promise<T> | T): Promise<T> {
-    return database.write(STORE_NAMES, (transaction) => operation(createWorkspaceAccess(transaction)));
+    return database.write(WORKSPACE_STORE_NAMES, (transaction) => operation(createWorkspaceAccess(transaction)));
 }
 
-export function loadShaderTemplates(): Promise<ShaderTemplate[]> {
-    return readWorkspace((storage) => storage.getShaderTemplates());
+export async function listShaderTemplates(): Promise<ShaderTemplateRecord[]> {
+    return database.read([SHADER_TEMPLATE_STORE], async (transaction) => {
+        const records = await transaction.getAll<unknown>(SHADER_TEMPLATE_STORE);
+        return validateShaderTemplateRecords(records);
+    });
 }
 
-export async function saveShaderTemplates(templates: readonly ShaderTemplate[]): Promise<void> {
-    // Validate and detach before opening the asynchronous transaction. The
-    // caller cannot change what this operation will eventually persist.
-    const safeTemplates = validatePersistedShaderTemplates(templates);
-    await writeWorkspace(async (storage) => {
-        await storage.putShaderTemplates(safeTemplates);
+export async function insertShaderTemplate(record: ShaderTemplateRecord): Promise<void> {
+    const safeRecord = validatePersistedShaderTemplateRecord(record);
+    await database.write([SHADER_TEMPLATE_STORE], async (transaction) => {
+        await transaction.add(SHADER_TEMPLATE_STORE, safeRecord, safeRecord.uuid);
+    });
+}
+
+export async function replaceShaderTemplate(record: ShaderTemplateRecord): Promise<void> {
+    const safeRecord = validatePersistedShaderTemplateRecord(record);
+    await database.write([SHADER_TEMPLATE_STORE], async (transaction) => {
+        const existing = await transaction.get<unknown>(SHADER_TEMPLATE_STORE, safeRecord.uuid);
+        if (existing === undefined) {
+            throw new Error(`Shader template does not exist: ${safeRecord.uuid}`);
+        }
+        await transaction.put(SHADER_TEMPLATE_STORE, safeRecord, safeRecord.uuid);
+    });
+}
+
+export async function deleteShaderTemplate(uuid: string): Promise<void> {
+    validateShaderTemplateUuid(uuid);
+    if (isReservedSystemShaderTemplateUuid(uuid)) {
+        throw new TypeError(`System shader template cannot be persisted: ${uuid}`);
+    }
+    await database.write([SHADER_TEMPLATE_STORE], async (transaction) => {
+        await transaction.delete(SHADER_TEMPLATE_STORE, uuid);
     });
 }
 

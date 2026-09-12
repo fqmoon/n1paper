@@ -9,6 +9,14 @@ export interface ShaderTemplate {
     readonly shaderApiVersion: number;
 }
 
+/**
+ * A user-template directory record. The creation timestamp belongs to the
+ * directory/persistence boundary, not to the UI template model.
+ */
+export interface ShaderTemplateRecord extends ShaderTemplate {
+    readonly createdAt: number;
+}
+
 export type ShaderTemplateDraft = Omit<ShaderTemplate, 'uuid'>;
 export type ShaderTemplateUpdate = Partial<ShaderTemplateDraft>;
 
@@ -77,6 +85,25 @@ export function parseShaderTemplate(value: unknown): ShaderTemplate {
 
 export function copyShaderTemplate(template: ShaderTemplate): ShaderTemplate {
     return copyTemplate(parseShaderTemplate(template));
+}
+
+export function parseShaderTemplateRecord(value: unknown): ShaderTemplateRecord {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        throw new ShaderTemplateValidationError('template record must be an object');
+    }
+    const record = value as Record<string, unknown>;
+    const template = parseShaderTemplate(record);
+    if (typeof record.createdAt !== 'number' || !Number.isFinite(record.createdAt)) {
+        throw new ShaderTemplateValidationError('createdAt must be a finite number');
+    }
+    return {
+        ...template,
+        createdAt: record.createdAt,
+    };
+}
+
+export function copyShaderTemplateRecord(record: ShaderTemplateRecord): ShaderTemplateRecord {
+    return parseShaderTemplateRecord(record);
 }
 
 export function parseShaderTemplateCollection(value: unknown): ShaderTemplate[] {

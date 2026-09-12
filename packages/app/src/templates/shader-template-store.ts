@@ -4,43 +4,91 @@
 import * as browserStorage from '../storage/browser-storage';
 import {
     copyShaderTemplate,
+    copyShaderTemplateRecord,
     createShaderTemplate,
     normalizeShaderTemplateDraft,
     parseShaderTemplate,
-    mergeShaderTemplates,
     parseShaderTemplateCollection,
+    parseShaderTemplateRecord,
+    mergeShaderTemplates,
     ShaderTemplateReadOnlyError,
     type ShaderTemplate,
     type ShaderTemplateDraft,
+    type ShaderTemplateRecord,
     type ShaderTemplateUpdate,
 } from './shader-template';
 
+/**
+ * Repository contract for the user-template directory.
+ *
+ * Listing is needed to initialize the in-memory catalogue. Mutations are
+ * single-record operations with distinct create and update semantics. The
+ * repository owns no ordering or UI-template interpretation.
+ */
 export interface ShaderTemplatePersistence {
-    loadShaderTemplates(): Promise<ShaderTemplate[]>;
-    saveShaderTemplates(templates: readonly ShaderTemplate[]): Promise<void>;
+    listShaderTemplates(): Promise<readonly ShaderTemplateRecord[]>;
+    insertShaderTemplate(record: ShaderTemplateRecord): Promise<void>;
+    replaceShaderTemplate(record: ShaderTemplateRecord): Promise<void>;
+    deleteShaderTemplate(uuid: string): Promise<void>;
 }
 
 export interface ShaderTemplateStoreOptions {
     systemTemplates?: readonly ShaderTemplate[];
     persistence?: ShaderTemplatePersistence;
     createUuid?: () => string;
+    now?: () => Date | number;
+}
+
+function toEpochMilliseconds(value: Date | number): number {
+    const timestamp = value instanceof Date ? value.getTime() : value;
+    if (!Number.isFinite(timestamp)) throw new TypeError('Shader template creation time must be finite');
+    return timestamp;
+}
+
+function compareTemplateRecords(left: ShaderTemplateRecord, right: ShaderTemplateRecord): number {
+    if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt;
+    if (left.uuid === right.uuid) return 0;
+    return left.uuid < right.uuid ? -1 : 1;
+}
+
+function parseShaderTemplateRecords(value: unknown): ShaderTemplateRecord[] {
+    if (!Array.isArray(value)) throw new TypeError('Shader template records must be an array');
+    const records = value.map(parseShaderTemplateRecord);
+    const uuids = new Set<string>();
+    for (const record of records) {
+        if (uuids.has(record.uuid)) {
+            throw new Error(`duplicate uuid: ${record.uuid}`);
+        }
+        uuids.add(record.uuid);
+    }
+    return records;
+}
+
+function sortTemplateRecords(records: readonly ShaderTemplateRecord[]): ShaderTemplateRecord[] {
+    return records.map(copyShaderTemplateRecord).sort(compareTemplateRecords);
 }
 
 /**
  * Owns the merged system/user catalogue. System entries are supplied by the
- * App and are never sent to persistence. Every mutation is persist-then-swap,
- * so a failed write leaves the previous in-memory collection untouched.
+ * App and are never sent to persistence. User records are kept with their
+ * directory timestamp, while all public template methods expose only the
+ * ShaderTemplate content model.
  */
 export class ShaderTemplateStore {
     readonly #persistence: ShaderTemplatePersistence;
     readonly #createUuid: () => string;
+    readonly #now: () => Date | number;
     readonly #systemTemplates: readonly ShaderTemplate[];
     readonly #systemUuids: ReadonlySet<string>;
-    #userTemplates: ShaderTemplate[] = [];
+    #userRecords: ShaderTemplateRecord[] = [];
 
     constructor(options: ShaderTemplateStoreOptions = {}) {
+        // browser-storage supplies the same repository contract in the
+        // integrated App; callers may inject an equivalent repository.
         this.#persistence = options.persistence ?? browserStorage;
         this.#createUuid = options.createUuid ?? (() => crypto.randomUUID());
+        this.#now = options.now ?? (() => new Date());
+
         const systemTemplates = parseShaderTemplateCollection(options.systemTemplates ?? []);
         const systemUuids = new Set<string>();
         for (const template of systemTemplates) {
@@ -54,23 +102,26 @@ export class ShaderTemplateStore {
     }
 
     async initialize(): Promise<readonly ShaderTemplate[]> {
-        const loaded = parseShaderTemplateCollection(await this.#persistence.loadShaderTemplates());
-        for (const template of loaded) {
-            if (this.#systemUuids.has(template.uuid)) {
-                throw new Error(`Persisted shader template conflicts with system uuid: ${template.uuid}`);
+        const loaded = parseShaderTemplateRecords(await this.#persistence.listShaderTemplates());
+        for (const record of loaded) {
+            if (this.#systemUuids.has(record.uuid)) {
+                throw new Error(`Persisted shader template conflicts with system uuid: ${record.uuid}`);
             }
         }
-        // Keep the old collection if loading or validation fails.
-        this.#userTemplates = loaded.map(copyShaderTemplate);
+        // Keep the old directory if listing or validation fails.
+        this.#userRecords = sortTemplateRecords(loaded);
         return this.listTemplates();
     }
 
     listTemplates(): ShaderTemplate[] {
-        return mergeShaderTemplates(this.#systemTemplates, this.#userTemplates);
+        return mergeShaderTemplates(
+            this.#systemTemplates,
+            this.#userRecords.map(copyShaderTemplate),
+        );
     }
 
     listUserTemplates(): ShaderTemplate[] {
-        return this.#userTemplates.map(copyShaderTemplate);
+        return this.#userRecords.map(copyShaderTemplate);
     }
 
     getTemplate(uuid: string): ShaderTemplate | null {
@@ -84,18 +135,22 @@ export class ShaderTemplateStore {
 
     async createTemplate(draft: ShaderTemplateDraft): Promise<ShaderTemplate> {
         const template = createShaderTemplate(normalizeShaderTemplateDraft(draft), this.#createUuid);
-        if (this.#systemUuids.has(template.uuid) || this.#userTemplates.some((candidate) => candidate.uuid === template.uuid)) {
+        if (this.#systemUuids.has(template.uuid) || this.#userRecords.some((record) => record.uuid === template.uuid)) {
             throw new Error(`Shader template uuid already exists: ${template.uuid}`);
         }
-        const next = [...this.#userTemplates, template];
-        await this.#saveAndSwap(next);
+        const record: ShaderTemplateRecord = {
+            ...template,
+            createdAt: toEpochMilliseconds(this.#now()),
+        };
+        await this.#persistence.insertShaderTemplate(copyShaderTemplateRecord(record));
+        this.#mergeUserRecord(record);
         return copyShaderTemplate(template);
     }
 
     async renameTemplate(uuid: string, name: string): Promise<ShaderTemplate> {
         this.#assertUserTemplate(uuid);
         const candidate = parseShaderTemplate({
-            ...this.#requireUserTemplate(uuid),
+            ...this.#requireUserRecord(uuid),
             name,
         });
         return this.#updateUserTemplate(uuid, candidate);
@@ -106,8 +161,8 @@ export class ShaderTemplateStore {
         if (update === null || typeof update !== 'object') {
             throw new TypeError('Shader template update must be an object');
         }
-        const current = this.#requireUserTemplate(uuid);
-        const proposedUuid = (update as unknown as Record<string, unknown>).uuid;
+        const current = this.#requireUserRecord(uuid);
+        const proposedUuid = (update as { uuid?: unknown }).uuid;
         if (proposedUuid !== undefined && proposedUuid !== uuid) {
             throw new Error('Shader template uuid is immutable');
         }
@@ -115,7 +170,7 @@ export class ShaderTemplateStore {
         return this.#updateUserTemplate(uuid, candidate);
     }
 
-    /** Replace a user template by UUID; its identity cannot be changed. */
+    /** Replace a user template by UUID; its identity and creation time persist. */
     async overwriteTemplate(template: ShaderTemplate): Promise<ShaderTemplate> {
         this.#assertUserTemplate(template.uuid);
         const candidate = parseShaderTemplate(template);
@@ -124,8 +179,8 @@ export class ShaderTemplateStore {
 
     async deleteTemplate(uuid: string): Promise<void> {
         this.#assertUserTemplate(uuid);
-        const next = this.#userTemplates.filter((template) => template.uuid !== uuid);
-        await this.#saveAndSwap(next);
+        await this.#persistence.deleteShaderTemplate(uuid);
+        this.#removeUserRecord(uuid);
     }
 
     // Explicit aliases make the CRUD vocabulary usable by UI code without
@@ -138,34 +193,35 @@ export class ShaderTemplateStore {
     remove(uuid: string): Promise<void> { return this.deleteTemplate(uuid); }
 
     async #updateUserTemplate(uuid: string, candidate: ShaderTemplate): Promise<ShaderTemplate> {
-        const index = this.#userTemplates.findIndex((template) => template.uuid === uuid);
-        if (index < 0) throw new Error(`Shader template not found: ${uuid}`);
-        const next = [...this.#userTemplates];
-        next[index] = copyShaderTemplate(candidate);
-        await this.#saveAndSwap(next);
+        const current = this.#requireUserRecord(uuid);
+        const record: ShaderTemplateRecord = {
+            ...candidate,
+            createdAt: current.createdAt,
+        };
+        await this.#persistence.replaceShaderTemplate(copyShaderTemplateRecord(record));
+        this.#mergeUserRecord(record);
         return copyShaderTemplate(candidate);
     }
 
-    async #saveAndSwap(next: readonly ShaderTemplate[]): Promise<void> {
-        const validated = parseShaderTemplateCollection(next);
-        for (const template of validated) {
-            if (this.#systemUuids.has(template.uuid)) {
-                throw new ShaderTemplateReadOnlyError(template.uuid);
-            }
-        }
-        await this.#persistence.saveShaderTemplates(validated.map(copyShaderTemplate));
-        this.#userTemplates = validated.map(copyShaderTemplate);
+    #mergeUserRecord(record: ShaderTemplateRecord): void {
+        const next = this.#userRecords.filter((candidate) => candidate.uuid !== record.uuid);
+        next.push(copyShaderTemplateRecord(record));
+        this.#userRecords = sortTemplateRecords(next);
+    }
+
+    #removeUserRecord(uuid: string): void {
+        this.#userRecords = this.#userRecords.filter((record) => record.uuid !== uuid);
     }
 
     #assertUserTemplate(uuid: string): void {
         if (this.#systemUuids.has(uuid)) throw new ShaderTemplateReadOnlyError(uuid);
-        this.#requireUserTemplate(uuid);
+        this.#requireUserRecord(uuid);
     }
 
-    #requireUserTemplate(uuid: string): ShaderTemplate {
-        const template = this.#userTemplates.find((candidate) => candidate.uuid === uuid);
-        if (template === undefined) throw new Error(`Shader template not found: ${uuid}`);
-        return template;
+    #requireUserRecord(uuid: string): ShaderTemplateRecord {
+        const record = this.#userRecords.find((candidate) => candidate.uuid === uuid);
+        if (record === undefined) throw new Error(`Shader template not found: ${uuid}`);
+        return record;
     }
 }
 

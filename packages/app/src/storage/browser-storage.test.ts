@@ -69,7 +69,7 @@ test('rejects schema version 1 without upgrading it', async () => {
 test('migrates schema version 2 by adding the template store', async () => {
     await createPaperDatabase(2);
 
-    await expect(storage.readWorkspace((database) => database.getShaderTemplates())).resolves.toEqual([]);
+    await expect(storage.listShaderTemplates()).resolves.toEqual([]);
     await expect(readPaperDatabaseVersion()).resolves.toBe(3);
 });
 
@@ -151,41 +151,92 @@ test('workspace access updates and deletes related records in one transaction', 
     await expect(storage.readWorkspace((database) => database.getPaperData('a'))).resolves.toBeNull();
 });
 
-test('stores only copied user shader templates and reloads them', async () => {
-    const template = {
+test('stores independent copied records keyed by UUID', async () => {
+    const first = {
         uuid: '00000000-0000-4000-8000-000000000010',
         name: '  Pencil  ',
         shaderSource: '@vertex fn vertex() {}',
         shaderApiVersion: 2,
+        createdAt: 200,
     };
-    await storage.saveShaderTemplates([template]);
-    template.name = 'mutated';
+    const second = {
+        uuid: '00000000-0000-4000-8000-000000000011',
+        name: 'Pen',
+        shaderSource: '@fragment fn fragment() {}',
+        shaderApiVersion: 2,
+        createdAt: 100,
+    };
+    await storage.insertShaderTemplate(first);
+    await storage.insertShaderTemplate(second);
+    first.name = 'mutated';
 
-    await expect(storage.loadShaderTemplates()).resolves.toEqual([{
-        ...template,
-        name: 'Pencil',
-    }]);
-    const loaded = await storage.loadShaderTemplates();
+    await expect(storage.listShaderTemplates()).resolves.toEqual([
+        { ...first, name: 'Pencil' },
+        second,
+    ]);
+    const loaded = await storage.listShaderTemplates();
     Object.assign(loaded[0], { name: 'changed outside storage' });
-    await expect(storage.loadShaderTemplates()).resolves.toEqual([{
-        ...template,
-        name: 'Pencil',
-    }]);
+    await expect(storage.listShaderTemplates()).resolves.toEqual([
+        { ...first, name: 'Pencil' },
+        second,
+    ]);
+    await expect(storage.dumpWorkspace()).resolves.toMatchObject({
+        stores: expect.arrayContaining([{
+            name: 'shader-templates',
+            records: [
+                { key: first.uuid, value: { ...first, name: 'Pencil' } },
+                { key: second.uuid, value: second },
+            ],
+        }]),
+    });
 });
 
-test('rejects persisted system templates and invalid template collections', async () => {
-    await expect(storage.saveShaderTemplates([{
+test('insert does not overwrite an existing UUID, while replace strictly updates and delete removes records', async () => {
+    const first = {
+        uuid: '00000000-0000-4000-8000-000000000010',
+        name: 'First',
+        shaderSource: 'first',
+        shaderApiVersion: 2,
+        createdAt: 1,
+    };
+    const replacement = { ...first, name: 'Replacement', createdAt: 2 };
+    await expect(storage.replaceShaderTemplate(first)).rejects.toThrow(
+        `Shader template does not exist: ${first.uuid}`,
+    );
+    await expect(storage.listShaderTemplates()).resolves.toEqual([]);
+
+    await storage.insertShaderTemplate(first);
+    await expect(storage.insertShaderTemplate(replacement)).rejects.toBeTruthy();
+    await expect(storage.listShaderTemplates()).resolves.toEqual([first]);
+
+    await storage.replaceShaderTemplate(replacement);
+    await expect(storage.listShaderTemplates()).resolves.toEqual([replacement]);
+    await storage.deleteShaderTemplate(first.uuid);
+    await expect(storage.listShaderTemplates()).resolves.toEqual([]);
+});
+
+test('rejects system templates and invalid template records', async () => {
+    await expect(storage.insertShaderTemplate({
         uuid: '00000000-0000-4000-8000-000000000001',
         name: 'System',
         shaderSource: 'source',
         shaderApiVersion: 2,
-    }])).rejects.toThrow(/cannot be persisted/);
-    await expect(storage.saveShaderTemplates([{
+        createdAt: 1,
+    })).rejects.toThrow(/cannot be persisted/);
+    await expect(storage.insertShaderTemplate({
         uuid: '00000000-0000-4000-8000-000000000010',
         name: ' ',
         shaderSource: 'source',
         shaderApiVersion: 2,
-    }])).rejects.toThrow(/name/);
+        createdAt: 1,
+    })).rejects.toThrow(/name/);
+    await expect(storage.insertShaderTemplate({
+        uuid: '00000000-0000-4000-8000-000000000010',
+        name: 'Valid',
+        shaderSource: 'source',
+        shaderApiVersion: 2,
+        createdAt: Number.NaN,
+    })).rejects.toThrow(/createdAt/);
 });
 
 test('paper byte writes reject values other than Uint8Array', async () => {
