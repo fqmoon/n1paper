@@ -14,8 +14,7 @@ import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPaper, type ToolbarPreset } from './toolbar/toolbar';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
-import { ShaderTemplateStore } from './templates/shader-template-store';
-import { SYSTEM_SHADER_TEMPLATES } from './templates/system-shader-templates';
+import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
 import { ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateLibraryDialogProps } from './template-library';
 
@@ -55,11 +54,10 @@ export interface ShaderTemplateEditorCoordinator {
 }
 
 export interface AppTemplateStore {
-  initialize(): Promise<readonly StoredShaderTemplate[]>;
-  listTemplates(): readonly StoredShaderTemplate[];
-  isSystemTemplate(uuid: string): boolean;
-  createTemplate(draft: Omit<StoredShaderTemplate, 'uuid'>): Promise<StoredShaderTemplate>;
-  renameTemplate(uuid: string, name: string): Promise<StoredShaderTemplate>;
+  initialize(): Promise<readonly ShaderTemplateDirectoryItem[]>;
+  listTemplates(): readonly ShaderTemplateDirectoryItem[];
+  createTemplate(draft: Omit<ShaderTemplateDirectoryItem, 'uuid' | 'source'>): Promise<ShaderTemplateDirectoryItem>;
+  renameTemplate(uuid: string, name: string): Promise<ShaderTemplateDirectoryItem>;
   deleteTemplate(uuid: string): Promise<void>;
 }
 
@@ -130,16 +128,6 @@ export async function applyShaderTemplateWithEditor(
   return true;
 }
 
-function asLibraryTemplate(template: StoredShaderTemplate, isSystem: boolean): LibraryShaderTemplate {
-  return {
-    uuid: template.uuid,
-    name: template.name,
-    shaderSource: template.shaderSource,
-    shaderApiVersion: template.shaderApiVersion,
-    source: isSystem ? 'system' : 'user',
-  };
-}
-
 function defaultTemplateName(now = new Date()) {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `未命名 ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -160,7 +148,7 @@ export function App({
   templateStore: suppliedTemplateStore,
   TemplateLibrary: TemplateLibraryView = ShaderTemplateLibraryDialog,
 }: AppProps = {}) {
-  const [templateStore] = useState(() => suppliedTemplateStore ?? new ShaderTemplateStore({ systemTemplates: SYSTEM_SHADER_TEMPLATES }));
+  const [templateStore] = useState(() => suppliedTemplateStore ?? new ShaderTemplateManager());
   const [templates, setTemplates] = useState<readonly LibraryShaderTemplate[]>([]);
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
   const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
@@ -184,7 +172,7 @@ export function App({
   const templateInitializationRef = useRef<Promise<void> | null>(null);
 
   const refreshTemplates = () => {
-    setTemplates(templateStore.listTemplates().map((template) => asLibraryTemplate(template, templateStore.isSystemTemplate(template.uuid))));
+    setTemplates(templateStore.listTemplates());
   };
 
   const reportTemplateError = (caught: unknown) => {
@@ -298,7 +286,12 @@ export function App({
       if (!disposed) refreshTemplates();
     });
     templateInitializationRef.current = initialization;
-    void initialization.catch((caught) => { if (!disposed) reportTemplateError(caught); });
+    void initialization.catch((caught) => {
+      if (!disposed) {
+        refreshTemplates();
+        reportTemplateError(caught);
+      }
+    });
     return () => { disposed = true; };
   }, [templateStore]);
 

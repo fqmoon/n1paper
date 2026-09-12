@@ -20,17 +20,9 @@ export interface ShaderTemplateRecord extends ShaderTemplate {
 export type ShaderTemplateDraft = Omit<ShaderTemplate, 'uuid'>;
 export type ShaderTemplateUpdate = Partial<ShaderTemplateDraft>;
 
-/**
- * The UUID namespace reserved for templates shipped by the App.
- *
- * The catalogue is deliberately not defined here: the renderer may add system
- * templates without making their source part of the persistence format. A
- * caller supplies that catalogue to ShaderTemplateStore, and its UUIDs remain
- * system-owned for the lifetime of the store.
- */
+/** Stable identity for the default App-shipped system template. */
 export const SYSTEM_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000001';
 export const DEFAULT_SHADER_TEMPLATE_UUID = SYSTEM_SHADER_TEMPLATE_UUID;
-export const SYSTEM_SHADER_TEMPLATE_UUIDS = [SYSTEM_SHADER_TEMPLATE_UUID] as const;
 
 export class ShaderTemplateReadOnlyError extends Error {
     constructor(uuid: string) {
@@ -119,22 +111,6 @@ export function parseShaderTemplateCollection(value: unknown): ShaderTemplate[] 
     return templates;
 }
 
-/** Merge in display order: all system templates, then all user templates. */
-export function mergeShaderTemplates(
-    systemTemplates: readonly ShaderTemplate[],
-    userTemplates: readonly ShaderTemplate[],
-): ShaderTemplate[] {
-    const systems = parseShaderTemplateCollection(systemTemplates);
-    const users = parseShaderTemplateCollection(userTemplates);
-    const systemUuids = new Set(systems.map((template) => template.uuid));
-    for (const template of users) {
-        if (systemUuids.has(template.uuid)) {
-            throw new ShaderTemplateValidationError(`user uuid conflicts with system uuid: ${template.uuid}`);
-        }
-    }
-    return [...systems, ...users].map(copyTemplate);
-}
-
 export function normalizeShaderTemplateDraft(value: unknown): ShaderTemplateDraft {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
         throw new ShaderTemplateValidationError('template draft must be an object');
@@ -151,10 +127,6 @@ export function normalizeShaderTemplateDraft(value: unknown): ShaderTemplateDraf
         shaderSource: parsed.shaderSource,
         shaderApiVersion: parsed.shaderApiVersion,
     };
-}
-
-export function isReservedSystemShaderTemplateUuid(uuid: string): boolean {
-    return (SYSTEM_SHADER_TEMPLATE_UUIDS as readonly string[]).includes(uuid);
 }
 
 export function isSameShaderTemplate(left: ShaderTemplate, right: ShaderTemplate): boolean {

@@ -23,10 +23,6 @@ function describeError(error: unknown) {
   return '操作失败，发生未知错误';
 }
 
-function isSystemTemplate(template: ShaderTemplate) {
-  return template.source === 'system' || template.source === 'builtin' || template.source === 'built-in';
-}
-
 function resolveCompatibility(
   compatibility: ShaderTemplateCompatibilityInput | undefined,
   template: ShaderTemplate,
@@ -268,10 +264,10 @@ export function ShaderTemplateLibrary({
               <button className={styles.action} type="button" onClick={() => void applySelected()} disabled={busyAction !== null || compatibilityStatus?.compatible === false}>
                 {busyAction === 'apply' ? '应用中…' : '应用'}
               </button>
-              {!isSystemTemplate(selectedTemplate) && onRenameTemplate && (
+              {selectedTemplate.source === 'user' && onRenameTemplate && (
                 <button className={styles.action} type="button" onClick={() => setNameDialog({ uuid: selectedTemplate.uuid })} disabled={busyAction !== null}>重命名</button>
               )}
-              {!isSystemTemplate(selectedTemplate) && onDeleteTemplate && (
+              {selectedTemplate.source === 'user' && onDeleteTemplate && (
                 <button className={`${styles.action} ${styles.danger}`} type="button" onClick={() => setDeleteUuid(selectedTemplate.uuid)} disabled={busyAction !== null}>删除</button>
               )}
             </div>

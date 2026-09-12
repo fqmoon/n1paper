@@ -215,14 +215,7 @@ test('insert does not overwrite an existing UUID, while replace strictly updates
     await expect(storage.listShaderTemplates()).resolves.toEqual([]);
 });
 
-test('rejects system templates and invalid template records', async () => {
-    await expect(storage.insertShaderTemplate({
-        uuid: '00000000-0000-4000-8000-000000000001',
-        name: 'System',
-        shaderSource: 'source',
-        shaderApiVersion: 2,
-        createdAt: 1,
-    })).rejects.toThrow(/cannot be persisted/);
+test('rejects invalid template records', async () => {
     await expect(storage.insertShaderTemplate({
         uuid: '00000000-0000-4000-8000-000000000010',
         name: ' ',

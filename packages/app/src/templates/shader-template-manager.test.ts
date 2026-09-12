@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { expect, test } from 'vitest';
+
+import {
+    ShaderTemplateReadOnlyError,
+    type ShaderTemplate,
+    type ShaderTemplateRecord,
+} from './shader-template';
+import { ShaderTemplateManager } from './shader-template-manager';
+import {
+    UserShaderTemplateStore,
+    type UserShaderTemplatePersistence,
+} from './user-shader-template-store';
+
+const systemTemplate: ShaderTemplate = {
+    uuid: '00000000-0000-4000-8000-000000000001',
+    name: 'System',
+    shaderSource: 'system source',
+    shaderApiVersion: 2,
+};
+
+function record(uuid: string, name: string, createdAt: number): ShaderTemplateRecord {
+    return {
+        uuid,
+        name,
+        shaderSource: `${name} source`,
+        shaderApiVersion: 2,
+        createdAt,
+    };
+}
+
+function persistence(initial: ShaderTemplateRecord[] = []): UserShaderTemplatePersistence {
+    let records = initial.map((item) => ({ ...item }));
+    return {
+        async listShaderTemplates() {
+            return records.map((item) => ({ ...item }));
+        },
+        async insertShaderTemplate(item) {
+            records = [...records, { ...item }];
+        },
+        async replaceShaderTemplate(item) {
+            records = records.map((candidate) => candidate.uuid === item.uuid ? { ...item } : candidate);
+        },
+        async deleteShaderTemplate(uuid) {
+            records = records.filter((item) => item.uuid !== uuid);
+        },
+    };
+}
+
+test('returns complete source-tagged entries with systems first and sorted users', async () => {
+    const store = new UserShaderTemplateStore({
+        persistence: persistence([
+            record('00000000-0000-4000-8000-000000000011', 'Later UUID', 100),
+            record('00000000-0000-4000-8000-000000000010', 'Earlier UUID', 100),
+        ]),
+    });
+    const manager = new ShaderTemplateManager({ systemTemplates: [systemTemplate], userStore: store });
+
+    await expect(manager.initialize()).resolves.toEqual([
+        { ...systemTemplate, source: 'system' },
+        {
+            uuid: '00000000-0000-4000-8000-000000000010',
+            name: 'Earlier UUID',
+            shaderSource: 'Earlier UUID source',
+            shaderApiVersion: 2,
+            source: 'user',
+        },
+        {
+            uuid: '00000000-0000-4000-8000-000000000011',
+            name: 'Later UUID',
+            shaderSource: 'Later UUID source',
+            shaderApiVersion: 2,
+            source: 'user',
+        },
+    ]);
+});
+
+test('keeps systems visible when initialization fails and rejects the error', async () => {
+    const store = new UserShaderTemplateStore({
+        persistence: {
+            ...persistence(),
+            async listShaderTemplates() {
+                throw new Error('storage unavailable');
+            },
+        },
+    });
+    const manager = new ShaderTemplateManager({ systemTemplates: [systemTemplate], userStore: store });
+
+    await expect(manager.initialize()).rejects.toThrow('storage unavailable');
+    expect(manager.listTemplates()).toEqual([{ ...systemTemplate, source: 'system' }]);
+    await expect(manager.createTemplate({ name: 'Blocked', shaderSource: 'source', shaderApiVersion: 2 }))
+        .rejects.toThrow(/directory is unavailable/);
+});
+
+test('manager owns system protection and UUID conflict checks', async () => {
+    const store = new UserShaderTemplateStore({
+        persistence: persistence([record('00000000-0000-4000-8000-000000000010', 'User', 100)]),
+    });
+    const manager = new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        userStore: store,
+        createUuid: () => systemTemplate.uuid,
+    });
+    await manager.initialize();
+
+    await expect(manager.renameTemplate(systemTemplate.uuid, 'Changed'))
+        .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
+    await expect(manager.updateTemplate(systemTemplate.uuid, { name: 'Changed' }))
+        .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
+    await expect(manager.overwriteTemplate({ ...systemTemplate, name: 'Changed' }))
+        .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
+    await expect(manager.deleteTemplate(systemTemplate.uuid))
+        .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
+    await expect(manager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 2 }))
+        .rejects.toThrow(/already exists/);
+
+    const userConflictManager = new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        userStore: store,
+        createUuid: () => '00000000-0000-4000-8000-000000000010',
+    });
+    await userConflictManager.initialize();
+    await expect(userConflictManager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 2 }))
+        .rejects.toThrow(/already exists/);
+});
+
+test('manager rejects persisted records conflicting with any supplied system UUID', async () => {
+    const customSystem: ShaderTemplate = { ...systemTemplate, uuid: '00000000-0000-4000-8000-000000000099' };
+    const store = new UserShaderTemplateStore({
+        persistence: persistence([record(customSystem.uuid, 'Conflicting user', 100)]),
+    });
+    const manager = new ShaderTemplateManager({ systemTemplates: [customSystem], userStore: store });
+
+    await expect(manager.initialize()).rejects.toThrow(/conflicts with system uuid/);
+    expect(manager.listTemplates()).toEqual([{ ...customSystem, source: 'system' }]);
+    expect(store.listTemplateRecords()).toEqual([]);
+});

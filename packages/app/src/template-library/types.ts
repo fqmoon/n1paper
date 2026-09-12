@@ -7,7 +7,7 @@ export interface ShaderTemplate {
   name: string;
   shaderSource: string;
   shaderApiVersion: number;
-  source: 'system' | 'user' | (string & {});
+  source: 'system' | 'user';
 }
 
 export interface ShaderTemplateCompatibility {

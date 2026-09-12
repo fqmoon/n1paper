@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { isReservedSystemShaderTemplateUuid, parseShaderTemplate, type ShaderTemplate } from '../templates/shader-template';
+import { parseShaderTemplate, type ShaderTemplate } from '../templates/shader-template';
 import { createIndexedDatabase, type DatabaseDump, type TransactionAccess } from './indexed-db';
 
 const DATABASE_NAME = 'n1paper';
@@ -114,9 +114,6 @@ function validatePersistedShaderTemplateRecord(value: unknown): ShaderTemplateRe
     }
     const record = value as Record<string, unknown>;
     const template = parseShaderTemplate(record);
-    if (isReservedSystemShaderTemplateUuid(template.uuid)) {
-        throw new TypeError(`System shader template cannot be persisted: ${template.uuid}`);
-    }
     if (typeof record.createdAt !== 'number' || !Number.isFinite(record.createdAt)) {
         throw new TypeError('Shader template createdAt must be a finite number');
     }
@@ -208,9 +205,6 @@ export async function replaceShaderTemplate(record: ShaderTemplateRecord): Promi
 
 export async function deleteShaderTemplate(uuid: string): Promise<void> {
     validateShaderTemplateUuid(uuid);
-    if (isReservedSystemShaderTemplateUuid(uuid)) {
-        throw new TypeError(`System shader template cannot be persisted: ${uuid}`);
-    }
     await database.write([SHADER_TEMPLATE_STORE], async (transaction) => {
         await transaction.delete(SHADER_TEMPLATE_STORE, uuid);
     });

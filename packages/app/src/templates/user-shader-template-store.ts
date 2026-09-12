@@ -8,47 +8,33 @@ import {
     createShaderTemplate,
     normalizeShaderTemplateDraft,
     parseShaderTemplate,
-    parseShaderTemplateCollection,
     parseShaderTemplateRecord,
-    mergeShaderTemplates,
-    ShaderTemplateReadOnlyError,
     type ShaderTemplate,
     type ShaderTemplateDraft,
     type ShaderTemplateRecord,
     type ShaderTemplateUpdate,
 } from './shader-template';
 
-/**
- * Repository contract for the user-template directory.
- *
- * Listing is needed to initialize the in-memory catalogue. Mutations are
- * single-record operations with distinct create and update semantics. The
- * repository owns no ordering or UI-template interpretation.
- */
-export interface ShaderTemplatePersistence {
+/** Persistence contract for user shader-template records only. */
+export interface UserShaderTemplatePersistence {
     listShaderTemplates(): Promise<readonly ShaderTemplateRecord[]>;
     insertShaderTemplate(record: ShaderTemplateRecord): Promise<void>;
     replaceShaderTemplate(record: ShaderTemplateRecord): Promise<void>;
     deleteShaderTemplate(uuid: string): Promise<void>;
 }
 
-export interface ShaderTemplateStoreOptions {
-    systemTemplates?: readonly ShaderTemplate[];
-    persistence?: ShaderTemplatePersistence;
+export interface UserShaderTemplateStoreOptions {
+    persistence?: UserShaderTemplatePersistence;
     createUuid?: () => string;
     now?: () => Date | number;
 }
+
+export type UserShaderTemplateLoadValidator = (records: readonly ShaderTemplateRecord[]) => void;
 
 function toEpochMilliseconds(value: Date | number): number {
     const timestamp = value instanceof Date ? value.getTime() : value;
     if (!Number.isFinite(timestamp)) throw new TypeError('Shader template creation time must be finite');
     return timestamp;
-}
-
-function compareTemplateRecords(left: ShaderTemplateRecord, right: ShaderTemplateRecord): number {
-    if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt;
-    if (left.uuid === right.uuid) return 0;
-    return left.uuid < right.uuid ? -1 : 1;
 }
 
 function parseShaderTemplateRecords(value: unknown): ShaderTemplateRecord[] {
@@ -64,78 +50,60 @@ function parseShaderTemplateRecords(value: unknown): ShaderTemplateRecord[] {
     return records;
 }
 
-function sortTemplateRecords(records: readonly ShaderTemplateRecord[]): ShaderTemplateRecord[] {
-    return records.map(copyShaderTemplateRecord).sort(compareTemplateRecords);
-}
-
 /**
- * Owns the merged system/user catalogue. System entries are supplied by the
- * App and are never sent to persistence. User records are kept with their
- * directory timestamp, while all public template methods expose only the
- * ShaderTemplate content model.
+ * Owns only persisted user templates. The store does not accept a system
+ * catalogue, merge template kinds, or impose an ordering on user records.
  */
-export class ShaderTemplateStore {
-    readonly #persistence: ShaderTemplatePersistence;
+export class UserShaderTemplateStore {
+    readonly #persistence: UserShaderTemplatePersistence;
     readonly #createUuid: () => string;
     readonly #now: () => Date | number;
-    readonly #systemTemplates: readonly ShaderTemplate[];
-    readonly #systemUuids: ReadonlySet<string>;
     #userRecords: ShaderTemplateRecord[] = [];
 
-    constructor(options: ShaderTemplateStoreOptions = {}) {
-        // browser-storage supplies the same repository contract in the
-        // integrated App; callers may inject an equivalent repository.
+    constructor(options: UserShaderTemplateStoreOptions = {}) {
         this.#persistence = options.persistence ?? browserStorage;
         this.#createUuid = options.createUuid ?? (() => crypto.randomUUID());
         this.#now = options.now ?? (() => new Date());
-
-        const systemTemplates = parseShaderTemplateCollection(options.systemTemplates ?? []);
-        const systemUuids = new Set<string>();
-        for (const template of systemTemplates) {
-            if (systemUuids.has(template.uuid)) {
-                throw new Error(`Duplicate system shader template uuid: ${template.uuid}`);
-            }
-            systemUuids.add(template.uuid);
-        }
-        this.#systemTemplates = systemTemplates.map(copyShaderTemplate);
-        this.#systemUuids = systemUuids;
     }
 
-    async initialize(): Promise<readonly ShaderTemplate[]> {
+    async initialize(validateLoadedRecords?: UserShaderTemplateLoadValidator): Promise<readonly ShaderTemplate[]> {
         const loaded = parseShaderTemplateRecords(await this.#persistence.listShaderTemplates());
-        for (const record of loaded) {
-            if (this.#systemUuids.has(record.uuid)) {
-                throw new Error(`Persisted shader template conflicts with system uuid: ${record.uuid}`);
-            }
-        }
-        // Keep the old directory if listing or validation fails.
-        this.#userRecords = sortTemplateRecords(loaded);
+        validateLoadedRecords?.(loaded.map(copyShaderTemplateRecord));
+        // Keep the old directory if listing or validation fails. The source
+        // order is retained; this store deliberately does not sort records.
+        this.#userRecords = loaded.map(copyShaderTemplateRecord);
         return this.listTemplates();
     }
 
     listTemplates(): ShaderTemplate[] {
-        return mergeShaderTemplates(
-            this.#systemTemplates,
-            this.#userRecords.map(copyShaderTemplate),
-        );
-    }
-
-    listUserTemplates(): ShaderTemplate[] {
         return this.#userRecords.map(copyShaderTemplate);
     }
 
-    getTemplate(uuid: string): ShaderTemplate | null {
-        const template = this.listTemplates().find((candidate) => candidate.uuid === uuid);
-        return template ?? null;
+    listUserTemplates(): ShaderTemplate[] {
+        return this.listTemplates();
     }
 
-    isSystemTemplate(uuid: string): boolean {
-        return this.#systemUuids.has(uuid);
+    /** Return user records, including the directory timestamp used for ordering. */
+    listTemplateRecords(): ShaderTemplateRecord[] {
+        return this.#userRecords.map(copyShaderTemplateRecord);
+    }
+
+    getTemplate(uuid: string): ShaderTemplate | null {
+        const template = this.#userRecords.find((candidate) => candidate.uuid === uuid);
+        return template === undefined ? null : copyShaderTemplate(template);
     }
 
     async createTemplate(draft: ShaderTemplateDraft): Promise<ShaderTemplate> {
-        const template = createShaderTemplate(normalizeShaderTemplateDraft(draft), this.#createUuid);
-        if (this.#systemUuids.has(template.uuid) || this.#userRecords.some((record) => record.uuid === template.uuid)) {
+        return this.createTemplateWithUuid(this.#createUuid(), draft);
+    }
+
+    /**
+     * Create a user record with an identity checked by the owning manager.
+     * This store intentionally does not interpret any UUID as system-owned.
+     */
+    async createTemplateWithUuid(uuid: string, draft: ShaderTemplateDraft): Promise<ShaderTemplate> {
+        const template = createShaderTemplate(normalizeShaderTemplateDraft(draft), () => uuid);
+        if (this.#userRecords.some((record) => record.uuid === template.uuid)) {
             throw new Error(`Shader template uuid already exists: ${template.uuid}`);
         }
         const record: ShaderTemplateRecord = {
@@ -143,7 +111,7 @@ export class ShaderTemplateStore {
             createdAt: toEpochMilliseconds(this.#now()),
         };
         await this.#persistence.insertShaderTemplate(copyShaderTemplateRecord(record));
-        this.#mergeUserRecord(record);
+        this.#appendUserRecord(record);
         return copyShaderTemplate(template);
     }
 
@@ -183,8 +151,6 @@ export class ShaderTemplateStore {
         this.#removeUserRecord(uuid);
     }
 
-    // Explicit aliases make the CRUD vocabulary usable by UI code without
-    // exposing a second state or persistence path.
     list(): ShaderTemplate[] { return this.listTemplates(); }
     get(uuid: string): ShaderTemplate | null { return this.getTemplate(uuid); }
     create(draft: ShaderTemplateDraft): Promise<ShaderTemplate> { return this.createTemplate(draft); }
@@ -199,14 +165,18 @@ export class ShaderTemplateStore {
             createdAt: current.createdAt,
         };
         await this.#persistence.replaceShaderTemplate(copyShaderTemplateRecord(record));
-        this.#mergeUserRecord(record);
+        this.#replaceUserRecord(record);
         return copyShaderTemplate(candidate);
     }
 
-    #mergeUserRecord(record: ShaderTemplateRecord): void {
-        const next = this.#userRecords.filter((candidate) => candidate.uuid !== record.uuid);
-        next.push(copyShaderTemplateRecord(record));
-        this.#userRecords = sortTemplateRecords(next);
+    #appendUserRecord(record: ShaderTemplateRecord): void {
+        this.#userRecords = [...this.#userRecords, copyShaderTemplateRecord(record)];
+    }
+
+    #replaceUserRecord(record: ShaderTemplateRecord): void {
+        this.#userRecords = this.#userRecords.map((candidate) => (
+            candidate.uuid === record.uuid ? copyShaderTemplateRecord(record) : candidate
+        ));
     }
 
     #removeUserRecord(uuid: string): void {
@@ -214,7 +184,6 @@ export class ShaderTemplateStore {
     }
 
     #assertUserTemplate(uuid: string): void {
-        if (this.#systemUuids.has(uuid)) throw new ShaderTemplateReadOnlyError(uuid);
         this.#requireUserRecord(uuid);
     }
 
@@ -225,8 +194,6 @@ export class ShaderTemplateStore {
     }
 }
 
-export { ShaderTemplateStore as ShaderTemplateManager, ShaderTemplateStore as ShaderTemplateLibrary };
-
-export function createShaderTemplateStore(options: ShaderTemplateStoreOptions = {}): ShaderTemplateStore {
-    return new ShaderTemplateStore(options);
+export function createUserShaderTemplateStore(options: UserShaderTemplateStoreOptions = {}): UserShaderTemplateStore {
+    return new UserShaderTemplateStore(options);
 }
