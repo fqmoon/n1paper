@@ -90,6 +90,35 @@ test('routes Escape through the explicit close action without invalid-dismissal 
   expect(document.querySelector('[data-slot="shader-editor-modal"]')!.className).not.toContain('invalidDismissal');
 });
 
+test('opens the shared template library without creating a local template resource', () => {
+  const onOpenTemplateLibrary = vi.fn();
+  renderEditor({ onOpenTemplateLibrary });
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!.click());
+
+  expect(onOpenTemplateLibrary).toHaveBeenCalledOnce();
+});
+
+test('captures an independent draft and API-version snapshot when saving as a template', () => {
+  const onSaveTemplate = vi.fn();
+  renderEditor({ draft: 'template source', shaderApiVersion: 2, onSaveTemplate });
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
+
+  const snapshot = onSaveTemplate.mock.calls[0][0];
+  expect(snapshot).toEqual({ shaderSource: 'template source', shaderApiVersion: 2 });
+  expect(Object.isFrozen(snapshot)).toBe(true);
+
+  const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  act(() => {
+    valueSetter?.call(textarea, 'changed while naming');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  expect(snapshot).toEqual({ shaderSource: 'template source', shaderApiVersion: 2 });
+});
+
 test('applies the draft and remains open', async () => {
   const values = renderEditor({ draft: 'draft source' });
   await act(async () => {

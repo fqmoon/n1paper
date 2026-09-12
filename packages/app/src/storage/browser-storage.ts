@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { parseShaderTemplateCollection, isReservedSystemShaderTemplateUuid, type ShaderTemplate } from '../templates/shader-template';
 import { createIndexedDatabase, type DatabaseDump, type TransactionAccess } from './indexed-db';
 
 const DATABASE_NAME = 'n1paper';
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const PAPER_METADATA_STORE = 'paper-metadata';
 const PAPER_DATA_STORE = 'paper-data';
 const WORKSPACE_STORE = 'workspace';
+const SHADER_TEMPLATE_STORE = 'shader-templates';
+const SHADER_TEMPLATES_KEY = 'templates';
 const WORKSPACE_METADATA_KEY = 'metadata';
-const STORE_NAMES = [PAPER_METADATA_STORE, PAPER_DATA_STORE, WORKSPACE_STORE];
+const STORE_NAMES = [PAPER_METADATA_STORE, PAPER_DATA_STORE, WORKSPACE_STORE, SHADER_TEMPLATE_STORE];
 
 export interface PaperMetadata {
     id: string;
@@ -23,7 +26,20 @@ export interface WorkspaceMetadata {
     currentPaperId: string | null;
 }
 
-export interface WorkspaceStorageAccess {
+export interface ShaderTemplateStorageAccess {
+    getShaderTemplates(): Promise<ShaderTemplate[]>;
+    putShaderTemplates(templates: readonly ShaderTemplate[]): Promise<IDBValidKey>;
+    /** Aliases for callers that use the user-catalogue terminology. */
+    getUserShaderTemplates(): Promise<ShaderTemplate[]>;
+    putUserShaderTemplates(templates: readonly ShaderTemplate[]): Promise<IDBValidKey>;
+}
+
+export interface ShaderTemplateStorage {
+    loadShaderTemplates(): Promise<ShaderTemplate[]>;
+    saveShaderTemplates(templates: readonly ShaderTemplate[]): Promise<void>;
+}
+
+export interface WorkspaceStorageAccess extends ShaderTemplateStorageAccess {
     listPaperMetadata(): Promise<PaperMetadata[]>;
     getPaperMetadata(id: string): Promise<PaperMetadata | null>;
     countPaperMetadata(): Promise<number>;
@@ -47,10 +63,14 @@ const database = createIndexedDatabase({
     name: DATABASE_NAME,
     version: DATABASE_VERSION,
     upgrade(result, _transaction, oldVersion) {
-        if (oldVersion > 0 && oldVersion < DATABASE_VERSION) {
+        // Version 1 was never a supported Workspace schema. Version 2 is
+        // migrated by adding the independent template store below.
+        if (oldVersion > 0 && oldVersion < 2) {
             throw new Error(`IndexedDB schema version ${oldVersion} is not supported; expected ${DATABASE_VERSION}`);
         }
-        for (const storeName of STORE_NAMES) result.createObjectStore(storeName);
+        for (const storeName of STORE_NAMES) {
+            if (!result.objectStoreNames.contains(storeName)) result.createObjectStore(storeName);
+        }
     },
 });
 
@@ -80,6 +100,20 @@ function validateWorkspaceMetadata(metadata: unknown): asserts metadata is Works
     }
 }
 
+function copyShaderTemplates(templates: readonly ShaderTemplate[]): ShaderTemplate[] {
+    return templates.map((template) => ({ ...template }));
+}
+
+function validatePersistedShaderTemplates(value: unknown): ShaderTemplate[] {
+    const templates = parseShaderTemplateCollection(value);
+    for (const template of templates) {
+        if (isReservedSystemShaderTemplateUuid(template.uuid)) {
+            throw new TypeError(`System shader template cannot be persisted: ${template.uuid}`);
+        }
+    }
+    return copyShaderTemplates(templates);
+}
+
 function createWorkspaceAccess(transaction: TransactionAccess): WorkspaceStorageAccess {
     return {
         async listPaperMetadata() {
@@ -106,6 +140,23 @@ function createWorkspaceAccess(transaction: TransactionAccess): WorkspaceStorage
             if (metadata !== null) validateWorkspaceMetadata(metadata);
             return metadata;
         },
+        async getShaderTemplates() {
+            const templates = await transaction.get<unknown>(SHADER_TEMPLATE_STORE, SHADER_TEMPLATES_KEY);
+            return templates === undefined ? [] : validatePersistedShaderTemplates(templates);
+        },
+        putShaderTemplates(templates) {
+            return transaction.put(
+                SHADER_TEMPLATE_STORE,
+                validatePersistedShaderTemplates(templates),
+                SHADER_TEMPLATES_KEY,
+            );
+        },
+        getUserShaderTemplates() {
+            return this.getShaderTemplates();
+        },
+        putUserShaderTemplates(templates) {
+            return this.putShaderTemplates(templates);
+        },
         addPaperMetadata(metadata) {
             validatePaperMetadata(metadata);
             return transaction.add(PAPER_METADATA_STORE, metadata, metadata.id);
@@ -131,6 +182,19 @@ export function readWorkspace<T>(operation: (storage: WorkspaceStorageAccess) =>
 
 export function writeWorkspace<T>(operation: (storage: WorkspaceStorageAccess) => Promise<T> | T): Promise<T> {
     return database.write(STORE_NAMES, (transaction) => operation(createWorkspaceAccess(transaction)));
+}
+
+export function loadShaderTemplates(): Promise<ShaderTemplate[]> {
+    return readWorkspace((storage) => storage.getShaderTemplates());
+}
+
+export async function saveShaderTemplates(templates: readonly ShaderTemplate[]): Promise<void> {
+    // Validate and detach before opening the asynchronous transaction. The
+    // caller cannot change what this operation will eventually persist.
+    const safeTemplates = validatePersistedShaderTemplates(templates);
+    await writeWorkspace(async (storage) => {
+        await storage.putShaderTemplates(safeTemplates);
+    });
 }
 
 /** Return every persisted Workspace record without applying Paper-level interpretation. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
@@ -13,7 +13,11 @@ import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPaper, type ToolbarPreset } from './toolbar/toolbar';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
-import { useShaderEditorSession } from './shader-editor/shader-editor-session';
+import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
+import { ShaderTemplateStore } from './templates/shader-template-store';
+import { SYSTEM_SHADER_TEMPLATES } from './templates/system-shader-templates';
+import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
+import { ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateLibraryDialogProps } from './template-library';
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
@@ -27,6 +31,73 @@ type ShaderEditBinding = {
   autosave: AutosaveScheduler;
 };
 
+export interface ActiveLayerShaderPaper {
+  readonly layers: {
+    readonly active: {
+      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'setShaderSource'>;
+    } | null;
+  };
+  requestRender(): void;
+}
+
+export interface AppTemplateStore {
+  initialize(): Promise<readonly StoredShaderTemplate[]>;
+  listTemplates(): readonly StoredShaderTemplate[];
+  isSystemTemplate(uuid: string): boolean;
+  createTemplate(draft: Omit<StoredShaderTemplate, 'uuid'>): Promise<StoredShaderTemplate>;
+  renameTemplate(uuid: string, name: string): Promise<StoredShaderTemplate>;
+  deleteTemplate(uuid: string): Promise<void>;
+}
+
+export interface AppProps {
+  /** The App-owned store. A default store is assembled when omitted. */
+  templateStore?: AppTemplateStore;
+  /** Kept injectable so the shared library UI remains independently owned. */
+  TemplateLibrary?: ComponentType<ShaderTemplateLibraryDialogProps>;
+}
+
+function describeError(caught: unknown) {
+  if (caught instanceof Error && caught.message) return caught.message;
+  if (typeof caught === 'string' && caught) return caught;
+  if (caught && typeof caught === 'object' && 'message' in caught) {
+    const message = (caught as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return '操作失败，发生未知错误';
+}
+
+/** Apply a template to the active Layer at call time, never to a stored Brush. */
+export async function applyShaderTemplateToActiveLayer(
+  paper: ActiveLayerShaderPaper,
+  template: Pick<StoredShaderTemplate, 'shaderSource' | 'shaderApiVersion'>,
+): Promise<void> {
+  const activeLayer = paper.layers.active;
+  if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
+  const material = activeLayer.getBrushMaterial();
+  if (material.getShaderApiVersion() !== template.shaderApiVersion) {
+    throw new Error(`Unsupported Shader API version: ${template.shaderApiVersion}`);
+  }
+  // Shader source is a primitive immutable value; passing this snapshot does
+  // not retain a mutable reference to the template record.
+  await material.setShaderSource(template.shaderSource.slice());
+  paper.requestRender();
+}
+
+function asLibraryTemplate(template: StoredShaderTemplate, isSystem: boolean): LibraryShaderTemplate {
+  return {
+    uuid: template.uuid,
+    name: template.name,
+    shaderSource: template.shaderSource,
+    shaderApiVersion: template.shaderApiVersion,
+    source: isSystem ? 'system' : 'user',
+  };
+}
+
+function defaultTemplateName(now = new Date()) {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `未命名 ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
 
 function asToolbarPaper(paper: N1Paper): ToolbarPaper {
@@ -38,7 +109,15 @@ const presets: Record<string, ToolbarPreset> = {
   eraser: { label: '橡皮擦', color: '#007aff', id: 'eraser', type: 'eraser' },
 };
 
-export function App() {
+export function App({
+  templateStore: suppliedTemplateStore,
+  TemplateLibrary: TemplateLibraryView = ShaderTemplateLibraryDialog,
+}: AppProps = {}) {
+  const [templateStore] = useState(() => suppliedTemplateStore ?? new ShaderTemplateStore({ systemTemplates: SYSTEM_SHADER_TEMPLATES }));
+  const [templates, setTemplates] = useState<readonly LibraryShaderTemplate[]>([]);
+  const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
+  const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
+  const [saveTemplateDefaultName, setSaveTemplateDefaultName] = useState('');
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [paper, setPaper] = useState<N1Paper | null>(null);
   const [workspaceSession, setWorkspaceSession] = useState<WorkspaceSession | null>(null);
@@ -54,6 +133,25 @@ export function App() {
   const statusElementRef = useRef<HTMLDivElement>(null);
   const workspaceBusyRef = useRef(false);
   const shaderBindingRef = useRef<ShaderEditBinding | null>(null);
+  const pendingTemplateSnapshotRef = useRef<ShaderTemplateSnapshot | null>(null);
+  const templateInitializationRef = useRef<Promise<void> | null>(null);
+
+  const refreshTemplates = () => {
+    setTemplates(templateStore.listTemplates().map((template) => asLibraryTemplate(template, templateStore.isSystemTemplate(template.uuid))));
+  };
+
+  const reportTemplateError = (caught: unknown) => {
+    setError(describeError(caught));
+  };
+
+  const openTemplateLibrary = () => setTemplateLibraryOpen(true);
+  const closeTemplateLibrary = () => {
+    setTemplateLibraryOpen(false);
+    if (saveTemplateDialogOpen) {
+      pendingTemplateSnapshotRef.current = null;
+      setSaveTemplateDialogOpen(false);
+    }
+  };
 
   const applyShaderSource = async (source: string, target: ShaderTarget) => {
     const binding = shaderBindingRef.current;
@@ -66,6 +164,84 @@ export function App() {
 
   const shaderEditor = useShaderEditorSession({ onApply: applyShaderSource });
   const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
+
+  const applyTemplate = async (template: LibraryShaderTemplate) => {
+    const currentPaper = paperRef.current;
+    if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
+    try {
+      inputRef.current?.endActiveStroke();
+      await applyShaderTemplateToActiveLayer(currentPaper, template);
+    } catch (caught) {
+      reportTemplateError(caught);
+      throw caught;
+    }
+  };
+
+  const runTemplateMutation = async (mutation: () => Promise<void>) => {
+    setError('');
+    try {
+      await templateInitializationRef.current;
+      await mutation();
+      refreshTemplates();
+    } catch (caught) {
+      reportTemplateError(caught);
+      throw caught;
+    }
+  };
+
+  const createTemplateFromSnapshot = (name: string) => runTemplateMutation(async () => {
+    const snapshot = pendingTemplateSnapshotRef.current;
+    if (!snapshot) throw new Error('No shader template snapshot is pending');
+    await templateStore.createTemplate({
+      name,
+      shaderSource: snapshot.shaderSource.slice(),
+      shaderApiVersion: snapshot.shaderApiVersion,
+    });
+  });
+
+  const renameTemplate = (uuid: string, name: string) => runTemplateMutation(async () => {
+    await templateStore.renameTemplate(uuid, name);
+  });
+
+  const deleteTemplate = (uuid: string) => runTemplateMutation(async () => {
+    await templateStore.deleteTemplate(uuid);
+  });
+
+  const saveDraftAsTemplate = (snapshot: ShaderTemplateSnapshot) => {
+    // Capture a standalone value before opening the name dialog. In
+    // particular, later editor edits cannot change the pending create.
+    pendingTemplateSnapshotRef.current = Object.freeze({
+      shaderSource: snapshot.shaderSource.slice(),
+      shaderApiVersion: snapshot.shaderApiVersion,
+    });
+    setTemplateLibraryOpen(true);
+    setSaveTemplateDefaultName(defaultTemplateName());
+    setSaveTemplateDialogOpen(true);
+  };
+
+  const templateCompatibility = (template: LibraryShaderTemplate) => {
+    const currentPaper = paperRef.current;
+    const activeLayer = currentPaper?.layers.active;
+    if (!activeLayer) return { compatible: false, reason: '当前没有可用的 active Layer。' };
+    try {
+      const version = activeLayer.getBrushMaterial().getShaderApiVersion();
+      return version === template.shaderApiVersion
+        ? { compatible: true }
+        : { compatible: false, reason: `需要 Shader API ${template.shaderApiVersion}，当前目标为 ${version}。` };
+    } catch (caught) {
+      return { compatible: false, reason: describeError(caught) };
+    }
+  };
+
+  useEffect(() => {
+    let disposed = false;
+    const initialization = templateStore.initialize().then(() => {
+      if (!disposed) refreshTemplates();
+    });
+    templateInitializationRef.current = initialization;
+    void initialization.catch((caught) => { if (!disposed) reportTemplateError(caught); });
+    return () => { disposed = true; };
+  }, [templateStore]);
 
   const openShaderWindow = () => {
     if (shaderTarget) return;
@@ -93,6 +269,17 @@ export function App() {
     if (closed) shaderBindingRef.current = null;
     return closed;
   };
+
+  const saveTemplateDialog = saveTemplateDialogOpen ? {
+    open: true,
+    defaultName: saveTemplateDefaultName,
+    onOpenChange: (open: boolean) => {
+      if (!open) {
+        pendingTemplateSnapshotRef.current = null;
+        setSaveTemplateDialogOpen(false);
+      }
+    },
+  } : undefined;
 
   const selectPreset = (id: string) => {
     const preset = presets[id];
@@ -285,6 +472,7 @@ export function App() {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
               }}
               onEditShader={openShaderWindow}
+              onOpenTemplateLibrary={openTemplateLibrary}
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
             />}
@@ -293,14 +481,31 @@ export function App() {
           </div>
         </main>
       </div>
+      <TemplateLibraryView
+        open={templateLibraryOpen}
+        onOpenChange={(open) => {
+          if (!open) closeTemplateLibrary();
+        }}
+        templates={templates}
+        compatibility={templateCompatibility}
+        onApply={applyTemplate}
+        onCreateTemplate={saveTemplateDialog ? createTemplateFromSnapshot : undefined}
+        onRenameTemplate={renameTemplate}
+        onDeleteTemplate={deleteTemplate}
+        onError={reportTemplateError}
+        saveTemplate={saveTemplateDialog}
+      />
       {shaderTarget && (
         <ShaderEditorWindow
           target={shaderTarget}
           draft={shaderDraft}
           dirty={shaderDirty}
+          shaderApiVersion={shaderBindingRef.current?.material.getShaderApiVersion()}
           onDraftChange={shaderSession.changeDraft}
           onApply={shaderSession.apply}
           onRequestClose={requestShaderClose}
+          onOpenTemplateLibrary={openTemplateLibrary}
+          onSaveTemplate={saveDraftAsTemplate}
         />
       )}
       <div className="workspace-loading" role="status" aria-live="polite" hidden={!loading}>

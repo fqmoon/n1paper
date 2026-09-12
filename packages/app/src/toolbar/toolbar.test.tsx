@@ -71,6 +71,7 @@ function createToolbar() {
       paper.setBrush(new Brush({ baseWidth: brush.baseWidth, color: hexToU32RGBA(color) }));
     },
     onClearLayer: vi.fn(),
+    onOpenTemplateLibrary: vi.fn(),
     onRedo: vi.fn(),
     onSelectPreset: vi.fn(),
     onUndo: vi.fn(),
@@ -122,6 +123,21 @@ test('opens and toggles the Brush Popover only on a repeated active black click'
   expect(callbacks.onSelectPreset).not.toHaveBeenCalled();
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
   act(() => black.click());
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+});
+
+test('opens the shared Shader template library without offering template creation', () => {
+  const callbacks = createToolbar();
+  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+
+  act(() => black.click());
+  const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Shader Templates')!;
+  expect(templateButton).toBeDefined();
+  expect(document.body.textContent).not.toContain('Save as Template');
+  expect(document.body.textContent).not.toContain('Create Template');
+
+  act(() => templateButton.click());
+  expect(callbacks.onOpenTemplateLibrary).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 

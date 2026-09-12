@@ -39,6 +39,7 @@ export interface ToolbarProps {
   onBrushColorChange(color: string): void;
   onClearLayer(): void;
   onEditShader?(): void;
+  onOpenTemplateLibrary?(): void;
   onRedo(): void;
   onSelectPreset(id: string): void;
   onUndo(): void;
@@ -79,6 +80,7 @@ export function Toolbar({
   onBrushColorChange,
   onClearLayer,
   onEditShader,
+  onOpenTemplateLibrary,
   onRedo,
   onSelectPreset,
   onUndo,
@@ -125,6 +127,7 @@ export function Toolbar({
         onWidthChange={onBrushWidthChange}
         onColorChange={onBrushColorChange}
         onEditShader={() => { setOpenPopover(null); onEditShader?.(); }}
+        onOpenTemplateLibrary={() => { setOpenPopover(null); onOpenTemplateLibrary?.(); }}
       >
         {button}
       </BrushPopover>

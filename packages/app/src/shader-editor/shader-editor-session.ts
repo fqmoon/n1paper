@@ -11,8 +11,24 @@ export interface ShaderEditorSessionSnapshot {
   committedSource: string;
 }
 
+/**
+ * The value handed to the shared template library. It intentionally contains
+ * no editor/session identity: saving a template is a snapshot operation, not
+ * an update to the current Brush Material.
+ */
+export interface ShaderTemplateSnapshot {
+  readonly shaderSource: string;
+  readonly shaderApiVersion: number;
+}
+
+/** Capture an immutable, standalone template value at the point of activation. */
+export function createShaderTemplateSnapshot(shaderSource: string, shaderApiVersion: number): ShaderTemplateSnapshot {
+  return Object.freeze({ shaderSource, shaderApiVersion });
+}
+
 export interface ShaderEditorSessionOptions {
   onApply?(source: string, target: ShaderTarget): void | Promise<void>;
+  onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
   confirmDiscard?(message: string): boolean;
 }
 
@@ -115,6 +131,18 @@ export class ShaderEditorSession {
       return Promise.resolve();
     }
     return Promise.resolve(applyResult).then(commit);
+  };
+
+  /**
+   * Capture the current draft before handing control to the name flow. The
+   * callback receives a frozen value, so edits made while it asks for a name
+   * cannot alter the template that will eventually be created.
+   */
+  saveAsTemplate = (shaderApiVersion: number): ShaderTemplateSnapshot | null => {
+    if (!this.snapshot.target || !this.sessionToken) return null;
+    const snapshot = createShaderTemplateSnapshot(this.snapshot.draft, shaderApiVersion);
+    this.options.onSaveTemplate?.(snapshot);
+    return snapshot;
   };
 
 }

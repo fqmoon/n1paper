@@ -2,11 +2,15 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { CircleHelp, X } from 'lucide-react';
+import { CircleHelp, Library, Save, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import shaderApiV2Documentation from 'n1paper/shader-api-v2.md?raw';
 
+import {
+  createShaderTemplateSnapshot,
+  type ShaderTemplateSnapshot,
+} from './shader-editor-session';
 import styles from './shader-editor-window.module.css';
 
 export interface ShaderTarget { paperId: string; layerId: string; }
@@ -21,23 +25,32 @@ function describeApplyError(error: unknown) {
   return '应用失败，发生未知错误';
 }
 
-interface ShaderEditorWindowProps {
+export interface ShaderEditorWindowProps {
   target: ShaderTarget;
   draft: string;
+  /** The version belongs to the active Brush Material and is supplied by App. */
+  shaderApiVersion?: number;
   /** Dirty state is computed by the session boundary, not by this view. */
   dirty: boolean;
   onDraftChange(draft: string): void;
   onApply(source: string): void | Promise<void>;
   onRequestClose(): boolean;
+  /** Opens the application-owned shared template library; this view owns no library. */
+  onOpenTemplateLibrary?(): void;
+  /** Starts the name flow with a snapshot captured synchronously from the active draft. */
+  onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
 }
 
 export function ShaderEditorWindow({
   target,
   draft,
+  shaderApiVersion,
   dirty,
   onDraftChange,
   onApply,
   onRequestClose,
+  onOpenTemplateLibrary,
+  onSaveTemplate,
 }: ShaderEditorWindowProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const applyingRef = useRef(false);
@@ -74,6 +87,13 @@ export function ShaderEditorWindow({
     }
   }
 
+  function saveDraftAsTemplate() {
+    if (!onSaveTemplate || shaderApiVersion === undefined) return;
+    // Construct the value before invoking the name flow. A frozen snapshot
+    // cannot be changed by later edits to this modal's draft.
+    onSaveTemplate(createShaderTemplateSnapshot(draft, shaderApiVersion));
+  }
+
   const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : 'applied';
   const statusText = applyError
     ? `应用失败：${applyError}`
@@ -106,6 +126,17 @@ export function ShaderEditorWindow({
               <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
             </div>
             <div className={styles.headerActions}>
+              {onOpenTemplateLibrary && (
+                <button
+                  className={styles.helpButton}
+                  type="button"
+                  data-slot="shader-template-library-trigger"
+                  onClick={onOpenTemplateLibrary}
+                >
+                  <Library size={17} aria-hidden="true" />
+                  模板库
+                </button>
+              )}
               <button
                 className={styles.helpButton}
                 type="button"
@@ -146,6 +177,18 @@ export function ShaderEditorWindow({
             </aside>
           </div>
           <div className={styles.footer}>
+            {onSaveTemplate && (
+              <button
+                type="button"
+                data-slot="shader-save-template-trigger"
+                onClick={saveDraftAsTemplate}
+                disabled={isApplying || shaderApiVersion === undefined}
+                title={shaderApiVersion === undefined ? '需要由当前 Brush Material 提供 Shader API version' : undefined}
+              >
+                <Save size={15} aria-hidden="true" />
+                另存为模板
+              </button>
+            )}
             <span className={styles.footerSpacer} />
             <button type="button" onClick={() => void applyDraft()} disabled={isApplying}>
               {isApplying ? '应用中…' : '应用'}

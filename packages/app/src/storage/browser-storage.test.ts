@@ -38,19 +38,20 @@ function readPaperDatabaseVersion(): Promise<number> {
 
 afterEach(deletePaperDatabase);
 
-test('creates schema version 2 for a new database', async () => {
+test('creates schema version 3 for a new database', async () => {
     await expect(storage.readWorkspace((database) => database.countPaperMetadata())).resolves.toBe(0);
-    await expect(readPaperDatabaseVersion()).resolves.toBe(2);
+    await expect(readPaperDatabaseVersion()).resolves.toBe(3);
 });
 
 test('dumps every Workspace store, including empty stores', async () => {
     await storage.writeWorkspace((database) => database.putWorkspaceMetadata({ currentPaperId: null }));
 
     await expect(storage.dumpWorkspace()).resolves.toMatchObject({
-        version: 2,
+        version: 3,
         stores: [
             { name: 'paper-data', records: [] },
             { name: 'paper-metadata', records: [] },
+            { name: 'shader-templates', records: [] },
             { name: 'workspace', records: [{ key: 'metadata', value: { currentPaperId: null } }] },
         ],
     });
@@ -60,16 +61,23 @@ test('rejects schema version 1 without upgrading it', async () => {
     await createPaperDatabase(1);
 
     await expect(storage.readWorkspace(() => undefined)).rejects.toThrow(
-        'IndexedDB schema version 1 is not supported; expected 2',
+        'IndexedDB schema version 1 is not supported; expected 3',
     );
     await expect(readPaperDatabaseVersion()).resolves.toBe(1);
 });
 
-test('rejects a database newer than schema version 2', async () => {
-    await createPaperDatabase(3);
+test('migrates schema version 2 by adding the template store', async () => {
+    await createPaperDatabase(2);
+
+    await expect(storage.readWorkspace((database) => database.getShaderTemplates())).resolves.toEqual([]);
+    await expect(readPaperDatabaseVersion()).resolves.toBe(3);
+});
+
+test('rejects a database newer than schema version 3', async () => {
+    await createPaperDatabase(4);
 
     await expect(storage.readWorkspace(() => undefined)).rejects.toMatchObject({ name: 'VersionError' });
-    await expect(readPaperDatabaseVersion()).resolves.toBe(3);
+    await expect(readPaperDatabaseVersion()).resolves.toBe(4);
 });
 
 test('workspace access reads only the requested data', async () => {
@@ -141,6 +149,43 @@ test('workspace access updates and deletes related records in one transaction', 
     ]));
     await expect(storage.readWorkspace((database) => database.getPaperMetadata('a'))).resolves.toBeNull();
     await expect(storage.readWorkspace((database) => database.getPaperData('a'))).resolves.toBeNull();
+});
+
+test('stores only copied user shader templates and reloads them', async () => {
+    const template = {
+        uuid: '00000000-0000-4000-8000-000000000010',
+        name: '  Pencil  ',
+        shaderSource: '@vertex fn vertex() {}',
+        shaderApiVersion: 2,
+    };
+    await storage.saveShaderTemplates([template]);
+    template.name = 'mutated';
+
+    await expect(storage.loadShaderTemplates()).resolves.toEqual([{
+        ...template,
+        name: 'Pencil',
+    }]);
+    const loaded = await storage.loadShaderTemplates();
+    Object.assign(loaded[0], { name: 'changed outside storage' });
+    await expect(storage.loadShaderTemplates()).resolves.toEqual([{
+        ...template,
+        name: 'Pencil',
+    }]);
+});
+
+test('rejects persisted system templates and invalid template collections', async () => {
+    await expect(storage.saveShaderTemplates([{
+        uuid: '00000000-0000-4000-8000-000000000001',
+        name: 'System',
+        shaderSource: 'source',
+        shaderApiVersion: 2,
+    }])).rejects.toThrow(/cannot be persisted/);
+    await expect(storage.saveShaderTemplates([{
+        uuid: '00000000-0000-4000-8000-000000000010',
+        name: ' ',
+        shaderSource: 'source',
+        shaderApiVersion: 2,
+    }])).rejects.toThrow(/name/);
 });
 
 test('paper byte writes reject values other than Uint8Array', async () => {

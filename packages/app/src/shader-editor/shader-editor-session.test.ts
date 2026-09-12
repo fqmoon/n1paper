@@ -81,6 +81,21 @@ test('keeps its target fixed for the open modal session', () => {
   expect(confirmDiscard).not.toHaveBeenCalled();
 });
 
+test('captures the current draft as a standalone template snapshot', () => {
+  const onSaveTemplate = vi.fn();
+  const session = new ShaderEditorSession({ onSaveTemplate });
+  session.open(target, 'source');
+  session.changeDraft('edited');
+
+  const snapshot = session.saveAsTemplate(2);
+  expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 2 });
+  expect(onSaveTemplate).toHaveBeenCalledWith(snapshot);
+  expect(Object.isFrozen(snapshot)).toBe(true);
+
+  session.changeDraft('changed while naming');
+  expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 2 });
+});
+
 test('apply updates the dirty baseline after synchronous apply succeeds', async () => {
   const onApply = vi.fn();
   const session = new ShaderEditorSession({ onApply });

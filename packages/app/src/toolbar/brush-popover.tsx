@@ -15,9 +15,20 @@ interface BrushPopoverProps {
   onWidthChange(width: number): void;
   onColorChange(color: string): void;
   onEditShader(): void;
+  onOpenTemplateLibrary?(): void;
 }
 
-export function BrushPopover({ children, width, color, open, onOpenChange, onWidthChange, onColorChange, onEditShader }: BrushPopoverProps) {
+export function BrushPopover({
+  children,
+  width,
+  color,
+  open,
+  onOpenChange,
+  onWidthChange,
+  onColorChange,
+  onEditShader,
+  onOpenTemplateLibrary,
+}: BrushPopoverProps) {
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <PopoverPrimitive.Trigger render={children} />
@@ -46,6 +57,16 @@ export function BrushPopover({ children, width, color, open, onOpenChange, onWid
             </label>
             <button className={styles.shaderEditButton} type="button" onClick={onEditShader}>
               Edit WGSL
+            </button>
+            <button
+              className={styles.shaderTemplateButton}
+              type="button"
+              onClick={() => {
+                onOpenChange(false);
+                onOpenTemplateLibrary?.();
+              }}
+            >
+              Shader Templates
             </button>
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>
