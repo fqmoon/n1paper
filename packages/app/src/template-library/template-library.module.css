@@ -4,7 +4,6 @@
 .libraryBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 1600;
   background: rgb(22 28 40 / 18%);
   backdrop-filter: blur(2px);
 }
@@ -12,7 +11,6 @@
 .libraryModal {
   position: fixed;
   inset: 8vh auto auto 50%;
-  z-index: 1601;
   display: flex;
   width: min(calc(100vw - 2rem), 48rem);
   max-height: 84vh;
@@ -183,7 +181,6 @@
 .nameBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 1700;
   background: rgb(22 28 40 / 18%);
   backdrop-filter: blur(2px);
 }
@@ -192,7 +189,6 @@
   position: fixed;
   top: 50%;
   left: 50%;
-  z-index: 1701;
   display: grid;
   width: min(calc(100vw - 2rem), 24rem);
   gap: 1rem;

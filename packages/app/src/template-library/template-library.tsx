@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
+import { DialogContent } from '@/components/dialog/Dialog';
 import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
@@ -105,37 +106,34 @@ export function TemplateNameDialog({
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className={styles.nameBackdrop} />
-        <DialogPrimitive.Popup initialFocus={false} className={styles.namePopup} aria-label={title}>
-          <div className={styles.nameHeader}>
-            <DialogPrimitive.Title className={styles.nameTitle}>{title}</DialogPrimitive.Title>
-            {description && <DialogPrimitive.Description className={styles.nameDescription}>{description}</DialogPrimitive.Description>}
-          </div>
-          <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-            <Input
-              ref={selectInputOnMount}
-              aria-label={inputLabel}
-              aria-invalid={invalid || Boolean(error) ? 'true' : undefined}
-              value={name}
-              onChange={(event) => {
-                setName(event.currentTarget.value);
-                setInvalid(false);
-                setError(null);
-              }}
-              onFocus={(event) => event.currentTarget.select()}
-              disabled={submitting}
-              autoComplete="off"
-            />
-          </form>
-          {invalid && <p className={styles.nameError} role="alert">请输入模板名称。</p>}
-          {error && <p className={styles.nameError} role="alert">{error}</p>}
-          <div className={styles.nameFooter}>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>取消</Button>
-            <Button type="button" onClick={() => void submit()} disabled={submitting}>{submitting ? '保存中…' : submitLabel}</Button>
-          </div>
-        </DialogPrimitive.Popup>
-      </DialogPrimitive.Portal>
+      <DialogContent open={open} backdropClassName={styles.nameBackdrop} initialFocus={false} className={styles.namePopup} aria-label={title}>
+        <div className={styles.nameHeader}>
+          <DialogPrimitive.Title className={styles.nameTitle}>{title}</DialogPrimitive.Title>
+          {description && <DialogPrimitive.Description className={styles.nameDescription}>{description}</DialogPrimitive.Description>}
+        </div>
+        <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+          <Input
+            ref={selectInputOnMount}
+            aria-label={inputLabel}
+            aria-invalid={invalid || Boolean(error) ? 'true' : undefined}
+            value={name}
+            onChange={(event) => {
+              setName(event.currentTarget.value);
+              setInvalid(false);
+              setError(null);
+            }}
+            onFocus={(event) => event.currentTarget.select()}
+            disabled={submitting}
+            autoComplete="off"
+          />
+        </form>
+        {invalid && <p className={styles.nameError} role="alert">请输入模板名称。</p>}
+        {error && <p className={styles.nameError} role="alert">{error}</p>}
+        <div className={styles.nameFooter}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>取消</Button>
+          <Button type="button" onClick={() => void submit()} disabled={submitting}>{submitting ? '保存中…' : submitLabel}</Button>
+        </div>
+      </DialogContent>
     </DialogPrimitive.Root>
   );
 }
@@ -347,20 +345,17 @@ export function ShaderTemplateLibraryDialog({
 }: ShaderTemplateLibraryDialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className={styles.libraryBackdrop} />
-        <DialogPrimitive.Popup className={styles.libraryModal} aria-label="Shader 模板库">
-          <header className={styles.libraryHeader}>
-            <DialogPrimitive.Title className={styles.libraryTitle}>Shader 模板库</DialogPrimitive.Title>
-            <button className={styles.libraryClose} type="button" aria-label="关闭 Shader 模板库" onClick={() => onOpenChange(false)}>
-              <X size={18} aria-hidden="true" />
-            </button>
-          </header>
-          <div className={styles.libraryBody}>
-            <ShaderTemplateLibrary {...libraryProps} />
-          </div>
-        </DialogPrimitive.Popup>
-      </DialogPrimitive.Portal>
+      <DialogContent open={open} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="Shader 模板库">
+        <header className={styles.libraryHeader}>
+          <DialogPrimitive.Title className={styles.libraryTitle}>Shader 模板库</DialogPrimitive.Title>
+          <button className={styles.libraryClose} type="button" aria-label="关闭 Shader 模板库" onClick={() => onOpenChange(false)}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+        <div className={styles.libraryBody}>
+          <ShaderTemplateLibrary {...libraryProps} />
+        </div>
+      </DialogContent>
     </DialogPrimitive.Root>
   );
 }

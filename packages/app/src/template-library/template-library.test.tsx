@@ -2,9 +2,11 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { act } from 'react';
+import { page } from '@vitest/browser/context';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
 
@@ -36,7 +38,7 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof ShaderTemp
   };
   act(() => {
     root = createRoot(container);
-    root.render(<ShaderTemplateLibrary {...values} />);
+    root.render(<OverlayStackProvider><ShaderTemplateLibrary {...values} /></OverlayStackProvider>);
   });
   return { container, values };
 }
@@ -47,12 +49,41 @@ test('renders the library page through a viewport Portal', () => {
   const onOpenChange = vi.fn();
   act(() => {
     root = createRoot(container);
-    root.render(<ShaderTemplateLibraryDialog open onOpenChange={onOpenChange} templates={templates} onApply={vi.fn()} />);
+    root.render(<OverlayStackProvider><ShaderTemplateLibraryDialog open onOpenChange={onOpenChange} templates={templates} onApply={vi.fn()} /></OverlayStackProvider>);
   });
 
   expect(container.querySelector('[data-slot="shader-template-library"]')).toBeNull();
   expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).not.toBeNull();
   expect(document.querySelector('[data-slot="shader-template-library"]')).not.toBeNull();
+});
+
+test('keeps nested delete confirmation above the library and physically interactive', async () => {
+  const onDeleteTemplate = vi.fn();
+  const container = document.createElement('div');
+  document.body.append(container);
+  act(() => {
+    root = createRoot(container);
+    root.render(
+      <OverlayStackProvider>
+        <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={templates} onApply={vi.fn()} onDeleteTemplate={onDeleteTemplate} />
+      </OverlayStackProvider>,
+    );
+  });
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
+  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '删除')?.click());
+
+  const libraryPopup = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+  const confirmation = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  expect(Number(getComputedStyle(confirmation).zIndex)).toBeGreaterThan(Number(getComputedStyle(libraryPopup).zIndex));
+
+  const confirmButton = Array.from(confirmation.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '删除')!;
+  const buttonRect = confirmButton.getBoundingClientRect();
+  expect(document.elementFromPoint(buttonRect.left + buttonRect.width / 2, buttonRect.top + buttonRect.height / 2)).toBe(confirmButton);
+  await act(async () => {
+    await page.elementLocator(confirmButton).click();
+  });
+  expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
 });
 
 test('shows only fixed preview placeholders and names in the first-level grid', () => {
@@ -97,8 +128,10 @@ test('confirms user-template deletion and leaves cancel side-effect free', async
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
   act(() => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '删除')?.click());
 
-  const dialog = document.querySelector('[role="alertdialog"]')!;
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')!;
   expect(dialog.textContent).toContain('A very long user template name');
+  expect(Number(getComputedStyle(backdrop).zIndex)).toBe(Number(getComputedStyle(dialog).zIndex) - 1);
   act(() => Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === '取消')?.click());
   expect(onDeleteTemplate).not.toHaveBeenCalled();
 
@@ -119,12 +152,14 @@ test('provides a name-only save dialog with the default selected', async () => {
   act(() => {
     root = createRoot(container);
     root.render(
-      <SaveAsTemplateDialog
-        open
-        defaultName="Untitled template"
-        onOpenChange={onOpenChange}
-        onCreateTemplate={onCreateTemplate}
-      />,
+      <OverlayStackProvider>
+        <SaveAsTemplateDialog
+          open
+          defaultName="Untitled template"
+          onOpenChange={onOpenChange}
+          onCreateTemplate={onCreateTemplate}
+        />
+      </OverlayStackProvider>,
     );
   });
 

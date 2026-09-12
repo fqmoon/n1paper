@@ -8,6 +8,7 @@ import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
 import { PaperCanvas, type PaperCanvasController } from './components/paper-canvas';
+import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
@@ -484,7 +485,7 @@ export function App({
   }, [paper]);
 
   return (
-    <>
+    <OverlayStackProvider>
       <div ref={setLayoutRoot} className="app-shell">
         {paper && canvas && layoutRoot && triggerRoot && workspaceSession && (
           <Sidebar
@@ -565,6 +566,6 @@ export function App({
         <span>正在处理 Paper…</span>
       </div>
       <div className="app-version">-1paper v{N1Paper.version}</div>
-    </>
+    </OverlayStackProvider>
   );
 }

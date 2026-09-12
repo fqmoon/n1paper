@@ -3,21 +3,55 @@
 
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
 import clsx from 'clsx';
+import { createContext, useContext, useState } from 'react';
 import type * as React from 'react';
+
+import { DialogContent } from './Dialog';
 
 import { Button } from '@/components/button/Button';
 import styles from './AlertDialog.module.css';
 
-function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+const AlertDialogOpenContext = createContext(false);
+
+function AlertDialog({ open, defaultOpen = false, onOpenChange, children, ...props }: AlertDialogPrimitive.Root.Props) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const currentOpen = open ?? uncontrolledOpen;
+  const handleOpenChange: AlertDialogPrimitive.Root.Props['onOpenChange'] = (nextOpen, details) => {
+    if (open === undefined) setUncontrolledOpen(nextOpen);
+    onOpenChange?.(nextOpen, details);
+  };
+
+  return (
+    <AlertDialogOpenContext.Provider value={currentOpen}>
+      <AlertDialogPrimitive.Root
+        data-slot="alert-dialog"
+        {...props}
+        open={open}
+        defaultOpen={defaultOpen}
+        onOpenChange={handleOpenChange}
+      >
+        {children}
+      </AlertDialogPrimitive.Root>
+    </AlertDialogOpenContext.Provider>
+  );
 }
 
-function AlertDialogContent({ className, ...props }: AlertDialogPrimitive.Popup.Props) {
+interface AlertDialogContentProps extends AlertDialogPrimitive.Popup.Props {
+  open?: boolean;
+}
+
+function AlertDialogContent({ open, className, ...props }: AlertDialogContentProps) {
+  const contextOpen = useContext(AlertDialogOpenContext);
+  const currentOpen = open ?? contextOpen;
   return (
-    <AlertDialogPrimitive.Portal>
-      <AlertDialogPrimitive.Backdrop data-slot="alert-dialog-overlay" className={styles.backdrop} />
-      <AlertDialogPrimitive.Popup data-slot="alert-dialog-content" className={clsx(styles.popup, className)} {...props} />
-    </AlertDialogPrimitive.Portal>
+    <DialogContent
+      open={currentOpen}
+      backdropClassName={styles.backdrop}
+      backdropDataSlot="alert-dialog-overlay"
+      data-slot="alert-dialog-content"
+      className={clsx(styles.popup, className)}
+      {...props}
+    />
   );
 }
 
