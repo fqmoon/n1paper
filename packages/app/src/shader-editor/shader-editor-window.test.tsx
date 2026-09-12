@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
+import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -88,6 +90,91 @@ test('routes Escape through the explicit close action without invalid-dismissal 
 
   expect(onRequestClose).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="shader-editor-modal"]')!.className).not.toContain('invalidDismissal');
+});
+
+test('cancels Escape when close is rejected and retains focus in the editor', () => {
+  const onRequestClose = vi.fn(() => false);
+  renderEditor({ onRequestClose });
+  const textarea = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
+
+  act(() => textarea.focus());
+  expect(document.activeElement).toBe(textarea);
+  act(() => textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+
+  expect(onRequestClose).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
+  expect(document.activeElement).toBe(textarea);
+});
+
+function EditorAndTemplateLibrary() {
+  const [libraryOpen, setLibraryOpen] = useState(false);
+
+  return (
+    <OverlayStackProvider>
+      <ShaderEditorWindow
+        target={{ paperId: 'paper-1', layerId: 'layer-1' }}
+        draft="@fragment fn fragment_main() {}"
+        dirty={false}
+        onDraftChange={vi.fn()}
+        onApply={vi.fn()}
+        onRequestClose={vi.fn(() => true)}
+        onOpenTemplateLibrary={() => setLibraryOpen(true)}
+      />
+      <ShaderTemplateLibraryDialog
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        templates={[{
+          uuid: 'template-1',
+          name: 'Template one',
+          shaderSource: 'template source',
+          shaderApiVersion: 2,
+          source: 'system',
+        }]}
+        onApply={vi.fn()}
+      />
+    </OverlayStackProvider>
+  );
+}
+
+test('stacks a library opened after the editor above it and keeps the editor usable after close', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  act(() => {
+    root = createRoot(container);
+    root.render(<EditorAndTemplateLibrary />);
+  });
+
+  const editorTemplateTrigger = document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!;
+  act(() => {
+    editorTemplateTrigger.focus();
+    editorTemplateTrigger.click();
+  });
+
+  const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+  expect(Number(getComputedStyle(library).zIndex)).toBeGreaterThan(Number(getComputedStyle(editor).zIndex));
+
+  const templateCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="template-1"]')!;
+  const cardRect = templateCard.getBoundingClientRect();
+  expect(document.elementFromPoint(cardRect.left + cardRect.width / 2, cardRect.top + cardRect.height / 2)?.closest('button')).toBe(templateCard);
+  act(() => templateCard.click());
+  expect(library.querySelector('[data-slot="shader-template-detail"]')).not.toBeNull();
+
+  const closeButton = library.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 模板库"]')!;
+  const closeRect = closeButton.getBoundingClientRect();
+  expect(document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2)?.closest('button')).toBe(closeButton);
+  await act(async () => {
+    closeButton.click();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.activeElement).toBe(editorTemplateTrigger);
+  const editorHelpButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-editor-modal"] button[aria-controls="shader-abi-help"]')!;
+  act(() => editorHelpButton.click());
+  expect(editorHelpButton.getAttribute('aria-expanded')).toBe('true');
+  expect(document.querySelector<HTMLElement>('[aria-label="Shader ABI v2 帮助"]')!.hidden).toBe(false);
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
 });
 
 test('opens the shared template library without creating a local template resource', () => {

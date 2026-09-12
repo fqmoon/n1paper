@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 
 import shaderApiV2Documentation from 'n1paper/shader-api-v2.md?raw';
 
+import { DialogContent } from '@/components/dialog/Dialog';
 import {
   createShaderTemplateSnapshot,
   type ShaderTemplateSnapshot,
@@ -117,85 +118,90 @@ export function ShaderEditorWindow({
         indicateInvalidDismissal();
       }}
     >
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop data-slot="shader-editor-backdrop" className={styles.backdrop} />
-        <DialogPrimitive.Popup ref={modalRef} data-slot="shader-editor-modal" className={styles.modal} aria-label="Shader Editor">
-          <div className={styles.header}>
-            <div>
-              <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
-              <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
-            </div>
-            <div className={styles.headerActions}>
-              {onOpenTemplateLibrary && (
-                <button
-                  className={styles.helpButton}
-                  type="button"
-                  data-slot="shader-template-library-trigger"
-                  onClick={onOpenTemplateLibrary}
-                >
-                  <Library size={17} aria-hidden="true" />
-                  模板库
-                </button>
-              )}
+      <DialogContent
+        ref={modalRef}
+        open
+        backdropClassName={styles.backdrop}
+        backdropDataSlot="shader-editor-backdrop"
+        data-slot="shader-editor-modal"
+        className={styles.modal}
+        aria-label="Shader Editor"
+      >
+        <div className={styles.header}>
+          <div>
+            <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
+            <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
+          </div>
+          <div className={styles.headerActions}>
+            {onOpenTemplateLibrary && (
               <button
                 className={styles.helpButton}
                 type="button"
-                aria-controls="shader-abi-help"
-                aria-expanded={showHelp}
-                onClick={() => setShowHelp((shown) => !shown)}
+                data-slot="shader-template-library-trigger"
+                onClick={onOpenTemplateLibrary}
               >
-                <CircleHelp size={17} aria-hidden="true" />
-                {showHelp ? '编辑' : '帮助'}
-              </button>
-              <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          <div className={`${styles.editorBody} ${showHelp ? styles.helpOpen : ''}`}>
-            <div className={styles.editorPane}>
-              <textarea
-                aria-label="WGSL 草稿"
-                value={draft}
-                onChange={(event) => {
-                  setApplyError(null);
-                  onDraftChange(event.target.value);
-                }}
-                spellCheck={false}
-                disabled={isApplying}
-              />
-              <div
-                className={styles.status}
-                data-apply-state={statusState}
-                role={applyError ? 'alert' : undefined}
-              >
-                {statusText}
-              </div>
-            </div>
-            <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v2 帮助" hidden={!showHelp}>
-              <pre>{shaderApiV2Documentation}</pre>
-            </aside>
-          </div>
-          <div className={styles.footer}>
-            {onSaveTemplate && (
-              <button
-                type="button"
-                data-slot="shader-save-template-trigger"
-                onClick={saveDraftAsTemplate}
-                disabled={isApplying || shaderApiVersion === undefined}
-                title={shaderApiVersion === undefined ? '需要由当前 Brush Material 提供 Shader API version' : undefined}
-              >
-                <Save size={15} aria-hidden="true" />
-                另存为模板
+                <Library size={17} aria-hidden="true" />
+                模板库
               </button>
             )}
-            <span className={styles.footerSpacer} />
-            <button type="button" onClick={() => void applyDraft()} disabled={isApplying}>
-              {isApplying ? '应用中…' : '应用'}
+            <button
+              className={styles.helpButton}
+              type="button"
+              aria-controls="shader-abi-help"
+              aria-expanded={showHelp}
+              onClick={() => setShowHelp((shown) => !shown)}
+            >
+              <CircleHelp size={17} aria-hidden="true" />
+              {showHelp ? '编辑' : '帮助'}
+            </button>
+            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
-        </DialogPrimitive.Popup>
-      </DialogPrimitive.Portal>
+        </div>
+        <div className={`${styles.editorBody} ${showHelp ? styles.helpOpen : ''}`}>
+          <div className={styles.editorPane}>
+            <textarea
+              aria-label="WGSL 草稿"
+              value={draft}
+              onChange={(event) => {
+                setApplyError(null);
+                onDraftChange(event.target.value);
+              }}
+              spellCheck={false}
+              disabled={isApplying}
+            />
+            <div
+              className={styles.status}
+              data-apply-state={statusState}
+              role={applyError ? 'alert' : undefined}
+            >
+              {statusText}
+            </div>
+          </div>
+          <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v2 帮助" hidden={!showHelp}>
+            <pre>{shaderApiV2Documentation}</pre>
+          </aside>
+        </div>
+        <div className={styles.footer}>
+          {onSaveTemplate && (
+            <button
+              type="button"
+              data-slot="shader-save-template-trigger"
+              onClick={saveDraftAsTemplate}
+              disabled={isApplying || shaderApiVersion === undefined}
+              title={shaderApiVersion === undefined ? '需要由当前 Brush Material 提供 Shader API version' : undefined}
+            >
+              <Save size={15} aria-hidden="true" />
+              另存为模板
+            </button>
+          )}
+          <span className={styles.footerSpacer} />
+          <button type="button" onClick={() => void applyDraft()} disabled={isApplying}>
+            {isApplying ? '应用中…' : '应用'}
+          </button>
+        </div>
+      </DialogContent>
     </DialogPrimitive.Root>
   );
 }
