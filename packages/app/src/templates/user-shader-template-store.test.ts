@@ -165,3 +165,12 @@ test('rejects duplicate user UUIDs loaded from persistence', async () => {
 
     await expect(store.initialize()).rejects.toThrow(/duplicate uuid/i);
 });
+
+test('rejects non-canonical UUIDs loaded from persistence', async () => {
+    const persistence = createPersistence([
+        record('0000000A-0000-4000-8000-000000000010', 'Uppercase', 100),
+    ]);
+    const store = new UserShaderTemplateStore({ persistence });
+
+    await expect(store.initialize()).rejects.toThrow(/canonical UUID/i);
+});

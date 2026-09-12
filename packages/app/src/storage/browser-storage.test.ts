@@ -232,6 +232,19 @@ test('rejects invalid template records', async () => {
     })).rejects.toThrow(/createdAt/);
 });
 
+test('rejects non-canonical UUIDs at the template persistence boundary', async () => {
+    const record = {
+        uuid: '0000000A-0000-4000-8000-000000000010',
+        name: 'Uppercase',
+        shaderSource: 'source',
+        shaderApiVersion: 2,
+        createdAt: 1,
+    };
+
+    await expect(storage.insertShaderTemplate(record)).rejects.toThrow(/canonical UUID/i);
+    await expect(storage.deleteShaderTemplate(record.uuid)).rejects.toThrow(/canonical UUID/i);
+});
+
 test('paper byte writes reject values other than Uint8Array', async () => {
     await expect(storage.writeWorkspace((database) =>
         // @ts-expect-error Verify runtime validation at the persistence boundary.
