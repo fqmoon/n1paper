@@ -184,6 +184,9 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   expect(defaultWgslSource).toContain('fn normalize_viewport_speed');
   expect(defaultWgslSource).toContain('viewport_speed != viewport_speed');
   expect(defaultWgslSource).toContain('return min(viewport_speed, 7.0)');
+  expect(defaultWgslSource).toContain('let viewport_speed_factor = mix(');
+  expect(defaultWgslSource).toContain('viewport_speed_width_factor(first.viewportSpeed)');
+  expect(defaultWgslSource).toContain('viewport_speed_width_factor(second.viewportSpeed)');
   expect(defaultWgslSource).not.toContain('timestamp_delta_ms');
 
   await firstMaterial.setShaderSource('not valid WGSL, but accepted as runtime text');

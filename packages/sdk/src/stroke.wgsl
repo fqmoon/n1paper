@@ -35,8 +35,11 @@ fn point_actual_width(point: N1Point) -> f32 {
 fn segment_actual_width(first: N1Point, second: N1Point, k: f32) -> f32 {
     let reference_radius = mix(first.referenceRadius, second.referenceRadius, k);
     let pressure_factor = mix(pressure_width_factor(first.pressure), pressure_width_factor(second.pressure), k);
-    // The second Point owns the speed of this incoming segment.
-    return reference_radius * pressure_factor * viewport_speed_width_factor(second.viewportSpeed);
+    let viewport_speed_factor = mix(
+        viewport_speed_width_factor(first.viewportSpeed),
+        viewport_speed_width_factor(second.viewportSpeed),
+        k);
+    return reference_radius * pressure_factor * viewport_speed_factor;
 }
 
 fn elliptical_radius(direction: vec2f, width: f32, tilt: f32, orientation: f32) -> f32 {
