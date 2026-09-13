@@ -17,7 +17,7 @@ import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-ed
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
-import { ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateLibraryDialogProps } from './template-library';
+import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateLibraryDialogProps } from './template-library';
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
@@ -183,10 +183,6 @@ export function App({
   const openTemplateLibrary = () => setTemplateLibraryOpen(true);
   const closeTemplateLibrary = () => {
     setTemplateLibraryOpen(false);
-    if (saveTemplateDialogOpen) {
-      pendingTemplateSnapshotRef.current = null;
-      setSaveTemplateDialogOpen(false);
-    }
   };
 
   const applyShaderSource = async (source: string, target: ShaderTarget) => {
@@ -262,7 +258,6 @@ export function App({
       shaderSource: snapshot.shaderSource.slice(),
       shaderApiVersion: snapshot.shaderApiVersion,
     });
-    setTemplateLibraryOpen(true);
     setSaveTemplateDefaultName(defaultTemplateName());
     setSaveTemplateDialogOpen(true);
   };
@@ -318,6 +313,10 @@ export function App({
   };
 
   const requestShaderClose = () => {
+    // Keep the editor mounted while its sibling save dialog is active. Both
+    // dialogs listen for Escape independently, so the editor must reject the
+    // same dismissal event that closes the save dialog.
+    if (saveTemplateDialogOpen) return false;
     const closed = shaderSession.requestClose();
     if (closed) shaderBindingRef.current = null;
     return closed;
@@ -542,11 +541,9 @@ export function App({
         templates={templates}
         compatibility={templateCompatibility}
         onApply={applyTemplate}
-        onCreateTemplate={saveTemplateDialog ? createTemplateFromSnapshot : undefined}
         onRenameTemplate={renameTemplate}
         onDeleteTemplate={deleteTemplate}
         onError={reportTemplateError}
-        saveTemplate={saveTemplateDialog}
       />
       {shaderTarget && (
         <ShaderEditorWindow
@@ -559,6 +556,16 @@ export function App({
           onRequestClose={requestShaderClose}
           onOpenTemplateLibrary={openTemplateLibrary}
           onSaveTemplate={saveDraftAsTemplate}
+        />
+      )}
+      {saveTemplateDialog && (
+        <SaveAsTemplateDialog
+          open={saveTemplateDialog.open}
+          defaultName={saveTemplateDialog.defaultName}
+          onOpenChange={saveTemplateDialog.onOpenChange}
+          finalFocus={() => document.querySelector<HTMLElement>('[data-slot="shader-save-template-trigger"]')}
+          onCreateTemplate={createTemplateFromSnapshot}
+          onError={reportTemplateError}
         />
       )}
       <div className="workspace-loading" role="status" aria-live="polite" hidden={!loading}>

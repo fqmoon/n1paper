@@ -17,7 +17,6 @@ export type {
   TemplateNameDialogProps,
 } from './template-library';
 export type {
-  SaveTemplateDialogState,
   ShaderTemplate,
   ShaderTemplateCompatibility,
   ShaderTemplateCompatibilityInput,

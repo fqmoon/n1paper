@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, test, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => {
+  const material = {
+    getShaderApiVersion: vi.fn(() => 2),
+    getShaderSource: vi.fn(() => 'committed shader'),
+    setShaderSource: vi.fn(async () => undefined),
+  };
+  const paper = {
+    layers: { active: { id: 'layer-1', getBrushMaterial: () => material } },
+    activeBrush: { name: 'brush', baseWidth: 0.02, color: 0, type: 'brush' },
+    setBrush: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
+    importPaperFile: vi.fn(async () => undefined),
+    requestRender: vi.fn(),
+    resize: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    clearLayer: vi.fn(),
+    isStrokeActive: false,
+  };
+  const workspace = {
+    initialize: vi.fn(async () => null),
+    createPaper: vi.fn(async () => ({ id: 'paper-1' })),
+    getCurrentPaperId: vi.fn(() => 'paper-1'),
+    loadPaper: vi.fn(async () => new Uint8Array()),
+  };
+  return { material, paper, workspace };
+});
+
+vi.mock('n1paper', () => ({
+  Brush: class Brush {
+    name: string;
+    baseWidth: number;
+    color: number;
+    type: string;
+    constructor(options: { name?: string; baseWidth: number; color?: number; type: string }) {
+      this.name = options.name ?? '';
+      this.baseWidth = options.baseWidth;
+      this.color = options.color ?? 0;
+      this.type = options.type;
+    }
+  },
+  N1Paper: {
+    version: 'test',
+    create: vi.fn(async () => mocks.paper),
+  },
+  hexToU32RGBA: vi.fn(() => 0),
+}));
+
+vi.mock('./components/paper-canvas', async () => {
+  const React = await import('react');
+  return {
+    PaperCanvas: React.forwardRef(function MockPaperCanvas(
+      { onCanvasReady }: { onCanvasReady(canvas: HTMLCanvasElement): void },
+      _ref,
+    ) {
+      const canvasRef = React.useRef<HTMLCanvasElement>(null);
+      React.useEffect(() => {
+        if (canvasRef.current) onCanvasReady(canvasRef.current);
+      }, [onCanvasReady]);
+      return React.createElement('canvas', { ref: canvasRef });
+    }),
+  };
+});
+
+vi.mock('./paper-workspace/paper-workspace', () => ({
+  PaperWorkspace: class PaperWorkspace {
+    initialize = mocks.workspace.initialize;
+    createPaper = mocks.workspace.createPaper;
+    getCurrentPaperId = mocks.workspace.getCurrentPaperId;
+    loadPaper = mocks.workspace.loadPaper;
+  },
+}));
+vi.mock('./templates/shader-template-manager', () => ({
+  ShaderTemplateManager: class ShaderTemplateManager {},
+}));
+
+vi.mock('./toolbar/toolbar', () => ({
+  Toolbar: ({ onEditShader, onOpenTemplateLibrary }: { onEditShader(): void; onOpenTemplateLibrary(): void }) => (
+    <>
+      <button type="button" data-testid="edit-shader" onClick={onEditShader}>编辑 Shader</button>
+      <button type="button" data-testid="open-library" onClick={onOpenTemplateLibrary}>打开模板库</button>
+    </>
+  ),
+}));
+vi.mock('./sidebar/sidebar', () => ({ Sidebar: () => null }));
+vi.mock('./autosave-scheduler', () => ({ AutosaveScheduler: class AutosaveScheduler {} }));
+vi.mock('./autosave-page-lifecycle', () => ({ installAutosavePageLifecycle: vi.fn(() => vi.fn()) }));
+vi.mock('./paper-status-panel', () => ({
+  PaperStatusPanel: class PaperStatusPanel {},
+  dispatchPaperStatus: vi.fn(),
+}));
+
+import { App, type AppTemplateStore } from './app';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+
+afterEach(() => {
+  if (root) act(() => root?.unmount());
+  root = undefined;
+  document.body.replaceChildren();
+  vi.clearAllMocks();
+});
+
+function makeStore() {
+  return {
+    initialize: vi.fn(async () => []),
+    listTemplates: vi.fn(() => []),
+    createTemplate: vi.fn(async (draft) => ({ uuid: 'created-1', source: 'user' as const, ...draft })),
+    renameTemplate: vi.fn(),
+    deleteTemplate: vi.fn(),
+  } satisfies AppTemplateStore;
+}
+
+async function renderReadyApp(store: AppTemplateStore) {
+  const container = document.createElement('div');
+  document.body.append(container);
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={store} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="edit-shader"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+  return container;
+}
+
+function changeEditorDraft(source: string) {
+  const textarea = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  act(() => {
+    setter?.call(textarea, source);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('opens only the save-as dialog from Shader Editor with the topmost clickable overlay', async () => {
+  const store = makeStore();
+  await renderReadyApp(store);
+  const saveTrigger = document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
+
+  act(() => saveTrigger.click());
+
+  const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+  const saveDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="另存为模板"]')!;
+  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(Number(getComputedStyle(saveDialog).zIndex)).toBeGreaterThan(Number(getComputedStyle(editor).zIndex));
+  const input = document.querySelector<HTMLInputElement>('[aria-label="模板名称"]')!;
+  const inputRect = input.getBoundingClientRect();
+  expect(document.elementFromPoint(inputRect.left + inputRect.width / 2, inputRect.top + inputRect.height / 2)).toBe(input);
+  await vi.waitFor(() => {
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(input.value.length);
+  });
+});
+
+test('Escape closes save-as and restores focus to its editor trigger', async () => {
+  await renderReadyApp(makeStore());
+  const saveTrigger = document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
+  act(() => saveTrigger.click());
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[aria-label="模板名称"]')));
+
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
+  expect(document.activeElement).toBe(saveTrigger);
+});
+
+test('cancelling save-as cleans up the dialog while leaving the library closed', async () => {
+  await renderReadyApp(makeStore());
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).not.toBeNull());
+
+  act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === '取消')!.click());
+
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
+  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
+});
+
+test('retries a failed save from the original snapshot and clears it on cancel', async () => {
+  const store = makeStore();
+  let rejectFirstAttempt!: (reason?: unknown) => void;
+  const firstAttempt = new Promise<never>((_, reject) => { rejectFirstAttempt = reject; });
+  store.createTemplate.mockImplementationOnce(() => firstAttempt);
+  await renderReadyApp(store);
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
+
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[aria-label="另存为模板"] button:last-child')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledOnce());
+  await act(async () => {
+    rejectFirstAttempt(new Error('保存失败'));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.body.textContent).toContain('保存失败'));
+  expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).not.toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+
+  changeEditorDraft('changed while naming');
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[aria-label="另存为模板"] button:last-child')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledTimes(2));
+  expect(store.createTemplate.mock.calls[1][0]).toEqual(expect.objectContaining({
+    shaderSource: 'committed shader',
+    shaderApiVersion: 2,
+  }));
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
+
+  changeEditorDraft('fresh shader after cancel');
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="另存为模板"] button:first-of-type')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[aria-label="另存为模板"] button:last-child')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledTimes(3));
+  expect(store.createTemplate.mock.calls[2][0]).toEqual(expect.objectContaining({
+    shaderSource: 'fresh shader after cancel',
+    shaderApiVersion: 2,
+  }));
+});
+
+test('creates from the captured draft and closes only the save-as dialog', async () => {
+  const store = makeStore();
+  await renderReadyApp(store);
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
+
+  await act(async () => {
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === '保存')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledWith(expect.objectContaining({
+    name: expect.any(String),
+    shaderSource: 'committed shader',
+    shaderApiVersion: 2,
+  })));
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
+  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+});

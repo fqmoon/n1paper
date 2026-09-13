@@ -9,10 +9,10 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { ArrowLeft, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { SaveTemplateDialogState, ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
+import type { ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
 import styles from './template-library.module.css';
 
-export type { SaveTemplateDialogState, ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
+export type { ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
 
 function describeError(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
@@ -44,6 +44,7 @@ export interface TemplateNameDialogProps {
   onOpenChange(open: boolean): void;
   onSubmit(name: string): void | Promise<void>;
   onError?(error: unknown): void;
+  finalFocus?: DialogPrimitive.Popup.Props['finalFocus'];
 }
 
 /** A name-only dialog shared by save and rename flows. It does not create or copy a template. */
@@ -57,8 +58,10 @@ export function TemplateNameDialog({
   onOpenChange,
   onSubmit,
   onError,
+  finalFocus,
 }: TemplateNameDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const finalFocusRef = useRef<HTMLElement | null>(null);
   const submittingRef = useRef(false);
   const [name, setName] = useState(defaultName);
   const [invalid, setInvalid] = useState(false);
@@ -74,6 +77,7 @@ export function TemplateNameDialog({
 
   useLayoutEffect(() => {
     if (!open) return;
+    finalFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setName(defaultName);
     setInvalid(false);
     setError(null);
@@ -106,7 +110,14 @@ export function TemplateNameDialog({
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogContent open={open} backdropClassName={styles.nameBackdrop} initialFocus={false} className={styles.namePopup} aria-label={title}>
+      <DialogContent
+        open={open}
+        backdropClassName={styles.nameBackdrop}
+        initialFocus={false}
+        finalFocus={finalFocus ?? (() => finalFocusRef.current)}
+        className={styles.namePopup}
+        aria-label={title}
+      >
         <div className={styles.nameHeader}>
           <DialogPrimitive.Title className={styles.nameTitle}>{title}</DialogPrimitive.Title>
           {description && <DialogPrimitive.Description className={styles.nameDescription}>{description}</DialogPrimitive.Description>}
@@ -159,12 +170,9 @@ export interface ShaderTemplateLibraryProps {
   templates: readonly ShaderTemplate[];
   compatibility?: ShaderTemplateCompatibilityInput;
   onApply(template: ShaderTemplate): void | Promise<void>;
-  onCreateTemplate?(name: string): void | Promise<void>;
   onRenameTemplate?(uuid: string, name: string): void | Promise<void>;
   onDeleteTemplate?(uuid: string): void | Promise<void>;
   onError?(error: unknown): void;
-  /** Optional controlled save-dialog state supplied by the host (for example, the editor). */
-  saveTemplate?: SaveTemplateDialogState;
   className?: string;
 }
 
@@ -172,11 +180,9 @@ export function ShaderTemplateLibrary({
   templates,
   compatibility,
   onApply,
-  onCreateTemplate,
   onRenameTemplate,
   onDeleteTemplate,
   onError,
-  saveTemplate,
   className,
 }: ShaderTemplateLibraryProps) {
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
@@ -296,15 +302,6 @@ export function ShaderTemplateLibrary({
         </>
       )}
 
-      {saveTemplate && onCreateTemplate && (
-        <SaveAsTemplateDialog
-          open={saveTemplate.open}
-          defaultName={saveTemplate.defaultName}
-          onOpenChange={saveTemplate.onOpenChange}
-          onCreateTemplate={onCreateTemplate}
-          onError={onError}
-        />
-      )}
       {templateToRename && onRenameTemplate && (
         <RenameTemplateDialog
           open

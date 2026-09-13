@@ -19,9 +19,3 @@ export type ShaderTemplateCompatibilityInput =
   | ShaderTemplateCompatibility
   | Readonly<Record<string, ShaderTemplateCompatibility>>
   | ((template: ShaderTemplate) => ShaderTemplateCompatibility);
-
-export interface SaveTemplateDialogState {
-  open: boolean;
-  defaultName: string;
-  onOpenChange(open: boolean): void;
-}
