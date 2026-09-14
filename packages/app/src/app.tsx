@@ -21,7 +21,6 @@ import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate 
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
-  blankPaperBytes: Uint8Array;
   workspace: PaperWorkspace;
 };
 type ShaderEditBinding = {
@@ -424,14 +423,13 @@ export function App({
         if (disposed) return;
         initializedPaper = nextPaper;
         paperRef.current = nextPaper;
-        const blankPaperBytes = nextPaper.exportPaperFile();
         const workspace = new PaperWorkspace();
         await workspace.initialize();
         if (disposed) return;
         workspaceRef.current = workspace;
 
         let paperId = workspace.getCurrentPaperId();
-        if (paperId === null) paperId = (await workspace.createPaper(blankPaperBytes.slice())).id;
+        if (paperId === null) paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
         else await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
 
         selectPreset('black');
@@ -446,7 +444,7 @@ export function App({
         nextPaper.addEventListener('contentchange', handleChange);
         nextPaper.addEventListener('viewchange', handleChange);
         if (!disposed) {
-          setWorkspaceSession({ autosave, blankPaperBytes, workspace });
+          setWorkspaceSession({ autosave, workspace });
           setPaper(nextPaper);
         }
       } catch (caught) {
@@ -494,7 +492,6 @@ export function App({
             paper={paper}
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
-            blankPaperBytes={workspaceSession.blankPaperBytes}
             onWorkspaceOperation={runWorkspaceOperation}
           />
         )}

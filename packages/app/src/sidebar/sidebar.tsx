@@ -25,11 +25,11 @@ interface MediaQueryListLike {
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<void>;
+  newPaper(): void;
 }
 
 export interface SidebarProps {
   autosave: AutosaveScheduler;
-  blankPaperBytes: Uint8Array;
   canvas: HTMLCanvasElement;
   documentTarget?: Document;
   layoutRoot: HTMLElement;
@@ -62,7 +62,6 @@ function readStoredWideOpen(storage: StorageLike | null) {
 
 export function Sidebar({
   autosave,
-  blankPaperBytes,
   canvas,
   documentTarget = document,
   layoutRoot,
@@ -84,7 +83,6 @@ export function Sidebar({
   const isOpen = mode === 'wide' ? wideOpen : narrowOpen;
   const paperWorkspace = usePaperWorkspace({
     autosave,
-    blankPaperBytes,
     onWorkspaceOperation,
     paper,
     workspace,

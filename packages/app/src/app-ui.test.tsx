@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
     removeEventListener: vi.fn(),
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
     importPaperFile: vi.fn(async () => undefined),
+    newPaper: vi.fn(),
     requestRender: vi.fn(),
     resize: vi.fn(),
     undo: vi.fn(),

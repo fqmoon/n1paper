@@ -342,6 +342,26 @@ export class N1Paper {
     this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.requestRender();
   }
 
+  newPaper(): void {
+    this._assertIdle();
+    const nextManager = new LayerManager<Layer>(() => this._createLayer());
+    try {
+      nextManager.createInitial();
+      this._applyLayerRuntimeState(nextManager.layers, nextManager.activeIndex);
+    } catch (error) {
+      nextManager.destroy();
+      throw error;
+    }
+
+    const previousManager = this._layerManager;
+    this._layerManager = nextManager;
+    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
+    this._paperLayers.clear(); this._paperLayerStates.clear();
+    this._createPaperLayers();
+    previousManager.destroy();
+    this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
+  }
+
   exportPaperFile() {
     this._assertIdle();
     let changed = false;

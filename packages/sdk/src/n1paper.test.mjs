@@ -643,6 +643,33 @@ test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 
   expect(() => paper.layers.activate(bottom)).toThrow(/no longer valid/);
 });
 
+test('N1Paper newPaper creates fresh Layer IDs and replaces runtime Layers', () => {
+  const paper = importEditor();
+  const oldHandles = paper.layers.items;
+  const oldRuntimeLayers = paper._layerManager.layers;
+  const renderer = paper.renderer;
+  const wasmModule = paper.wasmModule;
+
+  paper.newPaper();
+
+  expect(paper.renderer).toBe(renderer);
+  expect(paper.wasmModule).toBe(wasmModule);
+
+  const firstNewHandles = paper.layers.items;
+  const firstNewIds = firstNewHandles.map((layer) => layer.id);
+  expect(firstNewIds).toHaveLength(2);
+  expect(firstNewIds).not.toContain('bottom');
+  expect(firstNewIds).not.toContain('top');
+  expect(oldRuntimeLayers.every((layer) => layer.cleaned)).toBe(true);
+  oldHandles.forEach((layer) => expect(() => layer.id).toThrow(/no longer valid/));
+
+  paper.newPaper();
+
+  const secondNewIds = paper.layers.items.map((layer) => layer.id);
+  expect(secondNewIds).not.toEqual(firstNewIds);
+  firstNewHandles.forEach((layer) => expect(() => layer.id).toThrow(/no longer valid/));
+});
+
 test('N1Paper PaperLayer handles are invalidated only by successful replacement or destroy', async () => {
   const paper = importEditor();
   const old = paper.layers.items[0];

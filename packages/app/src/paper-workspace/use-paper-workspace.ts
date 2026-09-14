@@ -14,12 +14,12 @@ import type { PaperWorkspace } from './paper-workspace';
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<void>;
+  newPaper(): void;
 }
 
 interface UsePaperWorkspaceOptions {
   archiveWorkspace?: () => Promise<Blob>;
   autosave: AutosaveScheduler;
-  blankPaperBytes: Uint8Array;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   workspace: PaperWorkspace;
@@ -32,7 +32,6 @@ async function createWorkspaceArchiveFromStorage(): Promise<Blob> {
 export function usePaperWorkspace({
   archiveWorkspace = createWorkspaceArchiveFromStorage,
   autosave,
-  blankPaperBytes,
   onWorkspaceOperation,
   paper,
   workspace,
@@ -61,17 +60,28 @@ export function usePaperWorkspace({
     });
   };
 
+  const createNewPaper = async (previousBytes = paper.exportPaperFile()) => {
+    let paperReplaced = false;
+    try {
+      paper.newPaper();
+      paperReplaced = true;
+      await workspace.createPaper(paper.exportPaperFile());
+    } catch (caught) {
+      if (paperReplaced) {
+        try {
+          await paper.importPaperFile(previousBytes);
+        } catch (rollbackError) {
+          console.error('Failed to restore previous Paper', rollbackError);
+        }
+      }
+      throw caught;
+    }
+  };
+
   const createPaper = () => {
     onWorkspaceOperation(async () => {
       await autosave.flush();
-      const previousBytes = paper.exportPaperFile();
-      await paper.importPaperFile(blankPaperBytes);
-      try {
-        await workspace.createPaper(blankPaperBytes.slice());
-      } catch (caught) {
-        await paper.importPaperFile(previousBytes);
-        throw caught;
-      }
+      await createNewPaper();
       await refreshPaperList();
     });
   };
@@ -126,12 +136,11 @@ export function usePaperWorkspace({
     onWorkspaceOperation(async () => {
       await autosave.flush();
       const deletingCurrentPaper = id === workspace.getCurrentPaperId();
+      const previousBytes = deletingCurrentPaper ? paper.exportPaperFile() : null;
       const nextPaperId = await workspace.deletePaper(id);
       if (deletingCurrentPaper) {
-        if (nextPaperId === null) {
-          await workspace.createPaper(blankPaperBytes.slice());
-          await paper.importPaperFile(blankPaperBytes);
-        } else await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+        if (nextPaperId === null) await createNewPaper(previousBytes!);
+        else await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
       }
       await refreshPaperList();
     });
@@ -141,9 +150,9 @@ export function usePaperWorkspace({
     onWorkspaceOperation(async () => {
       autosave.discardPending();
       await autosave.waitForIdle();
+      const previousBytes = paper.exportPaperFile();
       await workspace.clear();
-      await paper.importPaperFile(blankPaperBytes);
-      await workspace.createPaper(blankPaperBytes.slice());
+      await createNewPaper(previousBytes);
       await refreshPaperList();
     });
   };

@@ -63,10 +63,9 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
       canvas={document.querySelector('#canvas')!}
       mediaQueryList={mediaQueryList}
       storage={storage}
-      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {} }}
+      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {} }}
       workspace={workspace}
       autosave={autosave}
-      blankPaperBytes={new Uint8Array()}
       onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });
@@ -265,10 +264,9 @@ test('loads and operates on Papers through the Sidebar', async () => {
       canvas={document.querySelector('#canvas')!}
       mediaQueryList={createMediaQueryList(false)}
       storage={createStorage()}
-      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {} }}
+      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {} }}
       workspace={workspace}
       autosave={autosave}
-      blankPaperBytes={new Uint8Array()}
       onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });
