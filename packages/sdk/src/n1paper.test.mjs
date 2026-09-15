@@ -9,6 +9,7 @@ const runtime = vi.hoisted(() => ({
   decodeLayerFile: null,
   layerImportCalls: 0,
   layerImportErrorAt: null,
+  fallbackLayerImportCalls: [],
   createdLayers: [],
 }));
 
@@ -38,12 +39,15 @@ vi.mock('./layer.ts', () => ({
       this.lastViewer = { copyFrom: () => {} };
       this.cleaned = false;
       this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
+      this.usesFallbackPipeline = false;
     }
+    getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline }; }
     getBrush() { return this.brush; }
     setBrush(brush) { this.brush = brush; }
     async importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
+      this.usesFallbackPipeline = runtime.fallbackLayerImportCalls.includes(runtime.layerImportCalls);
       this.file = file;
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
     }
@@ -69,6 +73,7 @@ beforeEach(() => {
   runtime.decodeLayerFile = decodeLayerFile;
   runtime.layerImportCalls = 0;
   runtime.layerImportErrorAt = null;
+  runtime.fallbackLayerImportCalls = [];
   runtime.createdLayers = [];
 });
 
@@ -326,6 +331,19 @@ test('N1Paper importPaperFile 使用 async Promise contract', async () => {
   ] }));
   expect(pending).toBeInstanceOf(Promise);
   await pending;
+});
+
+test('N1Paper 导入后汇总使用 fallback pipeline 的 Layer', async () => {
+  const paper = importEditor();
+  runtime.fallbackLayerImportCalls = [1, 3];
+
+  await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'middle', file: layerFile(1) },
+    { id: 'top', file: layerFile(2) },
+  ] }));
+
+  expect(paper.getShaderFallbackLayers().map((layer) => layer.id)).toEqual(['bottom', 'top']);
 });
 
 test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 contentchange', async () => {

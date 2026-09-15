@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
-import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
+import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 import textureShaderCode from './texture.wgsl?raw';
 
 export interface CompositeLayer {
@@ -304,25 +304,34 @@ export class WebGPURenderer {
             const compilation = await shaderModule.getCompilationInfo();
             const errors = compilation.messages.filter((message) => message.type === 'error');
             if (errors.length > 0) {
-                throw new Error(errors.map((message) => {
-                    const userLine = composition.userLineForComposedLine(message.lineNum);
-                    const location = userLine === null ? 'Shader ABI runtime' : `user WGSL line ${userLine}`;
-                    return `${location}:${message.linePos}: ${message.message}`;
-                }).join('\n'));
+                throw new ShaderCompilationError(errors.map((message) => ({
+                    line: composition.userLineForComposedLine(message.lineNum),
+                    column: Number.isFinite(message.linePos) && message.linePos > 0 ? message.linePos : null,
+                    message: message.message,
+                })));
             }
-            const pipeline = await this.device.createRenderPipelineAsync({
-                layout: this._strokePipelineLayout,
-                vertex: {
-                    module: shaderModule,
-                    entryPoint: 'n1_vertex_main',
-                },
-                fragment: {
-                    module: shaderModule,
-                    entryPoint: 'n1_fragment_main',
-                    targets: [{ format: this._strokeFormat }]
-                },
-                primitive: { topology: 'triangle-strip' }
-            });
+            let pipeline: GPURenderPipeline;
+            try {
+                pipeline = await this.device.createRenderPipelineAsync({
+                    layout: this._strokePipelineLayout,
+                    vertex: {
+                        module: shaderModule,
+                        entryPoint: 'n1_vertex_main',
+                    },
+                    fragment: {
+                        module: shaderModule,
+                        entryPoint: 'n1_fragment_main',
+                        targets: [{ format: this._strokeFormat }]
+                    },
+                    primitive: { topology: 'triangle-strip' }
+                });
+            } catch (error) {
+                this._assertReady();
+                const message = error instanceof Error && error.message
+                    ? error.message
+                    : 'WebGPU rejected the shader pipeline candidate';
+                throw new ShaderCompilationError([{ line: null, column: null, message }]);
+            }
             this._assertReady();
             this._strokePipelines.set(cacheKey, pipeline);
             return pipeline;

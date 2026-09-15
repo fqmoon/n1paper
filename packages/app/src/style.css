@@ -218,6 +218,42 @@ body {
 
 #webgpu-canvas:focus { outline: none; }
 
+.paper-shader-warning {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: min(80%, 560px);
+  padding: 10px 12px 10px 14px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(180 112 0 / 42%);
+  border-radius: 10px;
+  background: rgb(255 241 207 / 96%);
+  box-shadow: 0 6px 20px rgb(100 65 0 / 18%);
+  color: #704400;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.paper-shader-warning button {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.paper-shader-warning button:hover { background: rgb(180 112 0 / 14%); }
+.paper-shader-warning button:focus-visible { outline: 2px solid #9a5b00; outline-offset: 2px; }
+
 #error-message {
   display: none;
   position: absolute;

@@ -17,7 +17,7 @@ import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-ed
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
-import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateLibraryDialogProps } from './template-library';
+import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from './template-library';
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
@@ -33,18 +33,33 @@ type ShaderEditBinding = {
 export interface ActiveLayerShaderPaper {
   readonly layers: {
     readonly active: {
-      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource'>;
+      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource' | 'isUsingFallbackPipeline' | 'getShaderCompilationDiagnostics'>;
     } | null;
   };
   requestRender(): void;
 }
 
-interface ShaderTemplateMaterial extends Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource'> {}
+interface ShaderTemplateMaterial extends Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource' | 'isUsingFallbackPipeline' | 'getShaderCompilationDiagnostics'> {}
 
 interface ShaderTemplateEditorSession {
   getSnapshot(): { target: ShaderTarget | null };
   isDirty(): boolean;
   reset(source: string): void;
+}
+
+interface ShaderFallbackPaper {
+  readonly layers: {
+    readonly items: readonly { readonly id: string }[];
+  };
+  getShaderFallbackLayers(): readonly { readonly id: string }[];
+}
+
+function getShaderFallbackLayerNumbers(paper: ShaderFallbackPaper): number[] {
+  const fallbackIds = new Set(paper.getShaderFallbackLayers().map((layer) => layer.id));
+  return paper.layers.items.reduce<number[]>((numbers, layer, index) => {
+    if (fallbackIds.has(layer.id)) numbers.push(index + 1);
+    return numbers;
+  }, []);
 }
 
 export interface ShaderTemplateEditorCoordinator {
@@ -99,8 +114,9 @@ async function writeShaderTemplateToActiveLayer(
 export async function applyShaderTemplateToActiveLayer(
   paper: ActiveLayerShaderPaper,
   template: Pick<StoredShaderTemplate, 'shaderSource' | 'shaderApiVersion'>,
-): Promise<void> {
-  await writeShaderTemplateToActiveLayer(paper, template);
+): Promise<ShaderTemplateApplyResult> {
+  const material = await writeShaderTemplateToActiveLayer(paper, template);
+  return { usingFallbackPipeline: material.isUsingFallbackPipeline() };
 }
 
 function hasSameShaderTarget(left: ShaderTarget | null, right: ShaderTarget | null): boolean {
@@ -159,6 +175,8 @@ export function App({
   const [selectedPreset, setSelectedPreset] = useState('black');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [shaderFallbackLayerNumbers, setShaderFallbackLayerNumbers] = useState<readonly number[]>([]);
+  const [shaderFallbackWarningVisible, setShaderFallbackWarningVisible] = useState(false);
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
   const [triggerRoot, setTriggerRoot] = useState<HTMLElement | null>(null);
   const paperRef = useRef<N1Paper | null>(null);
@@ -184,6 +202,15 @@ export function App({
     setTemplateLibraryOpen(false);
   };
 
+  const updateShaderFallbackWarning = (currentPaper: N1Paper) => {
+    const fallbackPaper = currentPaper as unknown as ShaderFallbackPaper;
+    const layerNumbers = getShaderFallbackLayerNumbers(fallbackPaper);
+    setShaderFallbackLayerNumbers(layerNumbers);
+    setShaderFallbackWarningVisible(layerNumbers.length > 0);
+  };
+
+  const dismissShaderFallbackWarning = () => setShaderFallbackWarningVisible(false);
+
   const applyShaderSource = async (source: string, target: ShaderTarget) => {
     const binding = shaderBindingRef.current;
     if (!binding || binding.target.paperId !== target.paperId || binding.target.layerId !== target.layerId) {
@@ -196,10 +223,12 @@ export function App({
   const shaderEditor = useShaderEditorSession({ onApply: applyShaderSource });
   const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
 
-  const applyTemplate = async (template: LibraryShaderTemplate) => {
+  const applyTemplate = async (template: LibraryShaderTemplate): Promise<ShaderTemplateApplyResult> => {
     const currentPaper = paperRef.current;
     if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
     const activeLayer = currentPaper.layers.active;
+    if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
+    const activeMaterial = activeLayer.getBrushMaterial();
     const paperId = workspaceRef.current?.getCurrentPaperId();
     const activeTarget = activeLayer && paperId !== null && paperId !== undefined
       ? { paperId, layerId: activeLayer.id }
@@ -209,11 +238,12 @@ export function App({
     };
     try {
       inputRef.current?.endActiveStroke();
-      await applyShaderTemplateWithEditor(currentPaper, template, {
+      const applied = await applyShaderTemplateWithEditor(currentPaper, template, {
         session: resettableShaderSession,
         target: activeTarget,
         confirmOverwrite: () => confirm('当前 Shader Editor 有未应用的更改，确定覆盖吗？'),
       });
+      return { usingFallbackPipeline: applied && activeMaterial.isUsingFallbackPipeline() };
     } catch (caught) {
       reportTemplateError(caught);
       throw caught;
@@ -302,13 +332,16 @@ export function App({
     const material = activeLayer.getBrushMaterial();
     const committedSource = material.getShaderSource();
     const target = { paperId, layerId: activeLayer.id };
-    if (!shaderSession.open(target, committedSource)) return;
-    shaderBindingRef.current = {
+    const binding = {
       target,
       paper: currentPaper,
       material,
       autosave: currentWorkspaceSession.autosave,
     };
+    // The session notification can synchronously render the Editor, so make
+    // its Material state available before opening that session.
+    shaderBindingRef.current = binding;
+    if (!shaderSession.open(target, committedSource)) shaderBindingRef.current = null;
   };
 
   const requestShaderClose = () => {
@@ -320,6 +353,12 @@ export function App({
     if (closed) shaderBindingRef.current = null;
     return closed;
   };
+
+  const shaderMaterial = shaderTarget !== null && shaderBindingRef.current !== null && hasSameShaderTarget(shaderTarget, shaderBindingRef.current.target)
+    ? shaderBindingRef.current.material
+    : null;
+  const shaderUsesFallbackPipeline = shaderMaterial?.isUsingFallbackPipeline() ?? false;
+  const shaderCompilationDiagnostics = shaderMaterial?.getShaderCompilationDiagnostics() ?? [];
 
   const saveTemplateDialog = saveTemplateDialogOpen ? {
     open: true,
@@ -431,6 +470,7 @@ export function App({
         let paperId = workspace.getCurrentPaperId();
         if (paperId === null) paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
         else await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
+        updateShaderFallbackWarning(nextPaper);
 
         selectPreset('black');
         const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });
@@ -492,6 +532,7 @@ export function App({
             paper={paper}
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
+            onPaperLoaded={() => updateShaderFallbackWarning(paper)}
             onWorkspaceOperation={runWorkspaceOperation}
           />
         )}
@@ -525,6 +566,14 @@ export function App({
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
             />}
+            {shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && (
+              <div className="paper-shader-warning" data-slot="paper-shader-fallback-warning" role="alert">
+                <span>
+                  此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。
+                </span>
+                <button type="button" aria-label="关闭 Shader 警告" onClick={dismissShaderFallbackWarning}>关闭</button>
+              </div>
+            )}
             <div id="error-message" role="alert" style={{ display: error ? 'block' : undefined }}>{error}</div>
             <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
           </div>
@@ -548,6 +597,8 @@ export function App({
           draft={shaderDraft}
           dirty={shaderDirty}
           shaderApiVersion={shaderBindingRef.current?.material.getShaderApiVersion()}
+          usingFallbackPipeline={shaderUsesFallbackPipeline}
+          shaderCompilationDiagnostics={shaderCompilationDiagnostics}
           onDraftChange={shaderSession.changeDraft}
           onApply={shaderSession.apply}
           onRequestClose={requestShaderClose}

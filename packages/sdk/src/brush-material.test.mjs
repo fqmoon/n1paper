@@ -198,7 +198,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   expect(added.getBrushMaterial().getShaderSource()).toBe(defaultWgslSource);
 });
 
-test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
+test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', async () => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
   const source = '\n  // deliberately uncompiled\nfn shade() -> f32 { return 0.25; }\n\t';
@@ -210,9 +210,10 @@ test('BrushMaterial 逐字保存源码并拒绝空白源码', async () => {
   expect(material.getShaderApiVersion()).toBe(2);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
-    await expect(material.setShaderSource(blank)).rejects.toThrow();
+    await material.setShaderSource(blank);
+    expect(material.getShaderSource()).toBe(blank);
   }
-  expect(material.getShaderSource()).toBe(source);
+  await expect(material.setShaderSource(null)).rejects.toThrow('shader source must be a string');
 });
 
 test('active stroke 期间拒绝修改 BrushMaterial，且成功修改产生 material contentchange', async () => {

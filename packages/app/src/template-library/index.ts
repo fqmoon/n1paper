@@ -14,6 +14,7 @@ export type {
   SaveAsTemplateDialogProps,
   ShaderTemplateLibraryDialogProps,
   ShaderTemplateLibraryProps,
+  ShaderTemplateApplyResult,
   TemplateNameDialogProps,
 } from './template-library';
 export type {

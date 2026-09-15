@@ -154,6 +154,7 @@
 .detailMeta { margin: 0; color: var(--text-secondary); font-size: 0.75rem; }
 .detailCompatibility { margin: 0; color: var(--danger-fg); font-size: 0.78rem; line-height: 1.4; }
 .detailError { margin: 0; color: var(--danger-fg); font-size: 0.78rem; line-height: 1.4; }
+.detailFallbackWarning { margin: 0; padding: 0.55rem 0.65rem; border: 1px solid rgb(180 112 0 / 42%); border-radius: 8px; background: rgb(255 241 207 / 76%); color: #704400; font-size: 0.78rem; line-height: 1.4; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 

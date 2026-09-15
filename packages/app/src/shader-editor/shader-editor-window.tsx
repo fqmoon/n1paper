@@ -16,6 +16,13 @@ import styles from './shader-editor-window.module.css';
 
 export interface ShaderTarget { paperId: string; layerId: string; }
 
+/** A display-only copy of a diagnostic owned by the Layer Material. */
+export interface ShaderEditorDiagnostic {
+  line: number | null;
+  column: number | null;
+  message: string;
+}
+
 function describeApplyError(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === 'string' && error) return error;
@@ -33,6 +40,9 @@ export interface ShaderEditorWindowProps {
   shaderApiVersion?: number;
   /** Dirty state is computed by the session boundary, not by this view. */
   dirty: boolean;
+  /** The committed Material could not compile and is rendered with the default pipeline. */
+  usingFallbackPipeline?: boolean;
+  shaderCompilationDiagnostics?: readonly ShaderEditorDiagnostic[];
   onDraftChange(draft: string): void;
   onApply(source: string): void | Promise<void>;
   onRequestClose(): boolean;
@@ -47,6 +57,8 @@ export function ShaderEditorWindow({
   draft,
   shaderApiVersion,
   dirty,
+  usingFallbackPipeline = false,
+  shaderCompilationDiagnostics = [],
   onDraftChange,
   onApply,
   onRequestClose,
@@ -95,14 +107,18 @@ export function ShaderEditorWindow({
     onSaveTemplate(createShaderTemplateSnapshot(draft, shaderApiVersion));
   }
 
-  const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : 'applied';
+  const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : usingFallbackPipeline ? 'fallback' : 'applied';
   const statusText = applyError
     ? `应用失败：${applyError}`
     : isApplying
       ? '正在应用…'
-      : dirty
-        ? '有未应用更改'
-        : '已应用';
+      : dirty && usingFallbackPipeline
+        ? '当前已应用版本正在使用默认渲染；有未应用更改'
+        : dirty
+          ? '有未应用更改'
+          : usingFallbackPipeline
+            ? '已应用，但正在使用默认渲染'
+            : '已应用';
 
   return (
     <DialogPrimitive.Root
@@ -178,6 +194,22 @@ export function ShaderEditorWindow({
             >
               {statusText}
             </div>
+            {usingFallbackPipeline && (
+              <section className={styles.fallbackWarning} data-slot="shader-fallback-warning" role="alert">
+                <strong>已应用，但 Shader 编译失败</strong>
+                <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
+                {shaderCompilationDiagnostics.length > 0 && (
+                  <ol className={styles.diagnostics} aria-label="Shader 编译诊断">
+                    {shaderCompilationDiagnostics.map((diagnostic, index) => (
+                      <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
+                        {diagnostic.line === null ? 'Shader ABI runtime' : `第 ${diagnostic.line} 行${diagnostic.column === null ? '' : `，第 ${diagnostic.column} 列`}：`}
+                        {diagnostic.message}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            )}
           </div>
           <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v2 帮助" hidden={!showHelp}>
             <pre>{shaderApiV2Documentation}</pre>

@@ -34,6 +34,7 @@ export interface SidebarProps {
   documentTarget?: Document;
   layoutRoot: HTMLElement;
   mediaQueryList?: MediaQueryListLike;
+  onPaperLoaded?(): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   storage?: StorageLike | null;
@@ -66,6 +67,7 @@ export function Sidebar({
   documentTarget = document,
   layoutRoot,
   mediaQueryList = window.matchMedia(NARROW_MEDIA_QUERY),
+  onPaperLoaded,
   onWorkspaceOperation,
   paper,
   storage = getLocalStorage(window),
@@ -83,6 +85,7 @@ export function Sidebar({
   const isOpen = mode === 'wide' ? wideOpen : narrowOpen;
   const paperWorkspace = usePaperWorkspace({
     autosave,
+    onPaperLoaded,
     onWorkspaceOperation,
     paper,
     workspace,

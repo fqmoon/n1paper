@@ -4,15 +4,22 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { N1Paper } from 'n1paper';
 
 const mocks = vi.hoisted(() => {
   const material = {
     getShaderApiVersion: vi.fn(() => 2),
     getShaderSource: vi.fn(() => 'committed shader'),
     setShaderSource: vi.fn(async () => undefined),
+    isUsingFallbackPipeline: vi.fn(() => false),
+    getShaderCompilationDiagnostics: vi.fn(() => []),
   };
   const paper = {
-    layers: { active: { id: 'layer-1', getBrushMaterial: () => material } },
+    layers: {
+      items: [{ id: 'layer-1' }],
+      active: { id: 'layer-1', getBrushMaterial: () => material },
+    },
+    getShaderFallbackLayers: vi.fn(() => [] as { id: string }[]),
     activeBrush: { name: 'brush', baseWidth: 0.02, color: 0, type: 'brush' },
     setBrush: vi.fn(),
     addEventListener: vi.fn(),
@@ -92,7 +99,11 @@ vi.mock('./toolbar/toolbar', () => ({
     </>
   ),
 }));
-vi.mock('./sidebar/sidebar', () => ({ Sidebar: () => null }));
+vi.mock('./sidebar/sidebar', () => ({
+  Sidebar: ({ onPaperLoaded }: { onPaperLoaded?: () => void }) => (
+    <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
+  ),
+}));
 vi.mock('./autosave-scheduler', () => ({ AutosaveScheduler: class AutosaveScheduler {} }));
 vi.mock('./autosave-page-lifecycle', () => ({ installAutosavePageLifecycle: vi.fn(() => vi.fn()) }));
 vi.mock('./paper-status-panel', () => ({
@@ -111,6 +122,8 @@ afterEach(() => {
   root = undefined;
   document.body.replaceChildren();
   vi.clearAllMocks();
+  mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
+  mocks.paper.layers.items = [{ id: 'layer-1' }];
 });
 
 function makeStore() {
@@ -124,6 +137,7 @@ function makeStore() {
 }
 
 async function renderReadyApp(store: AppTemplateStore) {
+  vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
   const container = document.createElement('div');
   document.body.append(container);
   await act(async () => {
@@ -146,6 +160,26 @@ function changeEditorDraft(source: string) {
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+test('shows all fallback Layer numbers after initial Paper load and can be dismissed until reload', async () => {
+  mocks.paper.layers.items = [{ id: 'layer-1' }, { id: 'layer-2' }, { id: 'layer-3' }, { id: 'layer-4' }];
+  mocks.paper.getShaderFallbackLayers.mockReturnValue([{ id: 'layer-1' }, { id: 'layer-3' }, { id: 'layer-4' }]);
+
+  await renderReadyApp(makeStore());
+  const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-fallback-warning"]');
+  expect(warning?.textContent).toContain('此 Paper 的 Layer 1、3、4 的 Shader 无法编译，已使用默认渲染。');
+
+  act(() => warning?.querySelector('button')?.click());
+  expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBeNull();
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
+  expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).not.toBeNull();
+});
+
+test('does not show a fallback warning for a Paper without shader errors', async () => {
+  await renderReadyApp(makeStore());
+  expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBeNull();
+});
 
 test('opens only the save-as dialog from Shader Editor with the topmost clickable overlay', async () => {
   const store = makeStore();

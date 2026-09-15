@@ -3,6 +3,7 @@
 
 import defaultWgslSource from './stroke.wgsl?raw';
 import { SHADER_API_VERSION } from './shader-abi.js';
+import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
 export interface BrushMaterialDefinitionUpdate {
     shaderSource?: string;
@@ -14,6 +15,10 @@ export interface BrushMaterial {
     getVersion(): 3;
     getShaderApiVersion(): typeof SHADER_API_VERSION;
     getShaderSource(): string;
+    /** True when the applied source could not compile and default rendering is active. */
+    isUsingFallbackPipeline(): boolean;
+    /** Diagnostics for the applied source, empty when its pipeline is active. */
+    getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[];
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void>;
     setShaderSource(source: string): Promise<void>;
 }
@@ -22,10 +27,15 @@ export interface BrushMaterial {
 export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
 const MATERIAL_VERSION = 3 as const;
 
+interface PreparedShaderSource {
+    candidate: unknown;
+    diagnostics: readonly ShaderCompilationDiagnostic[];
+}
+
 interface BrushMaterialOwner {
     assertAlive(): void;
     isStrokeActive(): boolean;
-    prepareShaderSource?(source: string): unknown | Promise<unknown>;
+    prepareShaderSource?(source: string): PreparedShaderSource | Promise<PreparedShaderSource>;
     commitShaderSource?(source: string, candidate: unknown): void;
     /** Compatibility hook for owners that only provide candidate compilation. */
     updateShaderSource?(source: string): void | Promise<void>;
@@ -37,10 +47,11 @@ interface BrushMaterialState {
     version: 3;
     shaderApiVersion: typeof SHADER_API_VERSION;
     shaderSource: string;
+    shaderCompilationDiagnostics: readonly ShaderCompilationDiagnostic[];
 }
 
 interface RuntimeBrushMaterialInternals {
-    _commitShaderSource(source: string): void;
+    _commitShaderSource(source: string, diagnostics?: readonly ShaderCompilationDiagnostic[]): void;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -58,6 +69,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         version: MATERIAL_VERSION,
         shaderApiVersion: SHADER_API_VERSION,
         shaderSource: DEFAULT_WGSL_SOURCE,
+        shaderCompilationDiagnostics: Object.freeze([]),
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
@@ -66,7 +78,12 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     getVersion(): 3 { this._owner.assertAlive(); return this._state.version; }
     getShaderApiVersion(): typeof SHADER_API_VERSION { this._owner.assertAlive(); return this._state.shaderApiVersion; }
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
-    _commitShaderSource(source: string): void { this._state.shaderSource = source; }
+    isUsingFallbackPipeline(): boolean { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics.length > 0; }
+    getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[] { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics; }
+    _commitShaderSource(source: string, diagnostics: readonly ShaderCompilationDiagnostic[] = []): void {
+        this._state.shaderSource = source;
+        this._state.shaderCompilationDiagnostics = Object.freeze(diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
+    }
 
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void> {
         const pending = this._pendingDefinition.then(() => this._applyDefinition(update));
@@ -88,13 +105,18 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         if (shaderSource === this._state.shaderSource) return;
 
         let candidate: unknown;
-        if (this._owner.prepareShaderSource) candidate = await this._owner.prepareShaderSource(shaderSource);
-        else await this._owner.updateShaderSource?.(shaderSource);
+        let diagnostics: readonly ShaderCompilationDiagnostic[] = Object.freeze([]);
+        if (this._owner.prepareShaderSource) {
+            const prepared = await this._owner.prepareShaderSource(shaderSource);
+            candidate = prepared.candidate;
+            diagnostics = Object.freeze(prepared.diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
+        } else await this._owner.updateShaderSource?.(shaderSource);
 
         this._owner.assertAlive();
         if (this._owner.isStrokeActive()) throw new Error('Cannot modify BrushMaterial while a stroke is active');
         this._owner.commitShaderSource?.(shaderSource, candidate);
         this._state.shaderSource = shaderSource;
+        this._state.shaderCompilationDiagnostics = diagnostics;
         this._owner.onMaterialChange?.();
     }
 
@@ -102,7 +124,6 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
 
     private _validateShaderSource(source: unknown): string {
         if (typeof source !== 'string') fail('shader source must be a string');
-        if (source.trim() === '') fail('shader source must not be blank');
         return source;
     }
 }

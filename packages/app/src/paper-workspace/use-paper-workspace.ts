@@ -20,6 +20,7 @@ interface EditablePaper {
 interface UsePaperWorkspaceOptions {
   archiveWorkspace?: () => Promise<Blob>;
   autosave: AutosaveScheduler;
+  onPaperLoaded?(): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   workspace: PaperWorkspace;
@@ -32,6 +33,7 @@ async function createWorkspaceArchiveFromStorage(): Promise<Blob> {
 export function usePaperWorkspace({
   archiveWorkspace = createWorkspaceArchiveFromStorage,
   autosave,
+  onPaperLoaded,
   onWorkspaceOperation,
   paper,
   workspace,
@@ -56,6 +58,7 @@ export function usePaperWorkspace({
         await paper.importPaperFile(previousBytes);
         throw caught;
       }
+      onPaperLoaded?.();
       await refreshPaperList();
     });
   };
@@ -66,6 +69,7 @@ export function usePaperWorkspace({
       paper.newPaper();
       paperReplaced = true;
       await workspace.createPaper(paper.exportPaperFile());
+      onPaperLoaded?.();
     } catch (caught) {
       if (paperReplaced) {
         try {
@@ -100,6 +104,7 @@ export function usePaperWorkspace({
         await paper.importPaperFile(previousBytes);
         throw caught;
       }
+      onPaperLoaded?.();
       await refreshPaperList();
     });
   };
@@ -140,7 +145,10 @@ export function usePaperWorkspace({
       const nextPaperId = await workspace.deletePaper(id);
       if (deletingCurrentPaper) {
         if (nextPaperId === null) await createNewPaper(previousBytes!);
-        else await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+        else {
+          await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+          onPaperLoaded?.();
+        }
       }
       await refreshPaperList();
     });

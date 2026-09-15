@@ -242,6 +242,32 @@ test('waits for an asynchronous apply and prevents duplicate submissions', async
   expect(button.textContent).toBe('应用');
 });
 
+test('shows persisted fallback diagnostics without treating the applied source as a rejected operation', () => {
+  renderEditor({
+    draft: 'invalid source',
+    usingFallbackPipeline: true,
+    shaderCompilationDiagnostics: [
+      { line: 12, column: 8, message: 'expected expression' },
+      { line: 27, column: null, message: 'missing entry point' },
+    ],
+  });
+
+  const warning = document.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
+  expect(warning).not.toBeNull();
+  expect(warning.textContent).toContain('已应用，但 Shader 编译失败');
+  expect(warning.textContent).toContain('默认渲染');
+  expect(warning.textContent).toContain('第 12 行，第 8 列：expected expression');
+  expect(warning.textContent).toContain('第 27 行：missing entry point');
+  expect(document.querySelector('[data-apply-state="fallback"]')?.textContent).toContain('已应用');
+});
+
+test('keeps fallback context visible while its applied source is edited', () => {
+  renderEditor({ draft: 'edited source', dirty: true, usingFallbackPipeline: true });
+
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')).not.toBeNull();
+  expect(document.querySelector('[data-apply-state="dirty"]')?.textContent).toContain('当前已应用版本正在使用默认渲染');
+});
+
 test('displays the actual asynchronous apply error and keeps the editor open', async () => {
   const onApply = vi.fn(async () => { throw new Error('WGSL 编译失败'); });
   renderEditor({ draft: 'invalid source', dirty: true, onApply });

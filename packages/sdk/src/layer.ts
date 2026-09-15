@@ -10,9 +10,16 @@ import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
 import { createBrushMaterial } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
+import { ShaderCompilationError } from './shader-abi.js';
+import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
 interface BrushMaterialWithCommit extends BrushMaterial {
-    _commitShaderSource(source: string): void;
+    _commitShaderSource(source: string, diagnostics?: readonly ShaderCompilationDiagnostic[]): void;
+}
+
+interface PreparedStrokePipeline {
+    pipeline: GPURenderPipeline;
+    diagnostics: readonly ShaderCompilationDiagnostic[];
 }
 
 interface StrokePipelineRenderer {
@@ -97,7 +104,10 @@ export class Layer {
         this._brushMaterial = createBrushMaterial({
             assertAlive: () => this._assertAlive(),
             isStrokeActive: () => this._isPaperStrokeActive(),
-            prepareShaderSource: (source) => this._getStrokePipeline(source),
+            prepareShaderSource: async (source) => {
+                const prepared = await this._prepareStrokePipeline(source);
+                return { candidate: prepared.pipeline, diagnostics: prepared.diagnostics };
+            },
             commitShaderSource: (_source, candidate) => { this._strokePipeline = candidate as GPURenderPipeline; },
             onMaterialChange: () => {
                 this.setNeedsRedraw(true);
@@ -429,9 +439,10 @@ export class Layer {
             candidateRenderContext = new RenderContext(this.renderer, this.device, this.renderContext.getContext(), this.wasmModule);
             this._uploadHistoryFromContext(candidateCtx, candidateRenderContext);
 
-            // Compile before changing any Layer state. A rejected shader therefore
-            // only tears down these candidates and cannot affect the old document.
-            const candidatePipeline = await this._getStrokePipeline(shaderSource, shaderApiVersion);
+            // Shader compilation is recoverable: preserve its source and render this
+            // candidate Layer with the default pipeline. Other import failures remain
+            // transactional and only tear down these candidates.
+            const preparedPipeline = await this._prepareStrokePipeline(shaderSource, shaderApiVersion);
             this._assertAlive();
             if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
                 throw new Error('Cannot import a layer while a gesture is active');
@@ -441,8 +452,8 @@ export class Layer {
             const oldRenderContext = this.renderContext;
             this._wasmCtx = candidateCtx;
             this.renderContext = candidateRenderContext;
-            this._strokePipeline = candidatePipeline;
-            this._brushMaterial._commitShaderSource(shaderSource);
+            this._strokePipeline = preparedPipeline.pipeline;
+            this._brushMaterial._commitShaderSource(shaderSource, preparedPipeline.diagnostics);
             this._brush = importedBrush;
             candidateCtx = 0;
             candidateRenderContext = null;
@@ -919,6 +930,15 @@ export class Layer {
     private _getStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<GPURenderPipeline> {
         return (this.renderer as WebGPURenderer & StrokePipelineRenderer)
             .getStrokePipeline(shaderSource, shaderApiVersion);
+    }
+
+    private async _prepareStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<PreparedStrokePipeline> {
+        try {
+            return { pipeline: await this._getStrokePipeline(shaderSource, shaderApiVersion), diagnostics: [] };
+        } catch (error) {
+            if (!(error instanceof ShaderCompilationError)) throw error;
+            return { pipeline: this.renderer.sdfPipeline, diagnostics: error.diagnostics };
+        }
     }
 
     private _assertAlive(): void {

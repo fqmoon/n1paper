@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WebGPURenderer } from './webgpu-renderer.ts';
+import { ShaderCompilationError } from './shader-abi.ts';
 
 let device;
 let context;
@@ -113,7 +114,14 @@ test('caches pipelines by complete source and does not cache failed candidates',
   expect(await renderer.getStrokePipeline(source)).toBe(first);
 
   device.createRenderPipelineAsync.mockRejectedValueOnce(new Error('candidate failed'));
-  await expect(renderer.getStrokePipeline('shader B')).rejects.toThrow('candidate failed');
+  let candidateError;
+  try {
+    await renderer.getStrokePipeline('shader B');
+  } catch (error) {
+    candidateError = error;
+  }
+  expect(candidateError).toBeInstanceOf(ShaderCompilationError);
+  expect(candidateError.diagnostics).toEqual([{ line: null, column: null, message: 'candidate failed' }]);
   const recovered = await renderer.getStrokePipeline('shader B');
   expect(recovered).not.toBe(first);
   expect(await renderer.getStrokePipeline('shader B')).toBe(recovered);

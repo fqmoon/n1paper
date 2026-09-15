@@ -362,6 +362,11 @@ export class N1Paper {
     this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
   }
 
+  /** Current Layers whose persisted shader is rendered through the default fallback pipeline. */
+  getShaderFallbackLayers(): readonly PaperLayer[] {
+    return this._getPaperLayers().filter((layer) => layer.getBrushMaterial().isUsingFallbackPipeline());
+  }
+
   exportPaperFile() {
     this._assertIdle();
     let changed = false;

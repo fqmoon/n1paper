@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { test, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { test, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { Layer } from './layer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
+import { ShaderCompilationError } from './shader-abi.ts';
 
 let device;
 let mockWasmModule;
@@ -181,6 +182,32 @@ test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async
     expect(oldSource).toContain('@vertex');
 });
 
+test('Layer 将可恢复 shader 编译失败提交为默认 pipeline fallback', async () => {
+    const onMaterialChange = vi.fn();
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule, undefined, onMaterialChange);
+    const material = layer.getBrushMaterial();
+    const diagnostics = [{ line: 4, column: 7, message: 'expected expression' }];
+
+    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
+    await expect(material.setShaderSource('invalid shader')).resolves.toBeUndefined();
+
+    expect(material.getShaderSource()).toBe('invalid shader');
+    expect(material.isUsingFallbackPipeline()).toBe(true);
+    expect(material.getShaderCompilationDiagnostics()).toEqual(diagnostics);
+    expect(decodeLayerFile(layer.exportLayerFile()).brushMaterial.shaderSource).toBe('invalid shader');
+    expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
+    expect(layer.getNeedsRedraw()).toBe(true);
+    expect(onMaterialChange).toHaveBeenCalledOnce();
+
+    mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+    await material.setShaderSource('recovered shader');
+    expect(material.isUsingFallbackPipeline()).toBe(false);
+    expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+    expect(layer._strokePipeline).toEqual({ shaderSource: 'recovered shader' });
+
+    layer.destroy();
+});
+
 test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     
@@ -311,6 +338,27 @@ test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
         expect(target._strokePipeline).toBe(oldPipeline);
         expect(target.viewer.left).toBe(7);
         expect(target.getBrushMaterial().getShaderSource()).toContain('@vertex');
+    } finally {
+        mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        source.destroy();
+        target.destroy();
+    }
+});
+
+test('Layer 导入可恢复 shader 错误时保留源码并使用默认 pipeline', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await source.getBrushMaterial().setShaderSource('persisted invalid shader');
+    const file = source.exportLayerFile();
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const diagnostics = [{ line: 6, column: 2, message: 'invalid import shader' }];
+    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
+    try {
+        await expect(target.importLayerFile(file)).resolves.toBeUndefined();
+        expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
+        expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+        expect(target.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual(diagnostics);
+        expect(target._strokePipeline).toBe(mockRenderer.sdfPipeline);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderSource).toBe('persisted invalid shader');
     } finally {
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
         source.destroy();

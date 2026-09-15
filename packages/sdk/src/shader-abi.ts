@@ -5,6 +5,31 @@ import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
 export const SHADER_API_VERSION = 2 as const;
 
+/** A recoverable diagnostic from compiling a user-owned WGSL module. */
+export interface ShaderCompilationDiagnostic {
+    /** 1-based user-source location when WebGPU can provide one. */
+    line: number | null;
+    /** 1-based user-source location when WebGPU can provide one. */
+    column: number | null;
+    message: string;
+}
+
+/** A user shader candidate was rejected while the renderer itself remains usable. */
+export class ShaderCompilationError extends Error {
+    readonly diagnostics: readonly ShaderCompilationDiagnostic[];
+
+    constructor(diagnostics: readonly ShaderCompilationDiagnostic[]) {
+        super(diagnostics.map((diagnostic) => {
+            const location = diagnostic.line === null
+                ? 'Shader ABI runtime'
+                : `user WGSL line ${diagnostic.line}${diagnostic.column === null ? '' : `:${diagnostic.column}`}`;
+            return `${location}: ${diagnostic.message}`;
+        }).join('\n'));
+        this.name = 'ShaderCompilationError';
+        this.diagnostics = Object.freeze(diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
+    }
+}
+
 export interface ShaderDiagnostic {
     kind: 'warning';
     line: number;

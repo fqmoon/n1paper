@@ -122,6 +122,34 @@ test('disables apply and explains incompatibility while retaining browsing', () 
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
+test('reports that a template was applied through the default pipeline', async () => {
+  const onApply = vi.fn(async () => ({ usingFallbackPipeline: true }));
+  const { container } = renderLibrary({ onApply });
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')?.click());
+
+  await act(async () => {
+    Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')?.click();
+    await Promise.resolve();
+  });
+
+  expect(onApply).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain('模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。');
+});
+
+test('clears the fallback notice after a successful template application', async () => {
+  const onApply = vi.fn()
+    .mockResolvedValueOnce({ usingFallbackPipeline: true })
+    .mockResolvedValueOnce({ usingFallbackPipeline: false });
+  const { container } = renderLibrary({ onApply });
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')?.click());
+  const apply = () => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
+
+  await act(async () => { apply().click(); await Promise.resolve(); });
+  expect(container.textContent).toContain('目标 Layer 的 Shader 编译失败');
+  await act(async () => { apply().click(); await Promise.resolve(); });
+  expect(container.textContent).not.toContain('目标 Layer 的 Shader 编译失败');
+});
+
 test('confirms user-template deletion and leaves cancel side-effect free', async () => {
   const onDeleteTemplate = vi.fn();
   const { container } = renderLibrary({ onDeleteTemplate });

@@ -10,6 +10,8 @@ function makePaper() {
     getShaderApiVersion: vi.fn(() => 2),
     getShaderSource: vi.fn(() => 'material shader'),
     setShaderSource: vi.fn(async () => undefined),
+    isUsingFallbackPipeline: vi.fn(() => false),
+    getShaderCompilationDiagnostics: vi.fn(() => []),
   };
   const paper = {
     layers: {
@@ -40,6 +42,15 @@ test('applies a template to the active Layer material and requests a render', as
   await applyShaderTemplateToActiveLayer(paper, template);
 
   expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('template shader');
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+});
+
+test('reports a fallback result when a template source is applied through the default pipeline', async () => {
+  const { firstMaterial, paper } = makePaper();
+  firstMaterial.isUsingFallbackPipeline.mockReturnValue(true);
+
+  await expect(applyShaderTemplateToActiveLayer(paper, { shaderSource: 'invalid', shaderApiVersion: 2 }))
+    .resolves.toEqual({ usingFallbackPipeline: true });
   expect(paper.requestRender).toHaveBeenCalledOnce();
 });
 

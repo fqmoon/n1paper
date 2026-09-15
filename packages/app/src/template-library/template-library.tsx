@@ -165,11 +165,16 @@ export function RenameTemplateDialog({ onRenameTemplate, ...props }: RenameTempl
   return <TemplateNameDialog {...props} title="重命名模板" submitLabel="重命名" onSubmit={onRenameTemplate} />;
 }
 
+export interface ShaderTemplateApplyResult {
+  /** The template source was committed but the Layer is rendering through the default pipeline. */
+  usingFallbackPipeline: boolean;
+}
+
 export interface ShaderTemplateLibraryProps {
   /** This is a view of the App-owned collection; the component never stores a second collection. */
   templates: readonly ShaderTemplate[];
   compatibility?: ShaderTemplateCompatibilityInput;
-  onApply(template: ShaderTemplate): void | Promise<void>;
+  onApply(template: ShaderTemplate): void | ShaderTemplateApplyResult | Promise<void | ShaderTemplateApplyResult>;
   onRenameTemplate?(uuid: string, name: string): void | Promise<void>;
   onDeleteTemplate?(uuid: string): void | Promise<void>;
   onError?(error: unknown): void;
@@ -190,6 +195,7 @@ export function ShaderTemplateLibrary({
   const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<'apply' | 'delete' | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailFallbackWarning, setDetailFallbackWarning] = useState(false);
   const busyRef = useRef(false);
 
   const selectedTemplate = selectedUuid === null ? undefined : templates.find((template) => template.uuid === selectedUuid);
@@ -214,8 +220,10 @@ export function ShaderTemplateLibrary({
     busyRef.current = true;
     setBusyAction('apply');
     setDetailError(null);
+    setDetailFallbackWarning(false);
     try {
-      await onApply(selectedTemplate);
+      const result = await onApply(selectedTemplate);
+      setDetailFallbackWarning(Boolean(result && result.usingFallbackPipeline));
     } catch (caught) {
       reportError(caught);
     } finally {
@@ -242,6 +250,7 @@ export function ShaderTemplateLibrary({
 
   function showDetail(template: ShaderTemplate) {
     setDetailError(null);
+    setDetailFallbackWarning(false);
     setSelectedUuid(template.uuid);
   }
 
@@ -252,7 +261,7 @@ export function ShaderTemplateLibrary({
       {selectedTemplate ? (
         <>
           <div className={styles.heading}>
-            <button className={styles.backButton} type="button" onClick={() => { setSelectedUuid(null); setDetailError(null); }}>
+            <button className={styles.backButton} type="button" onClick={() => { setSelectedUuid(null); setDetailError(null); setDetailFallbackWarning(false); }}>
               <ArrowLeft size={14} aria-hidden="true" /> 返回模板
             </button>
           </div>
@@ -264,6 +273,7 @@ export function ShaderTemplateLibrary({
               <p className={styles.detailCompatibility} role="status">无法应用：{compatibilityStatus.reason || '此模板与当前目标不兼容。'}</p>
             )}
             {detailError && <p className={styles.detailError} role="alert">{detailError}</p>}
+            {detailFallbackWarning && <p className={styles.detailFallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
             <div className={styles.actions}>
               <button className={styles.action} type="button" onClick={() => void applySelected()} disabled={busyAction !== null || compatibilityStatus?.compatible === false}>
                 {busyAction === 'apply' ? '应用中…' : '应用'}

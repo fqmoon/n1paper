@@ -17,7 +17,7 @@ function renderHook(workspace: PaperWorkspace, paper: {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<void>;
   newPaper?(): void;
-}, autosave: AutosaveScheduler, archiveWorkspace?: () => Promise<Blob>) {
+}, autosave: AutosaveScheduler, archiveWorkspace?: () => Promise<Blob>, onPaperLoaded?: () => void) {
   let result: ReturnType<typeof usePaperWorkspace> | undefined;
   const root = document.createElement('div');
   document.body.append(root);
@@ -25,6 +25,7 @@ function renderHook(workspace: PaperWorkspace, paper: {
     result = usePaperWorkspace({
       workspace,
       archiveWorkspace,
+      onPaperLoaded,
       paper: { ...paper, newPaper: paper.newPaper ?? (() => {}) },
       autosave,
       onWorkspaceOperation: (operation) => operation().catch(() => {}),
@@ -109,6 +110,48 @@ test('refreshes state after selecting, creating, renaming, and deleting Papers',
   expect(hook.result.papers.map((paper) => paper.id)).toEqual(['one', 'two']);
   expect(imported).toHaveBeenLastCalledWith(new Uint8Array([2]));
   expect(flush).toHaveBeenCalledTimes(4);
+});
+
+test('notifies after a successful selection but not after failed selection or import', async () => {
+  let currentPaperId = 'one';
+  let allowSelection = true;
+  const workspace = {
+    listPapers: async () => [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }, { id: 'three', name: 'Three' }],
+    getCurrentPaperId: () => currentPaperId,
+    loadPaper: vi.fn(async (id: string) => new Uint8Array([id === 'two' ? 2 : id === 'three' ? 3 : 1])),
+    setCurrentPaper: vi.fn(async (id: string) => {
+      if (!allowSelection) throw new Error('selection failed');
+      currentPaperId = id;
+    }),
+    createPaper: vi.fn(async () => { throw new Error('import persistence failed'); }),
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    if (bytes[0] === 0) throw new Error('invalid import');
+  });
+  const onPaperLoaded = vi.fn();
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array([9]),
+    importPaperFile: imported,
+  }, autosave, undefined, onPaperLoaded);
+
+  await act(async () => { await Promise.resolve(); });
+
+  act(() => hook.result.selectPaper('two'));
+  await act(async () => { await Promise.resolve(); });
+  expect(onPaperLoaded).toHaveBeenCalledOnce();
+
+  allowSelection = false;
+  act(() => hook.result.selectPaper('three'));
+  await act(async () => { await Promise.resolve(); });
+  expect(onPaperLoaded).toHaveBeenCalledOnce();
+
+  act(() => hook.result.importPaper({
+    name: 'invalid.n1paper',
+    arrayBuffer: async () => new Uint8Array([0]).buffer,
+  } as File));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(onPaperLoaded).toHaveBeenCalledOnce();
 });
 
 test('restores the previous canvas when selecting or creating a Paper fails', async () => {
