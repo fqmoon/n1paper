@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { SquarePenIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import styles from './toolbar.module.css';
@@ -55,19 +56,21 @@ export function BrushPopover({
               <span>Color</span>
               <input aria-label="Color" type="color" value={color} onChange={(event) => onColorChange(event.currentTarget.value)} />
             </label>
-            <button className={styles.shaderEditButton} type="button" onClick={onEditShader}>
-              Edit WGSL
-            </button>
-            <button
-              className={styles.shaderTemplateButton}
-              type="button"
-              onClick={() => {
-                onOpenChange(false);
-                onOpenTemplateLibrary?.();
-              }}
-            >
-              Shader Templates
-            </button>
+            <div className={styles.shaderActions}>
+              <button
+                className={styles.shaderTemplateButton}
+                type="button"
+                onClick={() => {
+                  onOpenChange(false);
+                  onOpenTemplateLibrary?.();
+                }}
+              >
+                模板库
+              </button>
+              <button className={styles.shaderEditButton} type="button" aria-label="Edit WGSL" title="Edit WGSL" onClick={onEditShader}>
+                <SquarePenIcon size={16} aria-hidden="true" />
+              </button>
+            </div>
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>
       </PopoverPrimitive.Portal>

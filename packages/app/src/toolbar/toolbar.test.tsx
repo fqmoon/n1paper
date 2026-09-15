@@ -71,6 +71,7 @@ function createToolbar() {
       paper.setBrush(new Brush({ baseWidth: brush.baseWidth, color: hexToU32RGBA(color) }));
     },
     onClearLayer: vi.fn(),
+    onEditShader: vi.fn(),
     onOpenTemplateLibrary: vi.fn(),
     onRedo: vi.fn(),
     onSelectPreset: vi.fn(),
@@ -131,13 +132,28 @@ test('opens the shared Shader template library without offering template creatio
   const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
 
   act(() => black.click());
-  const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Shader Templates')!;
+  const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '模板库')!;
   expect(templateButton).toBeDefined();
   expect(document.body.textContent).not.toContain('Save as Template');
   expect(document.body.textContent).not.toContain('Create Template');
 
   act(() => templateButton.click());
   expect(callbacks.onOpenTemplateLibrary).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+});
+
+test('renders Edit WGSL as an icon-only control beside the template library', () => {
+  const callbacks = createToolbar();
+  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+
+  act(() => black.click());
+  const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="Edit WGSL"]')!;
+  expect(editButton.textContent?.trim()).toBe('');
+  expect(editButton.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(editButton.parentElement?.querySelector('button')?.textContent?.trim()).toBe('模板库');
+
+  act(() => editButton.click());
+  expect(callbacks.onEditShader).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
