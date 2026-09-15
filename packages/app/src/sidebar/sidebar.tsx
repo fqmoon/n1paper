@@ -8,7 +8,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { AutosaveScheduler } from '@/autosave-scheduler';
 import { PaperListPanel } from '@/paper-list-panel/paper-list-panel';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
-import { usePaperWorkspace } from '@/paper-workspace/use-paper-workspace';
+import { usePaperWorkspace, type PaperLoadState } from '@/paper-workspace/use-paper-workspace';
 
 export const NARROW_MEDIA_QUERY = '(max-width: 899px)';
 export const SIDEBAR_STATE_STORAGE_KEY = 'n1paper.app.sidebar-open';
@@ -37,6 +37,7 @@ export interface SidebarProps {
   onPaperLoaded?(): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
+  paperLoadState?: PaperLoadState;
   storage?: StorageLike | null;
   triggerRoot: HTMLElement;
   workspace: PaperWorkspace;
@@ -70,6 +71,7 @@ export function Sidebar({
   onPaperLoaded,
   onWorkspaceOperation,
   paper,
+  paperLoadState = 'ready',
   storage = getLocalStorage(window),
   triggerRoot,
   workspace,
@@ -88,6 +90,7 @@ export function Sidebar({
     onPaperLoaded,
     onWorkspaceOperation,
     paper,
+    paperLoadState,
     workspace,
   });
 
@@ -180,6 +183,7 @@ export function Sidebar({
         <div className="sidebar-content">
           <div className="paper-list-panel">
             <PaperListPanel
+              actionsDisabled={paperLoadState === 'failed'}
               papers={paperWorkspace.papers}
               currentPaperId={paperWorkspace.currentPaperId}
               onSelect={paperWorkspace.selectPaper}

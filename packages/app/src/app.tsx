@@ -10,7 +10,9 @@ import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
 import { PaperCanvas, type PaperCanvasController } from './components/paper-canvas';
 import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
+import { installPaperDebugApi } from './debug-paper';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
+import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPaper, type ToolbarPreset } from './toolbar/toolbar';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
@@ -18,6 +20,8 @@ import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-ed
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
 import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from './template-library';
+
+type AppPaperLoadState = 'loading' | PaperLoadState;
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
@@ -172,6 +176,7 @@ export function App({
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [paper, setPaper] = useState<N1Paper | null>(null);
   const [workspaceSession, setWorkspaceSession] = useState<WorkspaceSession | null>(null);
+  const [paperLoadState, setPaperLoadState] = useState<AppPaperLoadState>('loading');
   const [selectedPreset, setSelectedPreset] = useState('black');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -180,6 +185,7 @@ export function App({
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
   const [triggerRoot, setTriggerRoot] = useState<HTMLElement | null>(null);
   const paperRef = useRef<N1Paper | null>(null);
+  const paperLoadStateRef = useRef<AppPaperLoadState>('loading');
   const inputRef = useRef<PaperCanvasController | null>(null);
   const workspaceRef = useRef<PaperWorkspace | null>(null);
   const statusEventsRef = useRef(new EventTarget());
@@ -197,9 +203,19 @@ export function App({
     setError(describeError(caught));
   };
 
-  const openTemplateLibrary = () => setTemplateLibraryOpen(true);
+  const isPaperReady = () => paperLoadStateRef.current === 'ready';
+
+  const openTemplateLibrary = () => {
+    if (!isPaperReady()) return;
+    setTemplateLibraryOpen(true);
+  };
   const closeTemplateLibrary = () => {
     setTemplateLibraryOpen(false);
+  };
+
+  const updatePaperLoadState = (nextState: AppPaperLoadState) => {
+    paperLoadStateRef.current = nextState;
+    setPaperLoadState(nextState);
   };
 
   const updateShaderFallbackWarning = (currentPaper: N1Paper) => {
@@ -212,6 +228,7 @@ export function App({
   const dismissShaderFallbackWarning = () => setShaderFallbackWarningVisible(false);
 
   const applyShaderSource = async (source: string, target: ShaderTarget) => {
+    if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
     const binding = shaderBindingRef.current;
     if (!binding || binding.target.paperId !== target.paperId || binding.target.layerId !== target.layerId) {
       throw new Error('Shader Editor session target is no longer available');
@@ -224,6 +241,7 @@ export function App({
   const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
 
   const applyTemplate = async (template: LibraryShaderTemplate): Promise<ShaderTemplateApplyResult> => {
+    if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
     const currentPaper = paperRef.current;
     if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
     const activeLayer = currentPaper.layers.active;
@@ -281,6 +299,7 @@ export function App({
   });
 
   const saveDraftAsTemplate = (snapshot: ShaderTemplateSnapshot) => {
+    if (!isPaperReady()) return;
     // Capture a standalone value before opening the name dialog. In
     // particular, later editor edits cannot change the pending create.
     pendingTemplateSnapshotRef.current = Object.freeze({
@@ -292,6 +311,7 @@ export function App({
   };
 
   const templateCompatibility = (template: LibraryShaderTemplate) => {
+    if (!isPaperReady()) return { compatible: false, reason: '当前 Paper 无法加载，请切换或新建' };
     const currentPaper = paperRef.current;
     const activeLayer = currentPaper?.layers.active;
     if (!activeLayer) return { compatible: false, reason: '当前没有可用的 active Layer。' };
@@ -321,7 +341,7 @@ export function App({
   }, [templateStore]);
 
   const openShaderWindow = () => {
-    if (shaderTarget) return;
+    if (!isPaperReady() || shaderTarget) return;
     const currentPaper = paperRef.current;
     const workspace = workspaceRef.current;
     const currentWorkspaceSession = workspaceSession;
@@ -372,6 +392,7 @@ export function App({
   } : undefined;
 
   const selectPreset = (id: string) => {
+    if (!isPaperReady()) return;
     const preset = presets[id];
     if (!preset) return;
     const currentPaper = paperRef.current;
@@ -388,6 +409,7 @@ export function App({
   };
 
   const updateBrush = (update: Pick<Brush, 'baseWidth' | 'color'>) => {
+    if (!isPaperReady()) return;
     const currentPaper = paperRef.current;
     if (!currentPaper) return;
     const currentBrush = currentPaper.activeBrush;
@@ -428,6 +450,7 @@ export function App({
   };
 
   const save = async () => {
+    if (!isPaperReady()) return 'saved' as const;
     const currentPaper = paperRef.current;
     const workspace = workspaceRef.current;
     const paperId = workspace?.getCurrentPaperId();
@@ -455,6 +478,7 @@ export function App({
     let initializedPaper: N1Paper | null = null;
     let handleChange: ((event: { source: string }) => void) | null = null;
     let removeAutosavePageLifecycle: (() => void) | null = null;
+    let removePaperDebugApi: (() => void) | null = null;
 
     const initialize = async () => {
       try {
@@ -467,28 +491,46 @@ export function App({
         if (disposed) return;
         workspaceRef.current = workspace;
 
-        let paperId = workspace.getCurrentPaperId();
-        if (paperId === null) paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
-        else await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
-        updateShaderFallbackWarning(nextPaper);
-
-        selectPreset('black');
         const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });
         removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave, () => {
           try { inputRef.current?.endActiveStroke(); }
           catch { /* The unload confirmation still protects unsaved content. */ }
         }, document, window, shaderSession);
+        removePaperDebugApi = installPaperDebugApi({
+          enabled: import.meta.env.DEV,
+          windowTarget: window,
+          workspace,
+          autosave,
+          endActiveStroke: () => inputRef.current?.endActiveStroke(),
+        });
+        setWorkspaceSession({ autosave, workspace });
+        setPaper(nextPaper);
         handleChange = (event) => {
-          if (event.source !== 'load') autosave.requestAutoSave();
+          if (event.source !== 'load' && paperLoadStateRef.current === 'ready') autosave.requestAutoSave();
         };
         nextPaper.addEventListener('contentchange', handleChange);
         nextPaper.addEventListener('viewchange', handleChange);
-        if (!disposed) {
-          setWorkspaceSession({ autosave, workspace });
-          setPaper(nextPaper);
+
+        let paperId = workspace.getCurrentPaperId();
+        if (paperId === null) {
+          paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
+        } else {
+          try {
+            await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
+          } catch (caught) {
+            if (!disposed) {
+              updatePaperLoadState('failed');
+              setError(`当前 Paper 无法加载，请切换或新建：${describeError(caught)}`);
+            }
+            return;
+          }
         }
+        updateShaderFallbackWarning(nextPaper);
+
+        selectPreset('black');
+        if (!disposed) updatePaperLoadState('ready');
       } catch (caught) {
-        if (!disposed) setError((caught as Error).message);
+        if (!disposed) setError(describeError(caught));
       }
     };
     void initialize();
@@ -500,8 +542,22 @@ export function App({
         initializedPaper.removeEventListener('viewchange', handleChange);
       }
       removeAutosavePageLifecycle?.();
+      removePaperDebugApi?.();
     };
   }, [canvas]);
+
+  useEffect(() => {
+    if (paperLoadState !== 'failed') return;
+    workspaceSession?.autosave.discardPending?.();
+    void workspaceSession?.autosave.waitForIdle?.();
+    shaderSession.discard();
+    shaderBindingRef.current = null;
+    pendingTemplateSnapshotRef.current = null;
+    setTemplateLibraryOpen(false);
+    setSaveTemplateDialogOpen(false);
+    setShaderFallbackLayerNumbers([]);
+    setShaderFallbackWarningVisible(false);
+  }, [paperLoadState, workspaceSession, shaderSession]);
 
   useEffect(() => {
     if (!paper) return;
@@ -511,6 +567,7 @@ export function App({
         event.stopImmediatePropagation();
         return;
       }
+      if (!isPaperReady()) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         if (event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable)) return;
         event.preventDefault();
@@ -532,8 +589,12 @@ export function App({
             paper={paper}
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
-            onPaperLoaded={() => updateShaderFallbackWarning(paper)}
+            onPaperLoaded={() => {
+              updateShaderFallbackWarning(paper);
+              updatePaperLoadState('ready');
+            }}
             onWorkspaceOperation={runWorkspaceOperation}
+            paperLoadState={paperLoadState === 'failed' ? 'failed' : 'ready'}
           />
         )}
         <main className="main">
@@ -542,10 +603,10 @@ export function App({
             <PaperCanvas
               ref={inputRef}
               onCanvasReady={setCanvas}
-              paper={paper ?? undefined}
+              paper={paperLoadState === 'ready' ? paper ?? undefined : undefined}
               getEraserBrush={() => eraserBrush}
             />
-            {paper && <Toolbar
+            {paperLoadState === 'ready' && paper && <Toolbar
               paper={asToolbarPaper(paper)}
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
@@ -566,6 +627,12 @@ export function App({
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
             />}
+            {paperLoadState === 'failed' && (
+              <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
+                <strong>当前 Paper 无法加载</strong>
+                <span>请从侧栏切换其他 Paper 或新建 Paper</span>
+              </div>
+            )}
             {shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && (
               <div className="paper-shader-warning" data-slot="paper-shader-fallback-warning" role="alert">
                 <span>
@@ -579,7 +646,7 @@ export function App({
           </div>
         </main>
       </div>
-      <TemplateLibraryView
+      {paperLoadState === 'ready' && <TemplateLibraryView
         open={templateLibraryOpen}
         onOpenChange={(open) => {
           if (!open) closeTemplateLibrary();
@@ -590,8 +657,8 @@ export function App({
         onRenameTemplate={renameTemplate}
         onDeleteTemplate={deleteTemplate}
         onError={reportTemplateError}
-      />
-      {shaderTarget && (
+      />}
+      {paperLoadState === 'ready' && shaderTarget && (
         <ShaderEditorWindow
           target={shaderTarget}
           draft={shaderDraft}
@@ -606,7 +673,7 @@ export function App({
           onSaveTemplate={saveDraftAsTemplate}
         />
       )}
-      {saveTemplateDialog && (
+      {paperLoadState === 'ready' && saveTemplateDialog && (
         <SaveAsTemplateDialog
           open={saveTemplateDialog.open}
           defaultName={saveTemplateDialog.defaultName}

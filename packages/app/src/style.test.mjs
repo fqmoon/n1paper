@@ -34,3 +34,25 @@ test('keeps an open narrow sidebar and its close button inside an extremely narr
   expect(closeButtonRect.right).toBeLessThanOrEqual(window.innerWidth);
   expect(document.elementFromPoint(Math.ceil(sidebarRect.right) + 1, 100)?.id).toBe('webgpu-canvas');
 });
+
+test('keeps the recovery error and narrow sidebar trigger above the failed Paper overlay', () => {
+  document.body.innerHTML = `
+    <main class="main" style="width: 100%; height: 100%;">
+      <div class="topbar"><button class="sidebar-toggle" type="button">打开侧栏</button></div>
+      <div class="canvas-area">
+        <div class="paper-load-failure-overlay">当前 Paper 无法加载</div>
+        <div id="error-message" style="display: block;">Paper 数据损坏</div>
+      </div>
+    </main>
+  `;
+
+  const toggle = document.querySelector('.sidebar-toggle');
+  const error = document.querySelector('#error-message');
+  const center = (element) => {
+    const rect = element.getBoundingClientRect();
+    return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+
+  expect(toggle.contains(center(toggle))).toBe(true);
+  expect(error.contains(center(error))).toBe(true);
+});

@@ -19,6 +19,17 @@ function createSession() {
 
 afterEach(() => vi.restoreAllMocks());
 
+test('discards an invalidated draft without confirmation', () => {
+  const session = createSession();
+  session.open(target, 'source');
+  session.changeDraft('edited');
+
+  session.discard();
+
+  expect(session.getSnapshot()).toEqual({ target: null, draft: '', committedSource: '' });
+  expect(confirmDiscard).not.toHaveBeenCalled();
+});
+
 test('closes clean drafts without confirmation', () => {
   const session = createSession();
   session.open(target, 'source');

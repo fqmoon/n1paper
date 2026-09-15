@@ -86,6 +86,12 @@ export class ShaderEditorSession {
     return this.options.confirmDiscard?.('WGSL 草稿尚未应用，确定丢弃并继续吗？') ?? window.confirm('WGSL 草稿尚未应用，确定丢弃并继续吗？');
   }
 
+  /** Close the window without prompting, for invalidated external sessions. */
+  discard = () => {
+    this.sessionToken = null;
+    this.setSnapshot({ target: null, draft: '', committedSource: '' });
+  };
+
   /** Close the window, asking before dropping an unapplied draft. */
   requestClose = () => {
     if (!this.snapshot.target) return true;

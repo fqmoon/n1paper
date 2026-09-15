@@ -24,6 +24,7 @@ export interface PaperListEntry {
 }
 
 export interface PaperListPanelProps {
+  actionsDisabled?: boolean;
   papers: PaperListEntry[];
   currentPaperId: string | null;
   onSelect: (id: string) => void;
@@ -38,6 +39,7 @@ export interface PaperListPanelProps {
 }
 
 export function PaperListPanel({
+  actionsDisabled = false,
   papers,
   currentPaperId,
   onSelect,
@@ -62,6 +64,7 @@ export function PaperListPanel({
           新建
         </Button>
         <WorkspaceMenu
+          disabled={actionsDisabled}
           onImport={onImport}
           onClearWorkspace={onClearWorkspace}
           onExportWorkspace={onExportWorkspace}
@@ -71,6 +74,7 @@ export function PaperListPanel({
         {papers.map((paper) => (
           <PaperListItem
             key={paper.id}
+            actionsDisabled={actionsDisabled}
             paper={paper}
             active={paper.id === currentPaperId}
             editing={paper.id === editingPaperId}

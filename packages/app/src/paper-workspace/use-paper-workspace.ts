@@ -17,12 +17,15 @@ interface EditablePaper {
   newPaper(): void;
 }
 
+export type PaperLoadState = 'ready' | 'failed';
+
 interface UsePaperWorkspaceOptions {
   archiveWorkspace?: () => Promise<Blob>;
   autosave: AutosaveScheduler;
   onPaperLoaded?(): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
+  paperLoadState?: PaperLoadState;
   workspace: PaperWorkspace;
 }
 
@@ -36,6 +39,7 @@ export function usePaperWorkspace({
   onPaperLoaded,
   onWorkspaceOperation,
   paper,
+  paperLoadState = 'ready',
   workspace,
 }: UsePaperWorkspaceOptions) {
   const [papers, setPapers] = useState<PaperListEntry[]>([]);
@@ -49,13 +53,14 @@ export function usePaperWorkspace({
   const selectPaper = (id: string) => {
     onWorkspaceOperation(async () => {
       if (id === workspace.getCurrentPaperId()) return;
-      await autosave.flush();
-      const previousBytes = paper.exportPaperFile();
+      if (paperLoadState === 'ready') await autosave.flush();
+
+      const previousBytes = paperLoadState === 'ready' ? paper.exportPaperFile() : null;
       await paper.importPaperFile(await workspace.loadPaper(id));
       try {
         await workspace.setCurrentPaper(id);
       } catch (caught) {
-        await paper.importPaperFile(previousBytes);
+        if (previousBytes) await paper.importPaperFile(previousBytes);
         throw caught;
       }
       onPaperLoaded?.();
@@ -63,7 +68,7 @@ export function usePaperWorkspace({
     });
   };
 
-  const createNewPaper = async (previousBytes = paper.exportPaperFile()) => {
+  const createNewPaper = async (previousBytes?: Uint8Array) => {
     let paperReplaced = false;
     try {
       paper.newPaper();
@@ -71,7 +76,7 @@ export function usePaperWorkspace({
       await workspace.createPaper(paper.exportPaperFile());
       onPaperLoaded?.();
     } catch (caught) {
-      if (paperReplaced) {
+      if (paperReplaced && previousBytes) {
         try {
           await paper.importPaperFile(previousBytes);
         } catch (rollbackError) {
@@ -84,13 +89,18 @@ export function usePaperWorkspace({
 
   const createPaper = () => {
     onWorkspaceOperation(async () => {
-      await autosave.flush();
-      await createNewPaper();
+      let previousBytes: Uint8Array | undefined;
+      if (paperLoadState === 'ready') {
+        await autosave.flush();
+        previousBytes = paper.exportPaperFile();
+      }
+      await createNewPaper(previousBytes);
       await refreshPaperList();
     });
   };
 
   const importPaper = (file: File) => {
+    if (paperLoadState === 'failed') return;
     onWorkspaceOperation(async () => {
       const bytes = await readFileBytes(file);
       await autosave.flush();
@@ -110,6 +120,7 @@ export function usePaperWorkspace({
   };
 
   const renamePaper = (id: string, name: string) => {
+    if (paperLoadState === 'failed') return;
     onWorkspaceOperation(async () => {
       await autosave.flush();
       await workspace.renamePaper(id, name);
@@ -118,6 +129,7 @@ export function usePaperWorkspace({
   };
 
   const movePaperToTop = (id: string) => {
+    if (paperLoadState === 'failed') return;
     onWorkspaceOperation(async () => {
       await workspace.movePaperToTop(id);
       await refreshPaperList();
@@ -125,19 +137,24 @@ export function usePaperWorkspace({
   };
 
   const exportPaper = (id: string, name: string) => {
+    if (paperLoadState === 'failed') return;
     onWorkspaceOperation(async () => {
       await autosave.flush();
       downloadBytes(await workspace.loadPaper(id), makePaperFilename(name));
     });
   };
 
-  const exportWorkspace = () => Promise.resolve(onWorkspaceOperation(async () => {
-    await autosave.flush();
-    const archive = await archiveWorkspace();
-    downloadBlob(archive, makeWorkspaceFilename());
-  }));
+  const exportWorkspace = () => {
+    if (paperLoadState === 'failed') return Promise.resolve();
+    return Promise.resolve(onWorkspaceOperation(async () => {
+      await autosave.flush();
+      const archive = await archiveWorkspace();
+      downloadBlob(archive, makeWorkspaceFilename());
+    }));
+  };
 
   const deletePaper = (id: string) => {
+    if (paperLoadState === 'failed') return;
     onWorkspaceOperation(async () => {
       await autosave.flush();
       const deletingCurrentPaper = id === workspace.getCurrentPaperId();
@@ -155,6 +172,7 @@ export function usePaperWorkspace({
   };
 
   const clearWorkspace = () => {
+    if (paperLoadState === 'failed') return;
     onWorkspaceOperation(async () => {
       autosave.discardPending();
       await autosave.waitForIdle();

@@ -10,6 +10,7 @@ import { PaperListItemMenu } from './paper-list-item-menu';
 import styles from './PaperListPanel.module.css';
 
 interface PaperListItemProps {
+  actionsDisabled?: boolean;
   paper: PaperListEntry;
   active: boolean;
   editing: boolean;
@@ -25,6 +26,7 @@ interface PaperListItemProps {
 }
 
 export function PaperListItem({
+  actionsDisabled = false,
   paper,
   active,
   editing,
@@ -88,6 +90,7 @@ export function PaperListItem({
         </Button>
       )}
       <PaperListItemMenu
+        disabled={actionsDisabled}
         paperName={paper.name}
         open={menuOpen}
         onOpenChange={onMenuOpenChange}

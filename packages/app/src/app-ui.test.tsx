@@ -34,13 +34,15 @@ const mocks = vi.hoisted(() => {
     clearLayer: vi.fn(),
     isStrokeActive: false,
   };
+  const autosaveInstances: unknown[] = [];
   const workspace = {
     initialize: vi.fn(async () => null),
     createPaper: vi.fn(async () => ({ id: 'paper-1' })),
     getCurrentPaperId: vi.fn(() => 'paper-1'),
     loadPaper: vi.fn(async () => new Uint8Array()),
+    savePaper: vi.fn(async () => undefined),
   };
-  return { material, paper, workspace };
+  return { material, paper, workspace, autosaveInstances };
 });
 
 vi.mock('n1paper', () => ({
@@ -104,7 +106,17 @@ vi.mock('./sidebar/sidebar', () => ({
     <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
   ),
 }));
-vi.mock('./autosave-scheduler', () => ({ AutosaveScheduler: class AutosaveScheduler {} }));
+vi.mock('./autosave-scheduler', () => ({
+  AutosaveScheduler: class AutosaveScheduler {
+    saveCurrentPaper = () => Promise.resolve('saved' as const);
+    discardPending = vi.fn();
+    waitForIdle = vi.fn(async () => undefined);
+    constructor(options: { saveCurrentPaper: () => Promise<string> }) {
+      this.saveCurrentPaper = options.saveCurrentPaper;
+      mocks.autosaveInstances.push(this);
+    }
+  },
+}));
 vi.mock('./autosave-page-lifecycle', () => ({ installAutosavePageLifecycle: vi.fn(() => vi.fn()) }));
 vi.mock('./paper-status-panel', () => ({
   PaperStatusPanel: class PaperStatusPanel {},
@@ -122,6 +134,7 @@ afterEach(() => {
   root = undefined;
   document.body.replaceChildren();
   vi.clearAllMocks();
+  mocks.autosaveInstances.length = 0;
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
   mocks.paper.layers.items = [{ id: 'layer-1' }];
 });
@@ -174,6 +187,56 @@ test('shows all fallback Layer numbers after initial Paper load and can be dismi
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
   expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).not.toBeNull();
+});
+
+test('keeps the Sidebar available when the current Paper cannot be loaded', async () => {
+  mocks.workspace.loadPaper.mockRejectedValueOnce(new Error('corrupt Paper'));
+  const store = makeStore();
+  vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={store} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull());
+  expect(document.querySelector('[data-testid="paper-loaded"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('当前 Paper 无法加载，请切换或新建');
+  expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
+  expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull();
+  const saveCurrentPaper = (mocks.autosaveInstances[0] as { saveCurrentPaper(): Promise<string> }).saveCurrentPaper;
+  await expect(saveCurrentPaper()).resolves.toBe('saved');
+  expect(mocks.paper.exportPaperFile).not.toHaveBeenCalled();
+  expect(mocks.workspace.savePaper).not.toHaveBeenCalled();
+
+  const sidebarKey = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  window.dispatchEvent(sidebarKey);
+  expect(sidebarKey.defaultPrevented).toBe(false);
+});
+
+test('keeps the Sidebar available when importing the current Paper fails', async () => {
+  mocks.paper.importPaperFile.mockRejectedValueOnce(new Error('corrupt imported Paper'));
+  const store = makeStore();
+  vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={store} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull());
+  expect(mocks.workspace.loadPaper).toHaveBeenCalledWith('paper-1');
+  expect(mocks.paper.importPaperFile).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-testid="paper-loaded"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('当前 Paper 无法加载，请切换或新建');
 });
 
 test('does not show a fallback warning for a Paper without shader errors', async () => {

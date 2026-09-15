@@ -24,12 +24,13 @@ import {
 import styles from './PaperListPanel.module.css';
 
 interface WorkspaceMenuProps {
+  disabled?: boolean;
   onImport: (file: File) => void;
   onClearWorkspace: () => void;
   onExportWorkspace: () => Promise<void>;
 }
 
-export function WorkspaceMenu({ onImport, onClearWorkspace, onExportWorkspace }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ disabled = false, onImport, onClearWorkspace, onExportWorkspace }: WorkspaceMenuProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [clearConfirmation, setClearConfirmation] = useState('');
@@ -43,20 +44,21 @@ export function WorkspaceMenu({ onImport, onClearWorkspace, onExportWorkspace }:
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        disabled={disabled}
         aria-label="Workspace 菜单"
         render={(
-          <Button type="button" variant="ghost" size="icon" className={styles.workspaceMenuButton} />
+          <Button type="button" variant="ghost" size="icon" className={styles.workspaceMenuButton} disabled={disabled} />
         )}
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="Workspace 操作">
-        <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+        <DropdownMenuItem disabled={disabled} onClick={() => fileInput.current?.click()}>
           <UploadIcon />
           导入 Paper...
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={exporting}
+          disabled={disabled || exporting}
           onClick={async () => {
             if (exporting) return;
             setExporting(true);
@@ -70,13 +72,14 @@ export function WorkspaceMenu({ onImport, onClearWorkspace, onExportWorkspace }:
           <DownloadIcon />
           导出工作区
         </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={() => setClearDialogOpen(true)}>
+        <DropdownMenuItem disabled={disabled} variant="destructive" onClick={() => setClearDialogOpen(true)}>
           <Trash2Icon />
           清空工作区
         </DropdownMenuItem>
       </DropdownMenuContent>
       <input
         ref={fileInput}
+        disabled={disabled}
         type="file"
         accept=".n1paper"
         hidden
