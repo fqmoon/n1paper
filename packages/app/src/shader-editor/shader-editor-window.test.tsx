@@ -186,6 +186,18 @@ test('opens the shared template library without creating a local template resour
   expect(onOpenTemplateLibrary).toHaveBeenCalledOnce();
 });
 
+test('places the template library button before Save as Template in the footer', () => {
+  renderEditor({ onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 2 });
+
+  const templateLibraryButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!;
+  const saveTemplateButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
+  expect(Array.from(templateLibraryButton.parentElement!.querySelectorAll('button'))).toEqual([
+    templateLibraryButton,
+    saveTemplateButton,
+    expect.any(HTMLButtonElement),
+  ]);
+});
+
 test('captures an independent draft and API-version snapshot when saving as a template', () => {
   const onSaveTemplate = vi.fn();
   renderEditor({ draft: 'template source', shaderApiVersion: 2, onSaveTemplate });

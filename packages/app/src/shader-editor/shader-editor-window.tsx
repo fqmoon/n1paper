@@ -149,17 +149,6 @@ export function ShaderEditorWindow({
             <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
           </div>
           <div className={styles.headerActions}>
-            {onOpenTemplateLibrary && (
-              <button
-                className={styles.helpButton}
-                type="button"
-                data-slot="shader-template-library-trigger"
-                onClick={onOpenTemplateLibrary}
-              >
-                <Library size={17} aria-hidden="true" />
-                模板库
-              </button>
-            )}
             <button
               className={styles.helpButton}
               type="button"
@@ -216,6 +205,16 @@ export function ShaderEditorWindow({
           </aside>
         </div>
         <div className={styles.footer}>
+          {onOpenTemplateLibrary && (
+            <button
+              type="button"
+              data-slot="shader-template-library-trigger"
+              onClick={onOpenTemplateLibrary}
+            >
+              <Library size={15} aria-hidden="true" />
+              模板库
+            </button>
+          )}
           {onSaveTemplate && (
             <button
               type="button"
