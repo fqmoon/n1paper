@@ -11,6 +11,7 @@ const runtime = vi.hoisted(() => ({
   layerImportErrorAt: null,
   fallbackLayerImportCalls: [],
   createdLayers: [],
+  rendererDeviceLost: null,
 }));
 
 vi.mock('#n1paper-core', () => ({
@@ -22,6 +23,10 @@ vi.mock('#n1paper-core', () => ({
 
 vi.mock('./webgpu-renderer.ts', () => ({
   WebGPURenderer: class {
+    constructor(canvas, onDeviceLost) {
+      this.canvas = canvas;
+      runtime.rendererDeviceLost = onDeviceLost;
+    }
     async init() { runtime.rendererInit(); this.device = {}; this.context = {}; }
     beginFrame() {}
     compositeLayers() {}
@@ -75,6 +80,7 @@ beforeEach(() => {
   runtime.layerImportErrorAt = null;
   runtime.fallbackLayerImportCalls = [];
   runtime.createdLayers = [];
+  runtime.rendererDeviceLost = null;
 });
 
 function layerFile(left, top = -left, zoom = 1) {
@@ -184,6 +190,47 @@ test('N1Paper 忽略布局收缩期间的零尺寸 resize', () => {
   expect(renderer.resize).not.toHaveBeenCalled();
   expect(layers[0].resize).not.toHaveBeenCalled();
   expect(paper.requestRender).not.toHaveBeenCalled();
+});
+
+test('N1Paper 转发并回放 GPU device loss 诊断信息', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  const events = [];
+  runtime.rendererDeviceLost({ reason: 'unknown', message: 'GPU reset by the driver' });
+  paper.addEventListener('devicelost', (event) => events.push(event));
+
+  expect(events).toEqual([{
+    type: 'devicelost',
+    source: 'device',
+    reason: 'unknown',
+    message: 'GPU reset by the driver',
+  }]);
+  paper.requestRender();
+  expect(paper._renderQueued).toBe(false);
+});
+
+test('N1Paper device loss 后无 active stroke 时仍可导出 Paper', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  await paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(0)]) }));
+  runtime.rendererDeviceLost({ reason: 'unknown', message: 'GPU reset by the driver' });
+
+  expect(() => paper.exportPaperFile()).not.toThrow();
+});
+
+test('N1Paper 初始化期间发生 GPU device loss 仍会回放诊断信息', async () => {
+  runtime.rendererInit.mockImplementationOnce(() => {
+    runtime.rendererDeviceLost({ reason: 'unknown', message: 'Lost during initialization' });
+  });
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  const listener = vi.fn();
+  paper.addEventListener('devicelost', listener);
+
+  expect(listener).toHaveBeenCalledOnce();
+  expect(listener).toHaveBeenCalledWith({
+    type: 'devicelost',
+    source: 'device',
+    reason: 'unknown',
+    message: 'Lost during initialization',
+  });
 });
 
 test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {

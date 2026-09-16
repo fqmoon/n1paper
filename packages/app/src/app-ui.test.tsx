@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper } from 'n1paper';
 
 const mocks = vi.hoisted(() => {
+  const deviceLostListeners = new Set<(event: unknown) => void>();
   const material = {
     getShaderApiVersion: vi.fn(() => 2),
     getShaderSource: vi.fn(() => 'committed shader'),
@@ -22,8 +23,18 @@ const mocks = vi.hoisted(() => {
     getShaderFallbackLayers: vi.fn(() => [] as { id: string }[]),
     activeBrush: { name: 'brush', baseWidth: 0.02, color: 0, type: 'brush' },
     setBrush: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
+    addEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
+      if (type === 'devicelost') deviceLostListeners.add(listener);
+    }),
+    removeEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
+      if (type === 'devicelost') deviceLostListeners.delete(listener);
+    }),
+    emitDeviceLost: async (event: unknown) => {
+      for (const listener of [...deviceLostListeners]) listener(event);
+      await Promise.resolve();
+    },
+    deviceLostListenerCount: () => deviceLostListeners.size,
+    clearDeviceLostListeners: () => deviceLostListeners.clear(),
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
     importPaperFile: vi.fn(async () => undefined),
     newPaper: vi.fn(),
@@ -165,8 +176,10 @@ afterEach(() => {
   if (root) act(() => root?.unmount());
   root = undefined;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   mocks.autosaveInstances.length = 0;
+  mocks.paper.clearDeviceLostListeners();
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
   mocks.paper.layers.items = [{ id: 'layer-1' }];
 });
@@ -325,12 +338,25 @@ test('keeps recovery Paper operations available after the initial load fails', a
   expect(mocks.workspace.createPaper).toHaveBeenCalledOnce();
 });
 
-test('enters a terminal unavailable state when the development helper simulates device loss', async () => {
+test('enters a terminal unavailable state when the Paper reports device loss', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
   await renderReadyApp(makeStore());
-  expect(window.__N1PAPER_DEBUG__).toBeDefined();
+  expect(mocks.paper.deviceLostListenerCount()).toBe(1);
 
-  await act(async () => { await window.__N1PAPER_DEBUG__!.simulateDeviceLost(); });
+  await act(async () => {
+    await mocks.paper.emitDeviceLost({
+      type: 'devicelost',
+      source: 'device',
+      reason: 'unknown',
+      message: 'GPU reset by the driver',
+    });
+  });
 
+  expect(consoleError).toHaveBeenCalledWith('WebGPU device lost', {
+    source: 'device',
+    reason: 'unknown',
+    message: 'GPU reset by the driver',
+  });
   expect(mocks.autosaveInstances[0]).toMatchObject({
     discardPending: expect.any(Function),
     waitForIdle: expect.any(Function),
@@ -352,7 +378,14 @@ test('keeps the device-loss save failure diagnostic visible', async () => {
   mocks.workspace.savePaper.mockRejectedValueOnce(new Error('disk full'));
   await renderReadyApp(makeStore());
 
-  await act(async () => { await window.__N1PAPER_DEBUG__!.simulateDeviceLost(); });
+  await act(async () => {
+    await mocks.paper.emitDeviceLost({
+      type: 'devicelost',
+      source: 'device',
+      reason: 'unknown',
+      message: 'GPU reset by the driver',
+    });
+  });
 
   const deviceLostOverlay = document.querySelector('[data-slot="paper-device-lost"]');
   expect(deviceLostOverlay).not.toBeNull();
@@ -360,6 +393,71 @@ test('keeps the device-loss save failure diagnostic visible', async () => {
   expect(deviceLostOverlay?.textContent).toContain('当前 Paper 自动保存失败：disk full');
   expect(deviceLostOverlay?.textContent).toContain('请刷新页面后恢复');
   expect(document.querySelector('#error-message')?.textContent ?? '').not.toContain('自动保存失败');
+});
+
+test('does not overwrite persisted data when device loss occurs during initial Paper loading', async () => {
+  let resolveInitialLoad!: (bytes: Uint8Array<ArrayBuffer>) => void;
+  const initialLoad = new Promise<Uint8Array<ArrayBuffer>>((resolve) => { resolveInitialLoad = resolve; });
+  mocks.workspace.loadPaper.mockImplementationOnce(() => initialLoad);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(mocks.paper.deviceLostListenerCount()).toBe(1));
+
+  await act(async () => {
+    await mocks.paper.emitDeviceLost({
+      type: 'devicelost',
+      source: 'device',
+      reason: 'unknown',
+      message: 'Lost while loading Paper',
+    });
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-device-lost"]')).not.toBeNull());
+  expect(consoleError).toHaveBeenCalledWith('WebGPU device lost', {
+    source: 'device',
+    reason: 'unknown',
+    message: 'Lost while loading Paper',
+  });
+  expect(mocks.paper.exportPaperFile).not.toHaveBeenCalled();
+  expect(mocks.workspace.savePaper).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-slot="paper-device-lost"]')?.textContent)
+    .toContain('当前 Paper 尚未完成加载，未执行自动保存。');
+
+  await act(async () => {
+    resolveInitialLoad(new Uint8Array());
+    await Promise.resolve();
+  });
+});
+
+test('removes the device-loss subscription when the App unmounts', async () => {
+  await renderReadyApp(makeStore());
+  expect(mocks.paper.deviceLostListenerCount()).toBe(1);
+
+  act(() => {
+    root?.unmount();
+    root = undefined;
+  });
+  await act(async () => {
+    await mocks.paper.emitDeviceLost({
+      type: 'devicelost',
+      source: 'device',
+      reason: 'unknown',
+      message: 'Loss after unmount',
+    });
+  });
+
+  expect(mocks.paper.deviceLostListenerCount()).toBe(0);
+  expect(mocks.workspace.savePaper).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-slot="paper-device-lost"]')).toBeNull();
 });
 
 test('keeps the Sidebar available when importing the current Paper fails', async () => {

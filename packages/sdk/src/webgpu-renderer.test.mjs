@@ -11,8 +11,10 @@ let texture;
 let pass;
 let encoder;
 let canvas;
+let resolveDeviceLost;
 
-function createRenderer() {
+function createRenderer(onDeviceLost) {
+  const lost = new Promise((resolve) => { resolveDeviceLost = resolve; });
   texture = { createView: vi.fn(() => ({})) };
   pass = {
     draw: vi.fn(),
@@ -26,6 +28,7 @@ function createRenderer() {
     finish: vi.fn(() => ({})),
   };
   device = {
+    lost,
     createBindGroup: vi.fn(() => ({})),
     createBindGroupLayout: vi.fn(() => ({})),
     createBuffer: vi.fn(() => ({ destroy: vi.fn() })),
@@ -44,7 +47,7 @@ function createRenderer() {
     unconfigure: vi.fn(),
   };
   canvas = { getContext: vi.fn(() => context), height: 100, width: 100 };
-  return new WebGPURenderer(canvas);
+  return new WebGPURenderer(canvas, onDeviceLost);
 }
 
 beforeEach(() => {
@@ -126,6 +129,32 @@ test('caches pipelines by complete source and does not cache failed candidates',
   expect(recovered).not.toBe(first);
   expect(await renderer.getStrokePipeline('shader B')).toBe(recovered);
   renderer.destroy();
+});
+
+test('publishes real device loss diagnostics and rejects rendering afterwards', async () => {
+  const onDeviceLost = vi.fn();
+  const renderer = createRenderer(onDeviceLost);
+  await renderer.init();
+
+  resolveDeviceLost({ reason: 'unknown', message: 'GPU reset by the driver' });
+  await Promise.resolve();
+
+  expect(onDeviceLost).toHaveBeenCalledOnce();
+  expect(onDeviceLost).toHaveBeenCalledWith({ reason: 'unknown', message: 'GPU reset by the driver' });
+  expect(() => renderer.beginFrame()).toThrow('WebGPU device has been lost');
+  renderer.destroy();
+});
+
+test('does not publish device loss caused by intentional destruction', async () => {
+  const onDeviceLost = vi.fn();
+  const renderer = createRenderer(onDeviceLost);
+  await renderer.init();
+
+  renderer.destroy();
+  resolveDeviceLost({ reason: 'destroyed', message: 'Device was destroyed' });
+  await Promise.resolve();
+
+  expect(onDeviceLost).not.toHaveBeenCalled();
 });
 
 test('destroys acquired resources when initialization fails', async () => {

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial } from 'n1paper';
+import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
@@ -25,10 +25,12 @@ type WorkspaceSession = {
   autosave: AutosaveScheduler;
   workspace: PaperWorkspace;
 };
+type DeviceLostEvent = Extract<PaperEvent, { type: 'devicelost' }>;
 type DeviceLostSaveState =
   | { status: 'saving' }
   | { status: 'saved' }
-  | { status: 'failed'; message: string };
+  | { status: 'failed'; message: string }
+  | { status: 'unavailable'; message: string };
 type ShaderEditBinding = {
   target: ShaderTarget;
   paper: N1Paper;
@@ -210,8 +212,8 @@ export function App({
 
   const handleDeviceLost = async (
     currentPaper: N1Paper,
-    workspace: PaperWorkspace,
-    autosave: AutosaveScheduler,
+    workspace: PaperWorkspace | null,
+    autosave: AutosaveScheduler | null,
   ) => {
     if (deviceLostRef.current) return;
     deviceLostRef.current = true;
@@ -220,8 +222,18 @@ export function App({
     setLoading(false);
     setError('');
     setDeviceLost(true);
-    setDeviceLostSaveState({ status: 'saving' });
 
+    // A loss before the persisted Paper has finished loading must not save the
+    // runtime's initial/empty state over an existing document.
+    if (!workspace || !autosave || paperLoadStateRef.current !== 'ready') {
+      setDeviceLostSaveState({
+        status: 'unavailable',
+        message: '当前 Paper 尚未完成加载，未执行自动保存。',
+      });
+      return;
+    }
+
+    setDeviceLostSaveState({ status: 'saving' });
     try {
       autosave.discardPending();
       await autosave.waitForIdle();
@@ -232,6 +244,20 @@ export function App({
     } catch (caught) {
       setDeviceLostSaveState({ status: 'failed', message: describeError(caught) });
     }
+  };
+
+  const reportDeviceLost = (
+    currentPaper: N1Paper,
+    workspace: PaperWorkspace | null,
+    autosave: AutosaveScheduler | null,
+    event: DeviceLostEvent,
+  ) => {
+    console.error('WebGPU device lost', {
+      source: event.source,
+      reason: event.reason,
+      message: event.message,
+    });
+    void handleDeviceLost(currentPaper, workspace, autosave);
   };
 
   const isPaperReady = () => !deviceLostRef.current && paperLoadStateRef.current === 'ready';
@@ -510,6 +536,7 @@ export function App({
     let disposed = false;
     let initializedPaper: N1Paper | null = null;
     let handleChange: ((event: { source: string }) => void) | null = null;
+    let onDeviceLost: ((event: PaperEvent) => void) | null = null;
     let removeAutosavePageLifecycle: (() => void) | null = null;
     let removePaperDebugApi: (() => void) | null = null;
 
@@ -519,12 +546,27 @@ export function App({
         if (disposed) return;
         initializedPaper = nextPaper;
         paperRef.current = nextPaper;
+
+        // Subscribe immediately: N1Paper replays a loss that happened during
+        // its own initialization, while the null session prevents saving an
+        // un-loaded runtime Paper.
+        let activeWorkspace: PaperWorkspace | null = null;
+        let activeAutosave: AutosaveScheduler | null = null;
+        onDeviceLost = (event) => {
+          if (event.type !== 'devicelost') return;
+          reportDeviceLost(nextPaper, activeWorkspace, activeAutosave, event);
+        };
+        nextPaper.addEventListener('devicelost', onDeviceLost);
+        if (deviceLostRef.current) return;
+
         const workspace = new PaperWorkspace();
         await workspace.initialize();
-        if (disposed) return;
+        if (disposed || deviceLostRef.current) return;
         workspaceRef.current = workspace;
+        activeWorkspace = workspace;
 
         const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });
+        activeAutosave = autosave;
         removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave, () => {
           try { inputRef.current?.endActiveStroke(); }
           catch { /* The unload confirmation still protects unsaved content. */ }
@@ -535,7 +577,12 @@ export function App({
           workspace,
           autosave,
           endActiveStroke: () => inputRef.current?.endActiveStroke(),
-          onDeviceLost: () => handleDeviceLost(nextPaper, workspace, autosave),
+          onDeviceLost: () => reportDeviceLost(nextPaper, workspace, autosave, {
+            type: 'devicelost',
+            source: 'device',
+            reason: 'unknown',
+            message: 'Simulated by the development helper',
+          }),
         });
         setWorkspaceSession({ autosave, workspace });
         setPaper(nextPaper);
@@ -559,10 +606,11 @@ export function App({
             return;
           }
         }
+        if (disposed || deviceLostRef.current) return;
         updateShaderFallbackWarning(nextPaper);
 
         selectPreset('black');
-        if (!disposed) updatePaperLoadState('ready');
+        if (!disposed && !deviceLostRef.current) updatePaperLoadState('ready');
       } catch (caught) {
         if (!disposed) setError(describeError(caught));
       }
@@ -571,9 +619,12 @@ export function App({
 
     return () => {
       disposed = true;
-      if (initializedPaper && handleChange) {
-        initializedPaper.removeEventListener('contentchange', handleChange);
-        initializedPaper.removeEventListener('viewchange', handleChange);
+      if (initializedPaper) {
+        if (handleChange) {
+          initializedPaper.removeEventListener('contentchange', handleChange);
+          initializedPaper.removeEventListener('viewchange', handleChange);
+        }
+        if (onDeviceLost) initializedPaper.removeEventListener('devicelost', onDeviceLost);
       }
       removeAutosavePageLifecycle?.();
       removePaperDebugApi?.();
@@ -687,6 +738,7 @@ export function App({
           {deviceLostSaveState?.status === 'saving' && <span>正在自动保存当前 Paper…</span>}
           {deviceLostSaveState?.status === 'saved' && <span>当前 Paper 已自动保存。</span>}
           {deviceLostSaveState?.status === 'failed' && <span>当前 Paper 自动保存失败：{deviceLostSaveState.message}</span>}
+          {deviceLostSaveState?.status === 'unavailable' && <span>{deviceLostSaveState.message}</span>}
           <span>请刷新页面后恢复</span>
         </div>
       )}

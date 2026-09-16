@@ -10,6 +10,12 @@ export interface CompositeLayer {
     getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null;
 }
 
+/** Stable SDK diagnostics for a GPU device loss. */
+export interface DeviceLostInfo {
+    reason: GPUDeviceLostReason;
+    message: string;
+}
+
 export class WebGPURenderer {
     canvas: HTMLCanvasElement;
     device!: GPUDevice;
@@ -29,9 +35,13 @@ export class WebGPURenderer {
     private currentEncoder: GPUCommandEncoder | null = null;
     private currentPass: GPURenderPassEncoder | null = null;
     private state: 'new' | 'ready' | 'destroyed' = 'new';
+    private deviceLost = false;
+    private destroying = false;
+    private readonly onDeviceLost?: (info: DeviceLostInfo) => void;
 
-    constructor(canvas: HTMLCanvasElement) {
+    constructor(canvas: HTMLCanvasElement, onDeviceLost?: (info: DeviceLostInfo) => void) {
         this.canvas = canvas;
+        this.onDeviceLost = onDeviceLost;
         // TODO 与ResourceMgr存在重复？现在没有使用
         // 此处只是当前类自己追踪以反注册，与object id相关的在ResourceManager中
         this.resources = new Set();
@@ -43,6 +53,9 @@ export class WebGPURenderer {
         }
         if (this.state !== 'ready') {
             throw new Error('WebGPURenderer has not been initialized');
+        }
+        if (this.deviceLost) {
+            throw new Error('WebGPU device has been lost');
         }
     }
 
@@ -95,6 +108,17 @@ export class WebGPURenderer {
             // 请求设备
             acquiredDevice = await adapter.requestDevice();
             this.device = acquiredDevice;
+            void acquiredDevice.lost.then((info) => {
+                if (this.destroying || this.state === 'destroyed' || this.deviceLost) return;
+                this.deviceLost = true;
+                try {
+                    this.onDeviceLost?.({ reason: info.reason, message: info.message });
+                } catch (error) {
+                    console.error('WebGPU device-loss handler failed', error);
+                }
+            }).catch((error) => {
+                console.error('WebGPU device.lost rejected', error);
+            });
 
             // 配置canvas上下文
             const context = this.canvas.getContext('webgpu');
@@ -112,6 +136,7 @@ export class WebGPURenderer {
             await this._createSdfPipeline(canvasFormat);
             this.state = 'ready';
         } catch (error) {
+            this.destroying = true;
             try {
                 acquiredContext?.unconfigure();
             } catch {
@@ -348,6 +373,7 @@ export class WebGPURenderer {
 
     destroy(): void {
         if (this.state === 'destroyed') return;
+        this.destroying = true;
 
         const wasReady = this.state === 'ready';
         let destroyError: unknown;

@@ -2,6 +2,12 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 export { N1Paper } from './n1paper.js';
+export type {
+  N1PaperDeviceLostInfo,
+  PaperEvent,
+  PaperEventListener,
+  PaperEventType,
+} from './n1paper.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';
 export { Brush, hexToU32RGBA } from './brush.js';

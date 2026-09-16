@@ -29,8 +29,16 @@ export interface StrokeSample {
   viewportSpeed: number;
 }
 
-type PaperEventType = 'contentchange' | 'viewchange';
-type PaperEventListener = (event: { type: PaperEventType; source: string }) => void | Promise<void>;
+export interface N1PaperDeviceLostInfo {
+  readonly reason: GPUDeviceLostReason;
+  readonly message: string;
+}
+
+export type PaperEventType = 'contentchange' | 'viewchange' | 'devicelost';
+export type PaperEvent =
+  | { type: 'contentchange' | 'viewchange'; source: string }
+  | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
+export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
@@ -61,6 +69,7 @@ export class N1Paper {
   private _paperLayerStates: Map<LayerId, { valid: boolean }>;
   readonly layers: PaperLayers;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
+  private _deviceLostInfo: N1PaperDeviceLostInfo | null;
   private _renderQueued: boolean;
   private _activeStroke: boolean;
   private _strokeBrush: Brush | null;
@@ -91,6 +100,7 @@ export class N1Paper {
       activate: (layer) => this._activateLayer(layer),
     });
     this._eventListeners = new Map();
+    this._deviceLostInfo = null;
     this._renderQueued = false;
     this._activeStroke = false;
     this._strokeBrush = null;
@@ -107,7 +117,7 @@ export class N1Paper {
     }
     this.wasmVersion = wasmVersion;
     this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
-    this.renderer = new WebGPURenderer(this.canvas);
+    this.renderer = new WebGPURenderer(this.canvas, (info) => this._handleDeviceLost(info));
     await this.renderer.init();
     this._layerManager.createInitial();
     this._createPaperLayers();
@@ -118,16 +128,40 @@ export class N1Paper {
   addEventListener(type: PaperEventType, listener: PaperEventListener): void {
     if (typeof listener !== 'function') return;
     const listeners = this._eventListeners.get(type) ?? new Set();
+    const isNewListener = !listeners.has(listener);
     listeners.add(listener);
     this._eventListeners.set(type, listeners);
+    if (isNewListener && type === 'devicelost' && this._deviceLostInfo) {
+      this._notifyEvent(listener, this._createDeviceLostEvent(this._deviceLostInfo));
+    }
   }
 
   removeEventListener(type: PaperEventType, listener: PaperEventListener): void { this._eventListeners.get(type)?.delete(listener); }
 
-  _dispatchEvent(type: PaperEventType, source: string): void {
+  private _notifyEvent(listener: PaperEventListener, event: PaperEvent): void {
+    try { Promise.resolve(listener(event)).catch((error) => console.error(error)); }
+    catch (error) { console.error(error); }
+  }
+
+  private _createDeviceLostEvent(info: N1PaperDeviceLostInfo): PaperEvent {
+    return { type: 'devicelost', source: 'device', reason: info.reason, message: info.message };
+  }
+
+  private _handleDeviceLost(info: N1PaperDeviceLostInfo): void {
+    if (this.destroyed || this._deviceLostInfo) return;
+    this._deviceLostInfo = { reason: info.reason, message: info.message };
+    this._renderQueued = false;
+    this._dispatchEvent('devicelost', this._deviceLostInfo);
+  }
+
+  _dispatchEvent(type: Exclude<PaperEventType, 'devicelost'>, source: string): void;
+  _dispatchEvent(type: 'devicelost', info: N1PaperDeviceLostInfo): void;
+  _dispatchEvent(type: PaperEventType, value: string | N1PaperDeviceLostInfo): void {
+    const event = type === 'devicelost'
+      ? this._createDeviceLostEvent(value as N1PaperDeviceLostInfo)
+      : { type, source: value as string } as PaperEvent;
     for (const listener of [...(this._eventListeners.get(type) ?? [])]) {
-      try { Promise.resolve(listener({ type, source })).catch((error) => console.error(error)); }
-      catch (error) { console.error(error); }
+      this._notifyEvent(listener, event);
     }
   }
 
@@ -417,12 +451,12 @@ export class N1Paper {
   }
 
   requestRender() {
-    if (this._renderQueued || this.destroyed) return;
+    if (this._renderQueued || this.destroyed || this._deviceLostInfo) return;
     this._renderQueued = true;
     requestAnimationFrame(() => { this._renderQueued = false; this._renderOnce(); });
   }
   _renderOnce() {
-    if (this.destroyed || !this.renderer) return;
+    if (this.destroyed || this._deviceLostInfo || !this.renderer) return;
     let needsClear = false;
     const layers = this._layerManager.layers;
     layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
