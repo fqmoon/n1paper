@@ -115,11 +115,13 @@ vi.mock('./toolbar/toolbar', () => ({
 }));
 vi.mock('./sidebar/sidebar', () => ({
   Sidebar: ({
+    onPaperLoadFailed,
     onPaperLoaded,
     paper,
     paperLoadState,
     workspace,
   }: {
+    onPaperLoadFailed?: () => void;
     onPaperLoaded?: () => void;
     paper: { exportPaperFile(): Uint8Array };
     paperLoadState?: 'loading' | 'ready' | 'failed';
@@ -145,6 +147,7 @@ vi.mock('./sidebar/sidebar', () => ({
       >
         新建 Paper
       </button>
+      <button type="button" data-testid="paper-failed" onClick={() => onPaperLoadFailed?.()}>标记 Paper 加载失败</button>
       <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
     </div>
   ),
@@ -254,13 +257,25 @@ test('keeps the Sidebar available when the current Paper cannot be loaded', asyn
   expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
   expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull();
   const saveCurrentPaper = (mocks.autosaveInstances[0] as { saveCurrentPaper(): Promise<string> }).saveCurrentPaper;
-  await expect(saveCurrentPaper()).resolves.toBe('saved');
+  await expect(saveCurrentPaper()).resolves.toBe('deferred');
   expect(mocks.paper.exportPaperFile).not.toHaveBeenCalled();
   expect(mocks.workspace.savePaper).not.toHaveBeenCalled();
 
   const sidebarKey = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
   window.dispatchEvent(sidebarKey);
   expect(sidebarKey.defaultPrevented).toBe(false);
+});
+
+test('enters failed Paper recovery state when the workspace reports an unrecoverable replacement failure', async () => {
+  await renderReadyApp(makeStore());
+  expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('ready');
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-failed"]')?.click());
+  expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('failed');
+  expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
+  expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('ready');
 });
 
 test('blocks Paper operations while the initial load is pending and restores them after success', async () => {
@@ -372,6 +387,27 @@ test('enters a terminal unavailable state when the Paper reports device loss', a
   expect(document.querySelector('[data-testid="sidebar"]')).toBeNull();
   expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
   expect(document.querySelector('[data-slot="paper-load-failure"]')).toBeNull();
+});
+
+test('uses the same bound current Paper save path for autosave and Device Lost', async () => {
+  await renderReadyApp(makeStore());
+  const autosave = mocks.autosaveInstances[0] as { saveCurrentPaper(): Promise<string> };
+
+  await expect(autosave.saveCurrentPaper()).resolves.toBe('saved');
+  await act(async () => {
+    await mocks.paper.emitDeviceLost({
+      type: 'devicelost',
+      source: 'device',
+      reason: 'unknown',
+      message: 'GPU reset by the driver',
+    });
+  });
+
+  expect(mocks.workspace.savePaper).toHaveBeenCalledTimes(2);
+  for (const [id, bytes] of mocks.workspace.savePaper.mock.calls as unknown as Array<[string, Uint8Array]>) {
+    expect(id).toBe('paper-1');
+    expect(bytes).toEqual(new Uint8Array([1, 2, 3]));
+  }
 });
 
 test('keeps the device-loss save failure diagnostic visible', async () => {

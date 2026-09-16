@@ -11,6 +11,7 @@ import { PaperCanvas, type PaperCanvasController } from './components/paper-canv
 import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
+import { CurrentPaperSession } from './paper-workspace/current-paper-session';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
@@ -23,6 +24,7 @@ import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate 
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
+  currentPaper: CurrentPaperSession;
   workspace: PaperWorkspace;
 };
 type DeviceLostEvent = Extract<PaperEvent, { type: 'devicelost' }>;
@@ -194,7 +196,6 @@ export function App({
   const paperLoadStateRef = useRef<PaperLoadState>('loading');
   const deviceLostRef = useRef(false);
   const inputRef = useRef<PaperCanvasController | null>(null);
-  const workspaceRef = useRef<PaperWorkspace | null>(null);
   const statusEventsRef = useRef(new EventTarget());
   const statusElementRef = useRef<HTMLDivElement>(null);
   const workspaceBusyRef = useRef(false);
@@ -211,8 +212,7 @@ export function App({
   };
 
   const handleDeviceLost = async (
-    currentPaper: N1Paper,
-    workspace: PaperWorkspace | null,
+    currentPaperSession: CurrentPaperSession | null,
     autosave: AutosaveScheduler | null,
   ) => {
     if (deviceLostRef.current) return;
@@ -225,7 +225,7 @@ export function App({
 
     // A loss before the persisted Paper has finished loading must not save the
     // runtime's initial/empty state over an existing document.
-    if (!workspace || !autosave || paperLoadStateRef.current !== 'ready') {
+    if (!currentPaperSession || !autosave || paperLoadStateRef.current !== 'ready') {
       setDeviceLostSaveState({
         status: 'unavailable',
         message: '当前 Paper 尚未完成加载，未执行自动保存。',
@@ -237,9 +237,14 @@ export function App({
     try {
       autosave.discardPending();
       await autosave.waitForIdle();
-      const paperId = workspace.getCurrentPaperId();
-      if (paperId === null) throw new Error('当前 Paper 不可用，无法自动保存');
-      await workspace.savePaper(paperId, currentPaper.exportPaperFile());
+      const result = await currentPaperSession.saveCurrentPaper();
+      if (result !== 'saved') {
+        setDeviceLostSaveState({
+          status: 'unavailable',
+          message: '当前 Paper 正在切换或尚未完成绑定，未执行自动保存。',
+        });
+        return;
+      }
       setDeviceLostSaveState({ status: 'saved' });
     } catch (caught) {
       setDeviceLostSaveState({ status: 'failed', message: describeError(caught) });
@@ -247,8 +252,7 @@ export function App({
   };
 
   const reportDeviceLost = (
-    currentPaper: N1Paper,
-    workspace: PaperWorkspace | null,
+    currentPaperSession: CurrentPaperSession | null,
     autosave: AutosaveScheduler | null,
     event: DeviceLostEvent,
   ) => {
@@ -257,7 +261,7 @@ export function App({
       reason: event.reason,
       message: event.message,
     });
-    void handleDeviceLost(currentPaper, workspace, autosave);
+    void handleDeviceLost(currentPaperSession, autosave);
   };
 
   const isPaperReady = () => !deviceLostRef.current && paperLoadStateRef.current === 'ready';
@@ -305,8 +309,8 @@ export function App({
     const activeLayer = currentPaper.layers.active;
     if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
     const activeMaterial = activeLayer.getBrushMaterial();
-    const paperId = workspaceRef.current?.getCurrentPaperId();
-    const activeTarget = activeLayer && paperId !== null && paperId !== undefined
+    const paperId = workspaceSession?.currentPaper.currentPaperId;
+    const activeTarget = activeLayer && paperId != null
       ? { paperId, layerId: activeLayer.id }
       : null;
     const resettableShaderSession = shaderSession as typeof shaderSession & {
@@ -401,11 +405,10 @@ export function App({
   const openShaderWindow = () => {
     if (!isPaperReady() || shaderTarget) return;
     const currentPaper = paperRef.current;
-    const workspace = workspaceRef.current;
     const currentWorkspaceSession = workspaceSession;
     const activeLayer = currentPaper?.layers.active;
-    const paperId = workspace?.getCurrentPaperId();
-    if (!currentPaper || !workspace || !currentWorkspaceSession || !activeLayer || !paperId) return;
+    const paperId = currentWorkspaceSession?.currentPaper.currentPaperId;
+    if (!currentPaper || !currentWorkspaceSession || !activeLayer || !paperId) return;
 
     const material = activeLayer.getBrushMaterial();
     const committedSource = material.getShaderSource();
@@ -508,24 +511,6 @@ export function App({
     }
   };
 
-  const save = async () => {
-    if (!isPaperReady()) return 'saved' as const;
-    const currentPaper = paperRef.current;
-    const workspace = workspaceRef.current;
-    const paperId = workspace?.getCurrentPaperId();
-    if (!currentPaper || !workspace || paperId === null || paperId === undefined) return 'deferred';
-    if (currentPaper.isStrokeActive) return 'deferred';
-    dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'running' });
-    try {
-      await workspace.savePaper(paperId, currentPaper.exportPaperFile());
-      dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'complete' });
-      return 'saved' as const;
-    } catch (caught) {
-      dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'failed' });
-      throw caught;
-    }
-  };
-
   useEffect(() => {
     const element = statusElementRef.current;
     if (element) new PaperStatusPanel(element, statusEventsRef.current);
@@ -550,11 +535,11 @@ export function App({
         // Subscribe immediately: N1Paper replays a loss that happened during
         // its own initialization, while the null session prevents saving an
         // un-loaded runtime Paper.
-        let activeWorkspace: PaperWorkspace | null = null;
+        let activePaperSession: CurrentPaperSession | null = null;
         let activeAutosave: AutosaveScheduler | null = null;
         onDeviceLost = (event) => {
           if (event.type !== 'devicelost') return;
-          reportDeviceLost(nextPaper, activeWorkspace, activeAutosave, event);
+          reportDeviceLost(activePaperSession, activeAutosave, event);
         };
         nextPaper.addEventListener('devicelost', onDeviceLost);
         if (deviceLostRef.current) return;
@@ -562,10 +547,27 @@ export function App({
         const workspace = new PaperWorkspace();
         await workspace.initialize();
         if (disposed || deviceLostRef.current) return;
-        workspaceRef.current = workspace;
-        activeWorkspace = workspace;
+        const currentPaperSession = new CurrentPaperSession({
+          paper: nextPaper,
+          persistence: workspace,
+        });
+        activePaperSession = currentPaperSession;
 
-        const autosave = new AutosaveScheduler({ saveCurrentPaper: save, showError: setError });
+        const saveCurrentPaper = async () => {
+          if (!isPaperReady() || currentPaperSession.state !== 'bound') return 'deferred' as const;
+          if (nextPaper.isStrokeActive) return 'deferred' as const;
+          dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'running' });
+          try {
+            const result = await currentPaperSession.saveCurrentPaper();
+            if (result !== 'saved') return 'deferred' as const;
+            dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'complete' });
+            return 'saved' as const;
+          } catch (caught) {
+            dispatchPaperStatus(statusEventsRef.current, { operation: 'save', state: 'failed' });
+            throw caught;
+          }
+        };
+        const autosave = new AutosaveScheduler({ saveCurrentPaper, showError: setError });
         activeAutosave = autosave;
         removeAutosavePageLifecycle = installAutosavePageLifecycle(autosave, () => {
           try { inputRef.current?.endActiveStroke(); }
@@ -577,14 +579,14 @@ export function App({
           workspace,
           autosave,
           endActiveStroke: () => inputRef.current?.endActiveStroke(),
-          onDeviceLost: () => reportDeviceLost(nextPaper, workspace, autosave, {
+          onDeviceLost: () => reportDeviceLost(currentPaperSession, autosave, {
             type: 'devicelost',
             source: 'device',
             reason: 'unknown',
             message: 'Simulated by the development helper',
           }),
         });
-        setWorkspaceSession({ autosave, workspace });
+        setWorkspaceSession({ autosave, currentPaper: currentPaperSession, workspace });
         setPaper(nextPaper);
         handleChange = (event) => {
           if (event.source !== 'load' && isPaperReady()) autosave.requestAutoSave();
@@ -606,6 +608,7 @@ export function App({
             return;
           }
         }
+        currentPaperSession.bind(paperId);
         if (disposed || deviceLostRef.current) return;
         updateShaderFallbackWarning(nextPaper);
 
@@ -674,6 +677,11 @@ export function App({
             paper={paper}
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
+            currentPaper={workspaceSession.currentPaper}
+            onPaperLoadFailed={() => {
+              if (deviceLostRef.current) return;
+              updatePaperLoadState('failed');
+            }}
             onPaperLoaded={() => {
               if (deviceLostRef.current) return;
               updateShaderFallbackWarning(paper);

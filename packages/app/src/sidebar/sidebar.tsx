@@ -7,6 +7,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
 import { PaperListPanel } from '@/paper-list-panel/paper-list-panel';
+import type { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { usePaperWorkspace, type PaperLoadState } from '@/paper-workspace/use-paper-workspace';
 
@@ -31,6 +32,8 @@ interface EditablePaper {
 export interface SidebarProps {
   autosave: AutosaveScheduler;
   canvas: HTMLCanvasElement;
+  currentPaper: CurrentPaperSession;
+  onPaperLoadFailed?(): void;
   documentTarget?: Document;
   layoutRoot: HTMLElement;
   mediaQueryList?: MediaQueryListLike;
@@ -65,6 +68,8 @@ function readStoredWideOpen(storage: StorageLike | null) {
 export function Sidebar({
   autosave,
   canvas,
+  currentPaper,
+  onPaperLoadFailed,
   documentTarget = document,
   layoutRoot,
   mediaQueryList = window.matchMedia(NARROW_MEDIA_QUERY),
@@ -87,7 +92,9 @@ export function Sidebar({
   const isOpen = mode === 'wide' ? wideOpen : narrowOpen;
   const paperWorkspace = usePaperWorkspace({
     autosave,
+    currentPaper,
     onPaperLoaded,
+    onPaperLoadFailed,
     onWorkspaceOperation,
     paper,
     paperLoadState,

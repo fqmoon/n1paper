@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AutosaveScheduler } from '@/autosave-scheduler';
+import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 
@@ -55,6 +56,10 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
     saveCurrentPaper: async () => {},
     showError: () => {},
   });
+  const currentPaper = new CurrentPaperSession({
+    paper: { exportPaperFile: () => new Uint8Array(), isStrokeActive: false },
+    persistence: workspace,
+  });
   act(() => {
     reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
     reactRoot.render(<Sidebar
@@ -66,6 +71,7 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
       paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {} }}
       workspace={workspace}
       autosave={autosave}
+      currentPaper={currentPaper}
       onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });
@@ -255,6 +261,7 @@ test('loads and operates on Papers through the Sidebar', async () => {
     createPaper: async (bytes: Uint8Array) => {
       papers.push({ id: 'three', name: 'Three', bytes: new Uint8Array(bytes) });
       currentPaperId = 'three';
+      return { id: 'three', name: 'Three' };
     },
     renamePaper: async (id: string, name: string) => {
       papers.find((paper) => paper.id === id)!.name = name;
@@ -273,6 +280,9 @@ test('loads and operates on Papers through the Sidebar', async () => {
     </div>
   `;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const paper = { exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {}, isStrokeActive: false };
+  const currentPaper = new CurrentPaperSession({ paper, persistence: workspace });
+  currentPaper.bind('one');
   const flush = vi.spyOn(autosave, 'flush');
   act(() => {
     reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
@@ -282,9 +292,10 @@ test('loads and operates on Papers through the Sidebar', async () => {
       canvas={document.querySelector('#canvas')!}
       mediaQueryList={createMediaQueryList(false)}
       storage={createStorage()}
-      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {} }}
+      paper={paper}
       workspace={workspace}
       autosave={autosave}
+      currentPaper={currentPaper}
       onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });

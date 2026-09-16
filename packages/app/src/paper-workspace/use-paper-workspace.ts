@@ -9,6 +9,7 @@ import { downloadBlob, downloadBytes } from '@/file/download';
 import { makeImportedPaperName, makePaperFilename, readFileBytes } from '@/file/paper-file';
 import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
 import { dumpWorkspace } from '@/storage/browser-storage';
+import type { CurrentPaperSession } from './current-paper-session';
 import type { PaperWorkspace } from './paper-workspace';
 
 interface EditablePaper {
@@ -22,12 +23,19 @@ export type PaperLoadState = 'loading' | 'ready' | 'failed';
 interface UsePaperWorkspaceOptions {
   archiveWorkspace?: () => Promise<Blob>;
   autosave: AutosaveScheduler;
+  currentPaper: CurrentPaperSession;
   onPaperLoaded?(): void;
+  onPaperLoadFailed?(): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   paperLoadState?: PaperLoadState;
   workspace: PaperWorkspace;
 }
+
+type PaperSnapshot = {
+  id: string;
+  bytes: Uint8Array;
+};
 
 async function createWorkspaceArchiveFromStorage(): Promise<Blob> {
   return createWorkspaceArchive(await dumpWorkspace());
@@ -36,32 +44,75 @@ async function createWorkspaceArchiveFromStorage(): Promise<Blob> {
 export function usePaperWorkspace({
   archiveWorkspace = createWorkspaceArchiveFromStorage,
   autosave,
+  currentPaper,
   onPaperLoaded,
+  onPaperLoadFailed,
   onWorkspaceOperation,
   paper,
   paperLoadState = 'ready',
   workspace,
 }: UsePaperWorkspaceOptions) {
   const [papers, setPapers] = useState<PaperListEntry[]>([]);
-  const [currentPaperId, setCurrentPaperId] = useState<string | null>(null);
+  // This is only a React view projection. CurrentPaperSession owns the
+  // binding and publishes changes when a runtime transition starts or ends.
+  const [currentPaperId, setCurrentPaperId] = useState<string | null>(currentPaper.currentPaperId);
 
   const refreshPaperList = async () => {
     setPapers(await workspace.listPapers());
-    setCurrentPaperId(workspace.getCurrentPaperId());
+    setCurrentPaperId(currentPaper.currentPaperId);
+  };
+
+  useEffect(() => currentPaper.subscribe(() => {
+    setCurrentPaperId(currentPaper.currentPaperId);
+  }), [currentPaper]);
+
+  const snapshotCurrentPaper = (): PaperSnapshot | null => {
+    const id = currentPaper.currentPaperId;
+    if (paperLoadState !== 'ready' || id === null) return null;
+    return { id, bytes: paper.exportPaperFile() };
+  };
+
+  const markCurrentPaperUnavailable = async () => {
+    currentPaper.unbind();
+    autosave.discardPending();
+    onPaperLoadFailed?.();
+    await autosave.waitForIdle();
+  };
+
+  const restorePreviousPaper = async (snapshot: PaperSnapshot | null, runtimeChanged: boolean) => {
+    if (!snapshot) {
+      await markCurrentPaperUnavailable();
+      return;
+    }
+    if (runtimeChanged) {
+      try {
+        await paper.importPaperFile(snapshot.bytes);
+      } catch (rollbackError) {
+        await markCurrentPaperUnavailable();
+        console.error('Failed to restore previous Paper', rollbackError);
+        return;
+      }
+    }
+    currentPaper.bind(snapshot.id);
   };
 
   const selectPaper = (id: string) => {
     if (paperLoadState === 'loading') return;
     onWorkspaceOperation(async () => {
-      if (id === workspace.getCurrentPaperId()) return;
+      if (id === currentPaper.currentPaperId) return;
       if (paperLoadState === 'ready') await autosave.flush();
 
-      const previousBytes = paperLoadState === 'ready' ? paper.exportPaperFile() : null;
-      await paper.importPaperFile(await workspace.loadPaper(id));
+      const previous = snapshotCurrentPaper();
+      currentPaper.beginTransition();
+      let runtimeChanged = false;
       try {
+        const bytes = await workspace.loadPaper(id);
+        await paper.importPaperFile(bytes);
+        runtimeChanged = true;
         await workspace.setCurrentPaper(id);
+        currentPaper.bind(id);
       } catch (caught) {
-        if (previousBytes) await paper.importPaperFile(previousBytes);
+        await restorePreviousPaper(previous, runtimeChanged);
         throw caught;
       }
       onPaperLoaded?.();
@@ -69,21 +120,21 @@ export function usePaperWorkspace({
     });
   };
 
-  const createNewPaper = async (previousBytes?: Uint8Array) => {
-    let paperReplaced = false;
+  const createNewPaper = async (
+    previous: PaperSnapshot | null,
+    restorePreviousOnFailure = true,
+  ) => {
+    currentPaper.beginTransition();
+    let runtimeChanged = false;
     try {
       paper.newPaper();
-      paperReplaced = true;
-      await workspace.createPaper(paper.exportPaperFile());
+      runtimeChanged = true;
+      const metadata = await workspace.createPaper(paper.exportPaperFile());
+      currentPaper.bind(metadata.id);
       onPaperLoaded?.();
     } catch (caught) {
-      if (paperReplaced && previousBytes) {
-        try {
-          await paper.importPaperFile(previousBytes);
-        } catch (rollbackError) {
-          console.error('Failed to restore previous Paper', rollbackError);
-        }
-      }
+      if (restorePreviousOnFailure) await restorePreviousPaper(previous, runtimeChanged);
+      else currentPaper.unbind();
       throw caught;
     }
   };
@@ -91,12 +142,9 @@ export function usePaperWorkspace({
   const createPaper = () => {
     if (paperLoadState === 'loading') return;
     onWorkspaceOperation(async () => {
-      let previousBytes: Uint8Array | undefined;
-      if (paperLoadState === 'ready') {
-        await autosave.flush();
-        previousBytes = paper.exportPaperFile();
-      }
-      await createNewPaper(previousBytes);
+      if (paperLoadState === 'ready') await autosave.flush();
+      const previous = snapshotCurrentPaper();
+      await createNewPaper(previous);
       await refreshPaperList();
     });
   };
@@ -106,14 +154,18 @@ export function usePaperWorkspace({
     onWorkspaceOperation(async () => {
       const bytes = await readFileBytes(file);
       await autosave.flush();
-      const previousBytes = paper.exportPaperFile();
+      const previous = snapshotCurrentPaper();
+      currentPaper.beginTransition();
+      let runtimeChanged = false;
 
       // SDK import validates the file before its bytes are persisted to the Workspace.
       try {
+        runtimeChanged = true;
         await paper.importPaperFile(bytes);
-        await workspace.createPaper(bytes.slice(), { name: makeImportedPaperName(file.name) });
+        const metadata = await workspace.createPaper(bytes.slice(), { name: makeImportedPaperName(file.name) });
+        currentPaper.bind(metadata.id);
       } catch (caught) {
-        await paper.importPaperFile(previousBytes);
+        await restorePreviousPaper(previous, runtimeChanged);
         throw caught;
       }
       onPaperLoaded?.();
@@ -159,15 +211,35 @@ export function usePaperWorkspace({
     if (paperLoadState !== 'ready') return;
     onWorkspaceOperation(async () => {
       await autosave.flush();
-      const deletingCurrentPaper = id === workspace.getCurrentPaperId();
-      const previousBytes = deletingCurrentPaper ? paper.exportPaperFile() : null;
-      const nextPaperId = await workspace.deletePaper(id);
-      if (deletingCurrentPaper) {
-        if (nextPaperId === null) await createNewPaper(previousBytes!);
-        else {
+      const deletingCurrentPaper = id === currentPaper.currentPaperId;
+      if (!deletingCurrentPaper) {
+        await workspace.deletePaper(id);
+        await refreshPaperList();
+        return;
+      }
+
+      const previous = snapshotCurrentPaper();
+      currentPaper.beginTransition();
+      let workspaceChanged = false;
+      try {
+        const nextPaperId = await workspace.deletePaper(id);
+        workspaceChanged = true;
+        if (nextPaperId === null) {
+          await createNewPaper(previous, false);
+        } else {
           await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+          currentPaper.bind(nextPaperId);
           onPaperLoaded?.();
         }
+      } catch (caught) {
+        if (workspaceChanged) {
+          // The deleted Paper cannot be restored through this operation. If
+          // the replacement fails, make the App enter its recovery state.
+          await markCurrentPaperUnavailable();
+        } else {
+          await restorePreviousPaper(previous, false);
+        }
+        throw caught;
       }
       await refreshPaperList();
     });
@@ -178,9 +250,23 @@ export function usePaperWorkspace({
     onWorkspaceOperation(async () => {
       autosave.discardPending();
       await autosave.waitForIdle();
-      const previousBytes = paper.exportPaperFile();
-      await workspace.clear();
-      await createNewPaper(previousBytes);
+      const previous = snapshotCurrentPaper();
+      currentPaper.beginTransition();
+      let workspaceChanged = false;
+      try {
+        await workspace.clear();
+        workspaceChanged = true;
+        await createNewPaper(previous, false);
+      } catch (caught) {
+        if (workspaceChanged) {
+          // clear() has removed the previous persisted identity, so even a
+          // successful runtime rollback would not make it safe to save.
+          await markCurrentPaperUnavailable();
+        } else {
+          await restorePreviousPaper(previous, false);
+        }
+        throw caught;
+      }
       await refreshPaperList();
     });
   };
