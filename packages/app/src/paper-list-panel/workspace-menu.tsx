@@ -111,7 +111,7 @@ export function WorkspaceMenu({ disabled = false, onImport, onClearWorkspace, on
             <AlertDialogCancel onClick={closeClearDialog}>取消</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={clearConfirmation !== '清空工作区'}
+              disabled={disabled || clearConfirmation !== '清空工作区'}
               onClick={() => {
                 onClearWorkspace();
                 closeClearDialog();

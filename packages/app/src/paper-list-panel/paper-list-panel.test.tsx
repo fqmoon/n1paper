@@ -9,7 +9,10 @@ import { PaperListPanel, type PaperListEntry } from './paper-list-panel';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let reactRoot: Root | undefined;
-let renderList: ((papers: PaperListEntry[], currentPaperId: string | null) => void) | undefined;
+let renderList: ((papers: PaperListEntry[], currentPaperId: string | null, options?: {
+  actionsDisabled?: boolean;
+  navigationDisabled?: boolean;
+}) => void) | undefined;
 
 afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
@@ -32,9 +35,10 @@ function createList() {
   const onExportWorkspace = vi.fn(async () => {});
   const onDelete = vi.fn();
   reactRoot = createRoot(root);
-  renderList = (papers, currentPaperId) => {
+  renderList = (papers, currentPaperId, options = {}) => {
     reactRoot?.render(
       <PaperListPanel
+        {...options}
         papers={papers}
         currentPaperId={currentPaperId}
         onSelect={onSelect}
@@ -75,6 +79,46 @@ test('dispatches select and create actions without accumulating render listeners
   Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '新建')?.click();
 
   expect(onSelect).toHaveBeenCalledOnce();
+  expect(onSelect).toHaveBeenCalledWith('two');
+  expect(onCreate).toHaveBeenCalledOnce();
+});
+
+test('disables all Paper operations while loading', () => {
+  const { root, onSelect, onCreate } = createList();
+  act(() => renderList?.([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ], 'one', { actionsDisabled: true, navigationDisabled: true }));
+
+  const create = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '新建')!;
+  expect(create.disabled).toBe(true);
+  expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-paper-id]')).every((button) => button.disabled)).toBe(true);
+  expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[aria-label$="的菜单"]')).every((button) => button.disabled)).toBe(true);
+  expect(root.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')?.disabled).toBe(true);
+
+  root.querySelector<HTMLButtonElement>('[data-paper-id="two"]')?.click();
+  create.click();
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(onCreate).not.toHaveBeenCalled();
+});
+
+test('keeps only Paper selection and creation available in recovery mode', () => {
+  const { root, onSelect, onCreate } = createList();
+  act(() => renderList?.([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ], 'one', { actionsDisabled: true }));
+
+  const create = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent === '新建')!;
+  expect(create.disabled).toBe(false);
+  expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-paper-id]')).every((button) => !button.disabled)).toBe(true);
+  expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[aria-label$="的菜单"]')).every((button) => button.disabled)).toBe(true);
+  expect(root.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')?.disabled).toBe(true);
+
+  root.querySelector<HTMLButtonElement>('[data-paper-id="two"]')?.click();
+  create.click();
   expect(onSelect).toHaveBeenCalledWith('two');
   expect(onCreate).toHaveBeenCalledOnce();
 });

@@ -37,6 +37,7 @@ test('installs a development helper that writes invalid bytes after cancelling a
     workspace,
     autosave,
     endActiveStroke: vi.fn(() => calls.push('end-stroke')),
+    onDeviceLost: vi.fn(),
   });
 
   await windowTarget.__N1PAPER_DEBUG__!.corruptPaper();
@@ -45,6 +46,24 @@ test('installs a development helper that writes invalid bytes after cancelling a
   expect(workspace.savePaper).toHaveBeenCalledWith('current', new Uint8Array([0]));
   remove();
   expect(windowTarget.__N1PAPER_DEBUG__).toBeUndefined();
+});
+
+test('simulates device loss through the App-provided terminal handler', async () => {
+  const windowTarget = makeWindow();
+  const onDeviceLost = vi.fn();
+  const remove = installPaperDebugApi({
+    enabled: true,
+    windowTarget,
+    workspace: { getCurrentPaperId: () => 'current', savePaper: vi.fn(async () => undefined) },
+    autosave: { discardPending: vi.fn(), waitForIdle: async () => undefined },
+    endActiveStroke: vi.fn(),
+    onDeviceLost,
+  });
+
+  await windowTarget.__N1PAPER_DEBUG__!.simulateDeviceLost();
+
+  expect(onDeviceLost).toHaveBeenCalledOnce();
+  remove();
 });
 
 test('can corrupt a specified Paper without exporting the runtime Paper', async () => {
@@ -64,6 +83,7 @@ test('can corrupt a specified Paper without exporting the runtime Paper', async 
     workspace,
     autosave,
     endActiveStroke,
+    onDeviceLost: vi.fn(),
   });
 
   await windowTarget.__N1PAPER_DEBUG__!.corruptPaper('other');
@@ -75,7 +95,10 @@ test('can corrupt a specified Paper without exporting the runtime Paper', async 
 
 test('does not expose the helper when development mode is disabled', () => {
   const windowTarget = makeWindow();
-  const existingApi = { corruptPaper: vi.fn(async () => undefined) };
+  const existingApi = {
+    corruptPaper: vi.fn(async () => undefined),
+    simulateDeviceLost: vi.fn(),
+  };
   windowTarget.__N1PAPER_DEBUG__ = existingApi;
 
   const remove = installPaperDebugApi({
@@ -84,6 +107,7 @@ test('does not expose the helper when development mode is disabled', () => {
     workspace: { getCurrentPaperId: () => 'current', savePaper: vi.fn(async () => undefined) },
     autosave: { discardPending: vi.fn(), waitForIdle: async () => undefined },
     endActiveStroke: vi.fn(),
+    onDeviceLost: vi.fn(),
   });
 
   expect(windowTarget.__N1PAPER_DEBUG__).toBe(existingApi);

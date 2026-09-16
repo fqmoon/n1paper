@@ -87,6 +87,7 @@ vi.mock('./paper-workspace/paper-workspace', () => ({
     createPaper = mocks.workspace.createPaper;
     getCurrentPaperId = mocks.workspace.getCurrentPaperId;
     loadPaper = mocks.workspace.loadPaper;
+    savePaper = mocks.workspace.savePaper;
   },
 }));
 vi.mock('./templates/shader-template-manager', () => ({
@@ -102,8 +103,39 @@ vi.mock('./toolbar/toolbar', () => ({
   ),
 }));
 vi.mock('./sidebar/sidebar', () => ({
-  Sidebar: ({ onPaperLoaded }: { onPaperLoaded?: () => void }) => (
-    <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
+  Sidebar: ({
+    onPaperLoaded,
+    paper,
+    paperLoadState,
+    workspace,
+  }: {
+    onPaperLoaded?: () => void;
+    paper: { exportPaperFile(): Uint8Array };
+    paperLoadState?: 'loading' | 'ready' | 'failed';
+    workspace: {
+      createPaper(bytes: Uint8Array): Promise<unknown>;
+      loadPaper(id: string): Promise<Uint8Array>;
+    };
+  }) => (
+    <div data-testid="sidebar" data-paper-load-state={paperLoadState}>
+      <button
+        type="button"
+        data-testid="paper-switch"
+        disabled={paperLoadState === 'loading'}
+        onClick={() => void workspace.loadPaper('other')}
+      >
+        切换 Paper
+      </button>
+      <button
+        type="button"
+        data-testid="paper-create"
+        disabled={paperLoadState === 'loading'}
+        onClick={() => void workspace.createPaper(paper.exportPaperFile())}
+      >
+        新建 Paper
+      </button>
+      <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
+    </div>
   ),
 }));
 vi.mock('./autosave-scheduler', () => ({
@@ -216,6 +248,118 @@ test('keeps the Sidebar available when the current Paper cannot be loaded', asyn
   const sidebarKey = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
   window.dispatchEvent(sidebarKey);
   expect(sidebarKey.defaultPrevented).toBe(false);
+});
+
+test('blocks Paper operations while the initial load is pending and restores them after success', async () => {
+  let resolveInitialLoad!: (bytes: Uint8Array<ArrayBuffer>) => void;
+  const initialLoad = new Promise<Uint8Array<ArrayBuffer>>((resolve) => { resolveInitialLoad = resolve; });
+  mocks.workspace.loadPaper.mockImplementationOnce(() => initialLoad);
+  vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('loading'));
+  const switchButton = document.querySelector<HTMLButtonElement>('[data-testid="paper-switch"]')!;
+  const createButton = document.querySelector<HTMLButtonElement>('[data-testid="paper-create"]')!;
+  expect(switchButton.disabled).toBe(true);
+  expect(createButton.disabled).toBe(true);
+  expect(mocks.workspace.loadPaper).toHaveBeenCalledOnce();
+  expect(mocks.workspace.createPaper).not.toHaveBeenCalled();
+
+  act(() => {
+    switchButton.click();
+    createButton.click();
+  });
+  expect(mocks.workspace.loadPaper).toHaveBeenCalledOnce();
+  expect(mocks.workspace.createPaper).not.toHaveBeenCalled();
+
+  await act(async () => {
+    resolveInitialLoad(new Uint8Array());
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('ready'));
+  expect(switchButton.disabled).toBe(false);
+  expect(createButton.disabled).toBe(false);
+
+  act(() => {
+    switchButton.click();
+    createButton.click();
+  });
+  await act(async () => { await Promise.resolve(); });
+  expect(mocks.workspace.loadPaper).toHaveBeenCalledTimes(2);
+  expect(mocks.workspace.createPaper).toHaveBeenCalledOnce();
+});
+
+test('keeps recovery Paper operations available after the initial load fails', async () => {
+  mocks.workspace.loadPaper.mockRejectedValueOnce(new Error('corrupt Paper'));
+  vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('failed'));
+  const switchButton = document.querySelector<HTMLButtonElement>('[data-testid="paper-switch"]')!;
+  const createButton = document.querySelector<HTMLButtonElement>('[data-testid="paper-create"]')!;
+  expect(switchButton.disabled).toBe(false);
+  expect(createButton.disabled).toBe(false);
+
+  act(() => {
+    switchButton.click();
+    createButton.click();
+  });
+  await act(async () => { await Promise.resolve(); });
+  expect(mocks.workspace.loadPaper).toHaveBeenCalledTimes(2);
+  expect(mocks.workspace.createPaper).toHaveBeenCalledOnce();
+});
+
+test('enters a terminal unavailable state when the development helper simulates device loss', async () => {
+  await renderReadyApp(makeStore());
+  expect(window.__N1PAPER_DEBUG__).toBeDefined();
+
+  await act(async () => { await window.__N1PAPER_DEBUG__!.simulateDeviceLost(); });
+
+  expect(mocks.autosaveInstances[0]).toMatchObject({
+    discardPending: expect.any(Function),
+    waitForIdle: expect.any(Function),
+  });
+  expect(mocks.paper.exportPaperFile).toHaveBeenCalledOnce();
+  expect(mocks.workspace.savePaper).toHaveBeenCalledWith('paper-1', new Uint8Array([1, 2, 3]));
+  const deviceLostOverlay = document.querySelector('[data-slot="paper-device-lost"]');
+  expect(deviceLostOverlay).not.toBeNull();
+  expect(deviceLostOverlay?.closest('.app-shell')).toBeNull();
+  expect(deviceLostOverlay?.textContent).toContain('WebGPU 设备已丢失');
+  expect(deviceLostOverlay?.textContent).toContain('当前 Paper 已自动保存。');
+  expect(deviceLostOverlay?.textContent).toContain('请刷新页面后恢复');
+  expect(document.querySelector('[data-testid="sidebar"]')).toBeNull();
+  expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
+  expect(document.querySelector('[data-slot="paper-load-failure"]')).toBeNull();
+});
+
+test('keeps the device-loss save failure diagnostic visible', async () => {
+  mocks.workspace.savePaper.mockRejectedValueOnce(new Error('disk full'));
+  await renderReadyApp(makeStore());
+
+  await act(async () => { await window.__N1PAPER_DEBUG__!.simulateDeviceLost(); });
+
+  const deviceLostOverlay = document.querySelector('[data-slot="paper-device-lost"]');
+  expect(deviceLostOverlay).not.toBeNull();
+  expect(deviceLostOverlay?.textContent).toContain('WebGPU 设备已丢失');
+  expect(deviceLostOverlay?.textContent).toContain('当前 Paper 自动保存失败：disk full');
+  expect(deviceLostOverlay?.textContent).toContain('请刷新页面后恢复');
+  expect(document.querySelector('#error-message')?.textContent ?? '').not.toContain('自动保存失败');
 });
 
 test('keeps the Sidebar available when importing the current Paper fails', async () => {

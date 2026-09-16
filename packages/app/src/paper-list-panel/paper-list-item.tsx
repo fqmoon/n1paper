@@ -11,6 +11,7 @@ import styles from './PaperListPanel.module.css';
 
 interface PaperListItemProps {
   actionsDisabled?: boolean;
+  navigationDisabled?: boolean;
   paper: PaperListEntry;
   active: boolean;
   editing: boolean;
@@ -27,6 +28,7 @@ interface PaperListItemProps {
 
 export function PaperListItem({
   actionsDisabled = false,
+  navigationDisabled = false,
   paper,
   active,
   editing,
@@ -62,6 +64,7 @@ export function PaperListItem({
         <Input
           ref={inputRef}
           className={styles.nameInput}
+          disabled={actionsDisabled}
           aria-label={`重命名 ${paper.name}`}
           aria-invalid={draftName.trim() ? undefined : 'true'}
           value={draftName}
@@ -82,6 +85,7 @@ export function PaperListItem({
           type="button"
           variant="ghost"
           className={styles.paperButton}
+          disabled={navigationDisabled}
           data-paper-id={paper.id}
           aria-current={active ? 'true' : undefined}
           onClick={onSelect}

@@ -25,6 +25,7 @@ export interface PaperListEntry {
 
 export interface PaperListPanelProps {
   actionsDisabled?: boolean;
+  navigationDisabled?: boolean;
   papers: PaperListEntry[];
   currentPaperId: string | null;
   onSelect: (id: string) => void;
@@ -40,6 +41,7 @@ export interface PaperListPanelProps {
 
 export function PaperListPanel({
   actionsDisabled = false,
+  navigationDisabled = false,
   papers,
   currentPaperId,
   onSelect,
@@ -59,7 +61,7 @@ export function PaperListPanel({
   return (
     <>
       <div className={styles.headerActions}>
-        <Button className={styles.createButton} type="button" onClick={onCreate}>
+        <Button className={styles.createButton} type="button" disabled={navigationDisabled} onClick={onCreate}>
           <Plus data-icon="inline-start" />
           新建
         </Button>
@@ -75,6 +77,7 @@ export function PaperListPanel({
           <PaperListItem
             key={paper.id}
             actionsDisabled={actionsDisabled}
+            navigationDisabled={navigationDisabled}
             paper={paper}
             active={paper.id === currentPaperId}
             editing={paper.id === editingPaperId}

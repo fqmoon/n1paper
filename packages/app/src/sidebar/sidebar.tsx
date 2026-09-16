@@ -163,6 +163,11 @@ export function Sidebar({
     element.setAttribute('aria-hidden', String(!isOpen));
     element.inert = !isOpen;
     element.style.transition = transitionDisabled ? 'none' : '';
+    return () => {
+      layoutRoot.classList.remove('sidebar-open', 'sidebar-collapsed');
+      delete layoutRoot.dataset.layoutMode;
+      delete layoutRoot.dataset.sidebarOpen;
+    };
   }, [isOpen, layoutRoot, mode, transitionDisabled]);
 
   useLayoutEffect(() => {
@@ -183,7 +188,8 @@ export function Sidebar({
         <div className="sidebar-content">
           <div className="paper-list-panel">
             <PaperListPanel
-              actionsDisabled={paperLoadState === 'failed'}
+              actionsDisabled={paperLoadState !== 'ready'}
+              navigationDisabled={paperLoadState === 'loading'}
               papers={paperWorkspace.papers}
               currentPaperId={paperWorkspace.currentPaperId}
               onSelect={paperWorkspace.selectPaper}

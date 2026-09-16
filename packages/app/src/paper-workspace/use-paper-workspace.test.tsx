@@ -189,6 +189,58 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   expect(runtimeBytes).toEqual(new Uint8Array([9]));
 });
 
+test('loading state rejects every workspace operation', async () => {
+  const workspace = {
+    listPapers: vi.fn(async () => [{ id: 'one', name: 'One' }]),
+    getCurrentPaperId: vi.fn(() => 'one'),
+    loadPaper: vi.fn(async () => new Uint8Array([2])),
+    setCurrentPaper: vi.fn(async () => {}),
+    createPaper: vi.fn(async () => ({ id: 'new', name: 'New' })),
+    renamePaper: vi.fn(async () => {}),
+    movePaperToTop: vi.fn(async () => {}),
+    deletePaper: vi.fn(async () => null),
+    clear: vi.fn(async () => {}),
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const flush = vi.spyOn(autosave, 'flush');
+  const waitForIdle = vi.spyOn(autosave, 'waitForIdle');
+  const exported = vi.fn(() => new Uint8Array([9]));
+  const imported = vi.fn(async () => {});
+  const newPaper = vi.fn();
+  const hook = renderHook(workspace, {
+    exportPaperFile: exported,
+    importPaperFile: imported,
+    newPaper,
+  }, autosave, async () => new Blob(), undefined, 'loading');
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => {
+    hook.result.selectPaper('two');
+    hook.result.createPaper();
+    hook.result.importPaper({ name: 'paper.n1paper', arrayBuffer: async () => new ArrayBuffer(0) } as File);
+    hook.result.renamePaper('one', 'Renamed');
+    hook.result.movePaperToTop('one');
+    hook.result.exportPaper('one', 'One');
+    hook.result.deletePaper('one');
+    hook.result.clearWorkspace();
+  });
+  await act(async () => { await hook.result.exportWorkspace(); });
+
+  expect(workspace.listPapers).toHaveBeenCalledOnce();
+  expect(workspace.loadPaper).not.toHaveBeenCalled();
+  expect(workspace.setCurrentPaper).not.toHaveBeenCalled();
+  expect(workspace.createPaper).not.toHaveBeenCalled();
+  expect(workspace.renamePaper).not.toHaveBeenCalled();
+  expect(workspace.movePaperToTop).not.toHaveBeenCalled();
+  expect(workspace.deletePaper).not.toHaveBeenCalled();
+  expect(workspace.clear).not.toHaveBeenCalled();
+  expect(flush).not.toHaveBeenCalled();
+  expect(waitForIdle).not.toHaveBeenCalled();
+  expect(exported).not.toHaveBeenCalled();
+  expect(imported).not.toHaveBeenCalled();
+  expect(newPaper).not.toHaveBeenCalled();
+});
+
 test('failed state switches Papers without flushing or exporting the damaged Paper', async () => {
   let currentPaperId = 'broken';
   const workspace = {

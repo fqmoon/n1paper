@@ -21,12 +21,14 @@ import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templ
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
 import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from './template-library';
 
-type AppPaperLoadState = 'loading' | PaperLoadState;
-
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
   workspace: PaperWorkspace;
 };
+type DeviceLostSaveState =
+  | { status: 'saving' }
+  | { status: 'saved' }
+  | { status: 'failed'; message: string };
 type ShaderEditBinding = {
   target: ShaderTarget;
   paper: N1Paper;
@@ -176,7 +178,9 @@ export function App({
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [paper, setPaper] = useState<N1Paper | null>(null);
   const [workspaceSession, setWorkspaceSession] = useState<WorkspaceSession | null>(null);
-  const [paperLoadState, setPaperLoadState] = useState<AppPaperLoadState>('loading');
+  const [paperLoadState, setPaperLoadState] = useState<PaperLoadState>('loading');
+  const [deviceLost, setDeviceLost] = useState(false);
+  const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
   const [selectedPreset, setSelectedPreset] = useState('black');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -185,7 +189,8 @@ export function App({
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
   const [triggerRoot, setTriggerRoot] = useState<HTMLElement | null>(null);
   const paperRef = useRef<N1Paper | null>(null);
-  const paperLoadStateRef = useRef<AppPaperLoadState>('loading');
+  const paperLoadStateRef = useRef<PaperLoadState>('loading');
+  const deviceLostRef = useRef(false);
   const inputRef = useRef<PaperCanvasController | null>(null);
   const workspaceRef = useRef<PaperWorkspace | null>(null);
   const statusEventsRef = useRef(new EventTarget());
@@ -203,7 +208,33 @@ export function App({
     setError(describeError(caught));
   };
 
-  const isPaperReady = () => paperLoadStateRef.current === 'ready';
+  const handleDeviceLost = async (
+    currentPaper: N1Paper,
+    workspace: PaperWorkspace,
+    autosave: AutosaveScheduler,
+  ) => {
+    if (deviceLostRef.current) return;
+    deviceLostRef.current = true;
+    try { inputRef.current?.endActiveStroke(); }
+    catch { /* The terminal error must still be shown if input cleanup fails. */ }
+    setLoading(false);
+    setError('');
+    setDeviceLost(true);
+    setDeviceLostSaveState({ status: 'saving' });
+
+    try {
+      autosave.discardPending();
+      await autosave.waitForIdle();
+      const paperId = workspace.getCurrentPaperId();
+      if (paperId === null) throw new Error('当前 Paper 不可用，无法自动保存');
+      await workspace.savePaper(paperId, currentPaper.exportPaperFile());
+      setDeviceLostSaveState({ status: 'saved' });
+    } catch (caught) {
+      setDeviceLostSaveState({ status: 'failed', message: describeError(caught) });
+    }
+  };
+
+  const isPaperReady = () => !deviceLostRef.current && paperLoadStateRef.current === 'ready';
 
   const openTemplateLibrary = () => {
     if (!isPaperReady()) return;
@@ -213,12 +244,13 @@ export function App({
     setTemplateLibraryOpen(false);
   };
 
-  const updatePaperLoadState = (nextState: AppPaperLoadState) => {
+  const updatePaperLoadState = (nextState: PaperLoadState) => {
     paperLoadStateRef.current = nextState;
     setPaperLoadState(nextState);
   };
 
   const updateShaderFallbackWarning = (currentPaper: N1Paper) => {
+    if (deviceLostRef.current) return;
     const fallbackPaper = currentPaper as unknown as ShaderFallbackPaper;
     const layerNumbers = getShaderFallbackLayerNumbers(fallbackPaper);
     setShaderFallbackLayerNumbers(layerNumbers);
@@ -423,11 +455,12 @@ export function App({
   };
 
   const runWorkspaceOperation = async (operation: () => Promise<void>) => {
-    if (workspaceBusyRef.current) return;
+    if (deviceLostRef.current || workspaceBusyRef.current) return;
     workspaceBusyRef.current = true;
     if (layoutRoot) layoutRoot.inert = true;
     let loadingShownAt: number | null = null;
     const loadingTimer = setTimeout(() => {
+      if (deviceLostRef.current) return;
       setLoading(true);
       loadingShownAt = performance.now();
     }, 180);
@@ -502,11 +535,12 @@ export function App({
           workspace,
           autosave,
           endActiveStroke: () => inputRef.current?.endActiveStroke(),
+          onDeviceLost: () => handleDeviceLost(nextPaper, workspace, autosave),
         });
         setWorkspaceSession({ autosave, workspace });
         setPaper(nextPaper);
         handleChange = (event) => {
-          if (event.source !== 'load' && paperLoadStateRef.current === 'ready') autosave.requestAutoSave();
+          if (event.source !== 'load' && isPaperReady()) autosave.requestAutoSave();
         };
         nextPaper.addEventListener('contentchange', handleChange);
         nextPaper.addEventListener('viewchange', handleChange);
@@ -581,7 +615,7 @@ export function App({
   return (
     <OverlayStackProvider>
       <div ref={setLayoutRoot} className="app-shell">
-        {paper && canvas && layoutRoot && triggerRoot && workspaceSession && (
+        {!deviceLost && paper && canvas && layoutRoot && triggerRoot && workspaceSession && (
           <Sidebar
             layoutRoot={layoutRoot}
             triggerRoot={triggerRoot}
@@ -590,11 +624,12 @@ export function App({
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
             onPaperLoaded={() => {
+              if (deviceLostRef.current) return;
               updateShaderFallbackWarning(paper);
               updatePaperLoadState('ready');
             }}
             onWorkspaceOperation={runWorkspaceOperation}
-            paperLoadState={paperLoadState === 'failed' ? 'failed' : 'ready'}
+            paperLoadState={paperLoadState}
           />
         )}
         <main className="main">
@@ -603,10 +638,10 @@ export function App({
             <PaperCanvas
               ref={inputRef}
               onCanvasReady={setCanvas}
-              paper={paperLoadState === 'ready' ? paper ?? undefined : undefined}
+              paper={paperLoadState === 'ready' && !deviceLost ? paper ?? undefined : undefined}
               getEraserBrush={() => eraserBrush}
             />
-            {paperLoadState === 'ready' && paper && <Toolbar
+            {paperLoadState === 'ready' && !deviceLost && paper && <Toolbar
               paper={asToolbarPaper(paper)}
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
@@ -627,13 +662,13 @@ export function App({
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
             />}
-            {paperLoadState === 'failed' && (
+            {paperLoadState === 'failed' && !deviceLost && (
               <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
                 <strong>当前 Paper 无法加载</strong>
                 <span>请从侧栏切换其他 Paper 或新建 Paper</span>
               </div>
             )}
-            {shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && (
+            {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && (
               <div className="paper-shader-warning" data-slot="paper-shader-fallback-warning" role="alert">
                 <span>
                   此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。
@@ -641,12 +676,21 @@ export function App({
                 <button type="button" aria-label="关闭 Shader 警告" onClick={dismissShaderFallbackWarning}>关闭</button>
               </div>
             )}
-            <div id="error-message" role="alert" style={{ display: error ? 'block' : undefined }}>{error}</div>
+            {!deviceLost && <div id="error-message" role="alert" style={{ display: error ? 'block' : undefined }}>{error}</div>}
             <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
           </div>
         </main>
       </div>
-      {paperLoadState === 'ready' && <TemplateLibraryView
+      {deviceLost && (
+        <div className="paper-device-lost-overlay" data-slot="paper-device-lost" role="alert">
+          <strong>WebGPU 设备已丢失</strong>
+          {deviceLostSaveState?.status === 'saving' && <span>正在自动保存当前 Paper…</span>}
+          {deviceLostSaveState?.status === 'saved' && <span>当前 Paper 已自动保存。</span>}
+          {deviceLostSaveState?.status === 'failed' && <span>当前 Paper 自动保存失败：{deviceLostSaveState.message}</span>}
+          <span>请刷新页面后恢复</span>
+        </div>
+      )}
+      {paperLoadState === 'ready' && !deviceLost && <TemplateLibraryView
         open={templateLibraryOpen}
         onOpenChange={(open) => {
           if (!open) closeTemplateLibrary();
@@ -658,7 +702,7 @@ export function App({
         onDeleteTemplate={deleteTemplate}
         onError={reportTemplateError}
       />}
-      {paperLoadState === 'ready' && shaderTarget && (
+      {paperLoadState === 'ready' && !deviceLost && shaderTarget && (
         <ShaderEditorWindow
           target={shaderTarget}
           draft={shaderDraft}
@@ -673,7 +717,7 @@ export function App({
           onSaveTemplate={saveDraftAsTemplate}
         />
       )}
-      {paperLoadState === 'ready' && saveTemplateDialog && (
+      {paperLoadState === 'ready' && !deviceLost && saveTemplateDialog && (
         <SaveAsTemplateDialog
           open={saveTemplateDialog.open}
           defaultName={saveTemplateDialog.defaultName}

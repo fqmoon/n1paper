@@ -106,6 +106,24 @@ test('starts open on wide screens and stores a changed wide preference', () => {
   expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 });
 
+test('cleans layout state when the Sidebar unmounts', () => {
+  const { root } = createSidebar();
+
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(root.dataset.layoutMode).toBe('wide');
+  expect(root.dataset.sidebarOpen).toBe('true');
+
+  act(() => {
+    reactRoot?.unmount();
+    reactRoot = undefined;
+  });
+
+  expect(root.classList.contains('sidebar-open')).toBe(false);
+  expect(root.classList.contains('sidebar-collapsed')).toBe(false);
+  expect(root.dataset.layoutMode).toBeUndefined();
+  expect(root.dataset.sidebarOpen).toBeUndefined();
+});
+
 test('renders the branded three-section sidebar and GitHub repository link', () => {
   createSidebar();
 

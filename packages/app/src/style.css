@@ -239,6 +239,27 @@ body {
 .paper-load-failure-overlay strong { font-size: 18px; }
 .paper-load-failure-overlay span { color: var(--text-secondary); font-size: 14px; }
 
+.paper-device-lost-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgb(247 248 250 / 92%);
+  color: var(--text-primary);
+  text-align: center;
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+}
+
+.paper-device-lost-overlay strong { font-size: 18px; }
+.paper-device-lost-overlay span { color: var(--text-secondary); font-size: 14px; }
+
 .paper-shader-warning {
   position: absolute;
   top: 20px;

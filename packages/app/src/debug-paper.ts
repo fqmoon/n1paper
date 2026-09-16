@@ -15,6 +15,7 @@ export interface PaperDebugWindow extends Pick<Window, '__N1PAPER_DEBUG__'> {}
 
 export interface PaperDebugApi {
   corruptPaper(id?: string): Promise<void>;
+  simulateDeviceLost(): Promise<void>;
 }
 
 declare global {
@@ -23,19 +24,21 @@ declare global {
   }
 }
 
-/** Install a development-only helper that replaces a Paper with invalid bytes. */
+/** Install development-only helpers for Paper and device-loss failure-path testing. */
 export function installPaperDebugApi({
   enabled,
   windowTarget,
   workspace,
   autosave,
   endActiveStroke,
+  onDeviceLost,
 }: {
   enabled: boolean;
   windowTarget: PaperDebugWindow;
   workspace: PaperDebugWorkspace;
   autosave: PaperDebugAutosave;
   endActiveStroke: () => void;
+  onDeviceLost: () => void | Promise<void>;
 }): () => void {
   if (!enabled) return () => {};
 
@@ -48,6 +51,9 @@ export function installPaperDebugApi({
       const paperId = id || workspace.getCurrentPaperId();
       if (!paperId) throw new Error('No current Paper is available to corrupt');
       await workspace.savePaper(paperId, new Uint8Array([0]));
+    },
+    async simulateDeviceLost() {
+      await onDeviceLost();
     },
   };
   windowTarget.__N1PAPER_DEBUG__ = api;
