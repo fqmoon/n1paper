@@ -4,9 +4,108 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>-1paper</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: #f7f8fa;
+      }
+
+      #root {
+        width: 100%;
+        height: 100%;
+      }
+
+      #boot-overlay {
+        position: fixed;
+        z-index: 10000;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        box-sizing: border-box;
+        padding: 24px;
+        background: #f7f8fa;
+        color: #222833;
+        font-family: Arial, sans-serif;
+      }
+
+      .boot-brand {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+      }
+
+      .boot-status {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 2px;
+        min-height: 1.25em;
+        color: #5d6675;
+        font-size: 14px;
+      }
+
+      .boot-activity-dots {
+        display: inline-block;
+        width: 1.5em;
+        text-align: left;
+      }
+
+      .boot-activity-dots::after {
+        content: ".";
+        animation: boot-activity-dots 1.2s steps(1, end) infinite;
+      }
+
+      #boot-overlay[data-state="error"] .boot-activity-dots {
+        display: none;
+      }
+
+      #boot-overlay[data-state="error"] .boot-status {
+        color: #b4232b;
+      }
+
+      @keyframes boot-activity-dots {
+        0%, 24% { content: "."; }
+        25%, 49% { content: ".."; }
+        50%, 74% { content: "..."; }
+        75%, 100% { content: "."; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .boot-activity-dots::after { animation: none; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root" inert></div>
+
+    <div id="boot-overlay" role="status" aria-live="polite">
+      <div class="boot-brand">-1paper</div>
+
+      <div class="boot-status">
+        <span id="boot-status-text">Loading application</span>
+        <span class="boot-activity-dots" aria-hidden="true"></span>
+      </div>
+    </div>
+    <script>
+      window.__n1paperStaticBootError = function (message) {
+        var overlay = document.getElementById('boot-overlay');
+        var status = document.getElementById('boot-status-text');
+        if (!overlay || !status || overlay.dataset.state === 'error') return;
+        status.textContent = message || 'Failed to load application';
+        overlay.dataset.state = 'error';
+        overlay.setAttribute('role', 'alert');
+        overlay.setAttribute('aria-live', 'assertive');
+      };
+    </script>
+    <script
+      type="module"
+      src="/src/main.tsx"
+      onerror="window.__n1paperStaticBootError('Failed to load application')"
+    ></script>
   </body>
 </html>

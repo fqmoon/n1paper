@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper } from 'n1paper';
+import indexHtml from '../index.html?raw';
 
 const mocks = vi.hoisted(() => {
   const deviceLostListeners = new Set<(event: unknown) => void>();
@@ -187,6 +188,11 @@ afterEach(() => {
   mocks.paper.layers.items = [{ id: 'layer-1' }];
 });
 
+function installBootMarkup() {
+  const parsed = new DOMParser().parseFromString(indexHtml, 'text/html');
+  document.body.innerHTML = parsed.body.innerHTML;
+}
+
 function makeStore() {
   return {
     initialize: vi.fn(async () => []),
@@ -212,6 +218,89 @@ async function renderReadyApp(store: AppTemplateStore) {
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
   return container;
 }
+
+test('keeps the boot barrier and reports fatal initialization errors', async () => {
+  installBootMarkup();
+  vi.spyOn(N1Paper, 'create').mockRejectedValueOnce(new Error('WebGPU unavailable'));
+
+  const appContainer = document.querySelector('#root')!;
+  await act(async () => {
+    root = createRoot(appContainer);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('#boot-overlay')?.getAttribute('data-state')).toBe('error'));
+  expect(document.querySelector('#boot-status-text')?.textContent).toBe('WebGPU unavailable');
+  expect(appContainer.hasAttribute('inert')).toBe(true);
+});
+
+test('releases the boot barrier when the initial Paper is recoverable', async () => {
+  installBootMarkup();
+  mocks.workspace.loadPaper.mockRejectedValueOnce(new Error('corrupt Paper'));
+  vi.spyOn(N1Paper, 'create').mockResolvedValueOnce(mocks.paper as never);
+
+  const appContainer = document.querySelector('#root')!;
+  await act(async () => {
+    root = createRoot(appContainer);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('#boot-overlay')).toBeNull());
+  expect(appContainer.hasAttribute('inert')).toBe(false);
+  expect(document.querySelector('[data-testid="paper-switch"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="paper-create"]')).not.toBeNull();
+});
+
+test('reports normal boot phases and closes after the initial Paper is ready', async () => {
+  installBootMarkup();
+
+  let resolvePaper!: (paper: typeof mocks.paper) => void;
+  const paperReady = new Promise<typeof mocks.paper>((resolve) => { resolvePaper = resolve; });
+  vi.spyOn(N1Paper, 'create').mockReturnValueOnce(paperReady as never);
+
+  let resolveWorkspace!: () => void;
+  const workspaceReady = new Promise<null>((resolve) => { resolveWorkspace = () => resolve(null); });
+  mocks.workspace.initialize.mockImplementationOnce(() => workspaceReady);
+
+  let resolveInitialLoad!: (bytes: Uint8Array<ArrayBuffer>) => void;
+  const initialLoad = new Promise<Uint8Array<ArrayBuffer>>((resolve) => { resolveInitialLoad = resolve; });
+  mocks.workspace.loadPaper.mockImplementationOnce(() => initialLoad);
+
+  const appContainer = document.querySelector('#root')!;
+  await act(async () => {
+    root = createRoot(appContainer);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Starting drawing engine'));
+  expect(appContainer.hasAttribute('inert')).toBe(true);
+
+  await act(async () => {
+    resolvePaper(mocks.paper);
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening workspace'));
+
+  await act(async () => {
+    resolveWorkspace();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening current Paper'));
+  expect(appContainer.hasAttribute('inert')).toBe(true);
+
+  await act(async () => {
+    resolveInitialLoad(new Uint8Array(new ArrayBuffer(0)));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('#boot-overlay')).toBeNull());
+  expect(appContainer.hasAttribute('inert')).toBe(false);
+});
 
 function changeEditorDraft(source: string) {
   const textarea = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;

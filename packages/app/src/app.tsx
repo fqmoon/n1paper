@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent } from 'n1paper';
+
+import { finishBoot, setBootStatus, showBootError } from './boot';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
@@ -214,9 +216,11 @@ export function App({
   const handleDeviceLost = async (
     currentPaperSession: CurrentPaperSession | null,
     autosave: AutosaveScheduler | null,
+    event: DeviceLostEvent,
   ) => {
     if (deviceLostRef.current) return;
     deviceLostRef.current = true;
+    showBootError(`WebGPU device lost during startup${event.message ? `: ${event.message}` : ''}`);
     try { inputRef.current?.endActiveStroke(); }
     catch { /* The terminal error must still be shown if input cleanup fails. */ }
     setLoading(false);
@@ -261,7 +265,7 @@ export function App({
       reason: event.reason,
       message: event.message,
     });
-    void handleDeviceLost(currentPaperSession, autosave);
+    void handleDeviceLost(currentPaperSession, autosave, event);
   };
 
   const isPaperReady = () => !deviceLostRef.current && paperLoadStateRef.current === 'ready';
@@ -527,9 +531,11 @@ export function App({
 
     const initialize = async () => {
       try {
+        setBootStatus('Starting drawing engine');
         const nextPaper = await N1Paper.create({ canvas, wasmUrl });
         if (disposed) return;
         initializedPaper = nextPaper;
+        setBootStatus('Opening workspace');
         paperRef.current = nextPaper;
 
         // Subscribe immediately: N1Paper replays a loss that happened during
@@ -594,6 +600,7 @@ export function App({
         nextPaper.addEventListener('contentchange', handleChange);
         nextPaper.addEventListener('viewchange', handleChange);
 
+        setBootStatus('Opening current Paper');
         let paperId = workspace.getCurrentPaperId();
         if (paperId === null) {
           paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
@@ -615,7 +622,7 @@ export function App({
         selectPreset('black');
         if (!disposed && !deviceLostRef.current) updatePaperLoadState('ready');
       } catch (caught) {
-        if (!disposed) setError(describeError(caught));
+        if (!disposed) showBootError(describeError(caught));
       }
     };
     void initialize();
@@ -633,6 +640,13 @@ export function App({
       removePaperDebugApi?.();
     };
   }, [canvas]);
+
+  useEffect(() => {
+    if (paperLoadState !== 'ready' && paperLoadState !== 'failed') return;
+    if (!paper || !workspaceSession || !canvas || deviceLost) return;
+    const frame = window.requestAnimationFrame(() => finishBoot());
+    return () => window.cancelAnimationFrame(frame);
+  }, [canvas, deviceLost, paper, paperLoadState, workspaceSession]);
 
   useEffect(() => {
     if (paperLoadState !== 'failed') return;
