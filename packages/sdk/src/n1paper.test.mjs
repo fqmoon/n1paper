@@ -205,7 +205,7 @@ test('N1Paper 转发并回放 GPU device loss 诊断信息', async () => {
     message: 'GPU reset by the driver',
   }]);
   paper.requestRender();
-  expect(paper._renderQueued).toBe(false);
+  expect(paper._renderScheduler.hasPendingFrame).toBe(false);
 });
 
 test('N1Paper device loss 后无 active stroke 时仍可导出 Paper', async () => {

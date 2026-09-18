@@ -40,6 +40,7 @@ export type PaperEvent =
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
+import { RenderScheduler } from './render-scheduler.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
 
@@ -70,7 +71,7 @@ export class N1Paper {
   readonly layers: PaperLayers;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _deviceLostInfo: N1PaperDeviceLostInfo | null;
-  private _renderQueued: boolean;
+  private readonly _renderScheduler: RenderScheduler;
   private _activeStroke: boolean;
   private _strokeBrush: Brush | null;
   destroyed: boolean;
@@ -101,7 +102,7 @@ export class N1Paper {
     });
     this._eventListeners = new Map();
     this._deviceLostInfo = null;
-    this._renderQueued = false;
+    this._renderScheduler = new RenderScheduler(() => this._renderOnce());
     this._activeStroke = false;
     this._strokeBrush = null;
     this.destroyed = false;
@@ -149,8 +150,8 @@ export class N1Paper {
 
   private _handleDeviceLost(info: N1PaperDeviceLostInfo): void {
     if (this.destroyed || this._deviceLostInfo) return;
+    this._renderScheduler.stop();
     this._deviceLostInfo = { reason: info.reason, message: info.message };
-    this._renderQueued = false;
     this._dispatchEvent('devicelost', this._deviceLostInfo);
   }
 
@@ -451,9 +452,8 @@ export class N1Paper {
   }
 
   requestRender() {
-    if (this._renderQueued || this.destroyed || this._deviceLostInfo) return;
-    this._renderQueued = true;
-    requestAnimationFrame(() => { this._renderQueued = false; this._renderOnce(); });
+    if (this.destroyed || this._deviceLostInfo) return;
+    this._renderScheduler.requestFrame();
   }
   _renderOnce() {
     if (this.destroyed || this._deviceLostInfo || !this.renderer) return;
@@ -471,5 +471,14 @@ export class N1Paper {
     if (!this.renderer || !this.wasmModule || !this._layerManager.activeLayer) throw new Error('N1Paper has not been initialized');
   }
   _assertIdle() { this._assertReady(); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
-  destroy() { if (this.destroyed) return; if (this._activeStroke) this.cancelStroke(); for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id); this._paperLayers.clear(); this._paperLayerStates.clear(); this._layerManager.destroy(); this.renderer?.destroy(); this.destroyed = true; }
+  destroy() {
+    if (this.destroyed) return;
+    this._renderScheduler.stop();
+    if (this._activeStroke) this.cancelStroke();
+    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
+    this._paperLayers.clear(); this._paperLayerStates.clear();
+    this._layerManager.destroy();
+    this.renderer?.destroy();
+    this.destroyed = true;
+  }
 }
