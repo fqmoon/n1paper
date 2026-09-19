@@ -9,10 +9,10 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { ArrowLeft, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
+import type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 import styles from './template-library.module.css';
 
-export type { ShaderTemplate, ShaderTemplateCompatibility, ShaderTemplateCompatibilityInput } from './types';
+export type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 
 function describeError(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
@@ -24,14 +24,14 @@ function describeError(error: unknown) {
   return '操作失败，发生未知错误';
 }
 
-function resolveCompatibility(
-  compatibility: ShaderTemplateCompatibilityInput | undefined,
+function resolveWarning(
+  warning: ShaderTemplateWarningInput | undefined,
   template: ShaderTemplate,
-): ShaderTemplateCompatibility {
-  if (!compatibility) return { compatible: true };
-  if (typeof compatibility === 'function') return compatibility(template);
-  if ('compatible' in compatibility) return compatibility;
-  return compatibility[template.uuid] ?? { compatible: true };
+): string | undefined {
+  if (!warning) return undefined;
+  if (typeof warning === 'string') return warning;
+  if (typeof warning === 'function') return warning(template);
+  return warning[template.uuid];
 }
 
 export interface TemplateNameDialogProps {
@@ -173,7 +173,7 @@ export interface ShaderTemplateApplyResult {
 export interface ShaderTemplateLibraryProps {
   /** This is a view of the App-owned collection; the component never stores a second collection. */
   templates: readonly ShaderTemplate[];
-  compatibility?: ShaderTemplateCompatibilityInput;
+  templateWarning?: ShaderTemplateWarningInput;
   onApply(template: ShaderTemplate): void | ShaderTemplateApplyResult | Promise<void | ShaderTemplateApplyResult>;
   onRenameTemplate?(uuid: string, name: string): void | Promise<void>;
   onDeleteTemplate?(uuid: string): void | Promise<void>;
@@ -183,7 +183,7 @@ export interface ShaderTemplateLibraryProps {
 
 export function ShaderTemplateLibrary({
   templates,
-  compatibility,
+  templateWarning,
   onApply,
   onRenameTemplate,
   onDeleteTemplate,
@@ -215,8 +215,6 @@ export function ShaderTemplateLibrary({
 
   async function applySelected() {
     if (!selectedTemplate || busyRef.current) return;
-    const status = resolveCompatibility(compatibility, selectedTemplate);
-    if (!status.compatible) return;
     busyRef.current = true;
     setBusyAction('apply');
     setDetailError(null);
@@ -254,7 +252,7 @@ export function ShaderTemplateLibrary({
     setSelectedUuid(template.uuid);
   }
 
-  const compatibilityStatus = selectedTemplate ? resolveCompatibility(compatibility, selectedTemplate) : undefined;
+  const selectedWarning = selectedTemplate ? resolveWarning(templateWarning, selectedTemplate) : undefined;
 
   return (
     <section className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="Shader 模板库">
@@ -269,13 +267,11 @@ export function ShaderTemplateLibrary({
             <div className={styles.detailPreview} aria-label="Shader 预览占位" />
             <h3 className={styles.detailName}>{selectedTemplate.name}</h3>
             <p className={styles.detailMeta}>Shader API {selectedTemplate.shaderApiVersion}</p>
-            {compatibilityStatus && !compatibilityStatus.compatible && (
-              <p className={styles.detailCompatibility} role="status">无法应用：{compatibilityStatus.reason || '此模板与当前目标不兼容。'}</p>
-            )}
+            {selectedWarning && <p className={styles.detailWarning} role="status">{selectedWarning}</p>}
             {detailError && <p className={styles.detailError} role="alert">{detailError}</p>}
             {detailFallbackWarning && <p className={styles.detailFallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
             <div className={styles.actions}>
-              <button className={styles.action} type="button" onClick={() => void applySelected()} disabled={busyAction !== null || compatibilityStatus?.compatible === false}>
+              <button className={styles.action} type="button" onClick={() => void applySelected()} disabled={busyAction !== null}>
                 {busyAction === 'apply' ? '应用中…' : '应用'}
               </button>
               {selectedTemplate.source === 'user' && onRenameTemplate && (

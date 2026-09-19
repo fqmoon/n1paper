@@ -8,12 +8,12 @@ import {
     type UserShaderTemplatePersistence,
 } from './user-shader-template-store';
 
-function record(uuid: string, name: string, createdAt: number): ShaderTemplateRecord {
+function record(uuid: string, name: string, createdAt: number, shaderApiVersion = 3): ShaderTemplateRecord {
     return {
         uuid,
         name,
         shaderSource: `${name} source`,
-        shaderApiVersion: 2,
+        shaderApiVersion,
         createdAt,
     };
 }
@@ -59,7 +59,7 @@ test('supports user template CRUD with the corresponding persistence operations'
     });
     await store.initialize();
 
-    await store.createTemplate({ name: 'Created', shaderSource: 'created source', shaderApiVersion: 2 });
+    await store.createTemplate({ name: 'Created', shaderSource: 'created source', shaderApiVersion: 3 });
     await store.renameTemplate('00000000-0000-4000-8000-000000000010', 'Renamed');
     await store.updateTemplate('00000000-0000-4000-8000-000000000010', { shaderSource: 'updated source' });
     await store.overwriteTemplate(record('00000000-0000-4000-8000-000000000010', 'Overwritten', 999));
@@ -76,9 +76,30 @@ test('supports user template CRUD with the corresponding persistence operations'
         uuid: '00000000-0000-4000-8000-000000000010',
         name: 'Overwritten',
         shaderSource: 'Overwritten source',
-        shaderApiVersion: 2,
+        shaderApiVersion: 3,
     }]);
     expect(persistence.saved).toEqual([record('00000000-0000-4000-8000-000000000010', 'Overwritten', 100)]);
+});
+
+test('retains and rewrites legacy v2 records without conversion', async () => {
+    const legacy = record('00000000-0000-4000-8000-000000000010', 'Legacy', 100, 2);
+    const persistence = createPersistence([legacy]);
+    const store = new UserShaderTemplateStore({ persistence });
+    await store.initialize();
+
+    await expect(store.updateTemplate(legacy.uuid, { shaderSource: 'rewritten' })).resolves.toEqual({
+        uuid: legacy.uuid,
+        name: legacy.name,
+        shaderSource: 'rewritten',
+        shaderApiVersion: 2,
+    });
+    await expect(store.overwriteTemplate({ ...legacy, shaderSource: 'overwritten' })).resolves.toEqual({
+        uuid: legacy.uuid,
+        name: legacy.name,
+        shaderSource: 'overwritten',
+        shaderApiVersion: 2,
+    });
+    expect(persistence.saved).toEqual([{ ...legacy, shaderSource: 'overwritten' }]);
 });
 
 test('failed persistence does not change the corresponding in-memory record', async () => {
@@ -92,7 +113,7 @@ test('failed persistence does not change the corresponding in-memory record', as
     const before = store.listTemplates();
     vi.spyOn(persistence, 'insertShaderTemplate').mockRejectedValue(new Error('quota exceeded'));
 
-    await expect(store.createTemplate({ name: 'Draft', shaderSource: 'source', shaderApiVersion: 2 }))
+    await expect(store.createTemplate({ name: 'Draft', shaderSource: 'source', shaderApiVersion: 3 }))
         .rejects.toThrow('quota exceeded');
     expect(store.listTemplates()).toEqual(before);
 });
@@ -112,7 +133,7 @@ test('updates preserve creation time and delete only the requested user record',
         uuid: '00000000-0000-4000-8000-000000000010',
         name: 'Renamed',
         shaderSource: 'One source',
-        shaderApiVersion: 2,
+        shaderApiVersion: 3,
     }]);
     expect(persistence.saved).toEqual([{
         ...record('00000000-0000-4000-8000-000000000010', 'One', 100),
@@ -143,8 +164,8 @@ test('overlapping user creations merge into the current directory', async () => 
     });
     await store.initialize();
 
-    const first = store.createTemplate({ name: 'One', shaderSource: 'one', shaderApiVersion: 2 });
-    const second = store.createTemplate({ name: 'Two', shaderSource: 'two', shaderApiVersion: 2 });
+    const first = store.createTemplate({ name: 'One', shaderSource: 'one', shaderApiVersion: 3 });
+    const second = store.createTemplate({ name: 'Two', shaderSource: 'two', shaderApiVersion: 3 });
     await Promise.resolve();
     expect(pending).toHaveLength(2);
 

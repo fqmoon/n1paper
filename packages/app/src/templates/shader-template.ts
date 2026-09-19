@@ -71,7 +71,7 @@ export function parseShaderTemplate(value: unknown): ShaderTemplate {
         uuid: record.uuid,
         name: record.name.trim(),
         shaderSource: record.shaderSource,
-        shaderApiVersion: record.shaderApiVersion,
+        shaderApiVersion: record.shaderApiVersion as number,
     };
 }
 

@@ -6,19 +6,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { AutosaveScheduler } from '@/autosave-scheduler';
+import type { PaperImportResult } from 'n1paper';
 import { CurrentPaperSession } from './current-paper-session';
 import type { PaperWorkspace } from './paper-workspace';
 import { usePaperWorkspace, type PaperLoadState } from './use-paper-workspace';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const emptyPaperImportResult = (): PaperImportResult => ({ shaderVersionWarnings: [] });
+
 let reactRoot: Root | undefined;
 
 function renderHook(workspace: PaperWorkspace, paper: {
   exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): Promise<void>;
+  importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   newPaper?(): void;
-}, autosave: AutosaveScheduler, archiveWorkspace?: () => Promise<Blob>, onPaperLoaded?: () => void, paperLoadState: PaperLoadState = 'ready', runWorkspaceOperation?: (operation: () => Promise<void>) => void | Promise<void>, onPaperLoadFailed?: () => void) {
+}, autosave: AutosaveScheduler, archiveWorkspace?: () => Promise<Blob>, onPaperLoaded?: (result?: PaperImportResult) => void, paperLoadState: PaperLoadState = 'ready', runWorkspaceOperation?: (operation: () => Promise<void>) => void | Promise<void>, onPaperLoadFailed?: () => void) {
   let result: ReturnType<typeof usePaperWorkspace> | undefined;
   const root = document.createElement('div');
   document.body.append(root);
@@ -89,7 +92,7 @@ test('refreshes state after selecting, creating, renaming, and deleting Papers',
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const flush = vi.spyOn(autosave, 'flush');
-  const imported = vi.fn(async () => {});
+  const imported = vi.fn(async () => emptyPaperImportResult());
   const newPaper = vi.fn();
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
@@ -140,6 +143,7 @@ test('notifies after a successful selection but not after failed selection or im
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const imported = vi.fn(async (bytes: Uint8Array) => {
     if (bytes[0] === 0) throw new Error('invalid import');
+    return emptyPaperImportResult();
   });
   const onPaperLoaded = vi.fn();
   const hook = renderHook(workspace, {
@@ -166,6 +170,32 @@ test('notifies after a successful selection but not after failed selection or im
   expect(onPaperLoaded).toHaveBeenCalledOnce();
 });
 
+test('forwards Shader API version warnings after a successful Paper load', async () => {
+  let currentPaperId = 'one';
+  const workspace = {
+    listPapers: async () => [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
+    getCurrentPaperId: () => currentPaperId,
+    loadPaper: async () => new Uint8Array([2]),
+    setCurrentPaper: async (id: string) => { currentPaperId = id; },
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const importResult: PaperImportResult = {
+    shaderVersionWarnings: [{ layerId: 'layer-2', fileShaderApiVersion: 2, materialShaderApiVersion: 3 }],
+  };
+  const imported = vi.fn(async () => importResult);
+  const onPaperLoaded = vi.fn<(result?: PaperImportResult) => void>();
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => new Uint8Array([9]),
+    importPaperFile: imported,
+  }, autosave, undefined, onPaperLoaded);
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.selectPaper('two'));
+  await act(async () => { await Promise.resolve(); });
+
+  expect(onPaperLoaded).toHaveBeenCalledWith(importResult);
+});
+
 test('restores the previous canvas when selecting or creating a Paper fails', async () => {
   let currentPaperId = 'one';
   let runtimeBytes = new Uint8Array([9]);
@@ -179,7 +209,10 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
     createPaper,
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
-  const imported = vi.fn(async (bytes: Uint8Array) => { runtimeBytes = new Uint8Array(bytes); });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
+  });
   const hook = renderHook(workspace, {
     exportPaperFile: () => runtimeBytes,
     importPaperFile: imported,
@@ -216,7 +249,7 @@ test('loading state rejects every workspace operation', async () => {
   const flush = vi.spyOn(autosave, 'flush');
   const waitForIdle = vi.spyOn(autosave, 'waitForIdle');
   const exported = vi.fn(() => new Uint8Array([9]));
-  const imported = vi.fn(async () => {});
+  const imported = vi.fn(async () => emptyPaperImportResult());
   const newPaper = vi.fn();
   const hook = renderHook(workspace, {
     exportPaperFile: exported,
@@ -263,7 +296,7 @@ test('failed state switches Papers without flushing or exporting the damaged Pap
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const flush = vi.spyOn(autosave, 'flush');
   const exported = vi.fn(() => new Uint8Array([9]));
-  const imported = vi.fn(async () => undefined);
+  const imported = vi.fn(async () => emptyPaperImportResult());
   const onPaperLoaded = vi.fn();
   const hook = renderHook(workspace, {
     exportPaperFile: exported,
@@ -326,6 +359,7 @@ test('ready state keeps the original runtime and does not re-import its snapshot
   const imported = vi.fn(async (bytes: Uint8Array) => {
     if (bytes[0] === 2) throw new Error('invalid Paper');
     runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
   });
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(runtimeBytes),
@@ -356,7 +390,7 @@ test('failed state rejects non-recovery Workspace operations', async () => {
   const flush = vi.spyOn(autosave, 'flush');
   const paper = {
     exportPaperFile: vi.fn(() => new Uint8Array([9])),
-    importPaperFile: vi.fn(async () => undefined),
+    importPaperFile: vi.fn(async () => emptyPaperImportResult()),
   };
   const hook = renderHook(workspace, paper, autosave, undefined, undefined, 'failed');
 
@@ -397,7 +431,7 @@ test('failed state creates a new Paper without exporting or rolling back the dam
   const newPaper = vi.fn(() => { runtimeBytes = new Uint8Array([4]); });
   const hook = renderHook(workspace, {
     exportPaperFile: exported,
-    importPaperFile: vi.fn(async () => undefined),
+    importPaperFile: vi.fn(async () => emptyPaperImportResult()),
     newPaper,
   }, autosave, undefined, undefined, 'failed');
 
@@ -429,7 +463,10 @@ test('imports a Paper as the current Paper after flushing the previous Paper', a
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   vi.spyOn(autosave, 'flush').mockImplementation(async () => { calls.push('flush'); });
-  const imported = vi.fn(async (bytes: Uint8Array) => { calls.push(`import:${bytes[0]}`); });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    calls.push(`import:${bytes[0]}`);
+    return emptyPaperImportResult();
+  });
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
@@ -465,6 +502,7 @@ test('does not create a Paper for invalid import data and restores the runtime i
   const imported = vi.fn(async (bytes: Uint8Array) => {
     runtimeBytes = new Uint8Array(bytes);
     if (bytes[0] === 0) throw new Error('invalid file');
+    return emptyPaperImportResult();
   });
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
@@ -508,7 +546,7 @@ test('moves a Paper to the top, refreshes the list, and does not flush autosave'
   const flush = vi.spyOn(autosave, 'flush');
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(),
-    importPaperFile: async () => {},
+    importPaperFile: async () => emptyPaperImportResult(),
   }, autosave);
 
   await act(async () => { await Promise.resolve(); });
@@ -541,7 +579,7 @@ test('creates a fresh runtime Paper after deleting the last Paper', async () => 
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const newPaper = vi.fn();
-  const imported = vi.fn(async () => {});
+  const imported = vi.fn(async () => emptyPaperImportResult());
   const hook = renderHook(workspace, {
     exportPaperFile: () => newPaper.mock.calls.length === 0 ? new Uint8Array([9]) : new Uint8Array([4]),
     importPaperFile: imported,
@@ -587,9 +625,11 @@ test('discards pending autosave and waits before clearing the Workspace and crea
     calls.push('wait');
     await autosaveBarrier;
   });
-  const imported = vi.fn(async (bytes: Uint8Array) => { calls.push(`import:${bytes[0]}`); });
-  const newPaper = vi.fn(() => { calls.push('new'); });
-  const hook = renderHook(workspace, {
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    calls.push(`import:${bytes[0]}`);
+    return emptyPaperImportResult();
+  });
+  const newPaper = vi.fn(() => { calls.push('new'); });  const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
     newPaper,
@@ -620,7 +660,7 @@ test('flushes before exporting the requested Paper without changing the current 
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const flush = vi.spyOn(autosave, 'flush');
-  const imported = vi.fn(async () => {});
+  const imported = vi.fn(async () => emptyPaperImportResult());
   const createObjectUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:paper');
   let clickedAnchor: HTMLAnchorElement | undefined;
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
@@ -684,7 +724,7 @@ test('flushes a pending autosave before dumping and downloading the Workspace ar
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(),
-    importPaperFile: async () => {},
+    importPaperFile: async () => emptyPaperImportResult(),
   }, autosave, archiveWorkspace);
 
   await act(async () => { await Promise.resolve(); });
@@ -721,7 +761,10 @@ test('does not save the old Paper during an A to B selection transition', async 
     }),
     savePaper,
   } as unknown as PaperWorkspace;
-  const imported = vi.fn(async (bytes: Uint8Array) => { runtimeBytes = new Uint8Array(bytes); });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
+  });
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
@@ -766,7 +809,10 @@ test('does not save the old Paper while creating a new Paper', async () => {
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(runtimeBytes),
-    importPaperFile: async (bytes: Uint8Array) => { runtimeBytes = new Uint8Array(bytes); },
+    importPaperFile: async (bytes: Uint8Array) => {
+      runtimeBytes = new Uint8Array(bytes);
+      return emptyPaperImportResult();
+    },
     newPaper,
   }, autosave, undefined, undefined, 'ready', (nextOperation) => { operation = nextOperation(); });
 
@@ -802,7 +848,10 @@ test('does not save the old Paper while importing a new Paper', async () => {
     }),
     savePaper,
   } as unknown as PaperWorkspace;
-  const imported = vi.fn(async (bytes: Uint8Array) => { runtimeBytes = new Uint8Array(bytes); });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
+  });
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
@@ -850,7 +899,10 @@ test('does not save while deleting the current Paper before loading its replacem
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array(runtimeBytes),
-    importPaperFile: async (bytes: Uint8Array) => { runtimeBytes = new Uint8Array(bytes); },
+    importPaperFile: async (bytes: Uint8Array) => {
+      runtimeBytes = new Uint8Array(bytes);
+      return emptyPaperImportResult();
+    },
   }, autosave, undefined, undefined, 'ready', (nextOperation) => { operation = nextOperation(); });
 
   await act(async () => { await Promise.resolve(); });
@@ -876,7 +928,10 @@ test('rebinds the previous Paper after a selection failure so it can be saved ag
     setCurrentPaper: vi.fn(async () => { throw new Error('selection failed'); }),
     savePaper,
   } as unknown as PaperWorkspace;
-  const imported = vi.fn(async (bytes: Uint8Array) => { runtimeBytes = new Uint8Array(bytes); });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
+  });
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
@@ -913,7 +968,7 @@ test('notifies App and discards autosave when a deleted Paper replacement cannot
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([1]),
-    importPaperFile: async () => {},
+    importPaperFile: async () => emptyPaperImportResult(),
   }, autosave, undefined, undefined, 'ready', (nextOperation) => { operation = nextOperation(); }, onPaperLoadFailed);
 
   await act(async () => { await Promise.resolve(); });
@@ -943,7 +998,7 @@ test('notifies App and discards autosave when clear cannot create its replacemen
   let operation!: Promise<void>;
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([1]),
-    importPaperFile: async () => {},
+    importPaperFile: async () => emptyPaperImportResult(),
     newPaper: vi.fn(),
   }, autosave, undefined, undefined, 'ready', (nextOperation) => { operation = nextOperation(); }, onPaperLoadFailed);
 

@@ -89,8 +89,8 @@ beforeAll(async () => {
     mockRenderer = {
         updateViewer: () => {},
         sdfPipeline: { shaderSource: 'default' },
-        getStrokePipeline: (shaderSource) => {
-            pipelineRequests.push(shaderSource);
+        getStrokePipeline: (shaderSource, shaderApiVersion) => {
+            pipelineRequests.push({ shaderSource, shaderApiVersion });
             return { shaderSource };
         },
         drawStrokes: () => {},
@@ -361,6 +361,38 @@ test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
     }
 });
 
+test('Layer 导入旧 Shader API 版本时按当前 Material ABI 编译并返回 warning', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const container = decodeContainer(source.exportLayerFile());
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    descriptor.brushMaterial.shaderApiVersion = 2;
+    const file = encodeContainer({
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
+    });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const previousPipelineFactory = mockRenderer.getStrokePipeline;
+    mockRenderer.getStrokePipeline = (shaderSource, shaderApiVersion) => {
+        pipelineRequests.push({ shaderSource, shaderApiVersion });
+        return { shaderSource };
+    };
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result).toEqual({
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
+        });
+        expect(Object.isFrozen(result)).toBe(true);
+        expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
+        expect(pipelineRequests).toHaveLength(1);
+        expect(pipelineRequests[0].shaderApiVersion).toBe(3);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(3);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(3);
+    } finally {
+        mockRenderer.getStrokePipeline = previousPipelineFactory;
+        source.destroy();
+        target.destroy();
+    }
+});
+
 test('Layer 导入可恢复 shader 错误时保留源码并使用默认 pipeline', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     await source.getBrushMaterial().setShaderSource('persisted invalid shader');
@@ -369,7 +401,7 @@ test('Layer 导入可恢复 shader 错误时保留源码并使用默认 pipeline
     const diagnostics = [{ line: 6, column: 2, message: 'invalid import shader' }];
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
     try {
-        await expect(target.importLayerFile(file)).resolves.toBeUndefined();
+        await expect(target.importLayerFile(file)).resolves.toEqual({ shaderVersionWarning: null });
         expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
         expect(target.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual(diagnostics);

@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { PaperImportResult } from 'n1paper';
 import { AutosaveScheduler } from '@/autosave-scheduler';
 import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
@@ -68,7 +69,7 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
       canvas={document.querySelector('#canvas')!}
       mediaQueryList={mediaQueryList}
       storage={storage}
-      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {} }}
+      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {} }}
       workspace={workspace}
       autosave={autosave}
       currentPaper={currentPaper}
@@ -280,7 +281,7 @@ test('loads and operates on Papers through the Sidebar', async () => {
     </div>
   `;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
-  const paper = { exportPaperFile: () => new Uint8Array(), importPaperFile: async () => {}, newPaper: () => {}, isStrokeActive: false };
+  const paper = { exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {}, isStrokeActive: false };
   const currentPaper = new CurrentPaperSession({ paper, persistence: workspace });
   currentPaper.bind('one');
   const flush = vi.spyOn(autosave, 'flush');

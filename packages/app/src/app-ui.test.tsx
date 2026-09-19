@@ -4,13 +4,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { N1Paper } from 'n1paper';
+import { N1Paper, type PaperImportResult } from 'n1paper';
 import indexHtml from '../index.html?raw';
 
 const mocks = vi.hoisted(() => {
   const deviceLostListeners = new Set<(event: unknown) => void>();
   const material = {
-    getShaderApiVersion: vi.fn(() => 2),
+    getShaderApiVersion: vi.fn(() => 3 as const),
     getShaderSource: vi.fn(() => 'committed shader'),
     setShaderSource: vi.fn(async () => undefined),
     isUsingFallbackPipeline: vi.fn(() => false),
@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => {
     deviceLostListenerCount: () => deviceLostListeners.size,
     clearDeviceLostListeners: () => deviceLostListeners.clear(),
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
-    importPaperFile: vi.fn(async () => undefined),
+    importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] })),
     newPaper: vi.fn(),
     requestRender: vi.fn(),
     resize: vi.fn(),
@@ -324,6 +324,29 @@ test('shows all fallback Layer numbers after initial Paper load and can be dismi
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
   expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).not.toBeNull();
+});
+
+test('shows and dismisses Shader API version warnings for the loaded Paper', async () => {
+  mocks.paper.layers.items = [{ id: 'layer-1' }, { id: 'layer-2' }, { id: 'layer-3' }];
+  mocks.paper.importPaperFile.mockResolvedValueOnce({
+    shaderVersionWarnings: [
+      { layerId: 'layer-3', fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
+      { layerId: 'layer-1', fileShaderApiVersion: 1, materialShaderApiVersion: 3 },
+    ],
+  });
+
+  await renderReadyApp(makeStore());
+  const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-version-warning"]');
+  expect(warning?.textContent).toContain('Layer 1（文件声明 Shader API v1，当前版本 v3）');
+  expect(warning?.textContent).toContain('Layer 3（文件声明 Shader API v2，当前版本 v3）');
+  expect(warning?.textContent).not.toContain('Layer 2');
+
+  act(() => warning?.querySelector('button')?.click());
+  expect(document.querySelector('[data-slot="paper-shader-version-warning"]')).toBeNull();
+
+  // A later Paper load without a result clears the previous warning.
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
+  expect(document.querySelector('[data-slot="paper-shader-version-warning"]')).toBeNull();
 });
 
 test('keeps the Sidebar available when the current Paper cannot be loaded', async () => {
@@ -689,7 +712,7 @@ test('retries a failed save from the original snapshot and clears it on cancel',
   await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledTimes(2));
   expect(store.createTemplate.mock.calls[1][0]).toEqual(expect.objectContaining({
     shaderSource: 'committed shader',
-    shaderApiVersion: 2,
+    shaderApiVersion: 3,
   }));
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
 
@@ -708,7 +731,7 @@ test('retries a failed save from the original snapshot and clears it on cancel',
   await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledTimes(3));
   expect(store.createTemplate.mock.calls[2][0]).toEqual(expect.objectContaining({
     shaderSource: 'fresh shader after cancel',
-    shaderApiVersion: 2,
+    shaderApiVersion: 3,
   }));
 });
 
@@ -726,7 +749,7 @@ test('creates from the captured draft and closes only the save-as dialog', async
   await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledWith(expect.objectContaining({
     name: expect.any(String),
     shaderSource: 'committed shader',
-    shaderApiVersion: 2,
+    shaderApiVersion: 3,
   })));
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
   expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();

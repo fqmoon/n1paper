@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useState } from 'react';
+import type { PaperImportResult } from 'n1paper';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
 import { createWorkspaceArchive, makeWorkspaceFilename } from '@/archive/workspace-archive';
@@ -14,7 +15,7 @@ import type { PaperWorkspace } from './paper-workspace';
 
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): Promise<void>;
+  importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   newPaper(): void;
 }
 
@@ -24,7 +25,7 @@ interface UsePaperWorkspaceOptions {
   archiveWorkspace?: () => Promise<Blob>;
   autosave: AutosaveScheduler;
   currentPaper: CurrentPaperSession;
-  onPaperLoaded?(): void;
+  onPaperLoaded?(result?: PaperImportResult): void;
   onPaperLoadFailed?(): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
@@ -105,9 +106,10 @@ export function usePaperWorkspace({
       const previous = snapshotCurrentPaper();
       currentPaper.beginTransition();
       let runtimeChanged = false;
+      let importResult: PaperImportResult = { shaderVersionWarnings: [] };
       try {
         const bytes = await workspace.loadPaper(id);
-        await paper.importPaperFile(bytes);
+        importResult = await paper.importPaperFile(bytes);
         runtimeChanged = true;
         await workspace.setCurrentPaper(id);
         currentPaper.bind(id);
@@ -115,7 +117,7 @@ export function usePaperWorkspace({
         await restorePreviousPaper(previous, runtimeChanged);
         throw caught;
       }
-      onPaperLoaded?.();
+      onPaperLoaded?.(importResult);
       await refreshPaperList();
     });
   };
@@ -157,18 +159,19 @@ export function usePaperWorkspace({
       const previous = snapshotCurrentPaper();
       currentPaper.beginTransition();
       let runtimeChanged = false;
+      let importResult: PaperImportResult = { shaderVersionWarnings: [] };
 
       // SDK import validates the file before its bytes are persisted to the Workspace.
       try {
         runtimeChanged = true;
-        await paper.importPaperFile(bytes);
+        importResult = await paper.importPaperFile(bytes);
         const metadata = await workspace.createPaper(bytes.slice(), { name: makeImportedPaperName(file.name) });
         currentPaper.bind(metadata.id);
       } catch (caught) {
         await restorePreviousPaper(previous, runtimeChanged);
         throw caught;
       }
-      onPaperLoaded?.();
+      onPaperLoaded?.(importResult);
       await refreshPaperList();
     });
   };
@@ -227,9 +230,9 @@ export function usePaperWorkspace({
         if (nextPaperId === null) {
           await createNewPaper(previous, false);
         } else {
-          await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
+          const importResult = await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
           currentPaper.bind(nextPaperId);
-          onPaperLoaded?.();
+          onPaperLoaded?.(importResult);
         }
       } catch (caught) {
         if (workspaceChanged) {

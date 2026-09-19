@@ -3,6 +3,7 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { PaperImportResult } from 'n1paper';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import type { AutosaveScheduler } from '@/autosave-scheduler';
@@ -25,7 +26,7 @@ interface MediaQueryListLike {
 
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): Promise<void>;
+  importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   newPaper(): void;
 }
 
@@ -37,7 +38,7 @@ export interface SidebarProps {
   documentTarget?: Document;
   layoutRoot: HTMLElement;
   mediaQueryList?: MediaQueryListLike;
-  onPaperLoaded?(): void;
+  onPaperLoaded?(result?: PaperImportResult): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   paperLoadState?: PaperLoadState;

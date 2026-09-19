@@ -10,12 +10,7 @@ export interface ShaderTemplate {
   source: 'system' | 'user';
 }
 
-export interface ShaderTemplateCompatibility {
-  compatible: boolean;
-  reason?: string;
-}
-
-export type ShaderTemplateCompatibilityInput =
-  | ShaderTemplateCompatibility
-  | Readonly<Record<string, ShaderTemplateCompatibility>>
-  | ((template: ShaderTemplate) => ShaderTemplateCompatibility);
+export type ShaderTemplateWarningInput =
+  | string
+  | Readonly<Record<string, string | undefined>>
+  | ((template: ShaderTemplate) => string | undefined);

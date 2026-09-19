@@ -98,13 +98,21 @@ test('captures the current draft as a standalone template snapshot', () => {
   session.open(target, 'source');
   session.changeDraft('edited');
 
-  const snapshot = session.saveAsTemplate(2);
-  expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 2 });
+  const snapshot = session.saveAsTemplate(3);
+  expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 3 });
   expect(onSaveTemplate).toHaveBeenCalledWith(snapshot);
   expect(Object.isFrozen(snapshot)).toBe(true);
 
   session.changeDraft('changed while naming');
-  expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 2 });
+  expect(snapshot).toEqual({ shaderSource: 'edited', shaderApiVersion: 3 });
+});
+
+test('captures a legacy v2 template snapshot without conversion', () => {
+  const session = createSession();
+  session.open(target, 'source');
+  session.changeDraft('edited');
+
+  expect(session.saveAsTemplate(2)).toEqual({ shaderSource: 'edited', shaderApiVersion: 2 });
 });
 
 test('resets an open draft and baseline to the supplied source', () => {

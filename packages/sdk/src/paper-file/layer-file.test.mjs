@@ -199,10 +199,11 @@ describe('standalone layer file', () => {
         }))).toThrow(/Incompatible layer file/);
     });
 
-    test('rejects an unsupported Shader API version as incompatible', () => {
-        expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
+    test('accepts a legacy Shader API version as decode metadata', () => {
+        const decoded = decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
             json.brushMaterial.shaderApiVersion = 2;
-        }))).toThrow(/Incompatible layer file/);
+        }));
+        expect(decoded.brushMaterial.shaderApiVersion).toBe(2);
     });
 
     test.each([
@@ -234,6 +235,16 @@ describe('standalone layer file', () => {
             view,
             timeline,
             brush: { ...brush, version: 2 },
+            pointsData: points,
+            strokesData: strokes,
+        })).toThrow(/Incompatible layer file/);
+    });
+
+    test('rejects a legacy Shader API version on encode', () => {
+        expect(() => encodeLayerFile({
+            view,
+            timeline,
+            brushMaterial: { ...material, shaderApiVersion: 2 },
             pointsData: points,
             strokesData: strokes,
         })).toThrow(/Incompatible layer file/);

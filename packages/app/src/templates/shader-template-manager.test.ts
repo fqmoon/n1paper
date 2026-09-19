@@ -18,15 +18,15 @@ const systemTemplate: ShaderTemplate = {
     uuid: '00000000-0000-4000-8000-000000000001',
     name: 'System',
     shaderSource: 'system source',
-    shaderApiVersion: 2,
+    shaderApiVersion: 3,
 };
 
-function record(uuid: string, name: string, createdAt: number): ShaderTemplateRecord {
+function record(uuid: string, name: string, createdAt: number, shaderApiVersion = 3): ShaderTemplateRecord {
     return {
         uuid,
         name,
         shaderSource: `${name} source`,
-        shaderApiVersion: 2,
+        shaderApiVersion,
         createdAt,
     };
 }
@@ -64,14 +64,14 @@ test('returns complete source-tagged entries with systems first and sorted users
             uuid: '00000000-0000-4000-8000-000000000010',
             name: 'Earlier UUID',
             shaderSource: 'Earlier UUID source',
-            shaderApiVersion: 2,
+            shaderApiVersion: 3,
             source: 'user',
         },
         {
             uuid: '00000000-0000-4000-8000-000000000011',
             name: 'Later UUID',
             shaderSource: 'Later UUID source',
-            shaderApiVersion: 2,
+            shaderApiVersion: 3,
             source: 'user',
         },
     ]);
@@ -94,6 +94,34 @@ test('keeps systems visible when initialization fails and rejects the error', as
         .rejects.toThrow(/directory is unavailable/);
 });
 
+test('retains and updates legacy user templates without version conversion', async () => {
+    const legacy = record('00000000-0000-4000-8000-000000000010', 'Legacy', 100, 2);
+    const store = new UserShaderTemplateStore({ persistence: persistence([legacy]) });
+    const manager = new ShaderTemplateManager({ systemTemplates: [systemTemplate], userStore: store });
+
+    await manager.initialize();
+    await expect(manager.updateTemplate(legacy.uuid, { shaderSource: 'rewritten' })).resolves.toEqual({
+        uuid: legacy.uuid,
+        name: legacy.name,
+        shaderSource: 'rewritten',
+        shaderApiVersion: 2,
+        source: 'user',
+    });
+    expect(manager.getTemplate(legacy.uuid)).toEqual({
+        uuid: legacy.uuid,
+        name: legacy.name,
+        shaderSource: 'rewritten',
+        shaderApiVersion: 2,
+        source: 'user',
+    });
+});
+
+test('accepts a system template with a non-current version as metadata', () => {
+    expect(() => new ShaderTemplateManager({
+        systemTemplates: [{ ...systemTemplate, shaderApiVersion: 2 }],
+    })).not.toThrow();
+});
+
 test('manager owns system protection and UUID conflict checks', async () => {
     const store = new UserShaderTemplateStore({
         persistence: persistence([record('00000000-0000-4000-8000-000000000010', 'User', 100)]),
@@ -113,7 +141,7 @@ test('manager owns system protection and UUID conflict checks', async () => {
         .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
     await expect(manager.deleteTemplate(systemTemplate.uuid))
         .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
-    await expect(manager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 2 }))
+    await expect(manager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 3 }))
         .rejects.toThrow(/already exists/);
 
     const userConflictManager = new ShaderTemplateManager({
@@ -122,7 +150,7 @@ test('manager owns system protection and UUID conflict checks', async () => {
         createUuid: () => '00000000-0000-4000-8000-000000000010',
     });
     await userConflictManager.initialize();
-    await expect(userConflictManager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 2 }))
+    await expect(userConflictManager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 3 }))
         .rejects.toThrow(/already exists/);
 });
 

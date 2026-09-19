@@ -10,6 +10,7 @@ const runtime = vi.hoisted(() => ({
   layerImportCalls: 0,
   layerImportErrorAt: null,
   fallbackLayerImportCalls: [],
+  layerImportWarnings: [],
   createdLayers: [],
   rendererDeviceLost: null,
 }));
@@ -55,6 +56,7 @@ vi.mock('./layer.ts', () => ({
       this.usesFallbackPipeline = runtime.fallbackLayerImportCalls.includes(runtime.layerImportCalls);
       this.file = file;
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
+      return { shaderVersionWarning: runtime.layerImportWarnings[runtime.layerImportCalls - 1] ?? null };
     }
     exportLayerFile() { return this.file; }
     destroy() { this.cleaned = true; }
@@ -79,6 +81,7 @@ beforeEach(() => {
   runtime.layerImportCalls = 0;
   runtime.layerImportErrorAt = null;
   runtime.fallbackLayerImportCalls = [];
+  runtime.layerImportWarnings = [];
   runtime.createdLayers = [];
   runtime.rendererDeviceLost = null;
 });
@@ -382,6 +385,27 @@ test('N1Paper importPaperFile 使用 async Promise contract', async () => {
   ] }));
   expect(pending).toBeInstanceOf(Promise);
   await pending;
+});
+
+test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', async () => {
+  const paper = importEditor();
+  runtime.layerImportWarnings = [
+    { fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
+  ];
+
+  const result = await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'top', file: layerFile(1) },
+  ] }));
+
+  expect(result.shaderVersionWarnings).toEqual([{
+    layerId: 'bottom',
+    fileShaderApiVersion: 2,
+    materialShaderApiVersion: 3,
+  }]);
+  expect(Object.isFrozen(result)).toBe(true);
+  expect(Object.isFrozen(result.shaderVersionWarnings)).toBe(true);
+  expect(Object.isFrozen(result.shaderVersionWarnings[0])).toBe(true);
 });
 
 test('N1Paper 导入后汇总使用 fallback pipeline 的 Layer', async () => {

@@ -7,6 +7,8 @@ export type {
   PaperEvent,
   PaperEventListener,
   PaperEventType,
+  PaperImportResult,
+  PaperShaderVersionWarning,
 } from './n1paper.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';

@@ -13,7 +13,8 @@ export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
     type: 'wgsl';
     version: 3;
-    shaderApiVersion: 3;
+    /** The source file's declared Shader API version; it may be legacy on decode. */
+    shaderApiVersion: number;
     shaderSource: string;
 }
 export interface BrushMaterialFileInput {
@@ -117,15 +118,17 @@ function validateBrush(value: unknown): BrushFileData {
     const color = u32(value.color, 'brush.color');
     return { name, type, version: 1, baseWidth, color };
 }
-function validateBrushMaterial(value: unknown): BrushMaterialFileData {
+function validateBrushMaterial(value: unknown, allowLegacyShaderApiVersion = false): BrushMaterialFileData {
     requireFields(value, ['type', 'version', 'shaderApiVersion', 'shaderSource'], 'brushMaterial');
     if (value.type !== 'wgsl') fail('brushMaterial.type must be wgsl');
     const version = positiveU32(value.version, 'brushMaterial.version');
     if (version !== BRUSH_MATERIAL_VERSION) incompatible(`brushMaterial.version ${version} is not supported; version ${BRUSH_MATERIAL_VERSION} is required`);
     const shaderApiVersion = positiveU32(value.shaderApiVersion, 'brushMaterial.shaderApiVersion');
-    if (shaderApiVersion !== SHADER_API_VERSION) incompatible(`brushMaterial.shaderApiVersion ${shaderApiVersion} is not supported; version ${SHADER_API_VERSION} is required`);
+    if (!allowLegacyShaderApiVersion && shaderApiVersion !== SHADER_API_VERSION) {
+        incompatible(`brushMaterial.shaderApiVersion ${shaderApiVersion} is not supported for encoding; version ${SHADER_API_VERSION} is required`);
+    }
     if (typeof value.shaderSource !== 'string' || value.shaderSource.trim() === '') fail('brushMaterial.shaderSource must be a non-blank string');
-    return { type: 'wgsl', version: 3, shaderApiVersion: 3, shaderSource: value.shaderSource };
+    return { type: 'wgsl', version: 3, shaderApiVersion, shaderSource: value.shaderSource };
 }
 function validateDataDescriptor(value: unknown, name: string, supportedVersion: number, exactVersion = false): DataDescriptor {
     requireFields(value, ['chunk', 'version'], name);
@@ -177,7 +180,9 @@ export function decodeLayerFile(input: unknown): LayerFileData {
     const view = validateView(json.view);
     const timeline = validateTimeline(json.timeline);
     const brush = Object.prototype.hasOwnProperty.call(json, 'brush') ? validateBrush(json.brush) : null;
-    const brushMaterial = validateBrushMaterial(json.brushMaterial);
+    // Shader API mismatches are recoverable compatibility warnings. The actual
+    // Layer import will compile the source against the current Material ABI.
+    const brushMaterial = validateBrushMaterial(json.brushMaterial, true);
     const points = validateDataDescriptor(json.points, 'points', POINTS_VERSION, true);
     const strokes = validateDataDescriptor(json.strokes, 'strokes', STROKES_VERSION);
     if (points.chunk === strokes.chunk) fail('points.chunk and strokes.chunk must differ');

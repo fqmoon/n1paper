@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent } from 'n1paper';
+import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning } from 'n1paper';
 
 import { finishBoot, setBootStatus, showBootError } from './boot';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
@@ -74,6 +74,28 @@ function getShaderFallbackLayerNumbers(paper: ShaderFallbackPaper): number[] {
   }, []);
 }
 
+interface ShaderVersionWarningPaper {
+  readonly layers: {
+    readonly items: readonly { readonly id: string }[];
+  };
+}
+
+interface DisplayedShaderVersionWarning extends PaperShaderVersionWarning {
+  readonly layerNumber: number;
+}
+
+function getShaderVersionWarnings(
+  paper: ShaderVersionWarningPaper,
+  result: PaperImportResult | undefined,
+): DisplayedShaderVersionWarning[] {
+  if (!result || result.shaderVersionWarnings.length === 0) return [];
+  const warningById = new Map(result.shaderVersionWarnings.map((warning) => [warning.layerId, warning]));
+  return paper.layers.items.flatMap((layer, index) => {
+    const warning = warningById.get(layer.id);
+    return warning ? [{ ...warning, layerNumber: index + 1 }] : [];
+  });
+}
+
 export interface ShaderTemplateEditorCoordinator {
   session: ShaderTemplateEditorSession;
   target: ShaderTarget | null;
@@ -114,7 +136,7 @@ async function writeShaderTemplateToActiveLayer(
   if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
   const material = activeLayer.getBrushMaterial();
   if (material.getShaderApiVersion() !== template.shaderApiVersion) {
-    throw new Error(`Unsupported Shader API version: ${template.shaderApiVersion}`);
+    console.warn(`Applying Shader template API v${template.shaderApiVersion} to Material API v${material.getShaderApiVersion()}; compatibility is not guaranteed.`);
   }
   // Shader source is a primitive immutable value; passing this snapshot does
   // not retain a mutable reference to the template record.
@@ -192,6 +214,8 @@ export function App({
   const [loading, setLoading] = useState(false);
   const [shaderFallbackLayerNumbers, setShaderFallbackLayerNumbers] = useState<readonly number[]>([]);
   const [shaderFallbackWarningVisible, setShaderFallbackWarningVisible] = useState(false);
+  const [shaderVersionWarnings, setShaderVersionWarnings] = useState<readonly DisplayedShaderVersionWarning[]>([]);
+  const [shaderVersionWarningVisible, setShaderVersionWarningVisible] = useState(false);
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
   const [triggerRoot, setTriggerRoot] = useState<HTMLElement | null>(null);
   const paperRef = useRef<N1Paper | null>(null);
@@ -293,6 +317,15 @@ export function App({
 
   const dismissShaderFallbackWarning = () => setShaderFallbackWarningVisible(false);
 
+  const updateShaderVersionWarning = (currentPaper: ShaderVersionWarningPaper, result?: PaperImportResult) => {
+    if (deviceLostRef.current) return;
+    const warnings = getShaderVersionWarnings(currentPaper, result);
+    setShaderVersionWarnings(warnings);
+    setShaderVersionWarningVisible(warnings.length > 0);
+  };
+
+  const dismissShaderVersionWarning = () => setShaderVersionWarningVisible(false);
+
   const applyShaderSource = async (source: string, target: ShaderTarget) => {
     if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
     const binding = shaderBindingRef.current;
@@ -376,18 +409,15 @@ export function App({
     setSaveTemplateDialogOpen(true);
   };
 
-  const templateCompatibility = (template: LibraryShaderTemplate) => {
-    if (!isPaperReady()) return { compatible: false, reason: '当前 Paper 无法加载，请切换或新建' };
-    const currentPaper = paperRef.current;
-    const activeLayer = currentPaper?.layers.active;
-    if (!activeLayer) return { compatible: false, reason: '当前没有可用的 active Layer。' };
+  const templateWarning = (template: LibraryShaderTemplate) => {
+    const activeLayer = paperRef.current?.layers.active;
+    if (!activeLayer) return undefined;
     try {
-      const version = activeLayer.getBrushMaterial().getShaderApiVersion();
-      return version === template.shaderApiVersion
-        ? { compatible: true }
-        : { compatible: false, reason: `需要 Shader API ${template.shaderApiVersion}，当前目标为 ${version}。` };
-    } catch (caught) {
-      return { compatible: false, reason: describeError(caught) };
+      return activeLayer.getBrushMaterial().getShaderApiVersion() === template.shaderApiVersion
+        ? undefined
+        : '模板版本不兼容，可能存在风险。';
+    } catch {
+      return undefined;
     }
   };
 
@@ -602,11 +632,12 @@ export function App({
 
         setBootStatus('Opening current Paper');
         let paperId = workspace.getCurrentPaperId();
+        let importResult: PaperImportResult | undefined;
         if (paperId === null) {
           paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
         } else {
           try {
-            await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
+            importResult = await nextPaper.importPaperFile(await workspace.loadPaper(paperId));
           } catch (caught) {
             if (!disposed) {
               updatePaperLoadState('failed');
@@ -617,6 +648,7 @@ export function App({
         }
         currentPaperSession.bind(paperId);
         if (disposed || deviceLostRef.current) return;
+        updateShaderVersionWarning(nextPaper, importResult);
         updateShaderFallbackWarning(nextPaper);
 
         selectPreset('black');
@@ -659,6 +691,8 @@ export function App({
     setSaveTemplateDialogOpen(false);
     setShaderFallbackLayerNumbers([]);
     setShaderFallbackWarningVisible(false);
+    setShaderVersionWarnings([]);
+    setShaderVersionWarningVisible(false);
   }, [paperLoadState, workspaceSession, shaderSession]);
 
   useEffect(() => {
@@ -696,8 +730,9 @@ export function App({
               if (deviceLostRef.current) return;
               updatePaperLoadState('failed');
             }}
-            onPaperLoaded={() => {
+            onPaperLoaded={(result) => {
               if (deviceLostRef.current) return;
+              updateShaderVersionWarning(paper, result);
               updateShaderFallbackWarning(paper);
               updatePaperLoadState('ready');
             }}
@@ -741,6 +776,14 @@ export function App({
                 <span>请从侧栏切换其他 Paper 或新建 Paper</span>
               </div>
             )}
+            {!deviceLost && shaderVersionWarningVisible && shaderVersionWarnings.length > 0 && (
+              <div className="paper-shader-warning paper-shader-version-warning" data-slot="paper-shader-version-warning" role="alert">
+                <span>
+                  此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不一致，已按当前版本尝试加载。
+                </span>
+                <button type="button" aria-label="关闭 Shader 版本警告" onClick={dismissShaderVersionWarning}>关闭</button>
+              </div>
+            )}
             {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && (
               <div className="paper-shader-warning" data-slot="paper-shader-fallback-warning" role="alert">
                 <span>
@@ -770,7 +813,7 @@ export function App({
           if (!open) closeTemplateLibrary();
         }}
         templates={templates}
-        compatibility={templateCompatibility}
+        templateWarning={templateWarning}
         onApply={applyTemplate}
         onRenameTemplate={renameTemplate}
         onDeleteTemplate={deleteTemplate}

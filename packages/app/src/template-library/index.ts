@@ -17,8 +17,4 @@ export type {
   ShaderTemplateApplyResult,
   TemplateNameDialogProps,
 } from './template-library';
-export type {
-  ShaderTemplate,
-  ShaderTemplateCompatibility,
-  ShaderTemplateCompatibilityInput,
-} from './types';
+export type { ShaderTemplate, ShaderTemplateWarningInput } from './types';

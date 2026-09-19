@@ -280,6 +280,8 @@ body {
   line-height: 1.4;
 }
 
+.paper-shader-version-warning { top: 76px; }
+
 .paper-shader-warning button {
   flex: none;
   padding: 2px 4px;

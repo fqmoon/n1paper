@@ -67,6 +67,8 @@ export class UserShaderTemplateStore {
     }
 
     async initialize(validateLoadedRecords?: UserShaderTemplateLoadValidator): Promise<readonly ShaderTemplate[]> {
+        // Legacy records remain readable so the App can retain and expose their
+        // original metadata without converting the source or version.
         const loaded = parseShaderTemplateRecords(await this.#persistence.listShaderTemplates());
         validateLoadedRecords?.(loaded.map(copyShaderTemplateRecord));
         // Keep the old directory if listing or validation fails. The source

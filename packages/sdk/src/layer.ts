@@ -22,6 +22,15 @@ interface PreparedStrokePipeline {
     diagnostics: readonly ShaderCompilationDiagnostic[];
 }
 
+export interface LayerShaderVersionWarning {
+    readonly fileShaderApiVersion: number;
+    readonly materialShaderApiVersion: number;
+}
+
+export interface LayerImportResult {
+    readonly shaderVersionWarning: LayerShaderVersionWarning | null;
+}
+
 interface StrokePipelineRenderer {
     getStrokePipeline(shaderSource: string, shaderApiVersion: number): Promise<GPURenderPipeline>;
     beginRenderPass(
@@ -390,7 +399,7 @@ export class Layer {
         }
     }
 
-    async importLayerFile(input: unknown): Promise<void> {
+    async importLayerFile(input: unknown): Promise<LayerImportResult> {
         this._assertAlive();
         if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
             throw new Error('Cannot import a layer while a gesture is active');
@@ -439,7 +448,11 @@ export class Layer {
             // Shader compilation is recoverable: preserve its source and render this
             // candidate Layer with the default pipeline. Other import failures remain
             // transactional and only tear down these candidates.
-            const preparedPipeline = await this._prepareStrokePipeline(shaderSource, shaderApiVersion);
+            const materialShaderApiVersion = this._brushMaterial.getShaderApiVersion();
+            // A file's Shader API version is compatibility metadata. Compile
+            // against this runtime Material's ABI rather than forwarding a
+            // legacy file version to composeShaderModule().
+            const preparedPipeline = await this._prepareStrokePipeline(shaderSource, materialShaderApiVersion);
             this._assertAlive();
             if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
                 throw new Error('Cannot import a layer while a gesture is active');
@@ -467,6 +480,10 @@ export class Layer {
             this.setNeedsRedraw(true);
             exports.sd_delete_strokecontext(oldCtx);
             oldRenderContext.cleanup();
+            const shaderVersionWarning = shaderApiVersion === materialShaderApiVersion
+                ? null
+                : Object.freeze({ fileShaderApiVersion: shaderApiVersion, materialShaderApiVersion });
+            return Object.freeze({ shaderVersionWarning });
         } finally {
             if (strokesPtr) exports.free(strokesPtr);
             if (pointsPtr) exports.free(pointsPtr);

@@ -13,8 +13,8 @@ import type { ShaderTemplate } from './types';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const templates: ShaderTemplate[] = [
-  { uuid: 'system-1', name: 'System template', shaderSource: 'system source', shaderApiVersion: 2, source: 'system' },
-  { uuid: 'user-1', name: 'A very long user template name', shaderSource: 'user source', shaderApiVersion: 2, source: 'user' },
+  { uuid: 'system-1', name: 'System template', shaderSource: 'system source', shaderApiVersion: 3, source: 'system' },
+  { uuid: 'user-1', name: 'A very long user template name', shaderSource: 'user source', shaderApiVersion: 3, source: 'user' },
 ];
 
 let root: Root | undefined;
@@ -111,15 +111,15 @@ test('enters detail without applying, and protects system templates', () => {
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
-test('disables apply and explains incompatibility while retaining browsing', () => {
-  const { container, values } = renderLibrary({ compatibility: { compatible: false, reason: '目标只支持 v1' } });
+test('shows a template warning without disabling application', async () => {
+  const { container, values } = renderLibrary({ templateWarning: '模板版本不兼容，可能存在风险。' });
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
 
   const apply = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
-  expect(apply.disabled).toBe(true);
-  expect(container.textContent).toContain('目标只支持 v1');
-  act(() => apply.click());
-  expect(values.onApply).not.toHaveBeenCalled();
+  expect(apply.disabled).toBe(false);
+  expect(container.textContent).toContain('模板版本不兼容，可能存在风险。');
+  await act(async () => { apply.click(); await Promise.resolve(); });
+  expect(values.onApply).toHaveBeenCalledWith(templates[1]);
 });
 
 test('reports that a template was applied through the default pipeline', async () => {

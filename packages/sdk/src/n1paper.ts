@@ -4,6 +4,7 @@
 import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
+import type { LayerImportResult } from './layer.js';
 import { LayerManager } from './layer-manager.js';
 import { PaperLayers } from './paper-layers.js';
 import { PaperLayer } from './paper-layer.js';
@@ -16,6 +17,16 @@ import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
 export interface N1PaperOptions {
   canvas: HTMLCanvasElement;
   wasmUrl: string;
+}
+
+export interface PaperShaderVersionWarning {
+  readonly layerId: LayerId;
+  readonly fileShaderApiVersion: number;
+  readonly materialShaderApiVersion: number;
+}
+
+export interface PaperImportResult {
+  readonly shaderVersionWarnings: readonly PaperShaderVersionWarning[];
 }
 
 export interface StrokeSample {
@@ -417,16 +428,24 @@ export class N1Paper {
     return encodePaperFile({ layers, activeLayerId: this._layerManager.activeId });
   }
 
-  async importPaperFile(input: unknown): Promise<void> {
+  async importPaperFile(input: unknown): Promise<PaperImportResult> {
     this._assertIdle();
     const { layers, activeLayerId } = decodePaperFile(input);
     const candidates: { id: LayerId; layer: Layer }[] = [];
+    const shaderVersionWarnings: PaperShaderVersionWarning[] = [];
     let nextManager: LayerManager<Layer> | null = null;
     try {
       for (const { id, file } of layers) {
         const layer = this._createLayer();
         candidates.push({ id, layer });
-        await layer.importLayerFile(file);
+        const result: LayerImportResult = await layer.importLayerFile(file);
+        if (result?.shaderVersionWarning) {
+          shaderVersionWarnings.push(Object.freeze({
+            layerId: id,
+            fileShaderApiVersion: result.shaderVersionWarning.fileShaderApiVersion,
+            materialShaderApiVersion: result.shaderVersionWarning.materialShaderApiVersion,
+          }));
+        }
       }
       nextManager = LayerManager.fromEntries(
         () => this._createLayer(),
@@ -453,6 +472,7 @@ export class N1Paper {
     previousManager.destroy();
     this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
+    return Object.freeze({ shaderVersionWarnings: Object.freeze(shaderVersionWarnings) });
   }
 
   requestRender() {
