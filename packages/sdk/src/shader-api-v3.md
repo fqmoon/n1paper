@@ -3,7 +3,7 @@
 
 # Shader API v3
 
-Shader API v3 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v3 不兼容旧 Shader API 或旧 Material schema。
+Shader API v3 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v3 不承诺与旧 Shader API source 兼容；旧 Material schema 会被拒绝导入。文件中声明的 `shaderApiVersion` 与 runtime v3 不一致时，导入会报告 warning，并仍按 v3 尝试编译 source；这不构成 source 自动迁移或 ABI 兼容承诺。
 
 所有坐标与 bounds 均使用 world unit。API 中的 index 仅在相应 `count` 返回的范围内有效。
 

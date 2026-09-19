@@ -27,4 +27,4 @@ renderer 以 `triangle-strip` topology 执行一次 `draw(4, 1)`。topology、ve
 { type: 'wgsl', version: 3, shaderApiVersion: 3, shaderSource: string }
 ```
 
-`version` 是 Material file schema version；`shaderApiVersion` 是 WGSL API version。旧 Material schema 和旧 Shader API 均会被有意拒绝导入。
+`version` 是 Material file schema version；旧 schema 会被有意拒绝导入。`shaderApiVersion` 是 shader source 编写时声明的 WGSL API version：导入接受任意正 `u32`，与当前 runtime v3 不一致时作为 warning，并将 source 按 runtime v3 尝试编译。导入后的 runtime Material 和后续导出均声明 v3；若编译失败，则保留 source 并使用默认 pipeline fallback。
