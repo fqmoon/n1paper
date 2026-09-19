@@ -12,7 +12,7 @@ const first = {
   pressure: -1,
   tilt: -1,
   ori: -1,
-  time: 1,
+  timestampUs: 1_000,
   viewportSpeed: 0,
 };
 const second = { ...first, id: 2, x: 0.2 };

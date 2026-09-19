@@ -90,7 +90,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 2,
+      shaderApiVersion: 3,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),
@@ -247,10 +247,10 @@ test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
   const changes = [];
   paper.addEventListener('contentchange', (event) => changes.push(event));
   expect(paper.isStrokeActive).toBe(false);
-  paper.beginStroke({ x: 0.2, y: -0.3, time: 1, viewportSpeed: 0 });
+  paper.beginStroke({ x: 0.2, y: -0.3, timestampUs: 1, viewportSpeed: 0 });
   expect(paper.isStrokeActive).toBe(true);
   expect(() => paper.layers.activate(layerById(paper, 'second'))).toThrow(/stroke is active/);
-  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2, viewportSpeed: 0 });
+  paper.addStrokePoint({ x: 0.4, y: -0.5, timestampUs: 2, viewportSpeed: 0 });
   paper.endStroke();
   expect(paper.isStrokeActive).toBe(false);
   expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
@@ -266,9 +266,9 @@ test('N1Paper 在笔画期间切换当前 Brush 不影响已开始笔画', () =>
   const firstBrush = paper.activeBrush;
   const nextBrush = { type: 'brush' };
 
-  paper.beginStroke({ x: 0.2, y: -0.3, time: 1, viewportSpeed: 0 });
+  paper.beginStroke({ x: 0.2, y: -0.3, timestampUs: 1, viewportSpeed: 0 });
   paper.setBrush(nextBrush);
-  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2, viewportSpeed: 0 });
+  paper.addStrokePoint({ x: 0.4, y: -0.5, timestampUs: 2, viewportSpeed: 0 });
   paper.endStroke();
 
   expect(paper.activeBrush).toBe(nextBrush);
@@ -299,9 +299,9 @@ test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () 
 
   paper.layers.activate(layerById(paper, 'third'));
   paper.setBrush({ type: 'brush' });
-  paper.beginStroke({ x: 0.2, y: -0.3, viewportSpeed: 0 }, paper.activeBrush);
+  paper.beginStroke({ x: 0.2, y: -0.3, timestampUs: 1, viewportSpeed: 0 }, paper.activeBrush);
   paper.endStroke();
-  paper.beginStroke({ x: 0.3, y: -0.4 }, eraserBrush);
+  paper.beginStroke({ x: 0.3, y: -0.4, timestampUs: 2 }, eraserBrush);
   paper.endStroke();
 
   expect(paper.layers.active.id).toBe('third');
@@ -313,8 +313,8 @@ test('N1Paper 为显式 Brush 锁定单次笔画且不改变 activeBrush', () =>
   const activeBrush = paper.activeBrush;
   const eraserBrush = { type: 'eraser' };
 
-  paper.beginStroke({ x: 0.2, y: -0.3, time: 1 }, eraserBrush);
-  paper.addStrokePoint({ x: 0.4, y: -0.5, time: 2 });
+  paper.beginStroke({ x: 0.2, y: -0.3, timestampUs: 1 }, eraserBrush);
+  paper.addStrokePoint({ x: 0.4, y: -0.5, timestampUs: 2 });
   paper.endStroke();
 
   expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
@@ -329,7 +329,7 @@ test('N1Paper 取消笔画后释放锁定的 Brush', () => {
   const { paper, calls } = editor();
   const eraserBrush = { type: 'eraser' };
 
-  paper.beginStroke({ x: 0.2, y: -0.3, viewportSpeed: 0 }, eraserBrush);
+  paper.beginStroke({ x: 0.2, y: -0.3, timestampUs: 1, viewportSpeed: 0 }, eraserBrush);
   paper.cancelStroke();
 
   expect(calls.at(-1)).toEqual(['cancel', eraserBrush]);
@@ -337,10 +337,14 @@ test('N1Paper 取消笔画后释放锁定的 Brush', () => {
   expect(() => paper.setBrush({ type: 'brush' })).not.toThrow();
 });
 
-test('N1Paper 拒绝失序笔画调用和不完整样本', () => {
+test('N1Paper 拒绝失序笔画、不完整样本和非法 timestampUs', () => {
   const { paper } = editor();
   expect(() => paper.addStrokePoint({ x: 0, y: 0 })).toThrow(/No active stroke/);
   expect(() => paper.beginStroke({ x: 0 })).toThrow(/normalized x and y/);
+  for (const timestampUs of [undefined, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(() => paper.beginStroke({ x: 0, y: 0, timestampUs, viewportSpeed: 0 }))
+      .toThrow(/timestampUs/);
+  }
 });
 
 test('N1Paper 返回不可变的当前视图快照', () => {
@@ -684,7 +688,7 @@ test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更
   expect(paper.layers.move(layerById(paper, 'second'), 0)).toBe(false);
   expect(events).toEqual([{ type: 'contentchange', source: 'layerreorder' }]);
 
-  paper.beginStroke({ x: 0, y: 0, viewportSpeed: 0 });
+  paper.beginStroke({ x: 0, y: 0, timestampUs: 1, viewportSpeed: 0 });
   expect(() => paper.layers.add()).toThrow(/stroke is active/);
   expect(() => paper.layers.remove(layerById(paper, 'first'))).toThrow(/stroke is active/);
   expect(() => paper.layers.move(layerById(paper, 'first'), 0)).toThrow(/stroke is active/);

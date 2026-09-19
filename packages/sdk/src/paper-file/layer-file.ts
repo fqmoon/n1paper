@@ -13,7 +13,7 @@ export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
     type: 'wgsl';
     version: 3;
-    shaderApiVersion: 2;
+    shaderApiVersion: 3;
     shaderSource: string;
 }
 export interface BrushMaterialFileInput {
@@ -48,15 +48,15 @@ export interface LayerFileData {
 
 type JsonObject = Record<string, unknown>;
 type DataDescriptor = { chunk: number; version: number };
-// PNTS v2 appends the App-supplied viewportSpeed field and uses the matching
-// 48-byte GPU/WASM point layout. PNTS v1 is intentionally rejected.
+// PNTS v3 stores Unix-epoch microsecond timestamps in the matching 48-byte
+// GPU/WASM point layout. Earlier versions are intentionally rejected.
 const POINTS_STRIDE = 48;
 const STROKES_STRIDE = 16;
-const POINTS_VERSION = 2;
+const POINTS_VERSION = 3;
 const STROKES_VERSION = 1;
 const BRUSH_VERSION = 1;
 const BRUSH_MATERIAL_VERSION = 3;
-const SHADER_API_VERSION = 2;
+const SHADER_API_VERSION = 3;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
 function incompatible(message: string): never { throw new RangeError(`Incompatible layer file: ${message}`); }
@@ -125,7 +125,7 @@ function validateBrushMaterial(value: unknown): BrushMaterialFileData {
     const shaderApiVersion = positiveU32(value.shaderApiVersion, 'brushMaterial.shaderApiVersion');
     if (shaderApiVersion !== SHADER_API_VERSION) incompatible(`brushMaterial.shaderApiVersion ${shaderApiVersion} is not supported; version ${SHADER_API_VERSION} is required`);
     if (typeof value.shaderSource !== 'string' || value.shaderSource.trim() === '') fail('brushMaterial.shaderSource must be a non-blank string');
-    return { type: 'wgsl', version: 3, shaderApiVersion: 2, shaderSource: value.shaderSource };
+    return { type: 'wgsl', version: 3, shaderApiVersion: 3, shaderSource: value.shaderSource };
 }
 function validateDataDescriptor(value: unknown, name: string, supportedVersion: number, exactVersion = false): DataDescriptor {
     requireFields(value, ['chunk', 'version'], name);

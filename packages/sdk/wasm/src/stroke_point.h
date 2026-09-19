@@ -15,7 +15,7 @@ typedef struct StrokePoint
     float pressure;
     float tilt;
     float ori;
-    uint64_t time;
+    uint64_t timestamp_us; // Unix epoch timestamp in microseconds
     float viewport_speed; // viewport-width / second, supplied by the App
 } StrokePoint;
 
@@ -24,7 +24,7 @@ _Static_assert(offsetof(StrokePoint, color) == 12, "StrokePoint color offset mus
 _Static_assert(offsetof(StrokePoint, pressure) == 16, "StrokePoint pressure offset must be 16");
 _Static_assert(offsetof(StrokePoint, tilt) == 20, "StrokePoint tilt offset must be 20");
 _Static_assert(offsetof(StrokePoint, ori) == 24, "StrokePoint ori offset must be 24");
-_Static_assert(offsetof(StrokePoint, time) == 32, "StrokePoint time offset must be 32");
+_Static_assert(offsetof(StrokePoint, timestamp_us) == 32, "StrokePoint timestamp_us offset must be 32");
 _Static_assert(offsetof(StrokePoint, viewport_speed) == 40, "StrokePoint viewport_speed offset must be 40");
 _Static_assert(sizeof(StrokePoint) == 48, "StrokePoint size must be 48");
 

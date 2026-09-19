@@ -114,7 +114,7 @@ uint32_t StrokeContext_create_stroke(StrokeContext *ctx)
     return stroke_id;
 }
 
-void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, float reference_radius, uint32_t color, float pressure, float tilt, float ori, uint64_t time, float viewport_speed)
+void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, float reference_radius, uint32_t color, float pressure, float tilt, float ori, uint64_t timestamp_us, float viewport_speed)
 {
     if (!ctx)
         return;
@@ -139,7 +139,7 @@ void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, f
     point.pressure = pressure;
     point.tilt = tilt;
     point.ori = ori;
-    point.time = time;
+    point.timestamp_us = timestamp_us;
     point.viewport_speed = viewport_speed;
     utarray_push_back(&ctx->points, &point);
 
@@ -206,7 +206,7 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
         {
             StrokePoint *src_point = StrokeContext_get_point_at(src, src_stroke->point_idx + j);
             CHECK(src_point);
-            StrokeContext_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->reference_radius, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->time, src_point->viewport_speed);
+            StrokeContext_last_stroke_add_point(dst, src_point->x, src_point->y, src_point->reference_radius, src_point->color, src_point->pressure, src_point->tilt, src_point->ori, src_point->timestamp_us, src_point->viewport_speed);
         }
     }
 

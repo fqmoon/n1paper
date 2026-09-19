@@ -10,7 +10,7 @@ export interface N1PaperCoreExports {
   _sd_concat_strokecontext(target: number, source: number): void;
   _sd_create_stroke(context: number): number;
   _sd_set_stroke_always_visible(context: number, strokeId: number): void;
-  _sd_add_point(context: number, x: number, y: number, referenceRadius: number, color: number, pressure: number, tilt: number, ori: number, timeLow: number, timeHigh: number, viewportSpeed: number): void;
+  _sd_add_point(context: number, x: number, y: number, referenceRadius: number, color: number, pressure: number, tilt: number, ori: number, timestampLow: number, timestampHigh: number, viewportSpeed: number): void;
   _sd_sizeof_stroke(): number;
   _sd_sizeof_point(): number;
   _sd_get_stroke_aabb(context: number, strokeId: number): number;

@@ -32,11 +32,8 @@ interface StrokePipelineRenderer {
     ): void;
 }
 
-function splitTimestamp(time: number): [low: number, high: number] {
-    // DOMHighResTimeStamp is a finite millisecond number. Keep the point
-    // storage's u64 representation while making the raw WASM ABI explicit.
-    const timestamp = Number.isFinite(time) && time > 0 ? Math.trunc(time) : 0;
-    return [timestamp >>> 0, Math.floor(timestamp / 0x1_0000_0000) >>> 0];
+function splitTimestampUs(timestampUs: number): [low: number, high: number] {
+    return [timestampUs >>> 0, Math.floor(timestampUs / 0x1_0000_0000) >>> 0];
 }
 
 interface TouchPoint {
@@ -45,7 +42,7 @@ interface TouchPoint {
     pressure: number;
     tilt: number;
     ori: number;
-    time: number;
+    timestampUs: number;
     viewportSpeed: number;
     referenceRadius: number;
     color: number;
@@ -478,7 +475,7 @@ export class Layer {
         }
     }
 
-    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewportSpeed: number): void {
+    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, timestampUs: number, brush: Brush, viewportSpeed: number): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
@@ -511,8 +508,7 @@ export class Layer {
         if (ori === undefined || ori === null) {
             ori = -1.0;
         }
-        const actualTime = (time !== undefined) ? time : 0;
-        const [timeLow, timeHigh] = splitTimestamp(actualTime);
+        const [timeLow, timeHigh] = splitTimestampUs(timestampUs);
 
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
@@ -545,10 +541,10 @@ export class Layer {
             this._curRenderType = 'drawing';
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewportSpeed, referenceRadius, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, timestampUs, viewportSpeed, referenceRadius, color };
     }
 
-    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, time: number | undefined, brush: Brush, viewportSpeed: number): void {
+    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, timestampUs: number, brush: Brush, viewportSpeed: number): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
@@ -575,8 +571,7 @@ export class Layer {
         if (ori === undefined || ori === null) {
             ori = -1.0;
         }
-        const actualTime = (time !== undefined) ? time : 0;
-        const [timeLow, timeHigh] = splitTimestamp(actualTime);
+        const [timeLow, timeHigh] = splitTimestampUs(timestampUs);
         if (typeof viewportSpeed !== 'number') throw new TypeError('Stroke points require numeric viewportSpeed');
 
         let pos: [number, number] = [x, y];
@@ -601,7 +596,7 @@ export class Layer {
             exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, time: actualTime, viewportSpeed, referenceRadius, color };
+        this._lastTouchPoint = { x, y, pressure, tilt, ori, timestampUs, viewportSpeed, referenceRadius, color };
     }
 
     strokeEnd(brush?: Brush): boolean {
@@ -859,7 +854,7 @@ export class Layer {
                 exports.sd_set_stroke_always_visible(segmentCtx, reseedStrokeId);
                 const lst = this._lastTouchPoint;
                 if (lst) {
-                    const [timeLow, timeHigh] = splitTimestamp(lst.time);
+                    const [timeLow, timeHigh] = splitTimestampUs(lst.timestampUs);
                     exports.sd_add_point(segmentCtx, lst.x, lst.y, lst.referenceRadius, lst.color, lst.pressure, lst.tilt, lst.ori, timeLow, timeHigh, lst.viewportSpeed);
                 }
             }

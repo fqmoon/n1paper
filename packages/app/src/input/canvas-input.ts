@@ -79,7 +79,7 @@ export class CanvasInput {
       pressure: pointerEvent.pointerType === 'mouse' || pointerEvent.pressure == null ? -1 : pointerEvent.pressure,
       tilt: pointerEvent.altitudeAngle ?? -1,
       ori: pointerEvent.azimuthAngle ?? -1,
-      time: event.timeStamp,
+      timestampUs: Math.round((performance.timeOrigin + event.timeStamp) * 1000),
       viewportSpeed: 0,
     };
     return { ...point, viewportSpeed: viewportSpeed(previous, point) };

@@ -12,7 +12,7 @@ const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
     version: 3,
-    shaderApiVersion: 2,
+    shaderApiVersion: 3,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
 const brush = {
@@ -72,7 +72,7 @@ describe('standalone layer file', () => {
 
     test('writes only the known semantic mapping and version fields', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile()).payloads[0]);
-        expect(descriptor.points).toEqual({ chunk: 1, version: 2 });
+        expect(descriptor.points).toEqual({ chunk: 1, version: 3 });
         expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
         expect(descriptor).not.toHaveProperty('chunks');
         expect(descriptor.points).not.toHaveProperty('fields');
@@ -135,7 +135,7 @@ describe('standalone layer file', () => {
     });
 
     test.each([
-        ['points', (json) => { json.points.version = 3; }],
+        ['points', (json) => { json.points.version = 2; }],
         ['strokes', (json) => { json.strokes.version = 2; }],
     ])('rejects unsupported %s version as incompatible', (_name, mutate) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(), mutate))).toThrow(/Incompatible layer file/);
@@ -164,9 +164,9 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
-    test('rejects PNTS v1 as incompatible', () => {
+    test.each([1, 2])('rejects PNTS v%s as incompatible', (version) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
-            json.points.version = 1;
+            json.points.version = version;
         }))).toThrow(/Incompatible layer file/);
     });
 
@@ -201,7 +201,7 @@ describe('standalone layer file', () => {
 
     test('rejects an unsupported Shader API version as incompatible', () => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
-            json.brushMaterial.shaderApiVersion = 1;
+            json.brushMaterial.shaderApiVersion = 2;
         }))).toThrow(/Incompatible layer file/);
     });
 

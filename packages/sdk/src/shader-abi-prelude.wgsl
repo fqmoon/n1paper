@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader ABI v2 runtime. Everything named n1_internal_ is private.
+// n1paper Shader ABI v3 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -16,6 +16,7 @@ struct N1Point {
     tilt: f32,
     orientation: f32,
     color: vec4f,
+    // Unix epoch timestamp in microseconds, encoded as low/high u32.
     time: vec2<u32>,
     // Viewport widths per second relative to the previous Point.
     viewportSpeed: f32,
@@ -51,6 +52,7 @@ struct N1InternalStrokePoint {
     orientation: f32,
     // Explicit padding keeps time 8-byte aligned and the point stride at 48 bytes.
     _padding: u32,
+    // Unix epoch timestamp in microseconds, encoded as low/high u32.
     time: vec2<u32>,
     viewport_speed: f32,
     _tail_padding: u32,

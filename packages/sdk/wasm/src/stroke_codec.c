@@ -144,7 +144,7 @@ int32_t stroke_codec_encode(const StrokeContext *ctx, uint8_t *pd, uint32_t pc, 
         putf(d + 20, p->tilt);           // tilt @ 20
         putf(d + 24, p->ori);            // orientation @ 24
         put32(d + POINT_PADDING_OFFSET, 0); // explicit padding @ 28
-        put64(d + 32, p->time);          // time @ 32
+        put64(d + 32, p->timestamp_us);  // timestamp_us @ 32
         putf(d + 40, p->viewport_speed);     // viewportSpeed @ 40
         put32(d + POINT_TAIL_PADDING_OFFSET, 0); // tail padding @ 44
     }
@@ -179,7 +179,7 @@ static void decode_point(const uint8_t *d, StrokePoint *p)
     p->tilt = getf(d + 20);
     p->ori = getf(d + 24);
     // @28..@31 and @44..@47 are reserved padding, not Point fields.
-    p->time = get64(d + 32);
+    p->timestamp_us = get64(d + 32);
     p->viewport_speed = getf(d + 40);
 }
 

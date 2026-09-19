@@ -60,13 +60,13 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
 
 test('shows the Shader API documentation in a help panel', () => {
   renderEditor();
-  const help = document.querySelector<HTMLElement>('[aria-label="Shader ABI v2 帮助"]')!;
+  const help = document.querySelector<HTMLElement>('[aria-label="Shader ABI v3 帮助"]')!;
   expect(help.hidden).toBe(true);
 
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
 
   expect(help.hidden).toBe(false);
-  expect(help.textContent).toContain('Shader API v2');
+  expect(help.textContent).toContain('Shader API v3');
   expect(help.textContent).toContain('n1_vertex_main');
 });
 
@@ -127,7 +127,7 @@ function EditorAndTemplateLibrary() {
           uuid: 'template-1',
           name: 'Template one',
           shaderSource: 'template source',
-          shaderApiVersion: 2,
+          shaderApiVersion: 3,
           source: 'system',
         }]}
         onApply={vi.fn()}
@@ -173,7 +173,7 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   const editorHelpButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-editor-modal"] button[aria-controls="shader-abi-help"]')!;
   act(() => editorHelpButton.click());
   expect(editorHelpButton.getAttribute('aria-expanded')).toBe('true');
-  expect(document.querySelector<HTMLElement>('[aria-label="Shader ABI v2 帮助"]')!.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('[aria-label="Shader ABI v3 帮助"]')!.hidden).toBe(false);
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
 });
 
@@ -187,7 +187,7 @@ test('opens the shared template library without creating a local template resour
 });
 
 test('places the template library button before Save as Template in the footer', () => {
-  renderEditor({ onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 2 });
+  renderEditor({ onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 3 });
 
   const templateLibraryButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!;
   const saveTemplateButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
@@ -200,12 +200,12 @@ test('places the template library button before Save as Template in the footer',
 
 test('captures an independent draft and API-version snapshot when saving as a template', () => {
   const onSaveTemplate = vi.fn();
-  renderEditor({ draft: 'template source', shaderApiVersion: 2, onSaveTemplate });
+  renderEditor({ draft: 'template source', shaderApiVersion: 3, onSaveTemplate });
 
   act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!.click());
 
   const snapshot = onSaveTemplate.mock.calls[0][0];
-  expect(snapshot).toEqual({ shaderSource: 'template source', shaderApiVersion: 2 });
+  expect(snapshot).toEqual({ shaderSource: 'template source', shaderApiVersion: 3 });
   expect(Object.isFrozen(snapshot)).toBe(true);
 
   const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -215,7 +215,7 @@ test('captures an independent draft and API-version snapshot when saving as a te
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  expect(snapshot).toEqual({ shaderSource: 'template source', shaderApiVersion: 2 });
+  expect(snapshot).toEqual({ shaderSource: 'template source', shaderApiVersion: 3 });
 });
 
 test('applies the draft and remains open', async () => {

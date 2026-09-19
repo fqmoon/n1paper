@@ -9,7 +9,7 @@ export interface InputPoint {
   pressure: number;
   tilt: number;
   ori: number;
-  time: number;
+  timestampUs: number;
   viewportSpeed: number;
 }
 
@@ -36,9 +36,9 @@ export function pointDelta(from: InputPoint, to: InputPoint): [number, number] {
 /** Returns viewport-widths per second for the segment ending at `to`. */
 export function viewportSpeed(from: InputPoint | null, to: InputPoint): number {
   if (!from) return 0;
-  const deltaTime = to.time - from.time;
-  if (!(deltaTime > 0)) return 0;
+  const deltaTimeUs = to.timestampUs - from.timestampUs;
+  if (!(deltaTimeUs > 0)) return 0;
 
-  const speed = Math.hypot(to.x - from.x, to.y - from.y) / deltaTime * 1000;
+  const speed = Math.hypot(to.x - from.x, to.y - from.y) / deltaTimeUs * 1_000_000;
   return Number.isFinite(speed) ? speed : 0;
 }

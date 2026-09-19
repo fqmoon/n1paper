@@ -24,7 +24,8 @@ export interface StrokeSample {
   pressure?: number;
   tilt?: number;
   ori?: number;
-  time?: number;
+  /** Unix epoch timestamp, rounded to the nearest microsecond. */
+  timestampUs: number;
   /** Viewport-relative speed in viewport-width / second, supplied by the App. */
   viewportSpeed: number;
 }
@@ -317,8 +318,11 @@ export class N1Paper {
   }
 
   _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
-    const { x, y, pressure = -1, tilt = -1, ori = -1, time = performance.now(), viewportSpeed } = sample ?? {};
+    const { x, y, pressure = -1, tilt = -1, ori = -1, timestampUs, viewportSpeed } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
+    if (!Number.isSafeInteger(timestampUs) || timestampUs < 0) {
+      throw new TypeError('Stroke samples require a non-negative safe-integer timestampUs');
+    }
     const layer = this._activeRuntimeLayer();
     const brush = this._strokeBrush;
     if (!layer || !brush || x === undefined || y === undefined) throw new Error('No active layer or Brush');
@@ -328,7 +332,7 @@ export class N1Paper {
     if (brush.type !== 'eraser' && typeof viewportSpeed !== 'number') {
       throw new TypeError('Stroke samples require numeric viewportSpeed');
     }
-    layer[method](x, y, pressure, tilt, ori, time, brush, viewportSpeed);
+    layer[method](x, y, pressure, tilt, ori, timestampUs, brush, viewportSpeed);
     if (shouldRequestRenderForStroke(brush, layer)) this.requestRender();
   }
 

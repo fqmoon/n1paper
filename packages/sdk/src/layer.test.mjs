@@ -247,6 +247,22 @@ test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', (
     layer.destroy();
 });
 
+test('Layer 将 epoch microsecond timestamp 拆为 low/high u32', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const exports = mockWasmModule.instance.exports;
+    const originalAddPoint = exports.sd_add_point;
+    const calls = [];
+    exports.sd_add_point = (...args) => calls.push(args);
+    try {
+        layer.strokeStart(0.5, 0.5, 0.5, 0, 0, 0x1_0000_0000, mockBrush, 0);
+        expect(calls).toHaveLength(2);
+        for (const call of calls) expect(call.slice(8, 10)).toEqual([0, 1]);
+    } finally {
+        exports.sd_add_point = originalAddPoint;
+        layer.destroy();
+    }
+});
+
 test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer.destroyed).toBe(false);
@@ -280,7 +296,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 2, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 3, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -306,7 +322,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 2,
+            shaderApiVersion: 3,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),

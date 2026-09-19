@@ -40,11 +40,11 @@ uint32_t sd_create_stroke(StrokeContext *ctx)
 void sd_add_point(
     StrokeContext *ctx,
     float x, float y, float reference_radius, uint32_t color,
-    float pressure, float tilt, float ori, uint32_t time_low, uint32_t time_high,
+    float pressure, float tilt, float ori, uint32_t timestamp_low, uint32_t timestamp_high,
     float viewport_speed)
 {
-    const uint64_t time = ((uint64_t)time_high << 32) | time_low;
-    StrokeContext_last_stroke_add_point(ctx, x, y, reference_radius, color, pressure, tilt, ori, time, viewport_speed);
+    const uint64_t timestamp_us = ((uint64_t)timestamp_high << 32) | timestamp_low;
+    StrokeContext_last_stroke_add_point(ctx, x, y, reference_radius, color, pressure, tilt, ori, timestamp_us, viewport_speed);
 }
 
 SD_API StrokePoint *sd_get_point_at(StrokeContext *ctx, uint32_t point_idx)

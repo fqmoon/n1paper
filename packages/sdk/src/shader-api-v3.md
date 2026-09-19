@@ -1,9 +1,9 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader API v2
+# Shader API v3
 
-Shader API v2 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v2 不兼容旧 Shader API 或旧 Material schema。
+Shader API v3 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v3 不兼容旧 Shader API 或旧 Material schema。
 
 所有坐标与 bounds 均使用 world unit。API 中的 index 仅在相应 `count` 返回的范围内有效。
 
@@ -40,7 +40,7 @@ struct N1Point {
 - `pressure`：宿主输入压力，通常为 `0` 至 `1`；负值表示设备未提供 pressure。该原始值由 Shader 解释，CPU 不预折算实际宽度。
 - `tilt`、`orientation`：radian；负值表示设备未提供。Shader 应为该情形提供自己的 fallback。
 - `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。
-- `time`：无符号 64-bit sample timestamp 的低、高 32 bit；宿主 timestamp 单位为 millisecond。
+- `time`：无符号 64-bit sample timestamp 的低、高 32 bit；其语义为 Unix epoch 起的整数 microsecond。
 - `viewportSpeed`：该 Point 相对于前一个 Point 的入段速度，单位为 viewport-width / second。它是采样时存储的原始值，不得由 Shader 使用当前 Viewer、world position 或 timestamp 重新推导；直接 WASM 输入可能包含非有限值。第一个 Point 没有前一点，其 `viewportSpeed` 为 `0`。
 
 ```wgsl
@@ -124,4 +124,4 @@ fn n1_viewer() -> N1Viewer;
 
 ## 使用限制
 
-`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v2，兼容性不受保证。
+`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v3，兼容性不受保证。

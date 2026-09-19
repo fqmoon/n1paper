@@ -10,6 +10,10 @@ let input: CanvasInput;
 let captured: Set<number>;
 let eraserBrush: object;
 
+function timestampUs(timeStamp: number): number {
+  return Math.round((performance.timeOrigin + timeStamp) * 1000);
+}
+
 function event(type: string, properties: Record<string, unknown> = {}): Event {
   const value = new Event(type, { cancelable: true });
   Object.defineProperties(value, Object.fromEntries(Object.entries({
@@ -60,6 +64,7 @@ test('draws one-pointer strokes and preserves normalized samples', () => {
     x: 0.1,
     y: -0.15,
     pressure: 0.4,
+    timestampUs: timestampUs(100),
     viewportSpeed: 0,
   }));
   expect(paper.addStrokePoint).toHaveBeenCalledWith(expect.objectContaining({
@@ -88,22 +93,22 @@ test('consumes coalesced drawing samples in order', () => {
     x: 0.1,
     y: -0.15,
     pressure: 0.2,
-    time: 101,
-    viewportSpeed: Math.hypot(0.1 - 0.05, -0.15 - -0.1) / (101 - 100) * 1000,
+    timestampUs: timestampUs(101),
+    viewportSpeed: Math.hypot(0.1 - 0.05, -0.15 - -0.1) / (timestampUs(101) - timestampUs(100)) * 1_000_000,
   }));
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({
     x: 0.2,
     y: -0.25,
     pressure: 0.4,
-    time: 102,
-    viewportSpeed: Math.hypot(0.2 - 0.1, -0.25 - -0.15) / (102 - 101) * 1000,
+    timestampUs: timestampUs(102),
+    viewportSpeed: Math.hypot(0.2 - 0.1, -0.25 - -0.15) / (timestampUs(102) - timestampUs(101)) * 1_000_000,
   }));
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(3, expect.objectContaining({
     x: 0.3,
     y: -0.35,
     pressure: 0.6,
-    time: 103,
-    viewportSpeed: Math.hypot(0.3 - 0.2, -0.35 - -0.25) / (103 - 102) * 1000,
+    timestampUs: timestampUs(103),
+    viewportSpeed: Math.hypot(0.3 - 0.2, -0.35 - -0.25) / (timestampUs(103) - timestampUs(102)) * 1_000_000,
   }));
 });
 
@@ -122,8 +127,8 @@ test('falls back to the dispatched event when coalesced samples are empty', () =
     x: 0.4,
     y: -0.2,
     pressure: 0.7,
-    time: 101,
-    viewportSpeed: Math.hypot(0.4 - 0.1, -0.2 - -0.15) / (101 - 100) * 1000,
+    timestampUs: timestampUs(101),
+    viewportSpeed: Math.hypot(0.4 - 0.1, -0.2 - -0.15) / (timestampUs(101) - timestampUs(100)) * 1_000_000,
   }));
 });
 
@@ -145,13 +150,13 @@ test('adds the pointerup position before ending a stroke', () => {
 
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, expect.objectContaining({
     x: 0.2,
-    time: 101,
-    viewportSpeed: Math.hypot(0.2 - 0.1, -0.15 - -0.15) / (101 - 100) * 1000,
+    timestampUs: timestampUs(101),
+    viewportSpeed: Math.hypot(0.2 - 0.1, -0.15 - -0.15) / (timestampUs(101) - timestampUs(100)) * 1_000_000,
   }));
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({
     x: 0.3,
-    time: 102,
-    viewportSpeed: Math.hypot(0.3 - 0.2, -0.15 - -0.15) / (102 - 101) * 1000,
+    timestampUs: timestampUs(102),
+    viewportSpeed: Math.hypot(0.3 - 0.2, -0.15 - -0.15) / (timestampUs(102) - timestampUs(101)) * 1_000_000,
   }));
   expect(paper.addStrokePoint.mock.invocationCallOrder[1]).toBeLessThan(paper.endStroke.mock.invocationCallOrder[0]);
 });

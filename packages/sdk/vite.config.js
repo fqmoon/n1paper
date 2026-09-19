@@ -12,8 +12,8 @@ const shaderApiDocumentation = {
   async generateBundle() {
     this.emitFile({
       type: 'asset',
-      fileName: 'shader-api-v2.md',
-      source: await readFile(new URL('./src/shader-api-v2.md', import.meta.url)),
+      fileName: 'shader-api-v3.md',
+      source: await readFile(new URL('./src/shader-api-v3.md', import.meta.url)),
     });
   },
 };
