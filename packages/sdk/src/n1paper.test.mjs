@@ -11,6 +11,8 @@ const runtime = vi.hoisted(() => ({
   layerImportErrorAt: null,
   fallbackLayerImportCalls: [],
   layerImportWarnings: [],
+  animationLayerImportCalls: [],
+  layerImportGate: null,
   createdLayers: [],
   rendererDeviceLost: null,
 }));
@@ -39,22 +41,27 @@ vi.mock('./webgpu-renderer.ts', () => ({
 
 vi.mock('./layer.ts', () => ({
   Layer: class {
-    constructor() {
+    constructor(_renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange) {
       runtime.createdLayers.push(this);
+      this.onMaterialChange = onMaterialChange;
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.lastViewer = { copyFrom: () => {} };
       this.cleaned = false;
       this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
       this.usesFallbackPipeline = false;
+      this.animationEnabled = false;
     }
     getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline }; }
+    _isAnimationEnabled() { return this.animationEnabled; }
     getBrush() { return this.brush; }
     setBrush(brush) { this.brush = brush; }
     async importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
       this.usesFallbackPipeline = runtime.fallbackLayerImportCalls.includes(runtime.layerImportCalls);
+      this.animationEnabled = runtime.animationLayerImportCalls.includes(runtime.layerImportCalls);
       this.file = file;
+      if (runtime.layerImportGate) await runtime.layerImportGate;
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
       return { shaderVersionWarning: runtime.layerImportWarnings[runtime.layerImportCalls - 1] ?? null };
     }
@@ -82,6 +89,8 @@ beforeEach(() => {
   runtime.layerImportErrorAt = null;
   runtime.fallbackLayerImportCalls = [];
   runtime.layerImportWarnings = [];
+  runtime.animationLayerImportCalls = [];
+  runtime.layerImportGate = null;
   runtime.createdLayers = [];
   runtime.rendererDeviceLost = null;
 });
@@ -419,6 +428,23 @@ test('N1Paper 导入后汇总使用 fallback pipeline 的 Layer', async () => {
   ] }));
 
   expect(paper.getShaderFallbackLayers().map((layer) => layer.id)).toEqual(['bottom', 'top']);
+});
+
+test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总', async () => {
+  const paper = importEditor();
+  let releaseImport;
+  runtime.animationLayerImportCalls = [1];
+  runtime.layerImportGate = new Promise((resolve) => { releaseImport = resolve; });
+
+  const pending = paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'candidate', file: layerFile(0) },
+  ] }));
+  await Promise.resolve();
+  expect(paper._getDynamicLayerCount()).toBe(0);
+
+  releaseImport();
+  await pending;
+  expect(paper._getDynamicLayerCount()).toBe(1);
 });
 
 test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 contentchange', async () => {

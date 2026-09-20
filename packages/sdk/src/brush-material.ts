@@ -30,6 +30,7 @@ const MATERIAL_VERSION = 3 as const;
 interface PreparedShaderSource {
     candidate: unknown;
     diagnostics: readonly ShaderCompilationDiagnostic[];
+    animationEnabled: boolean;
 }
 
 interface BrushMaterialOwner {
@@ -48,10 +49,16 @@ interface BrushMaterialState {
     shaderApiVersion: typeof SHADER_API_VERSION;
     shaderSource: string;
     shaderCompilationDiagnostics: readonly ShaderCompilationDiagnostic[];
+    animationEnabled: boolean;
 }
 
 interface RuntimeBrushMaterialInternals {
-    _commitShaderSource(source: string, diagnostics?: readonly ShaderCompilationDiagnostic[]): void;
+    _commitShaderSource(
+        source: string,
+        diagnostics?: readonly ShaderCompilationDiagnostic[],
+        animationEnabled?: boolean,
+    ): void;
+    _isAnimationEnabled(): boolean;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -70,6 +77,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         shaderApiVersion: SHADER_API_VERSION,
         shaderSource: DEFAULT_WGSL_SOURCE,
         shaderCompilationDiagnostics: Object.freeze([]),
+        animationEnabled: false,
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
@@ -80,9 +88,19 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
     isUsingFallbackPipeline(): boolean { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics.length > 0; }
     getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[] { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics; }
-    _commitShaderSource(source: string, diagnostics: readonly ShaderCompilationDiagnostic[] = []): void {
+    _commitShaderSource(
+        source: string,
+        diagnostics: readonly ShaderCompilationDiagnostic[] = [],
+        animationEnabled = false,
+    ): void {
         this._state.shaderSource = source;
         this._state.shaderCompilationDiagnostics = Object.freeze(diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
+        this._state.animationEnabled = animationEnabled;
+    }
+
+    _isAnimationEnabled(): boolean {
+        this._owner.assertAlive();
+        return this._state.animationEnabled;
     }
 
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void> {
@@ -106,10 +124,12 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
 
         let candidate: unknown;
         let diagnostics: readonly ShaderCompilationDiagnostic[] = Object.freeze([]);
+        let animationEnabled = false;
         if (this._owner.prepareShaderSource) {
             const prepared = await this._owner.prepareShaderSource(shaderSource);
             candidate = prepared.candidate;
             diagnostics = Object.freeze(prepared.diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
+            animationEnabled = prepared.animationEnabled;
         } else await this._owner.updateShaderSource?.(shaderSource);
 
         this._owner.assertAlive();
@@ -117,6 +137,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         this._owner.commitShaderSource?.(shaderSource, candidate);
         this._state.shaderSource = shaderSource;
         this._state.shaderCompilationDiagnostics = diagnostics;
+        this._state.animationEnabled = animationEnabled;
         this._owner.onMaterialChange?.();
     }
 

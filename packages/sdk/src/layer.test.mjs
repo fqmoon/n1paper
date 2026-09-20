@@ -5,7 +5,7 @@ import { test, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { Layer } from './layer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
-import { ShaderCompilationError } from './shader-abi.ts';
+import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.ts';
 
 let device;
 let mockWasmModule;
@@ -157,6 +157,29 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(layer._wasmDrawingCtx).toBe(0);
 });
 
+test('文件头 animation directive 只扫描连续精确的 n1paper 行', () => {
+    const cases = [
+        ['// @n1paper animation on', true, 0],
+        ['// @n1paper animation off', false, 0],
+        ['fn main() {}', false, 0],
+        ['// @n1paper animation on\n\n// @n1paper animation off', true, 0],
+        ['// @n1paper animation on\n// ordinary comment\n// @n1paper animation off', true, 0],
+        ['// @n1paper animation on\nenable f16\n// @n1paper animation off', true, 0],
+        ['// @n1paper animation ON', false, 1],
+        ['// @n1paper animation maybe', false, 1],
+        ['// @n1paper animation on\n// @n1paper animation off', false, 1],
+    ];
+
+    for (const [source, animationEnabled, diagnosticCount] of cases) {
+        const result = scanShaderAnimationDirective(source);
+        expect(result.animationEnabled).toBe(animationEnabled);
+        expect(result.diagnostics).toHaveLength(diagnosticCount);
+    }
+
+    expect(scanShaderAnimationDirective('// @n1paper animation on\n// @n1paper animation off').diagnostics[0].message)
+        .toContain('Duplicate');
+});
+
 test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const material = layer.getBrushMaterial();
@@ -180,6 +203,47 @@ test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async
     mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
     layer.destroy();
     expect(oldSource).toContain('@vertex');
+});
+
+test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终关闭', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const material = layer.getBrushMaterial();
+
+    await material.setShaderSource('// @n1paper animation on\nvalid shader');
+    expect(layer._isAnimationEnabled()).toBe(true);
+
+    let releaseCandidate;
+    mockRenderer.getStrokePipeline = () => new Promise((resolve) => { releaseCandidate = resolve; });
+    const pending = material.setShaderSource('// @n1paper animation off\npending shader');
+    await Promise.resolve();
+    expect(layer._isAnimationEnabled()).toBe(true);
+    releaseCandidate({ shaderSource: 'pending shader' });
+    await pending;
+    expect(layer._isAnimationEnabled()).toBe(false);
+
+    const gpuDiagnostics = [{ line: null, column: null, message: 'pipeline rejected' }];
+    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(gpuDiagnostics); };
+    await expect(material.setShaderSource('// @n1paper animation on\ngpu fallback')).resolves.toBeUndefined();
+    expect(layer._isAnimationEnabled()).toBe(false);
+    expect(material.isUsingFallbackPipeline()).toBe(true);
+    expect(material.getShaderCompilationDiagnostics()).toEqual(gpuDiagnostics);
+
+    layer.destroy();
+});
+
+test('Layer 将无效 animation directive 作为可恢复 fallback，并保留诊断', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const material = layer.getBrushMaterial();
+    const invalidSource = '// @n1paper animation on\n// @n1paper animation off\nshader';
+
+    await expect(material.setShaderSource(invalidSource)).resolves.toBeUndefined();
+    expect(material.getShaderSource()).toBe(invalidSource);
+    expect(material.isUsingFallbackPipeline()).toBe(true);
+    expect(material.getShaderCompilationDiagnostics()[0].message).toContain('Duplicate');
+    expect(layer._isAnimationEnabled()).toBe(false);
+    expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
+
+    layer.destroy();
 });
 
 test('Layer 将可恢复 shader 编译失败提交为默认 pipeline fallback', async () => {

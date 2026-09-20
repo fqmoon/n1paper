@@ -14,6 +14,62 @@ export interface ShaderCompilationDiagnostic {
     message: string;
 }
 
+export interface ShaderAnimationDirective {
+    /** Whether the source requests a continuous animation frame. */
+    animationEnabled: boolean;
+    /** Recoverable file-header directive diagnostics. */
+    diagnostics: readonly ShaderCompilationDiagnostic[];
+}
+
+const INVALID_ANIMATION_DIRECTIVE_MESSAGE =
+    'Invalid @n1paper animation directive; expected exactly "// @n1paper animation on" or "// @n1paper animation off".';
+const DUPLICATE_ANIMATION_DIRECTIVE_MESSAGE =
+    'Duplicate @n1paper animation directive; only one animation declaration is allowed.';
+
+/**
+ * Reads only the contiguous n1paper directive block at the source beginning.
+ * A non-directive line ends the block, while malformed n1paper directives are
+ * recoverable candidate errors so the source can remain available to the UI.
+ */
+export function scanShaderAnimationDirective(source: string): ShaderAnimationDirective {
+    const diagnostics: ShaderCompilationDiagnostic[] = [];
+    let animationEnabled = false;
+    let hasAnimationDirective = false;
+    const lines = source.split('\n');
+
+    for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
+        if (!line.startsWith('// @n1paper')) break;
+        if (!(line === '// @n1paper' || line.startsWith('// @n1paper '))) break;
+
+        const isAnimationDirective = line === '// @n1paper animation on' || line === '// @n1paper animation off';
+        if (!isAnimationDirective) {
+            diagnostics.push({
+                line: index + 1,
+                column: 1,
+                message: INVALID_ANIMATION_DIRECTIVE_MESSAGE,
+            });
+            continue;
+        }
+
+        if (hasAnimationDirective) {
+            diagnostics.push({
+                line: index + 1,
+                column: 1,
+                message: DUPLICATE_ANIMATION_DIRECTIVE_MESSAGE,
+            });
+            continue;
+        }
+        hasAnimationDirective = true;
+        animationEnabled = line === '// @n1paper animation on';
+    }
+
+    return {
+        animationEnabled: diagnostics.length === 0 && animationEnabled,
+        diagnostics: Object.freeze(diagnostics.map((diagnostic) => Object.freeze(diagnostic))),
+    };
+}
+
 /** A user shader candidate was rejected while the renderer itself remains usable. */
 export class ShaderCompilationError extends Error {
     readonly diagnostics: readonly ShaderCompilationDiagnostic[];

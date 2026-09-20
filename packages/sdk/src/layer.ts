@@ -10,16 +10,27 @@ import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
 import { createBrushMaterial } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
-import { ShaderCompilationError } from './shader-abi.js';
+import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
 interface BrushMaterialWithCommit extends BrushMaterial {
-    _commitShaderSource(source: string, diagnostics?: readonly ShaderCompilationDiagnostic[]): void;
+    _commitShaderSource(
+        source: string,
+        diagnostics?: readonly ShaderCompilationDiagnostic[],
+        animationEnabled?: boolean,
+    ): void;
+    _isAnimationEnabled(): boolean;
 }
 
 interface PreparedStrokePipeline {
     pipeline: GPURenderPipeline;
     diagnostics: readonly ShaderCompilationDiagnostic[];
+    animationEnabled: boolean;
+}
+
+interface PreparedStrokePipelineCandidate {
+    pipeline: GPURenderPipeline;
+    animationEnabled: boolean;
 }
 
 export interface LayerShaderVersionWarning {
@@ -112,9 +123,19 @@ export class Layer {
             isStrokeActive: () => this._isPaperStrokeActive(),
             prepareShaderSource: async (source) => {
                 const prepared = await this._prepareStrokePipeline(source);
-                return { candidate: prepared.pipeline, diagnostics: prepared.diagnostics };
+                return {
+                    candidate: {
+                        pipeline: prepared.pipeline,
+                        animationEnabled: prepared.animationEnabled,
+                    } satisfies PreparedStrokePipelineCandidate,
+                    diagnostics: prepared.diagnostics,
+                    animationEnabled: prepared.animationEnabled,
+                };
             },
-            commitShaderSource: (_source, candidate) => { this._strokePipeline = candidate as GPURenderPipeline; },
+            commitShaderSource: (_source, candidate) => {
+                const prepared = candidate as PreparedStrokePipelineCandidate;
+                this._strokePipeline = prepared.pipeline;
+            },
             onMaterialChange: () => {
                 this.setNeedsRedraw(true);
                 this._onMaterialChange?.();
@@ -208,6 +229,12 @@ export class Layer {
     getBrushMaterial(): BrushMaterial {
         this._assertAlive();
         return this._brushMaterial;
+    }
+
+    /** Internal Paper hook; animation is derived from the committed Material only. */
+    _isAnimationEnabled(): boolean {
+        this._assertAlive();
+        return this._brushMaterial._isAnimationEnabled();
     }
 
     getBrush(): Brush {
@@ -463,7 +490,11 @@ export class Layer {
             this._wasmCtx = candidateCtx;
             this.renderContext = candidateRenderContext;
             this._strokePipeline = preparedPipeline.pipeline;
-            this._brushMaterial._commitShaderSource(shaderSource, preparedPipeline.diagnostics);
+            this._brushMaterial._commitShaderSource(
+                shaderSource,
+                preparedPipeline.diagnostics,
+                preparedPipeline.animationEnabled,
+            );
             this._brush = importedBrush;
             candidateCtx = 0;
             candidateRenderContext = null;
@@ -945,11 +976,21 @@ export class Layer {
     }
 
     private async _prepareStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<PreparedStrokePipeline> {
+        const animation = scanShaderAnimationDirective(shaderSource);
         try {
-            return { pipeline: await this._getStrokePipeline(shaderSource, shaderApiVersion), diagnostics: [] };
+            if (animation.diagnostics.length > 0) throw new ShaderCompilationError(animation.diagnostics);
+            return {
+                pipeline: await this._getStrokePipeline(shaderSource, shaderApiVersion),
+                diagnostics: [],
+                animationEnabled: animation.animationEnabled,
+            };
         } catch (error) {
             if (!(error instanceof ShaderCompilationError)) throw error;
-            return { pipeline: this.renderer.sdfPipeline, diagnostics: error.diagnostics };
+            return {
+                pipeline: this.renderer.sdfPipeline,
+                diagnostics: error.diagnostics,
+                animationEnabled: false,
+            };
         }
     }
 

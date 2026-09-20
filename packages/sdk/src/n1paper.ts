@@ -85,6 +85,8 @@ export class N1Paper {
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _deviceLostInfo: N1PaperDeviceLostInfo | null;
   private readonly _renderScheduler: RenderScheduler;
+  /** Derived from the current manager only; candidate import Layers are excluded. */
+  private _dynamicLayerCount: number;
   private _activeStroke: boolean;
   private _strokeBrush: Brush | null;
   destroyed: boolean;
@@ -116,6 +118,7 @@ export class N1Paper {
     this._eventListeners = new Map();
     this._deviceLostInfo = null;
     this._renderScheduler = new RenderScheduler((timestamp, reason) => this._renderOnce(timestamp, reason));
+    this._dynamicLayerCount = 0;
     this._activeStroke = false;
     this._strokeBrush = null;
     this.destroyed = false;
@@ -190,6 +193,7 @@ export class N1Paper {
       this.wasmModule,
       () => this._activeStroke,
       () => {
+        this._syncDynamicLayerState();
         this.requestRender();
         this._dispatchEvent('contentchange', 'material');
       },
@@ -222,6 +226,19 @@ export class N1Paper {
   }
   private _createPaperLayers(): void {
     this._paperLayers = new Map(this._layerManager.entries.map(({ id, layer }) => [id, this._createPaperLayer(id, layer)]));
+    this._syncDynamicLayerState();
+  }
+
+  /** Internal Stage 4 foundation: only committed current Layers are counted. */
+  private _syncDynamicLayerState(): void {
+    this._dynamicLayerCount = this._layerManager.layers.reduce(
+      (count, layer) => count + (typeof layer._isAnimationEnabled === 'function' && layer._isAnimationEnabled() ? 1 : 0),
+      0,
+    );
+  }
+
+  private _getDynamicLayerCount(): number {
+    return this._dynamicLayerCount;
   }
   private _invalidatePaperLayer(id: LayerId): void {
     const state = this._paperLayerStates.get(id);
@@ -252,6 +269,7 @@ export class N1Paper {
     const { id, layer } = this._layerManager.add(index);
     const paperLayer = this._createPaperLayer(id, layer);
     this._paperLayers.set(id, paperLayer);
+    this._syncDynamicLayerState();
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');
     return paperLayer;
@@ -262,6 +280,7 @@ export class N1Paper {
     const wasActive = id === this._layerManager.activeId;
     const removed = this._layerManager.remove(id);
     this._paperLayers.delete(id); this._invalidatePaperLayer(id); this._paperLayerStates.delete(id);
+    this._syncDynamicLayerState();
     this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     removed.layer.destroy(); this.requestRender(); this._dispatchEvent('contentchange', 'layerremove');
     if (wasActive) this._dispatchEvent('viewchange', 'layerremove');
@@ -508,6 +527,7 @@ export class N1Paper {
     for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
     this._paperLayers.clear(); this._paperLayerStates.clear();
     this._layerManager.destroy();
+    this._dynamicLayerCount = 0;
     this.renderer?.destroy();
     this.destroyed = true;
   }
