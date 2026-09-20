@@ -23,6 +23,8 @@ export type ShaderTemplateUpdate = Partial<ShaderTemplateDraft>;
 /** Stable identity for the default App-shipped system template. */
 export const SYSTEM_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000001';
 export const DEFAULT_SHADER_TEMPLATE_UUID = SYSTEM_SHADER_TEMPLATE_UUID;
+/** Stable identity for the App-shipped breathing system template. */
+export const BREATHING_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000002';
 
 export class ShaderTemplateReadOnlyError extends Error {
     constructor(uuid: string) {
@@ -117,7 +119,8 @@ export function normalizeShaderTemplateDraft(value: unknown): ShaderTemplateDraf
     }
     const record = value as Record<string, unknown>;
     const parsed = parseShaderTemplate({
-        uuid: '00000000-0000-4000-8000-000000000002',
+        // Validation-only placeholder; it must not alias a system template UUID.
+        uuid: '00000000-0000-4000-8000-000000000003',
         name: record.name,
         shaderSource: record.shaderSource,
         shaderApiVersion: record.shaderApiVersion,
