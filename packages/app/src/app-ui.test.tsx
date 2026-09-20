@@ -7,6 +7,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult } from 'n1paper';
 import indexHtml from '../index.html?raw';
 
+type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
+
 const mocks = vi.hoisted(() => {
   const deviceLostListeners = new Set<(event: unknown) => void>();
   const material = {
@@ -156,10 +158,10 @@ vi.mock('./sidebar/sidebar', () => ({
 }));
 vi.mock('./autosave-scheduler', () => ({
   AutosaveScheduler: class AutosaveScheduler {
-    saveCurrentPaper = () => Promise.resolve('saved' as const);
+    saveCurrentPaper: MockSaveCurrentPaper = () => Promise.resolve('saved' as const);
     discardPending = vi.fn();
     waitForIdle = vi.fn(async () => undefined);
-    constructor(options: { saveCurrentPaper: () => Promise<string> }) {
+    constructor(options: { saveCurrentPaper: MockSaveCurrentPaper }) {
       this.saveCurrentPaper = options.saveCurrentPaper;
       mocks.autosaveInstances.push(this);
     }
@@ -371,7 +373,7 @@ test('keeps the Sidebar available when the current Paper cannot be loaded', asyn
   expect(document.body.textContent).toContain('当前 Paper 无法加载，请切换或新建');
   expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
   expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull();
-  const saveCurrentPaper = (mocks.autosaveInstances[0] as { saveCurrentPaper(): Promise<string> }).saveCurrentPaper;
+  const saveCurrentPaper = (mocks.autosaveInstances[0] as { saveCurrentPaper: MockSaveCurrentPaper }).saveCurrentPaper;
   await expect(saveCurrentPaper()).resolves.toBe('deferred');
   expect(mocks.paper.exportPaperFile).not.toHaveBeenCalled();
   expect(mocks.workspace.savePaper).not.toHaveBeenCalled();
@@ -506,7 +508,7 @@ test('enters a terminal unavailable state when the Paper reports device loss', a
 
 test('uses the same bound current Paper save path for autosave and Device Lost', async () => {
   await renderReadyApp(makeStore());
-  const autosave = mocks.autosaveInstances[0] as { saveCurrentPaper(): Promise<string> };
+  const autosave = mocks.autosaveInstances[0] as { saveCurrentPaper: MockSaveCurrentPaper };
 
   await expect(autosave.saveCurrentPaper()).resolves.toBe('saved');
   await act(async () => {

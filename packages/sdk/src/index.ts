@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+/// <reference types="@webgpu/types" preserve="true" />
+
 export { N1Paper } from './n1paper.js';
 export type {
   N1PaperDeviceLostInfo,
