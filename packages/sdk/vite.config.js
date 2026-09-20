@@ -10,11 +10,13 @@ const wasmModes = new Set(['debug', 'release']);
 const shaderApiDocumentation = {
   name: 'shader-api-documentation',
   async generateBundle() {
-    this.emitFile({
-      type: 'asset',
-      fileName: 'shader-api-v3.md',
-      source: await readFile(new URL('./src/shader-api-v3.md', import.meta.url)),
-    });
+    for (const version of [4]) {
+      this.emitFile({
+        type: 'asset',
+        fileName: `shader-api-v${version}.md`,
+        source: await readFile(new URL(`./src/shader-api-v${version}.md`, import.meta.url)),
+      });
+    }
   },
 };
 

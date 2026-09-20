@@ -296,7 +296,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 3, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 4, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -322,7 +322,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 3,
+            shaderApiVersion: 4,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),
@@ -378,14 +378,14 @@ test('Layer 导入旧 Shader API 版本时按当前 Material ABI 编译并返回
     try {
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 4 },
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
         expect(pipelineRequests).toHaveLength(1);
-        expect(pipelineRequests[0].shaderApiVersion).toBe(3);
-        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(3);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(3);
+        expect(pipelineRequests[0].shaderApiVersion).toBe(4);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(4);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(4);
     } finally {
         mockRenderer.getStrokePipeline = previousPipelineFactory;
         source.destroy();

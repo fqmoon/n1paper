@@ -57,7 +57,7 @@ const POINTS_VERSION = 3;
 const STROKES_VERSION = 1;
 const BRUSH_VERSION = 1;
 const BRUSH_MATERIAL_VERSION = 3;
-const SHADER_API_VERSION = 3;
+const SHADER_API_VERSION = 4;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
 function incompatible(message: string): never { throw new RangeError(`Incompatible layer file: ${message}`); }

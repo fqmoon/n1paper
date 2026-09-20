@@ -36,8 +36,8 @@ const declarationFiles = [
   'webgpu-renderer.d.ts',
 ];
 const expectedFiles = mode === 'debug'
-  ? [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map', 'shader-api-v3.md'].sort()
-  : [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'shader-api-v3.md'].sort();
+  ? [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map', 'shader-api-v4.md'].sort()
+  : [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'shader-api-v4.md'].sort();
 if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
   throw new Error(`Unexpected SDK dist files: ${actualFiles.join(', ')}`);
 }

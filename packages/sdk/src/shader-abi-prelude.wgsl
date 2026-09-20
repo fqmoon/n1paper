@@ -34,6 +34,7 @@ struct N1Viewer {
 
 struct N1InternalSceneUniforms {
     resolution: vec2f,
+    time: vec2<u32>,
 };
 
 struct N1InternalViewer {
@@ -104,6 +105,7 @@ fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes[str
 fn n1_draw_bounds() -> N1Bounds { return N1Bounds(n1_internal_draw_bounds.xy, n1_internal_draw_bounds.zw); }
 fn n1_timeline_position() -> u32 { return n1_internal_timeline_position; }
 fn n1_resolution() -> vec2f { return n1_internal_scene.resolution; }
+fn n1_time() -> vec2<u32> { return n1_internal_scene.time; }
 fn n1_viewer() -> N1Viewer {
     return N1Viewer(n1_internal_viewer.x, n1_internal_viewer.y, n1_internal_viewer.zoom);
 }

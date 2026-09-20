@@ -95,6 +95,19 @@ test('enforces frame and render pass ordering', async () => {
   renderer.destroy();
 });
 
+test('writes render time at the Scene Uniform 8-byte offset when beginning a frame', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  renderer.beginFrame([0x89abcdef, 0x01234567]);
+  const write = device.queue.writeBuffer.mock.calls.at(-1);
+  expect(write[0]).toBe(renderer._sceneUniBuf);
+  expect(write[1]).toBe(8);
+  expect([...write[2]]).toEqual([0x89abcdef, 0x01234567]);
+  renderer.endFrame();
+  renderer.destroy();
+});
+
 test('selects a stroke pipeline for a render pass', async () => {
   const renderer = createRenderer();
   await renderer.init();

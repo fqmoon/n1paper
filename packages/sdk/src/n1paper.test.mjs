@@ -93,7 +93,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 3,
+      shaderApiVersion: 4,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),
@@ -390,7 +390,7 @@ test('N1Paper importPaperFile 使用 async Promise contract', async () => {
 test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', async () => {
   const paper = importEditor();
   runtime.layerImportWarnings = [
-    { fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
+    { fileShaderApiVersion: 2, materialShaderApiVersion: 4 },
   ];
 
   const result = await paper.importPaperFile(encodePaperFile({ layers: [
@@ -401,7 +401,7 @@ test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', asyn
   expect(result.shaderVersionWarnings).toEqual([{
     layerId: 'bottom',
     fileShaderApiVersion: 2,
-    materialShaderApiVersion: 3,
+    materialShaderApiVersion: 4,
   }]);
   expect(Object.isFrozen(result)).toBe(true);
   expect(Object.isFrozen(result.shaderVersionWarnings)).toBe(true);

@@ -1,9 +1,9 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader API v3
+# Shader API v4
 
-Shader API v3 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v3 不承诺与旧 Shader API source 兼容；旧 Material schema 会被拒绝导入。文件中声明的 `shaderApiVersion` 与 runtime v3 不一致时，导入会报告 warning，并仍按 v3 尝试编译 source；这不构成 source 自动迁移或 ABI 兼容承诺。
+Shader API v4 是编写 n1paper BrushMaterial WGSL 的公开接口。Shader module 必须提供 `n1_vertex_main` vertex entry point 和 `n1_fragment_main` fragment entry point。v4 不承诺与旧 Shader API source 兼容；旧 Material schema 会被拒绝导入。文件中声明的 `shaderApiVersion` 与 runtime v4 不一致时，导入会报告 warning，并仍按 v4 尝试编译 source；这不构成 source 自动迁移或 ABI 兼容承诺。
 
 所有坐标与 bounds 均使用 world unit。API 中的 index 仅在相应 `count` 返回的范围内有效。
 
@@ -115,13 +115,25 @@ let visible = n1_stroke_created_at(stroke) <= n1_timeline_position()
 ```wgsl
 fn n1_draw_bounds() -> N1Bounds;
 fn n1_resolution() -> vec2f;
+fn n1_time() -> vec2<u32>;
 fn n1_viewer() -> N1Viewer;
 ```
 
 - `n1_draw_bounds`：当前 draw 的宿主 reference raster bounds，不构成 clipping；Shader 可以忽略或扩展它。vertex stage 必须为所有可能产生 coverage 的像素生成相应的 raster geometry。若 Material 在 Point `referenceRadius` 之外绘制，必须在此处自行扩张，并负责其 GPU bounds 与 culling 正确性。CPU eraser 仍仅按 `referenceRadius` 命中，因此自定义 Material 的视觉范围可以与 eraser 命中范围不一致。空 draw 的 bounds 为 `(0, 0)` 至 `(0, 0)`。
 - `n1_resolution`：render target 的像素尺寸。
+- `n1_time`：当前实际 render frame 的 Unix epoch 整数 microsecond，编码为 low/high `u32`。vertex 与 fragment entry point 均可调用；它不保持 RAF，动画必须通过文件头 directive 请求。
 - `n1_viewer`：返回当前 viewer。Shader 负责结合 viewer 与 resolution 计算 world、view 和 WebGPU clip coordinate 之间的转换，以及一个水平 render-target pixel 对应的 world unit 大小。
 
 ## 使用限制
 
-`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v3，兼容性不受保证。
+`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v4，兼容性不受保证。
+
+## 动画声明
+
+动画是 host 调度 metadata，而非 WGSL runtime API。仅在文件开头连续的 `// @n1paper ...` directive 区块中识别：
+
+```wgsl
+// @n1paper animation on
+```
+
+`on` 请求动画，`off` 或缺失时关闭。遇到任意非 directive 行即停止扫描；同一 directive 区块中重复 `animation` 是无效配置。

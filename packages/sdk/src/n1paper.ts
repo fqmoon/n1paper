@@ -53,6 +53,7 @@ export type PaperEvent =
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
 import { RenderScheduler } from './render-scheduler.js';
+import type { RenderFrameReason } from './render-scheduler.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
 
@@ -114,7 +115,7 @@ export class N1Paper {
     });
     this._eventListeners = new Map();
     this._deviceLostInfo = null;
-    this._renderScheduler = new RenderScheduler(() => this._renderOnce());
+    this._renderScheduler = new RenderScheduler((timestamp, reason) => this._renderOnce(timestamp, reason));
     this._activeStroke = false;
     this._strokeBrush = null;
     this.destroyed = false;
@@ -479,12 +480,17 @@ export class N1Paper {
     if (this.destroyed || this._deviceLostInfo) return;
     this._renderScheduler.requestFrame();
   }
-  _renderOnce() {
+  _renderOnce(rafTimestamp: number, _reason: RenderFrameReason) {
     if (this.destroyed || this._deviceLostInfo || !this.renderer) return;
+    const timestampUs = Math.round((performance.timeOrigin + rafTimestamp) * 1000);
+    const time: [low: number, high: number] = [
+      timestampUs >>> 0,
+      Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
+    ];
     let needsClear = false;
     const layers = this._layerManager.layers;
     layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
-    this.renderer.beginFrame(needsClear);
+    this.renderer.beginFrame(time, needsClear);
     layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
     this.renderer.compositeLayers(layers); this.renderer.endFrame(null);
   }

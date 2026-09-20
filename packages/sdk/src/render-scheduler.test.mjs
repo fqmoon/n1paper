@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test, vi } from 'vitest';
-import { RenderScheduler } from './render-scheduler.ts';
+import { RenderFrameReason, RenderScheduler } from './render-scheduler.ts';
 
 function createDriver(render) {
   let nextHandle = 1;
@@ -42,7 +42,7 @@ test('RenderScheduler 合并多个普通请求并在一帧后停止', () => {
   callback(16);
 
   expect(render).toHaveBeenCalledOnce();
-  expect(render).toHaveBeenCalledWith(16);
+  expect(render).toHaveBeenCalledWith(16, RenderFrameReason.Ordinary);
   expect(driver.scheduler.hasPendingFrame).toBe(false);
 });
 
@@ -93,6 +93,7 @@ test('RenderScheduler continuous source 在每次 RAF 后继续调度', () => {
   firstCallback(16);
 
   expect(render).toHaveBeenCalledOnce();
+  expect(render).toHaveBeenCalledWith(16, RenderFrameReason.Continuous);
   expect(driver.requestAnimationFrame).toHaveBeenCalledTimes(2);
   expect(driver.scheduler.hasPendingFrame).toBe(true);
 
@@ -137,6 +138,7 @@ test('RenderScheduler continuous source 与普通请求同帧只 render 一次',
   callback(16);
 
   expect(render).toHaveBeenCalledOnce();
+  expect(render).toHaveBeenCalledWith(16, RenderFrameReason.Ordinary | RenderFrameReason.Continuous);
   expect(driver.requestAnimationFrame).toHaveBeenCalledTimes(2);
   source.release();
   expect(driver.scheduler.hasPendingFrame).toBe(false);
@@ -189,8 +191,8 @@ test('RenderScheduler 15 FPS continuous source 跳过未到时间的 RAF', () =>
   runFrame(driver, 5, 67);
 
   expect(render).toHaveBeenCalledTimes(2);
-  expect(render).toHaveBeenNthCalledWith(1, 0);
-  expect(render).toHaveBeenNthCalledWith(2, 67);
+  expect(render).toHaveBeenNthCalledWith(1, 0, RenderFrameReason.Continuous);
+  expect(render).toHaveBeenNthCalledWith(2, 67, RenderFrameReason.Continuous);
 });
 
 test('RenderScheduler frameRate=0 在每个 RAF 都允许 continuous render', () => {
@@ -216,7 +218,7 @@ test('RenderScheduler 多个 source 按最高 continuous FPS 调度', () => {
   runFrame(driver, 3, 17);
 
   expect(render).toHaveBeenCalledTimes(2);
-  expect(render).toHaveBeenNthCalledWith(2, 17);
+  expect(render).toHaveBeenNthCalledWith(2, 17, RenderFrameReason.Continuous);
 });
 
 test('RenderScheduler 普通请求绕过 FPS gating 并重置 continuous 时钟', () => {
@@ -231,6 +233,7 @@ test('RenderScheduler 普通请求绕过 FPS gating 并重置 continuous 时钟'
   driver.scheduler.requestFrame();
   runFrame(driver, 3, 48);
   expect(render).toHaveBeenCalledTimes(2);
+  expect(render).toHaveBeenNthCalledWith(2, 48, RenderFrameReason.Ordinary);
 
   runFrame(driver, 4, 99);
   expect(render).toHaveBeenCalledTimes(2);

@@ -6,6 +6,17 @@ export interface RenderSchedulerOptions {
   cancelAnimationFrame?: (handle: number) => void;
 }
 
+/** @internal Bitmask describing why a scheduled render callback is executing. */
+export const RenderFrameReason = {
+  Ordinary: 1 << 0,
+  Continuous: 1 << 1,
+  // Convenience alias for Ordinary | Continuous, not an independent reason.
+  Mixed: (1 << 0) | (1 << 1),
+} as const;
+
+/** @internal A non-empty combination of known render reasons. */
+export type RenderFrameReason = (typeof RenderFrameReason)[keyof typeof RenderFrameReason];
+
 /** Configuration for a continuous render source. */
 export interface ContinuousRenderSourceOptions {
   /** 0 means display-rate; positive values are the maximum continuous FPS. */
@@ -35,7 +46,7 @@ function normalizeFrameRate(frameRate: number | undefined): number {
 
 /** Schedules ordinary requests and independently owned continuous render sources. */
 export class RenderScheduler {
-  private readonly _render: (timestamp: number) => void;
+  private readonly _render: (timestamp: number, reason: RenderFrameReason) => void;
   private readonly _requestAnimationFrame: (callback: (timestamp: number) => void) => number;
   private readonly _cancelAnimationFrame: (handle: number) => void;
   private readonly _continuousSources = new Set<SourceState>();
@@ -45,7 +56,7 @@ export class RenderScheduler {
   private _generation = 0;
   private _stopped = false;
 
-  constructor(render: (timestamp: number) => void, options: RenderSchedulerOptions = {}) {
+  constructor(render: (timestamp: number, reason: RenderFrameReason) => void, options: RenderSchedulerOptions = {}) {
     this._render = render;
     this._requestAnimationFrame = options.requestAnimationFrame
       ?? ((callback) => globalThis.requestAnimationFrame(callback));
@@ -136,16 +147,20 @@ export class RenderScheduler {
 
         // A source can have been released between scheduling and callback
         // delivery. Avoid rendering a stale continuous-only frame.
-        const shouldRender = this._ordinaryRequestPending
-          || (this._hasContinuousSource() && this._isContinuousFrameDue(timestamp));
-        if (!shouldRender) {
+        const hasOrdinaryRequest = this._ordinaryRequestPending;
+        const hasDueContinuousFrame = this._hasContinuousSource() && this._isContinuousFrameDue(timestamp);
+        if (!hasOrdinaryRequest && !hasDueContinuousFrame) {
           if (!this._stopped && this._hasContinuousSource()) this._scheduleFrame();
           return;
         }
 
+        const reason = (
+          (hasOrdinaryRequest ? RenderFrameReason.Ordinary : 0)
+          | (hasDueContinuousFrame ? RenderFrameReason.Continuous : 0)
+        ) as RenderFrameReason;
         this._ordinaryRequestPending = false;
         try {
-          this._render(timestamp);
+          this._render(timestamp, reason);
           this._lastRenderAt = timestamp;
         } finally {
           // requestFrame() called from render already owns the next RAF.

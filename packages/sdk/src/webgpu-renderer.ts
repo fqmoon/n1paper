@@ -207,7 +207,7 @@ export class WebGPURenderer {
         });
 
         this._sceneUniBuf = this.device.createBuffer({
-            size: 8,
+            size: 16,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
 
@@ -421,13 +421,15 @@ export class WebGPURenderer {
         this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution);
     }
 
-    beginFrame(clear = false): void {
+    beginFrame(time: readonly [low: number, high: number] = [0, 0], clear = false): void {
         this._assertReady();
         if (this.currentEncoder) {
             throw new Error('A render frame is already active');
         }
         void clear;
-        this.currentEncoder = this.device.createCommandEncoder();
+        const encoder = this.device.createCommandEncoder();
+        this.device.queue.writeBuffer(this._sceneUniBuf, 8, new Uint32Array(time));
+        this.currentEncoder = encoder;
     }
 
     endFrame(activeTex: GPUTexture | null = null): void {
