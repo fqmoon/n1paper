@@ -76,6 +76,7 @@ vi.mock('./layer.ts', () => ({
 }));
 
 import { LayerManager } from './layer-manager.ts';
+import { RenderFrameReason } from './render-scheduler.ts';
 import { N1Paper } from './n1paper.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
@@ -138,6 +139,15 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   return paper;
 }
 
+function fakeContinuousSource() {
+  return {
+    active: true,
+    frameRate: 30,
+    setFrameRate: vi.fn(),
+    release: vi.fn(),
+  };
+}
+
 function editor(count = 2) {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   paper.renderer = { device: {}, context: {}, destroy() {} };
@@ -178,6 +188,54 @@ test('N1Paper 不公开已移除的图层 API', () => {
   for (const property of ['activeLayerIndex', 'addLayer', 'removeLayer', 'moveLayer', 'setActiveLayerId', 'setActiveLayer']) {
     expect(property in paper).toBe(false);
   }
+});
+
+test('N1Paper animation frame rate 校验并默认关闭', () => {
+  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+
+  expect(paper._animationFrameRate).toBe(0);
+  for (const value of [null, undefined, '30', NaN, -1, -Infinity]) {
+    expect(() => paper.setAnimationFrameRate(value)).toThrow(RangeError);
+  }
+  expect(() => paper.setAnimationFrameRate(0)).not.toThrow();
+  expect(() => paper.setAnimationFrameRate(30)).not.toThrow();
+  expect(() => paper.setAnimationFrameRate(Infinity)).not.toThrow();
+});
+
+test('N1Paper 只为 dynamic Layer 创建唯一 source，并映射 Infinity 到 display-rate sentinel', () => {
+  const paper = importEditor();
+  const source = fakeContinuousSource();
+  const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
+
+  paper.setAnimationFrameRate(24);
+  expect(createSource).not.toHaveBeenCalled();
+
+  paper._layerManager.layers[0].animationEnabled = true;
+  paper._syncDynamicLayerState();
+  expect(createSource).toHaveBeenCalledOnce();
+  expect(createSource).toHaveBeenCalledWith({ frameRate: 24 });
+  expect(paper._continuousRenderSource).toBe(source);
+
+  paper.setAnimationFrameRate(60);
+  expect(source.setFrameRate).toHaveBeenLastCalledWith(60);
+  paper.setAnimationFrameRate(Infinity);
+  expect(source.setFrameRate).toHaveBeenLastCalledWith(0);
+});
+
+test('N1Paper 最后一个 dynamic Layer 消失时释放 source', () => {
+  const paper = importEditor();
+  const source = fakeContinuousSource();
+  vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
+  paper._layerManager.layers.forEach((layer) => { layer.animationEnabled = true; });
+  paper._syncDynamicLayerState();
+  paper.setAnimationFrameRate(30);
+
+  paper.layers.remove(paper.layers.items[0]);
+  expect(source.release).not.toHaveBeenCalled();
+  paper._layerManager.layers[0].animationEnabled = false;
+  paper._syncDynamicLayerState();
+  expect(source.release).toHaveBeenCalledOnce();
+  expect(paper._continuousRenderSource).toBeNull();
 });
 
 test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
@@ -226,6 +284,39 @@ test('N1Paper device loss 后无 active stroke 时仍可导出 Paper', async () 
   runtime.rendererDeviceLost({ reason: 'unknown', message: 'GPU reset by the driver' });
 
   expect(() => paper.exportPaperFile()).not.toThrow();
+});
+
+test('N1Paper device loss 后释放 source 且绝不重建', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  const source = fakeContinuousSource();
+  const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
+  paper._layerManager.layers[0].animationEnabled = true;
+  paper._syncDynamicLayerState();
+  paper.setAnimationFrameRate(30);
+  expect(createSource).toHaveBeenCalledOnce();
+
+  runtime.rendererDeviceLost({ reason: 'unknown', message: 'GPU reset by the driver' });
+  expect(source.release).toHaveBeenCalledOnce();
+  expect(paper._continuousRenderSource).toBeNull();
+
+  paper.setAnimationFrameRate(60);
+  paper._syncDynamicLayerState();
+  expect(createSource).toHaveBeenCalledOnce();
+});
+
+test('N1Paper destroy 释放 source 且后续配置不重建', () => {
+  const paper = importEditor();
+  const source = fakeContinuousSource();
+  const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
+  paper._layerManager.layers[0].animationEnabled = true;
+  paper._syncDynamicLayerState();
+  paper.setAnimationFrameRate(30);
+  paper.destroy();
+
+  expect(source.release).toHaveBeenCalledOnce();
+  expect(paper._continuousRenderSource).toBeNull();
+  paper.setAnimationFrameRate(60);
+  expect(createSource).toHaveBeenCalledOnce();
 });
 
 test('N1Paper 初始化期间发生 GPU device loss 仍会回放诊断信息', async () => {
@@ -430,8 +521,11 @@ test('N1Paper 导入后汇总使用 fallback pipeline 的 Layer', async () => {
   expect(paper.getShaderFallbackLayers().map((layer) => layer.id)).toEqual(['bottom', 'top']);
 });
 
-test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总', async () => {
+test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总或 source', async () => {
   const paper = importEditor();
+  const source = fakeContinuousSource();
+  const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
+  paper.setAnimationFrameRate(30);
   let releaseImport;
   runtime.animationLayerImportCalls = [1];
   runtime.layerImportGate = new Promise((resolve) => { releaseImport = resolve; });
@@ -441,10 +535,63 @@ test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总', a
   ] }));
   await Promise.resolve();
   expect(paper._getDynamicLayerCount()).toBe(0);
+  expect(createSource).not.toHaveBeenCalled();
 
   releaseImport();
   await pending;
   expect(paper._getDynamicLayerCount()).toBe(1);
+  expect(createSource).toHaveBeenCalledOnce();
+});
+
+test('N1Paper 纯 continuous tick 只刷新 dynamic Layer 但始终 composite 全部 Layer', () => {
+  const paper = importEditor();
+  const layers = paper._layerManager.layers;
+  layers[0].animationEnabled = true;
+  layers[1].animationEnabled = false;
+  const renderer = {
+    beginFrame: vi.fn(),
+    compositeLayers: vi.fn(),
+    endFrame: vi.fn(),
+  };
+  paper.renderer = renderer;
+  const dynamicRender = vi.spyOn(layers[0], 'render');
+  const staticRender = vi.spyOn(layers[1], 'render');
+
+  paper._renderOnce(100, RenderFrameReason.Continuous);
+
+  expect(renderer.beginFrame).toHaveBeenCalledOnce();
+  expect(renderer.beginFrame.mock.calls[0][0]).toHaveLength(2);
+  expect(dynamicRender).toHaveBeenCalledWith(true);
+  expect(staticRender).not.toHaveBeenCalled();
+  expect(renderer.compositeLayers).toHaveBeenCalledOnce();
+  expect(renderer.compositeLayers).toHaveBeenCalledWith(layers);
+  expect(renderer.endFrame).toHaveBeenCalledWith(null);
+});
+
+test('N1Paper ordinary 与 mixed frame 保留所有 Layer 的普通渲染路径', () => {
+  for (const reason of [RenderFrameReason.Ordinary, RenderFrameReason.Mixed]) {
+    const paper = importEditor();
+    const layers = paper._layerManager.layers;
+    layers[0].animationEnabled = true;
+    layers[1].animationEnabled = false;
+    const renderer = {
+      beginFrame: vi.fn(),
+      compositeLayers: vi.fn(),
+      endFrame: vi.fn(),
+    };
+    paper.renderer = renderer;
+    const dynamicRender = vi.spyOn(layers[0], 'render');
+    const staticRender = vi.spyOn(layers[1], 'render');
+
+    paper._renderOnce(100, reason);
+
+    expect(renderer.beginFrame).toHaveBeenCalledOnce();
+    expect(renderer.beginFrame.mock.calls[0][0]).toHaveLength(2);
+    expect(dynamicRender).toHaveBeenCalledOnce();
+    expect(staticRender).toHaveBeenCalledOnce();
+    expect(renderer.compositeLayers).toHaveBeenCalledWith(layers);
+    expect(renderer.endFrame).toHaveBeenCalledWith(null);
+  }
 });
 
 test('N1Paper 导入相同 ID 的重排图层且 Viewer 未变化时只发送 contentchange', async () => {

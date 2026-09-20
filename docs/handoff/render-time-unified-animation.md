@@ -5,7 +5,7 @@
 
 ## 状态
 
-阶段 1「Scheduler 帧上下文」与阶段 2「Render Time 与 Shader API v4」已实施并通过验证。阶段 3 至阶段 5 尚未实施。后续会话应以本文作为当前任务的计划、实际进度与验收依据。
+阶段 1「Scheduler 帧上下文」至阶段 5「动画 tick 的 Layer 选择」均已实施。阶段 5 的 App 集中默认配置为 30 FPS。后续会话应以本文作为已完成的实现记录与验收依据；本任务没有后续待实施阶段。
 
 ## 已实施进度
 
@@ -17,7 +17,7 @@
 - `Continuous = 2`：只有 due continuous tick；
 - `Ordinary | Continuous = 3`：同一 callback 同时消费 ordinary request 与 due continuous tick。`Mixed` 仅是该组合值的便利别名，不是第三个独立原因。
 
-`N1Paper` 已接收 timestamp 与 reason 并传入 `_renderOnce()`，本阶段尚未据此改变渲染路径。`RenderFrameReason` 仅是 Scheduler → Paper 的内部类型，未从 SDK package public export 导出。
+`N1Paper` 已接收 timestamp 与 reason 并传入 `_renderOnce()`；阶段 5 已据此在纯 continuous tick 选择 dynamic Layer。`RenderFrameReason` 仅是 Scheduler → Paper 的内部类型，未从 SDK package public export 导出。
 
 已修改：
 
@@ -53,6 +53,41 @@ Shader API 已升级为 v4：prelude 公开 vertex / fragment 均可调用的 `n
 
 - `npm test -- packages/sdk/src/webgpu-renderer.test.mjs packages/sdk/src/layer.test.mjs packages/sdk/src/paper-file/layer-file.test.mjs packages/sdk/src/n1paper.test.mjs packages/sdk/src/brush-material.test.mjs`：163 tests passed；
 - `npm run typecheck --workspace=n1paper`：passed。
+
+### 阶段 3：文件头 directive 与 Material 有效状态
+
+已实现连续文件头 `// @n1paper ...` directive 区块的 host 扫描。仅精确的 `animation on` / `animation off` 有效；空行、普通注释、WGSL directive 或代码均停止扫描；重复或非法 animation directive 作为 recoverable candidate failure 提交默认 fallback。
+
+动画 marker 已纳入 BrushMaterial 的 candidate → commit / fallback 事务：pending 时保留旧有效 marker，成功 candidate 与 pipeline 一起提交新 marker，directive 无效或 GPU 编译 fallback 的有效 marker 均为 false。Layer 仅以内部查询向 Paper 提供该状态；导入候选 Layer 不会计入当前 Paper。
+
+已修改：
+
+- `packages/sdk/src/shader-abi.ts`
+- `packages/sdk/src/brush-material.ts`
+- `packages/sdk/src/layer.ts`
+- `packages/sdk/src/n1paper.ts`
+- `packages/sdk/src/layer.test.mjs`
+- `packages/sdk/src/n1paper.test.mjs`
+
+### 阶段 4：Paper 级唯一 continuous source
+
+已新增 `N1Paper.setAnimationFrameRate(frameRate)`：`0` 关闭、有限正数限制最高 FPS、`Infinity` 映射为 Scheduler 的 `0` display-rate sentinel；非 number、`NaN` 与负数同步抛出 `RangeError`。SDK 默认关闭动画。
+
+Paper 依据当前 manager 的有效 dynamic Layer 汇总维护唯一 continuous source。在 Material 提交或 fallback、Layer 增删、newPaper、导入成功交换、destroy 和 device lost 时同步或释放 source；候选导入不影响当前 Paper，device lost 后不会重建 source。
+
+### 阶段 5：动画 tick 的 Layer 选择与 App 配置
+
+`N1Paper._renderOnce()` 现在仅在 reason 严格等于 `Continuous` 时选择 dynamic Layer：每个 dynamic Layer 强制重绘，static Layer 跳过 `render()`；随后仍 composite 全部 Layer 的 `persistTex`。ordinary 与 mixed frame 保留原有全 Layer 普通渲染路径，Scene Time 仍在每个实际 frame 写入。
+
+App 在创建 `N1Paper` 成功后集中调用 `setAnimationFrameRate(30)`；未增加设置 UI 或持久化配置。
+
+阶段 3 至阶段 5 的最终验证：
+
+- 相关 SDK browser tests：94 tests passed；
+- App `app-ui.test.tsx`：21 tests passed；
+- `npm run typecheck --workspace=n1paper`：passed；
+- `git diff --check`：passed。
+- App typecheck 仍受既有 Shader API v3 mock、autosave 类型和 SDK dist WebGPU 类型错误阻塞，未在本任务修改。
 
 ## 目标
 
@@ -95,7 +130,7 @@ N1Paper.setAnimationFrameRate(frameRate: number): void
 - 此值是最高速率限制，不保证实际达到该 FPS；RAF、系统负载和后台节流均可能降低实际频率；
 - 普通 request 可以绕过动画 FPS gate。
 
-帧率是 Paper 级调度策略，不是 Layer 或 Material 属性。App 在一个集中位置配置该值；本任务不增加设置 UI 或持久化配置。SDK 默认不启用动画，除非调用方设置大于零的值。
+帧率是 Paper 级调度策略，不是 Layer 或 Material 属性。App 在一个集中位置配置为默认 30 FPS；本任务不增加设置 UI 或持久化配置。SDK 默认不启用动画，除非调用方设置大于零的值。
 
 ### WGSL 动画声明
 
@@ -127,10 +162,10 @@ Shader source 通过文件头 directive 声明动画：
 
 - `RenderScheduler` 已支持普通 request、continuous source、0 代表内部 display-rate、正数 FPS gate、以及 ordinary request 绕过 gate。
 - 当前 Scheduler 会取全部 continuous source 的最高 FPS；本方案不再把该机制暴露为每 Layer FPS，而是只由 Paper 使用一个 source。
-- 阶段 1 已使 `N1Paper` 从 Scheduler 接收 RAF timestamp 与内部 `RenderFrameReason`；尚未使用它们改变渲染路径。
-- `WebGPURenderer` 当前 Scene Uniform 仅为 `resolution: vec2f`，buffer size 为 8 bytes。
-- Layer 当前有 `persistTex`，而 `_renderOnce()` 每次调用各 Layer 的 `render()` 后 composite。
-- `BrushMaterial` 已有异步 candidate → commit / fallback 事务；动画 marker 必须纳入同一提交边界。
+- `N1Paper` 从 Scheduler 接收 RAF timestamp 与内部 `RenderFrameReason`；纯 continuous tick 已使用它选择 dynamic Layer 渲染路径。
+- `WebGPURenderer` 的 Scene Uniform 为 16-byte layout：`resolution: vec2f` 位于 offset 0，`time: vec2<u32>` 位于 offset 8。
+- Layer 有 `persistTex`；纯 continuous tick 只重绘有效 dynamic Layer，随后仍 composite 全部 Layer；ordinary 与 mixed frame 重绘全部必要 Layer。
+- `BrushMaterial` 的异步 candidate → commit / fallback 事务已包含动画 marker 提交边界。
 
 ## 实施计划
 
@@ -138,43 +173,22 @@ Shader source 通过文件头 directive 声明动画：
 
 Scheduler → Paper 的内部 callback 已传递 RAF timestamp 与非空 `RenderFrameReason` bitmask。它以 `Ordinary` 和 `Continuous` 两个独立 bit 表达普通请求与 due continuous tick；两者同时存在时按位或，不是独立的第三种原因。
 
-此 reason 不是公共 SDK API；阶段 5 将仅在 reason 严格等于 `Continuous` 时跳过 static Layer。
+此 reason 不是公共 SDK API；阶段 5 已仅在 reason 严格等于 `Continuous` 时跳过 static Layer。
 
 ### 阶段 2：Render Time 与 Shader API v4（已完成）
 
 已完成 16-byte Scene Uniform、RAF timestamp 到 Unix epoch microsecond 的转换与 low/high `u32` 写入、`n1_time()` prelude、Shader API v4、v4 文档 export 和 Editor 帮助切换。Material file schema 保持 v3，旧文件仍仅报告 warning 并按当前 v4 best-effort compile；这不构成旧 ABI 兼容承诺。
-### 阶段 3：文件头 directive 与 Material 有效状态
+### 阶段 3：文件头 directive 与 Material 有效状态（已完成）
 
-1. 新增针对用户 WGSL source 文件头 directive 区块的 animation 检测；扫描到非 `// @n1paper ...` 行即停止。
-2. 仅解析精确的 `animation on|off` directive；缺失为 off，重复 `animation` 为 recoverable invalid candidate。
-3. 将解析结果或配置诊断随 candidate compilation 一同传递到 Layer 的 commit/fallback 逻辑：
-   - 成功 candidate：提交 pipeline、diagnostics、source 与 marker 结果；
-   - 无效 directive 或编译失败后的 fallback：有效 marker 为 false；
-   - pending candidate：保持旧有效 marker，直到 commit。
-4. Layer 将当前有效 marker 的变化通知 Paper；这可以是内部回调或查询，不增加 public dynamic API。
-5. import 的候选 Layer 在成功交换至当前 Paper 前，不得影响当前 Paper 的动画 source。
+已按上述事务边界完成 directive 扫描、recoverable fallback、有效 marker 提交和导入候选隔离。
 
-### 阶段 4：Paper 级唯一 continuous source
+### 阶段 4：Paper 级唯一 continuous source（已完成）
 
-1. 在 `N1Paper` 保存配置帧率和唯一 source。
-2. 维护当前有效 dynamic Layer 数量或等价的派生集合。
-3. 根据“配置帧率 + dynamic Layer 数量”同步 source：
-   - `0` 或无 dynamic Layer：release 并清空 source；
-   - 有限正数：创建或更新 source 到该值；
-   - `Infinity`：创建或更新 source 到 Scheduler 内部 `0` display-rate sentinel。
-4. 在 Material 成功替换、fallback、Layer 删除、newPaper、import 成功交换、destroy、device lost 时调用同步逻辑。
-5. device lost 后不得重新建立动画 source。
+已按“配置帧率 + 当前有效 dynamic Layer 数量”同步唯一 source，并在所有 Layer 集合替换与终止路径释放它。
 
-### 阶段 5：动画 tick 的 Layer 选择
+### 阶段 5：动画 tick 的 Layer 选择（已完成）
 
-1. 使用阶段 1 已传入的 timestamp 与内部 `RenderFrameReason` bitmask。
-2. 纯 continuous tick：
-   - 写 Scene Time；
-   - 仅调用有效 marker 为 true 的 Layer render；
-   - 不调用 static Layer render；
-   - composite 全部 Layer。
-3. ordinary 或 mixed frame：保留普通变更路径；static Layer 不因动画优化而遗漏正常更新。
-4. 不在本阶段实现完整 dirty-reason 体系、per-Layer due time 或 composite cache。
+已使用阶段 1 的 `RenderFrameReason`：只有严格的纯 continuous frame 跳过 static Layer，ordinary 与 mixed frame 保持普通路径。未实现完整 dirty-reason、per-Layer due time 或 composite cache。
 
 ## 验收条件
 
@@ -228,6 +242,8 @@ Scheduler → Paper 的内部 callback 已传递 RAF timestamp 与非空 `Render
 - `packages/sdk/src/shader-api-v4.md`
 - `packages/sdk/src/paper-file/layer-file.ts`
 - `packages/app/src/shader-editor/shader-editor-window.tsx`
+- `packages/app/src/app.tsx`
+- `packages/app/src/app-ui.test.tsx`
 - `packages/app/src/templates/system-shader-templates.ts`
 - `docs/adr/triple-context.md`
 - `docs/hardening/render-scheduler-layer-selective-rendering.md`

@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => {
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
     importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] })),
     newPaper: vi.fn(),
+    setAnimationFrameRate: vi.fn(),
     requestRender: vi.fn(),
     resize: vi.fn(),
     undo: vi.fn(),
@@ -284,6 +285,8 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
     resolvePaper(mocks.paper);
     await Promise.resolve();
   });
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledOnce();
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledWith(30);
   await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening workspace'));
 
   await act(async () => {

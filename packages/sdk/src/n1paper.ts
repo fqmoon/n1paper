@@ -52,8 +52,9 @@ export type PaperEvent =
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
+import { RenderFrameReason as RenderFrameReasonValue } from './render-scheduler.js';
 import { RenderScheduler } from './render-scheduler.js';
-import type { RenderFrameReason } from './render-scheduler.js';
+import type { ContinuousRenderSource, RenderFrameReason } from './render-scheduler.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
 
@@ -87,6 +88,8 @@ export class N1Paper {
   private readonly _renderScheduler: RenderScheduler;
   /** Derived from the current manager only; candidate import Layers are excluded. */
   private _dynamicLayerCount: number;
+  private _animationFrameRate = 0;
+  private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeStroke: boolean;
   private _strokeBrush: Brush | null;
   destroyed: boolean;
@@ -168,6 +171,7 @@ export class N1Paper {
     if (this.destroyed || this._deviceLostInfo) return;
     this._renderScheduler.stop();
     this._deviceLostInfo = { reason: info.reason, message: info.message };
+    this._syncContinuousRenderSource();
     this._dispatchEvent('devicelost', this._deviceLostInfo);
   }
 
@@ -213,6 +217,15 @@ export class N1Paper {
 
   get isStrokeActive() { return this._activeStroke; }
 
+  /** Configure the Paper's single animation continuous-render source. */
+  setAnimationFrameRate(frameRate: number): void {
+    if (typeof frameRate !== 'number' || Number.isNaN(frameRate) || frameRate < 0) {
+      throw new RangeError('animation frameRate must be a non-negative number or Infinity');
+    }
+    this._animationFrameRate = frameRate;
+    this._syncContinuousRenderSource();
+  }
+
   private _createPaperLayer(id: LayerId, runtimeLayer: Layer = this._layerManager.entries.find((entry) => entry.id === id)!.layer): PaperLayer {
     const state = { valid: true };
     const Constructor = PaperLayer as unknown as new (
@@ -235,6 +248,26 @@ export class N1Paper {
       (count, layer) => count + (typeof layer._isAnimationEnabled === 'function' && layer._isAnimationEnabled() ? 1 : 0),
       0,
     );
+    this._syncContinuousRenderSource();
+  }
+
+  private _syncContinuousRenderSource(): void {
+    const shouldRun = !this.destroyed
+      && !this._deviceLostInfo
+      && this._animationFrameRate > 0
+      && this._dynamicLayerCount > 0;
+    if (!shouldRun) {
+      this._continuousRenderSource?.release();
+      this._continuousRenderSource = null;
+      return;
+    }
+
+    const schedulerFrameRate = this._animationFrameRate === Infinity ? 0 : this._animationFrameRate;
+    if (this._continuousRenderSource) {
+      this._continuousRenderSource.setFrameRate(schedulerFrameRate);
+      return;
+    }
+    this._continuousRenderSource = this._renderScheduler.createContinuousSource({ frameRate: schedulerFrameRate });
   }
 
   private _getDynamicLayerCount(): number {
@@ -510,7 +543,15 @@ export class N1Paper {
     const layers = this._layerManager.layers;
     layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
     this.renderer.beginFrame(time, needsClear);
-    layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
+    if (_reason === RenderFrameReasonValue.Continuous) {
+      layers.forEach((layer: Layer) => {
+        if (!layer._isAnimationEnabled()) return;
+        layer.render(true);
+        layer.setNeedsRedraw(false);
+      });
+    } else {
+      layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
+    }
     this.renderer.compositeLayers(layers); this.renderer.endFrame(null);
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
@@ -523,6 +564,8 @@ export class N1Paper {
   destroy() {
     if (this.destroyed) return;
     this._renderScheduler.stop();
+    this._continuousRenderSource?.release();
+    this._continuousRenderSource = null;
     if (this._activeStroke) this.cancelStroke();
     for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
     this._paperLayers.clear(); this._paperLayerStates.clear();

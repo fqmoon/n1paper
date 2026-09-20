@@ -184,6 +184,7 @@ function defaultTemplateName(now = new Date()) {
 }
 
 const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
+const DEFAULT_ANIMATION_FRAME_RATE = 30;
 
 function asToolbarPaper(paper: N1Paper): ToolbarPaper {
   return paper;
@@ -564,6 +565,7 @@ export function App({
         setBootStatus('Starting drawing engine');
         const nextPaper = await N1Paper.create({ canvas, wasmUrl });
         if (disposed) return;
+        nextPaper.setAnimationFrameRate(DEFAULT_ANIMATION_FRAME_RATE);
         initializedPaper = nextPaper;
         setBootStatus('Opening workspace');
         paperRef.current = nextPaper;
