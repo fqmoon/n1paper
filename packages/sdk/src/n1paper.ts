@@ -52,6 +52,7 @@ export type PaperEvent =
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
+import { DRAWING_RENDER_MODE } from './render-policy.js';
 import { RenderFrameReason as RenderFrameReasonValue } from './render-scheduler.js';
 import { RenderScheduler } from './render-scheduler.js';
 import type { ContinuousRenderSource, RenderFrameReason } from './render-scheduler.js';
@@ -543,7 +544,25 @@ export class N1Paper {
     const layers = this._layerManager.layers;
     layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
     this.renderer.beginFrame(time, needsClear);
-    if (_reason === RenderFrameReasonValue.Continuous) {
+    if (DRAWING_RENDER_MODE === 'full-rebuild') {
+      const renderLayers = new Set<Layer>();
+      if (needsClear) {
+        layers.forEach((layer: Layer) => renderLayers.add(layer));
+      }
+      if ((_reason & RenderFrameReasonValue.Ordinary) !== 0) {
+        layers.forEach((layer: Layer) => {
+          if (layer._isFullRebuildDirty()) renderLayers.add(layer);
+        });
+      }
+      if ((_reason & RenderFrameReasonValue.Continuous) !== 0) {
+        layers.forEach((layer: Layer) => {
+          if (layer._isAnimationEnabled()) renderLayers.add(layer);
+        });
+      }
+      renderLayers.forEach((layer: Layer) => {
+        if (layer._renderFullRebuild()) layer.setNeedsRedraw(false);
+      });
+    } else if (_reason === RenderFrameReasonValue.Continuous) {
       layers.forEach((layer: Layer) => {
         if (!layer._isAnimationEnabled()) return;
         layer.render(true);

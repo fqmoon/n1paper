@@ -50,6 +50,14 @@ vi.mock('./layer.ts', () => ({
       this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
+      this.fullRebuildDirty = true;
+      this.fullRebuildCalls = [];
+    }
+    _isFullRebuildDirty() { return this.fullRebuildDirty; }
+    _renderFullRebuild() {
+      this.fullRebuildCalls.push('full');
+      this.fullRebuildDirty = false;
+      return true;
     }
     getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline }; }
     _isAnimationEnabled() { return this.animationEnabled; }

@@ -3,6 +3,7 @@
 
 import { test, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { Layer } from './layer.ts';
+import { WebGPURenderer } from './webgpu-renderer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.ts';
@@ -19,6 +20,52 @@ const mockBrush = {
     color: 0xFFFFFFFF
 };
 
+// Deliberately test-only: this is a Layer-wide shader, not a public template or API example.
+// It rasterizes the whole viewport itself and uses the latest stroke's Point color as input.
+const TEST_ONLY_LAYER_WIDE_WGSL = `
+struct TestLayerWideVertex {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+};
+
+fn clip_position(vertex_index: u32) -> vec2f {
+    if (vertex_index == 0u) { return vec2f(-1.0, 1.0); }
+    if (vertex_index == 1u) { return vec2f(1.0, 1.0); }
+    if (vertex_index == 2u) { return vec2f(-1.0, -1.0); }
+    return vec2f(1.0, -1.0);
+}
+
+@vertex
+fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> TestLayerWideVertex {
+    let clip = clip_position(vertex_index);
+    var result: TestLayerWideVertex;
+    result.position = vec4f(clip, 0.0, 1.0);
+    result.uv = clip * 0.5 + vec2f(0.5);
+    return result;
+}
+
+@fragment
+fn n1_fragment_main(input: TestLayerWideVertex) -> @location(0) vec4f {
+    var color = vec3f(0.05 + input.uv.x * 0.2, 0.08 + input.uv.y * 0.2, 0.12);
+    let stroke_count = n1_stroke_count();
+    if (stroke_count > 0u) {
+        let stroke = n1_stroke(stroke_count - 1u);
+        let point_count = n1_stroke_point_count(stroke);
+        if (point_count > 0u) {
+            let point = n1_point(n1_stroke_point_begin(stroke));
+            let viewer = n1_viewer();
+            let point_clip = (point.position - vec2f(viewer.x, viewer.y)) * viewer.zoom
+                * vec2f(2.0, 2.0 * n1_resolution().x / n1_resolution().y) + vec2f(-1.0, 1.0);
+            let fragment_clip = input.uv * 2.0 - vec2f(1.0);
+            let coverage = 1.0 - smoothstep(0.025, 0.035, length(fragment_clip - point_clip));
+            color = mix(color, point.color.rgb, coverage);
+        }
+    }
+    return vec4f(color, 1.0);
+}
+`;
+
+let realRenderer;
 
 beforeAll(async () => {
     if (!navigator.gpu) {
@@ -86,6 +133,13 @@ beforeAll(async () => {
         }
     };
 
+    const realCanvas = document.createElement('canvas');
+    realCanvas.width = 64;
+    realCanvas.height = 64;
+    realRenderer = new WebGPURenderer(realCanvas);
+    await realRenderer.init();
+    realRenderer.resize(64, 64);
+
     mockRenderer = {
         updateViewer: () => {},
         sdfPipeline: { shaderSource: 'default' },
@@ -111,6 +165,7 @@ beforeEach(() => {
 });
 
 afterAll(() => {
+    realRenderer?.destroy();
     if (device) {
         try {
             device.destroy();
@@ -596,4 +651,71 @@ test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
     expect(layer._wasmSegmentCtx).toBe(0);
+});
+
+test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide shader，只有一个 Material pass/drawStrokes', async () => {
+    expect(TEST_ONLY_LAYER_WIDE_WGSL).not.toContain('n1_draw_bounds');
+    expect(TEST_ONLY_LAYER_WIDE_WGSL).toContain('n1_stroke_count');
+    expect(TEST_ONLY_LAYER_WIDE_WGSL).toContain('n1_point');
+
+    const layer = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
+    const material = layer.getBrushMaterial();
+    const input = {
+        pointsData: new Uint8Array(4),
+        pointBufferOffset: 0,
+        strokesData: new Uint8Array(32),
+        strokeBufferOffset: 0,
+        strokeCount: 1,
+        strokeAabbData: new Float32Array([1, 2, 3, 4]),
+        timelineVisiblePosition: 17,
+    };
+    const buildInput = vi.spyOn(layer, '_buildTransientStrokeGpuInput').mockReturnValue(input);
+    const transient = layer.renderContext.getStrokesGpuObj('drawing');
+    const writeAllData = vi.spyOn(transient, 'writeAllData');
+    const setTimelinePos = vi.spyOn(transient, 'setTimelinePos');
+
+    await material.setShaderSource(TEST_ONLY_LAYER_WIDE_WGSL);
+    expect(material.isUsingFallbackPipeline()).toBe(false);
+    expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+    const compiledPipeline = layer._strokePipeline;
+    expect(compiledPipeline).not.toBe(realRenderer.sdfPipeline);
+
+    const beginRenderPass = vi.spyOn(realRenderer, 'beginRenderPass');
+    const drawStrokes = vi.spyOn(realRenderer, 'drawStrokes');
+    const endRenderPass = vi.spyOn(realRenderer, 'endRenderPass');
+    layer._currentDrawingStrokeId = 1;
+    layer._curRenderType = 'history';
+
+    realRenderer.beginFrame([0, 0]);
+    try {
+        expect(layer._renderFullRebuild()).toBe(true);
+    } finally {
+        realRenderer.endFrame();
+        layer.destroy();
+    }
+
+    expect(buildInput).toHaveBeenCalledOnce();
+    expect(writeAllData).toHaveBeenCalledWith(input);
+    expect(setTimelinePos).toHaveBeenCalledWith(17);
+    expect(beginRenderPass).toHaveBeenCalledOnce();
+    expect(beginRenderPass.mock.calls[0][2]).toBe(true);
+    expect(beginRenderPass.mock.calls[0][3]).toBe(compiledPipeline);
+    expect(drawStrokes).toHaveBeenCalledOnce();
+    expect(endRenderPass).toHaveBeenCalledOnce();
+});
+
+test('Layer full-rebuild 无 active drawing 时直接使用 history object 且只编码一次 clear pass', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const buildInput = vi.spyOn(layer, '_buildTransientStrokeGpuInput');
+    const history = layer.renderContext.getStrokesGpuObj('history');
+    const historyWrite = vi.spyOn(history, 'writeAllData');
+
+    expect(layer._renderFullRebuild()).toBe(true);
+
+    expect(buildInput).not.toHaveBeenCalled();
+    expect(historyWrite).not.toHaveBeenCalled();
+    expect(renderPasses).toHaveLength(1);
+    expect(renderPasses[0][2]).toBe(true);
+    expect(layer._isFullRebuildDirty()).toBe(false);
+    layer.destroy();
 });

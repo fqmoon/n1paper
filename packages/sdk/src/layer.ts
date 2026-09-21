@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Viewer } from './viewer.js';
+import { buildTransientStrokeGpuInput } from './drawing-render-input.js';
 import { RenderContext } from './render-context.js';
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
@@ -93,6 +94,8 @@ export class Layer {
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
     private _needsRedraw = false;
+    /** Full-rebuild presentation cache is independent from incremental dirty state. */
+    private _fullRebuildDirty = true;
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
     private readonly _onMaterialChange?: () => void;
@@ -137,6 +140,7 @@ export class Layer {
                 this._strokePipeline = prepared.pipeline;
             },
             onMaterialChange: () => {
+                this._markFullRebuildDirty();
                 this.setNeedsRedraw(true);
                 this._onMaterialChange?.();
             },
@@ -265,6 +269,12 @@ export class Layer {
         this._needsRedraw = value;
     }
 
+    /** Internal Paper hook for full-rebuild frame work-set selection. */
+    _isFullRebuildDirty(): boolean {
+        this._assertAlive();
+        return this._fullRebuildDirty;
+    }
+
     getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null {
         this._assertAlive();
         if (!this.persistTex) return null;
@@ -291,6 +301,17 @@ export class Layer {
         return this.renderContext.getStrokesGpuObj(this._curRenderType);
     }
 
+    /** Build the complete transient Layer input without changing either WASM context. */
+    _buildTransientStrokeGpuInput() {
+        return buildTransientStrokeGpuInput({
+            exports: this.wasmModule.instance.exports,
+            historyContext: this._wasmCtx,
+            activeDrawingContext: this._currentDrawingStrokeId === null ? null : this._wasmDrawingCtx,
+            sizeofPoint: this._sizeofPoint,
+            sizeofStroke: this._sizeofStroke,
+        });
+    }
+
     _syncTimelinePos() {
         const exports = this.wasmModule.instance.exports;
         const pos = exports.sd_timeline_get_visible_pos(this._wasmCtx);
@@ -310,8 +331,10 @@ export class Layer {
 
         this._syncTimelinePos();
         this._syncAABB();
+        const changed = this._getTimelinePosition() !== before;
+        if (changed) this._markFullRebuildDirty();
         this.setNeedsRedraw(true);
-        return this._getTimelinePosition() !== before;
+        return changed;
     }
 
     redo() {
@@ -323,8 +346,10 @@ export class Layer {
 
         this._syncTimelinePos();
         this._syncAABB();
+        const changed = this._getTimelinePosition() !== before;
+        if (changed) this._markFullRebuildDirty();
         this.setNeedsRedraw(true);
-        return this._getTimelinePosition() !== before;
+        return changed;
     }
 
     _syncAABB() {
@@ -506,6 +531,7 @@ export class Layer {
             this._strokeBrush = null;
             this._lastTouchPoint = null;
             this._lastEraserPoint = null;
+            this._markFullRebuildDirty();
             exports.sd_clear_strokecontext(this._wasmDrawingCtx);
             exports.sd_clear_strokecontext(this._wasmSegmentCtx);
             this.setNeedsRedraw(true);
@@ -590,6 +616,7 @@ export class Layer {
         }
 
         this._lastTouchPoint = { x, y, pressure, tilt, ori, timestampUs, viewportSpeed, referenceRadius, color };
+        this._markFullRebuildDirty();
     }
 
     strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, timestampUs: number, brush: Brush, viewportSpeed: number): void {
@@ -645,6 +672,7 @@ export class Layer {
         }
 
         this._lastTouchPoint = { x, y, pressure, tilt, ori, timestampUs, viewportSpeed, referenceRadius, color };
+        this._markFullRebuildDirty();
     }
 
     strokeEnd(brush?: Brush): boolean {
@@ -699,6 +727,7 @@ export class Layer {
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         exports.sd_clear_strokecontext(this._wasmSegmentCtx);
         this._lastTouchPoint = null;
+        this._markFullRebuildDirty();
         return this._getTimelinePosition() !== before;
     }
 
@@ -722,6 +751,7 @@ export class Layer {
         // Clear drawing WASM contexts
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         exports.sd_clear_strokecontext(this._wasmSegmentCtx);
+        this._markFullRebuildDirty();
         return false;
     }
 
@@ -752,6 +782,7 @@ export class Layer {
         this._lastEraserPoint = { x: worldX, y: worldY };
 
         if (erased) {
+            this._markFullRebuildDirty();
             this.setNeedsRedraw(true);
             this._syncTimelinePos();
             // Full GPU buffer update with modified stroke erased_at
@@ -784,6 +815,7 @@ export class Layer {
         this._strokeBrush = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
+            this._markFullRebuildDirty();
             // erase_flush 中执行了 clean_stale_range, 可能修改了 stale 笔画的
             // created_at/erased_at, 需要重新上传完整 strokes 数组到 GPU
             const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
@@ -830,6 +862,7 @@ export class Layer {
         this.renderContext.getStrokesGpuObj('history').clear();
         this.renderContext.getStrokesGpuObj('drawing').clear();
 
+        this._markFullRebuildDirty();
         this._syncTimelinePos();
         this.setNeedsRedraw(true);
         return changed;
@@ -859,6 +892,38 @@ export class Layer {
                 | GPUTextureUsage.COPY_DST
                 | GPUTextureUsage.TEXTURE_BINDING,
         });
+        this._markFullRebuildDirty();
+    }
+
+    /** Encode one complete Layer result into persistTex for full-rebuild frames. */
+    _renderFullRebuild(): boolean {
+        this._assertAlive();
+        if (!this.persistTex) return false;
+
+        this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
+
+        let strokesGpuObj;
+        if (this._currentDrawingStrokeId !== null) {
+            const input = this._buildTransientStrokeGpuInput();
+            const transient = this.renderContext.getStrokesGpuObj('drawing');
+            transient.writeAllData(input);
+            // The visible timeline belongs to the object bound for this pass,
+            // not only to the history object used by incremental rendering.
+            transient.setTimelinePos(input.timelineVisiblePosition);
+            strokesGpuObj = transient;
+        } else {
+            strokesGpuObj = this.renderContext.getStrokesGpuObj('history');
+        }
+
+        const bindGroup = strokesGpuObj.getBindGroup();
+        if (!bindGroup) return false;
+
+        const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
+        renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline);
+        this.renderer.drawStrokes(bindGroup);
+        this.renderer.endRenderPass();
+        this._fullRebuildDirty = false;
+        return true;
     }
 
     render(clear = false): void {
@@ -992,6 +1057,10 @@ export class Layer {
                 animationEnabled: false,
             };
         }
+    }
+
+    private _markFullRebuildDirty(): void {
+        this._fullRebuildDirty = true;
     }
 
     private _assertAlive(): void {
