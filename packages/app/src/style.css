@@ -124,24 +124,32 @@ body {
   display: flex;
   flex: none;
   align-items: center;
+  justify-content: space-between;
   height: 56px;
   padding: 0 16px;
   border-top: 1px solid var(--border);
   box-sizing: border-box;
 }
 
-.sidebar-footer a {
+.sidebar-footer a,
+.sidebar-footer button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
+  background: transparent;
   color: var(--sidebar-foreground);
+  cursor: pointer;
 }
 
-.sidebar-footer a:hover { background: var(--control-quiet-bg); }
-.sidebar-footer a:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.sidebar-footer a:hover,
+.sidebar-footer button:hover { background: var(--control-quiet-bg); }
+.sidebar-footer a:focus-visible,
+.sidebar-footer button:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .sidebar-footer svg { width: 20px; height: 20px; }
 
 .workspace-loading {

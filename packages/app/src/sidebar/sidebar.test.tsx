@@ -40,7 +40,7 @@ function createStorage(initialValue: string | null = null) {
   };
 }
 
-function createSidebar({ narrow = false, storage = createStorage() } = {}) {
+function createSidebar({ narrow = false, storage = createStorage(), onOpenSettings = vi.fn() } = {}) {
   document.body.innerHTML = `
     <div id="root" class="app-shell">
       <div id="sidebar-react-root"></div>
@@ -73,6 +73,7 @@ function createSidebar({ narrow = false, storage = createStorage() } = {}) {
       workspace={workspace}
       autosave={autosave}
       currentPaper={currentPaper}
+      onOpenSettings={onOpenSettings}
       onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });
@@ -153,6 +154,18 @@ test('renders icon-only controls with accessible labels', () => {
   expect(toggle.textContent?.trim()).toBe('');
   expect(toggle.getAttribute('aria-label')).toBe('打开侧栏');
   expect(toggle.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+  expect(settings.textContent?.trim()).toBe('');
+  expect(settings.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('clicking Settings invokes the opening callback', () => {
+  const onOpenSettings = vi.fn();
+  createSidebar({ onOpenSettings });
+
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!.click());
+
+  expect(onOpenSettings).toHaveBeenCalledOnce();
 });
 
 test('uses the React trigger and close control for a narrow overlay', () => {
@@ -297,6 +310,7 @@ test('loads and operates on Papers through the Sidebar', async () => {
       workspace={workspace}
       autosave={autosave}
       currentPaper={currentPaper}
+      onOpenSettings={vi.fn()}
       onWorkspaceOperation={(operation) => { void operation(); }}
     />);
   });

@@ -23,6 +23,8 @@ import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-ed
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
 import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from './template-library';
+import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, saveAnimationFrameRateSetting, type AnimationFrameRateSetting } from './settings/app-settings';
+import { SettingsDialog } from './settings/settings-dialog';
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
@@ -184,7 +186,6 @@ function defaultTemplateName(now = new Date()) {
 }
 
 const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
-const DEFAULT_ANIMATION_FRAME_RATE = 30;
 
 function asToolbarPaper(paper: N1Paper): ToolbarPaper {
   return paper;
@@ -202,6 +203,8 @@ export function App({
   const [templateStore] = useState(() => suppliedTemplateStore ?? new ShaderTemplateManager());
   const [templates, setTemplates] = useState<readonly LibraryShaderTemplate[]>([]);
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
+  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
+  const [animationFrameRateSetting, setAnimationFrameRateSetting] = useState<AnimationFrameRateSetting>(() => loadAnimationFrameRateSetting());
   const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
   const [saveTemplateDefaultName, setSaveTemplateDefaultName] = useState('');
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -518,6 +521,12 @@ export function App({
     }));
   };
 
+  const updateAnimationFrameRateSetting = (nextSetting: AnimationFrameRateSetting) => {
+    setAnimationFrameRateSetting(nextSetting);
+    paperRef.current?.setAnimationFrameRate(animationFrameRateSettingToFrameRate(nextSetting));
+    saveAnimationFrameRateSetting(nextSetting);
+  };
+
   const runWorkspaceOperation = async (operation: () => Promise<void>) => {
     if (deviceLostRef.current || workspaceBusyRef.current) return;
     workspaceBusyRef.current = true;
@@ -565,7 +574,7 @@ export function App({
         setBootStatus('Starting drawing engine');
         const nextPaper = await N1Paper.create({ canvas, wasmUrl });
         if (disposed) return;
-        nextPaper.setAnimationFrameRate(DEFAULT_ANIMATION_FRAME_RATE);
+        nextPaper.setAnimationFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
         initializedPaper = nextPaper;
         setBootStatus('Opening workspace');
         paperRef.current = nextPaper;
@@ -728,6 +737,7 @@ export function App({
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
             currentPaper={workspaceSession.currentPaper}
+            onOpenSettings={() => setSettingsDialogOpen(true)}
             onPaperLoadFailed={() => {
               if (deviceLostRef.current) return;
               updatePaperLoadState('failed');
@@ -808,6 +818,14 @@ export function App({
           {deviceLostSaveState?.status === 'unavailable' && <span>{deviceLostSaveState.message}</span>}
           <span>请刷新页面后恢复</span>
         </div>
+      )}
+      {!deviceLost && paper && (
+        <SettingsDialog
+          open={settingsDialogOpen}
+          value={animationFrameRateSetting}
+          onValueChange={updateAnimationFrameRateSetting}
+          onOpenChange={setSettingsDialogOpen}
+        />
       )}
       {paperLoadState === 'ready' && !deviceLost && <TemplateLibraryView
         open={templateLibraryOpen}

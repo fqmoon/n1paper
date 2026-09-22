@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(22 28 40 / 18%);
+  backdrop-filter: blur(2px);
+}
+
+.popup {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: min(calc(100vw - 2rem), 28rem);
+  gap: 1.25rem;
+  padding: 1rem;
+  box-sizing: border-box;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-bg-solid);
+  color: var(--text-primary);
+  box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 20%);
+  outline: none;
+  transform: translate(-50%, -50%);
+}
+
+.popup[data-closed] { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+.popup[data-open] { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.backdrop[data-closed] { opacity: 0; }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title { margin: 0; font-size: 1rem; font-weight: 650; }
+
+.closeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.closeButton:hover { background: var(--control-quiet-bg); }
+.closeButton:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+
+.section { display: grid; gap: 0.8rem; }
+.sectionTitle { margin: 0; font-size: 0.85rem; font-weight: 650; }
+.field { display: grid; gap: 0.4rem; }
+.field label { color: var(--text-secondary); font-size: 0.8rem; }
+.field select {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.field select:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }

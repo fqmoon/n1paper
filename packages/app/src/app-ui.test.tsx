@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult } from 'n1paper';
+import { ANIMATION_FRAME_RATE_STORAGE_KEY } from './settings/app-settings';
 import indexHtml from '../index.html?raw';
 
 type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
@@ -119,12 +120,14 @@ vi.mock('./toolbar/toolbar', () => ({
 }));
 vi.mock('./sidebar/sidebar', () => ({
   Sidebar: ({
+    onOpenSettings,
     onPaperLoadFailed,
     onPaperLoaded,
     paper,
     paperLoadState,
     workspace,
   }: {
+    onOpenSettings?: () => void;
     onPaperLoadFailed?: () => void;
     onPaperLoaded?: () => void;
     paper: { exportPaperFile(): Uint8Array };
@@ -135,6 +138,7 @@ vi.mock('./sidebar/sidebar', () => ({
     };
   }) => (
     <div data-testid="sidebar" data-paper-load-state={paperLoadState}>
+      <button type="button" data-testid="open-settings" onClick={() => onOpenSettings?.()}>打开设置</button>
       <button
         type="button"
         data-testid="paper-switch"
@@ -182,6 +186,11 @@ let root: Root | undefined;
 afterEach(() => {
   if (root) act(() => root?.unmount());
   root = undefined;
+  try {
+    window.localStorage.removeItem(ANIMATION_FRAME_RATE_STORAGE_KEY);
+  } catch {
+    // The settings helper is responsible for tolerating unavailable storage.
+  }
   document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -206,7 +215,7 @@ function makeStore() {
   } satisfies AppTemplateStore;
 }
 
-async function renderReadyApp(store: AppTemplateStore) {
+async function renderReadyApp(store: AppTemplateStore, openShaderEditor = true) {
   vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
   const container = document.createElement('div');
   document.body.append(container);
@@ -217,8 +226,10 @@ async function renderReadyApp(store: AppTemplateStore) {
     await Promise.resolve();
   });
   await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="edit-shader"]')!.click());
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+  if (openShaderEditor) {
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="edit-shader"]')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+  }
   return container;
 }
 
@@ -305,6 +316,69 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
   await vi.waitFor(() => expect(document.querySelector('#boot-overlay')).toBeNull());
   expect(appContainer.hasAttribute('inert')).toBe(false);
+});
+
+test('applies a selected animation frame rate immediately and persists it', async () => {
+  installBootMarkup();
+  await renderReadyApp(makeStore(), false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="设置"]')).not.toBeNull());
+
+  const select = document.querySelector<HTMLSelectElement>('#animation-frame-rate')!;
+  expect(Array.from(select.options).map((option) => option.value)).toEqual(['off', '15', '30', '60', 'display']);
+  expect(Array.from(select.options).some((option) => option.value === '0')).toBe(false);
+
+  act(() => {
+    select.value = '60';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(60);
+  expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('60');
+});
+
+test('maps the off animation setting to 0 immediately', async () => {
+  installBootMarkup();
+  await renderReadyApp(makeStore(), false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('#animation-frame-rate')).not.toBeNull());
+  const select = document.querySelector<HTMLSelectElement>('#animation-frame-rate')!;
+
+  act(() => {
+    select.value = 'off';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(0);
+  expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('off');
+});
+
+test('maps the display animation setting to Infinity immediately', async () => {
+  installBootMarkup();
+  await renderReadyApp(makeStore(), false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('#animation-frame-rate')).not.toBeNull());
+  const select = document.querySelector<HTMLSelectElement>('#animation-frame-rate')!;
+
+  act(() => {
+    select.value = 'display';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(Infinity);
+  expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('display');
+});
+
+test('applies a saved animation setting while creating the Paper', async () => {
+  installBootMarkup();
+  window.localStorage.setItem(ANIMATION_FRAME_RATE_STORAGE_KEY, '60');
+
+  await renderReadyApp(makeStore(), false);
+
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledWith(60);
 });
 
 function changeEditorDraft(source: string) {
