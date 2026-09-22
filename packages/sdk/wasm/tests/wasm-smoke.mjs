@@ -50,6 +50,26 @@ if (e.sd_stroke_decode(restored, 1, 1, pointPtr, 48, 1, 48, strokePtr, 16, 1, 16
     || e.sd_get_point_count(restored) !== 1 || e.sd_get_stroke_count(restored) !== 1) throw new Error('WASM Stroke decode failed');
 const bad = new Uint8Array(u8().buffer, strokePtr, 16); bad[0] = 2;
 if (e.sd_stroke_decode(restored, 1, 1, pointPtr, 48, 1, 48, strokePtr, 16, 1, 16) !== 4) throw new Error('range validation failed');
+const spatial = e.sd_new_strokecontext();
+const spatialDrawing = e.sd_new_strokecontext();
+e.sd_create_stroke(spatialDrawing);
+e.sd_add_point(spatialDrawing, 0, 0, 1, 0xff00ffff, 1, -1, -1, 1, 0, 0);
+e.sd_add_point(spatialDrawing, 1, 2, 2, 0xff00ffff, 1, -1, -1, 2, 0, 0);
+e.sd_add_point(spatialDrawing, 2, 0, 3, 0xff00ffff, 1, -1, -1, 3, 0, 0);
+e.sd_concat_strokecontext(spatial, spatialDrawing);
+if (!e.sd_spatial_is_available(spatial) || e.sd_sizeof_spatial_segment() !== 8 || e.sd_sizeof_spatial_bvh_node() !== 48
+    || e.sd_spatial_get_segment_count(spatial) !== 2 || e.sd_spatial_get_stroke_bvh_node_count(spatial) !== 1
+    || e.sd_spatial_get_segment_bvh_node_count(spatial) !== 1 || e.sd_spatial_get_stroke_segment_root_count(spatial) !== 1
+    || e.sd_spatial_get_stroke_bvh_root(spatial) !== 0) {
+    throw new Error('WASM SpatialIndex ABI mismatch');
+}
+e.sd_clear_strokecontext(spatial);
+if (!e.sd_spatial_is_available(spatial) || e.sd_spatial_get_segment_count(spatial) !== 0
+    || e.sd_spatial_get_stroke_segment_root_count(spatial) !== 0
+    || (e.sd_spatial_get_stroke_bvh_root(spatial) >>> 0) !== 0xFFFFFFFF) {
+    throw new Error('WASM SpatialIndex clear failed');
+}
 e.free(lenPtr); e.free(pointPtr); e.free(strokePtr);
+e.sd_delete_strokecontext(spatialDrawing); e.sd_delete_strokecontext(spatial);
 e.sd_delete_strokecontext(restored); e.sd_delete_strokecontext(drawing); e.sd_delete_strokecontext(context);
 console.log(`${mode} WASM Stroke codec smoke passed`);

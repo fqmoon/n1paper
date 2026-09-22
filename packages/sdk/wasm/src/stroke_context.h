@@ -3,6 +3,7 @@
 
 #pragma once
 #include "timeline.h"
+#include "spatial_index.h"
 #include "uthash/utarray.h"
 #include "cglm/cglm.h"
 #include <stdint.h>
@@ -16,6 +17,7 @@ typedef struct StrokeContext
     UT_array strokes;
     vec2 aabb[2];
     Timeline timeline;
+    SpatialIndex spatial_index;
 } StrokeContext;
 
 // TODO 缺少个性化初始参数

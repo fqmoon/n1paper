@@ -150,7 +150,8 @@ beforeAll(async () => {
         drawStrokes: () => {},
         beginRenderPass: (...args) => { renderPasses.push(args); },
         endRenderPass: () => {},
-        createLayerUniformBindGroup: () => ({})
+        createLayerUniformBindGroup: () => ({}),
+        getSpatialLayout: () => realRenderer.getSpatialLayout()
     };
 
     pipelineRequests = [];

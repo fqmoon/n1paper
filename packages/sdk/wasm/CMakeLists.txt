@@ -12,6 +12,7 @@ set(SD_SOURCES
   src/stroke_context.c
   src/stroke.c
   src/stroke_point.c
+  src/spatial_index.c
   src/algorithm.c
   src/timeline.c
   src/stroke_codec.c
@@ -83,5 +84,7 @@ if(SD_BUILD_TESTS)
     src
     third_party
   )
+  target_compile_definitions(stroke_codec_test PRIVATE SD_APP_VERSION="test")
+  target_link_libraries(stroke_codec_test PRIVATE m)
   add_test(NAME stroke_codec_test COMMAND stroke_codec_test)
 endif()

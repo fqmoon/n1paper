@@ -245,6 +245,7 @@ int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, cons
         }
     }
     StrokeContext_recompute_aabb(&replacement);
+    SpatialIndex_rebuild(&replacement.spatial_index, &replacement);
     StrokeContext old = *dst;
     *dst = replacement;
     StrokeContext_deinit(&old);

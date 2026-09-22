@@ -318,6 +318,13 @@ export class Layer {
         this.renderContext.getStrokesGpuObj('history').setTimelinePos(pos);
     }
 
+    _syncSpatialIndex(wasmCtx = this._wasmCtx, renderContext = this.renderContext): void {
+        const exports = this.wasmModule.instance.exports;
+        const spatial = renderContext.getSpatialGpuObj();
+        spatial.sync(exports, wasmCtx);
+        spatial.setQueryStrokeCount(exports, wasmCtx);
+    }
+
     _getTimelinePosition() {
         return this.wasmModule.instance.exports.sd_timeline_get_pos(this._wasmCtx);
     }
@@ -380,6 +387,7 @@ export class Layer {
             strokeAabbData: aabbData,
         });
         history.setTimelinePos(exports.sd_timeline_get_visible_pos(wasmCtx));
+        this._syncSpatialIndex(wasmCtx, renderContext);
     }
 
     _checkCodecResult(result: number, operation: string): void {
@@ -721,6 +729,8 @@ export class Layer {
             strokeAabbData: aabbView,
         });
 
+        this._syncSpatialIndex();
+
         // 5. Clean up
         this._currentDrawingStrokeId = null;
         this._strokeBrush = null;
@@ -861,6 +871,7 @@ export class Layer {
 
         this.renderContext.getStrokesGpuObj('history').clear();
         this.renderContext.getStrokesGpuObj('drawing').clear();
+        this._syncSpatialIndex();
 
         this._markFullRebuildDirty();
         this._syncTimelinePos();
@@ -915,12 +926,14 @@ export class Layer {
             strokesGpuObj = this.renderContext.getStrokesGpuObj('history');
         }
 
+        const spatialGpuObj = this.renderContext.getSpatialGpuObj();
+        spatialGpuObj.setQueryStrokeCount(this.wasmModule.instance.exports, this._wasmCtx);
         const bindGroup = strokesGpuObj.getBindGroup();
         if (!bindGroup) return false;
 
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
         renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline);
-        this.renderer.drawStrokes(bindGroup);
+        this.renderer.drawStrokes(bindGroup, spatialGpuObj.getBindGroup());
         this.renderer.endRenderPass();
         this._fullRebuildDirty = false;
         return true;
@@ -940,26 +953,18 @@ export class Layer {
             const segmentCtx = this._wasmSegmentCtx;
             const segmentPointCount = exports.sd_get_point_count(segmentCtx);
             if (segmentPointCount > 0) {
-                const drawingCtx = this._wasmDrawingCtx;
-                const pointCount = exports.sd_get_point_count(drawingCtx);
-                const pointsPtr = exports.sd_get_points(drawingCtx);
-                const pointsView = new Uint8Array(exports.HEAPU8.buffer, pointsPtr, pointCount * this._sizeofPoint);
-
-                const strokesPtr = exports.sd_get_strokes(drawingCtx);
-                const strokesCount = exports.sd_get_stroke_count(drawingCtx);
-                const strokesView = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokesCount * this._sizeofStroke);
-
                 const strokeAABB = exports.sd_get_aabb(segmentCtx);
                 const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-
+                // The GPU input contains history followed by the active Stroke. This
+                // lets group 2 traverse history's BVH and linearly scan only the
+                // active suffix while the dirty segment AABB keeps this incremental
+                // pass local to the newest segment.
+                const input = this._buildTransientStrokeGpuInput();
                 this._getCurStrokesGpuObj().writeAllData({
-                    pointsData: pointsView,
-                    pointBufferOffset: 0,
-                    strokesData: strokesView,
-                    strokeBufferOffset: 0,
-                    strokeCount: strokesCount,
+                    ...input,
                     strokeAabbData: aabbView,
                 });
+                this._getCurStrokesGpuObj().setTimelinePos(input.timelineVisiblePosition);
 
                 // Reset segment context and seed it with the last point for the next frame
                 exports.sd_clear_strokecontext(segmentCtx);
@@ -973,6 +978,8 @@ export class Layer {
             }
         }
 
+        const spatialGpuObj = this.renderContext.getSpatialGpuObj();
+        spatialGpuObj.setQueryStrokeCount(this.wasmModule.instance.exports, this._wasmCtx);
         let bindGroup = this._getCurStrokesGpuObj().getBindGroup();
         if (bindGroup) {
             (this.renderer as WebGPURenderer & StrokePipelineRenderer).beginRenderPass(
@@ -981,7 +988,7 @@ export class Layer {
                 clear,
                 this._strokePipeline,
             );
-            this.renderer.drawStrokes(bindGroup);
+            this.renderer.drawStrokes(bindGroup, spatialGpuObj.getBindGroup());
             this.renderer.endRenderPass();
         } else {
             console.warn('bindGroup is null');

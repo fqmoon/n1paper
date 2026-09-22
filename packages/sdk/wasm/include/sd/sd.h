@@ -76,6 +76,23 @@ extern "C"
     SD_API uint32_t sd_sizeof_stroke();
     SD_API uint32_t sd_sizeof_point();
 
+    /* SpatialIndex is a disposable derived index; all returned data is contiguous WASM memory. */
+    SD_API const void *sd_spatial_get_segments(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_segment_count(const StrokeContext *ctx);
+    SD_API const void *sd_spatial_get_segment_bvh_nodes(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_segment_bvh_node_count(const StrokeContext *ctx);
+    SD_API const void *sd_spatial_get_stroke_bvh_nodes(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_stroke_bvh_node_count(const StrokeContext *ctx);
+    SD_API const uint32_t *sd_spatial_get_stroke_leaf_indices(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_stroke_leaf_index_count(const StrokeContext *ctx);
+    SD_API const uint32_t *sd_spatial_get_stroke_segment_roots(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_stroke_segment_root_count(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_stroke_bvh_root(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_generation(const StrokeContext *ctx);
+    SD_API bool sd_spatial_is_available(const StrokeContext *ctx);
+    SD_API uint32_t sd_sizeof_spatial_segment();
+    SD_API uint32_t sd_sizeof_spatial_bvh_node();
+
     SD_API void sd_concat_strokecontext(StrokeContext *dst, const StrokeContext *src);
     SD_API void sd_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id);
 

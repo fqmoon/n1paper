@@ -68,6 +68,25 @@ struct N1InternalStroke {
     erased_at: u32,
 };
 
+struct N1InternalSpatialBvhNode {
+    bounds: vec4f,
+    max_reference_radius: f32,
+    left: u32,
+    right: u32,
+    begin: u32,
+    count: u32,
+    _padding0: u32,
+    _padding1: u32,
+    _padding2: u32,
+};
+
+struct N1InternalSpatialMetadata {
+    stroke_bvh_root: u32,
+    indexed_stroke_count: u32,
+    available: u32,
+    generation: u32,
+};
+
 @group(0) @binding(0) var<storage, read> n1_internal_points: array<N1InternalStrokePoint>;
 @group(0) @binding(1) var<storage, read> n1_internal_strokes: array<N1InternalStroke>;
 @group(0) @binding(2) var<uniform> n1_internal_stroke_count: u32;
@@ -75,6 +94,12 @@ struct N1InternalStroke {
 @group(0) @binding(4) var<uniform> n1_internal_timeline_position: u32;
 @group(1) @binding(0) var<uniform> n1_internal_scene: N1InternalSceneUniforms;
 @group(1) @binding(1) var<uniform> n1_internal_viewer: N1InternalViewer;
+@group(2) @binding(0) var<storage, read> n1_internal_segments: array<vec2u>;
+@group(2) @binding(1) var<storage, read> n1_internal_stroke_bvh_nodes: array<N1InternalSpatialBvhNode>;
+@group(2) @binding(2) var<storage, read> n1_internal_segment_bvh_nodes: array<N1InternalSpatialBvhNode>;
+@group(2) @binding(3) var<storage, read> n1_internal_stroke_leaf_indices: array<u32>;
+@group(2) @binding(4) var<storage, read> n1_internal_stroke_segment_roots: array<u32>;
+@group(2) @binding(5) var<uniform> n1_internal_spatial: N1InternalSpatialMetadata;
 
 fn n1_internal_unpack_color(color: u32) -> vec4f {
     return vec4f(

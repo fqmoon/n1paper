@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { expect, test } from 'vitest';
+import { WebGPURenderer } from './webgpu-renderer.ts';
+import { StrokesGpuObject } from './strokes-gpu-object.ts';
+import { SpatialGpuObject } from './spatial-gpu-object.ts';
+
+const WIDTH = 64;
+const HEIGHT = 64;
+const INVALID_NODE = 0xFFFFFFFF;
+
+function pointBytes(x, y, radius, color) {
+  const bytes = new Uint8Array(48);
+  const view = new DataView(bytes.buffer);
+  view.setFloat32(0, x, true); view.setFloat32(4, y, true); view.setFloat32(8, radius, true);
+  view.setUint32(12, color, true); view.setFloat32(16, -1, true); view.setFloat32(20, -1, true);
+  view.setFloat32(24, -1, true); view.setFloat32(40, 0, true);
+  return bytes;
+}
+
+function nodeBytes(minX, minY, maxX, maxY, radius) {
+  const bytes = new Uint8Array(48);
+  const view = new DataView(bytes.buffer);
+  view.setFloat32(0, minX, true); view.setFloat32(4, minY, true);
+  view.setFloat32(8, maxX, true); view.setFloat32(12, maxY, true);
+  view.setFloat32(16, radius, true);
+  view.setUint32(20, INVALID_NODE, true); view.setUint32(24, INVALID_NODE, true);
+  view.setUint32(28, 0, true); view.setUint32(32, 1, true);
+  return bytes;
+}
+
+function spatialExports() {
+  const heap = new Uint8Array(512);
+  new Uint32Array(heap.buffer, 64, 2).set([0, 0]);
+  heap.set(nodeBytes(0.3, -0.5, 0.7, -0.5, 0.1), 80);
+  heap.set(nodeBytes(0.3, -0.5, 0.7, -0.5, 0.1), 128);
+  new Uint32Array(heap.buffer, 176, 1)[0] = 0;
+  new Uint32Array(heap.buffer, 180, 1)[0] = 0;
+  return {
+    HEAPU8: heap,
+    sd_spatial_get_generation: () => 1,
+    sd_spatial_is_available: () => 1,
+    sd_spatial_get_segments: () => 64,
+    sd_spatial_get_segment_count: () => 1,
+    sd_sizeof_spatial_segment: () => 8,
+    sd_spatial_get_stroke_bvh_nodes: () => 80,
+    sd_spatial_get_stroke_bvh_node_count: () => 1,
+    sd_spatial_get_segment_bvh_nodes: () => 128,
+    sd_spatial_get_segment_bvh_node_count: () => 1,
+    sd_sizeof_spatial_bvh_node: () => 48,
+    sd_spatial_get_stroke_leaf_indices: () => 176,
+    sd_spatial_get_stroke_leaf_index_count: () => 1,
+    sd_spatial_get_stroke_segment_roots: () => 180,
+    sd_spatial_get_stroke_segment_root_count: () => 1,
+    sd_spatial_get_stroke_bvh_root: () => 0,
+    sd_get_stroke_count: () => 1,
+  };
+}
+
+async function pixels(renderer, raw, spatial, uniforms) {
+  const texture = renderer.device.createTexture({
+    size: { width: WIDTH, height: HEIGHT }, format: navigator.gpu.getPreferredCanvasFormat(),
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+  });
+  const readback = renderer.device.createBuffer({
+    size: WIDTH * HEIGHT * 4,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  renderer.beginFrame();
+  renderer.beginRenderPass(texture, uniforms, true);
+  renderer.drawStrokes(raw.getBindGroup(), spatial.getBindGroup());
+  renderer.endRenderPass();
+  renderer.currentEncoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow: WIDTH * 4 }, { width: WIDTH, height: HEIGHT });
+  renderer.endFrame();
+  await readback.mapAsync(GPUMapMode.READ);
+  const result = new Uint8Array(readback.getMappedRange()).slice();
+  readback.unmap(); readback.destroy(); texture.destroy();
+  return result;
+}
+
+function createScene(paths) {
+  const points = paths.flatMap((path) => path.points);
+  const pointData = new Uint8Array(points.length * 48);
+  points.forEach((point, index) => pointData.set(pointBytes(point[0], point[1], point[2] ?? 0.04, point[3] ?? 0xffffffff), index * 48));
+  const strokes = new Uint8Array(paths.length * 32);
+  const segments = [];
+  let pointBegin = 0;
+  const segmentRoots = new Uint32Array(paths.length).fill(INVALID_NODE);
+  const segmentNodes = [];
+  const leafIndices = [];
+  const boundsForSegmentRange = (begin, count) => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, radius = 0;
+    for (let index = begin; index < begin + count; index++) {
+      const segment = segments[index];
+      for (const point of [points[segment.first], points[segment.first + 1]]) {
+        minX = Math.min(minX, point[0]); minY = Math.min(minY, point[1]);
+        maxX = Math.max(maxX, point[0]); maxY = Math.max(maxY, point[1]); radius = Math.max(radius, point[2] ?? 0.04);
+      }
+    }
+    return { minX, minY, maxX, maxY, radius };
+  };
+  const buildSegmentNode = (begin, count) => {
+    const index = segmentNodes.length; segmentNodes.push(null);
+    if (count <= 4) segmentNodes[index] = { ...boundsForSegmentRange(begin, count), left: INVALID_NODE, right: INVALID_NODE, begin, count };
+    else {
+      const left = buildSegmentNode(begin, Math.floor(count / 2));
+      const right = buildSegmentNode(begin + Math.floor(count / 2), count - Math.floor(count / 2));
+      const a = segmentNodes[left], b = segmentNodes[right];
+      segmentNodes[index] = { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY), radius: Math.max(a.radius, b.radius), left, right, begin: 0, count: 0 };
+    }
+    return index;
+  };
+  paths.forEach((path, strokeIndex) => {
+    const view = new DataView(strokes.buffer, strokeIndex * 32, 32);
+    view.setUint32(0, pointBegin, true); view.setUint32(4, path.points.length, true);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    path.points.forEach((point) => { const r = point[2] ?? 0.04; minX = Math.min(minX, point[0] - r); minY = Math.min(minY, point[1] - r); maxX = Math.max(maxX, point[0] + r); maxY = Math.max(maxY, point[1] + r); });
+    new Float32Array(strokes.buffer, strokeIndex * 32 + 8, 4).set([minX, minY, maxX, maxY]);
+    view.setUint32(24, path.createdAt ?? 0, true); view.setUint32(28, path.erasedAt ?? INVALID_NODE, true);
+    const begin = segments.length;
+    for (let index = 0; index + 1 < path.points.length; index++) segments.push({ stroke: strokeIndex, first: pointBegin + index });
+    if (segments.length > begin) segmentRoots[strokeIndex] = buildSegmentNode(begin, segments.length - begin);
+    pointBegin += path.points.length;
+  });
+  const topItems = paths.map((path, strokeIndex) => {
+    const root = segmentRoots[strokeIndex];
+    if (root !== INVALID_NODE) return { strokeIndex, ...segmentNodes[root] };
+    const point = path.points[0]; return { strokeIndex, minX: point[0], minY: point[1], maxX: point[0], maxY: point[1], radius: point[2] ?? 0.04 };
+  });
+  const strokeNodes = [];
+  const buildStrokeNode = (items) => {
+    const index = strokeNodes.length; strokeNodes.push(null);
+    if (items.length <= 4) {
+      const begin = leafIndices.length; items.forEach((item) => leafIndices.push(item.strokeIndex));
+      const first = items[0]; const node = { ...first, left: INVALID_NODE, right: INVALID_NODE, begin, count: items.length };
+      for (const item of items.slice(1)) { node.minX = Math.min(node.minX, item.minX); node.minY = Math.min(node.minY, item.minY); node.maxX = Math.max(node.maxX, item.maxX); node.maxY = Math.max(node.maxY, item.maxY); node.radius = Math.max(node.radius, item.radius); }
+      strokeNodes[index] = node;
+    } else {
+      const spanX = Math.max(...items.map((item) => (item.minX + item.maxX) / 2)) - Math.min(...items.map((item) => (item.minX + item.maxX) / 2));
+      const spanY = Math.max(...items.map((item) => (item.minY + item.maxY) / 2)) - Math.min(...items.map((item) => (item.minY + item.maxY) / 2));
+      const sorted = [...items].sort((a, b) => ((spanX >= spanY ? a.minX + a.maxX : a.minY + a.maxY) - (spanX >= spanY ? b.minX + b.maxX : b.minY + b.maxY)));
+      const middle = Math.floor(sorted.length / 2); const left = buildStrokeNode(sorted.slice(0, middle)); const right = buildStrokeNode(sorted.slice(middle));
+      const a = strokeNodes[left], b = strokeNodes[right]; strokeNodes[index] = { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY), radius: Math.max(a.radius, b.radius), left, right, begin: 0, count: 0 };
+    }
+    return index;
+  };
+  const topRoot = buildStrokeNode(topItems);
+  const heap = new Uint8Array(65536); let cursor = 64;
+  const place = (data) => { const pointer = cursor; heap.set(data, pointer); cursor += (data.length + 3) & ~3; return pointer; };
+  const nodeData = (nodes) => { const bytes = new Uint8Array(nodes.length * 48); nodes.forEach((node, index) => { const view = new DataView(bytes.buffer, index * 48, 48); view.setFloat32(0, node.minX, true); view.setFloat32(4, node.minY, true); view.setFloat32(8, node.maxX, true); view.setFloat32(12, node.maxY, true); view.setFloat32(16, node.radius, true); view.setUint32(20, node.left, true); view.setUint32(24, node.right, true); view.setUint32(28, node.begin, true); view.setUint32(32, node.count, true); }); return bytes; };
+  const segmentBytes = new Uint8Array(segments.length * 8); segments.forEach((segment, index) => new Uint32Array(segmentBytes.buffer, index * 8, 2).set([segment.stroke, segment.first]));
+  const exports = { HEAPU8: heap, sd_spatial_get_generation: () => 1, sd_spatial_is_available: () => 1, sd_spatial_get_segments: () => place(segmentBytes), sd_spatial_get_segment_count: () => segments.length, sd_sizeof_spatial_segment: () => 8, sd_spatial_get_stroke_bvh_nodes: () => place(nodeData(strokeNodes)), sd_spatial_get_stroke_bvh_node_count: () => strokeNodes.length, sd_spatial_get_segment_bvh_nodes: () => place(nodeData(segmentNodes)), sd_spatial_get_segment_bvh_node_count: () => segmentNodes.length, sd_sizeof_spatial_bvh_node: () => 48, sd_spatial_get_stroke_leaf_indices: () => place(new Uint8Array(new Uint32Array(leafIndices).buffer)), sd_spatial_get_stroke_leaf_index_count: () => leafIndices.length, sd_spatial_get_stroke_segment_roots: () => place(new Uint8Array(segmentRoots.buffer)), sd_spatial_get_stroke_segment_root_count: () => segmentRoots.length, sd_spatial_get_stroke_bvh_root: () => topRoot, sd_get_stroke_count: () => paths.length };
+  // Resolve pointers once; Emscripten APIs return stable pointers during one upload snapshot.
+  Object.entries(exports).forEach(([key, value]) => { if (typeof value === 'function' && /^sd_spatial_get_(segments|stroke_bvh_nodes|segment_bvh_nodes|stroke_leaf_indices|stroke_segment_roots)$/.test(key)) { const pointer = value(); exports[key] = () => pointer; } });
+  return { pointData, strokes, exports };
+}
+
+async function compareScene(paths, benchmark = false) {
+  const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
+  const renderer = new WebGPURenderer(canvas); await renderer.init(); renderer.resize(WIDTH, HEIGHT);
+  const scene = createScene(paths);
+  const raw = new StrokesGpuObject(renderer.device, scene.pointData.byteLength, scene.strokes.byteLength);
+  const aabb = [Infinity, Infinity, -Infinity, -Infinity];
+  paths.forEach((_path, index) => {
+    const strokeBounds = new Float32Array(scene.strokes.buffer, scene.strokes.byteOffset + index * 32 + 8, 4);
+    aabb[0] = Math.min(aabb[0], strokeBounds[0]); aabb[1] = Math.min(aabb[1], strokeBounds[1]);
+    aabb[2] = Math.max(aabb[2], strokeBounds[2]); aabb[3] = Math.max(aabb[3], strokeBounds[3]);
+  });
+  raw.writeAllData({ pointsData: scene.pointData, pointBufferOffset: 0, strokesData: scene.strokes, strokeBufferOffset: 0, strokeCount: paths.length, strokeAabbData: new Float32Array(aabb) });
+  const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
+  const uniforms = renderer.createLayerUniformBindGroup(view); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
+  spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1); const bvh = await pixels(renderer, raw, spatial, uniforms);
+  const bvhStart = performance.now();
+  if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
+  const bvhMs = performance.now() - bvhStart;
+  spatial.setUseBvhForDebug(false); const brute = await pixels(renderer, raw, spatial, uniforms);
+  const bruteStart = performance.now();
+  if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
+  const bruteMs = performance.now() - bruteStart;
+  if (benchmark) console.info(`[bvh benchmark] long/self-crossing/multi-stroke: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
+  spatial.destroy(); raw.destroy(); view.destroy(); renderer.destroy(); return { bvh, brute };
+}
+
+test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH; canvas.height = HEIGHT;
+  const renderer = new WebGPURenderer(canvas);
+  await renderer.init(); renderer.resize(WIDTH, HEIGHT);
+  const raw = new StrokesGpuObject(renderer.device, 96, 32);
+  const points = new Uint8Array(96);
+  points.set(pointBytes(0.3, -0.5, 0.1, 0xff0000ff));
+  points.set(pointBytes(0.7, -0.5, 0.1, 0x0000ffff), 48);
+  const strokes = new Uint8Array(32);
+  const strokeView = new DataView(strokes.buffer);
+  strokeView.setUint32(0, 0, true); strokeView.setUint32(4, 2, true);
+  new Float32Array(strokes.buffer, 8, 4).set([0.2, -0.6, 0.8, -0.4]);
+  strokeView.setUint32(24, 0, true); strokeView.setUint32(28, INVALID_NODE, true);
+  raw.writeAllData({ pointsData: points, pointBufferOffset: 0, strokesData: strokes, strokeBufferOffset: 0, strokeCount: 1, strokeAabbData: new Float32Array([0.2, -0.6, 0.8, -0.4]) });
+  const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
+  const uniforms = renderer.createLayerUniformBindGroup(view);
+  const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
+  const exports = spatialExports();
+  spatial.sync(exports, 1); spatial.setQueryStrokeCount(exports, 1);
+  const bvh = await pixels(renderer, raw, spatial, uniforms);
+  const bvhStart = performance.now();
+  for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
+  const bvhMs = performance.now() - bvhStart;
+  spatial.setUseBvhForDebug(false);
+  const brute = await pixels(renderer, raw, spatial, uniforms);
+  const bruteStart = performance.now();
+  for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
+  const bruteMs = performance.now() - bruteStart;
+  console.info(`[bvh benchmark] normal single-segment: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
+  expect(bvh).toEqual(brute);
+  spatial.destroy(); raw.destroy(); view.destroy(); renderer.destroy();
+});
+
+test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出等同 brute-force', async () => {
+  const long = Array.from({ length: 257 }, (_, index) => [
+    0.1 + (index % 128) * 0.00625,
+    -0.75 + ((Math.floor(index / 128) + index) % 2) * 0.1,
+    0.025,
+    0xff0000ff,
+  ]);
+  const selfCrossing = [[0.25, -0.25, 0.05, 0x00ff00ff], [0.75, -0.75, 0.05, 0x00ff00ff], [0.25, -0.75, 0.05, 0x00ff00ff], [0.75, -0.25, 0.05, 0x00ff00ff], [0.25, -0.25, 0.05, 0x00ff00ff]];
+  const hidden = [[0.2, -0.5, 0.08, 0xffffffff], [0.8, -0.5, 0.08, 0xffffffff]];
+  const { bvh, brute } = await compareScene([
+    { points: long },
+    { points: selfCrossing },
+    { points: hidden, createdAt: 9 },
+  ], true);
+  expect(bvh).toEqual(brute);
+});
+
+test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸', async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH; canvas.height = HEIGHT;
+  const renderer = new WebGPURenderer(canvas);
+  await renderer.init();
+  renderer.resize(WIDTH, HEIGHT);
+  const device = renderer.device;
+  const raw = new StrokesGpuObject(device, 96, 32);
+  const view = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
+  const uniforms = renderer.createLayerUniformBindGroup(view);
+  const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
+  // 空文档、clear 后、只有单点笔画、索引回退时，group 2 的所有数组都为空：
+  // 占位 buffer 必须至少满足各自 WGSL runtime 数组元素的 stride（8/48/48/4/4），
+  // 否则 draw 阶段的静态绑定校验会报 buffer binding is too small。
+  const exports = {
+    HEAPU8: new Uint8Array(64),
+    sd_spatial_get_generation: () => 1,
+    sd_spatial_is_available: () => 1,
+    sd_spatial_get_segments: () => 0,
+    sd_spatial_get_segment_count: () => 0,
+    sd_sizeof_spatial_segment: () => 8,
+    sd_spatial_get_stroke_bvh_nodes: () => 0,
+    sd_spatial_get_stroke_bvh_node_count: () => 0,
+    sd_spatial_get_segment_bvh_nodes: () => 0,
+    sd_spatial_get_segment_bvh_node_count: () => 0,
+    sd_sizeof_spatial_bvh_node: () => 48,
+    sd_spatial_get_stroke_leaf_indices: () => 0,
+    sd_spatial_get_stroke_leaf_index_count: () => 0,
+    sd_spatial_get_stroke_segment_roots: () => 0,
+    sd_spatial_get_stroke_segment_root_count: () => 0,
+    sd_spatial_get_stroke_bvh_root: () => INVALID_NODE,
+    sd_get_stroke_count: () => 1,
+  };
+  spatial.sync(exports, 1);
+  spatial.setQueryStrokeCount(exports, 1);
+  const texture = device.createTexture({
+    size: { width: WIDTH, height: HEIGHT },
+    format: navigator.gpu.getPreferredCanvasFormat(),
+    usage: GPUTextureUsage.RENDER_ATTACHMENT,
+  });
+  device.pushErrorScope('validation');
+  renderer.beginFrame();
+  renderer.beginRenderPass(texture, uniforms, true);
+  renderer.drawStrokes(raw.getBindGroup(), spatial.getBindGroup());
+  renderer.endRenderPass();
+  renderer.endFrame();
+  const error = await device.popErrorScope();
+  texture.destroy();
+  expect(error ? error.message : null).toBeNull();
+  spatial.destroy(); raw.destroy(); view.destroy(); renderer.destroy();
+});

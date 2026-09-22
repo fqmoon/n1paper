@@ -5,6 +5,7 @@
 #include "stroke_context.h"
 #include "stroke.h"
 #include "stroke_point.h"
+#include "spatial_index.h"
 #include <assert.h>
 #include <math.h>
 #include <stdlib.h>
@@ -201,6 +202,133 @@ static void test_empty_erase_after_undo_keeps_redo_branch(void)
     StrokeContext_delete(c);
 }
 
+static void add_polyline(StrokeContext *ctx, float x, uint32_t point_count)
+{
+    StrokeContext *src = StrokeContext_new();
+    assert(src && point_count > 0);
+    assert(StrokeContext_create_stroke(src) == 0);
+    for (uint32_t i = 0; i < point_count; i++)
+    {
+        const float y = i % 2u == 0u ? (float)i : -(float)i;
+        StrokeContext_last_stroke_add_point(src, x + (float)i, y, (float)(i + 1u),
+            0xff00ffff, .5f, .1f, .2f, i, 0.0f);
+    }
+    StrokeContext_concat(ctx, src);
+    StrokeContext_delete(src);
+}
+
+static void assert_float_eq(float actual, float expected)
+{
+    assert(fabsf(actual - expected) < 0.0001f);
+}
+
+static void assert_segment_tree(const SpatialIndex *index, uint32_t node_index, uint32_t expected_begin, uint32_t expected_count)
+{
+    assert(node_index < index->segment_bvh_node_count);
+    const SdBvhNode *node = &index->segment_bvh_nodes[node_index];
+    if (node->left == SD_SPATIAL_INVALID_NODE)
+    {
+        assert(node->right == SD_SPATIAL_INVALID_NODE);
+        assert(node->begin >= expected_begin);
+        assert(node->begin + node->count <= expected_begin + expected_count);
+        assert(node->count > 0 && node->count <= SD_SPATIAL_SEGMENT_LEAF_SIZE);
+        return;
+    }
+    assert(node->right != SD_SPATIAL_INVALID_NODE);
+    assert(node->begin == 0 && node->count == 0);
+    assert_segment_tree(index, node->left, expected_begin, expected_count);
+    assert_segment_tree(index, node->right, expected_begin, expected_count);
+}
+
+static void test_spatial_index_build_and_lifecycle(void)
+{
+    StrokeContext *ctx = StrokeContext_new();
+    assert(ctx && ctx->spatial_index.available);
+    add_polyline(ctx, 0.0f, 6);  /* five segments: odd split at the root */
+    add_polyline(ctx, 20.0f, 1); /* a point-only Stroke remains queryable */
+    add_polyline(ctx, 40.0f, 2);
+
+    const SpatialIndex *index = &ctx->spatial_index;
+    assert(index->available);
+    assert(index->segment_count == 6);
+    assert(index->stroke_segment_root_count == 3);
+    assert(index->stroke_segment_roots[0] != SD_SPATIAL_INVALID_NODE);
+    assert(index->stroke_segment_roots[1] == SD_SPATIAL_INVALID_NODE);
+    assert(index->stroke_segment_roots[2] != SD_SPATIAL_INVALID_NODE);
+    assert(index->segment_bvh_node_count == 4);
+    assert_segment_tree(index, index->stroke_segment_roots[0], 0, 5);
+    assert_segment_tree(index, index->stroke_segment_roots[2], 5, 1);
+
+    const SdBvhNode *first_root = &index->segment_bvh_nodes[index->stroke_segment_roots[0]];
+    assert_float_eq(first_root->min_x, 0.0f);
+    assert_float_eq(first_root->max_x, 5.0f);
+    assert_float_eq(first_root->min_y, -5.0f);
+    assert_float_eq(first_root->max_y, 4.0f);
+    assert_float_eq(first_root->max_reference_radius, 6.0f);
+
+    assert(index->stroke_bvh_root != SD_SPATIAL_INVALID_NODE);
+    assert(index->stroke_leaf_index_count == 3);
+    bool seen[3] = {false, false, false};
+    for (uint32_t i = 0; i < index->stroke_leaf_index_count; i++)
+    {
+        const uint32_t stroke_index = index->stroke_leaf_indices[i];
+        assert(stroke_index < 3);
+        assert(!seen[stroke_index]);
+        seen[stroke_index] = true;
+    }
+    assert(seen[0] && seen[1] && seen[2]);
+    const SdBvhNode *stroke_root = &index->stroke_bvh_nodes[index->stroke_bvh_root];
+    assert_float_eq(stroke_root->min_x, 0.0f);
+    assert_float_eq(stroke_root->max_x, 41.0f);
+    assert_float_eq(stroke_root->min_y, -5.0f);
+    assert_float_eq(stroke_root->max_y, 4.0f);
+    assert_float_eq(stroke_root->max_reference_radius, 6.0f);
+
+    const uint32_t generation = index->generation;
+    StrokeContext_timeline_undo(ctx);
+    StrokeContext_timeline_redo(ctx);
+    assert(ctx->spatial_index.generation == generation);
+
+    uint8_t *points, *strokes;
+    uint32_t points_length, strokes_length;
+    encode(ctx, &points, &points_length, &strokes, &strokes_length);
+    StrokeContext *decoded = StrokeContext_new();
+    assert(decoded);
+    assert(decode(decoded, ctx->timeline.pos, ctx->timeline.end, points, points_length,
+        StrokeContext_get_point_count(ctx), 48, strokes, strokes_length,
+        StrokeContext_get_stroke_count(ctx), 16) == 0);
+    assert(decoded->spatial_index.available);
+    assert(decoded->spatial_index.segment_count == index->segment_count);
+    assert(decoded->spatial_index.stroke_leaf_index_count == index->stroke_leaf_index_count);
+    free(points);
+    free(strokes);
+    StrokeContext_delete(decoded);
+
+    StrokeContext_clear(ctx);
+    assert(ctx->spatial_index.available);
+    assert(ctx->spatial_index.segment_count == 0);
+    assert(ctx->spatial_index.segment_bvh_node_count == 0);
+    assert(ctx->spatial_index.stroke_bvh_root == SD_SPATIAL_INVALID_NODE);
+    StrokeContext_delete(ctx);
+}
+
+static void test_spatial_index_allocation_failure_falls_back(void)
+{
+    StrokeContext *ctx = history();
+    assert(ctx->spatial_index.available);
+    ctx->spatial_index.force_allocation_failure = true;
+    add_polyline(ctx, 100.0f, 2);
+    assert(StrokeContext_get_stroke_count(ctx) == 3);
+    assert(!ctx->spatial_index.available);
+    assert(ctx->spatial_index.segment_count == 0);
+
+    ctx->spatial_index.force_allocation_failure = false;
+    assert(SpatialIndex_rebuild(&ctx->spatial_index, ctx));
+    assert(ctx->spatial_index.available);
+    assert(ctx->spatial_index.segment_count == 3);
+    StrokeContext_delete(ctx);
+}
+
 int main(void)
 {
     test_round_trip();
@@ -208,5 +336,7 @@ int main(void)
     test_capacity_and_bad_point();
     test_erase_after_undo_discards_redo_branch();
     test_empty_erase_after_undo_keeps_redo_branch();
+    test_spatial_index_build_and_lifecycle();
+    test_spatial_index_allocation_failure_falls_back();
     return 0;
 }

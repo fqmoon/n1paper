@@ -6,6 +6,7 @@
 #include "stroke.h"
 #include "stroke_point.h"
 #include "stroke_codec.h"
+#include "spatial_index.h"
 #include <stdint.h>
 
 #ifndef SD_APP_VERSION
@@ -105,6 +106,81 @@ SD_API uint32_t sd_sizeof_stroke()
 SD_API uint32_t sd_sizeof_point()
 {
     return sizeof(StrokePoint);
+}
+
+SD_API const void *sd_spatial_get_segments(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.segments : NULL;
+}
+
+SD_API uint32_t sd_spatial_get_segment_count(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.segment_count : 0;
+}
+
+SD_API const void *sd_spatial_get_segment_bvh_nodes(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.segment_bvh_nodes : NULL;
+}
+
+SD_API uint32_t sd_spatial_get_segment_bvh_node_count(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.segment_bvh_node_count : 0;
+}
+
+SD_API const void *sd_spatial_get_stroke_bvh_nodes(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_bvh_nodes : NULL;
+}
+
+SD_API uint32_t sd_spatial_get_stroke_bvh_node_count(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_bvh_node_count : 0;
+}
+
+SD_API const uint32_t *sd_spatial_get_stroke_leaf_indices(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_leaf_indices : NULL;
+}
+
+SD_API uint32_t sd_spatial_get_stroke_leaf_index_count(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_leaf_index_count : 0;
+}
+
+SD_API const uint32_t *sd_spatial_get_stroke_segment_roots(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_segment_roots : NULL;
+}
+
+SD_API uint32_t sd_spatial_get_stroke_segment_root_count(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_segment_root_count : 0;
+}
+
+SD_API uint32_t sd_spatial_get_stroke_bvh_root(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.stroke_bvh_root : SD_SPATIAL_INVALID_NODE;
+}
+
+SD_API uint32_t sd_spatial_get_generation(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.generation : 0;
+}
+
+SD_API bool sd_spatial_is_available(const StrokeContext *ctx)
+{
+    return ctx && ctx->spatial_index.available;
+}
+
+SD_API uint32_t sd_sizeof_spatial_segment()
+{
+    return sizeof(SdSegment);
+}
+
+SD_API uint32_t sd_sizeof_spatial_bvh_node()
+{
+    return sizeof(SdBvhNode);
 }
 
 SD_API void sd_concat_strokecontext(StrokeContext *dst, const StrokeContext *src)

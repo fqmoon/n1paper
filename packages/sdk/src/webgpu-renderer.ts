@@ -24,6 +24,7 @@ export class WebGPURenderer {
     resources: Set<{ destroy?: () => void }>;
     private _strokeLayout!: GPUBindGroupLayout;
     private _uniformLayout!: GPUBindGroupLayout;
+    private _spatialLayout!: GPUBindGroupLayout;
     private _sceneUniBuf!: GPUBuffer;
     private _compositeLayout!: GPUBindGroupLayout;
     private _compositePipeline!: GPURenderPipeline;
@@ -78,6 +79,11 @@ export class WebGPURenderer {
     getStrokeLayout(): GPUBindGroupLayout {
         this._assertReady();
         return this._strokeLayout;
+    }
+
+    getSpatialLayout(): GPUBindGroupLayout {
+        this._assertReady();
+        return this._spatialLayout;
     }
 
     async init(): Promise<void> {
@@ -194,6 +200,22 @@ export class WebGPURenderer {
             }]
         });
 
+        this._spatialLayout = this.device.createBindGroupLayout({
+            entries: [{
+                binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' },
+            }, {
+                binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' },
+            }, {
+                binding: 2, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' },
+            }, {
+                binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' },
+            }, {
+                binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' },
+            }, {
+                binding: 5, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' },
+            }],
+        });
+
         this._uniformLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
@@ -212,7 +234,7 @@ export class WebGPURenderer {
         });
 
         const pipelineLayout = this.device.createPipelineLayout({
-            bindGroupLayouts: [this._strokeLayout, this._uniformLayout]
+            bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout]
         });
 
         this._strokePipelineLayout = pipelineLayout;
@@ -491,9 +513,10 @@ export class WebGPURenderer {
         }
     }
 
-    drawStrokes(bindGroup: GPUBindGroup): void {
+    drawStrokes(bindGroup: GPUBindGroup, spatialBindGroup?: GPUBindGroup): void {
         const pass = this._requirePass();
         pass.setBindGroup(0, bindGroup);
+        if (spatialBindGroup) pass.setBindGroup(2, spatialBindGroup);
         // vertex在shader内是硬编码的，对应4个顶点
         pass.draw(4);
     }

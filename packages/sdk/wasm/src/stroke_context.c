@@ -36,6 +36,7 @@ void StrokeContext_init(StrokeContext *ctx)
     utarray_reserve(&ctx->strokes, DEFAULT_STROKE_CNT);
 
     Timeline_init(&ctx->timeline);
+    SpatialIndex_init(&ctx->spatial_index);
 
     glm_aabb2d_invalidate(ctx->aabb);
 }
@@ -47,6 +48,7 @@ void StrokeContext_deinit(StrokeContext *ctx)
 
     utarray_done(&ctx->points);
     utarray_done(&ctx->strokes);
+    SpatialIndex_deinit(&ctx->spatial_index);
     glm_aabb2d_invalidate(ctx->aabb);
 }
 
@@ -66,6 +68,7 @@ void StrokeContext_clear(StrokeContext *ctx)
 
     utarray_clear(&ctx->points);
     utarray_clear(&ctx->strokes);
+    SpatialIndex_clear(&ctx->spatial_index);
     Timeline_clear(&ctx->timeline);
     glm_aabb2d_invalidate(ctx->aabb);
 }
@@ -101,6 +104,7 @@ uint32_t StrokeContext_create_stroke(StrokeContext *ctx)
 {
     if (!ctx)
         return -1;
+    SpatialIndex_invalidate(&ctx->spatial_index);
     const uint32_t stroke_id = utarray_len(&ctx->strokes);
     utarray_extend_back(&ctx->strokes);
 
@@ -119,6 +123,7 @@ void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, f
     if (!ctx)
         return;
 
+    SpatialIndex_invalidate(&ctx->spatial_index);
     uint32_t stroke_count = StrokeContext_get_stroke_count(ctx);
     if (stroke_count == 0)
     {
@@ -212,6 +217,7 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
 
     dst->timeline.pos += 1;
     dst->timeline.end = dst->timeline.pos;
+    SpatialIndex_rebuild(&dst->spatial_index, dst);
 }
 
 void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max)
