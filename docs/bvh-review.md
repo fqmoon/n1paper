@@ -3,7 +3,7 @@
 
 # BVH 渲染改动审查记录
 
-本文记录对当前暂存 BVH 渲染改动的只读审查结论。
+本文记录对当前 BVH 渲染改动的只读审查结论，并同步后续修正状态。
 
 ## 1. 增量绘制每帧重建并上传完整 history
 
@@ -57,21 +57,23 @@ stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shade
 - `packages/sdk/wasm/src/spatial_index.c`
 - `packages/sdk/wasm/src/spatial_index.h`
 
-## 4. NULL roots 指针以非零长度读取 WASM 地址 0
+## 4. roots pointer/count ABI
 
-**结论：成立；当前通常无像素错误，但 ABI 语义不干净。**
+**结论：此前问题已修复。**
 
-索引失败后 C 会释放 `stroke_segment_roots` 并将其置为 NULL，同时 root count 清零。JS 上传 roots 时却使用文档 stroke count 计算字节长度；当文档非空时，会从 WASM 地址 0 复制数据。
+早期版本中，索引失败后 C 会释放 `stroke_segment_roots` 并将其置为 NULL，同时 root count 清零，但 JS 上传 roots 时曾使用 document stroke count 计算字节长度，存在从 WASM 地址 0 读取非零长度数据的风险。
 
-当前 metadata 会禁用 BVH，shader 不读取该 buffer，所以通常不会直接影响渲染。但这会产生无效上传，并依赖隐含前提，未来改变 gating 逻辑时可能演变为错误。
+当前实现已经改为使用：
 
-应导出并使用 `stroke_segment_root_count`，或由 snapshot ABI 明确返回 roots 的长度。
+`sd_spatial_get_stroke_segment_root_count(context) * 4`
+
+计算上传长度，因此在 root count 为 0 时不会再读取 NULL roots。该问题保留在文档中作为历史审查记录，但不再属于当前缺陷。
 
 相关位置：
 
-- `packages/sdk/wasm/src/spatial_index.c`
-- `packages/sdk/wasm/src/sd.c`
 - `packages/sdk/src/spatial-gpu-object.ts`
+- `packages/sdk/wasm/src/sd.c`
+- `packages/sdk/wasm/src/spatial_index.c`
 
 ## 5. 接口、测试钩子和 benchmark 日志清理项
 
@@ -112,10 +114,80 @@ stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shade
 
 - `packages/sdk/src/bvh-render.test.mjs`
 
+## 7. BVH traversal 未采用 near-first 顺序
+
+**结论：成立；属于查询阶段的进一步性能优化，不影响渲染正确性或 stroke 覆盖顺序。**
+
+当前 stroke BVH 与 segment BVH 都采用固定 DFS 顺序。shader 将左右 child 压入栈，但不会比较两个 child 对当前 pixel 的距离下界，因此不会优先访问更近的 child。
+
+BVH 的剪枝依赖当前已经找到的 `min_distance`。如果先访问较近的 child，通常可以更早得到更小的 `min_distance`，随后更多远处节点会满足“无法改善当前结果”的条件，从而整棵跳过。
+
+当前过程近似为：
+
+```text
+node
+├─ left
+└─ right
+
+固定 DFS
+→ 先访问哪边与当前 pixel 的空间距离无关
+→ min_distance 可能收紧较慢
+→ 额外访问部分本可后续剪掉的节点
+```
+
+可考虑改为：
+
+```text
+计算 left 的距离下界
+计算 right 的距离下界
+        ↓
+优先访问下界更小的 child
+        ↓
+尽早得到较小 min_distance
+        ↓
+提高后续 subtree pruning 比例
+```
+
+实现时不需要改变最终 `sample_wins` 规则，也不应改变 SDF 最近距离结果。该优化只改变候选节点的访问顺序，不改变 stroke 覆盖语义。
+
+需要注意：near-first 不应在缺少真实规模数据时被视为主要瓶颈。若当前 BVH 已经把每像素实际 segment evaluation 压到很低，排序 child 本身的额外比较也可能抵消部分收益。应先在复杂文档和高 zoom 场景记录：
+
+- 每像素访问的 BVH node 数；
+- 每像素实际执行的 segment distance 数；
+- 放大前后两者的变化；
+- near-first 前后的 node/segment visit 变化。
+
+相关位置：
+
+- `packages/sdk/src/stroke.wgsl`
+
+## 8. strokeEnd 会全量重建并同步空间索引
+
+**结论：成立；大型文档下可能形成“抬笔卡顿”，但与 fragment 查询性能是不同问题。**
+
+当前 `StrokeContext_concat()` 会调用 `SpatialIndex_rebuild()`，因此每次完成一笔后都会重新构建：
+
+- 全部 segment 数据；
+- 每个 stroke 的 segment BVH；
+- 顶层 stroke BVH。
+
+随后 `_syncSpatialIndex()` 会将新的索引重新同步到 GPU。当前 `SpatialGpuObject.sync()` 通过重新创建 storage buffer 并重建 bind group 完成更新。
+
+因此 BVH 改善了静态渲染阶段的 fragment 查询复杂度，但也引入了一个独立的提交阶段成本。文档规模增大后，应单独测量 strokeEnd 的 CPU rebuild、WASM→JS copy、GPU upload 和 bind group rebuild 时间。
+
+相关位置：
+
+- `packages/sdk/wasm/src/stroke_context.c`
+- `packages/sdk/wasm/src/spatial_index.c`
+- `packages/sdk/src/layer.ts`
+- `packages/sdk/src/spatial-gpu-object.ts`
+
 ## 建议优先级
 
-1. 消除绘制期间 history 的逐帧全量复制和上传，改为常驻 history GPU 数据加 active suffix，或采用等价的局部更新方案。
-2. 为线性回退恢复保守的 AABB 裁剪；提前退出需在确认输出语义不变后再恢复。
-3. 为固定栈满提供正确性优先的回退，而不是丢弃子树。
-4. 修正 roots pointer/count ABI。
-5. 清理未使用导出、测试钩子、无效 metadata 和测试日志，并建立独立的真实规模性能基准。
+1. 建立真实规模 benchmark，重点记录 BVH node visits、segment evaluations、不同 zoom 下的变化，以及 strokeEnd rebuild 时间。
+2. 消除绘制期间 history 的逐帧全量复制和上传，改为常驻 history GPU 数据加 active suffix，或采用等价的局部更新方案。
+3. 如果实际查询仍访问较多节点，加入 near-first traversal，优先访问距离下界更小的 child。
+4. 评估并优化 strokeEnd 的全量 SpatialIndex rebuild / GPU sync；文档规模增长后可考虑增量索引更新。
+5. 为线性回退恢复保守的 AABB 裁剪；提前退出需在确认输出语义不变后再恢复。
+6. 为固定栈满提供正确性优先的回退，而不是丢弃子树。
+7. 清理未使用导出、测试钩子、无效 metadata 和测试日志。
