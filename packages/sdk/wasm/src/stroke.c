@@ -63,7 +63,7 @@ void Stroke_copy(Stroke *dst, const Stroke *src)
     glm_aabb2d_copy((vec2 *)src->aabb, dst->aabb);
 }
 
-void Stroke_add_point(Stroke *stroke, float x, float y, float reference_radius)
+void Stroke_add_point(Stroke *stroke, float x, float y, float radius)
 {
     if (!stroke)
         return;
@@ -71,9 +71,9 @@ void Stroke_add_point(Stroke *stroke, float x, float y, float reference_radius)
     stroke->point_count++;
 
     // left-bottom
-    vec2 lb = {x - reference_radius, y - reference_radius};
+    vec2 lb = {x - radius, y - radius};
     // right-top
-    vec2 rt = {x + reference_radius, y + reference_radius};
+    vec2 rt = {x + radius, y + radius};
     glm_vec2_minv(stroke->aabb[0], lb, stroke->aabb[0]);
     glm_vec2_maxv(stroke->aabb[1], rt, stroke->aabb[1]);
 }

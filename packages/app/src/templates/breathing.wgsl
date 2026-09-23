@@ -101,20 +101,20 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let point = n1_point(begin);
         let center = point.position;
         let distance = length(world_position - center);
-        let relative_distance = distance - point.referenceRadius;
+        let relative_distance = distance - point.radius;
         if (relative_distance < min_distance) { min_distance = relative_distance; }
     } else {
         let end = begin + count - 1u;
         for (var point_index = begin; point_index < end; point_index += 1u) {
             let first = n1_point(point_index);
             let second = n1_point(point_index + 1u);
-            let maximum_reference_radius = max(first.referenceRadius, second.referenceRadius);
-            let segment_min = min(first.position, second.position) - vec2f(maximum_reference_radius + anti_alias);
-            let segment_max = max(first.position, second.position) + vec2f(maximum_reference_radius + anti_alias);
+            let maximum_radius = max(first.radius, second.radius);
+            let segment_min = min(first.position, second.position) - vec2f(maximum_radius + anti_alias);
+            let segment_max = max(first.position, second.position) + vec2f(maximum_radius + anti_alias);
             if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
             let k = nearest_k(world_position, first.position, second.position);
             let center = mix(first.position, second.position, k);
-            let radius = mix(first.referenceRadius, second.referenceRadius, k);
+            let radius = mix(first.radius, second.radius, k);
             let distance = length(world_position - center);
             let relative_distance = distance - radius;
             if (relative_distance < min_distance) {

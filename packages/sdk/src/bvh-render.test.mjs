@@ -10,12 +10,10 @@ const WIDTH = 64;
 const HEIGHT = 64;
 const INVALID_NODE = 0xFFFFFFFF;
 
-function pointBytes(x, y, radius, color) {
-  const bytes = new Uint8Array(48);
+function pointBytes(x, y, radius) {
+  const bytes = new Uint8Array(12);
   const view = new DataView(bytes.buffer);
   view.setFloat32(0, x, true); view.setFloat32(4, y, true); view.setFloat32(8, radius, true);
-  view.setUint32(12, color, true); view.setFloat32(16, -1, true); view.setFloat32(20, -1, true);
-  view.setFloat32(24, -1, true); view.setFloat32(40, 0, true);
   return bytes;
 }
 
@@ -81,8 +79,8 @@ async function pixels(renderer, raw, spatial, uniforms) {
 
 function createScene(paths) {
   const points = paths.flatMap((path) => path.points);
-  const pointData = new Uint8Array(points.length * 48);
-  points.forEach((point, index) => pointData.set(pointBytes(point[0], point[1], point[2] ?? 0.04, point[3] ?? 0xffffffff), index * 48));
+  const pointData = new Uint8Array(points.length * 12);
+  points.forEach((point, index) => pointData.set(pointBytes(point[0], point[1], point[2] ?? 0.04), index * 12));
   const strokes = new Uint8Array(paths.length * 32);
   const segments = [];
   let pointBegin = 0;
@@ -169,7 +167,7 @@ async function compareScene(paths, benchmark = false) {
   });
   raw.writeAllData({ pointsData: scene.pointData, pointBufferOffset: 0, strokesData: scene.strokes, strokeBufferOffset: 0, strokeCount: paths.length, strokeAabbData: new Float32Array(aabb) });
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0, 0, 0, 1]));
+  const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
   const uniforms = renderer.createLayerUniformBindGroup(view, layerColor); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
   spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1); const bvh = await pixels(renderer, raw, spatial, uniforms);
   const bvhStart = performance.now();
@@ -188,10 +186,10 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   canvas.width = WIDTH; canvas.height = HEIGHT;
   const renderer = new WebGPURenderer(canvas);
   await renderer.init(); renderer.resize(WIDTH, HEIGHT);
-  const raw = new StrokesGpuObject(renderer.device, 96, 32);
-  const points = new Uint8Array(96);
-  points.set(pointBytes(0.3, -0.5, 0.1, 0xff0000ff));
-  points.set(pointBytes(0.7, -0.5, 0.1, 0x0000ffff), 48);
+  const raw = new StrokesGpuObject(renderer.device, 24, 32);
+  const points = new Uint8Array(24);
+  points.set(pointBytes(0.3, -0.5, 0.1));
+  points.set(pointBytes(0.7, -0.5, 0.1), 12);
   const strokes = new Uint8Array(32);
   const strokeView = new DataView(strokes.buffer);
   strokeView.setUint32(0, 0, true); strokeView.setUint32(4, 2, true);
@@ -230,10 +228,9 @@ test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出�
     0.1 + (index % 128) * 0.00625,
     -0.75 + ((Math.floor(index / 128) + index) % 2) * 0.1,
     0.025,
-    0xff0000ff,
   ]);
-  const selfCrossing = [[0.25, -0.25, 0.05, 0x00ff00ff], [0.75, -0.75, 0.05, 0x00ff00ff], [0.25, -0.75, 0.05, 0x00ff00ff], [0.75, -0.25, 0.05, 0x00ff00ff], [0.25, -0.25, 0.05, 0x00ff00ff]];
-  const hidden = [[0.2, -0.5, 0.08, 0xffffffff], [0.8, -0.5, 0.08, 0xffffffff]];
+  const selfCrossing = [[0.25, -0.25, 0.05], [0.75, -0.75, 0.05], [0.25, -0.75, 0.05], [0.75, -0.25, 0.05], [0.25, -0.25, 0.05]];
+  const hidden = [[0.2, -0.5, 0.08], [0.8, -0.5, 0.08]];
   const { bvh, brute } = await compareScene([
     { points: long },
     { points: selfCrossing },
@@ -242,18 +239,18 @@ test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出�
   expect(bvh).toEqual(brute);
 });
 
-test('near-first 遍历多层 stroke/segment BVH 后仍保持像素和重叠胜出规则', async () => {
+test('near-first 遍历多层 stroke/segment BVH 后仍保持重叠区域像素一致', async () => {
   const crossing = Array.from({ length: 17 }, (_, index) => [
-    0.1 + index * 0.04, index % 2 ? -0.3 : -0.7, 0.025, 0xff0000ff,
+    0.1 + index * 0.04, index % 2 ? -0.3 : -0.7, 0.025,
   ]);
   const overlap = [0.5078125, -0.5078125, 0.08];
   const { bvh, brute } = await compareScene([
     { points: crossing },
     { points: [[0.15, -0.15, 0.06]] },
-    { points: [[...overlap, 0x00ff00ff]] },
+    { points: [overlap] },
     { points: [[0.85, -0.15, 0.06]] },
     { points: [[0.85, -0.85, 0.06]] },
-    { points: [[...overlap, 0x0000ffff]] },
+    { points: [overlap] },
   ]);
   expect(bvh).toEqual(brute);
 });
@@ -265,7 +262,7 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   await renderer.init();
   renderer.resize(WIDTH, HEIGHT);
   const device = renderer.device;
-  const raw = new StrokesGpuObject(device, 96, 32);
+  const raw = new StrokesGpuObject(device, 24, 32);
   const view = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
   const layerColor = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

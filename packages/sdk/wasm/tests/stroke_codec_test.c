@@ -11,13 +11,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void add_stroke(StrokeContext *ctx, float x, uint64_t t)
+static void add_stroke(StrokeContext *ctx, float x)
 {
     StrokeContext *src = StrokeContext_new();
     assert(src);
     assert(StrokeContext_create_stroke(src) == 0);
-    StrokeContext_last_stroke_add_point(src, x, 0, 1, 0xff00ffff, .5f, .1f, .2f, t, 3.0f);
-    StrokeContext_last_stroke_add_point(src, x + 1, 0, 1, 0xff00ffff, .6f, .2f, .3f, t + 1, 4.0f);
+    StrokeContext_last_stroke_add_point(src, x, 0, 1);
+    StrokeContext_last_stroke_add_point(src, x + 1, 0, 1);
     StrokeContext_concat(ctx, src);
     StrokeContext_delete(src);
 }
@@ -26,8 +26,8 @@ static StrokeContext *history(void)
 {
     StrokeContext *c = StrokeContext_new();
     assert(c);
-    add_stroke(c, 0, 100);
-    add_stroke(c, 20, 200);
+    add_stroke(c, 0);
+    add_stroke(c, 20);
     return c;
 }
 
@@ -73,14 +73,6 @@ static float read_float(const uint8_t *p)
     return value;
 }
 
-static uint64_t read_u64(const uint8_t *p)
-{
-    uint64_t value = 0;
-    for (uint32_t i = 0; i < 8; i++)
-        value |= (uint64_t)p[i] << (i * 8);
-    return value;
-}
-
 static void test_round_trip(void)
 {
     StrokeContext *c = history();
@@ -91,20 +83,14 @@ static void test_round_trip(void)
     uint8_t *p, *s;
     uint32_t pl, sl;
     encode(c, &p, &pl, &s, &sl);
-    assert(pl == 192 && sl == 32);
+    assert(pl == 48 && sl == 32);
     assert(read_float(p) == 0.0f);
     assert(read_float(p + 4) == 0.0f);
     assert(read_float(p + 8) == 1.0f);
-    assert(read_u32(p + 12) == 0xff00ffff);
-    assert(read_float(p + 16) == .5f);
-    assert(read_float(p + 20) == .1f);
-    assert(read_float(p + 24) == .2f);
-    assert(read_u32(p + 28) == 0);
-    assert(read_u64(p + 32) == 100);
-    assert(read_float(p + 40) == 3.0f);
-    assert(read_u32(p + 44) == 0);
+    assert(read_float(p + 12) == 1.0f);
+    assert(read_float(p + 24) == 20.0f);
     StrokeContext *d = StrokeContext_new();
-    assert(decode(d, c->timeline.pos, c->timeline.end, p, pl, 4, 48, s, sl, 2, 16) == 0);
+    assert(decode(d, c->timeline.pos, c->timeline.end, p, pl, 4, 12, s, sl, 2, 16) == 0);
     same(c, d);
     free(p);
     free(s);
@@ -119,17 +105,26 @@ static void test_validation_and_transaction(void)
     uint32_t pl, sl;
     encode(c, &p, &pl, &s, &sl);
     uint32_t old = StrokeContext_get_point_count(target);
-    assert(decode(target, 1, 0, p, pl, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
+    assert(decode(target, 1, 0, p, pl, 4, 12, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
     assert(StrokeContext_get_point_count(target) == old);
-    assert(decode(target, 2, 2, p, pl, 4, 39, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
-    assert(decode(target, 2, 2, p, pl, 4, 40, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
-    assert(decode(target, 2, 2, p, pl - 1, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
-    assert(decode(target, 2, 2, p, pl, 4, 48, s, sl, 2, 16) == 0);
+    assert(decode(target, 2, 2, p, pl, 4, 11, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
+    assert(decode(target, 2, 2, p, pl, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
+    assert(decode(target, 2, 2, p, pl - 1, 4, 12, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_LAYOUT);
+    assert(decode(target, 2, 2, p, pl, 4, 12, s, sl, 2, 16) == 0);
+    uint8_t saved_radius[4];
+    memcpy(saved_radius, p + 8, sizeof(saved_radius));
+    p[8] = 0;
+    p[9] = 0;
+    p[10] = 0xc0;
+    p[11] = 0x7f; // NaN radius
+    assert(decode(target, 2, 2, p, pl, 4, 12, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
+    assert(StrokeContext_get_point_at(target, 0)->radius == 1.0f);
+    memcpy(p + 8, saved_radius, sizeof(saved_radius));
     s[0] = 5;
     s[1] = 0;
     s[2] = 0;
     s[3] = 0;
-    assert(decode(target, 2, 2, p, pl, 4, 48, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
+    assert(decode(target, 2, 2, p, pl, 4, 12, s, sl, 2, 16) == SD_STROKE_CODEC_INVALID_DATA);
     assert(StrokeContext_get_point_count(target) == 4);
     free(p);
     free(s);
@@ -153,8 +148,9 @@ static void test_capacity_and_bad_point(void)
     free(p);
     free(s);
     c = history();
-    StrokeContext_get_point_at(c, 0)->viewport_speed = NAN;
-    assert(stroke_codec_measure_points(c, &pl) == 0);
+    StrokeContext_get_point_at(c, 0)->radius = NAN;
+    assert(stroke_codec_measure_points(c, &pl) == SD_STROKE_CODEC_INVALID_DATA);
+    StrokeContext_get_point_at(c, 0)->radius = 1.0f;
     assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
     assert(stroke_codec_measure_points(c, &pl) == SD_STROKE_CODEC_ACTIVE_GESTURE);
     StrokeContext_delete(c);
@@ -210,8 +206,7 @@ static void add_polyline(StrokeContext *ctx, float x, uint32_t point_count)
     for (uint32_t i = 0; i < point_count; i++)
     {
         const float y = i % 2u == 0u ? (float)i : -(float)i;
-        StrokeContext_last_stroke_add_point(src, x + (float)i, y, (float)(i + 1u),
-            0xff00ffff, .5f, .1f, .2f, i, 0.0f);
+        StrokeContext_last_stroke_add_point(src, x + (float)i, y, (float)(i + 1u));
     }
     StrokeContext_concat(ctx, src);
     StrokeContext_delete(src);
@@ -264,7 +259,7 @@ static void test_spatial_index_build_and_lifecycle(void)
     assert_float_eq(first_root->max_x, 5.0f);
     assert_float_eq(first_root->min_y, -5.0f);
     assert_float_eq(first_root->max_y, 4.0f);
-    assert_float_eq(first_root->max_reference_radius, 6.0f);
+    assert_float_eq(first_root->max_radius, 6.0f);
 
     assert(index->stroke_bvh_root != SD_SPATIAL_INVALID_NODE);
     assert(index->stroke_leaf_index_count == 3);
@@ -282,7 +277,7 @@ static void test_spatial_index_build_and_lifecycle(void)
     assert_float_eq(stroke_root->max_x, 41.0f);
     assert_float_eq(stroke_root->min_y, -5.0f);
     assert_float_eq(stroke_root->max_y, 4.0f);
-    assert_float_eq(stroke_root->max_reference_radius, 6.0f);
+    assert_float_eq(stroke_root->max_radius, 6.0f);
 
     const uint32_t generation = index->generation;
     StrokeContext_timeline_undo(ctx);
@@ -295,7 +290,7 @@ static void test_spatial_index_build_and_lifecycle(void)
     StrokeContext *decoded = StrokeContext_new();
     assert(decoded);
     assert(decode(decoded, ctx->timeline.pos, ctx->timeline.end, points, points_length,
-        StrokeContext_get_point_count(ctx), 48, strokes, strokes_length,
+        StrokeContext_get_point_count(ctx), 12, strokes, strokes_length,
         StrokeContext_get_stroke_count(ctx), 16) == 0);
     assert(decoded->spatial_index.available);
     assert(decoded->spatial_index.segment_count == index->segment_count);

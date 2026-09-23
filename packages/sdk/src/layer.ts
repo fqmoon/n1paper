@@ -53,20 +53,10 @@ interface StrokePipelineRenderer {
     ): void;
 }
 
-function splitTimestampUs(timestampUs: number): [low: number, high: number] {
-    return [timestampUs >>> 0, Math.floor(timestampUs / 0x1_0000_0000) >>> 0];
-}
-
 interface TouchPoint {
     x: number;
     y: number;
-    pressure: number;
-    tilt: number;
-    ori: number;
-    timestampUs: number;
-    viewportSpeed: number;
-    referenceRadius: number;
-    color: number;
+    radius: number;
 }
 
 export class Layer {
@@ -637,23 +627,13 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
-        if (tilt === undefined || tilt === null) {
-            tilt = -1.0;
-        }
-        if (ori === undefined || ori === null) {
-            ori = -1.0;
-        }
-        const [timeLow, timeHigh] = splitTimestampUs(timestampUs);
-
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
 
-        // Store the final default-geometry radius; raw input attributes remain
-        // available to custom Materials through the unchanged Point ABI.
-        const referenceRadius = strokeBrush.calculateWidth(pressure, viewportSpeed);
-        const color = strokeBrush.color;
+        // Input attributes affect the radius at capture time, but are not stored per point.
+        const radius = strokeBrush.calculateWidth(pressure, viewportSpeed);
 
         // drawing stroke
         {
@@ -663,7 +643,7 @@ export class Layer {
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_set_stroke_always_visible(ctx, strokeId);
             this._currentDrawingStrokeId = strokeId;
-            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
+            exports.sd_add_point(ctx, x, y, radius);
         }
         {
             // 2. Initialize _wasmSegmentCtx to accumulate points since last render
@@ -671,12 +651,12 @@ export class Layer {
             exports.sd_clear_strokecontext(ctx);
             const strokeId = exports.sd_create_stroke(ctx);
             exports.sd_set_stroke_always_visible(ctx, strokeId);
-            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
+            exports.sd_add_point(ctx, x, y, radius);
 
             this._curRenderType = 'drawing';
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, timestampUs, viewportSpeed, referenceRadius, color };
+        this._lastTouchPoint = { x, y, radius };
         this._markFullRebuildDirty();
     }
 
@@ -698,13 +678,6 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
-        if (tilt === undefined || tilt === null) {
-            tilt = -1.0;
-        }
-        if (ori === undefined || ori === null) {
-            ori = -1.0;
-        }
-        const [timeLow, timeHigh] = splitTimestampUs(timestampUs);
         if (typeof viewportSpeed !== 'number') throw new TypeError('Stroke points require numeric viewportSpeed');
 
         let pos: [number, number] = [x, y];
@@ -712,24 +685,21 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
-        // Each Point stores its final default-geometry radius. The Material
-        // still receives raw pressure/speed/etc. separately through the ABI.
-        const referenceRadius = strokeBrush.calculateWidth(pressure, viewportSpeed);
-        const color = strokeBrush.color;
+        const radius = strokeBrush.calculateWidth(pressure, viewportSpeed);
 
         // drawing stroke
         {
             // 1. Accumulate point into _wasmDrawingCtx
             const ctx = this._wasmDrawingCtx;
-            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
+            exports.sd_add_point(ctx, x, y, radius);
         }
         {
             // 2. Accumulate point into _wasmSegmentCtx for frame-rate rendering
             const ctx = this._wasmSegmentCtx;
-            exports.sd_add_point(ctx, x, y, referenceRadius, color, pressure, tilt, ori, timeLow, timeHigh, viewportSpeed);
+            exports.sd_add_point(ctx, x, y, radius);
         }
 
-        this._lastTouchPoint = { x, y, pressure, tilt, ori, timestampUs, viewportSpeed, referenceRadius, color };
+        this._lastTouchPoint = { x, y, radius };
         this._markFullRebuildDirty();
     }
 
@@ -1022,8 +992,7 @@ export class Layer {
                 exports.sd_set_stroke_always_visible(segmentCtx, reseedStrokeId);
                 const lst = this._lastTouchPoint;
                 if (lst) {
-                    const [timeLow, timeHigh] = splitTimestampUs(lst.timestampUs);
-                    exports.sd_add_point(segmentCtx, lst.x, lst.y, lst.referenceRadius, lst.color, lst.pressure, lst.tilt, lst.ori, timeLow, timeHigh, lst.viewportSpeed);
+                    exports.sd_add_point(segmentCtx, lst.x, lst.y, lst.radius);
                 }
             }
         }

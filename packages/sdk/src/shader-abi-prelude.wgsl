@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader API v4 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v5 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -11,15 +11,7 @@ struct N1Point {
     position: vec2f,
     // Final default-material radius, also used by Host bounds and CPU eraser.
     // Custom Materials may still produce coverage beyond it.
-    referenceRadius: f32,
-    pressure: f32,
-    tilt: f32,
-    orientation: f32,
-    color: vec4f,
-    // Unix epoch timestamp in microseconds, encoded as low/high u32.
-    time: vec2<u32>,
-    // Viewport widths per second relative to the previous Point.
-    viewportSpeed: f32,
+    radius: f32,
 };
 
 struct N1Stroke {
@@ -50,17 +42,7 @@ struct N1InternalLayerUniforms {
 struct N1InternalStrokePoint {
     x: f32,
     y: f32,
-    referenceRadius: f32,
-    color: u32,
-    pressure: f32,
-    tilt: f32,
-    orientation: f32,
-    // Explicit padding keeps time 8-byte aligned and the point stride at 48 bytes.
-    _padding: u32,
-    // Unix epoch timestamp in microseconds, encoded as low/high u32.
-    time: vec2<u32>,
-    viewport_speed: f32,
-    _tail_padding: u32,
+    radius: f32,
 };
 
 struct N1InternalStroke {
@@ -74,7 +56,7 @@ struct N1InternalStroke {
 
 struct N1InternalSpatialBvhNode {
     bounds: vec4f,
-    max_reference_radius: f32,
+    max_radius: f32,
     left: u32,
     right: u32,
     begin: u32,
@@ -106,21 +88,9 @@ struct N1InternalSpatialMetadata {
 @group(2) @binding(4) var<storage, read> n1_internal_stroke_segment_roots: array<u32>;
 @group(2) @binding(5) var<uniform> n1_internal_spatial: N1InternalSpatialMetadata;
 
-fn n1_internal_unpack_color(color: u32) -> vec4f {
-    return vec4f(
-        f32((color >> 24u) & 0xFFu) / 255.0,
-        f32((color >> 16u) & 0xFFu) / 255.0,
-        f32((color >> 8u) & 0xFFu) / 255.0,
-        f32(color & 0xFFu) / 255.0,
-    );
-}
-
 fn n1_point(index: u32) -> N1Point {
     let point = n1_internal_points[index];
-    return N1Point(
-        vec2f(point.x, point.y), point.referenceRadius, point.pressure,
-        point.tilt, point.orientation, n1_internal_unpack_color(point.color), point.time, point.viewport_speed,
-    );
+    return N1Point(vec2f(point.x, point.y), point.radius);
 }
 fn n1_stroke_count() -> u32 { return n1_internal_stroke_count; }
 fn n1_stroke(index: u32) -> N1Stroke { return N1Stroke(index); }

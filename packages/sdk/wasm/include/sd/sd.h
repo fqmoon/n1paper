@@ -52,13 +52,10 @@ extern "C"
     SD_API void sd_delete_strokecontext(StrokeContext *ctx);
     SD_API void sd_clear_strokecontext(StrokeContext *ctx);
     SD_API uint32_t sd_create_stroke(StrokeContext *ctx);
-    // The exported WASM boundary splits the Unix-epoch microsecond timestamp
-    // explicitly; this prevents Emscripten's i64 legalization from shifting viewport_speed.
-    SD_API void sd_add_point(
-        StrokeContext *ctx, float x, float y, float reference_radius, uint32_t color,
-        float pressure, float tilt, float ori, uint32_t timestamp_low, uint32_t timestamp_high,
-        float viewport_speed);
+    // Add a point containing only x, y and radius (three f32 values).
+    SD_API void sd_add_point(StrokeContext *ctx, float x, float y, float radius);
 
+    // StrokePoint is 12 bytes: f32 x, y, radius in that order.
     SD_API StrokePoint *sd_get_points(StrokeContext *ctx);
     SD_API uint32_t sd_get_point_count(StrokeContext *ctx);
     SD_API StrokePoint *sd_get_point_at(StrokeContext *ctx, uint32_t point_idx);
@@ -107,6 +104,7 @@ extern "C"
     SD_API uint32_t sd_timeline_get_pos(const StrokeContext *ctx);
     SD_API uint32_t sd_timeline_get_end(const StrokeContext *ctx);
 
+    // PNTS stores tightly packed little-endian f32 x, y, radius (12 bytes per point).
     SD_API int32_t sd_stroke_measure_points(const StrokeContext *ctx, uint32_t *out_byte_length);
     SD_API int32_t sd_stroke_measure_strokes(const StrokeContext *ctx, uint32_t *out_byte_length);
     SD_API int32_t sd_stroke_encode(

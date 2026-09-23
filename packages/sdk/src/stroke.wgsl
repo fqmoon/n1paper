@@ -15,13 +15,13 @@ fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
 
 fn point_sample(world_position: vec2f, point: N1Point) -> N1DistanceSample {
     let distance = length(world_position - point.position);
-    return N1DistanceSample(distance - point.referenceRadius);
+    return N1DistanceSample(distance - point.radius);
 }
 
 fn segment_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1DistanceSample {
     let k = nearest_k(world_position, first.position, second.position);
     let center = mix(first.position, second.position, k);
-    let radius = mix(first.referenceRadius, second.referenceRadius, k);
+    let radius = mix(first.radius, second.radius, k);
     let distance = length(world_position - center);
     return N1DistanceSample(distance - radius);
 }
@@ -40,7 +40,7 @@ fn distance_to_centerline_bounds(position: vec2f, bounds: vec4f) -> f32 {
 }
 
 fn node_distance_lower_bound(position: vec2f, node: N1InternalSpatialBvhNode) -> f32 {
-    return distance_to_centerline_bounds(position, node.bounds) - node.max_reference_radius;
+    return distance_to_centerline_bounds(position, node.bounds) - node.max_radius;
 }
 
 fn node_can_improve(position: vec2f, node: N1InternalSpatialBvhNode, min_distance: f32) -> bool {

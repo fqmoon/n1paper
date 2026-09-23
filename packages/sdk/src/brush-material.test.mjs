@@ -113,7 +113,7 @@ function layerFile(left = 0, top = 0, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 4,
+      shaderApiVersion: 5,
       shaderSource: defaultWgslSource,
     },
   });
@@ -173,7 +173,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
 
   expect(firstMaterial.getType()).toBe('wgsl');
   expect(firstMaterial.getVersion()).toBe(3);
-  expect(firstMaterial.getShaderApiVersion()).toBe(4);
+  expect(firstMaterial.getShaderApiVersion()).toBe(5);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(defaultWgslSource).toContain('@vertex');
@@ -187,9 +187,9 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   };
   const pointSample = functionBody('point_sample');
   const segmentSample = functionBody('segment_sample');
-  expect(pointSample).toContain('distance - point.referenceRadius');
+  expect(pointSample).toContain('distance - point.radius');
   expect(segmentSample).toContain('let center = mix(first.position, second.position, k);');
-  expect(segmentSample).toContain('let radius = mix(first.referenceRadius, second.referenceRadius, k);');
+  expect(segmentSample).toContain('let radius = mix(first.radius, second.radius, k);');
   expect(segmentSample).toContain('distance - radius');
   for (const input of ['pressure', 'viewportSpeed', 'tilt', 'orientation']) {
     expect(defaultWgslSource).not.toContain(`.${input}`);
@@ -216,7 +216,7 @@ test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', asy
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
   expect(material.getVersion()).toBe(3);
-  expect(material.getShaderApiVersion()).toBe(4);
+  expect(material.getShaderApiVersion()).toBe(5);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await material.setShaderSource(blank);

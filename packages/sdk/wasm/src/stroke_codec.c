@@ -9,10 +9,8 @@
 #include <string.h>
 #include <limits.h>
 
-#define POINT_STRIDE 48u
+#define POINT_STRIDE 12u
 #define STROKE_STRIDE 16u
-#define POINT_PADDING_OFFSET 28u
-#define POINT_TAIL_PADDING_OFFSET 44u
 #define MAX_BYTES (64u * 1024u * 1024u)
 
 static void put32(uint8_t *p, uint32_t v)
@@ -23,23 +21,9 @@ static void put32(uint8_t *p, uint32_t v)
     p[3] = v >> 24;
 }
 
-static void put64(uint8_t *p, uint64_t v)
-{
-    for (uint32_t i = 0; i < 8; i++)
-        p[i] = (uint8_t)(v >> (i * 8));
-}
-
 static uint32_t get32(const uint8_t *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-static uint64_t get64(const uint8_t *p)
-{
-    uint64_t v = 0;
-    for (uint32_t i = 0; i < 8; i++)
-        v |= (uint64_t)p[i] << (i * 8);
-    return v;
 }
 
 static void putf(uint8_t *p, float v)
@@ -59,9 +43,7 @@ static float getf(const uint8_t *p)
 
 static bool finite_point(const StrokePoint *p)
 {
-    // The Host normalizes viewport_speed only for the default-geometry radius;
-    // the raw value remains available to custom shaders and is preserved here.
-    return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->reference_radius) && isfinite(p->pressure) && isfinite(p->tilt) && isfinite(p->ori);
+    return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->radius);
 }
 
 static bool valid_ctx(const StrokeContext *ctx)
@@ -136,17 +118,9 @@ int32_t stroke_codec_encode(const StrokeContext *ctx, uint8_t *pd, uint32_t pc, 
     {
         const StrokePoint *p = StrokeContext_get_point_at(ctx, i);
         uint8_t *d = pd + i * POINT_STRIDE;
-        putf(d, p->x);                  // x @ 0
-        putf(d + 4, p->y);              // y @ 4
-        putf(d + 8, p->reference_radius);           // reference_radius @ 8
-        put32(d + 12, p->color);         // color @ 12
-        putf(d + 16, p->pressure);       // pressure @ 16
-        putf(d + 20, p->tilt);           // tilt @ 20
-        putf(d + 24, p->ori);            // orientation @ 24
-        put32(d + POINT_PADDING_OFFSET, 0); // explicit padding @ 28
-        put64(d + 32, p->timestamp_us);  // timestamp_us @ 32
-        putf(d + 40, p->viewport_speed);     // viewportSpeed @ 40
-        put32(d + POINT_TAIL_PADDING_OFFSET, 0); // tail padding @ 44
+        putf(d, p->x);
+        putf(d + 4, p->y);
+        putf(d + 8, p->radius);
     }
     for (uint32_t i = 0; i < sl / STROKE_STRIDE; i++)
     {
@@ -173,14 +147,7 @@ static void decode_point(const uint8_t *d, StrokePoint *p)
 {
     p->x = getf(d);
     p->y = getf(d + 4);
-    p->reference_radius = getf(d + 8);
-    p->color = get32(d + 12);
-    p->pressure = getf(d + 16);
-    p->tilt = getf(d + 20);
-    p->ori = getf(d + 24);
-    // @28..@31 and @44..@47 are reserved padding, not Point fields.
-    p->timestamp_us = get64(d + 32);
-    p->viewport_speed = getf(d + 40);
+    p->radius = getf(d + 8);
 }
 
 int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, const uint8_t *pd, uint32_t pl, uint32_t pn, uint32_t ps, const uint8_t *sd, uint32_t sl, uint32_t sn, uint32_t ss)
@@ -241,7 +208,7 @@ int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, cons
         for (uint32_t j = 0; j < count; j++)
         {
             const StrokePoint *p = StrokeContext_get_point_at(&replacement, idx + j);
-            Stroke_add_point(s, p->x, p->y, p->reference_radius);
+            Stroke_add_point(s, p->x, p->y, p->radius);
         }
     }
     StrokeContext_recompute_aabb(&replacement);

@@ -20,7 +20,7 @@ let renderPasses;
 const mockBrush = new Brush({ baseWidth: 0.01, color: 0xFFFFFFFF });
 
 // Deliberately test-only: this is a Layer-wide shader, not a public template or API example.
-// It rasterizes the whole viewport itself and uses the latest stroke's Point color as input.
+// It rasterizes the whole viewport itself and uses Layer color near the latest stroke's Point.
 const TEST_ONLY_LAYER_WIDE_WGSL = `
 struct TestLayerWideVertex {
     @builtin(position) position: vec4f,
@@ -57,7 +57,7 @@ fn n1_fragment_main(input: TestLayerWideVertex) -> @location(0) vec4f {
                 * vec2f(2.0, 2.0 * n1_resolution().x / n1_resolution().y) + vec2f(-1.0, 1.0);
             let fragment_clip = input.uv * 2.0 - vec2f(1.0);
             let coverage = 1.0 - smoothstep(0.025, 0.035, length(fragment_clip - point_clip));
-            color = mix(color, point.color.rgb, coverage);
+            color = mix(color, n1_layer_color().rgb, coverage);
         }
     }
     return vec4f(color, 1.0);
@@ -88,10 +88,10 @@ beforeAll(async () => {
             exports: {
                 sd_new_strokecontext: () => nextContext++,
                 sd_sizeof_stroke: () => 32,
-                sd_sizeof_point: () => 48,
+                sd_sizeof_point: () => 12,
                 sd_create_stroke: () => 0,
                 sd_set_stroke_always_visible: () => {},
-                sd_add_point: (_ctx, _x, _y, _width, _color, _pressure, _tilt, _ori, _timeLow, _timeHigh, _viewportSpeed) => {},
+                sd_add_point: (_ctx, _x, _y, _radius) => {},
                 sd_get_points: () => 0,
                 sd_get_point_count: () => 1,
                 sd_get_strokes: () => 0,
@@ -113,10 +113,10 @@ beforeAll(async () => {
                 sd_timeline_can_redo: () => false,
                 sd_timeline_undo: () => {},
                 sd_timeline_redo: () => {},
-                sd_stroke_measure_points: (_ctx, ptr) => { writeLength(ptr, 48); return 0; },
+                sd_stroke_measure_points: (_ctx, ptr) => { writeLength(ptr, 12); return 0; },
                 sd_stroke_measure_strokes: (_ctx, ptr) => { writeLength(ptr, 16); return 0; },
                 sd_stroke_encode: (_ctx, pointsPtr, _pointsLength, strokesPtr, _strokesLength) => {
-                    heap.fill(0, pointsPtr, pointsPtr + 48);
+                    heap.fill(0, pointsPtr, pointsPtr + 12);
                     heap.fill(0, strokesPtr, strokesPtr + 16);
                     return 0;
                 },
@@ -221,24 +221,22 @@ test('Layer 在 Point 写入时存储 pressure/speed 折算后的最终默认圆
     try {
         layer.strokeStart(0.5, 0.5, 0, 0, 0, 0, mockBrush, 0);
         expect(calls.slice(0, 2).map((call) => call[3])).toEqual([0.004, 0.004]);
-        expect(calls[0][5]).toBe(0);
-        expect(calls[0][10]).toBe(0);
+        expect(calls[0]).toHaveLength(4);
 
         layer.strokeDrawing(0.6, 0.6, 0, 1.2, 2.4, 1, mockBrush, 0);
         expect(calls.at(-1)[3]).toBeCloseTo(0.004);
-        expect(calls.at(-1).slice(5, 8)).toEqual([0, 1.2, 2.4]);
+        expect(calls.at(-1)).toHaveLength(4);
 
         layer.strokeDrawing(0.7, 0.7, 1, 0.2, 0.4, 2, mockBrush, 0);
         expect(calls.at(-1)[3]).toBeCloseTo(0.01);
-        expect(calls.at(-1)[5]).toBe(1);
-        expect(calls.at(-1)[10]).toBe(0);
+        expect(calls.at(-1)).toHaveLength(4);
 
         layer.strokeDrawing(0.75, 0.75, 1, 0.2, 0.4, 3, mockBrush, 7);
         expect(calls.at(-1)[3]).toBeCloseTo(0.003);
 
         layer.strokeDrawing(0.8, 0.8, undefined, -1, -1, 4, mockBrush, 0);
         expect(calls.at(-1)[3]).toBeCloseTo(0.01);
-        expect(calls.at(-1)[5]).toBe(-1);
+        expect(calls.at(-1)).toHaveLength(4);
 
         const speedCases = [
             [0, 0.01], [7, 0.003], [8, 0.003], [NaN, 0.01],
@@ -247,7 +245,7 @@ test('Layer 在 Point 写入时存储 pressure/speed 折算后的最终默认圆
         for (const [speed, expectedRadius] of speedCases) {
             layer.strokeDrawing(0.9, 0.9, -1, 0.5, 0.7, 4, mockBrush, speed);
             expect(calls.at(-1)[3]).toBeCloseTo(expectedRadius);
-            expect(calls.at(-1)[10]).toBe(speed);
+            expect(calls.at(-1)).toHaveLength(4);
         }
     } finally {
         exports.sd_add_point = originalAddPoint;
@@ -304,7 +302,7 @@ test('文件头 animation directive 只扫描连续精确的 n1paper 行', () =>
 });
 
 test('breathing built-in Shader compiles against the Layer Color accessor', async () => {
-    const pipeline = await realRenderer.getStrokePipeline(breathingShaderSource, 4);
+    const pipeline = await realRenderer.getStrokePipeline(breathingShaderSource, 5);
     expect(pipeline).toBeDefined();
 });
 
@@ -464,7 +462,7 @@ test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', (
     layer.destroy();
 });
 
-test('Layer 将 epoch microsecond timestamp 拆为 low/high u32', () => {
+test('Layer 不将 epoch microsecond timestamp 写入 StrokePoint', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const exports = mockWasmModule.instance.exports;
     const originalAddPoint = exports.sd_add_point;
@@ -473,7 +471,7 @@ test('Layer 将 epoch microsecond timestamp 拆为 low/high u32', () => {
     try {
         layer.strokeStart(0.5, 0.5, 0.5, 0, 0, 0x1_0000_0000, mockBrush, 0);
         expect(calls).toHaveLength(2);
-        for (const call of calls) expect(call.slice(8, 10)).toEqual([0, 1]);
+        for (const call of calls) expect(call).toHaveLength(4);
     } finally {
         exports.sd_add_point = originalAddPoint;
         layer.destroy();
@@ -515,7 +513,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(decodeLayerFile(source.exportLayerFile()).color).toBe(0x123456ff);
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 4, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 5, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -542,7 +540,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 4,
+            shaderApiVersion: 5,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),
@@ -630,14 +628,14 @@ test('Layer 导入旧 Shader API 版本时按当前 Material ABI 编译并返回
     try {
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 4 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 5 },
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
         expect(pipelineRequests).toHaveLength(1);
-        expect(pipelineRequests[0].shaderApiVersion).toBe(4);
-        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(4);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(4);
+        expect(pipelineRequests[0].shaderApiVersion).toBe(5);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(5);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(5);
     } finally {
         mockRenderer.getStrokePipeline = previousPipelineFactory;
         source.destroy();
@@ -795,7 +793,7 @@ test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide sha
     const layer = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
     const material = layer.getBrushMaterial();
     const input = {
-        pointsData: new Uint8Array(4),
+        pointsData: new Uint8Array(12),
         pointBufferOffset: 0,
         strokesData: new Uint8Array(32),
         strokeBufferOffset: 0,

@@ -1,0 +1,40 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
+# Shader API v5
+
+Shader module 必须实现 `n1_vertex_main` 和 `n1_fragment_main`，分别负责 raster geometry 与像素输出。v5 的 Point 只提供最终几何信息；旧 v4 Shader 若读取被删除的字段，需要自行迁移。导入文件中声明的 Shader API 版本不匹配时会提示 warning，并仍按当前 v5 尝试编译，失败则使用默认 Material。
+
+坐标和 bounds 使用 world unit。公开数据和 accessor 如下：
+
+```wgsl
+struct N1Point { position: vec2f, radius: f32 }
+struct N1Bounds { min: vec2f, max: vec2f }
+struct N1Stroke { index: u32 }
+struct N1Viewer { x: f32, y: f32, zoom: f32 }
+
+fn n1_point(index: u32) -> N1Point;
+fn n1_stroke_count() -> u32;
+fn n1_stroke(index: u32) -> N1Stroke;
+fn n1_stroke_point_begin(stroke: N1Stroke) -> u32;
+fn n1_stroke_point_count(stroke: N1Stroke) -> u32;
+fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds;
+fn n1_stroke_created_at(stroke: N1Stroke) -> u32;
+fn n1_stroke_erased_at(stroke: N1Stroke) -> u32;
+fn n1_timeline_position() -> u32;
+fn n1_draw_bounds() -> N1Bounds;
+fn n1_resolution() -> vec2f;
+fn n1_time() -> vec2<u32>;
+fn n1_viewer() -> N1Viewer;
+fn n1_layer_color() -> vec4f;
+```
+
+`position` 是采样点的 world-space 坐标；`radius` 是 Host 根据画笔基础宽度、采样压力和 viewport 速度一次计算的最终 world-space 半径。单点默认 SDF 为 `length(world_position - point.position) - point.radius`；线段使用中心线最近参数线性插值端点中心和半径，再计算距离。压力、倾角、方向、采样时间、采样速度和 Point Color 不再保存在 Point 中，也不能从 Shader 访问。采样时间与速度仍可作为输入供 Host 计算，但只有最终半径随笔迹保存。
+
+`n1_layer_color()` 返回当前 Layer 的 non-premultiplied sRGB RGBA，范围 `[0, 1]`，由默认和内置 Shader 作为最终颜色使用。旧 Layer descriptor 缺少颜色时按不透明黑色处理。
+
+`n1_stroke_count()` 返回当前 draw 可访问的 Stroke 数量，每个 Stroke 有连续的 Point range；index 不代表 GPU 地址。`n1_stroke_bounds()`、`n1_draw_bounds()` 是 Host 按 Point 半径计算的参考 bounds，并非 clipping；自定义 Material 若绘制到该范围之外，须自行扩张 raster bounds 并处理 culling。CPU eraser 仅按 Point 半径命中，自定义视觉范围可能与之不同。
+
+`n1_stroke_created_at()` / `n1_stroke_erased_at()` 与 `n1_timeline_position()` 用于判断可见性：`created <= position && position < erased`。`n1_resolution()` 为 render target 像素尺寸；`n1_time()` 是当前 render frame 的 Unix epoch microsecond，编码为低/高 `u32`；`n1_viewer()` 返回 world-space origin 和 zoom，world Y 正向映射到 view Y 负向。动画需要在 Shader 文件头声明 `// @n1paper animation on`，否则不会持续调度帧。
+
+`N1*` 和 `n1_*` 为保留命名空间；不要依赖 `n1_internal_*` 或自行声明 GPU binding。PNTS v4 每点按小端序保存三个 `f32`（x、y、radius），固定 12 bytes；旧 PNTS v3 文件目前按不兼容拒绝，未自动迁移。旧 Shader API v4 源码若访问移除字段会编译失败，而非自动恢复这些数据。

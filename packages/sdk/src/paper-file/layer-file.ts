@@ -50,15 +50,15 @@ export interface LayerFileData {
 
 type JsonObject = Record<string, unknown>;
 type DataDescriptor = { chunk: number; version: number };
-// PNTS v3 stores Unix-epoch microsecond timestamps in the matching 48-byte
-// GPU/WASM point layout. Earlier versions are intentionally rejected.
-const POINTS_STRIDE = 48;
+// PNTS v4 contains only x, y and the final world-space radius (three f32).
+// Earlier versions are intentionally rejected.
+const POINTS_STRIDE = 12;
 const STROKES_STRIDE = 16;
-const POINTS_VERSION = 3;
+const POINTS_VERSION = 4;
 const STROKES_VERSION = 1;
 const BRUSH_VERSION = 1;
 const BRUSH_MATERIAL_VERSION = 3;
-const SHADER_API_VERSION = 4;
+const SHADER_API_VERSION = 5;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
 function incompatible(message: string): never { throw new RangeError(`Incompatible layer file: ${message}`); }

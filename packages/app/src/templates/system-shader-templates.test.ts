@@ -41,8 +41,8 @@ test('registers the default and breathing system templates in order', () => {
     expect(breathingSource).toContain(
         '0.65 + 0.35 * sin(6.28318530717958647692 * phase - 1.57079632679489661923),\n        0.3,\n        1.0);',
     );
-    expect(breathingSource).toContain('distance - point.referenceRadius');
-    expect(breathingSource).toContain('let radius = mix(first.referenceRadius, second.referenceRadius, k);');
+    expect(breathingSource).toContain('distance - point.radius');
+    expect(breathingSource).toContain('let radius = mix(first.radius, second.radius, k);');
     for (const field of ['pressure', 'viewportSpeed', 'tilt', 'orientation']) {
         expect(breathingSource).not.toContain(`.${field}`);
     }

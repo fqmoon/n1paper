@@ -153,7 +153,7 @@ static void node_from_segment(const StrokeContext *ctx, const SdSegment *segment
     node->min_y = fminf(first->y, second->y);
     node->max_x = fmaxf(first->x, second->x);
     node->max_y = fmaxf(first->y, second->y);
-    node->max_reference_radius = fmaxf(safe_radius(first->reference_radius), safe_radius(second->reference_radius));
+    node->max_radius = fmaxf(safe_radius(first->radius), safe_radius(second->radius));
 }
 
 static void merge_nodes(SdBvhNode *parent, const SdBvhNode *left, const SdBvhNode *right)
@@ -162,7 +162,7 @@ static void merge_nodes(SdBvhNode *parent, const SdBvhNode *left, const SdBvhNod
     parent->min_y = fminf(left->min_y, right->min_y);
     parent->max_x = fmaxf(left->max_x, right->max_x);
     parent->max_y = fmaxf(left->max_y, right->max_y);
-    parent->max_reference_radius = fmaxf(left->max_reference_radius, right->max_reference_radius);
+    parent->max_radius = fmaxf(left->max_radius, right->max_radius);
 }
 
 static bool build_segment_node(SpatialIndex *index, const StrokeContext *ctx, uint32_t begin, uint32_t count, uint32_t *out_root)
@@ -278,7 +278,7 @@ static bool build_stroke_node(SpatialIndex *index, StrokeBuildItem *items, uint3
         node->min_y = items[begin].bounds.min_y;
         node->max_x = items[begin].bounds.max_x;
         node->max_y = items[begin].bounds.max_y;
-        node->max_reference_radius = items[begin].bounds.max_reference_radius;
+        node->max_radius = items[begin].bounds.max_radius;
         for (uint32_t i = 0; i < count; i++)
         {
             if (!append_stroke_leaf_index(index, items[begin + i].stroke_index))
@@ -384,7 +384,7 @@ bool SpatialIndex_rebuild(SpatialIndex *index, const StrokeContext *ctx)
             item->bounds.min_y = point->y;
             item->bounds.max_x = point->x;
             item->bounds.max_y = point->y;
-            item->bounds.max_reference_radius = safe_radius(point->reference_radius);
+            item->bounds.max_radius = safe_radius(point->radius);
         }
         else
         {

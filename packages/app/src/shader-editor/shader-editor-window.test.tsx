@@ -66,7 +66,7 @@ test('shows the Shader API documentation in a help panel', () => {
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
 
   expect(help.hidden).toBe(false);
-  expect(help.textContent).toContain('Shader API v4');
+  expect(help.textContent).toContain('Shader API v5');
   expect(help.textContent).toContain('n1_vertex_main');
 });
 

@@ -41,10 +41,7 @@ const vec2 *StrokeContext_get_aabb(const StrokeContext *ctx);
 
 uint32_t StrokeContext_create_stroke(StrokeContext *ctx);
 void StrokeContext_set_stroke_always_visible(StrokeContext *ctx, uint32_t stroke_id);
-// TODO 简化参数
-void StrokeContext_last_stroke_add_point(
-    StrokeContext *ctx, float x, float y, float reference_radius, uint32_t color,
-    float pressure, float tilt, float ori, uint64_t timestamp_us, float viewport_speed);
+void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, float radius);
 
 bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
 bool StrokeContext_erase_flush(StrokeContext *ctx);

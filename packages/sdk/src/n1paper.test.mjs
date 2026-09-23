@@ -133,7 +133,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 4,
+      shaderApiVersion: 5,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),

@@ -7,12 +7,12 @@ import { decodeLayerFile, encodeLayerFile } from './layer-file.ts';
 
 const view = { left: 1.25, top: -2.5, zoom: 1.5 };
 const timeline = { pos: 1, end: 2 };
-const points = new Uint8Array(48).fill(3);
+const points = new Uint8Array(12).fill(3);
 const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
     version: 3,
-    shaderApiVersion: 4,
+    shaderApiVersion: 5,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
 const brush = {
@@ -75,7 +75,7 @@ describe('standalone layer file', () => {
     test('writes only the known semantic mapping and version fields', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile()).payloads[0]);
         expect(descriptor.color).toBe(0x000000ff);
-        expect(descriptor.points).toEqual({ chunk: 1, version: 3 });
+        expect(descriptor.points).toEqual({ chunk: 1, version: 4 });
         expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
         expect(descriptor).not.toHaveProperty('chunks');
         expect(descriptor.points).not.toHaveProperty('fields');
@@ -179,7 +179,7 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
-    test.each([1, 2])('rejects PNTS v%s as incompatible', (version) => {
+    test.each([1, 2, 3])('rejects PNTS v%s as incompatible', (version) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
             json.points.version = version;
         }))).toThrow(/Incompatible layer file/);

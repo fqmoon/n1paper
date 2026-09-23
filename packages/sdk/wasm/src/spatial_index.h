@@ -20,7 +20,7 @@ typedef struct
 
 /*
  * The 48-byte layout intentionally matches a WGSL storage struct with a
- * vec4f bounds, f32 max_reference_radius, four u32 fields, and tail padding.
+ * vec4f bounds, f32 max_radius, four u32 fields, and tail padding.
  */
 typedef struct
 {
@@ -28,7 +28,7 @@ typedef struct
     float min_y;
     float max_x;
     float max_y;
-    float max_reference_radius;
+    float max_radius;
     uint32_t left;
     uint32_t right;
     uint32_t begin;
