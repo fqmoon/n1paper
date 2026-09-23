@@ -180,14 +180,23 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   expect(defaultWgslSource).toContain('@fragment');
   expect(defaultWgslSource).toContain('point.position');
   expect(defaultWgslSource).not.toContain('point.position.xy');
-  expect(defaultWgslSource).toContain('point.viewportSpeed');
-  expect(defaultWgslSource).toContain('fn normalize_viewport_speed');
-  expect(defaultWgslSource).toContain('viewport_speed != viewport_speed');
-  expect(defaultWgslSource).toContain('return min(viewport_speed, 7.0)');
-  expect(defaultWgslSource).toContain('let viewport_speed_factor = mix(');
-  expect(defaultWgslSource).toContain('viewport_speed_width_factor(first.viewportSpeed)');
-  expect(defaultWgslSource).toContain('viewport_speed_width_factor(second.viewportSpeed)');
-  expect(defaultWgslSource).not.toContain('timestamp_delta_ms');
+  const functionBody = (name) => {
+    const start = defaultWgslSource.indexOf(`fn ${name}(`);
+    const end = defaultWgslSource.indexOf('\n}', start);
+    return defaultWgslSource.slice(start, end + 2);
+  };
+  const pointSample = functionBody('point_sample');
+  const segmentSample = functionBody('segment_sample');
+  expect(pointSample).toContain('distance - point.referenceRadius');
+  expect(segmentSample).toContain('let center = mix(first.position, second.position, k);');
+  expect(segmentSample).toContain('let radius = mix(first.referenceRadius, second.referenceRadius, k);');
+  expect(segmentSample).toContain('distance - radius');
+  for (const input of ['pressure', 'viewportSpeed', 'tilt', 'orientation']) {
+    expect(defaultWgslSource).not.toContain(`.${input}`);
+  }
+  expect(defaultWgslSource).not.toContain('fn pressure_width_factor');
+  expect(defaultWgslSource).not.toContain('fn normalize_viewport_speed');
+  expect(defaultWgslSource).not.toContain('fn elliptical_radius');
 
   await firstMaterial.setShaderSource('not valid WGSL, but accepted as runtime text');
 

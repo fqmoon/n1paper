@@ -10,6 +10,7 @@ import { PaperLayers } from './paper-layers.js';
 import { PaperLayer } from './paper-layer.js';
 import type { LayerId } from './layer-id.js';
 import { Viewer } from './viewer.js';
+import { normalizeStrokePressure } from './brush.js';
 import type { Brush } from './brush.js';
 import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
@@ -32,12 +33,13 @@ export interface PaperImportResult {
 export interface StrokeSample {
   x?: number;
   y?: number;
+  /** Finite pressure in [0, 1], or -1/omitted when the device provides none. */
   pressure?: number;
   tilt?: number;
   ori?: number;
   /** Unix epoch timestamp, rounded to the nearest microsecond. */
   timestampUs: number;
-  /** Viewport-relative speed in viewport-width / second, supplied by the App. */
+  /** Raw viewport-relative speed in viewport-width / second, supplied by the App. */
   viewportSpeed: number;
 }
 
@@ -384,6 +386,7 @@ export class N1Paper {
 
   _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
     const { x, y, pressure = -1, tilt = -1, ori = -1, timestampUs, viewportSpeed } = sample ?? {};
+    const validPressure = normalizeStrokePressure(pressure);
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
     if (!Number.isSafeInteger(timestampUs) || timestampUs < 0) {
       throw new TypeError('Stroke samples require a non-negative safe-integer timestampUs');
@@ -392,12 +395,13 @@ export class N1Paper {
     const brush = this._strokeBrush;
     if (!layer || !brush || x === undefined || y === undefined) throw new Error('No active layer or Brush');
     // Eraser gestures do not create Points. Pen Points carry the App's
-    // viewport-relative speed without deriving it from DOM state here. Non-finite
-    // values are preserved for the shader's rendering normalization.
+    // viewport-relative speed without deriving it from DOM state here. Raw values,
+    // including non-finite ones, stay available to custom Shaders; Brush normalizes
+    // speed only when precomputing the default-geometry radius.
     if (brush.type !== 'eraser' && typeof viewportSpeed !== 'number') {
       throw new TypeError('Stroke samples require numeric viewportSpeed');
     }
-    layer[method](x, y, pressure, tilt, ori, timestampUs, brush, viewportSpeed);
+    layer[method](x, y, validPressure, tilt, ori, timestampUs, brush, viewportSpeed);
     if (shouldRequestRenderForStroke(brush, layer)) this.requestRender();
   }
 

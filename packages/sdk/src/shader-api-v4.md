@@ -36,12 +36,12 @@ struct N1Point {
 ```
 
 - `position`：采样点的二维 world position。
-- `referenceRadius`：Host 用于预计算 base bounds 与 CPU eraser 命中的几何参考半径，单位为 world unit。它不限制 Material 的最终视觉半径。
-- `pressure`：宿主输入压力，通常为 `0` 至 `1`；负值表示设备未提供 pressure。该原始值由 Shader 解释，CPU 不预折算实际宽度。
-- `tilt`、`orientation`：radian；负值表示设备未提供。Shader 应为该情形提供自己的 fallback。
+- `referenceRadius`：输入时由 Host 计算好的默认圆形几何最终半径，单位为 world unit；同时用于 Stroke bounds 与 CPU eraser 的参考半径。自定义 Material 仍可渲染到该半径之外。
+- `pressure`：原始宿主输入压力。有效值必须是有限 `[0, 1]` 数；`-1` 表示未提供。公共 API 与 Layer 输入边界拒绝 NaN、无穷值、大于 `1` 或除 `-1` 外的负数。该字段仍通过 ABI 提供给自定义 Shader。
+- `tilt`、`orientation`：原样保存的方向输入，单位为 radian；缺失值为负数。默认几何忽略它们且始终使用圆形截面；自定义 Shader 仍可读取。
 - `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。
 - `time`：无符号 64-bit sample timestamp 的低、高 32 bit；其语义为 Unix epoch 起的整数 microsecond。
-- `viewportSpeed`：该 Point 相对于前一个 Point 的入段速度，单位为 viewport-width / second。它是采样时存储的原始值，不得由 Shader 使用当前 Viewer、world position 或 timestamp 重新推导；直接 WASM 输入可能包含非有限值。第一个 Point 没有前一点，其 `viewportSpeed` 为 `0`。
+- `viewportSpeed`：该 Point 相对于前一个 Point 的入段速度，单位为 viewport-width / second。它是采样时存储的原始值，不得由 Shader 使用当前 Viewer、world position 或 timestamp 重新推导；默认几何不读取该字段，但自定义 Shader 仍可读取。直接 WASM 输入可能包含非有限值。第一个 Point 没有前一点，其 `viewportSpeed` 为 `0`。
 
 ```wgsl
 struct N1Stroke { index: u32 }
@@ -60,12 +60,13 @@ View space 的原点在左上，正 world Y 映射至负 view Y。
 
 ## 默认 Material 的宽度规则
 
-内置默认 Material 以 `referenceRadius` 为最大视觉半径，并在 fragment stage 计算实际半径。该规则仅描述默认 Material；自定义 Material 可以使用其他外观规则，并可绘制到 reference bounds 之外。
+默认圆形几何的最终半径在 Host 写入 Point 时计算，并保存在 `referenceRadius`。默认 Material 对单点使用 `length(world_position - point.position) - point.referenceRadius`；对线段先求中心线最近参数 `k`，再线性插值中心与端点 `referenceRadius`，并计算 `length(world_position - center) - radius`。默认几何完全忽略 `pressure`、`viewportSpeed`、`tilt` 与 `orientation`。自定义 Material 仍可读取这些原始字段并选择独立解释方式。
 
-- 有效 pressure 会先 clamp 至 `0` 至 `1`，并映射为 `0.4` 至 `1.0` 的宽度因子；缺失 pressure（负值）的因子为 `1.0`。
-- 默认 Material 先将 `viewportSpeed` 规范化：NaN、`-Infinity` 和有限负值为 `0`；正值上限为 `7`，因此 `+Infinity` 也为 `7`。速度因子随后仅使用该规范化值计算：`max(0.3, 1 - normalizedViewportSpeed × 0.1)`。速度单位为 viewport-width / second；`7` 是达到 `0.3` 最小因子的最大有效速度。
-- 单点使用该 Point 的 `viewportSpeed`。Point pair 对应的线段使用后一个 Point 的入段 `viewportSpeed`；pressure 因子沿该段插值。
-- 默认 Material 的实际半径始终不超过对应的 `referenceRadius`（插值后的 `referenceRadius` 对线段而言）。
+Host 使用 `radius = baseWidth × pressureFactor × speedFactor`：缺失 pressure（`-1`）的因子为 `1`，有效 pressure 的因子为 `0.4 + 0.6 × pressure`。计算时速度规范化为 `[0, 7]`：NaN、`-Infinity` 和负值映射为 `0`；`+Infinity` 和大于 `7` 的值映射为 `7`。`speedFactor = max(0.3, 1 - normalizedViewportSpeed × 0.1)`。原始 `viewportSpeed` 仍原样保存在 Point 中，ABI 不变。
+
+## 临时兼容债务
+
+此次语义调整不升级 PNTS 数据版本或 Shader API 版本，也不改变 Point 的 48-byte stride、codec layout 或 Shader ABI 字段布局。旧 PNTS 文件中按旧含义保存的 base/reference radius，以及旧 Shader API v4 源码，都会被新运行时静默按新的最终 `referenceRadius` 语义解释；旧 Shader 可能因此重复应用 pressure/speed 因子。没有迁移或旧 Shader 兼容保证，这是已接受的临时债务，后续需单独决定如何处理。
 
 ## Point 与 Stroke
 
@@ -89,7 +90,7 @@ fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds;
 
 - `n1_stroke_point_begin`：返回 Stroke 的连续 Point range 起点。
 - `n1_stroke_point_count`：返回 Stroke 的连续 Point 数量。
-- `n1_stroke_bounds`：返回宿主按各 Point `referenceRadius` 建立的 reference bounds。默认 Material 可用它作 early culling。自定义 Material 若会渲染到该 bounds 之外，必须自行扩张或避免该 culling，并在 vertex stage 扩张 raster bounds。
+- `n1_stroke_bounds`：返回宿主按各 Point 最终 `referenceRadius` 建立的 reference bounds。默认 Material 可用它作 early culling。自定义 Material 若会渲染到该 bounds 之外，必须自行扩张或避免该 culling，并在 vertex stage 扩张 raster bounds。
 
 ## Timeline
 

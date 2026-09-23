@@ -10,7 +10,7 @@
 typedef struct StrokePoint
 {
     float x, y;
-    float reference_radius; // Host bounds and eraser reference radius
+    float reference_radius; // Final default-material radius and Host/eraser reference
     uint32_t color;
     float pressure;
     float tilt;

@@ -59,8 +59,8 @@ static float getf(const uint8_t *p)
 
 static bool finite_point(const StrokePoint *p)
 {
-    // viewport_speed is normalized by the shader ownership at render time; the
-    // storage codec preserves non-finite values instead of rejecting them.
+    // The Host normalizes viewport_speed only for the default-geometry radius;
+    // the raw value remains available to custom shaders and is preserved here.
     return p && isfinite(p->x) && isfinite(p->y) && isfinite(p->reference_radius) && isfinite(p->pressure) && isfinite(p->tilt) && isfinite(p->ori);
 }
 

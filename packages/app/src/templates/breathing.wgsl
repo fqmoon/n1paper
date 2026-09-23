@@ -10,51 +10,6 @@ fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
     return clamp(dot(point_to_start, segment) / segment_length_squared, 0.0, 1.0);
 }
 
-fn pressure_width_factor(pressure: f32) -> f32 {
-    if (pressure < 0.0) { return 1.0; }
-    return 0.4 + 0.6 * clamp(pressure, 0.0, 1.0);
-}
-
-fn normalize_viewport_speed(viewport_speed: f32) -> f32 {
-    // NaN compares unequal to itself. Negative infinity is covered by the
-    // negative-value check; positive infinity is capped by the upper bound.
-    if (viewport_speed != viewport_speed || viewport_speed < 0.0) { return 0.0; }
-    return min(viewport_speed, 7.0);
-}
-
-fn viewport_speed_width_factor(viewport_speed: f32) -> f32 {
-    // viewportSpeed is viewport-widths per second. Seven is the maximum effective
-    // speed because it produces the minimum width factor of 0.3.
-    let normalized_viewport_speed = normalize_viewport_speed(viewport_speed);
-    return max(0.3, 1.0 - normalized_viewport_speed * 0.1);
-}
-
-fn point_actual_width(point: N1Point) -> f32 {
-    return point.referenceRadius * pressure_width_factor(point.pressure) * viewport_speed_width_factor(point.viewportSpeed);
-}
-
-fn segment_actual_width(first: N1Point, second: N1Point, k: f32) -> f32 {
-    let reference_radius = mix(first.referenceRadius, second.referenceRadius, k);
-    let pressure_factor = mix(pressure_width_factor(first.pressure), pressure_width_factor(second.pressure), k);
-    let viewport_speed_factor = mix(
-        viewport_speed_width_factor(first.viewportSpeed),
-        viewport_speed_width_factor(second.viewportSpeed),
-        k);
-    return reference_radius * pressure_factor * viewport_speed_factor;
-}
-
-fn elliptical_radius(direction: vec2f, width: f32, tilt: f32, orientation: f32) -> f32 {
-    if (tilt < 0.0 || orientation < 0.0) { return width; }
-    let minor_width = width * (0.3 + 0.7 * sin(tilt));
-    let major_axis = vec2f(cos(orientation), sin(orientation));
-    let minor_axis = vec2f(-sin(orientation), cos(orientation));
-    let major_projection = dot(direction, major_axis);
-    let minor_projection = dot(direction, minor_axis);
-    let inverse_radius_squared = (major_projection * major_projection) / (width * width)
-        + (minor_projection * minor_projection) / (minor_width * minor_width);
-    return 1.0 / sqrt(inverse_radius_squared);
-}
-
 fn vertex_for_bounds(bounds: N1Bounds, index: u32) -> vec2f {
     if (index == 0u) { return bounds.min; }
     if (index == 1u) { return vec2f(bounds.max.x, bounds.min.y); }
@@ -147,11 +102,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let point = n1_point(begin);
         let center = point.position;
         let distance = length(world_position - center);
-        let width = point_actual_width(point);
-        var relative_distance = distance - width;
-        if (point.tilt >= 0.0 && point.orientation >= 0.0 && distance > 1e-6) {
-            relative_distance = distance - elliptical_radius((world_position - center) / distance, width, point.tilt, point.orientation);
-        }
+        let relative_distance = distance - point.referenceRadius;
         if (relative_distance < min_distance) { min_distance = relative_distance; final_color = point.color; }
     } else {
         let end = begin + count - 1u;
@@ -164,14 +115,9 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
             let k = nearest_k(world_position, first.position, second.position);
             let center = mix(first.position, second.position, k);
-            let width = segment_actual_width(first, second, k);
+            let radius = mix(first.referenceRadius, second.referenceRadius, k);
             let distance = length(world_position - center);
-            var relative_distance = distance - width;
-            let tilt = mix(first.tilt, second.tilt, k);
-            let orientation = mix(first.orientation, second.orientation, k);
-            if (tilt >= 0.0 && orientation >= 0.0 && distance > 1e-6) {
-                relative_distance = distance - elliptical_radius((world_position - center) / distance, width, tilt, orientation);
-            }
+            let relative_distance = distance - radius;
             if (relative_distance < min_distance) {
                 min_distance = relative_distance;
                 final_color = mix(first.color, second.color, k);

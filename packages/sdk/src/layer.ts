@@ -8,7 +8,7 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
-import { Brush } from './brush.js';
+import { Brush, normalizeStrokePressure } from './brush.js';
 import { createBrushMaterial } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.js';
@@ -562,6 +562,7 @@ export class Layer {
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
         }
+        pressure = normalizeStrokePressure(pressure);
         // Lock values, not the mutable Brush object, for the whole gesture.
         const strokeBrush = new Brush({
             name: brush.name,
@@ -580,10 +581,6 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
-        // Sanitize input attributes
-        if (pressure === undefined || pressure === null || pressure < 0) {
-            pressure = -1.0;
-        }
         if (tilt === undefined || tilt === null) {
             tilt = -1.0;
         }
@@ -597,9 +594,9 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
-        // Store the locked brush's reference radius for Host bounds and eraser
-        // geometry. The Material computes its visual radius during rendering.
-        const referenceRadius = strokeBrush.calculateWidth();
+        // Store the final default-geometry radius; raw input attributes remain
+        // available to custom Materials through the unchanged Point ABI.
+        const referenceRadius = strokeBrush.calculateWidth(pressure, viewportSpeed);
         const color = strokeBrush.color;
 
         // drawing stroke
@@ -632,6 +629,7 @@ export class Layer {
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
         }
+        pressure = normalizeStrokePressure(pressure);
         const strokeBrush = this._strokeBrush ?? brush;
         if (strokeBrush.type === 'eraser') {
             this.eraseStrokes(x, y, strokeBrush.baseWidth);
@@ -644,10 +642,6 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
-        // Sanitize input attributes
-        if (pressure === undefined || pressure === null || pressure < 0) {
-            pressure = -1.0;
-        }
         if (tilt === undefined || tilt === null) {
             tilt = -1.0;
         }
@@ -662,9 +656,9 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
-        // Store the reference radius for Host bounds and eraser geometry. The
-        // Material derives its visual radius from this Point and neighbours.
-        const referenceRadius = strokeBrush.calculateWidth();
+        // Each Point stores its final default-geometry radius. The Material
+        // still receives raw pressure/speed/etc. separately through the ABI.
+        const referenceRadius = strokeBrush.calculateWidth(pressure, viewportSpeed);
         const color = strokeBrush.color;
 
         // drawing stroke

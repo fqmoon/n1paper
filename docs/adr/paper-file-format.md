@@ -72,7 +72,7 @@ APP JSON 的图层清单示例（仅示范三层，图层数量不受此示例�
 
 图层 JSON 必须包含顶层 `timeline` 对象，其中 `pos` 和 `end` 为 `u32` 且 `pos <= end`；未知属性忽略，`gesture_pos` 不写入文件。
 
-图层 JSON 的 `points`、`strokes` 描述必须分别声明物理 payload 的 `chunk` 索引和正整数数据 `version`。版本 0 无效。当前 PNTS 为 v3，STRK 为 v1；读取方分别要求对应的精确版本，其他版本报告不兼容。两类记录均使用小端序；PNTS v3 使用 IEEE 754 `f32`、Unix epoch microsecond 的 `u64` timestamp 和持久化的 `viewportSpeed`，为 48 字节记录；STRK v1 为 16 字节权威状态记录。这些布局由 Stroke codec 校验。
+图层 JSON 的 `points`、`strokes` 描述必须分别声明物理 payload 的 `chunk` 索引和正整数数据 `version`。版本 0 无效。当前 PNTS 为 v3，STRK 为 v1；读取方分别要求对应的精确版本，其他版本报告不兼容。两类记录均使用小端序；PNTS v3 使用 IEEE 754 `f32`、Unix epoch microsecond 的 `u64` timestamp 和持久化的 `viewportSpeed`，为 48 字节记录；STRK v1 为 16 字节权威状态记录。这些布局由 Stroke codec 校验。虽然 PNTS v3 字段布局和版本保持不变，`referenceRadius` 的运行时语义已改为 Host 预计算的默认几何最终半径；旧文件与旧 Shader API v4 源码会静默按新语义解释，作为已接受的临时兼容债务，不提供自动迁移。
 
 ## 文件头（容器头）
 

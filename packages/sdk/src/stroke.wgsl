@@ -14,65 +14,17 @@ fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
     return clamp(dot(point_to_start, segment) / segment_length_squared, 0.0, 1.0);
 }
 
-fn pressure_width_factor(pressure: f32) -> f32 {
-    if (pressure < 0.0) { return 1.0; }
-    return 0.4 + 0.6 * clamp(pressure, 0.0, 1.0);
-}
-
-fn normalize_viewport_speed(viewport_speed: f32) -> f32 {
-    if (viewport_speed != viewport_speed || viewport_speed < 0.0) { return 0.0; }
-    return min(viewport_speed, 7.0);
-}
-
-fn viewport_speed_width_factor(viewport_speed: f32) -> f32 {
-    return max(0.3, 1.0 - normalize_viewport_speed(viewport_speed) * 0.1);
-}
-
-fn point_actual_width(point: N1Point) -> f32 {
-    return point.referenceRadius * pressure_width_factor(point.pressure) * viewport_speed_width_factor(point.viewportSpeed);
-}
-
-fn segment_actual_width(first: N1Point, second: N1Point, k: f32) -> f32 {
-    let reference_radius = mix(first.referenceRadius, second.referenceRadius, k);
-    let pressure_factor = mix(pressure_width_factor(first.pressure), pressure_width_factor(second.pressure), k);
-    let viewport_speed_factor = mix(viewport_speed_width_factor(first.viewportSpeed), viewport_speed_width_factor(second.viewportSpeed), k);
-    return reference_radius * pressure_factor * viewport_speed_factor;
-}
-
-fn elliptical_radius(direction: vec2f, width: f32, tilt: f32, orientation: f32) -> f32 {
-    if (tilt < 0.0 || orientation < 0.0) { return width; }
-    let minor_width = width * (0.3 + 0.7 * sin(tilt));
-    let major_axis = vec2f(cos(orientation), sin(orientation));
-    let minor_axis = vec2f(-sin(orientation), cos(orientation));
-    let inverse_radius_squared = (dot(direction, major_axis) * dot(direction, major_axis)) / (width * width)
-        + (dot(direction, minor_axis) * dot(direction, minor_axis)) / (minor_width * minor_width);
-    return 1.0 / sqrt(inverse_radius_squared);
-}
-
 fn point_sample(world_position: vec2f, point: N1Point) -> N1DistanceSample {
-    let delta = world_position - point.position;
-    let distance = length(delta);
-    let width = point_actual_width(point);
-    var relative_distance = distance - width;
-    if (point.tilt >= 0.0 && point.orientation >= 0.0 && distance > 1e-6) {
-        relative_distance = distance - elliptical_radius(delta / distance, width, point.tilt, point.orientation);
-    }
-    return N1DistanceSample(relative_distance, point.color);
+    let distance = length(world_position - point.position);
+    return N1DistanceSample(distance - point.referenceRadius, point.color);
 }
 
 fn segment_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1DistanceSample {
     let k = nearest_k(world_position, first.position, second.position);
     let center = mix(first.position, second.position, k);
-    let width = segment_actual_width(first, second, k);
-    let delta = world_position - center;
-    let distance = length(delta);
-    var relative_distance = distance - width;
-    let tilt = mix(first.tilt, second.tilt, k);
-    let orientation = mix(first.orientation, second.orientation, k);
-    if (tilt >= 0.0 && orientation >= 0.0 && distance > 1e-6) {
-        relative_distance = distance - elliptical_radius(delta / distance, width, tilt, orientation);
-    }
-    return N1DistanceSample(relative_distance, mix(first.color, second.color, k));
+    let radius = mix(first.referenceRadius, second.referenceRadius, k);
+    let distance = length(world_position - center);
+    return N1DistanceSample(distance - radius, mix(first.color, second.color, k));
 }
 
 fn sample_wins(sample: N1DistanceSample, stroke_index: u32, segment_index: u32,

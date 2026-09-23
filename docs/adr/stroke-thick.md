@@ -29,19 +29,22 @@ viewportSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）
 
 `viewportSpeed` 是相对前一点的入段速度，而不是整条 Stroke 的平均速度。首点以及 timestamp delta 非正的 Point 也必须具有有限的 `viewportSpeed` 值；本 ADR 不进一步规定这些情形所使用的具体有限 fallback 数值。
 
-### 2. 数据流与 Shader ABI
+### 2. 数据流、默认半径与 Shader ABI
 
-`viewportSpeed` 在输入采样时根据当时的 viewport 数据确定，并作为 Point 的持久化属性随 Point 保存、传递和重放。它不是仅存在于 DOM 输入事件或渲染期间的临时派生值。
-
-新的 Shader ABI 公开 Point 的 `viewportSpeed`。默认 Material 直接使用该属性进行速度相关的宽度计算，不再从 world position 与 timestamp 推导速度，也不使用当前 viewer 的 zoom 反推采样时的速度。默认宽度响应为：
+`viewportSpeed` 在输入采样时根据当时的 viewport 数据确定，并作为 Point 的持久化属性随 Point 保存、传递和重放。它不是仅存在于 DOM 输入事件或渲染期间的临时派生值。默认几何半径在 Host 写入 Point 时一次计算并写入现有 `referenceRadius` 字段：
 
 ```text
-width = baseWidth × max(0.3, 1 - viewportSpeed × 0.1)
+pressureFactor = pressure == -1 ? 1 : 0.4 + 0.6 × pressure
+normalizedSpeed = clamp-with-rules(viewportSpeed, 0, 7)
+speedFactor = max(0.3, 1 - normalizedSpeed × 0.1)
+referenceRadius = baseWidth × pressureFactor × speedFactor
 ```
 
-在 Shader 进行宽度计算前，`viewportSpeed` 必须规范化到 `[0, 7]`：NaN、`-Infinity` 和有限负数规范化为 `0`；`+Infinity` 规范化为最大有效速度 `7`；有限值超过 `7` 时也取 `7`。因此非有限输入不会把宽度计算传播为非有限结果。
+pressure 缺失 sentinel 为 `-1`；实际 pressure 必须是有限 `[0, 1]` 值，非法值在公共输入 API 和 Layer 边界拒绝。速度规范化规则为：NaN、`-Infinity` 和负值映射为 `0`，`+Infinity` 和大于 `7` 的值映射为 `7`。原始 `viewportSpeed` 仍持久化并向 Shader 公开，但默认几何不读取它；自定义 Shader 仍可读取 pressure、viewportSpeed、tilt 和 orientation。默认几何将 Point 解释为圆形截面，完全忽略 tilt 与 orientation。
 
-这意味着本决定包含真实的数据模型和 ABI 变化，而不只是单位名称或文案修改：Point 的持久化结构和公开 Shader ABI 均发生破坏性升级。旧 Point 数据和旧 Shader ABI 不需要兼容；本次升级不承担旧数据迁移或旧材质继续工作的承诺。
+默认 Material 的单点半径直接取 `referenceRadius`。Segment 使用 `nearest_k` 得到中心线最近参数，并线性插值端点位置与 `referenceRadius`。这不等价于沿 Segment 插值 pressure/speed 因子后再相乘，是确认的新过渡语义；严格变半径圆扫掠 SDF 留待后续单独处理。
+
+Point 字段、48-byte stride、PNTS 版本、codec layout 和 Shader ABI 字段布局均不改变，Shader API 版本也保持 v4。旧 PNTS 中的 `referenceRadius` 与旧 v4 shader 源码会静默按新最终半径语义解释（旧 shader 可能再次施加 pressure/speed）；这是已接受的临时兼容债务，见 Shader API 文档及专门遗留记录。
 
 ### 3. 输入样本边界
 
@@ -69,7 +72,7 @@ width = baseWidth × max(0.3, 1 - viewportSpeed × 0.1)
 ## 后果
 
 - **多端体验一致**：速度以 viewport width 为参照，避免依赖 DPI 换算和不可靠的物理尺寸。
-- **重放语义稳定**：默认 Material 读取持久化的 `viewportSpeed`，不会因为重放时的 viewer zoom 与采样时不同而重新解释速度。
-- **默认响应明确**：宽度使用 `max(0.3, 1 - viewportSpeed × 0.1)`，并在 Shader 内将速度规范化到 `[0, 7]`。
-- **升级范围明确**：Point 持久化格式和 Shader ABI 需要同步升级；旧数据与旧材质无需兼容。
+- **重放语义稳定**：默认 Material 使用采样时写入的最终 `referenceRadius`，不会因为重放时的 viewer zoom 与采样时不同而重新解释速度；自定义 Shader 仍能读取持久化的原始 `viewportSpeed`。
+- **默认响应明确**：Host 计算半径时使用 `max(0.3, 1 - normalizedViewportSpeed × 0.1)`，速度规范化到 `[0, 7]`。
+- **兼容债务明确**：数据格式与 Shader API 版本、字段布局保持不变，但旧 Point 和旧 v4 Shader 的语义会被静默重新解释；不提供旧语义兼容。
 - **稳定性问题仍需单独处理**：视口单位和持久化 `viewportSpeed` 本身不等于速度滤波，也不承诺单凭本次升级消除 trackpad 的宽度抖动。速度滤波属于独立的后续行为定义。

@@ -3,6 +3,7 @@
 
 import { test, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { Layer } from './layer.ts';
+import { Brush } from './brush.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
@@ -15,10 +16,7 @@ let mockContext;
 let pipelineRequests;
 let renderPasses;
 
-const mockBrush = {
-    calculateWidth: () => 0.01,
-    color: 0xFFFFFFFF
-};
+const mockBrush = new Brush({ baseWidth: 0.01, color: 0xFFFFFFFF });
 
 // Deliberately test-only: this is a Layer-wide shader, not a public template or API example.
 // It rasterizes the whole viewport itself and uses the latest stroke's Point color as input.
@@ -211,6 +209,74 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     layer.destroy();
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
+});
+
+test('Layer 在 Point 写入时存储 pressure/speed 折算后的最终默认圆形半径', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const exports = mockWasmModule.instance.exports;
+    const originalAddPoint = exports.sd_add_point;
+    const calls = [];
+    exports.sd_add_point = (...args) => calls.push(args);
+    try {
+        layer.strokeStart(0.5, 0.5, 0, 0, 0, 0, mockBrush, 0);
+        expect(calls.slice(0, 2).map((call) => call[3])).toEqual([0.004, 0.004]);
+        expect(calls[0][5]).toBe(0);
+        expect(calls[0][10]).toBe(0);
+
+        layer.strokeDrawing(0.6, 0.6, 0, 1.2, 2.4, 1, mockBrush, 0);
+        expect(calls.at(-1)[3]).toBeCloseTo(0.004);
+        expect(calls.at(-1).slice(5, 8)).toEqual([0, 1.2, 2.4]);
+
+        layer.strokeDrawing(0.7, 0.7, 1, 0.2, 0.4, 2, mockBrush, 0);
+        expect(calls.at(-1)[3]).toBeCloseTo(0.01);
+        expect(calls.at(-1)[5]).toBe(1);
+        expect(calls.at(-1)[10]).toBe(0);
+
+        layer.strokeDrawing(0.75, 0.75, 1, 0.2, 0.4, 3, mockBrush, 7);
+        expect(calls.at(-1)[3]).toBeCloseTo(0.003);
+
+        layer.strokeDrawing(0.8, 0.8, undefined, -1, -1, 4, mockBrush, 0);
+        expect(calls.at(-1)[3]).toBeCloseTo(0.01);
+        expect(calls.at(-1)[5]).toBe(-1);
+
+        const speedCases = [
+            [0, 0.01], [7, 0.003], [8, 0.003], [NaN, 0.01],
+            [Infinity, 0.003], [-1, 0.01], [-Infinity, 0.01],
+        ];
+        for (const [speed, expectedRadius] of speedCases) {
+            layer.strokeDrawing(0.9, 0.9, -1, 0.5, 0.7, 4, mockBrush, speed);
+            expect(calls.at(-1)[3]).toBeCloseTo(expectedRadius);
+            expect(calls.at(-1)[10]).toBe(speed);
+        }
+    } finally {
+        exports.sd_add_point = originalAddPoint;
+        layer.destroy();
+    }
+});
+
+test('Layer 在 strokeStart 与 strokeDrawing 边界拒绝非法 pressure', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const invalidPressures = [NaN, Infinity, -Infinity, 1.01, -0.01, -2];
+    try {
+        for (const pressure of invalidPressures) {
+            expect(() => layer.strokeStart(0.5, 0.5, pressure, 0, 0, 0, mockBrush, 0)).toThrow(/pressure/);
+        }
+
+        layer.strokeStart(0.5, 0.5, -1, 0, 0, 0, mockBrush, 0);
+        const originalAddPoint = mockWasmModule.instance.exports.sd_add_point;
+        const addPoint = vi.fn();
+        mockWasmModule.instance.exports.sd_add_point = addPoint;
+        try {
+            for (const pressure of invalidPressures) {
+                expect(() => layer.strokeDrawing(0.6, 0.6, pressure, 0, 0, 1, mockBrush, 0)).toThrow(/pressure/);
+            }
+            expect(addPoint).not.toHaveBeenCalled();
+        } finally {
+            mockWasmModule.instance.exports.sd_add_point = originalAddPoint;
+        }
+    } finally {
+        layer.destroy();
+    }
 });
 
 test('文件头 animation directive 只扫描连续精确的 n1paper 行', () => {

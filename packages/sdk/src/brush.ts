@@ -8,6 +8,20 @@ export interface BrushOptions {
     type?: string;
 }
 
+export function normalizeStrokePressure(pressure: number | null | undefined): number {
+    if (pressure === undefined || pressure === null) return -1;
+    if (typeof pressure !== 'number' || !Number.isFinite(pressure)
+        || (pressure !== -1 && (pressure < 0 || pressure > 1))) {
+        throw new TypeError('Stroke pressure must be -1 (missing) or a finite number in [0, 1]');
+    }
+    return pressure;
+}
+
+function normalizeViewportSpeed(viewportSpeed: number): number {
+    if (Number.isNaN(viewportSpeed) || viewportSpeed < 0) return 0;
+    return Math.min(viewportSpeed, 7);
+}
+
 export class Brush {
     name: string;
     baseWidth: number;
@@ -21,9 +35,12 @@ export class Brush {
         this.type = type;
     }
 
-    /** Return the Point's Host bounds and eraser reference radius. */
-    calculateWidth(): number {
-        return this.baseWidth;
+    /** Calculate the final world-space radius used by the default circular geometry. */
+    calculateWidth(pressure: number = -1, viewportSpeed: number = 0): number {
+        const normalizedPressure = normalizeStrokePressure(pressure);
+        const pressureFactor = normalizedPressure === -1 ? 1 : 0.4 + 0.6 * normalizedPressure;
+        const speedFactor = Math.max(0.3, 1 - normalizeViewportSpeed(viewportSpeed) * 0.1);
+        return this.baseWidth * pressureFactor * speedFactor;
     }
 }
 

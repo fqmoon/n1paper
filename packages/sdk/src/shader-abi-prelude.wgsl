@@ -9,8 +9,8 @@ struct N1Bounds {
 
 struct N1Point {
     position: vec2f,
-    // Host bounds and CPU eraser reference radius. It does not limit final
-    // Material coverage.
+    // Final default-material radius, also used by Host bounds and CPU eraser.
+    // Custom Materials may still produce coverage beyond it.
     referenceRadius: f32,
     pressure: f32,
     tilt: f32,

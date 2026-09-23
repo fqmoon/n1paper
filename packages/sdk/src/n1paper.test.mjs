@@ -458,6 +458,26 @@ test('N1Paper 拒绝失序笔画、不完整样本和非法 timestampUs', () => 
   }
 });
 
+test('N1Paper 在公共笔画输入边界拒绝非法 pressure，保留 -1 sentinel', () => {
+  const { paper, calls } = editor();
+  const invalidPressures = [NaN, Infinity, -Infinity, 1.01, -0.01, -2];
+
+  for (const pressure of invalidPressures) {
+    expect(() => paper.beginStroke({ x: 0, y: 0, pressure, timestampUs: 1, viewportSpeed: 0 }))
+      .toThrow(/pressure/);
+    expect(paper._activeStroke).toBe(false);
+  }
+
+  paper.beginStroke({ x: 0, y: 0, pressure: -1, timestampUs: 1, viewportSpeed: 0 });
+  expect(calls[0][3]).toBe(-1);
+  for (const pressure of invalidPressures) {
+    expect(() => paper.addStrokePoint({ x: 0.1, y: 0.1, pressure, timestampUs: 2, viewportSpeed: 0 }))
+      .toThrow(/pressure/);
+    expect(calls).toHaveLength(1);
+  }
+  paper.cancelStroke();
+});
+
 test('N1Paper 返回不可变的当前视图快照', () => {
   const { paper } = editor();
   Object.assign(paper._layerManager.layers[0].viewer, { left: 1, top: -2, zoom: 3 });
