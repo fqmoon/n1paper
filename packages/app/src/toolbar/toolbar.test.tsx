@@ -17,7 +17,15 @@ const presets = [
   { id: 'eraser', label: '橡皮擦', color: '#007aff', type: 'eraser' as const },
 ];
 
-const fakeLayers = [{ id: 'layer-1' }, { id: 'layer-2' }];
+function createFakeLayer(id: string, color: number) {
+  return {
+    id,
+    color,
+    getColor() { return this.color; },
+    setColor(nextColor: number) { this.color = nextColor; emitPaperEvent('contentchange'); },
+  };
+}
+const fakeLayers = [createFakeLayer('layer-1', hexToU32RGBA('#000000')), createFakeLayer('layer-2', hexToU32RGBA('#00ff00'))];
 const brushByLayer = new Map([
   ['layer-1', new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') })],
   ['layer-2', new Brush({ baseWidth: 0.008, color: hexToU32RGBA('#00ff00') })],
@@ -29,9 +37,9 @@ const paper = {
   layers: {
     get items() { return fakeLayers; },
     get active() { return activeLayer; },
-    add: () => ({ id: 'layer-3' }),
+    add: () => createFakeLayer('layer-3', hexToU32RGBA('#000000')),
     remove: () => {},
-    activate: (layer: { id: string }) => {
+    activate: (layer: typeof fakeLayers[number]) => {
       activeLayer = layer;
       emitPaperEvent('viewchange');
     },
@@ -92,6 +100,8 @@ afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
   activeLayer = fakeLayers[0];
+  fakeLayers[0].color = hexToU32RGBA('#000000');
+  fakeLayers[1].color = hexToU32RGBA('#00ff00');
   brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }));
   brushByLayer.set('layer-2', new Brush({ baseWidth: 0.008, color: hexToU32RGBA('#00ff00') }));
   vi.restoreAllMocks();

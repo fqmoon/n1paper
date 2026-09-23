@@ -8,6 +8,7 @@ import { WebGPURenderer } from './webgpu-renderer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.ts';
+import breathingShaderSource from '../../app/src/templates/breathing.wgsl?raw';
 
 let device;
 let mockWasmModule;
@@ -302,6 +303,36 @@ test('文件头 animation directive 只扫描连续精确的 n1paper 行', () =>
         .toContain('Duplicate');
 });
 
+test('breathing built-in Shader compiles against the Layer Color accessor', async () => {
+    const pipeline = await realRenderer.getStrokePipeline(breathingShaderSource, 4);
+    expect(pipeline).toBeDefined();
+});
+
+test('Layer Color validates u32, updates its uniform, and marks a color rebuild', () => {
+    const onColorChange = vi.fn();
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule, undefined, undefined, undefined, onColorChange);
+    expect(layer.getColor()).toBe(0x000000ff);
+    const writeBuffer = vi.spyOn(device.queue, 'writeBuffer');
+
+    for (const color of [-1, 0x1_0000_0000, 1.5, '255', NaN]) {
+        expect(() => layer.setColor(color)).toThrow(/u32/);
+    }
+    layer.setColor(0x12345678);
+    expect(layer.getColor()).toBe(0x12345678);
+    expect(layer._isColorRebuildDirty()).toBe(true);
+    expect(layer.getNeedsRedraw()).toBe(true);
+    expect(onColorChange).toHaveBeenCalledOnce();
+    const colorWrite = writeBuffer.mock.calls.find(([buffer]) => buffer === layer._layerColorBuf);
+    [0x12 / 255, 0x34 / 255, 0x56 / 255, 0x78 / 255].forEach((value, index) => {
+        expect(colorWrite[2][index]).toBeCloseTo(value, 7);
+    });
+    layer.setColor(0x12345678);
+    expect(onColorChange).toHaveBeenCalledOnce();
+
+    writeBuffer.mockRestore();
+    layer.destroy();
+});
+
 test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const material = layer.getBrushMaterial();
@@ -479,7 +510,9 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     source.viewer.left = 3;
     source.viewer.top = -4;
     source.viewer.zoom = 2;
+    source.setColor(0x123456ff);
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
+    expect(decodeLayerFile(source.exportLayerFile()).color).toBe(0x123456ff);
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).brushMaterial).toEqual({
         type: 'wgsl', version: 3, shaderApiVersion: 4, shaderSource: 'persisted layer shader',
@@ -494,6 +527,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(target.viewer.top).toBe(-4);
     expect(target.viewer.zoom).toBe(2);
     expect(target.getBrushMaterial().getShaderSource()).toBe('persisted layer shader');
+    expect(target.getColor()).toBe(0x123456ff);
     expect(target.getOpacity()).toBe(0.4);
     expect(target.getNeedsRedraw()).toBe(true);
 
@@ -527,9 +561,11 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
 
 test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    source.setColor(0x112233ff);
     await source.getBrushMaterial().setShaderSource('persisted shader that fails');
     const file = source.exportLayerFile();
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.setColor(0xaabbccff);
     target.viewer.left = 7;
     const oldContext = target._wasmCtx;
     const oldPipeline = target._strokePipeline;
@@ -539,9 +575,39 @@ test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
         expect(target._wasmCtx).toBe(oldContext);
         expect(target._strokePipeline).toBe(oldPipeline);
         expect(target.viewer.left).toBe(7);
+        expect(target.getColor()).toBe(0xaabbccff);
         expect(target.getBrushMaterial().getShaderSource()).toContain('@vertex');
     } finally {
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        source.destroy();
+        target.destroy();
+    }
+});
+
+test('Layer color uniform upload failure leaves imported state uncommitted', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    source.setColor(0x112233ff);
+    const file = source.exportLayerFile();
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.setColor(0xaabbccff);
+    target.viewer.left = 7;
+    const oldContext = target._wasmCtx;
+    const oldRenderContext = target.renderContext;
+    const oldMaterialSource = target.getBrushMaterial().getShaderSource();
+    const originalWriteBuffer = device.queue.writeBuffer.bind(device.queue);
+    const writeBuffer = vi.spyOn(device.queue, 'writeBuffer').mockImplementation((buffer, ...args) => {
+        if (buffer === target._layerColorBuf) throw new Error('Layer color uniform failed');
+        return originalWriteBuffer(buffer, ...args);
+    });
+    try {
+        await expect(target.importLayerFile(file)).rejects.toThrow('Layer color uniform failed');
+        expect(target._wasmCtx).toBe(oldContext);
+        expect(target.renderContext).toBe(oldRenderContext);
+        expect(target.viewer.left).toBe(7);
+        expect(target.getColor()).toBe(0xaabbccff);
+        expect(target.getBrushMaterial().getShaderSource()).toBe(oldMaterialSource);
+    } finally {
+        writeBuffer.mockRestore();
         source.destroy();
         target.destroy();
     }
@@ -693,7 +759,7 @@ test('Layer constructor 在 GPU buffer 创建失败时回滚 RenderContext 资�
         createBindGroup: () => ({}),
         createBuffer: () => {
             bufferCalls += 1;
-            if (bufferCalls === 11) throw new Error('buffer failed');
+            if (bufferCalls === 19) throw new Error('buffer failed');
             const buffer = { destroy: () => { buffers.push(buffer); } };
             return buffer;
         },
@@ -701,7 +767,7 @@ test('Layer constructor 在 GPU buffer 创建失败时回滚 RenderContext 资�
 
     expect(() => new Layer(mockRenderer, failingDevice, mockContext, mockWasmModule))
         .toThrow('buffer failed');
-    expect(buffers).toHaveLength(10);
+    expect(buffers).toHaveLength(18);
 });
 
 test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
@@ -710,10 +776,11 @@ test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
     layer.renderContext = { cleanup: () => { throw new Error('resource failed'); } };
     layer.persistTex = { destroy: () => released.push('texture') };
     layer._viewUniBuf = { destroy: () => released.push('view') };
+    layer._layerColorBuf = { destroy: () => released.push('layer-color') };
     layer._opacityBuf = { destroy: () => released.push('opacity') };
 
     expect(() => layer.destroy()).toThrow('resource failed');
-    expect(released).toEqual(['texture', 'view', 'opacity']);
+    expect(released).toEqual(['texture', 'view', 'layer-color', 'opacity']);
     expect(layer.destroyed).toBe(true);
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);

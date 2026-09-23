@@ -95,6 +95,24 @@ test('enforces frame and render pass ordering', async () => {
   renderer.destroy();
 });
 
+test('binds each Layer color buffer at group 1 binding 2', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  const view = { view: true };
+  const layerColor = { color: true };
+
+  renderer.createLayerUniformBindGroup(view, layerColor);
+
+  const [descriptor] = device.createBindGroup.mock.calls.at(-1);
+  expect(descriptor.layout).toBe(renderer._uniformLayout);
+  expect(descriptor.entries).toEqual([
+    { binding: 0, resource: { buffer: renderer._sceneUniBuf } },
+    { binding: 1, resource: { buffer: view } },
+    { binding: 2, resource: { buffer: layerColor } },
+  ]);
+  renderer.destroy();
+});
+
 test('writes render time at the Scene Uniform 8-byte offset when beginning a frame', async () => {
   const renderer = createRenderer();
   await renderer.init();

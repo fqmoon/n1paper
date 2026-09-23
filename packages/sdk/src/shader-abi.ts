@@ -125,7 +125,7 @@ export function scanShaderAbiUsage(source: string): ShaderDiagnostic[] {
         }
     };
     addMatches(/\b(?:__n1_|n1_internal_)[A-Za-z0-9_]*\b/g, '“n1_internal_*” 是 n1paper runtime 私有命名空间，不保证兼容性。');
-    addMatches(/@(group|binding)\s*\(/g, '自定义 GPU binding 不属于 Shader ABI v3，不保证兼容性。');
+    addMatches(/@(group|binding)\s*\(/g, '自定义 GPU binding 不属于 Shader API v4，不保证兼容性。');
     return diagnostics;
 }
 

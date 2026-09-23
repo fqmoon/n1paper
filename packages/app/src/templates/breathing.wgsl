@@ -85,7 +85,6 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
   let timeline_position = n1_timeline_position();
   var min_distance = 9999999.0;
-  var final_color = vec4f(1.0);
 
   for (var stroke_index = n1_stroke_count(); stroke_index > 0u; stroke_index -= 1u) {
     if (min_distance <= -anti_alias) { break; }
@@ -103,7 +102,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let center = point.position;
         let distance = length(world_position - center);
         let relative_distance = distance - point.referenceRadius;
-        if (relative_distance < min_distance) { min_distance = relative_distance; final_color = point.color; }
+        if (relative_distance < min_distance) { min_distance = relative_distance; }
     } else {
         let end = begin + count - 1u;
         for (var point_index = begin; point_index < end; point_index += 1u) {
@@ -120,7 +119,6 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             let relative_distance = distance - radius;
             if (relative_distance < min_distance) {
                 min_distance = relative_distance;
-                final_color = mix(first.color, second.color, k);
             }
             if (min_distance <= -anti_alias) { break; }
         }
@@ -129,5 +127,6 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
   let coverage = 1.0 - smoothstep(-anti_alias, anti_alias, min_distance);
   if (coverage <= 0.0) { discard; }
-  return vec4f(final_color.rgb, final_color.a * coverage * breathing_opacity());
+  let color = n1_layer_color();
+  return vec4f(color.rgb, color.a * coverage * breathing_opacity());
 }

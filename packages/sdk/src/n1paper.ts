@@ -207,6 +207,10 @@ export class N1Paper {
       () => {
         this._dispatchEvent('contentchange', 'brush');
       },
+      () => {
+        this.requestRender();
+        this._dispatchEvent('contentchange', 'layer-color');
+      },
     );
   }
 
@@ -564,16 +568,38 @@ export class N1Paper {
         });
       }
       renderLayers.forEach((layer: Layer) => {
-        if (layer._renderFullRebuild()) layer.setNeedsRedraw(false);
+        if (layer._renderFullRebuild()) {
+          layer._clearColorRebuildDirty();
+          layer.setNeedsRedraw(false);
+        }
       });
     } else if (_reason === RenderFrameReasonValue.Continuous) {
       layers.forEach((layer: Layer) => {
         if (!layer._isAnimationEnabled()) return;
+        // During a gesture the incremental GPU object contains only the active
+        // Stroke. Clearing it for animation would discard already-rendered history.
+        if (layer._isColorRebuildDirty() || layer._hasActiveDrawing()) {
+          if (layer._renderFullRebuild()) {
+            layer._clearColorRebuildDirty();
+            layer.setNeedsRedraw(false);
+          }
+          return;
+        }
         layer.render(true);
         layer.setNeedsRedraw(false);
       });
     } else {
-      layers.forEach((layer: Layer) => { layer.render(needsClear || layer.getNeedsRedraw()); layer.setNeedsRedraw(false); });
+      layers.forEach((layer: Layer) => {
+        if (layer._isColorRebuildDirty()) {
+          if (layer._renderFullRebuild()) {
+            layer._clearColorRebuildDirty();
+            layer.setNeedsRedraw(false);
+          }
+          return;
+        }
+        layer.render(needsClear || layer.getNeedsRedraw());
+        layer.setNeedsRedraw(false);
+      });
     }
     this.renderer.compositeLayers(layers); this.renderer.endFrame(null);
   }

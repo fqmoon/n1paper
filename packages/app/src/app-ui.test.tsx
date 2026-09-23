@@ -19,10 +19,17 @@ const mocks = vi.hoisted(() => {
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: vi.fn(() => []),
   };
+  const makeLayer = (id: string) => ({
+    id,
+    getColor: () => 0x000000ff,
+    setColor: vi.fn(),
+    getBrushMaterial: () => material,
+  });
+  const firstLayer = makeLayer('layer-1');
   const paper = {
     layers: {
-      items: [{ id: 'layer-1' }],
-      active: { id: 'layer-1', getBrushMaterial: () => material },
+      items: [firstLayer],
+      active: firstLayer,
     },
     getShaderFallbackLayers: vi.fn(() => [] as { id: string }[]),
     activeBrush: { name: 'brush', baseWidth: 0.02, color: 0, type: 'brush' },
@@ -58,7 +65,7 @@ const mocks = vi.hoisted(() => {
     loadPaper: vi.fn(async () => new Uint8Array()),
     savePaper: vi.fn(async () => undefined),
   };
-  return { material, paper, workspace, autosaveInstances };
+  return { material, paper, workspace, autosaveInstances, makeLayer };
 });
 
 vi.mock('n1paper', () => ({
@@ -197,7 +204,7 @@ afterEach(() => {
   mocks.autosaveInstances.length = 0;
   mocks.paper.clearDeviceLostListeners();
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
-  mocks.paper.layers.items = [{ id: 'layer-1' }];
+  mocks.paper.layers.items = [mocks.makeLayer('layer-1')];
 });
 
 function installBootMarkup() {
@@ -391,7 +398,7 @@ function changeEditorDraft(source: string) {
 }
 
 test('shows all fallback Layer numbers after initial Paper load and can be dismissed until reload', async () => {
-  mocks.paper.layers.items = [{ id: 'layer-1' }, { id: 'layer-2' }, { id: 'layer-3' }, { id: 'layer-4' }];
+  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3', 'layer-4'].map(mocks.makeLayer);
   mocks.paper.getShaderFallbackLayers.mockReturnValue([{ id: 'layer-1' }, { id: 'layer-3' }, { id: 'layer-4' }]);
 
   await renderReadyApp(makeStore());
@@ -406,7 +413,7 @@ test('shows all fallback Layer numbers after initial Paper load and can be dismi
 });
 
 test('shows and dismisses Shader API version warnings for the loaded Paper', async () => {
-  mocks.paper.layers.items = [{ id: 'layer-1' }, { id: 'layer-2' }, { id: 'layer-3' }];
+  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map(mocks.makeLayer);
   mocks.paper.importPaperFile.mockResolvedValueOnce({
     shaderVersionWarnings: [
       { layerId: 'layer-3', fileShaderApiVersion: 2, materialShaderApiVersion: 3 },

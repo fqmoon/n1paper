@@ -23,10 +23,11 @@ const brush = {
     color: 0x12345678,
 };
 
-function validFile(brushMaterial = material, brushData) {
+function validFile(brushMaterial = material, brushData, color = 0x000000ff) {
     return encodeLayerFile({
         view,
         timeline,
+        color,
         ...(brushData === undefined ? {} : { brush: brushData }),
         brushMaterial,
         pointsData: points,
@@ -44,11 +45,12 @@ function rewriteDescriptor(input, mutate) {
 }
 
 describe('standalone layer file', () => {
-    test('round-trips view, timeline, material, and independent data copies', () => {
-        const encoded = validFile(material);
+    test('round-trips view, timeline, Layer color, material, and independent data copies', () => {
+        const encoded = validFile(material, undefined, 0x12345678);
         const decoded = decodeLayerFile(encoded);
         expect(decoded.view).toEqual(view);
         expect(decoded.timeline).toEqual(timeline);
+        expect(decoded.color).toBe(0x12345678);
         expect(decoded.brushMaterial).toEqual(material);
         expect(decoded.pointsData).toEqual(points);
         expect(decoded.strokesData).toEqual(strokes);
@@ -72,11 +74,24 @@ describe('standalone layer file', () => {
 
     test('writes only the known semantic mapping and version fields', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile()).payloads[0]);
+        expect(descriptor.color).toBe(0x000000ff);
         expect(descriptor.points).toEqual({ chunk: 1, version: 3 });
         expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
         expect(descriptor).not.toHaveProperty('chunks');
         expect(descriptor.points).not.toHaveProperty('fields');
         expect(descriptor.strokes).not.toHaveProperty('stride');
+    });
+
+    test('uses default black when a legacy Layer descriptor has no color', () => {
+        const legacy = rewriteDescriptor(validFile(), (json) => { delete json.color; });
+        expect(decodeLayerFile(legacy).color).toBe(0x000000ff);
+    });
+
+    test.each([-1, 0x1_0000_0000, 1.5, '255'])('rejects invalid Layer color %s', (color) => {
+        expect(() => encodeLayerFile({ view, timeline, color, brushMaterial: material, pointsData: points, strokesData: strokes }))
+            .toThrow(/Invalid layer file/);
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(), (json) => { json.color = color; })))
+            .toThrow(/Invalid layer file/);
     });
 
     test('ignores unknown fields at every JSON object level', () => {

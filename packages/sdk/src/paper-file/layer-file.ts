@@ -41,6 +41,7 @@ export interface BrushFileInput {
 export interface LayerFileData {
     view: LayerView;
     timeline: LayerTimeline;
+    color: number;
     brush: BrushFileData | null;
     brushMaterial: BrushMaterialFileData;
     pointsData: Uint8Array;
@@ -150,9 +151,10 @@ function resolvePayload(payloads: Uint8Array[], descriptor: DataDescriptor, name
 }
 
 /** Encode the standalone JSON + PNTS + STRK LAYER container. */
-export function encodeLayerFile({ view, timeline, brush, brushMaterial, pointsData, strokesData }: {
+export function encodeLayerFile({ view, timeline, color = 0x000000ff, brush, brushMaterial, pointsData, strokesData }: {
     view: LayerView;
     timeline: LayerTimeline;
+    color?: number;
     brush?: BrushFileInput;
     brushMaterial: BrushMaterialFileInput;
     pointsData: ByteInput;
@@ -162,10 +164,11 @@ export function encodeLayerFile({ view, timeline, brush, brushMaterial, pointsDa
     const strokes = validatePayloadLayout(asBytes(strokesData, 'strokesData'), 'strokesData', STROKES_STRIDE);
     const normalizedView = validateView(view);
     const normalizedTimeline = validateTimeline(timeline);
+    const normalizedColor = u32(color, 'color');
     const normalizedBrush = brush === undefined ? undefined : validateBrush(brush);
     const normalizedMaterial = validateBrushMaterial(brushMaterial);
     return encodeContainer({ payloads: [
-        encodeJsonPayload({ view: normalizedView, timeline: normalizedTimeline, ...(normalizedBrush === undefined ? {} : { brush: normalizedBrush }), brushMaterial: normalizedMaterial, points: { chunk: 1, version: POINTS_VERSION }, strokes: { chunk: 2, version: STROKES_VERSION } }),
+        encodeJsonPayload({ view: normalizedView, timeline: normalizedTimeline, color: normalizedColor, ...(normalizedBrush === undefined ? {} : { brush: normalizedBrush }), brushMaterial: normalizedMaterial, points: { chunk: 1, version: POINTS_VERSION }, strokes: { chunk: 2, version: STROKES_VERSION } }),
         points,
         strokes,
     ] });
@@ -179,6 +182,7 @@ export function decodeLayerFile(input: unknown): LayerFileData {
     requireFields(json, ['view', 'timeline', 'brushMaterial', 'points', 'strokes'], 'descriptor');
     const view = validateView(json.view);
     const timeline = validateTimeline(json.timeline);
+    const color = Object.prototype.hasOwnProperty.call(json, 'color') ? u32(json.color, 'color') : 0x000000ff;
     const brush = Object.prototype.hasOwnProperty.call(json, 'brush') ? validateBrush(json.brush) : null;
     // Shader API mismatches are recoverable compatibility warnings. The actual
     // Layer import will compile the source against the current Material ABI.
@@ -188,7 +192,7 @@ export function decodeLayerFile(input: unknown): LayerFileData {
     if (points.chunk === strokes.chunk) fail('points.chunk and strokes.chunk must differ');
     const pointsData = validatePayloadLayout(resolvePayload(payloads, points, 'points'), 'points', POINTS_STRIDE);
     const strokesData = validatePayloadLayout(resolvePayload(payloads, strokes, 'strokes'), 'strokes', STROKES_STRIDE);
-    return { brush, view, timeline, brushMaterial, pointsData: pointsData.slice(), strokesData: strokesData.slice() };
+    return { brush, view, timeline, color, brushMaterial, pointsData: pointsData.slice(), strokesData: strokesData.slice() };
 }
 
 export const LAYER_FILE_LAYOUT = Object.freeze({ pointsStride: POINTS_STRIDE, strokesStride: STROKES_STRIDE });

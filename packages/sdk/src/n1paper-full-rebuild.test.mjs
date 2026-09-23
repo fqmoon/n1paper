@@ -50,6 +50,9 @@ function makeLayer(spec) {
     incrementalCalls: [],
     redraw: false,
     _isFullRebuildDirty() { return this.fullDirty; },
+    _isColorRebuildDirty() { return false; },
+    _clearColorRebuildDirty() {},
+    _hasActiveDrawing() { return false; },
     _isAnimationEnabled() { return this.animationEnabled; },
     _renderFullRebuild() {
       this.fullCalls.push('full');

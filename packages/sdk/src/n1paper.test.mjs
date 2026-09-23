@@ -41,21 +41,35 @@ vi.mock('./webgpu-renderer.ts', () => ({
 
 vi.mock('./layer.ts', () => ({
   Layer: class {
-    constructor(_renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange) {
+    constructor(_renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, _onBrushChange, onLayerColorChange) {
       runtime.createdLayers.push(this);
       this.onMaterialChange = onMaterialChange;
+      this.onLayerColorChange = onLayerColorChange;
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
-      this.lastViewer = { copyFrom: () => {} };
+      this.lastViewer = {
+        left: 0, top: 0, zoom: 1,
+        copyFrom: (other) => { this.lastViewer.left = other.left; this.lastViewer.top = other.top; this.lastViewer.zoom = other.zoom; },
+      };
       this.cleaned = false;
       this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
       this.fullRebuildDirty = true;
+      this.colorRebuildDirty = false;
+      this.color = 0x000000ff;
+      this.drawingActive = false;
+      this.needsRedraw = false;
+      this.fullRebuildSucceeds = true;
+      this.incrementalRenderCalls = [];
       this.fullRebuildCalls = [];
     }
     _isFullRebuildDirty() { return this.fullRebuildDirty; }
+    _isColorRebuildDirty() { return this.colorRebuildDirty; }
+    _clearColorRebuildDirty() { this.colorRebuildDirty = false; }
+    _hasActiveDrawing() { return this.drawingActive; }
     _renderFullRebuild() {
       this.fullRebuildCalls.push('full');
+      if (!this.fullRebuildSucceeds) return false;
       this.fullRebuildDirty = false;
       return true;
     }
@@ -63,6 +77,14 @@ vi.mock('./layer.ts', () => ({
     _isAnimationEnabled() { return this.animationEnabled; }
     getBrush() { return this.brush; }
     setBrush(brush) { this.brush = brush; }
+    getColor() { return this.color; }
+    setColor(color) {
+      if (this.color === color) return;
+      this.color = color;
+      this.colorRebuildDirty = true;
+      this.needsRedraw = true;
+      this.onLayerColorChange?.();
+    }
     async importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
@@ -75,10 +97,10 @@ vi.mock('./layer.ts', () => ({
     }
     exportLayerFile() { return this.file; }
     destroy() { this.cleaned = true; }
-    getNeedsRedraw() { return false; }
-    render() {}
+    getNeedsRedraw() { return this.needsRedraw; }
+    render(clear) { this.incrementalRenderCalls.push(clear); }
     resize() {}
-    setNeedsRedraw() {}
+    setNeedsRedraw(value) { this.needsRedraw = value; }
     setOpacity(value) { this.opacity = value; }
   },
 }));
@@ -174,6 +196,10 @@ function editor(count = 2) {
     getNeedsRedraw: () => false,
     setOpacity: () => {},
     setNeedsRedraw: () => {},
+    _isColorRebuildDirty: () => false,
+    _clearColorRebuildDirty: () => {},
+    _hasActiveDrawing: () => false,
+    _renderFullRebuild: () => true,
     destroy: () => {},
   });
   const ids = ['first', 'second', 'third'];
@@ -918,6 +944,51 @@ test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更
   expect(() => paper.layers.remove(layerById(paper, 'first'))).toThrow(/stroke is active/);
   expect(() => paper.layers.move(layerById(paper, 'first'), 0)).toThrow(/stroke is active/);
   paper.cancelStroke();
+});
+
+test('PaperLayer Layer Color emits a Paper change and selects a full Layer rebuild', () => {
+  const paper = importEditor();
+  const activeLayer = paper.layers.active;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.renderer = {
+    beginFrame: vi.fn(),
+    compositeLayers: vi.fn(),
+    endFrame: vi.fn(),
+  };
+  const runtimeLayer = paper._layerManager.activeLayer;
+
+  expect(activeLayer.getColor()).toBe(0x000000ff);
+  activeLayer.setColor(0x123456ff);
+  expect(activeLayer.getColor()).toBe(0x123456ff);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+  expect(events).toEqual([{ type: 'contentchange', source: 'layer-color' }]);
+
+  paper._renderOnce(0, RenderFrameReason.Ordinary);
+  expect(runtimeLayer.fullRebuildCalls).toEqual(['full']);
+  expect(runtimeLayer.colorRebuildDirty).toBe(false);
+  expect(runtimeLayer.getNeedsRedraw()).toBe(false);
+
+  // The next ordinary frame returns to incremental drawing without clearing history.
+  paper._renderOnce(0, RenderFrameReason.Ordinary);
+  expect(runtimeLayer.incrementalRenderCalls).toEqual([false]);
+
+  // Animation frames during a gesture must also rebuild history plus active drawing.
+  runtimeLayer.drawingActive = true;
+  runtimeLayer.animationEnabled = true;
+  paper._renderOnce(0, RenderFrameReason.Continuous);
+  expect(runtimeLayer.fullRebuildCalls).toEqual(['full', 'full']);
+  expect(runtimeLayer.incrementalRenderCalls).toEqual([false]);
+
+  activeLayer.setColor(0xabcdefFF);
+  runtimeLayer.fullRebuildSucceeds = false;
+  paper._renderOnce(0, RenderFrameReason.Ordinary);
+  expect(runtimeLayer.colorRebuildDirty).toBe(true);
+  expect(runtimeLayer.getNeedsRedraw()).toBe(true);
+  runtimeLayer.fullRebuildSucceeds = true;
+  paper._renderOnce(0, RenderFrameReason.Ordinary);
+  expect(runtimeLayer.colorRebuildDirty).toBe(false);
+  expect(runtimeLayer.getNeedsRedraw()).toBe(false);
 });
 
 test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 对象', () => {

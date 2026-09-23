@@ -7,6 +7,8 @@ import type { Brush } from './brush.js';
 
 interface PaperLayerRuntime {
   getBrushMaterial(): BrushMaterial;
+  getColor(): number;
+  setColor(color: number): void;
   getBrush(): Brush;
   setBrush(brush: Brush): void;
 }
@@ -36,6 +38,16 @@ export class PaperLayer {
   getBrushMaterial(): BrushMaterial {
     this._assertValid();
     return this.#layer.getBrushMaterial();
+  }
+
+  getColor(): number {
+    this._assertValid();
+    return this.#layer.getColor();
+  }
+
+  setColor(color: number): void {
+    this._assertValid();
+    this.#layer.setColor(color);
   }
 
   /** The brush state used by subsequent strokes on this Layer. */

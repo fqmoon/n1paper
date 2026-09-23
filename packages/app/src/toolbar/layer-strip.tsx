@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { hexToU32RGBA } from 'n1paper';
 import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
@@ -11,16 +12,26 @@ import styles from './toolbar.module.css';
 type PaperEventType = 'contentchange' | 'viewchange';
 
 /** The part of the SDK Paper contract needed by the LayerStrip. */
+export interface LayerStripLayer {
+  readonly id: string;
+  getColor(): number;
+  setColor(color: number): void;
+}
+
 export interface LayerStripPaper {
   readonly layers: {
-    readonly items: readonly { readonly id: string }[];
-    readonly active: { readonly id: string };
-    add(index?: number): { readonly id: string };
-    remove(layer: { readonly id: string }): void;
-    activate(layer: { readonly id: string }): void;
+    readonly items: readonly LayerStripLayer[];
+    readonly active: LayerStripLayer;
+    add(index?: number): LayerStripLayer;
+    remove(layer: LayerStripLayer): void;
+    activate(layer: LayerStripLayer): void;
   };
   addEventListener(type: PaperEventType, listener: () => void): void;
   removeEventListener(type: PaperEventType, listener: () => void): void;
+}
+
+function layerColorToHex(color: number): string {
+  return `#${((color >>> 24) & 0xff).toString(16).padStart(2, '0')}${((color >>> 16) & 0xff).toString(16).padStart(2, '0')}${((color >>> 8) & 0xff).toString(16).padStart(2, '0')}`;
 }
 
 export interface LayerStripProps {
@@ -43,6 +54,7 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange }: LayerStr
   const getSnapshot = useCallback(() => JSON.stringify({
     ids: paper.layers.items.map((layer) => layer.id),
     activeId: paper.layers.active.id,
+    activeColor: paper.layers.active.getColor(),
   }), [paper]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const layers = paper.layers.items;
@@ -74,6 +86,8 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange }: LayerStr
       open={isPopoverOpen}
       triggerId={isPopoverOpen ? triggerId : null}
       canDelete={layers.length > 1}
+      color={layerColorToHex(activeLayer.getColor())}
+      onColorChange={(color) => activeLayer.setColor(hexToU32RGBA(color))}
       onDelete={deleteActiveLayer}
       onOpenChange={onPopoverOpenChange}
     >

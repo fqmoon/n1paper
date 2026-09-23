@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader ABI v3 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v4 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -41,6 +41,10 @@ struct N1InternalViewer {
     x: f32,
     y: f32,
     zoom: f32,
+};
+
+struct N1InternalLayerUniforms {
+    color: vec4f,
 };
 
 struct N1InternalStrokePoint {
@@ -94,6 +98,7 @@ struct N1InternalSpatialMetadata {
 @group(0) @binding(4) var<uniform> n1_internal_timeline_position: u32;
 @group(1) @binding(0) var<uniform> n1_internal_scene: N1InternalSceneUniforms;
 @group(1) @binding(1) var<uniform> n1_internal_viewer: N1InternalViewer;
+@group(1) @binding(2) var<uniform> n1_internal_layer: N1InternalLayerUniforms;
 @group(2) @binding(0) var<storage, read> n1_internal_segments: array<vec2u>;
 @group(2) @binding(1) var<storage, read> n1_internal_stroke_bvh_nodes: array<N1InternalSpatialBvhNode>;
 @group(2) @binding(2) var<storage, read> n1_internal_segment_bvh_nodes: array<N1InternalSpatialBvhNode>;
@@ -134,3 +139,4 @@ fn n1_time() -> vec2<u32> { return n1_internal_scene.time; }
 fn n1_viewer() -> N1Viewer {
     return N1Viewer(n1_internal_viewer.x, n1_internal_viewer.y, n1_internal_viewer.zoom);
 }
+fn n1_layer_color() -> vec4f { return n1_internal_layer.color; }

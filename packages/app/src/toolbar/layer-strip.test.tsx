@@ -5,7 +5,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test } from 'vitest';
 
-import { LayerStrip, type LayerStripPaper } from './layer-strip';
+import { LayerStrip, type LayerStripLayer, type LayerStripPaper } from './layer-strip';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,23 +16,32 @@ type FakePaper = LayerStripPaper & {
 };
 
 function createPaper(count = 2): FakePaper {
-  let layers = Array.from({ length: count }, (_, index) => ({ id: `layer-${index + 1}` }));
-  let active = layers[0]; let nextId = count + 1;
+  let layers: LayerStripLayer[] = [];
+  let active!: LayerStripLayer;
+  let nextId = count + 1;
   const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
   const emit = (type: 'contentchange' | 'viewchange') => listeners.get(type)?.forEach((listener) => listener());
-  const requireCurrent = (layer: { id: string }) => {
+  const makeLayer = (id: string): LayerStripLayer & { color: number } => ({
+    id,
+    color: 0x000000ff,
+    getColor() { return this.color; },
+    setColor(color) { this.color = color; emit('contentchange'); },
+  });
+  layers = Array.from({ length: count }, (_, index) => makeLayer(`layer-${index + 1}`));
+  active = layers[0];
+  const requireCurrent = (layer: LayerStripLayer) => {
     if (!layers.includes(layer)) throw new RangeError('Invalid layer');
   };
   const paper: FakePaper = {
     layers: {
       get items() { return layers.slice(); }, get active() { return active; },
-      add() { const layer = { id: `layer-${nextId++}` }; layers = [...layers, layer]; emit('contentchange'); return layer; },
+      add() { const layer = makeLayer(`layer-${nextId++}`); layers = [...layers, layer]; emit('contentchange'); return layer; },
       remove(layer) { requireCurrent(layer); if (layers.length <= 1) throw new RangeError('Layer collection must contain at least one layer'); const index = layers.indexOf(layer); const wasActive = active === layer; layers = layers.filter((candidate) => candidate !== layer); if (wasActive) active = layers[Math.min(index, layers.length - 1)]; emit('contentchange'); if (wasActive) emit('viewchange'); },
       activate(layer) { requireCurrent(layer); if (active === layer) return; active = layer; emit('viewchange'); },
     },
     addEventListener(type, listener) { const typeListeners = listeners.get(type) ?? new Set(); typeListeners.add(listener); listeners.set(type, typeListeners); },
     removeEventListener(type, listener) { listeners.get(type)?.delete(listener); },
-    replaceLayers(nextIds, nextActive = nextIds[0]) { layers = nextIds.map((id) => ({ id })); active = layers.find((layer) => layer.id === nextActive) ?? layers[0]; emit('contentchange'); emit('viewchange'); },
+    replaceLayers(nextIds, nextActive = nextIds[0]) { layers = nextIds.map((id) => makeLayer(id)); active = layers.find((layer) => layer.id === nextActive) ?? layers[0]; emit('contentchange'); emit('viewchange'); },
   };
   return paper;
 }
@@ -107,6 +116,24 @@ test('restores the active visual state after a PAPER load', () => {
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   expect(layerButtons(strip)[1].querySelector('svg')).not.toBeNull();
   expect(openPopover()).toBeNull();
+});
+
+test('Layer Popover controls current Layer color and follows active Layer', () => {
+  const paper = createPaper();
+  const { strip } = createLayerStrip(paper);
+  act(() => layerButtons(strip)[0].click());
+  const colorInput = document.querySelector<HTMLInputElement>('input[aria-label="Layer Color"]')!;
+  expect(colorInput.value).toBe('#000000');
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(colorInput, '#12abef');
+    colorInput.dispatchEvent(new Event('input', { bubbles: true }));
+    colorInput.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(paper.layers.active.getColor()).toBe(0x12abefff);
+  act(() => layerButtons(strip)[1].click());
+  act(() => layerButtons(strip)[1].click());
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Layer Color"]')?.value).toBe('#000000');
 });
 
 test('uses a horizontally scrollable layer list', () => {

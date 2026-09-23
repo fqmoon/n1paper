@@ -169,7 +169,8 @@ async function compareScene(paths, benchmark = false) {
   });
   raw.writeAllData({ pointsData: scene.pointData, pointBufferOffset: 0, strokesData: scene.strokes, strokeBufferOffset: 0, strokeCount: paths.length, strokeAabbData: new Float32Array(aabb) });
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  const uniforms = renderer.createLayerUniformBindGroup(view); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
+  const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0, 0, 0, 1]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, layerColor); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
   spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1); const bvh = await pixels(renderer, raw, spatial, uniforms);
   const bvhStart = performance.now();
   if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
@@ -179,7 +180,7 @@ async function compareScene(paths, benchmark = false) {
   if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
   const bruteMs = performance.now() - bruteStart;
   if (benchmark) console.info(`[bvh benchmark] long/self-crossing/multi-stroke: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
-  spatial.destroy(); raw.destroy(); view.destroy(); renderer.destroy(); return { bvh, brute };
+  spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy(); return { bvh, brute };
 }
 
 test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
@@ -199,11 +200,18 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   raw.writeAllData({ pointsData: points, pointBufferOffset: 0, strokesData: strokes, strokeBufferOffset: 0, strokeCount: 1, strokeAabbData: new Float32Array([0.2, -0.6, 0.8, -0.4]) });
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  const uniforms = renderer.createLayerUniformBindGroup(view);
+  const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, layerColor);
   const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
   const exports = spatialExports();
   spatial.sync(exports, 1); spatial.setQueryStrokeCount(exports, 1);
   const bvh = await pixels(renderer, raw, spatial, uniforms);
+  const centerPixelOffset = (32 * WIDTH + 32) * 4;
+  const expectedColorPixel = navigator.gpu.getPreferredCanvasFormat() === 'bgra8unorm'
+    ? [191, 128, 64, 255]
+    : [64, 128, 191, 255];
+  expect([...bvh.slice(centerPixelOffset, centerPixelOffset + 4)]).toEqual(expectedColorPixel);
   const bvhStart = performance.now();
   for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
   const bvhMs = performance.now() - bvhStart;
@@ -214,7 +222,7 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   const bruteMs = performance.now() - bruteStart;
   console.info(`[bvh benchmark] normal single-segment: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
   expect(bvh).toEqual(brute);
-  spatial.destroy(); raw.destroy(); view.destroy(); renderer.destroy();
+  spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy();
 });
 
 test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出等同 brute-force', async () => {
@@ -260,7 +268,9 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   const raw = new StrokesGpuObject(device, 96, 32);
   const view = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  const uniforms = renderer.createLayerUniformBindGroup(view);
+  const layerColor = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(layerColor, 0, new Float32Array([0, 0, 0, 1]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, layerColor);
   const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
   // 空文档、clear 后、只有单点笔画、索引回退时，group 2 的所有数组都为空：
   // 占位 buffer 必须至少满足各自 WGSL runtime 数组元素的 stride（8/48/48/4/4），
@@ -300,5 +310,5 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   const error = await device.popErrorScope();
   texture.destroy();
   expect(error ? error.message : null).toBeNull();
-  spatial.destroy(); raw.destroy(); view.destroy(); renderer.destroy();
+  spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy();
 });

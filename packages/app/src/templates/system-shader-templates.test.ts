@@ -33,8 +33,11 @@ test('registers the default and breathing system templates in order', () => {
         '// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)',
     ]);
     expect(breathingSource).toContain(
-        'return vec4f(final_color.rgb, final_color.a * coverage * breathing_opacity());',
+        'return vec4f(color.rgb, color.a * coverage * breathing_opacity());',
     );
+    expect(breathingSource).toContain('let color = n1_layer_color();');
+    expect(breathingSource).not.toContain('point.color');
+    expect(breathingSource).not.toContain('first.color');
     expect(breathingSource).toContain(
         '0.65 + 0.35 * sin(6.28318530717958647692 * phase - 1.57079632679489661923),\n        0.3,\n        1.0);',
     );

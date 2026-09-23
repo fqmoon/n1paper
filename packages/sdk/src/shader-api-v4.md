@@ -39,7 +39,7 @@ struct N1Point {
 - `referenceRadius`：输入时由 Host 计算好的默认圆形几何最终半径，单位为 world unit；同时用于 Stroke bounds 与 CPU eraser 的参考半径。自定义 Material 仍可渲染到该半径之外。
 - `pressure`：原始宿主输入压力。有效值必须是有限 `[0, 1]` 数；`-1` 表示未提供。公共 API 与 Layer 输入边界拒绝 NaN、无穷值、大于 `1` 或除 `-1` 外的负数。该字段仍通过 ABI 提供给自定义 Shader。
 - `tilt`、`orientation`：原样保存的方向输入，单位为 radian；缺失值为负数。默认几何忽略它们且始终使用圆形截面；自定义 Shader 仍可读取。
-- `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。
+- `color`：non-premultiplied RGBA，分量为 `0` 至 `1` 的 sRGB 值。该数据仍随 Point 持久化并暴露给自定义 Shader；当前默认与内置 Shader 不再以它决定显示颜色。
 - `time`：无符号 64-bit sample timestamp 的低、高 32 bit；其语义为 Unix epoch 起的整数 microsecond。
 - `viewportSpeed`：该 Point 相对于前一个 Point 的入段速度，单位为 viewport-width / second。它是采样时存储的原始值，不得由 Shader 使用当前 Viewer、world position 或 timestamp 重新推导；默认几何不读取该字段，但自定义 Shader 仍可读取。直接 WASM 输入可能包含非有限值。第一个 Point 没有前一点，其 `viewportSpeed` 为 `0`。
 
@@ -92,6 +92,16 @@ fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds;
 - `n1_stroke_point_count`：返回 Stroke 的连续 Point 数量。
 - `n1_stroke_bounds`：返回宿主按各 Point 最终 `referenceRadius` 建立的 reference bounds。默认 Material 可用它作 early culling。自定义 Material 若会渲染到该 bounds 之外，必须自行扩张或避免该 culling，并在 vertex stage 扩张 raster bounds。
 
+## Layer Color
+
+```wgsl
+fn n1_layer_color() -> vec4f;
+```
+
+返回当前 Layer 的 non-premultiplied RGBA 颜色，分量为 `[0, 1]` 的 sRGB 值。默认与内置 Shader 使用该颜色作为最终笔迹颜色；它独立于 `N1Point.color`。内部 GPU binding 不属于公开 ABI，Shader 必须通过此函数读取。
+
+旧 Layer descriptor 缺少 Layer Color 时按不透明黑色处理；因此旧文件中的 Point Color 仍可由自定义 Shader 读取，但使用默认或内置 Shader 时可能呈现为黑色。
+
 ## Timeline
 
 ```wgsl
@@ -127,7 +137,7 @@ fn n1_viewer() -> N1Viewer;
 
 ## 使用限制
 
-`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v4，兼容性不受保证。
+`N1*` 与 `n1_*` 是保留命名空间。不要声明额外 GPU binding，也不要依赖未列在本文档中的 runtime declaration；它们不属于 Shader API v4，兼容性不受保证。公开 accessor 包含上文列出的 `n1_*` 函数。
 
 ## 动画声明
 

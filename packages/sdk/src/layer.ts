@@ -75,6 +75,7 @@ export class Layer {
     readonly wasmModule: WasmModule;
     renderContext!: RenderContext;
     private _viewUniBuf!: GPUBuffer;
+    private _layerColorBuf!: GPUBuffer;
     private _uniformBindGroup!: GPUBindGroup;
     private _opacityBuf!: GPUBuffer;
     private _compositeBindGroup: GPUBindGroup | null = null;
@@ -91,6 +92,8 @@ export class Layer {
     private _strokeBrush: Brush | null = null;
     private _brush: Brush;
     private _opacity = 1;
+    private _color = 0x000000ff;
+    private _colorRebuildDirty = false;
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
     private _needsRedraw = false;
@@ -100,6 +103,7 @@ export class Layer {
     private readonly _isPaperStrokeActive: () => boolean;
     private readonly _onMaterialChange?: () => void;
     private readonly _onBrushChange?: () => void;
+    private readonly _onLayerColorChange?: () => void;
     private readonly _brushMaterial: BrushMaterialWithCommit;
     private _strokePipeline!: GPURenderPipeline;
 
@@ -111,6 +115,7 @@ export class Layer {
         isPaperStrokeActive?: () => boolean,
         onMaterialChange?: () => void,
         onBrushChange?: () => void,
+        onLayerColorChange?: () => void,
     ) {
         this.renderer = renderer;
         this.device = device;
@@ -118,6 +123,7 @@ export class Layer {
         this._brush = new Brush();
         this._onMaterialChange = onMaterialChange;
         this._onBrushChange = onBrushChange;
+        this._onLayerColorChange = onLayerColorChange;
         this._isPaperStrokeActive = isPaperStrokeActive ?? (() => (
             this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null
         ));
@@ -148,6 +154,7 @@ export class Layer {
 
         let renderContext: RenderContext | null = null;
         let viewUniBuf: GPUBuffer | null = null;
+        let layerColorBuf: GPUBuffer | null = null;
         let opacityBuf: GPUBuffer | null = null;
         let persistTex: GPUTexture | null = null;
         let wasmCtx = 0;
@@ -169,7 +176,14 @@ export class Layer {
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
             this._viewUniBuf = viewUniBuf;
-            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf);
+
+            layerColorBuf = this.device.createBuffer({
+                size: 16,
+                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+            });
+            this._layerColorBuf = layerColorBuf;
+            this._writeLayerColorUniform();
+            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf, layerColorBuf);
 
             opacityBuf = this.device.createBuffer({
                 size: 4,
@@ -209,6 +223,7 @@ export class Layer {
         } catch (error) {
             try { renderContext?.cleanup(); } catch {}
             try { viewUniBuf?.destroy(); } catch {}
+            try { layerColorBuf?.destroy(); } catch {}
             try { opacityBuf?.destroy(); } catch {}
             try { persistTex?.destroy(); } catch {}
             try { if (wasmCtx) exports.sd_delete_strokecontext(wasmCtx); } catch {}
@@ -228,6 +243,42 @@ export class Layer {
 
     getOpacity() {
         return this._opacity;
+    }
+
+    getColor(): number {
+        this._assertAlive();
+        return this._color;
+    }
+
+    setColor(color: number): void {
+        this._assertAlive();
+        if (!Number.isSafeInteger(color) || color < 0 || color > 0xffffffff) {
+            throw new TypeError('Layer color must be a u32');
+        }
+        if (color === this._color) return;
+        this._writeLayerColorUniform(color);
+        this._color = color;
+        this._markFullRebuildDirty();
+        this._colorRebuildDirty = true;
+        this.setNeedsRedraw(true);
+        this._onLayerColorChange?.();
+    }
+
+    /** Internal Paper hook for recoloring the complete cached Layer output. */
+    _isColorRebuildDirty(): boolean {
+        this._assertAlive();
+        return this._colorRebuildDirty;
+    }
+
+    _clearColorRebuildDirty(): void {
+        this._assertAlive();
+        this._colorRebuildDirty = false;
+    }
+
+    /** Internal Paper hook: incremental drawing buffers contain only the active Stroke. */
+    _hasActiveDrawing(): boolean {
+        this._assertAlive();
+        return this._currentDrawingStrokeId !== null;
     }
 
     getBrushMaterial(): BrushMaterial {
@@ -435,6 +486,7 @@ export class Layer {
                     pos: exports.sd_timeline_get_pos(this._wasmCtx),
                     end: exports.sd_timeline_get_end(this._wasmCtx),
                 },
+                color: this._color,
                 brush: {
                     name: this._brush.name,
                     type: this._brush.type,
@@ -520,6 +572,8 @@ export class Layer {
 
             const oldCtx = this._wasmCtx;
             const oldRenderContext = this.renderContext;
+            // Perform the only fallible GPU state update before committing candidate state.
+            this._writeLayerColorUniform(decoded.color);
             this._wasmCtx = candidateCtx;
             this.renderContext = candidateRenderContext;
             this._strokePipeline = preparedPipeline.pipeline;
@@ -529,6 +583,8 @@ export class Layer {
                 preparedPipeline.animationEnabled,
             );
             this._brush = importedBrush;
+            this._color = decoded.color;
+            this._colorRebuildDirty = false;
             candidateCtx = 0;
             candidateRenderContext = null;
             this._viewer.left = decoded.view.left;
@@ -1031,6 +1087,7 @@ export class Layer {
         }
         this._compositeBindGroup = null;
         attempt(() => this._viewUniBuf.destroy());
+        attempt(() => this._layerColorBuf.destroy());
         attempt(() => this._opacityBuf.destroy());
 
         if (hasDestroyError) throw destroyError;
@@ -1058,6 +1115,15 @@ export class Layer {
                 animationEnabled: false,
             };
         }
+    }
+
+    private _writeLayerColorUniform(color = this._color): void {
+        this.device.queue.writeBuffer(this._layerColorBuf, 0, new Float32Array([
+            ((color >>> 24) & 0xff) / 255,
+            ((color >>> 16) & 0xff) / 255,
+            ((color >>> 8) & 0xff) / 255,
+            (color & 0xff) / 255,
+        ]));
     }
 
     private _markFullRebuildDirty(): void {
