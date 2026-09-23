@@ -40,9 +40,13 @@ fn distance_to_centerline_bounds(position: vec2f, bounds: vec4f) -> f32 {
     return length(outside);
 }
 
+fn node_distance_lower_bound(position: vec2f, node: N1InternalSpatialBvhNode) -> f32 {
+    return distance_to_centerline_bounds(position, node.bounds) - node.max_reference_radius;
+}
+
 fn node_can_improve(position: vec2f, node: N1InternalSpatialBvhNode, min_distance: f32) -> bool {
     // Strict comparison keeps equal-distance candidates available for the stable tie-break.
-    return distance_to_centerline_bounds(position, node.bounds) - node.max_reference_radius <= min_distance;
+    return node_distance_lower_bound(position, node) <= min_distance;
 }
 
 fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_index: u32,
@@ -160,8 +164,12 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
                                 }
                             } else {
                                 if (segment_stack_size + 2u <= 64u) {
-                                    segment_stack[segment_stack_size] = segment_node.left;
-                                    segment_stack[segment_stack_size + 1u] = segment_node.right;
+                                    let left_bound = node_distance_lower_bound(world_position, n1_internal_segment_bvh_nodes[segment_node.left]);
+                                    let right_bound = node_distance_lower_bound(world_position, n1_internal_segment_bvh_nodes[segment_node.right]);
+                                    let left_first = left_bound < right_bound;
+                                    // The stack is LIFO: push the farther child first.
+                                    segment_stack[segment_stack_size] = select(segment_node.left, segment_node.right, left_first);
+                                    segment_stack[segment_stack_size + 1u] = select(segment_node.right, segment_node.left, left_first);
                                     segment_stack_size += 2u;
                                 }
                             }
@@ -169,8 +177,11 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
                     }
                 }
             } else if (stroke_stack_size + 2u <= 64u) {
-                stroke_stack[stroke_stack_size] = node.left;
-                stroke_stack[stroke_stack_size + 1u] = node.right;
+                let left_bound = node_distance_lower_bound(world_position, n1_internal_stroke_bvh_nodes[node.left]);
+                let right_bound = node_distance_lower_bound(world_position, n1_internal_stroke_bvh_nodes[node.right]);
+                let left_first = left_bound < right_bound;
+                stroke_stack[stroke_stack_size] = select(node.left, node.right, left_first);
+                stroke_stack[stroke_stack_size + 1u] = select(node.right, node.left, left_first);
                 stroke_stack_size += 2u;
             }
         }

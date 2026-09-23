@@ -234,6 +234,22 @@ test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出�
   expect(bvh).toEqual(brute);
 });
 
+test('near-first 遍历多层 stroke/segment BVH 后仍保持像素和重叠胜出规则', async () => {
+  const crossing = Array.from({ length: 17 }, (_, index) => [
+    0.1 + index * 0.04, index % 2 ? -0.3 : -0.7, 0.025, 0xff0000ff,
+  ]);
+  const overlap = [0.5078125, -0.5078125, 0.08];
+  const { bvh, brute } = await compareScene([
+    { points: crossing },
+    { points: [[0.15, -0.15, 0.06]] },
+    { points: [[...overlap, 0x00ff00ff]] },
+    { points: [[0.85, -0.15, 0.06]] },
+    { points: [[0.85, -0.85, 0.06]] },
+    { points: [[...overlap, 0x0000ffff]] },
+  ]);
+  expect(bvh).toEqual(brute);
+});
+
 test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸', async () => {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH; canvas.height = HEIGHT;

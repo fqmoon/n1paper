@@ -116,50 +116,16 @@ stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shade
 
 ## 7. BVH traversal 未采用 near-first 顺序
 
-**结论：成立；属于查询阶段的进一步性能优化，不影响渲染正确性或 stroke 覆盖顺序。**
+**结论：此前成立，现已在 shader 中改为 near-first；性能收益尚未实测。**
 
-当前 stroke BVH 与 segment BVH 都采用固定 DFS 顺序。shader 将左右 child 压入栈，但不会比较两个 child 对当前 pixel 的距离下界，因此不会优先访问更近的 child。
+stroke BVH 与 segment BVH 的内部分叉均比较两个 child 的距离下界（当前 pixel 到中心线 AABB 的距离减去节点最大半径），先压入下界较大的 child，使栈顶下界较小的 child 优先访问。下界相等时保留原有的 right-first 顺序；弹栈时仍使用原有的剪枝条件，等距离候选仍可进入 `sample_wins` 的 tie-break。索引构造与存储格式未变。
 
-BVH 的剪枝依赖当前已经找到的 `min_distance`。如果先访问较近的 child，通常可以更早得到更小的 `min_distance`，随后更多远处节点会满足“无法改善当前结果”的条件，从而整棵跳过。
-
-当前过程近似为：
-
-```text
-node
-├─ left
-└─ right
-
-固定 DFS
-→ 先访问哪边与当前 pixel 的空间距离无关
-→ min_distance 可能收紧较慢
-→ 额外访问部分本可后续剪掉的节点
-```
-
-可考虑改为：
-
-```text
-计算 left 的距离下界
-计算 right 的距离下界
-        ↓
-优先访问下界更小的 child
-        ↓
-尽早得到较小 min_distance
-        ↓
-提高后续 subtree pruning 比例
-```
-
-实现时不需要改变最终 `sample_wins` 规则，也不应改变 SDF 最近距离结果。该优化只改变候选节点的访问顺序，不改变 stroke 覆盖语义。
-
-需要注意：near-first 不应在缺少真实规模数据时被视为主要瓶颈。若当前 BVH 已经把每像素实际 segment evaluation 压到很低，排序 child 本身的额外比较也可能抵消部分收益。应先在复杂文档和高 zoom 场景记录：
-
-- 每像素访问的 BVH node 数；
-- 每像素实际执行的 segment distance 数；
-- 放大前后两者的变化；
-- near-first 前后的 node/segment visit 变化。
+near-first 可能更早收紧 `min_distance`，从而跳过更多远处子树，但下界计算和比较也有成本。现有像素一致性测试只能验证输出，不能证明性能收益；仍需在复杂文档和高 zoom 场景比较前后的实际耗时、每像素访问节点数与 segment distance 计算次数。
 
 相关位置：
 
 - `packages/sdk/src/stroke.wgsl`
+- `packages/sdk/src/bvh-render.test.mjs`
 
 ## 8. strokeEnd 会全量重建并同步空间索引
 
@@ -186,7 +152,7 @@ node
 
 1. 建立真实规模 benchmark，重点记录 BVH node visits、segment evaluations、不同 zoom 下的变化，以及 strokeEnd rebuild 时间。
 2. 消除绘制期间 history 的逐帧全量复制和上传，改为常驻 history GPU 数据加 active suffix，或采用等价的局部更新方案。
-3. 如果实际查询仍访问较多节点，加入 near-first traversal，优先访问距离下界更小的 child。
+3. 对已加入的 near-first traversal 做真实场景前后对比，确认排序成本与剪枝收益的净效果。
 4. 评估并优化 strokeEnd 的全量 SpatialIndex rebuild / GPU sync；文档规模增长后可考虑增量索引更新。
 5. 为线性回退恢复保守的 AABB 裁剪；提前退出需在确认输出语义不变后再恢复。
 6. 为固定栈满提供正确性优先的回退，而不是丢弃子树。
