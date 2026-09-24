@@ -191,11 +191,9 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   expect(segmentSample).toContain('let center = mix(first.position, second.position, k);');
   expect(segmentSample).toContain('let radius = mix(first.radius, second.radius, k);');
   expect(segmentSample).toContain('distance - radius');
-  for (const input of ['pressure', 'viewportSpeed', 'tilt', 'orientation']) {
+  for (const input of ['tilt', 'orientation']) {
     expect(defaultWgslSource).not.toContain(`.${input}`);
   }
-  expect(defaultWgslSource).not.toContain('fn pressure_width_factor');
-  expect(defaultWgslSource).not.toContain('fn normalize_viewport_speed');
   expect(defaultWgslSource).not.toContain('fn elliptical_radius');
 
   await firstMaterial.setShaderSource('not valid WGSL, but accepted as runtime text');
@@ -234,7 +232,7 @@ test('active stroke 期间拒绝修改 BrushMaterial，且成功修改产生 mat
   await material.setShaderSource('runtime-only shader');
   expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
 
-  paper.beginStroke({ x: 0, y: 0, timestampUs: 1, viewportSpeed: 0 });
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
   await expect(material.setShaderSource('rejected during stroke'))
     .rejects.toThrow(/stroke is active/i);
   expect(material.getShaderSource()).toBe('runtime-only shader');

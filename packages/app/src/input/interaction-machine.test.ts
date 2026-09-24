@@ -10,23 +10,22 @@ const first = {
   x: 0.1,
   y: -0.1,
   pressure: -1,
-  tilt: -1,
-  ori: -1,
   timestampUs: 1_000,
   viewportSpeed: 0,
 };
 const second = { ...first, id: 2, x: 0.2 };
 
 let paper: any;
-let eraserBrush: object;
+let eraserBrush: { type: string; baseWidth: number };
 let machine: InteractionMachine;
 
 beforeEach(() => {
   paper = {
+    activeBrush: { baseWidth: 0.01 },
     addStrokePoint: vi.fn(), beginStroke: vi.fn(), cancelStroke: vi.fn(), endStroke: vi.fn(),
     getView: vi.fn(() => ({ zoom: 2 })), pan: vi.fn(), transformView: vi.fn(), zoomAt: vi.fn(),
   };
-  eraserBrush = { type: 'eraser' };
+  eraserBrush = { type: 'eraser', baseWidth: 0.02 };
   machine = new InteractionMachine({ paper, getEraserBrush: () => eraserBrush, setCursor: vi.fn() });
 });
 
@@ -39,12 +38,41 @@ test('draw and erase share a stroke lifecycle while pan does not start a stroke'
   machine.pointerDown([first], 'pan');
   machine.pointerMove([first], { ...first, x: 0.15 });
 
-  expect(paper.beginStroke.mock.calls).toEqual([[first], [first, eraserBrush]]);
+  expect(paper.beginStroke.mock.calls).toEqual([
+    [{ x: first.x, y: first.y, radius: 0.01 }],
+    [{ x: first.x, y: first.y, radius: 0.02 }, eraserBrush],
+  ]);
   expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).toHaveBeenCalledWith({ x: 0.15, y: first.y, radius: 0.01 });
   expect(paper.endStroke).toHaveBeenCalledOnce();
   expect(paper.cancelStroke).toHaveBeenCalledOnce();
   expect(paper.pan.mock.calls[0][0]).toBeCloseTo(0.05);
   expect(paper.pan.mock.calls[0][1]).toBe(0);
+});
+
+test('locks the width for a stroke and calculates pressure/speed radius per sample', () => {
+  machine.pointerDown([{ ...first, pressure: 0 }], 'draw');
+  paper.activeBrush = { baseWidth: 0.05 };
+  machine.pointerMove([first], { ...first, pressure: 1, viewportSpeed: 2 });
+  machine.pointerMove([first], { ...first, pressure: -1, viewportSpeed: 100 });
+  machine.pointerEnd([], 'up');
+
+  expect(paper.beginStroke).toHaveBeenCalledWith({ x: first.x, y: first.y, radius: 0.004 });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, { x: first.x, y: first.y, radius: 0.008 });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, { x: first.x, y: first.y, radius: 0.003 });
+  expect(paper.activeBrush.baseWidth).toBe(0.05);
+});
+
+test('eraser uses its own fixed brush width, without pressure/speed effects', () => {
+  paper.activeBrush = null;
+  machine.pointerDown([{ ...first, pressure: 0 }], 'erase');
+  machine.pointerMove([first], { ...first, viewportSpeed: 7, pressure: 0 });
+  expect(paper.addStrokePoint).toHaveBeenCalledWith({ x: first.x, y: first.y, radius: 0.02 });
+});
+
+test('rejects invalid drawing pressure rather than silently encoding another radius', () => {
+  expect(() => machine.pointerDown([{ ...first, pressure: 2 }], 'draw')).toThrow(/pressure/);
+  expect(paper.beginStroke).not.toHaveBeenCalled();
 });
 
 test('a second pointer cancels drawing and transitions through two-pointer drag', () => {

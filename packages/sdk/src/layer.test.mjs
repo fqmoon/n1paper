@@ -184,13 +184,13 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(layer._curRenderType).toBe('history');
     
     // 开始绘制一笔
-    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush, 0);
+    layer.strokeStart(0.5, 0.5, 0.005, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._lastTouchPoint).toBeDefined();
     expect(layer._lastTouchPoint.x).toBe(0.5);
 
     // 绘制中
-    layer.strokeDrawing(0.6, 0.6, 0.5, 0.0, 0.0, 0, mockBrush, 0);
+    layer.strokeDrawing(0.6, 0.6, 0.006, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._lastTouchPoint.x).toBe(0.6);
 
@@ -212,62 +212,72 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(layer._wasmDrawingCtx).toBe(0);
 });
 
-test('Layer 在 Point 写入时存储 pressure/speed 折算后的最终默认圆形半径', () => {
+test('Layer 将输入半径写入 drawing 和 segment 的 Point，并保留笔画快照', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const exports = mockWasmModule.instance.exports;
     const originalAddPoint = exports.sd_add_point;
     const calls = [];
+    const brush = new Brush({ baseWidth: 0.01, color: 0x112233FF });
     exports.sd_add_point = (...args) => calls.push(args);
     try {
-        layer.strokeStart(0.5, 0.5, 0, 0, 0, 0, mockBrush, 0);
-        expect(calls.slice(0, 2).map((call) => call[3])).toEqual([0.004, 0.004]);
-        expect(calls[0]).toHaveLength(4);
+        layer.strokeStart(0.5, 0.5, 0.004, brush);
+        expect(layer._strokeBrush).not.toBe(brush);
+        expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, color: 0x112233FF, type: 'brush' });
+        brush.baseWidth = 0.02;
+        brush.color = 0x445566FF;
+        expect(calls).toEqual([
+            [layer._wasmDrawingCtx, 0.5, 0.5, 0.004],
+            [layer._wasmSegmentCtx, 0.5, 0.5, 0.004],
+        ]);
+        expect(layer._lastTouchPoint).toEqual({ x: 0.5, y: 0.5, radius: 0.004 });
 
-        layer.strokeDrawing(0.6, 0.6, 0, 1.2, 2.4, 1, mockBrush, 0);
-        expect(calls.at(-1)[3]).toBeCloseTo(0.004);
-        expect(calls.at(-1)).toHaveLength(4);
-
-        layer.strokeDrawing(0.7, 0.7, 1, 0.2, 0.4, 2, mockBrush, 0);
-        expect(calls.at(-1)[3]).toBeCloseTo(0.01);
-        expect(calls.at(-1)).toHaveLength(4);
-
-        layer.strokeDrawing(0.75, 0.75, 1, 0.2, 0.4, 3, mockBrush, 7);
-        expect(calls.at(-1)[3]).toBeCloseTo(0.003);
-
-        layer.strokeDrawing(0.8, 0.8, undefined, -1, -1, 4, mockBrush, 0);
-        expect(calls.at(-1)[3]).toBeCloseTo(0.01);
-        expect(calls.at(-1)).toHaveLength(4);
-
-        const speedCases = [
-            [0, 0.01], [7, 0.003], [8, 0.003], [NaN, 0.01],
-            [Infinity, 0.003], [-1, 0.01], [-Infinity, 0.01],
-        ];
-        for (const [speed, expectedRadius] of speedCases) {
-            layer.strokeDrawing(0.9, 0.9, -1, 0.5, 0.7, 4, mockBrush, speed);
-            expect(calls.at(-1)[3]).toBeCloseTo(expectedRadius);
-            expect(calls.at(-1)).toHaveLength(4);
-        }
+        layer.strokeDrawing(0.6, 0.7, 0.012, brush);
+        expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, color: 0x112233FF, type: 'brush' });
+        expect(calls.slice(2)).toEqual([
+            [layer._wasmDrawingCtx, 0.6, 0.7, 0.012],
+            [layer._wasmSegmentCtx, 0.6, 0.7, 0.012],
+        ]);
+        expect(layer._lastTouchPoint).toEqual({ x: 0.6, y: 0.7, radius: 0.012 });
     } finally {
         exports.sd_add_point = originalAddPoint;
         layer.destroy();
     }
 });
 
-test('Layer 在 strokeStart 与 strokeDrawing 边界拒绝非法 pressure', () => {
+test('Layer 橡皮擦使用锁定 Brush 的 baseWidth 而非点的 radius', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    const invalidPressures = [NaN, Infinity, -Infinity, 1.01, -0.01, -2];
+    const eraser = new Brush({ type: 'eraser', baseWidth: 0.025 });
+    const erase = vi.spyOn(layer, 'eraseStrokes').mockReturnValue(false);
     try {
-        for (const pressure of invalidPressures) {
-            expect(() => layer.strokeStart(0.5, 0.5, pressure, 0, 0, 0, mockBrush, 0)).toThrow(/pressure/);
+        layer.strokeStart(0.2, 0.3, 0.004, eraser);
+        eraser.baseWidth = 0.1;
+        layer.strokeDrawing(0.4, 0.5, 0.008, eraser);
+        expect(erase.mock.calls).toEqual([
+            [0.2, 0.3, 0.025],
+            [0.4, 0.5, 0.025],
+        ]);
+        expect(layer._currentDrawingStrokeId).toBeNull();
+    } finally {
+        erase.mockRestore();
+        layer.destroy();
+    }
+});
+
+test('Layer 在 strokeStart 与 strokeDrawing 边界拒绝非有限或非正半径', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const invalidRadii = [undefined, null, NaN, Infinity, -Infinity, 0, -0.01, Number.MAX_VALUE, Number.MIN_VALUE];
+    try {
+        for (const radius of invalidRadii) {
+            expect(() => layer.strokeStart(0.5, 0.5, radius, mockBrush)).toThrow(/radius/);
         }
 
-        layer.strokeStart(0.5, 0.5, -1, 0, 0, 0, mockBrush, 0);
+        layer.strokeStart(0.5, 0.5, 0.005, mockBrush);
         const originalAddPoint = mockWasmModule.instance.exports.sd_add_point;
         const addPoint = vi.fn();
         mockWasmModule.instance.exports.sd_add_point = addPoint;
         try {
-            for (const pressure of invalidPressures) {
-                expect(() => layer.strokeDrawing(0.6, 0.6, pressure, 0, 0, 1, mockBrush, 0)).toThrow(/pressure/);
+            for (const radius of invalidRadii) {
+                expect(() => layer.strokeDrawing(0.6, 0.6, radius, mockBrush)).toThrow(/radius/);
             }
             expect(addPoint).not.toHaveBeenCalled();
         } finally {
@@ -427,13 +437,13 @@ test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     
     // 开始绘制一笔
-    layer.strokeStart(0.3, 0.3, 0.5, 0.0, 0.0, 0, mockBrush, 0);
+    layer.strokeStart(0.3, 0.3, 0.005, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
     expect(layer._currentDrawingStrokeId).not.toBeNull();
     expect(layer._lastTouchPoint).toBeDefined();
 
     // 绘制中
-    layer.strokeDrawing(0.4, 0.4, 0.5, 0.0, 0.0, 0, mockBrush, 0);
+    layer.strokeDrawing(0.4, 0.4, 0.006, mockBrush);
     expect(layer._curRenderType).toBe('drawing');
 
     // 触发取消
@@ -460,22 +470,6 @@ test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', (
     expect(layer._lastEraserPoint).toBeNull();
 
     layer.destroy();
-});
-
-test('Layer 不将 epoch microsecond timestamp 写入 StrokePoint', () => {
-    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    const exports = mockWasmModule.instance.exports;
-    const originalAddPoint = exports.sd_add_point;
-    const calls = [];
-    exports.sd_add_point = (...args) => calls.push(args);
-    try {
-        layer.strokeStart(0.5, 0.5, 0.5, 0, 0, 0x1_0000_0000, mockBrush, 0);
-        expect(calls).toHaveLength(2);
-        for (const call of calls) expect(call).toHaveLength(4);
-    } finally {
-        exports.sd_add_point = originalAddPoint;
-        layer.destroy();
-    }
 });
 
 test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', () => {
@@ -512,6 +506,8 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
     expect(decodeLayerFile(source.exportLayerFile()).color).toBe(0x123456ff);
     const file = source.exportLayerFile();
+    expect(decodeLayerFile(file).pointsData).toHaveLength(12);
+    expect(decodeJsonPayload(decodeContainer(file).payloads[0]).points).toEqual({ chunk: 1, version: 4 });
     expect(decodeLayerFile(file).brushMaterial).toEqual({
         type: 'wgsl', version: 3, shaderApiVersion: 5, shaderSource: 'persisted layer shader',
     });
@@ -666,7 +662,7 @@ test('Layer 导入可恢复 shader 错误时保留源码并使用默认 pipeline
 
 test('Layer 在活动手势期间拒绝导入', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    layer.strokeStart(0.5, 0.5, 0.5, 0.0, 0.0, 0, mockBrush, 0);
+    layer.strokeStart(0.5, 0.5, 0.005, mockBrush);
     await expect(layer.importLayerFile(new Uint8Array())).rejects.toThrow(/gesture/);
     layer.strokeCancel();
     layer.destroy();

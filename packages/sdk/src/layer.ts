@@ -8,7 +8,7 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
-import { Brush, normalizeStrokePressure } from './brush.js';
+import { Brush } from './brush.js';
 import { createBrushMaterial } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.js';
@@ -603,12 +603,14 @@ export class Layer {
         }
     }
 
-    strokeStart(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, timestampUs: number, brush: Brush, viewportSpeed: number): void {
+    strokeStart(x: number, y: number, radius: number, brush: Brush): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
         }
-        pressure = normalizeStrokePressure(pressure);
+        if (typeof radius !== 'number' || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
+            throw new TypeError('Stroke points require a positive f32 radius');
+        }
         // Lock values, not the mutable Brush object, for the whole gesture.
         const strokeBrush = new Brush({
             name: brush.name,
@@ -616,9 +618,6 @@ export class Layer {
             color: brush.color,
             type: brush.type,
         });
-        if (strokeBrush.type !== 'eraser' && typeof viewportSpeed !== 'number') {
-            throw new TypeError('Stroke points require numeric viewportSpeed');
-        }
         this._strokeBrush = strokeBrush;
         if (strokeBrush.type === 'eraser') {
             this.eraseStrokes(x, y, strokeBrush.baseWidth);
@@ -631,9 +630,6 @@ export class Layer {
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
-
-        // Input attributes affect the radius at capture time, but are not stored per point.
-        const radius = strokeBrush.calculateWidth(pressure, viewportSpeed);
 
         // drawing stroke
         {
@@ -660,12 +656,14 @@ export class Layer {
         this._markFullRebuildDirty();
     }
 
-    strokeDrawing(x: number, y: number, pressure: number | null | undefined, tilt: number | null | undefined, ori: number | null | undefined, timestampUs: number, brush: Brush, viewportSpeed: number): void {
+    strokeDrawing(x: number, y: number, radius: number, brush: Brush): void {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
         }
-        pressure = normalizeStrokePressure(pressure);
+        if (typeof radius !== 'number' || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
+            throw new TypeError('Stroke points require a positive f32 radius');
+        }
         const strokeBrush = this._strokeBrush ?? brush;
         if (strokeBrush.type === 'eraser') {
             this.eraseStrokes(x, y, strokeBrush.baseWidth);
@@ -678,14 +676,10 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
-        if (typeof viewportSpeed !== 'number') throw new TypeError('Stroke points require numeric viewportSpeed');
-
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         x = pos[0];
         y = pos[1];
-
-        const radius = strokeBrush.calculateWidth(pressure, viewportSpeed);
 
         // drawing stroke
         {

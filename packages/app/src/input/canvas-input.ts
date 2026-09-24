@@ -34,7 +34,7 @@ export class CanvasInput {
   }: {
     canvas: HTMLCanvasElement;
     paper: InputPaper;
-    getEraserBrush: () => unknown;
+    getEraserBrush: () => { baseWidth: number };
     windowTarget?: Window;
     documentTarget?: Document;
   }) {
@@ -77,8 +77,6 @@ export class CanvasInput {
       x: offsetX / rect.width,
       y: -offsetY / rect.width,
       pressure: pointerEvent.pointerType === 'mouse' || pointerEvent.pressure == null ? -1 : pointerEvent.pressure,
-      tilt: pointerEvent.altitudeAngle ?? -1,
-      ori: pointerEvent.azimuthAngle ?? -1,
       timestampUs: Math.round((performance.timeOrigin + event.timeStamp) * 1000),
       viewportSpeed: 0,
     };

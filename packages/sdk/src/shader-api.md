@@ -29,7 +29,7 @@ fn n1_viewer() -> N1Viewer;
 fn n1_layer_color() -> vec4f;
 ```
 
-`position` 是采样点的 world-space 坐标；`radius` 是 Host 根据画笔基础宽度、采样压力和 viewport 速度一次计算的最终 world-space 半径。单点默认 SDF 为 `length(world_position - point.position) - point.radius`；线段使用中心线最近参数线性插值端点中心和半径，再计算距离。压力、倾角、方向、采样时间、采样速度和 Point Color 不再保存在 Point 中，也不能从 Shader 访问。采样时间与速度仍可作为输入供 Host 计算，但只有最终半径随笔迹保存。
+`position` 是采样点的 world-space 坐标；`radius` 是调用方输入的最终 world-space 半径。App 当前根据画笔基础宽度、采样压力和 viewport 速度计算该值；SDK 不根据这些原始属性重新计算。单点默认 SDF 为 `length(world_position - point.position) - point.radius`；线段使用中心线最近参数线性插值端点中心和半径，再计算距离。压力、倾角、方向、采样时间、采样速度和 Point Color 不再保存在 Point 中，也不能从 Shader 访问。App 可用采样时间计算速度，但 SDK 的绘制 Point 输入只有 `x`、`y`、`radius`；只有最终半径随笔迹保存。
 
 `n1_layer_color()` 返回当前 Layer 的 non-premultiplied sRGB RGBA，范围 `[0, 1]`，由默认和内置 Shader 作为最终颜色使用。旧 Layer descriptor 缺少颜色时按不透明黑色处理。
 

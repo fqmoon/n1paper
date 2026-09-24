@@ -200,7 +200,7 @@ export function ShaderEditorWindow({
               </section>
             )}
           </div>
-          <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader ABI v4 帮助" hidden={!showHelp}>
+          <aside id="shader-abi-help" className={styles.helpPanel} aria-label="Shader API v5 帮助" hidden={!showHelp}>
             <pre>{shaderApiDocumentation}</pre>
           </aside>
         </div>

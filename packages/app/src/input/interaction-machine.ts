@@ -5,9 +5,24 @@ import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './
 
 const PINCH_EPSILON = 1e-6;
 
+interface StrokePoint { x: number; y: number; radius: number }
+interface StrokeBrush { baseWidth: number }
+
+/** The default geometry's world-space radius, computed before passing a Point to the SDK. */
+function strokeRadius(baseWidth: number, point: InputPoint): number {
+  if (!Number.isFinite(point.pressure) || (point.pressure !== -1 && (point.pressure < 0 || point.pressure > 1))) {
+    throw new TypeError('Stroke pressure must be -1 (missing) or a finite number in [0, 1]');
+  }
+  const pressureFactor = point.pressure === -1 ? 1 : 0.4 + 0.6 * point.pressure;
+  const speed = Number.isNaN(point.viewportSpeed) || point.viewportSpeed < 0
+    ? 0 : Math.min(point.viewportSpeed, 7);
+  return baseWidth * pressureFactor * Math.max(0.3, 1 - speed * 0.1);
+}
+
 export interface InputPaper {
-  addStrokePoint(point: InputPoint): void;
-  beginStroke(point: InputPoint, brush?: unknown): void;
+  activeBrush: StrokeBrush | null;
+  addStrokePoint(point: StrokePoint): void;
+  beginStroke(point: StrokePoint, brush?: StrokeBrush): void;
   cancelStroke(): void;
   endStroke(): void;
   getView(): { zoom: number };
@@ -28,7 +43,9 @@ export type PointerIntent = 'draw' | 'erase' | 'pan';
 export class InteractionMachine {
   private readonly _paper: InputPaper;
   private readonly _setCursor: (cursor: string) => void;
-  private readonly _getEraserBrush: () => unknown;
+  private readonly _getEraserBrush: () => StrokeBrush;
+  private _strokeBaseWidth: number | null;
+  private _erasing: boolean;
   private _state: InteractionState;
   private _spacePressed: boolean;
   private _previousPoint: InputPoint | null;
@@ -37,11 +54,13 @@ export class InteractionMachine {
   constructor({ paper, setCursor, getEraserBrush }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
-    getEraserBrush: () => unknown;
+    getEraserBrush: () => StrokeBrush;
   }) {
     this._paper = paper;
     this._setCursor = setCursor;
     this._getEraserBrush = getEraserBrush;
+    this._strokeBaseWidth = null;
+    this._erasing = false;
     this._state = 'none';
     this._spacePressed = false;
     this._previousPoint = null;
@@ -53,8 +72,16 @@ export class InteractionMachine {
     if (this._state === 'none') {
       if (intent === 'pan') this._enterOnePointerDrag(points[0]);
       else {
-        if (intent === 'erase') this._paper.beginStroke(points[0], this._getEraserBrush());
-        else this._paper.beginStroke(points[0]);
+        const eraserBrush = intent === 'erase' ? this._getEraserBrush() : null;
+        const brush = eraserBrush ?? this._paper.activeBrush;
+        if (!brush) throw new Error('Set a Brush before drawing');
+        const baseWidth = brush.baseWidth;
+        const erasing = intent === 'erase';
+        const start = this._strokePoint(points[0], baseWidth, erasing);
+        if (eraserBrush) this._paper.beginStroke(start, eraserBrush);
+        else this._paper.beginStroke(start);
+        this._strokeBaseWidth = baseWidth;
+        this._erasing = erasing;
         this._state = 'drawing';
       }
     } else if (this._state === 'drawing') {
@@ -68,7 +95,7 @@ export class InteractionMachine {
 
   pointerMove(points: InputPoint[], point: InputPoint) {
     if (this._state === 'drawing') {
-      this._paper.addStrokePoint(point);
+      this._paper.addStrokePoint(this._strokePoint(point, this._strokeBaseWidth!, this._erasing));
     } else if (this._state === 'dragging-one') {
       if (this._previousPoint) this._paper.pan(...pointDelta(this._previousPoint, point));
       this._previousPoint = point;
@@ -127,19 +154,30 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
+  private _strokePoint(point: InputPoint, baseWidth: number, erasing: boolean): StrokePoint {
+    // Erasing uses the SDK's separate brush-width behavior, not pressure/speed modulation.
+    return { x: point.x, y: point.y, radius: erasing ? baseWidth : strokeRadius(baseWidth, point) };
+  }
+
   _enterNone() {
+    this._strokeBaseWidth = null;
+    this._erasing = false;
     this._state = 'none';
     this._previousPoint = null;
     this._previousGesture = null;
   }
 
   _enterOnePointerDrag(point: InputPoint) {
+    this._strokeBaseWidth = null;
+    this._erasing = false;
     this._state = 'dragging-one';
     this._previousPoint = point;
     this._previousGesture = null;
   }
 
   _enterTwoPointerDrag(points: InputPoint[]) {
+    this._strokeBaseWidth = null;
+    this._erasing = false;
     this._state = 'dragging-two';
     this._previousPoint = null;
     this._previousGesture = gestureFromPoints(points);

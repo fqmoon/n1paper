@@ -21,9 +21,8 @@
 ### Stroke sample 数值
 
 - `x`、`y` 继续要求为有限 number。不要默认限制在 Canvas 边界内：pointer capture 和外部设备可能合法地产生 Canvas 外坐标；应把契约明确为有限的 view-space 坐标。
-- `pressure`、`tilt`、`ori`、`time` 必须拒绝 `NaN` 和 `Infinity`，不能让非有限值进入宽度计算、WASM stroke point 或序列化数据。
-- 明确定义各属性允许的 sentinel 和范围。当前 `-1` 表示缺失值，应统一由 SDK 入口归一化，Layer 不再重复做不完整的兜底。
-- `time` 至少应为有限值；是否要求非负或单 stroke 单调递增，需要在公开 sample contract 中固定，并用测试覆盖时间倒退行为。
+- 绘制 Point 的 `radius` 是调用方计算的最终 world-space 半径；SDK 公共入口与 Layer 边界拒绝非正值，以及缩为 `f32` 后溢出或下溢至零的值。后续仍需考虑 world-space 坐标转换后的有限性。
+- pressure、速度、倾角与采样时间不属于 SDK Point 输入；采样策略与宽度比例计算由 App 或其他调用方负责，不应在 SDK 重新归一化。
 - 任一 sample 校验失败时，不能向 Layer/WASM 写入部分点数据。失败后的活动 stroke 必须仍可继续、取消或结束。
 
 ### Stroke 生命周期异常安全
@@ -41,7 +40,7 @@
 - `baseWidth` 必须是有限正数。
 - `color` 必须是 `0` 到 `0xffffffff` 的无符号整数。
 - `type` 必须属于 SDK 明确支持的集合，例如 `brush`、`eraser`。
-- 自定义 Brush 的宽度计算结果也必须是有限正数，校验后才能传入 WASM。
+- 橡皮擦使用的 `baseWidth` 必须在执行擦除前经过校验，不能把无效半径传入 WASM。绘制 Point 的半径由调用方提供并在 SDK Point 边界校验。
 - 明确活动 stroke 使用 Brush 快照还是实时读取可变 Brush。宿主在 stroke 期间修改 Brush 对象时，结果必须稳定且可测试。
 - `hexToU32RGBA()` 应严格验证完整的颜色格式；非法字符串应抛出明确错误，而不是把无法解析的分量静默变成零。
 
@@ -70,7 +69,7 @@
 
 - 参数类型或数值错误使用 `TypeError`；合法类型但超出支持范围使用 `RangeError`；生命周期冲突使用稳定的 SDK `Error`。
 - 校验错误必须发生在任何状态修改、事件发送、渲染请求、WASM 写入或 GPU 分配之前。
-- 不静默 clamp，除非该字段的公开 contract 明确规定归一化行为；所有 clamp 规则必须在 SDK 层统一，而不是分散在 App、Layer 和 C/WASM。
+- 不静默 clamp，除非该字段的公开 contract 明确规定归一化行为；SDK Point 输入不再包含 pressure 或速度，App 自行负责其宽度比例规则。
 - 错误消息应指明 API 与字段，但不暴露 Layer、WASM 指针或 Renderer 内部实现。
 
 ## 验收测试
@@ -80,4 +79,4 @@
 - 对 Layer/WASM/GPU 操作注入异常，覆盖 stroke 开始、结束、取消、resize 和 PAPER candidate 构建失败。
 - 验证非法 Brush 及运行期间被修改的 Brush 不会把非有限宽度或非法颜色写入 WASM。
 - 验证超大 PAPER、畸形长度和整数乘法溢出在分配前被拒绝，原文稿保持不变且 candidate 全部释放。
-- 保留正常 Canvas 外坐标、`-1` 缺失属性、wheel zoom、双指 `transformView()` 和合法 PAPER 导入的回归测试，防止 hardening 误伤既有行为。
+- 保留正常 Canvas 外坐标、有效 world-space radius、wheel zoom、双指 `transformView()` 和合法 PAPER 导入的回归测试，防止 hardening 误伤既有行为。

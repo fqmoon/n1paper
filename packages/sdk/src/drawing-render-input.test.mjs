@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { buildTransientStrokeGpuInput } from './drawing-render-input.ts';
 import { DRAWING_RENDER_MODE } from './render-policy.ts';
 
-const SIZEOF_POINT = 8;
+const SIZEOF_POINT = 12;
 const SIZEOF_STROKE = 32;
 
 function makeStroke(pointIndex, pointCount, aabb, createdAt, erasedAt = 0xFFFFFFFF) {
@@ -88,8 +88,8 @@ test('默认 drawing render mode 是 incremental，且 policy 不需要接入公
 
 test('合并 history 和 active drawing，修正 point index 但保留 raw timeline 字段', () => {
   const { exports, addContext, snapshotContext } = makeExports();
-  const historyPoints = Uint8Array.from({ length: 16 }, (_, index) => index + 1);
-  const activePoints = Uint8Array.from({ length: 8 }, (_, index) => index + 101);
+  const historyPoints = Uint8Array.from({ length: 2 * SIZEOF_POINT }, (_, index) => index + 1);
+  const activePoints = Uint8Array.from({ length: SIZEOF_POINT }, (_, index) => index + 101);
   const historyStrokes = concat(
     makeStroke(0, 1, [1, 2, 3, 4], 1),
     makeStroke(1, 1, [4, 5, 8, 9], 2),
@@ -138,13 +138,13 @@ test('合并 history 和 active drawing，修正 point index 但保留 raw timel
 test('history 有 raw hidden Stroke 但 AABB invalid 时，合并结果使用 active AABB', () => {
   const { exports, addContext } = makeExports();
   const history = addContext({
-    pointsData: Uint8Array.from({ length: 8 }, (_, index) => index + 1),
+    pointsData: Uint8Array.from({ length: SIZEOF_POINT }, (_, index) => index + 1),
     strokesData: makeStroke(0, 1, [1, 2, 3, 4], 2),
     aabb: [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE],
     timelineVisiblePosition: 1,
   });
   const active = addContext({
-    pointsData: Uint8Array.from({ length: 8 }, (_, index) => index + 101),
+    pointsData: Uint8Array.from({ length: SIZEOF_POINT }, (_, index) => index + 101),
     strokesData: makeStroke(0, 1, [5, 6, 12, 22], 0),
     aabb: [5, 6, 12, 22],
     timelineVisiblePosition: 99,
@@ -165,7 +165,7 @@ test('history 有 raw hidden Stroke 但 AABB invalid 时，合并结果使用 ac
 
 test('没有 active drawing 时只使用 history，不构造伪 Stroke 或合并 timeline', () => {
   const { exports, addContext } = makeExports();
-  const historyPoints = Uint8Array.from({ length: 8 }, (_, index) => index + 1);
+  const historyPoints = Uint8Array.from({ length: SIZEOF_POINT }, (_, index) => index + 1);
   const historyStrokes = makeStroke(0, 1, [10, 20, 30, 40], 3);
   const history = addContext({
     pointsData: historyPoints,

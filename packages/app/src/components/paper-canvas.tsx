@@ -12,7 +12,7 @@ export interface PaperCanvasController {
 interface PaperCanvasProps {
   onCanvasReady(canvas: HTMLCanvasElement): void;
   paper?: { resize(): void } & ConstructorParameters<typeof CanvasInput>[0]['paper'];
-  getEraserBrush(): unknown;
+  getEraserBrush(): { baseWidth: number };
 }
 
 export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, getEraserBrush }, ref) {

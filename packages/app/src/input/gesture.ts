@@ -7,8 +7,6 @@ export interface InputPoint {
   x: number;
   y: number;
   pressure: number;
-  tilt: number;
-  ori: number;
   timestampUs: number;
   viewportSpeed: number;
 }

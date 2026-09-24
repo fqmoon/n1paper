@@ -8,10 +8,11 @@ let canvas: HTMLCanvasElement;
 let paper: any;
 let input: CanvasInput;
 let captured: Set<number>;
-let eraserBrush: object;
+let eraserBrush: { type: string; baseWidth: number };
 
-function timestampUs(timeStamp: number): number {
-  return Math.round((performance.timeOrigin + timeStamp) * 1000);
+function radius(pressure: number, speed: number, baseWidth = 0.01): number {
+  return baseWidth * (pressure === -1 ? 1 : 0.4 + 0.6 * pressure)
+    * Math.max(0.3, 1 - Math.min(speed, 7) * 0.1);
 }
 
 function event(type: string, properties: Record<string, unknown> = {}): Event {
@@ -40,6 +41,7 @@ beforeEach(() => {
   canvas.hasPointerCapture = vi.fn((id: number) => captured.has(id));
   canvas.releasePointerCapture = vi.fn((id: number) => captured.delete(id));
   paper = {
+    activeBrush: { baseWidth: 0.01 },
     beginStroke: vi.fn(),
     addStrokePoint: vi.fn(),
     endStroke: vi.fn(),
@@ -49,31 +51,34 @@ beforeEach(() => {
     transformView: vi.fn(),
     getView: vi.fn(() => ({ left: 0, top: 0, zoom: 2 })),
   };
-  eraserBrush = { type: 'eraser' };
+  eraserBrush = { type: 'eraser', baseWidth: 0.02 };
   input = new CanvasInput({ canvas, paper, getEraserBrush: () => eraserBrush });
 });
 
 afterEach(() => input.destroy());
 
-test('draws one-pointer strokes and preserves normalized samples', () => {
+test('draws one-pointer strokes with final radii and no input metadata sent to SDK', () => {
   canvas.dispatchEvent(event('pointerdown', { timeStamp: 100 }));
   canvas.dispatchEvent(event('pointermove', { offsetX: 40, offsetY: 10, timeStamp: 110 }));
   canvas.dispatchEvent(event('pointerup', { offsetX: 40, offsetY: 10, timeStamp: 120 }));
 
-  expect(paper.beginStroke).toHaveBeenCalledWith(expect.objectContaining({
-    x: 0.1,
-    y: -0.15,
-    pressure: 0.4,
-    timestampUs: timestampUs(100),
-    viewportSpeed: 0,
-  }));
-  expect(paper.addStrokePoint).toHaveBeenCalledWith(expect.objectContaining({
-    x: 0.2,
-    y: -0.05,
-    viewportSpeed: Math.hypot(0.2 - 0.1, -0.05 - -0.15) / (110 - 100) * 1000,
-  }));
+  expect(paper.beginStroke).toHaveBeenCalledWith({ x: 0.1, y: -0.15, radius: radius(0.4, 0) });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
+    x: 0.2, y: -0.05,
+    radius: radius(0.4, Math.hypot(0.2 - 0.1, -0.05 - -0.15) / (110 - 100) * 1000),
+  });
   expect(paper.endStroke).toHaveBeenCalledOnce();
   expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+});
+
+test('uses missing pressure as a full-width sample and timestamp only for velocity', () => {
+  canvas.dispatchEvent(event('pointerdown', { pressure: null, timeStamp: 100 }));
+  canvas.dispatchEvent(event('pointermove', { pressure: null, offsetX: 22, timeStamp: 200 }));
+
+  expect(paper.beginStroke).toHaveBeenCalledWith({ x: 0.1, y: -0.15, radius: 0.01 });
+  expect(paper.addStrokePoint).toHaveBeenCalledWith({
+    x: 0.11, y: -0.15, radius: radius(-1, (0.11 - 0.1) / 0.1),
+  });
 });
 
 test('consumes coalesced drawing samples in order', () => {
@@ -89,27 +94,18 @@ test('consumes coalesced drawing samples in order', () => {
   }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, expect.objectContaining({
-    x: 0.1,
-    y: -0.15,
-    pressure: 0.2,
-    timestampUs: timestampUs(101),
-    viewportSpeed: Math.hypot(0.1 - 0.05, -0.15 - -0.1) / (timestampUs(101) - timestampUs(100)) * 1_000_000,
-  }));
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({
-    x: 0.2,
-    y: -0.25,
-    pressure: 0.4,
-    timestampUs: timestampUs(102),
-    viewportSpeed: Math.hypot(0.2 - 0.1, -0.25 - -0.15) / (timestampUs(102) - timestampUs(101)) * 1_000_000,
-  }));
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(3, expect.objectContaining({
-    x: 0.3,
-    y: -0.35,
-    pressure: 0.6,
-    timestampUs: timestampUs(103),
-    viewportSpeed: Math.hypot(0.3 - 0.2, -0.35 - -0.25) / (timestampUs(103) - timestampUs(102)) * 1_000_000,
-  }));
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
+    x: 0.1, y: -0.15,
+    radius: radius(0.2, Math.hypot(0.1 - 0.05, -0.15 - -0.1) * 1000),
+  });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, {
+    x: 0.2, y: -0.25,
+    radius: radius(0.4, Math.hypot(0.2 - 0.1, -0.25 - -0.15) * 1000),
+  });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(3, {
+    x: 0.3, y: -0.35,
+    radius: radius(0.6, Math.hypot(0.3 - 0.2, -0.35 - -0.25) * 1000),
+  });
 });
 
 test('falls back to the dispatched event when coalesced samples are empty', () => {
@@ -123,13 +119,10 @@ test('falls back to the dispatched event when coalesced samples are empty', () =
   }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledOnce();
-  expect(paper.addStrokePoint).toHaveBeenCalledWith(expect.objectContaining({
-    x: 0.4,
-    y: -0.2,
-    pressure: 0.7,
-    timestampUs: timestampUs(101),
-    viewportSpeed: Math.hypot(0.4 - 0.1, -0.2 - -0.15) / (timestampUs(101) - timestampUs(100)) * 1_000_000,
-  }));
+  expect(paper.addStrokePoint).toHaveBeenCalledWith({
+    x: 0.4, y: -0.2,
+    radius: radius(0.7, Math.hypot(0.4 - 0.1, -0.2 - -0.15) * 1000),
+  });
 });
 
 test('uses a finite zero speed for the first sample and non-positive time deltas', () => {
@@ -137,10 +130,9 @@ test('uses a finite zero speed for the first sample and non-positive time deltas
   canvas.dispatchEvent(event('pointermove', { offsetX: 40, timeStamp: 100 }));
   canvas.dispatchEvent(event('pointermove', { offsetX: 60, timeStamp: 99 }));
 
-  expect(paper.beginStroke).toHaveBeenCalledWith(expect.objectContaining({ viewportSpeed: 0 }));
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, expect.objectContaining({ viewportSpeed: 0 }));
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({ viewportSpeed: 0 }));
-  for (const [point] of paper.addStrokePoint.mock.calls) expect(Number.isFinite(point.viewportSpeed)).toBe(true);
+  expect(paper.beginStroke).toHaveBeenCalledWith({ x: 0.1, y: -0.15, radius: radius(0.4, 0) });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, { x: 0.2, y: -0.15, radius: radius(0.4, 0) });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, { x: 0.3, y: -0.15, radius: radius(0.4, 0) });
 });
 
 test('adds the pointerup position before ending a stroke', () => {
@@ -148,16 +140,12 @@ test('adds the pointerup position before ending a stroke', () => {
   canvas.dispatchEvent(event('pointermove', { offsetX: 40, timeStamp: 101 }));
   canvas.dispatchEvent(event('pointerup', { offsetX: 60, timeStamp: 102 }));
 
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, expect.objectContaining({
-    x: 0.2,
-    timestampUs: timestampUs(101),
-    viewportSpeed: Math.hypot(0.2 - 0.1, -0.15 - -0.15) / (timestampUs(101) - timestampUs(100)) * 1_000_000,
-  }));
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, expect.objectContaining({
-    x: 0.3,
-    timestampUs: timestampUs(102),
-    viewportSpeed: Math.hypot(0.3 - 0.2, -0.15 - -0.15) / (timestampUs(102) - timestampUs(101)) * 1_000_000,
-  }));
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
+    x: 0.2, y: -0.15, radius: radius(0.4, 100),
+  });
+  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, {
+    x: 0.3, y: -0.15, radius: radius(0.4, 100),
+  });
   expect(paper.addStrokePoint.mock.invocationCallOrder[1]).toBeLessThan(paper.endStroke.mock.invocationCallOrder[0]);
 });
 
@@ -224,7 +212,7 @@ test('maps mouse buttons to drawing, temporary erasing, and panning', () => {
   canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', button: 0 }));
   canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', button: 0, offsetX: 40 }));
   canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse', button: 0 }));
-  expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.any(Object));
+  expect(paper.beginStroke).toHaveBeenLastCalledWith({ x: 0.1, y: -0.15, radius: 0.01 });
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(2);
   expect(paper.endStroke).toHaveBeenCalledOnce();
 

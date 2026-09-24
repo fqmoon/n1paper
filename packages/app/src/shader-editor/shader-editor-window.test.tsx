@@ -60,7 +60,7 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
 
 test('shows the Shader API documentation in a help panel', () => {
   renderEditor();
-  const help = document.querySelector<HTMLElement>('[aria-label="Shader ABI v4 帮助"]')!;
+  const help = document.querySelector<HTMLElement>('[aria-label="Shader API v5 帮助"]')!;
   expect(help.hidden).toBe(true);
 
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
@@ -173,7 +173,7 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   const editorHelpButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-editor-modal"] button[aria-controls="shader-abi-help"]')!;
   act(() => editorHelpButton.click());
   expect(editorHelpButton.getAttribute('aria-expanded')).toBe('true');
-  expect(document.querySelector<HTMLElement>('[aria-label="Shader ABI v4 帮助"]')!.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('[aria-label="Shader API v5 帮助"]')!.hidden).toBe(false);
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
 });
 
