@@ -26,14 +26,6 @@ fn segment_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1D
     return N1DistanceSample(distance - radius);
 }
 
-fn sample_wins(sample: N1DistanceSample, stroke_index: u32, segment_index: u32,
-    min_distance: f32, best_stroke_index: u32, best_segment_index: u32) -> bool {
-    if (sample.distance < min_distance) { return true; }
-    if (sample.distance != min_distance) { return false; }
-    if (stroke_index != best_stroke_index) { return stroke_index > best_stroke_index; }
-    return segment_index < best_segment_index;
-}
-
 fn distance_to_centerline_bounds(position: vec2f, bounds: vec4f) -> f32 {
     let outside = max(max(bounds.xy - position, vec2f(0.0)), position - bounds.zw);
     return length(outside);
@@ -44,13 +36,11 @@ fn node_distance_lower_bound(position: vec2f, node: N1InternalSpatialBvhNode) ->
 }
 
 fn node_can_improve(position: vec2f, node: N1InternalSpatialBvhNode, min_distance: f32) -> bool {
-    // Strict comparison keeps equal-distance candidates available for the stable tie-break.
     return node_distance_lower_bound(position, node) <= min_distance;
 }
 
 fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_index: u32,
-    min_distance: ptr<function, f32>,
-    best_stroke_index: ptr<function, u32>, best_segment_index: ptr<function, u32>) {
+    min_distance: ptr<function, f32>) {
     let stroke = n1_stroke(stroke_index);
     if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { return; }
     let begin = n1_stroke_point_begin(stroke);
@@ -58,20 +48,15 @@ fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_
     if (count == 0u) { return; }
     if (count == 1u) {
         let sample = point_sample(world_position, n1_point(begin));
-        if (sample_wins(sample, stroke_index, 0u, *min_distance, *best_stroke_index, *best_segment_index)) {
+        if (sample.distance < *min_distance) {
             *min_distance = sample.distance;
-            *best_stroke_index = stroke_index;
-            *best_segment_index = 0u;
         }
         return;
     }
     for (var point_index = begin; point_index + 1u < begin + count; point_index++) {
         let sample = segment_sample(world_position, n1_point(point_index), n1_point(point_index + 1u));
-        let segment_index = point_index - begin;
-        if (sample_wins(sample, stroke_index, segment_index, *min_distance, *best_stroke_index, *best_segment_index)) {
+        if (sample.distance < *min_distance) {
             *min_distance = sample.distance;
-            *best_stroke_index = stroke_index;
-            *best_segment_index = segment_index;
         }
     }
 }
@@ -109,8 +94,6 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
     let timeline_position = n1_timeline_position();
     var min_distance = 9999999.0;
-    var best_stroke_index = 0u;
-    var best_segment_index = 0u;
 
     let use_bvh = n1_internal_spatial.available != 0u
         && n1_internal_spatial.stroke_bvh_root != 0xFFFFFFFFu
@@ -134,8 +117,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
                     let begin = n1_stroke_point_begin(stroke);
                     if (count == 1u) {
                         let sample = point_sample(world_position, n1_point(begin));
-                        if (sample_wins(sample, stroke_index, 0u, min_distance, best_stroke_index, best_segment_index)) {
-                            min_distance = sample.distance; best_stroke_index = stroke_index; best_segment_index = 0u;
+                        if (sample.distance < min_distance) {
+                            min_distance = sample.distance;
                         }
                     } else if (count > 1u) {
                         let root = n1_internal_stroke_segment_roots[stroke_index];
@@ -153,9 +136,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
                                     let segment = n1_internal_segments[segment_node.begin + segment_offset];
                                     let first_index = segment.y;
                                     let sample = segment_sample(world_position, n1_point(first_index), n1_point(first_index + 1u));
-                                    let segment_index = first_index - begin;
-                                    if (sample_wins(sample, stroke_index, segment_index, min_distance, best_stroke_index, best_segment_index)) {
-                                        min_distance = sample.distance; best_stroke_index = stroke_index; best_segment_index = segment_index;
+                                    if (sample.distance < min_distance) {
+                                        min_distance = sample.distance;
                                     }
                                 }
                             } else {
@@ -185,8 +167,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
     let linear_begin = select(0u, n1_internal_spatial.indexed_stroke_count, use_bvh);
     for (var stroke_index = linear_begin; stroke_index < n1_stroke_count(); stroke_index++) {
-        consider_stroke_linear(world_position, timeline_position, stroke_index,
-            &min_distance, &best_stroke_index, &best_segment_index);
+        consider_stroke_linear(world_position, timeline_position, stroke_index, &min_distance);
     }
 
     let coverage = 1.0 - smoothstep(-anti_alias, anti_alias, min_distance);

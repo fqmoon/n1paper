@@ -118,7 +118,7 @@ stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shade
 
 **结论：此前成立，现已在 shader 中改为 near-first；性能收益尚未实测。**
 
-stroke BVH 与 segment BVH 的内部分叉均比较两个 child 的距离下界（当前 pixel 到中心线 AABB 的距离减去节点最大半径），先压入下界较大的 child，使栈顶下界较小的 child 优先访问。下界相等时保留原有的 right-first 顺序；弹栈时仍使用原有的剪枝条件，等距离候选仍可进入 `sample_wins` 的 tie-break。索引构造与存储格式未变。
+stroke BVH 与 segment BVH 的内部分叉均比较两个 child 的距离下界（当前 pixel 到中心线 AABB 的距离减去节点最大半径），先压入下界较大的 child，使栈顶下界较小的 child 优先访问。下界相等时保留原有的 right-first 顺序；弹栈时仍使用原有的剪枝条件。默认 Shader 只取最小 SDF 距离，不再对等距离候选做 Stroke/Segment tie-break。索引构造与存储格式未变。
 
 near-first 可能更早收紧 `min_distance`，从而跳过更多远处子树，但下界计算和比较也有成本。现有像素一致性测试只能验证输出，不能证明性能收益；仍需在复杂文档和高 zoom 场景比较前后的实际耗时、每像素访问节点数与 segment distance 计算次数。
 
