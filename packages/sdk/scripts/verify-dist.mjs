@@ -14,6 +14,7 @@ const actualFiles = (await readdir(dist, { recursive: true })).sort();
 const declarationFiles = [
   'brush-material.d.ts',
   'brush.d.ts',
+  'color.d.ts',
   'drawing-render-input.d.ts',
   'n1paper-core.d.ts',
   'index.d.ts',

@@ -18,7 +18,7 @@
 
 因此，drawing 时 BrushMaterial 实际被分别用于 history 与 drawing 输入。Shader 没有公开方式辨别这两次调用，也不能取得二者合并后的统一 Stroke 集合。当前增量路径依赖旧 `persistTex` 保留：只在 dirty AABB 内重新计算完整 active stroke。
 
-这与 Shader API v4 中“`n1_stroke_count()` 返回当前可访问 Stroke 数量”和“`n1_draw_bounds()` 是当前 draw 的宿主 bounds”相符；但文档没有明确 BrushMaterial 是否承诺一次调用看见完整逻辑 Layer，也没有限制其输出必须能被分次合成。
+这与现役 Shader API v5 中“`n1_stroke_count()` 返回当前 draw 可访问的 Stroke 数量”和“`n1_draw_bounds()` 是当前 draw 的宿主参考 bounds”相符；本文保留对 Material render scope 的待决策讨论，不据此新增公开约束。v5 Point 只提供 position 与 radius，不依赖旧 Point 的原始输入字段。
 
 ## 问题
 
@@ -42,7 +42,7 @@ Render Time 会使这个隐含前提变为正确性问题：只要 Shader 的旧
 
 ## 待确认的公开语义
 
-需要在 Shader API v4 中选择以下其一：
+后续若要明确现役 Material 的渲染作用域，需要在公开语义中选择以下其一：
 
 ### 方案 A：BrushMaterial 是可分次合成的 Stroke/Draw Shader
 
@@ -54,7 +54,7 @@ BrushMaterial 不承诺一次调用看见完整逻辑 Layer。其输出必须可
 - 静态 drawing 继续使用 segment dirty AABB；
 - 启用 continuous source 的 Layer 在每个实际 render frame 重建：clear 后完整绘制 history，再完整绘制 active drawing；
 - 该重建只对可分次合成的 Material 正确；
-- Shader API v4 必须明确此限制，不能把 `n1_stroke_count()` 表述为完整 Layer 的 Stroke 数量。
+- 若选此方案，现役 Shader API 应明确此限制，不能把 `n1_stroke_count()` 表述为完整 Layer 的 Stroke 数量。
 
 ### 方案 B：BrushMaterial 是完整逻辑 Layer Renderer
 
@@ -112,4 +112,4 @@ BrushMaterial 不承诺一次调用看见完整逻辑 Layer。其输出必须可
 - [三上下文架构](../adr/triple-context.md)：当前 drawing/history 分离及 segment dirty AABB 的已批准理由。
 - [连续渲染的图层选择性 GPU 工作](../hardening/render-scheduler-layer-selective-rendering.md)：continuous source 接入后需要处理的 Layer 级时间依赖。
 - [JS 渲染 Dirty 调度重构](js-render-dirty-scheduler.md)：后续 history、preview、view、composite 与 time-dependent 工作集的方向。
-- [Shader API v4](../../packages/sdk/src/shader-api-v4.md)：当前公开的 Stroke、draw bounds 与 Shader 输入接口。
+- [Shader API v5](../../packages/sdk/src/shader-api.md)：现役 Stroke、draw bounds 与 Shader 输入接口。

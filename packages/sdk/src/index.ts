@@ -14,7 +14,8 @@ export type {
 } from './n1paper.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';
-export { Brush, hexToU32RGBA } from './brush.js';
+export { Brush } from './brush.js';
+export { hexToU32RGBA } from './color.js';
 export {
   DEFAULT_WGSL_SOURCE,
 } from './brush-material.js';

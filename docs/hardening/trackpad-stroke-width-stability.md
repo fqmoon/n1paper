@@ -9,33 +9,35 @@
 
 ## 当前速度数据流
 
-触摸板通常作为 `pointerType === 'mouse'` 输入。App 将其 pressure 标记为缺失值 `-1`。默认几何在 Host 写入 Point 时据缺失 pressure 因子 `1` 与该点速度计算最终半径；自定义 Shader 仍可读取 pressure 与 `viewportSpeed`。
-
-`viewportSpeed` 在输入采样时计算，是该 Point 相对前一点的入段速度：
+触摸板通常作为 `pointerType === 'mouse'` 输入。App 将其 pressure 标记为缺失值 `-1`，对应的 pressure 因子为 `1`。App 输入层处理每个样本：
 
 ```text
-viewportSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）
+CanvasInput：timestamp + position + pressure
+    ↓
+viewportSpeed（相对前一个输入样本）
+    ↓
+App 根据 Brush baseWidth、pressure、viewportSpeed 计算 radius
+    ↓
+SDK Point { x, y, radius }
 ```
 
-它的单位是 `viewport-width / second`；`viewportSpeed = 1` 表示每秒移动一个 viewport width。首点以及 timestamp delta 非正时，`viewportSpeed` 仍为有限值。该值作为原始持久化 Point 属性传递给 Shader，但默认几何不读取它；Host 在写入时将速度规范化到 `[0, 7]`（NaN、`-Infinity` 和负数变为 `0`，`+Infinity` 和大于 `7` 的值变为 `7`），再据 `max(0.3, 1 - normalizedSpeed × 0.1)` 计算速度因子并乘入 `referenceRadius`。pressure 因子也在写入时乘入，因此默认 Material 直接以 `referenceRadius` 作为最终圆形半径。这只是速度响应，不是速度滤波。
+`viewportSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）`，单位为 `viewport-width / second`；`viewportSpeed = 1` 表示每秒移动一个 viewport width。首个样本或 timestamp delta 非正时，App 返回 `0`。App 将速度按现有规则规范化到 `[0, 7]`（NaN、`-Infinity` 和负值变为 `0`，`+Infinity` 和大于 `7` 的值变为 `7`），以 `max(0.3, 1 - normalizedSpeed × 0.1)` 作为速度因子，并与 pressure 因子和 `baseWidth` 相乘得到最终 world-space `radius`。这只是速度响应，不是速度滤波。
 
-展开 coalesced samples 后，全部原始位置和时间间隔波动仍会逐点进入 Point 序列和对应的 `viewportSpeed`，因此仍可能直接表现为默认几何半径变化。把速度改为 viewport-relative 单位并持久化、公开给 Shader，改变了数据流，但本身没有进行速度滤波，也不承诺消除 trackpad 抖动。
+输入层的 timestamp、pressure 和 `viewportSpeed` 不随 Point 持久化；Shader 无法读取它们，只能读取已保存的半径。展开 coalesced samples 后，原始位置与时间间隔的波动仍参与逐点速度和半径计算，因此最终可能表现为 radius 抖动。改用 viewport-relative 单位本身并不会滤除抖动。
 
 ## 边界
 
-- 展开 coalesced event 时必须保留全部原始 sample，并按原始顺序逐点进入 Point 序列；不能为缓解抖动而在 DOM 输入层丢弃、插值或重排 sample。
+- 展开 coalesced event 时保留全部原始 sample，按原始顺序逐点处理；不能为缓解抖动而丢弃、插值或重排 sample。
 - `pointerup` endpoint 的补齐语义保持不变，包括其与最后一个 move sample 的关系。
-- `viewportSpeed` 的单位和存储位置此前已定义；本次默认半径计算前移不改变 PNTS/Shader ABI 布局或版本。旧 Point 与旧 v4 Shader 会静默按新 `referenceRadius` 语义解释，这是临时兼容债务。
-- Host 必须执行上述 `viewportSpeed` 规范化；该边界处理不应被表述为 trackpad 稳定性保证。
-- 不在此待办中修改 SDK Stroke API、WASM API 或双指手势处理。
-- 本待办不把 viewport-relative 速度的引入当作滤波方案；速度滤波仍需独立定义。
+- SDK 仅接收 `{x, y, radius}`；不在此待办中修改 Point / PNTS v4 / Shader API v5、WASM API 或双指手势处理。
+- App 对速度的规范化不是 trackpad 稳定性保证；后续滤波属于 App/input 层问题。
 
 ## 后续方向
 
 单独设计笔画稳定性方案，并先区分以下现象：
 
 - 中心线抖动：位置采样噪声，需要评估路径平滑或滤波。
-- 粗细抖动：`viewportSpeed` 估计或宽度响应过于敏感，需要独立评估速度/宽度平滑；方案不能以丢弃、插值或重排原始 coalesced samples 为代价。
+- 粗细抖动：`viewportSpeed` 估计或宽度响应过于敏感，需要独立评估 App 输入速度／半径平滑；方案不能以丢弃、插值或重排原始 coalesced samples 为代价。
 - 仅收笔末端异常：检查 `pointerup` endpoint 与最后一个 move sample 的重合及属性差异，同时保持既有 endpoint 语义。
 
-方案应保留 pen pressure 的表达能力，并为 mouse/trackpad 与 pen 输入分别定义可验证的行为和回归测试。测试还应覆盖首点、非正 timestamp delta、coalesced sample 顺序及导入后 Shader 对持久化 `viewportSpeed` 的复用。
+方案应保留 pen pressure 的表达能力，并为 mouse/trackpad 与 pen 输入分别定义可验证的行为和回归测试。测试还应覆盖首点、非正 timestamp delta、coalesced sample 顺序及导入后仅复用已保存的 Point `radius`，而不是复算或让 Shader 读取原始速度。
