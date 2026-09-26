@@ -303,6 +303,13 @@ export class Layer {
         this.renderContext.getStrokesGpuObj().setTimelinePos(pos);
     }
 
+    private _logSpatialRebuild(wasmCtx: number, source: string, success: boolean): void {
+        const strokes = this.wasmModule.instance.exports.sd_get_stroke_count(wasmCtx);
+        const message = `[SpatialIndex] rebuild ${success ? 'completed' : 'failed'} (${source}): strokes=${strokes}`;
+        if (success) console.info(message);
+        else console.warn(message);
+    }
+
     _syncSpatialIndex(wasmCtx = this._wasmCtx, renderContext = this.renderContext): void {
         const exports = this.wasmModule.instance.exports;
         const spatial = renderContext.getSpatialGpuObj();
@@ -542,6 +549,7 @@ export class Layer {
                 decoded.strokesData.byteLength / LAYER_FILE_LAYOUT.strokesStride,
                 LAYER_FILE_LAYOUT.strokesStride,
             ), 'stroke decode');
+            this._logSpatialRebuild(candidateCtx, 'import', Boolean(exports.sd_spatial_is_available(candidateCtx)));
 
             candidateRenderContext = new RenderContext(this.renderer, this.device, this.renderContext.getContext(), this.wasmModule);
             this._uploadHistoryFromContext(candidateCtx, candidateRenderContext);
@@ -707,7 +715,9 @@ export class Layer {
 
         this._unindexedPointCount += committedPointCount;
         if (this._unindexedPointCount >= BVH_REBUILD_POINT_THRESHOLD) {
-            if (exports.sd_spatial_rebuild(this._wasmCtx)) this._unindexedPointCount = 0;
+            const rebuilt = Boolean(exports.sd_spatial_rebuild(this._wasmCtx));
+            this._logSpatialRebuild(this._wasmCtx, 'strokeEnd', rebuilt);
+            if (rebuilt) this._unindexedPointCount = 0;
             this._syncSpatialIndex();
         }
 

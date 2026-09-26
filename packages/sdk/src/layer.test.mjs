@@ -855,6 +855,8 @@ test('提交累计达到 512 points 才 rebuild；失败保留计数，cancel �
     let drawingPoints = 256;
     exports.sd_get_point_count = (ctx) => ctx === layer._wasmDrawingCtx ? drawingPoints : 1;
     const rebuild = vi.spyOn(exports, 'sd_spatial_rebuild').mockReturnValueOnce(0).mockReturnValue(1);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const spatial = layer.renderContext.getSpatialGpuObj();
     const sync = vi.spyOn(spatial, 'sync');
     const commit = () => { layer.strokeStart(0.2, 0.2, 0.02, mockBrush); layer.strokeEnd(); };
@@ -862,9 +864,12 @@ test('提交累计达到 512 points 才 rebuild；失败保留计数，cancel �
         commit();
         expect(layer._unindexedPointCount).toBe(256);
         expect(rebuild).not.toHaveBeenCalled();
+        expect(info).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
         expect(sync).not.toHaveBeenCalled();
         commit();
         expect(rebuild).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith('[SpatialIndex] rebuild failed (strokeEnd): strokes=1');
         expect(layer._unindexedPointCount).toBe(512);
         expect(sync).toHaveBeenCalledTimes(1); // failure: update GPU fallback
         drawingPoints = 1;
@@ -873,6 +878,7 @@ test('提交累计达到 512 points 才 rebuild；失败保留计数，cancel �
         expect(layer._unindexedPointCount).toBe(512);
         commit();
         expect(rebuild).toHaveBeenCalledTimes(2);
+        expect(info).toHaveBeenCalledWith('[SpatialIndex] rebuild completed (strokeEnd): strokes=1');
         expect(layer._unindexedPointCount).toBe(0);
         commit();
         expect(rebuild).toHaveBeenCalledTimes(2);
@@ -883,6 +889,8 @@ test('提交累计达到 512 points 才 rebuild；失败保留计数，cancel �
     } finally {
         exports.sd_get_point_count = originalGetCount;
         rebuild.mockRestore();
+        info.mockRestore();
+        warn.mockRestore();
         layer.destroy();
     }
 });
