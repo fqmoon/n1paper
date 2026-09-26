@@ -9,7 +9,7 @@
 struct StrokeContext;
 
 #define SD_SPATIAL_INVALID_NODE UINT32_MAX
-#define SD_SPATIAL_SEGMENT_LEAF_SIZE 4u
+#define SD_SPATIAL_SEGMENT_LEAF_SIZE 16u
 #define SD_SPATIAL_STROKE_LEAF_SIZE 4u
 
 typedef struct

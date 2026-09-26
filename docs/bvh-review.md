@@ -43,21 +43,7 @@ drawing points buffer 的增长步长为 `2 * sizeofPoint`，即当前 ABI 下�
 - `packages/sdk/src/stroke.wgsl`
 - `packages/sdk/src/spatial-gpu-object.ts`
 
-## 3. shader 固定栈满时静默漏掉子树
-
-**结论：机制成立，但当前 C builder 生成的数据下几乎不可达。**
-
-stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shader 不压入两个子节点，也不回退到线性扫描，导致该子树的候选笔画被静默跳过。
-
-当前 C builder 采用叶子大小为 4 的二分平衡树。在 `u32` 规模内，树深和 DFS pending stack 都明显小于 64，因此正常 builder 输出不会触发该分支。它仍是未来修改 builder、输入损坏或 ABI 不一致时的隐蔽失效模式。
-
-相关位置：
-
-- `packages/sdk/src/stroke.wgsl`
-- `packages/sdk/wasm/src/spatial_index.c`
-- `packages/sdk/wasm/src/spatial_index.h`
-
-## 4. 接口、测试钩子和 benchmark 日志清理项
+## 3. 接口、测试钩子和 benchmark 日志清理项
 
 **结论：成立；多数为低优先级维护问题。**
 
@@ -75,27 +61,7 @@ stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shade
 - `packages/sdk/src/shader-abi-prelude.wgsl`
 - `packages/sdk/src/bvh-render.test.mjs`
 
-## 5. 当前 benchmark 不能支持 BVH 性能结论
-
-**结论：成立。**
-
-当前 benchmark 仅能证明小型手工场景中，新 BVH 与新 brute-force 路径像素结果一致；不能证明 BVH 在真实复杂文档中更快或更慢。
-
-限制包括：
-
-- 固定 64×64 画布；
-- 每轮创建 texture 和 readback buffer，并执行 `mapAsync()`；
-- 每种路径仅测量八帧；
-- 没有 warm-up、重复试验、统计量和设备记录；
-- 索引由测试手工构造，并非 C/WASM builder 的端到端数据。
-
-因此此前的具体毫秒数可作为进一步调查的信号，不应据此做性能结论。
-
-相关位置：
-
-- `packages/sdk/src/bvh-render.test.mjs`
-
-## 6. strokeEnd 会全量重建并同步空间索引
+## 4. strokeEnd 会全量重建并同步空间索引
 
 **结论：成立；大型文档下可能形成“抬笔卡顿”，但与 fragment 查询性能是不同问题。**
 
@@ -118,9 +84,7 @@ stroke 和 segment BVH 遍历各有固定 64 项栈。栈空间不足时，shade
 
 ## 建议优先级
 
-1. 建立真实规模 benchmark，重点记录 BVH node visits、segment evaluations、不同 zoom 下的变化，以及 strokeEnd rebuild 时间。
-2. 评估绘制帧的 history 全量复制和上传成本；优化输入传输时仍须保持 Shader 可访问完整 Layer 的语义，不恢复局部增量覆盖。
-3. 评估并优化 strokeEnd 的全量 SpatialIndex rebuild / GPU sync；文档规模增长后可考虑增量索引更新。
-4. 为线性回退恢复保守的 AABB 裁剪；提前退出需在确认输出语义不变后再恢复。
-5. 为固定栈满提供正确性优先的回退，而不是丢弃子树。
-6. 清理测试钩子、无效 metadata 和测试日志。
+1. 评估绘制帧的 history 全量复制和上传成本；优化输入传输时仍须保持 Shader 可访问完整 Layer 的语义，不恢复局部增量覆盖。
+2. 评估并优化 strokeEnd 的全量 SpatialIndex rebuild / GPU sync；文档规模增长后可考虑增量索引更新。
+3. 为线性回退恢复保守的 AABB 裁剪；提前退出需在确认输出语义不变后再恢复。
+4. 清理测试钩子、无效 metadata 和测试日志。
