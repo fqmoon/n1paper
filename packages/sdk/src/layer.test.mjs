@@ -818,7 +818,7 @@ test('Layer constructor 在 GPU buffer 创建失败时回滚 RenderContext 资�
         createBindGroup: () => ({}),
         createBuffer: () => {
             bufferCalls += 1;
-            if (bufferCalls === 19) throw new Error('buffer failed');
+            if (bufferCalls === 14) throw new Error('buffer failed');
             const buffer = { destroy: () => { buffers.push(buffer); } };
             return buffer;
         },
@@ -826,7 +826,7 @@ test('Layer constructor 在 GPU buffer 创建失败时回滚 RenderContext 资�
 
     expect(() => new Layer(mockRenderer, failingDevice, mockContext, mockWasmModule))
         .toThrow('buffer failed');
-    expect(buffers).toHaveLength(18);
+    expect(buffers).toHaveLength(13);
 });
 
 test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
@@ -845,6 +845,169 @@ test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
     expect(layer._wasmDrawingCtx).toBe(0);
 });
 
+test('增量 GPU stroke 同步覆盖 start、多点 frame/end 补传、cancel 尾复用与 undo/redo metadata', () => {
+    const exports = mockWasmModule.instance.exports;
+    const original = {};
+    const state = new Map();
+    const pointBases = new Map();
+    const strokeBases = new Map();
+    const aabbBases = new Map();
+    let base = 512;
+    const save = (name, fn) => { original[name] = exports[name]; exports[name] = fn; };
+    const sync = (ctx) => {
+        const value = state.get(ctx);
+        const points = new Uint8Array(value.points.length * 12);
+        value.points.forEach((point, index) => points.set(point, index * 12));
+        exports.HEAPU8.set(points, pointBases.get(ctx));
+        const strokes = new Uint8Array(Math.max(1, value.strokes.length) * 32);
+        value.strokes.forEach((stroke, index) => {
+            const view = new DataView(strokes.buffer, index * 32, 32);
+            view.setUint32(0, stroke.pointIndex, true);
+            view.setUint32(4, stroke.pointCount, true);
+            view.setFloat32(8, stroke.bounds[0], true);
+            view.setFloat32(12, stroke.bounds[1], true);
+            view.setFloat32(16, stroke.bounds[2], true);
+            view.setFloat32(20, stroke.bounds[3], true);
+            view.setUint32(24, stroke.marker, true);
+        });
+        exports.HEAPU8.set(strokes, strokeBases.get(ctx));
+        exports.HEAPU8.set(new Uint8Array(new Float32Array(value.aabb).buffer), aabbBases.get(ctx));
+    };
+    const pointBytes = (x, y, r) => {
+        const bytes = new Uint8Array(12);
+        const view = new DataView(bytes.buffer);
+        view.setFloat32(0, x, true); view.setFloat32(4, y, true); view.setFloat32(8, r, true);
+        return bytes;
+    };
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const historyCtx = layer._wasmCtx;
+    const drawingCtx = layer._wasmDrawingCtx;
+    for (const ctx of [historyCtx, drawingCtx]) {
+        pointBases.set(ctx, base); base += 256;
+        strokeBases.set(ctx, base); base += 256;
+        aabbBases.set(ctx, base); base += 16;
+        state.set(ctx, { points: [], strokes: [], aabb: [Infinity, Infinity, -Infinity, -Infinity], timeline: 7, pos: 7, end: 7 });
+    }
+    const history = state.get(historyCtx);
+    history.points.push(pointBytes(0.1, 0.2, 0.01), pointBytes(0.2, 0.3, 0.02));
+    history.strokes.push({ pointIndex: 0, pointCount: 2, bounds: [0.09, 0.19, 0.21, 0.31], marker: 3 });
+    history.aabb = [0.09, 0.19, 0.21, 0.31];
+    const drawing = state.get(drawingCtx);
+    sync(historyCtx); sync(drawingCtx);
+
+    save('sd_get_point_count', (ctx) => state.get(ctx).points.length);
+    save('sd_get_stroke_count', (ctx) => state.get(ctx).strokes.length);
+    save('sd_get_points', (ctx) => pointBases.get(ctx));
+    save('sd_get_strokes', (ctx) => strokeBases.get(ctx));
+    save('sd_get_aabb', (ctx) => aabbBases.get(ctx));
+    save('sd_get_point_at', (ctx, index) => pointBases.get(ctx) + index * 12);
+    save('sd_create_stroke', (ctx) => {
+        const value = state.get(ctx);
+        value.strokes.push({ pointIndex: 0, pointCount: 0, bounds: [Infinity, Infinity, -Infinity, -Infinity], marker: 0 });
+        sync(ctx);
+        return value.strokes.length - 1;
+    });
+    save('sd_set_stroke_always_visible', () => {});
+    save('sd_add_point', (ctx, x, y, radius) => {
+        const value = state.get(ctx);
+        const point = pointBytes(x, y, radius);
+        value.points.push(point);
+        const stroke = value.strokes.at(-1);
+        const index = value.points.length - 1;
+        if (stroke.pointCount === 0) stroke.pointIndex = index;
+        stroke.pointCount++;
+        stroke.bounds = [Math.min(stroke.bounds[0], x - radius), Math.min(stroke.bounds[1], y - radius), Math.max(stroke.bounds[2], x + radius), Math.max(stroke.bounds[3], y + radius)];
+        value.aabb = [Math.min(value.aabb[0], x - radius), Math.min(value.aabb[1], y - radius), Math.max(value.aabb[2], x + radius), Math.max(value.aabb[3], y + radius)];
+        sync(ctx);
+    });
+    save('sd_clear_strokecontext', (ctx) => {
+        const value = state.get(ctx);
+        value.points = []; value.strokes = []; value.aabb = [Infinity, Infinity, -Infinity, -Infinity];
+        sync(ctx);
+    });
+    save('sd_concat_strokecontext', (to, from) => {
+        const dst = state.get(to), src = state.get(from), pointOffset = dst.points.length;
+        dst.points.push(...src.points.map((point) => point.slice()));
+        dst.strokes.push(...src.strokes.map((stroke) => ({ ...stroke, pointIndex: stroke.pointIndex + pointOffset, marker: 9 })));
+        dst.aabb = [Math.min(dst.aabb[0], src.aabb[0]), Math.min(dst.aabb[1], src.aabb[1]), Math.max(dst.aabb[2], src.aabb[2]), Math.max(dst.aabb[3], src.aabb[3])];
+        dst.pos++; dst.timeline++; dst.end++;
+        sync(to);
+    });
+    save('sd_timeline_get_visible_pos', (ctx) => state.get(ctx).timeline);
+    save('sd_timeline_get_pos', (ctx) => state.get(ctx).pos);
+    save('sd_timeline_can_undo', (ctx) => state.get(ctx).pos > 1);
+    save('sd_timeline_can_redo', (ctx) => state.get(ctx).pos < state.get(ctx).end);
+    save('sd_timeline_undo', (ctx) => { const value = state.get(ctx); value.pos--; value.timeline--; if (value.strokes.length) value.strokes[0].marker = 11; sync(ctx); });
+    save('sd_timeline_redo', (ctx) => { const value = state.get(ctx); value.pos++; value.timeline++; if (value.strokes.length) value.strokes[0].marker = 22; sync(ctx); });
+
+    const gpu = layer.renderContext.getStrokesGpuObj();
+    const pointUploads = [];
+    const strokeUploads = [];
+    const aabbUploads = [];
+    const timelineUploads = [];
+    const writeAabb = gpu.writeAabb.bind(gpu);
+    const setTimelinePos = gpu.setTimelinePos.bind(gpu);
+    vi.spyOn(gpu, 'writeAabb').mockImplementation((aabb) => { aabbUploads.push(aabb.slice()); writeAabb(aabb); });
+    vi.spyOn(gpu, 'setTimelinePos').mockImplementation((pos) => { timelineUploads.push(pos); setTimelinePos(pos); });
+    const writePointRange = gpu.writePointRange.bind(gpu);
+    const writeAllStrokes = gpu.writeAllStrokes.bind(gpu);
+    const pointSpy = vi.spyOn(gpu, 'writePointRange').mockImplementation((bytes, offset) => {
+        pointUploads.push({ bytes: bytes.slice(), offset }); writePointRange(bytes, offset);
+    });
+    const strokeSpy = vi.spyOn(gpu, 'writeAllStrokes').mockImplementation((bytes, count) => {
+        strokeUploads.push({ bytes: bytes.slice(), count }); writeAllStrokes(bytes, count);
+    });
+    try {
+        layer._uploadHistoryFromContext(historyCtx, layer.renderContext);
+        pointUploads.length = 0; strokeUploads.length = 0;
+        layer.strokeStart(0.4, 0.4, 0.01, mockBrush);
+        expect(pointUploads).toHaveLength(1);
+        expect(pointUploads[0]).toEqual({ bytes: pointBytes(0.4, 0.4, 0.01), offset: 24 });
+        expect(strokeUploads[0].count).toBe(2);
+        const firstMetadata = new DataView(strokeUploads[0].bytes.buffer);
+        expect(firstMetadata.getUint32(0, true)).toBe(0); // history stays untouched
+        expect(firstMetadata.getUint32(32, true)).toBe(2); // active point_idx relocated
+        expect(strokeUploads[0].bytes.byteLength).toBe(64); // full history + active table
+        expect(aabbUploads.at(-1)).toEqual(new Float32Array([0.09, 0.19, 0.41, 0.41]));
+        expect(timelineUploads.at(-1)).toBe(7);
+        expect(gpu).toBe(layer.renderContext.getStrokesGpuObj());
+
+        layer.strokeDrawing(0.5, 0.5, 0.02, mockBrush);
+        layer.strokeDrawing(0.6, 0.6, 0.03, mockBrush);
+        layer._renderFullRebuild();
+        expect(pointUploads).toHaveLength(2);
+        expect(pointUploads[1].offset).toBe(36);
+        expect(pointUploads[1].bytes).toEqual(new Uint8Array([...pointBytes(0.5, 0.5, 0.02), ...pointBytes(0.6, 0.6, 0.03)]));
+        expect(strokeUploads.at(-1).count).toBe(2);
+
+        layer.strokeDrawing(0.7, 0.7, 0.04, mockBrush);
+        layer.strokeEnd(); // no frame after latest input: upload exactly the remaining tail
+        expect(pointUploads).toHaveLength(3);
+        expect(pointUploads[2].offset).toBe(60);
+        expect(pointUploads[2].bytes).toEqual(pointBytes(0.7, 0.7, 0.04));
+        expect(strokeUploads.at(-1).count).toBe(2);
+        expect(new DataView(strokeUploads.at(-1).bytes.buffer).getUint32(32, true)).toBe(2);
+        expect(history.points).toHaveLength(6);
+
+        layer.undo(); layer.redo();
+        layer.strokeStart(0.3, 0.3, 0.01, mockBrush);
+        expect(pointUploads.at(-1).offset).toBe(72);
+        expect(new DataView(strokeUploads.at(-1).bytes.buffer).getUint32(24, true)).toBe(22);
+        layer._renderFullRebuild();
+        layer.strokeCancel();
+        expect(strokeUploads.at(-1).count).toBe(2); // cancellation excludes active stroke
+        expect(new DataView(strokeUploads.at(-1).bytes.buffer).getUint32(24, true)).toBe(22);
+
+        const tailOffset = pointUploads.at(-1).offset;
+        layer.strokeStart(0.25, 0.25, 0.01, mockBrush);
+        expect(pointUploads.at(-1).offset).toBe(tailOffset); // cancelled GPU tail is safely reused
+        layer.strokeCancel();
+    } finally {
+        for (const [name, fn] of Object.entries(original)) exports[name] = fn;
+        layer.destroy();
+    }
+});
+
 test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide shader，只有一个 Material pass/drawStrokes', async () => {
     expect(TEST_ONLY_LAYER_WIDE_WGSL).not.toContain('n1_draw_bounds');
     expect(TEST_ONLY_LAYER_WIDE_WGSL).toContain('n1_stroke_count');
@@ -852,19 +1015,10 @@ test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide sha
 
     const layer = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
     const material = layer.getBrushMaterial();
-    const input = {
-        pointsData: new Uint8Array(12),
-        pointBufferOffset: 0,
-        strokesData: new Uint8Array(32),
-        strokeBufferOffset: 0,
-        strokeCount: 1,
-        strokeAabbData: new Float32Array([1, 2, 3, 4]),
-        timelineVisiblePosition: 17,
-    };
-    const buildInput = vi.spyOn(layer, '_buildTransientStrokeGpuInput').mockReturnValue(input);
-    const transient = layer.renderContext.getStrokesGpuObj('drawing');
-    const writeAllData = vi.spyOn(transient, 'writeAllData');
-    const setTimelinePos = vi.spyOn(transient, 'setTimelinePos');
+    const strokesGpuObj = layer.renderContext.getStrokesGpuObj();
+    const writeAllStrokes = vi.spyOn(strokesGpuObj, 'writeAllStrokes');
+    const writePointRange = vi.spyOn(strokesGpuObj, 'writePointRange');
+    const setTimelinePos = vi.spyOn(strokesGpuObj, 'setTimelinePos');
 
     await material.setShaderSource(TEST_ONLY_LAYER_WIDE_WGSL);
     expect(material.isUsingFallbackPipeline()).toBe(false);
@@ -876,6 +1030,8 @@ test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide sha
     const drawStrokes = vi.spyOn(realRenderer, 'drawStrokes');
     const endRenderPass = vi.spyOn(realRenderer, 'endRenderPass');
     layer._currentDrawingStrokeId = 1;
+    layer._strokeStartHistoryPointCount = 1;
+    layer._strokeStartHistoryStrokeCount = 1;
 
     realRenderer.beginFrame([0, 0]);
     try {
@@ -885,9 +1041,11 @@ test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide sha
         layer.destroy();
     }
 
-    expect(buildInput).toHaveBeenCalledOnce();
-    expect(writeAllData).toHaveBeenCalledWith(input);
-    expect(setTimelinePos).toHaveBeenCalledWith(17);
+    expect(writePointRange).toHaveBeenCalledOnce();
+    expect(writePointRange.mock.calls[0][1]).toBe(12);
+    expect(writeAllStrokes).toHaveBeenCalledOnce();
+    expect(writeAllStrokes.mock.calls[0][1]).toBe(2);
+    expect(setTimelinePos).toHaveBeenCalledWith(0);
     expect(beginRenderPass).toHaveBeenCalledOnce();
     expect(beginRenderPass.mock.calls[0][2]).toBe(true);
     expect(beginRenderPass.mock.calls[0][3]).toBe(compiledPipeline);
@@ -897,9 +1055,8 @@ test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide sha
 
 test('Layer full-rebuild 无 active drawing 时使用 history，并在失败后保留 dirty 供重试', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    const buildInput = vi.spyOn(layer, '_buildTransientStrokeGpuInput');
-    const history = layer.renderContext.getStrokesGpuObj('history');
-    const historyWrite = vi.spyOn(history, 'writeAllData');
+    const history = layer.renderContext.getStrokesGpuObj();
+    const historyWrite = vi.spyOn(history, 'writeAllStrokes');
     const getBindGroup = vi.spyOn(history, 'getBindGroup').mockReturnValue(null);
 
     expect(layer._renderFullRebuild()).toBe(false);
@@ -909,7 +1066,6 @@ test('Layer full-rebuild 无 active drawing 时使用 history，并在失败后�
     getBindGroup.mockRestore();
     expect(layer._renderFullRebuild()).toBe(true);
 
-    expect(buildInput).not.toHaveBeenCalled();
     expect(historyWrite).not.toHaveBeenCalled();
     expect(renderPasses).toHaveLength(1);
     expect(renderPasses[0][2]).toBe(true);

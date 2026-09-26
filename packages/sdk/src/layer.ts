@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Viewer } from './viewer.js';
-import { buildTransientStrokeGpuInput } from './drawing-render-input.js';
 import { RenderContext } from './render-context.js';
 import { WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
@@ -77,6 +76,9 @@ export class Layer {
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
     private _fullRebuildDirty = true;
+    private _strokeStartHistoryPointCount = 0;
+    private _strokeStartHistoryStrokeCount = 0;
+    private _uploadedActivePointCount = 0;
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
     private readonly _onMaterialChange?: () => void;
@@ -292,21 +294,10 @@ export class Layer {
         return this._compositeBindGroup;
     }
 
-    /** Build the complete transient Layer input without changing either WASM context. */
-    _buildTransientStrokeGpuInput() {
-        return buildTransientStrokeGpuInput({
-            exports: this.wasmModule.instance.exports,
-            historyContext: this._wasmCtx,
-            activeDrawingContext: this._currentDrawingStrokeId === null ? null : this._wasmDrawingCtx,
-            sizeofPoint: this._sizeofPoint,
-            sizeofStroke: this._sizeofStroke,
-        });
-    }
-
     _syncTimelinePos() {
         const exports = this.wasmModule.instance.exports;
         const pos = exports.sd_timeline_get_visible_pos(this._wasmCtx);
-        this.renderContext.getStrokesGpuObj('history').setTimelinePos(pos);
+        this.renderContext.getStrokesGpuObj().setTimelinePos(pos);
     }
 
     _syncSpatialIndex(wasmCtx = this._wasmCtx, renderContext = this.renderContext): void {
@@ -352,7 +343,7 @@ export class Layer {
         const exports = this.wasmModule.instance.exports;
         const aabbPtr = exports.sd_get_aabb(this._wasmCtx);
         const aabbView = new Float32Array(exports.HEAPU8.buffer, aabbPtr, 4);
-        this.renderContext.getStrokesGpuObj('history').writeAabb(aabbView);
+        this.renderContext.getStrokesGpuObj().writeAabb(aabbView);
     }
 
     _uploadHistoryFromContext(wasmCtx: number, renderContext: RenderContext): void {
@@ -366,17 +357,75 @@ export class Layer {
             ? new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_strokes(wasmCtx), strokeCount * this._sizeofStroke)
             : new Uint8Array(4);
         const aabbData = new Float32Array(exports.HEAPU8.buffer, exports.sd_get_aabb(wasmCtx), 4);
-        const history = renderContext.getStrokesGpuObj('history');
-        history.writeAllData({
-            pointsData,
-            pointBufferOffset: 0,
-            strokesData,
-            strokeBufferOffset: 0,
-            strokeCount,
-            strokeAabbData: aabbData,
-        });
+        const history = renderContext.getStrokesGpuObj();
+        history.writePointRange(pointsData, 0);
+        history.writeAllStrokes(strokesData, strokeCount);
+        history.writeAabb(aabbData);
         history.setTimelinePos(exports.sd_timeline_get_visible_pos(wasmCtx));
         this._syncSpatialIndex(wasmCtx, renderContext);
+    }
+
+    private _writeHistoryStrokesAndBounds(): void {
+        const exports = this.wasmModule.instance.exports;
+        const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
+        const strokesData = strokeCount > 0
+            ? new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_strokes(this._wasmCtx), strokeCount * this._sizeofStroke)
+            : new Uint8Array(4);
+        const aabbData = new Float32Array(exports.HEAPU8.buffer, exports.sd_get_aabb(this._wasmCtx), 4);
+        const gpu = this.renderContext.getStrokesGpuObj();
+        gpu.writeAllStrokes(strokesData, strokeCount);
+        gpu.writeAabb(aabbData);
+        gpu.setTimelinePos(exports.sd_timeline_get_visible_pos(this._wasmCtx));
+    }
+
+    private _uploadActivePointTail(): void {
+        if (this._currentDrawingStrokeId === null) return;
+        const exports = this.wasmModule.instance.exports;
+        const pointCount = exports.sd_get_point_count(this._wasmDrawingCtx);
+        if (pointCount <= this._uploadedActivePointCount) return;
+        const count = pointCount - this._uploadedActivePointCount;
+        const pointer = exports.sd_get_point_at(this._wasmDrawingCtx, this._uploadedActivePointCount);
+        const data = new Uint8Array(exports.HEAPU8.buffer, pointer, count * this._sizeofPoint);
+        this.renderContext.getStrokesGpuObj().writePointRange(
+            data,
+            (this._strokeStartHistoryPointCount + this._uploadedActivePointCount) * this._sizeofPoint,
+        );
+        this._uploadedActivePointCount = pointCount;
+    }
+
+    private _syncActiveStrokeGpuData(): void {
+        this._uploadActivePointTail();
+        const exports = this.wasmModule.instance.exports;
+        const historyCount = this._strokeStartHistoryStrokeCount;
+        const activeCount = exports.sd_get_stroke_count(this._wasmDrawingCtx);
+        const totalCount = historyCount + activeCount;
+        const strokesData = new Uint8Array(Math.max(4, totalCount * this._sizeofStroke));
+        if (historyCount > 0) {
+            strokesData.set(new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_strokes(this._wasmCtx), historyCount * this._sizeofStroke));
+        }
+        if (activeCount > 0) {
+            const activeBytes = activeCount * this._sizeofStroke;
+            const active = new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_strokes(this._wasmDrawingCtx), activeBytes);
+            const start = historyCount * this._sizeofStroke;
+            strokesData.set(active, start);
+            const view = new DataView(strokesData.buffer);
+            for (let i = 0; i < activeCount; i++) {
+                const offset = start + i * this._sizeofStroke;
+                view.setUint32(offset, view.getUint32(offset, true) + this._strokeStartHistoryPointCount, true);
+            }
+        }
+        const historyAabb = new Float32Array(exports.HEAPU8.buffer, exports.sd_get_aabb(this._wasmCtx), 4);
+        const activeAabb = new Float32Array(exports.HEAPU8.buffer, exports.sd_get_aabb(this._wasmDrawingCtx), 4);
+        const historyValid = historyAabb[0] <= historyAabb[2] && historyAabb[1] <= historyAabb[3];
+        const activeValid = activeAabb[0] <= activeAabb[2] && activeAabb[1] <= activeAabb[3];
+        const aabb = !historyValid ? activeAabb.slice() : !activeValid ? historyAabb.slice() : new Float32Array([
+            Math.min(historyAabb[0], activeAabb[0]), Math.min(historyAabb[1], activeAabb[1]),
+            Math.max(historyAabb[2], activeAabb[2]), Math.max(historyAabb[3], activeAabb[3]),
+        ]);
+        const gpu = this.renderContext.getStrokesGpuObj();
+        gpu.writeAllStrokes(strokesData, totalCount);
+        gpu.writeAabb(aabb);
+        gpu.setTimelinePos(exports.sd_timeline_get_visible_pos(this._wasmCtx));
     }
 
     _checkCodecResult(result: number, operation: string): void {
@@ -529,6 +578,9 @@ export class Layer {
             this._currentDrawingStrokeId = null;
             this._strokeBrush = null;
             this._lastEraserPoint = null;
+            this._strokeStartHistoryPointCount = exports.sd_get_point_count(this._wasmCtx);
+            this._strokeStartHistoryStrokeCount = exports.sd_get_stroke_count(this._wasmCtx);
+            this._uploadedActivePointCount = 0;
             this._markFullRebuildDirty();
             exports.sd_clear_strokecontext(this._wasmDrawingCtx);
             exports.sd_delete_strokecontext(oldCtx);
@@ -572,6 +624,10 @@ export class Layer {
         x = pos[0];
         y = pos[1];
 
+        this._strokeStartHistoryPointCount = exports.sd_get_point_count(this._wasmCtx);
+        this._strokeStartHistoryStrokeCount = exports.sd_get_stroke_count(this._wasmCtx);
+        this._uploadedActivePointCount = 0;
+
         // drawing stroke
         {
             // 1. Initialize _wasmDrawingCtx to accumulate all points of the stroke
@@ -582,6 +638,8 @@ export class Layer {
             this._currentDrawingStrokeId = strokeId;
             exports.sd_add_point(ctx, x, y, radius);
         }
+        // The first point is immediately visible on the shared history GPU object.
+        this._syncActiveStrokeGpuData();
         this._markFullRebuildDirty();
     }
 
@@ -631,44 +689,22 @@ export class Layer {
         const exports = this.wasmModule.instance.exports;
         const before = this._getTimelinePosition();
 
+        // The final pointer event may not have had a frame; append only points not uploaded yet.
+        this._uploadActivePointTail();
+
         // 1. Concat/append the drawing stroke to the history context
         exports.sd_concat_strokecontext(this._wasmCtx, this._wasmDrawingCtx);
         this._syncTimelinePos();
 
-        // 2. Get the index of the newly added stroke in history context
-        const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
-        const newStrokeId = strokeCount - 1;
-
-        // 4. Get point data from history context (new points only)
-        const stroke = exports.sd_get_stroke_at(this._wasmCtx, newStrokeId);
-        const pointIdx = exports.sd_stroke_get_point_idx(stroke);
-        const pointCnt = exports.sd_stroke_get_point_count(stroke);
-        const point = exports.sd_get_point_at(this._wasmCtx, pointIdx);
-        const pointsData = new Uint8Array(exports.HEAPU8.buffer, point, pointCnt * this._sizeofPoint);
-
-        // 5. Upload ALL strokes from offset 0 (timeline_commit_stroke may have
-        //    modified old strokes' created_at/erased_at via stale cleanup)
-        const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
-        const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
-
-        const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
-        const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-
-        // 6. Update the history render state and GPU buffers
-        this.renderContext.getStrokesGpuObj('history').writeAllData({
-            pointsData: pointsData,
-            pointBufferOffset: pointIdx * this._sizeofPoint,
-            strokesData: strokesData,
-            strokeBufferOffset: 0,
-            strokeCount: strokeCount,
-            strokeAabbData: aabbView,
-        });
+        // timeline_commit_stroke may modify old strokes' times; refresh all stroke metadata.
+        this._writeHistoryStrokesAndBounds();
 
         this._syncSpatialIndex();
 
         // 5. Clean up
         this._currentDrawingStrokeId = null;
         this._strokeBrush = null;
+        this._uploadedActivePointCount = 0;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         this._markFullRebuildDirty();
         return this._getTimelinePosition() !== before;
@@ -689,7 +725,9 @@ export class Layer {
         this._currentDrawingStrokeId = null;
         this._strokeBrush = null;
 
-        // Clear the active drawing context without touching history.
+        // Restore history metadata; already-uploaded active points remain an invisible GPU tail.
+        this._writeHistoryStrokesAndBounds();
+        this._uploadedActivePointCount = 0;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         this._markFullRebuildDirty();
         return false;
@@ -734,14 +772,10 @@ export class Layer {
                 const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
                 const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
 
-                this.renderContext.getStrokesGpuObj('history').writeStrokesOnlyData({
-                    strokesData: strokesData,
-                    strokeBufferOffset: 0,
-                    strokeCount: strokeCount,
-                    strokeAabbData: aabbView,
-                });
+                this.renderContext.getStrokesGpuObj().writeAllStrokes(strokesData, strokeCount);
+                this.renderContext.getStrokesGpuObj().writeAabb(aabbView);
             } else {
-                this.renderContext.getStrokesGpuObj('history').clear();
+                this.renderContext.getStrokesGpuObj().clear();
             }
         }
         return erased;
@@ -763,12 +797,8 @@ export class Layer {
                 const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
                 const aabbPtr = exports.sd_get_aabb(this._wasmCtx);
                 const aabbView = new Float32Array(exports.HEAPU8.buffer, aabbPtr, 4);
-                this.renderContext.getStrokesGpuObj('history').writeStrokesOnlyData({
-                    strokesData,
-                    strokeBufferOffset: 0,
-                    strokeCount,
-                    strokeAabbData: aabbView,
-                });
+                this.renderContext.getStrokesGpuObj().writeAllStrokes(strokesData, strokeCount);
+                this.renderContext.getStrokesGpuObj().writeAabb(aabbView);
             }
             this._syncTimelinePos();
         }
@@ -788,6 +818,9 @@ export class Layer {
         this._assertAlive();
         const exports = this.wasmModule.instance.exports;
         const changed = exports.sd_get_stroke_count(this._wasmCtx) > 0;
+        this._strokeStartHistoryPointCount = 0;
+        this._strokeStartHistoryStrokeCount = 0;
+        this._uploadedActivePointCount = 0;
         if (this._wasmCtx) exports.sd_clear_strokecontext(this._wasmCtx);
         if (this._wasmDrawingCtx) exports.sd_clear_strokecontext(this._wasmDrawingCtx);
 
@@ -795,8 +828,7 @@ export class Layer {
         this._strokeBrush = null;
         this._lastEraserPoint = null;
 
-        this.renderContext.getStrokesGpuObj('history').clear();
-        this.renderContext.getStrokesGpuObj('drawing').clear();
+        this.renderContext.getStrokesGpuObj().clear();
         this._syncSpatialIndex();
 
         this._markFullRebuildDirty();
@@ -839,17 +871,8 @@ export class Layer {
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
 
-        let strokesGpuObj;
-        if (this._currentDrawingStrokeId !== null) {
-            const input = this._buildTransientStrokeGpuInput();
-            const transient = this.renderContext.getStrokesGpuObj('drawing');
-            transient.writeAllData(input);
-            // The visible timeline belongs to the complete transient Layer input.
-            transient.setTimelinePos(input.timelineVisiblePosition);
-            strokesGpuObj = transient;
-        } else {
-            strokesGpuObj = this.renderContext.getStrokesGpuObj('history');
-        }
+        const strokesGpuObj = this.renderContext.getStrokesGpuObj();
+        if (this._currentDrawingStrokeId !== null) this._syncActiveStrokeGpuData();
 
         const spatialGpuObj = this.renderContext.getSpatialGpuObj();
         spatialGpuObj.setQueryStrokeCount(this.wasmModule.instance.exports, this._wasmCtx);

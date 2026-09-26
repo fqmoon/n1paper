@@ -15,7 +15,6 @@ const declarationFiles = [
   'brush-material.d.ts',
   'brush.d.ts',
   'color.d.ts',
-  'drawing-render-input.d.ts',
   'n1paper-core.d.ts',
   'index.d.ts',
   'layer.d.ts',

@@ -165,7 +165,9 @@ async function compareScene(paths, benchmark = false) {
     aabb[0] = Math.min(aabb[0], strokeBounds[0]); aabb[1] = Math.min(aabb[1], strokeBounds[1]);
     aabb[2] = Math.max(aabb[2], strokeBounds[2]); aabb[3] = Math.max(aabb[3], strokeBounds[3]);
   });
-  raw.writeAllData({ pointsData: scene.pointData, pointBufferOffset: 0, strokesData: scene.strokes, strokeBufferOffset: 0, strokeCount: paths.length, strokeAabbData: new Float32Array(aabb) });
+  raw.writePointRange(scene.pointData, 0);
+  raw.writeAllStrokes(scene.strokes, paths.length);
+  raw.writeAabb(new Float32Array(aabb));
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
   const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
   const uniforms = renderer.createLayerUniformBindGroup(view, layerColor); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
@@ -181,6 +183,31 @@ async function compareScene(paths, benchmark = false) {
   spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy(); return { bvh, brute };
 }
 
+test('writePointRange 扩容后保留已有 GPU prefix 并写入指定 offset', async () => {
+  const canvas = document.createElement('canvas');
+  const renderer = new WebGPURenderer(canvas);
+  await renderer.init();
+  const strokes = new StrokesGpuObject(renderer.device, 24, 32);
+  const prefix = new Uint8Array(Array.from({ length: 24 }, (_, index) => index + 1));
+  const tail = new Uint8Array(Array.from({ length: 24 }, (_, index) => 200 - index));
+  try {
+    strokes.writePointRange(prefix, 0);
+    strokes.writePointRange(tail, 24); // exceeds initial 24-byte point capacity
+    const readback = renderer.device.createBuffer({ size: 48, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const encoder = renderer.device.createCommandEncoder();
+    encoder.copyBufferToBuffer(strokes._pointsBuffer, 0, readback, 0, 48);
+    renderer.device.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const actual = new Uint8Array(readback.getMappedRange().slice(0));
+    expect(actual).toEqual(new Uint8Array([...prefix, ...tail]));
+    readback.unmap();
+    readback.destroy();
+  } finally {
+    strokes.destroy();
+    renderer.destroy();
+  }
+});
+
 test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH; canvas.height = HEIGHT;
@@ -195,7 +222,9 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   strokeView.setUint32(0, 0, true); strokeView.setUint32(4, 2, true);
   new Float32Array(strokes.buffer, 8, 4).set([0.2, -0.6, 0.8, -0.4]);
   strokeView.setUint32(24, 0, true); strokeView.setUint32(28, INVALID_NODE, true);
-  raw.writeAllData({ pointsData: points, pointBufferOffset: 0, strokesData: strokes, strokeBufferOffset: 0, strokeCount: 1, strokeAabbData: new Float32Array([0.2, -0.6, 0.8, -0.4]) });
+  raw.writePointRange(points, 0);
+  raw.writeAllStrokes(strokes, 1);
+  raw.writeAabb(new Float32Array([0.2, -0.6, 0.8, -0.4]));
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
   const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

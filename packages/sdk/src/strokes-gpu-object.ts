@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-export interface StrokeGpuData {
-    pointsData?: Uint8Array;
-    pointBufferOffset?: number;
-    strokesData: Uint8Array;
-    strokeBufferOffset: number;
-    strokeCount: number;
-    strokeAabbData: Float32Array;
-}
-
 /** Handle strokes GPU data. */
 export class StrokesGpuObject {
     private readonly _pointIncStep: number;
@@ -86,11 +77,9 @@ export class StrokesGpuObject {
             points.fill(0);
             const strokes = new Uint8Array(this._strokeIncStep);
             strokes.fill(0);
-            this.writeAllData({
-                pointsData: points, pointBufferOffset: 0,
-                strokesData: strokes, strokeBufferOffset: 0, strokeCount: 0,
-                strokeAabbData: new Float32Array([0, 0, 0, 0]),
-            });
+            this.writePointRange(points, 0);
+            this.writeAllStrokes(strokes, 0);
+            this.writeAabb(new Float32Array([0, 0, 0, 0]));
         } catch (error) {
             this.destroy();
             throw error;
@@ -122,43 +111,36 @@ export class StrokesGpuObject {
         })
     }
 
-    /**
-     * @param {Object} opts 
-     * @param {Uint8Array} opts.pointsData 
-     * @param {number} opts.pointBufferOffset 
-     * @param {Uint8Array} opts.strokesData 
-     * @param {number} opts.strokeBufferOffset 
-     * @param {number} opts.strokeCount 
-     * @param {Float32Array} opts.strokeAabbData 
-     */
-    writeAllData({ pointsData, pointBufferOffset,
-        strokesData, strokeBufferOffset, strokeCount,
-        strokeAabbData,
-    }: StrokeGpuData) {
-        assert(pointsData, "pointsData is null")
-        assert((pointBufferOffset ?? -1) >= 0, "pointBufferOffset wrong")
-        this._writeData({
-            pointsData, pointBufferOffset,
-            strokesData, strokeBufferOffset, strokeCount,
-            strokeAabbData
+    /** Upload a point range without changing strokes, AABB, or timeline state. */
+    writePointRange(pointsData: Uint8Array, pointBufferOffset: number): void {
+        assert(pointsData, "pointsData is null");
+        assert(pointBufferOffset >= 0, "pointBufferOffset wrong");
+        const { buffer, recreated } = uploadGpuData({
+            device: this._device,
+            buffer: this._pointsBuffer,
+            bufferOffset: pointBufferOffset,
+            data: pointsData,
+            incStep: this._pointIncStep,
         });
+        this._pointsBuffer = buffer;
+        if (recreated && this._strokesBuffer) this._recreateBindGroup();
     }
 
-    /**
-     * @param {Object} opts 
-     * @param {Uint8Array} opts.strokesData 
-     * @param {number} opts.strokeBufferOffset 
-     * @param {number} opts.strokeCount 
-     * @param {Float32Array} opts.strokeAabbData 
-     */
-    writeStrokesOnlyData({
-        strokesData, strokeBufferOffset, strokeCount,
-        strokeAabbData,
-    }: Omit<StrokeGpuData, 'pointsData' | 'pointBufferOffset'>) {
-        this._writeData({
-            strokesData, strokeBufferOffset, strokeCount,
-            strokeAabbData
+    /** Replace the complete stroke table, always starting at byte offset zero. */
+    writeAllStrokes(strokesData: Uint8Array, strokeCount: number): void {
+        assert(strokesData, "strokesData is null");
+        assert(strokeCount >= 0, "strokeCount wrong");
+        const { buffer, recreated } = uploadGpuData({
+            device: this._device,
+            buffer: this._strokesBuffer,
+            bufferOffset: 0,
+            data: strokesData,
+            incStep: this._strokeIncStep,
         });
+        this._strokesBuffer = buffer;
+        if (!this._strokeCntBuffer) throw new Error('Stroke count buffer has been destroyed');
+        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
+        if (recreated && this._pointsBuffer) this._recreateBindGroup();
     }
 
     setTimelinePos(pos: number): void {
@@ -168,62 +150,17 @@ export class StrokesGpuObject {
 
     writeAabb(aabbData: Float32Array): void {
         if (!this._strokeAabbBuffer) throw new Error('Stroke AABB buffer has been destroyed');
+        assert(aabbData, "strokeAabbData is null");
+        assert(aabbData.byteLength === 16, "strokeAabbData wrong size");
         this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, aabbData as GPUAllowSharedBufferSource);
     }
 
     clear() {
         const emptyData = new Uint8Array(4);
-        this.writeAllData({
-            pointsData: emptyData,
-            pointBufferOffset: 0,
-            strokesData: emptyData,
-            strokeBufferOffset: 0,
-            strokeCount: 0,
-            strokeAabbData: new Float32Array([0, 0, 0, 0]),
-        });
+        this.writePointRange(emptyData, 0);
+        this.writeAllStrokes(emptyData, 0);
+        this.writeAabb(new Float32Array([0, 0, 0, 0]));
         this.setTimelinePos(0);
-    }
-
-    _writeData({ pointsData, pointBufferOffset,
-        strokesData, strokeBufferOffset, strokeCount,
-        strokeAabbData,
-    }: StrokeGpuData) {
-        const pointOffset = pointBufferOffset ?? 0;
-        if (pointsData !== undefined && pointsData !== null) {
-            assert(pointOffset >= 0, "pointBufferOffset wrong")
-        }
-        assert(strokesData, "strokesData is null")
-        assert(strokeBufferOffset >= 0, "strokeBufferOffset wrong")
-        assert(strokeCount >= 0, "strokeCount wrong")
-
-        let pointsRecreated = false;
-        let strokesRecreated = false;
-        if (pointsData !== undefined && pointsData !== null) {
-            ({ buffer: this._pointsBuffer, recreated: pointsRecreated } =
-                uploadGpuData({
-                    device: this._device, buffer: this._pointsBuffer, bufferOffset: pointOffset,
-                    data: pointsData,
-                    incStep: this._pointIncStep
-                }));
-        }
-        ({ buffer: this._strokesBuffer, recreated: strokesRecreated } =
-            uploadGpuData({
-                device: this._device, buffer: this._strokesBuffer, bufferOffset: strokeBufferOffset,
-                data: strokesData,
-                incStep: this._strokeIncStep
-            }));
-
-        if (!this._strokeCntBuffer || !this._strokeAabbBuffer) {
-            throw new Error('Stroke uniform buffers have been destroyed');
-        }
-        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
-        assert(strokeAabbData, "strokeAabbData is null")
-        assert(strokeAabbData.byteLength == 16, "strokeAabbData wrong size")
-        this._device.queue.writeBuffer(this._strokeAabbBuffer, 0, strokeAabbData as GPUAllowSharedBufferSource);
-
-        if (pointsRecreated || strokesRecreated) {
-            this._recreateBindGroup()
-        }
     }
 
     getBindGroup(): GPUBindGroup | null {
