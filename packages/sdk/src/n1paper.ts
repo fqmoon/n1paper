@@ -48,7 +48,6 @@ export type PaperEvent =
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
-import { DRAWING_RENDER_MODE } from './render-policy.js';
 import { RenderFrameReason as RenderFrameReasonValue } from './render-scheduler.js';
 import { RenderScheduler } from './render-scheduler.js';
 import type { ContinuousRenderSource, RenderFrameReason } from './render-scheduler.js';
@@ -211,8 +210,6 @@ export class N1Paper {
   private _applyLayerRuntimeState(layers: readonly Layer[], activeIndex: number): void {
     layers.forEach((layer: Layer, index: number) => {
       layer.setOpacity(index === activeIndex ? 1 : 0.5);
-      layer.lastViewer?.copyFrom(layer.viewer);
-      layer.setNeedsRedraw(true);
     });
   }
 
@@ -534,60 +531,34 @@ export class N1Paper {
       timestampUs >>> 0,
       Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
     ];
-    let needsClear = false;
     const layers = this._layerManager.layers;
-    layers.forEach((layer: Layer) => { if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) { needsClear = true; layer.lastViewer.copyFrom(layer.viewer); } });
+    const viewChanged = new Set<Layer>();
+    layers.forEach((layer: Layer) => {
+      if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) viewChanged.add(layer);
+    });
+    const needsClear = viewChanged.size > 0;
     this.renderer.beginFrame(time, needsClear);
-    if (DRAWING_RENDER_MODE === 'full-rebuild') {
-      const renderLayers = new Set<Layer>();
-      if (needsClear) {
-        layers.forEach((layer: Layer) => renderLayers.add(layer));
-      }
-      if ((_reason & RenderFrameReasonValue.Ordinary) !== 0) {
-        layers.forEach((layer: Layer) => {
-          if (layer._isFullRebuildDirty()) renderLayers.add(layer);
-        });
-      }
-      if ((_reason & RenderFrameReasonValue.Continuous) !== 0) {
-        layers.forEach((layer: Layer) => {
-          if (layer._isAnimationEnabled()) renderLayers.add(layer);
-        });
-      }
-      renderLayers.forEach((layer: Layer) => {
-        if (layer._renderFullRebuild()) {
-          layer._clearColorRebuildDirty();
-          layer.setNeedsRedraw(false);
-        }
-      });
-    } else if (_reason === RenderFrameReasonValue.Continuous) {
+
+    const renderLayers = new Set<Layer>();
+    if (needsClear) layers.forEach((layer: Layer) => renderLayers.add(layer));
+    if ((_reason & RenderFrameReasonValue.Ordinary) !== 0) {
       layers.forEach((layer: Layer) => {
-        if (!layer._isAnimationEnabled()) return;
-        // During a gesture the incremental GPU object contains only the active
-        // Stroke. Clearing it for animation would discard already-rendered history.
-        if (layer._isColorRebuildDirty() || layer._hasActiveDrawing()) {
-          if (layer._renderFullRebuild()) {
-            layer._clearColorRebuildDirty();
-            layer.setNeedsRedraw(false);
-          }
-          return;
-        }
-        layer.render(true);
-        layer.setNeedsRedraw(false);
-      });
-    } else {
-      layers.forEach((layer: Layer) => {
-        if (layer._isColorRebuildDirty()) {
-          if (layer._renderFullRebuild()) {
-            layer._clearColorRebuildDirty();
-            layer.setNeedsRedraw(false);
-          }
-          return;
-        }
-        layer.render(needsClear || layer.getNeedsRedraw());
-        layer.setNeedsRedraw(false);
+        if (layer._isFullRebuildDirty()) renderLayers.add(layer);
       });
     }
-    this.renderer.compositeLayers(layers); this.renderer.endFrame(null);
+    if ((_reason & RenderFrameReasonValue.Continuous) !== 0) {
+      layers.forEach((layer: Layer) => {
+        if (layer._isAnimationEnabled()) renderLayers.add(layer);
+      });
+    }
+    try {
+      renderLayers.forEach((layer: Layer) => {
+        if (layer._renderFullRebuild()) layer.lastViewer.copyFrom(layer.viewer);
+      });
+      this.renderer.compositeLayers(layers);
+    } finally {
+      this.renderer.endFrame(null);
+    }
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
 

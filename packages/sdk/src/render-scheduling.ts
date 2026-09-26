@@ -4,17 +4,17 @@
 /**
  * Determines whether an input event needs a render frame.
  *
- * Pen input always needs a frame to display the transient drawing segment.
+ * Pen input always needs a frame to display the active transient Stroke.
  * Eraser input needs one only after the Layer has changed renderable history.
  * This is presentation policy: WASM only reports drawing-data changes.
  *
  * @param {{ type?: string }?} brush
- * @param {{ getNeedsRedraw: () => boolean }} layer
+ * @param {{ _isFullRebuildDirty: () => boolean }} layer
  * @returns {boolean}
  */
 export function shouldRequestRenderForStroke(
     brush: { type?: string } | null | undefined,
-    layer: { getNeedsRedraw(): boolean },
+    layer: { _isFullRebuildDirty(): boolean },
 ): boolean {
-    return brush?.type !== 'eraser' || layer.getNeedsRedraw();
+    return brush?.type !== 'eraser' || layer._isFullRebuildDirty();
 }

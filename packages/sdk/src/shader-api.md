@@ -33,7 +33,7 @@ fn n1_layer_color() -> vec4f;
 
 `n1_layer_color()` 返回当前 Layer 的 non-premultiplied sRGB RGBA，范围 `[0, 1]`，由默认和内置 Shader 作为最终颜色使用。旧 Layer descriptor 缺少颜色时按不透明黑色处理。
 
-`n1_stroke_count()` 返回当前 draw 可访问的 Stroke 数量，每个 Stroke 有连续的 Point range；index 不代表 GPU 地址。`n1_stroke_bounds()`、`n1_draw_bounds()` 是 Host 按 Point 半径计算的参考 bounds，并非 clipping；自定义 Material 若绘制到该范围之外，须自行扩张 raster bounds 并处理 culling。CPU eraser 仅按 Point 半径命中，自定义视觉范围可能与之不同。
+`n1_stroke_count()` 返回当前 draw 可访问的 Stroke 数量，每个 Stroke 有连续的 Point range；index 不代表 GPU 地址。当前 Layer 级 full-rebuild 路径下，该 draw 在静态时包含 history，绘制时包含 history 与 active stroke（仍由生命周期字段决定哪些 Stroke 有效）。`n1_stroke_bounds()`、`n1_draw_bounds()` 是 Host 按 Point 半径计算的参考 bounds；Layer 的 render bounds 静态时取 history AABB，绘制时取 history AABB ∪ active stroke AABB。Shader 可自行决定如何使用这些 bounds 绘制 quad，但 Host 不承诺笔画 bounds 之外的材质效果可见；扩展渲染范围所需的 material `influence` 尚未实现。CPU eraser 仅按 Point 半径命中，自定义视觉范围可能与之不同。渲染架构决策见 [完整 Layer 输入与 full-rebuild](../../../docs/adr/full-layer-rebuild.md)。
 
 `n1_stroke_created_at()` / `n1_stroke_erased_at()` 与 `n1_timeline_position()` 用于判断可见性：`created <= position && position < erased`。`n1_resolution()` 为 render target 像素尺寸；`n1_time()` 是当前 render frame 的 Unix epoch microsecond，编码为低/高 `u32`；`n1_viewer()` 返回 world-space origin 和 zoom，world Y 正向映射到 view Y 负向。动画需要在 Shader 文件头声明 `// @n1paper animation on`，否则不会持续调度帧。
 

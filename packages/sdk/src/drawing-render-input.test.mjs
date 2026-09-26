@@ -3,7 +3,6 @@
 
 import { expect, test } from 'vitest';
 import { buildTransientStrokeGpuInput } from './drawing-render-input.ts';
-import { DRAWING_RENDER_MODE } from './render-policy.ts';
 
 const SIZEOF_POINT = 12;
 const SIZEOF_STROKE = 32;
@@ -81,10 +80,6 @@ function makeExports() {
     snapshotContext,
   };
 }
-
-test('默认 drawing render mode 是 incremental，且 policy 不需要接入公开入口', () => {
-  expect(DRAWING_RENDER_MODE).toBe('incremental');
-});
 
 test('合并 history 和 active drawing，修正 point index 但保留 raw timeline 字段', () => {
   const { exports, addContext, snapshotContext } = makeExports();

@@ -29,7 +29,6 @@ const declarationFiles = [
   'paper-file/layer-file.d.ts',
   'paper-file/paper-file.d.ts',
   'render-context.d.ts',
-  'render-policy.d.ts',
   'render-scheduler.d.ts',
   'render-scheduling.d.ts',
   'runtime-types.d.ts',

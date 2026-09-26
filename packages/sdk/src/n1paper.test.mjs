@@ -55,18 +55,11 @@ vi.mock('./layer.ts', () => ({
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
       this.fullRebuildDirty = true;
-      this.colorRebuildDirty = false;
       this.color = 0x000000ff;
-      this.drawingActive = false;
-      this.needsRedraw = false;
       this.fullRebuildSucceeds = true;
-      this.incrementalRenderCalls = [];
       this.fullRebuildCalls = [];
     }
     _isFullRebuildDirty() { return this.fullRebuildDirty; }
-    _isColorRebuildDirty() { return this.colorRebuildDirty; }
-    _clearColorRebuildDirty() { this.colorRebuildDirty = false; }
-    _hasActiveDrawing() { return this.drawingActive; }
     _renderFullRebuild() {
       this.fullRebuildCalls.push('full');
       if (!this.fullRebuildSucceeds) return false;
@@ -81,8 +74,7 @@ vi.mock('./layer.ts', () => ({
     setColor(color) {
       if (this.color === color) return;
       this.color = color;
-      this.colorRebuildDirty = true;
-      this.needsRedraw = true;
+      this.fullRebuildDirty = true;
       this.onLayerColorChange?.();
     }
     async importLayerFile(file) {
@@ -97,10 +89,7 @@ vi.mock('./layer.ts', () => ({
     }
     exportLayerFile() { return this.file; }
     destroy() { this.cleaned = true; }
-    getNeedsRedraw() { return this.needsRedraw; }
-    render(clear) { this.incrementalRenderCalls.push(clear); }
     resize() {}
-    setNeedsRedraw(value) { this.needsRedraw = value; }
     setOpacity(value) { this.opacity = value; }
   },
 }));
@@ -193,12 +182,8 @@ function editor(count = 2) {
     strokeDrawing: (...args) => calls.push(['point', ...args]),
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
     strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
-    getNeedsRedraw: () => false,
     setOpacity: () => {},
-    setNeedsRedraw: () => {},
-    _isColorRebuildDirty: () => false,
-    _clearColorRebuildDirty: () => {},
-    _hasActiveDrawing: () => false,
+    _isFullRebuildDirty: () => false,
     _renderFullRebuild: () => true,
     destroy: () => {},
   });
@@ -591,7 +576,7 @@ test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总或 
   expect(createSource).toHaveBeenCalledOnce();
 });
 
-test('N1Paper 纯 continuous tick 只刷新 dynamic Layer 但始终 composite 全部 Layer', () => {
+test('N1Paper 纯 continuous tick 只重建 dynamic Layer 但始终 composite 全部 Layer', () => {
   const paper = importEditor();
   const layers = paper._layerManager.layers;
   layers[0].animationEnabled = true;
@@ -602,21 +587,21 @@ test('N1Paper 纯 continuous tick 只刷新 dynamic Layer 但始终 composite �
     endFrame: vi.fn(),
   };
   paper.renderer = renderer;
-  const dynamicRender = vi.spyOn(layers[0], 'render');
-  const staticRender = vi.spyOn(layers[1], 'render');
+  const dynamicRender = vi.spyOn(layers[0], '_renderFullRebuild');
+  const staticRender = vi.spyOn(layers[1], '_renderFullRebuild');
 
   paper._renderOnce(100, RenderFrameReason.Continuous);
 
   expect(renderer.beginFrame).toHaveBeenCalledOnce();
   expect(renderer.beginFrame.mock.calls[0][0]).toHaveLength(2);
-  expect(dynamicRender).toHaveBeenCalledWith(true);
+  expect(dynamicRender).toHaveBeenCalledOnce();
   expect(staticRender).not.toHaveBeenCalled();
   expect(renderer.compositeLayers).toHaveBeenCalledOnce();
   expect(renderer.compositeLayers).toHaveBeenCalledWith(layers);
   expect(renderer.endFrame).toHaveBeenCalledWith(null);
 });
 
-test('N1Paper ordinary 与 mixed frame 保留所有 Layer 的普通渲染路径', () => {
+test('N1Paper ordinary 与 mixed frame 按 dirty/animation work-set full-rebuild', () => {
   for (const reason of [RenderFrameReason.Ordinary, RenderFrameReason.Mixed]) {
     const paper = importEditor();
     const layers = paper._layerManager.layers;
@@ -628,8 +613,8 @@ test('N1Paper ordinary 与 mixed frame 保留所有 Layer 的普通渲染路径'
       endFrame: vi.fn(),
     };
     paper.renderer = renderer;
-    const dynamicRender = vi.spyOn(layers[0], 'render');
-    const staticRender = vi.spyOn(layers[1], 'render');
+    const dynamicRender = vi.spyOn(layers[0], '_renderFullRebuild');
+    const staticRender = vi.spyOn(layers[1], '_renderFullRebuild');
 
     paper._renderOnce(100, reason);
 
@@ -940,7 +925,7 @@ test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更
   paper.cancelStroke();
 });
 
-test('PaperLayer Layer Color emits a Paper change and selects a full Layer rebuild', () => {
+test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebuild', () => {
   const paper = importEditor();
   const activeLayer = paper.layers.active;
   const events = [];
@@ -960,29 +945,20 @@ test('PaperLayer Layer Color emits a Paper change and selects a full Layer rebui
 
   paper._renderOnce(0, RenderFrameReason.Ordinary);
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full']);
-  expect(runtimeLayer.colorRebuildDirty).toBe(false);
-  expect(runtimeLayer.getNeedsRedraw()).toBe(false);
+  expect(runtimeLayer.fullRebuildDirty).toBe(false);
 
-  // The next ordinary frame returns to incremental drawing without clearing history.
-  paper._renderOnce(0, RenderFrameReason.Ordinary);
-  expect(runtimeLayer.incrementalRenderCalls).toEqual([false]);
-
-  // Animation frames during a gesture must also rebuild history plus active drawing.
-  runtimeLayer.drawingActive = true;
+  // Animation frames use the same rebuild entry point even with active drawing.
   runtimeLayer.animationEnabled = true;
   paper._renderOnce(0, RenderFrameReason.Continuous);
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full', 'full']);
-  expect(runtimeLayer.incrementalRenderCalls).toEqual([false]);
 
   activeLayer.setColor(0xabcdefFF);
   runtimeLayer.fullRebuildSucceeds = false;
   paper._renderOnce(0, RenderFrameReason.Ordinary);
-  expect(runtimeLayer.colorRebuildDirty).toBe(true);
-  expect(runtimeLayer.getNeedsRedraw()).toBe(true);
+  expect(runtimeLayer.fullRebuildDirty).toBe(true);
   runtimeLayer.fullRebuildSucceeds = true;
   paper._renderOnce(0, RenderFrameReason.Ordinary);
-  expect(runtimeLayer.colorRebuildDirty).toBe(false);
-  expect(runtimeLayer.getNeedsRedraw()).toBe(false);
+  expect(runtimeLayer.fullRebuildDirty).toBe(false);
 });
 
 test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 对象', () => {

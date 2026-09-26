@@ -5,7 +5,6 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import breathingShaderSource from '../../app/src/templates/breathing.wgsl?raw';
 import { scanShaderAnimationDirective } from './shader-abi.ts';
 
-vi.mock('./render-policy.ts', () => ({ DRAWING_RENDER_MODE: 'full-rebuild' }));
 vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
 
 function makeViewer() {
@@ -47,21 +46,18 @@ function makeLayer(spec) {
     shaderSource,
     animationEnabled: scanShaderAnimationDirective(shaderSource).animationEnabled,
     fullCalls: [],
-    incrementalCalls: [],
-    redraw: false,
+    fullRebuildSucceeds: true,
     _isFullRebuildDirty() { return this.fullDirty; },
-    _isColorRebuildDirty() { return false; },
-    _clearColorRebuildDirty() {},
-    _hasActiveDrawing() { return false; },
     _isAnimationEnabled() { return this.animationEnabled; },
     _renderFullRebuild() {
+      if (this.viewer.left !== this.lastViewer.left
+        || this.viewer.top !== this.lastViewer.top
+        || this.viewer.zoom !== this.lastViewer.zoom) this.fullDirty = true;
       this.fullCalls.push('full');
+      if (!this.fullRebuildSucceeds) return false;
       this.fullDirty = false;
       return true;
     },
-    render(clear) { this.incrementalCalls.push(clear); },
-    getNeedsRedraw() { return this.redraw; },
-    setNeedsRedraw(value) { this.redraw = value; },
     setOpacity() {},
     getBrush() { return { type: 'brush' }; },
     setBrush() {},
@@ -79,7 +75,7 @@ function paperWithLayers(specs) {
   return { paper, layers: entries.map(({ layer }) => layer) };
 }
 
-test('full-rebuild breathing animation 在 continuous 与 mixed 都走同一入口，dirty/animation union 各一次', () => {
+test('continuous 与 mixed 都按动画和 dirty 并集 full-rebuild，每个 Layer 最多一次', () => {
   const { paper, layers } = paperWithLayers([
     { fullDirty: true },
     { shaderSource: breathingShaderSource },
@@ -96,16 +92,16 @@ test('full-rebuild breathing animation 在 continuous 与 mixed 都走同一入�
   layers[0].fullDirty = false;
   paper._renderOnce(100, RenderFrameReason.Continuous);
   expect(layers.map((layer) => layer.fullCalls)).toEqual([[], ['full'], []]);
-  expect(layers.every((layer) => layer.incrementalCalls.length === 0)).toBe(true);
 
   layers.forEach((layer) => { layer.fullCalls.length = 0; });
   layers[0].fullDirty = true;
+  layers[0].animationEnabled = true;
   paper._renderOnce(100, RenderFrameReason.Mixed);
   expect(layers.map((layer) => layer.fullCalls)).toEqual([['full'], ['full'], []]);
   expect(layers.map((layer) => layer.fullCalls.length)).toEqual([1, 1, 0]);
 });
 
-test('full-rebuild viewer changed 时选择全部 Layer，即使没有 dirty 或 animation', () => {
+test('viewer changed 时选择全部 Layer，并仅在成功重建后确认视图快照', () => {
   const { paper, layers } = paperWithLayers([{}, {}, {}]);
   layers[1].viewer.left = 3;
 
@@ -114,4 +110,25 @@ test('full-rebuild viewer changed 时选择全部 Layer，即使没有 dirty 或
   expect(layers.map((layer) => layer.fullCalls)).toEqual([['full'], ['full'], ['full']]);
   expect(renderer.beginFrame).toHaveBeenCalledWith(expect.any(Array), true);
   expect(renderer.compositeLayers).toHaveBeenCalledWith(layers);
+  expect(layers.every((layer) => layer.lastViewer.left === layer.viewer.left)).toBe(true);
+});
+
+test('full-rebuild 失败保留 dirty 与旧 view 快照，后续帧可重试', () => {
+  const { paper, layers } = paperWithLayers([{}, {}]);
+  layers[0].viewer.left = 9;
+  layers[0].fullRebuildSucceeds = false;
+
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+
+  expect(layers[0].fullDirty).toBe(true);
+  expect(layers[0].lastViewer.left).toBe(0);
+  expect(layers[1].lastViewer.left).toBe(0);
+  expect(renderer.beginFrame).toHaveBeenCalledWith(expect.any(Array), true);
+
+  layers[0].fullRebuildSucceeds = true;
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+
+  expect(layers[0].fullDirty).toBe(false);
+  expect(layers[0].lastViewer.left).toBe(9);
+  expect(layers[0].fullCalls).toEqual(['full', 'full']);
 });

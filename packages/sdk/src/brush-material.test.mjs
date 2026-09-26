@@ -35,6 +35,7 @@ vi.mock('./layer.ts', () => ({
       this.lastViewer = { copyFrom: () => {} };
       this.file = null;
       this.destroyed = false;
+      this.fullRebuildDirty = true;
       this.index = runtime.nextLayer++;
       this.brush = { type: 'brush', baseWidth: 0.01 };
       this.brushMaterial = createBrushMaterial({
@@ -42,7 +43,10 @@ vi.mock('./layer.ts', () => ({
           if (this.destroyed) throw new Error('Layer has been destroyed');
         },
         isStrokeActive: () => Boolean(isPaperStrokeActive?.()),
-        onMaterialChange,
+        onMaterialChange: () => {
+          this.fullRebuildDirty = true;
+          onMaterialChange?.();
+        },
       });
     }
 
@@ -84,10 +88,10 @@ vi.mock('./layer.ts', () => ({
     strokeDrawing() {}
     strokeEnd() { return false; }
     strokeCancel() { return false; }
-    getNeedsRedraw() { return false; }
-    render() {}
+    _isFullRebuildDirty() { return this.fullRebuildDirty; }
+    _isAnimationEnabled() { return false; }
+    _renderFullRebuild() { this.fullRebuildDirty = false; return true; }
     resize() {}
-    setNeedsRedraw() {}
     setOpacity(value) { this.opacity = value; }
     destroy() { this.destroyed = true; }
   },
