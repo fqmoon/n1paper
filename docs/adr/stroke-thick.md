@@ -42,11 +42,15 @@ radius = baseWidth × pressureFactor × speedFactor
 
 缺失 pressure 以 `-1` 表示；实际 pressure 必须是有限 `[0, 1]` 值，App 在计算半径时拒绝非法值。速度规范化规则为：NaN、`-Infinity` 和负值映射为 `0`，`+Infinity` 和大于 `7` 的值映射为 `7`。这是 App 的计算规则，SDK 不再根据 pressure 或速度重算半径。
 
-SDK 的 Point 仅包含 `x`、`y`、`radius`。pressure、viewportSpeed、tilt、orientation、timestamp 与 color 均不存入 Point，Shader API v5 也不能读取这些 Point 输入属性；Layer 独立持有 color 与 Material。默认 Material 的单点半径直接取 Point `radius`；Segment 使用中心线最近参数线性插值端点位置与半径。严格变半径圆扫掠 SDF 留待后续单独处理。
+SDK 的 Point 仅包含 `x`、`y`、`radius`。pressure、viewportSpeed、tilt、orientation、timestamp 与 color 均不存入 Point，Shader API v5 也不能读取这些 Point 输入属性；Layer 独立持有 color 与 Material。默认 Material 的单点半径直接取 Point `radius`；Segment 使用中心线最近参数线性插值端点位置与半径。
+
+### 3. Segment 几何精度
+
+当前 `nearest_k + lerp(radius)` 算法是近似，不是严格的变半径圆扫掠并集 SDF。半径沿 Segment 变化时，距离最小的圆盘参数未必等于离中心线最近的参数；端点圆盘覆盖及过渡附近可能出现距离或 coverage 失真。本决策接受当前近似，不要求实现精确变半径 SDF；如需提升精度，应另行研究目标几何、距离定义与性能。CPU/WASM eraser 的 Segment 命中与默认 Shader Segment 几何一致性不在本决策承诺范围内。
 
 当前 PNTS v4 每点保存三个 `f32`（12 bytes），旧 PNTS v3 不自动迁移；现役 Shader API 为 v5。旧 Shader 若访问已移除的 Point 属性，需自行迁移。
 
-### 3. 输入样本边界
+### 4. 输入样本边界
 
 展开 `getCoalescedEvents()` 时，所有原始 coalesced sample 都必须保留，并按照原始顺序进入 Point 序列；不得为了速度或宽度稳定性而丢弃、插值或重排原始 sample。`pointerup` endpoint 的补齐语义保持不变。
 
