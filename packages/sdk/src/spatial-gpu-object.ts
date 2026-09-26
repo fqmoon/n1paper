@@ -72,13 +72,14 @@ export class SpatialGpuObject {
     }
 
     setQueryStrokeCount(exports: N1PaperRuntimeExports, historyContext: number): void {
-        if (typeof exports.sd_spatial_get_stroke_bvh_root !== 'function') {
+        if (typeof exports.sd_spatial_get_stroke_bvh_root !== 'function'
+            || typeof exports.sd_spatial_get_indexed_stroke_count !== 'function') {
             this.disableQuery();
             return;
         }
         this._queryRoot = exports.sd_spatial_get_stroke_bvh_root(historyContext);
         const enabled = this._available && this._useBvhForDebug;
-        this._writeMetadata(exports.sd_get_stroke_count(historyContext), enabled, this._queryRoot);
+        this._writeMetadata(exports.sd_spatial_get_indexed_stroke_count(historyContext), enabled, this._queryRoot);
     }
 
     /** Internal test/debug switch for brute-force versus BVH comparisons. */

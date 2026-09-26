@@ -104,7 +104,7 @@ uint32_t StrokeContext_create_stroke(StrokeContext *ctx)
 {
     if (!ctx)
         return -1;
-    SpatialIndex_invalidate(&ctx->spatial_index);
+    /* Appending a new stroke leaves the indexed history prefix unchanged. */
     const uint32_t stroke_id = utarray_len(&ctx->strokes);
     utarray_extend_back(&ctx->strokes);
 
@@ -123,13 +123,15 @@ void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, f
     if (!ctx)
         return;
 
-    SpatialIndex_invalidate(&ctx->spatial_index);
     uint32_t stroke_count = StrokeContext_get_stroke_count(ctx);
     if (stroke_count == 0)
     {
         return;
     }
     uint32_t stroke_id = stroke_count - 1;
+    /* Editing an indexed stroke changes its BVH bounds/segments. */
+    if (stroke_id < ctx->spatial_index.indexed_stroke_count)
+        SpatialIndex_invalidate(&ctx->spatial_index);
     Stroke *stroke = StrokeContext_get_stroke_at(ctx, stroke_id);
     if (stroke)
     {
@@ -211,7 +213,6 @@ void StrokeContext_concat(StrokeContext *dst, const StrokeContext *src)
 
     dst->timeline.pos += 1;
     dst->timeline.end = dst->timeline.pos;
-    SpatialIndex_rebuild(&dst->spatial_index, dst);
 }
 
 void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max)

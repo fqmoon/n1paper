@@ -13,6 +13,8 @@ import type { BrushMaterial } from './brush-material.js';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
+const BVH_REBUILD_POINT_THRESHOLD = 512;
+
 interface BrushMaterialWithCommit extends BrushMaterial {
     _commitShaderSource(
         source: string,
@@ -79,6 +81,7 @@ export class Layer {
     private _strokeStartHistoryPointCount = 0;
     private _strokeStartHistoryStrokeCount = 0;
     private _uploadedActivePointCount = 0;
+    private _unindexedPointCount = 0;
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
     private readonly _onMaterialChange?: () => void;
@@ -581,6 +584,8 @@ export class Layer {
             this._strokeStartHistoryPointCount = exports.sd_get_point_count(this._wasmCtx);
             this._strokeStartHistoryStrokeCount = exports.sd_get_stroke_count(this._wasmCtx);
             this._uploadedActivePointCount = 0;
+            this._unindexedPointCount = exports.sd_spatial_is_available(this._wasmCtx)
+                ? 0 : exports.sd_get_point_count(this._wasmCtx);
             this._markFullRebuildDirty();
             exports.sd_clear_strokecontext(this._wasmDrawingCtx);
             exports.sd_delete_strokecontext(oldCtx);
@@ -691,6 +696,7 @@ export class Layer {
 
         // The final pointer event may not have had a frame; append only points not uploaded yet.
         this._uploadActivePointTail();
+        const committedPointCount = exports.sd_get_point_count(this._wasmDrawingCtx);
 
         // 1. Concat/append the drawing stroke to the history context
         exports.sd_concat_strokecontext(this._wasmCtx, this._wasmDrawingCtx);
@@ -699,7 +705,11 @@ export class Layer {
         // timeline_commit_stroke may modify old strokes' times; refresh all stroke metadata.
         this._writeHistoryStrokesAndBounds();
 
-        this._syncSpatialIndex();
+        this._unindexedPointCount += committedPointCount;
+        if (this._unindexedPointCount >= BVH_REBUILD_POINT_THRESHOLD) {
+            if (exports.sd_spatial_rebuild(this._wasmCtx)) this._unindexedPointCount = 0;
+            this._syncSpatialIndex();
+        }
 
         // 5. Clean up
         this._currentDrawingStrokeId = null;
@@ -821,6 +831,7 @@ export class Layer {
         this._strokeStartHistoryPointCount = 0;
         this._strokeStartHistoryStrokeCount = 0;
         this._uploadedActivePointCount = 0;
+        this._unindexedPointCount = 0;
         if (this._wasmCtx) exports.sd_clear_strokecontext(this._wasmCtx);
         if (this._wasmDrawingCtx) exports.sd_clear_strokecontext(this._wasmDrawingCtx);
 

@@ -158,6 +158,16 @@ SD_API uint32_t sd_spatial_get_stroke_bvh_root(const StrokeContext *ctx)
     return ctx ? ctx->spatial_index.stroke_bvh_root : SD_SPATIAL_INVALID_NODE;
 }
 
+SD_API uint32_t sd_spatial_get_indexed_stroke_count(const StrokeContext *ctx)
+{
+    return ctx ? ctx->spatial_index.indexed_stroke_count : 0;
+}
+
+SD_API bool sd_spatial_rebuild(StrokeContext *ctx)
+{
+    return ctx && SpatialIndex_rebuild(&ctx->spatial_index, ctx);
+}
+
 SD_API uint32_t sd_spatial_get_generation(const StrokeContext *ctx)
 {
     return ctx ? ctx->spatial_index.generation : 0;

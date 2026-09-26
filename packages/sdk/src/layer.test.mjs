@@ -104,6 +104,9 @@ beforeAll(async () => {
                 sd_get_point_at: () => 0,
                 sd_delete_strokecontext: () => {},
                 sd_concat_strokecontext: () => {},
+                sd_spatial_rebuild: () => 1,
+                sd_spatial_is_available: () => 1,
+                sd_spatial_get_indexed_stroke_count: () => 0,
                 sd_erase_mark: () => true,
                 sd_erase_flush: () => false,
                 sd_timeline_get_visible_pos: () => 0,
@@ -843,6 +846,45 @@ test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
     expect(layer.destroyed).toBe(true);
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
+});
+
+test('提交累计达到 512 points 才 rebuild；失败保留计数，cancel 与 clear 不计入', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const exports = mockWasmModule.instance.exports;
+    const originalGetCount = exports.sd_get_point_count;
+    let drawingPoints = 256;
+    exports.sd_get_point_count = (ctx) => ctx === layer._wasmDrawingCtx ? drawingPoints : 1;
+    const rebuild = vi.spyOn(exports, 'sd_spatial_rebuild').mockReturnValueOnce(0).mockReturnValue(1);
+    const spatial = layer.renderContext.getSpatialGpuObj();
+    const sync = vi.spyOn(spatial, 'sync');
+    const commit = () => { layer.strokeStart(0.2, 0.2, 0.02, mockBrush); layer.strokeEnd(); };
+    try {
+        commit();
+        expect(layer._unindexedPointCount).toBe(256);
+        expect(rebuild).not.toHaveBeenCalled();
+        expect(sync).not.toHaveBeenCalled();
+        commit();
+        expect(rebuild).toHaveBeenCalledTimes(1);
+        expect(layer._unindexedPointCount).toBe(512);
+        expect(sync).toHaveBeenCalledTimes(1); // failure: update GPU fallback
+        drawingPoints = 1;
+        layer.strokeStart(0.2, 0.2, 0.02, mockBrush);
+        layer.strokeCancel();
+        expect(layer._unindexedPointCount).toBe(512);
+        commit();
+        expect(rebuild).toHaveBeenCalledTimes(2);
+        expect(layer._unindexedPointCount).toBe(0);
+        commit();
+        expect(rebuild).toHaveBeenCalledTimes(2);
+        expect(sync).toHaveBeenCalledTimes(2);
+        expect(layer._unindexedPointCount).toBe(1);
+        layer.clear();
+        expect(layer._unindexedPointCount).toBe(0);
+    } finally {
+        exports.sd_get_point_count = originalGetCount;
+        rebuild.mockRestore();
+        layer.destroy();
+    }
 });
 
 test('增量 GPU stroke 同步覆盖 start、多点 frame/end 补传、cancel 尾复用与 undo/redo metadata', () => {

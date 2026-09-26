@@ -24,6 +24,8 @@ export interface N1PaperCoreExports {
   _sd_spatial_get_stroke_segment_roots(context: number): number;
   _sd_spatial_get_stroke_segment_root_count(context: number): number;
   _sd_spatial_get_stroke_bvh_root(context: number): number;
+  _sd_spatial_get_indexed_stroke_count(context: number): number;
+  _sd_spatial_rebuild(context: number): number;
   _sd_spatial_get_generation(context: number): number;
   _sd_spatial_is_available(context: number): number;
   _sd_sizeof_spatial_segment(): number;

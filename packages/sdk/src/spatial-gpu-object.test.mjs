@@ -24,6 +24,7 @@ function createExports() {
   heap.fill(7, 16, 24);
   let generation = 1;
   let available = 1;
+  let indexedCount = 2;
   return {
     exports: {
       HEAPU8: heap,
@@ -41,10 +42,12 @@ function createExports() {
       sd_spatial_get_stroke_leaf_index_count: () => 1,
       sd_spatial_get_stroke_segment_roots: () => 144,
       sd_spatial_get_stroke_segment_root_count: () => 2,
-      sd_get_stroke_count: () => 2,
+      sd_get_stroke_count: () => 4,
+      sd_spatial_get_indexed_stroke_count: () => indexedCount,
       sd_spatial_get_stroke_bvh_root: () => 0,
     },
-    fail() { available = 0; generation++; },
+    setIndexedCount(count) { indexedCount = count; },
+    fail() { available = 0; indexedCount = 0; generation++; },
   };
 }
 
@@ -62,15 +65,21 @@ test('仅 generation 变化时上传 Spatial storage，metadata 支持 history/a
   spatial.sync(source.exports, 1);
   spatial.setQueryStrokeCount(source.exports, 1);
   expect(queue.writeBuffer.mock.calls.length).toBe(initialWrites + 6);
+  expect([...queue.writeBuffer.mock.calls.at(-1)[2]]).toEqual([0, 2, 1, 1]);
 
   // Animation and timeline renders only reapply this unchanged query range.
   for (let frame = 0; frame < 60; frame++) spatial.setQueryStrokeCount(source.exports, 1);
   expect(queue.writeBuffer.mock.calls.length).toBe(initialWrites + 6);
+  source.setIndexedCount(3);
+  spatial.setQueryStrokeCount(source.exports, 1);
+  expect([...queue.writeBuffer.mock.calls.at(-1)[2]]).toEqual([0, 3, 1, 1]);
+  source.setIndexedCount(2);
+  spatial.setQueryStrokeCount(source.exports, 1);
 
   source.fail();
   spatial.sync(source.exports, 1);
   spatial.setQueryStrokeCount(source.exports, 1);
-  expect(queue.writeBuffer.mock.calls.length).toBe(initialWrites + 12);
+  expect(queue.writeBuffer.mock.calls.length).toBe(initialWrites + 14);
   const metadata = queue.writeBuffer.mock.calls.at(-1)[2];
   expect([...metadata]).toEqual([0xFFFFFFFF, 0, 0, 2]);
   spatial.destroy();

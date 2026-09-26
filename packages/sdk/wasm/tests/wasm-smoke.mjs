@@ -57,6 +57,10 @@ e.sd_add_point(spatialDrawing, 0, 0, 1);
 e.sd_add_point(spatialDrawing, 1, 2, 2);
 e.sd_add_point(spatialDrawing, 2, 0, 3);
 e.sd_concat_strokecontext(spatial, spatialDrawing);
+if (e.sd_spatial_get_indexed_stroke_count(spatial) !== 0 || e.sd_spatial_get_segment_count(spatial) !== 0
+    || !e.sd_spatial_rebuild(spatial) || e.sd_spatial_get_indexed_stroke_count(spatial) !== 1) {
+    throw new Error('WASM SpatialIndex deferred rebuild failed');
+}
 if (!e.sd_spatial_is_available(spatial) || e.sd_sizeof_spatial_segment() !== 8 || e.sd_sizeof_spatial_bvh_node() !== 48
     || e.sd_spatial_get_segment_count(spatial) !== 2 || e.sd_spatial_get_stroke_bvh_node_count(spatial) !== 1
     || e.sd_spatial_get_segment_bvh_node_count(spatial) !== 1 || e.sd_spatial_get_stroke_segment_root_count(spatial) !== 1
@@ -64,7 +68,7 @@ if (!e.sd_spatial_is_available(spatial) || e.sd_sizeof_spatial_segment() !== 8 |
     throw new Error('WASM SpatialIndex ABI mismatch');
 }
 e.sd_clear_strokecontext(spatial);
-if (!e.sd_spatial_is_available(spatial) || e.sd_spatial_get_segment_count(spatial) !== 0
+if (!e.sd_spatial_is_available(spatial) || e.sd_spatial_get_indexed_stroke_count(spatial) !== 0 || e.sd_spatial_get_segment_count(spatial) !== 0
     || e.sd_spatial_get_stroke_segment_root_count(spatial) !== 0
     || (e.sd_spatial_get_stroke_bvh_root(spatial) >>> 0) !== 0xFFFFFFFF) {
     throw new Error('WASM SpatialIndex clear failed');

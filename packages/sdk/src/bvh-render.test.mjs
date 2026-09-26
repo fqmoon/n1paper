@@ -52,6 +52,7 @@ function spatialExports() {
     sd_spatial_get_stroke_segment_roots: () => 180,
     sd_spatial_get_stroke_segment_root_count: () => 1,
     sd_spatial_get_stroke_bvh_root: () => 0,
+    sd_spatial_get_indexed_stroke_count: () => 1,
     sd_get_stroke_count: () => 1,
   };
 }
@@ -77,7 +78,7 @@ async function pixels(renderer, raw, spatial, uniforms) {
   return result;
 }
 
-function createScene(paths) {
+function createScene(paths, indexedCount = paths.length) {
   const points = paths.flatMap((path) => path.points);
   const pointData = new Uint8Array(points.length * 12);
   points.forEach((point, index) => pointData.set(pointBytes(point[0], point[1], point[2] ?? 0.04), index * 12));
@@ -117,11 +118,13 @@ function createScene(paths) {
     new Float32Array(strokes.buffer, strokeIndex * 32 + 8, 4).set([minX, minY, maxX, maxY]);
     view.setUint32(24, path.createdAt ?? 0, true); view.setUint32(28, path.erasedAt ?? INVALID_NODE, true);
     const begin = segments.length;
-    for (let index = 0; index + 1 < path.points.length; index++) segments.push({ stroke: strokeIndex, first: pointBegin + index });
+    if (strokeIndex < indexedCount) {
+      for (let index = 0; index + 1 < path.points.length; index++) segments.push({ stroke: strokeIndex, first: pointBegin + index });
+    }
     if (segments.length > begin) segmentRoots[strokeIndex] = buildSegmentNode(begin, segments.length - begin);
     pointBegin += path.points.length;
   });
-  const topItems = paths.map((path, strokeIndex) => {
+  const topItems = paths.slice(0, indexedCount).map((path, strokeIndex) => {
     const root = segmentRoots[strokeIndex];
     if (root !== INVALID_NODE) return { strokeIndex, ...segmentNodes[root] };
     const point = path.points[0]; return { strokeIndex, minX: point[0], minY: point[1], maxX: point[0], maxY: point[1], radius: point[2] ?? 0.04 };
@@ -148,16 +151,16 @@ function createScene(paths) {
   const place = (data) => { const pointer = cursor; heap.set(data, pointer); cursor += (data.length + 3) & ~3; return pointer; };
   const nodeData = (nodes) => { const bytes = new Uint8Array(nodes.length * 48); nodes.forEach((node, index) => { const view = new DataView(bytes.buffer, index * 48, 48); view.setFloat32(0, node.minX, true); view.setFloat32(4, node.minY, true); view.setFloat32(8, node.maxX, true); view.setFloat32(12, node.maxY, true); view.setFloat32(16, node.radius, true); view.setUint32(20, node.left, true); view.setUint32(24, node.right, true); view.setUint32(28, node.begin, true); view.setUint32(32, node.count, true); }); return bytes; };
   const segmentBytes = new Uint8Array(segments.length * 8); segments.forEach((segment, index) => new Uint32Array(segmentBytes.buffer, index * 8, 2).set([segment.stroke, segment.first]));
-  const exports = { HEAPU8: heap, sd_spatial_get_generation: () => 1, sd_spatial_is_available: () => 1, sd_spatial_get_segments: () => place(segmentBytes), sd_spatial_get_segment_count: () => segments.length, sd_sizeof_spatial_segment: () => 8, sd_spatial_get_stroke_bvh_nodes: () => place(nodeData(strokeNodes)), sd_spatial_get_stroke_bvh_node_count: () => strokeNodes.length, sd_spatial_get_segment_bvh_nodes: () => place(nodeData(segmentNodes)), sd_spatial_get_segment_bvh_node_count: () => segmentNodes.length, sd_sizeof_spatial_bvh_node: () => 48, sd_spatial_get_stroke_leaf_indices: () => place(new Uint8Array(new Uint32Array(leafIndices).buffer)), sd_spatial_get_stroke_leaf_index_count: () => leafIndices.length, sd_spatial_get_stroke_segment_roots: () => place(new Uint8Array(segmentRoots.buffer)), sd_spatial_get_stroke_segment_root_count: () => segmentRoots.length, sd_spatial_get_stroke_bvh_root: () => topRoot, sd_get_stroke_count: () => paths.length };
+  const exports = { HEAPU8: heap, sd_spatial_get_generation: () => 1, sd_spatial_is_available: () => 1, sd_spatial_get_segments: () => place(segmentBytes), sd_spatial_get_segment_count: () => segments.length, sd_sizeof_spatial_segment: () => 8, sd_spatial_get_stroke_bvh_nodes: () => place(nodeData(strokeNodes)), sd_spatial_get_stroke_bvh_node_count: () => strokeNodes.length, sd_spatial_get_segment_bvh_nodes: () => place(nodeData(segmentNodes)), sd_spatial_get_segment_bvh_node_count: () => segmentNodes.length, sd_sizeof_spatial_bvh_node: () => 48, sd_spatial_get_stroke_leaf_indices: () => place(new Uint8Array(new Uint32Array(leafIndices).buffer)), sd_spatial_get_stroke_leaf_index_count: () => leafIndices.length, sd_spatial_get_stroke_segment_roots: () => place(new Uint8Array(segmentRoots.buffer)), sd_spatial_get_stroke_segment_root_count: () => segmentRoots.length, sd_spatial_get_stroke_bvh_root: () => topRoot, sd_spatial_get_indexed_stroke_count: () => indexedCount, sd_get_stroke_count: () => paths.length };
   // Resolve pointers once; Emscripten APIs return stable pointers during one upload snapshot.
   Object.entries(exports).forEach(([key, value]) => { if (typeof value === 'function' && /^sd_spatial_get_(segments|stroke_bvh_nodes|segment_bvh_nodes|stroke_leaf_indices|stroke_segment_roots)$/.test(key)) { const pointer = value(); exports[key] = () => pointer; } });
   return { pointData, strokes, exports };
 }
 
-async function compareScene(paths, benchmark = false) {
+async function compareScene(paths, benchmark = false, indexedCount = paths.length) {
   const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
   const renderer = new WebGPURenderer(canvas); await renderer.init(); renderer.resize(WIDTH, HEIGHT);
-  const scene = createScene(paths);
+  const scene = createScene(paths, indexedCount);
   const raw = new StrokesGpuObject(renderer.device, scene.pointData.byteLength, scene.strokes.byteLength);
   const aabb = [Infinity, Infinity, -Infinity, -Infinity];
   paths.forEach((_path, index) => {
@@ -268,6 +271,15 @@ test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出�
   expect(bvh).toEqual(brute);
 });
 
+test('旧 BVH prefix、committed suffix 与 active stroke 的像素等同全量线性查询', async () => {
+  const { bvh, brute } = await compareScene([
+    { points: [[0.12, -0.2, 0.045], [0.88, -0.2, 0.045]] },
+    { points: [[0.2, -0.5, 0.06], [0.8, -0.5, 0.06]] },
+    { points: [[0.5, -0.8, 0.08]] },
+  ], false, 1);
+  expect(bvh).toEqual(brute);
+});
+
 test('near-first 遍历多层 stroke/segment BVH 后仍保持重叠区域像素一致', async () => {
   const crossing = Array.from({ length: 17 }, (_, index) => [
     0.1 + index * 0.04, index % 2 ? -0.3 : -0.7, 0.025,
@@ -318,6 +330,7 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
     sd_spatial_get_stroke_segment_roots: () => 0,
     sd_spatial_get_stroke_segment_root_count: () => 0,
     sd_spatial_get_stroke_bvh_root: () => INVALID_NODE,
+    sd_spatial_get_indexed_stroke_count: () => 0,
     sd_get_stroke_count: () => 1,
   };
   spatial.sync(exports, 1);

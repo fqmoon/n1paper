@@ -239,9 +239,11 @@ static void test_spatial_index_build_and_lifecycle(void)
 {
     StrokeContext *ctx = StrokeContext_new();
     assert(ctx && ctx->spatial_index.available);
-    add_polyline(ctx, 0.0f, 6);  /* five segments: odd split at the root */
+    add_polyline(ctx, 0.0f, 6);  /* five segments fit within one leaf */
     add_polyline(ctx, 20.0f, 1); /* a point-only Stroke remains queryable */
     add_polyline(ctx, 40.0f, 2);
+    assert(ctx->spatial_index.indexed_stroke_count == 0);
+    assert(SpatialIndex_rebuild(&ctx->spatial_index, ctx));
 
     const SpatialIndex *index = &ctx->spatial_index;
     assert(index->available);
@@ -250,7 +252,7 @@ static void test_spatial_index_build_and_lifecycle(void)
     assert(index->stroke_segment_roots[0] != SD_SPATIAL_INVALID_NODE);
     assert(index->stroke_segment_roots[1] == SD_SPATIAL_INVALID_NODE);
     assert(index->stroke_segment_roots[2] != SD_SPATIAL_INVALID_NODE);
-    assert(index->segment_bvh_node_count == 4);
+    assert(index->segment_bvh_node_count == 2);
     assert_segment_tree(index, index->stroke_segment_roots[0], 0, 5);
     assert_segment_tree(index, index->stroke_segment_roots[2], 5, 1);
 
@@ -293,6 +295,7 @@ static void test_spatial_index_build_and_lifecycle(void)
         StrokeContext_get_point_count(ctx), 12, strokes, strokes_length,
         StrokeContext_get_stroke_count(ctx), 16) == 0);
     assert(decoded->spatial_index.available);
+    assert(decoded->spatial_index.indexed_stroke_count == 3);
     assert(decoded->spatial_index.segment_count == index->segment_count);
     assert(decoded->spatial_index.stroke_leaf_index_count == index->stroke_leaf_index_count);
     free(points);
@@ -302,6 +305,7 @@ static void test_spatial_index_build_and_lifecycle(void)
     StrokeContext_clear(ctx);
     assert(ctx->spatial_index.available);
     assert(ctx->spatial_index.segment_count == 0);
+    assert(ctx->spatial_index.indexed_stroke_count == 0);
     assert(ctx->spatial_index.segment_bvh_node_count == 0);
     assert(ctx->spatial_index.stroke_bvh_root == SD_SPATIAL_INVALID_NODE);
     StrokeContext_delete(ctx);
@@ -310,17 +314,48 @@ static void test_spatial_index_build_and_lifecycle(void)
 static void test_spatial_index_allocation_failure_falls_back(void)
 {
     StrokeContext *ctx = history();
+    assert(SpatialIndex_rebuild(&ctx->spatial_index, ctx));
     assert(ctx->spatial_index.available);
     ctx->spatial_index.force_allocation_failure = true;
     add_polyline(ctx, 100.0f, 2);
     assert(StrokeContext_get_stroke_count(ctx) == 3);
+    assert(ctx->spatial_index.available);
+    assert(ctx->spatial_index.indexed_stroke_count == 2);
+    assert(!SpatialIndex_rebuild(&ctx->spatial_index, ctx));
     assert(!ctx->spatial_index.available);
+    assert(ctx->spatial_index.indexed_stroke_count == 0);
     assert(ctx->spatial_index.segment_count == 0);
 
     ctx->spatial_index.force_allocation_failure = false;
     assert(SpatialIndex_rebuild(&ctx->spatial_index, ctx));
     assert(ctx->spatial_index.available);
     assert(ctx->spatial_index.segment_count == 3);
+    assert(ctx->spatial_index.indexed_stroke_count == 3);
+    StrokeContext_delete(ctx);
+}
+
+static void test_spatial_index_prefix_survives_append(void)
+{
+    StrokeContext *ctx = history();
+    assert(ctx->spatial_index.indexed_stroke_count == 0);
+    assert(SpatialIndex_rebuild(&ctx->spatial_index, ctx));
+    const uint32_t generation = ctx->spatial_index.generation;
+    const SdBvhNode *nodes = ctx->spatial_index.stroke_bvh_nodes;
+
+    add_polyline(ctx, 40.0f, 2);
+    add_polyline(ctx, 60.0f, 1);
+    assert(ctx->spatial_index.available);
+    assert(ctx->spatial_index.generation == generation);
+    assert(ctx->spatial_index.stroke_bvh_nodes == nodes);
+    assert(ctx->spatial_index.indexed_stroke_count == 2);
+    assert(StrokeContext_get_stroke_count(ctx) == 4);
+
+    assert(SpatialIndex_rebuild(&ctx->spatial_index, ctx));
+    assert(ctx->spatial_index.indexed_stroke_count == 4);
+    assert(ctx->spatial_index.generation == generation + 1);
+    StrokeContext_last_stroke_add_point(ctx, 61.0f, 0.0f, 1.0f);
+    assert(!ctx->spatial_index.available);
+    assert(ctx->spatial_index.indexed_stroke_count == 0);
     StrokeContext_delete(ctx);
 }
 
@@ -333,5 +368,6 @@ int main(void)
     test_empty_erase_after_undo_keeps_redo_branch();
     test_spatial_index_build_and_lifecycle();
     test_spatial_index_allocation_failure_falls_back();
+    test_spatial_index_prefix_survives_append();
     return 0;
 }

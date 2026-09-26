@@ -85,6 +85,8 @@ extern "C"
     SD_API const uint32_t *sd_spatial_get_stroke_segment_roots(const StrokeContext *ctx);
     SD_API uint32_t sd_spatial_get_stroke_segment_root_count(const StrokeContext *ctx);
     SD_API uint32_t sd_spatial_get_stroke_bvh_root(const StrokeContext *ctx);
+    SD_API uint32_t sd_spatial_get_indexed_stroke_count(const StrokeContext *ctx);
+    SD_API bool sd_spatial_rebuild(StrokeContext *ctx);
     SD_API uint32_t sd_spatial_get_generation(const StrokeContext *ctx);
     SD_API bool sd_spatial_is_available(const StrokeContext *ctx);
     SD_API uint32_t sd_sizeof_spatial_segment();

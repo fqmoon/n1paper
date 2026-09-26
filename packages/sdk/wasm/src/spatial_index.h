@@ -59,6 +59,8 @@ typedef struct
     uint32_t stroke_segment_root_capacity;
 
     uint32_t stroke_bvh_root;
+    /* Complete history prefix represented by the current BVH. */
+    uint32_t indexed_stroke_count;
     uint32_t generation;
     bool available;
 

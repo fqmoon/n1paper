@@ -43,6 +43,7 @@ static void release_data(SpatialIndex *index)
     index->stroke_segment_root_count = 0;
     index->stroke_segment_root_capacity = 0;
     index->stroke_bvh_root = SD_SPATIAL_INVALID_NODE;
+    index->indexed_stroke_count = 0;
 }
 
 void SpatialIndex_init(SpatialIndex *index)
@@ -332,13 +333,13 @@ bool SpatialIndex_rebuild(SpatialIndex *index, const StrokeContext *ctx)
 
     const uint32_t stroke_count = StrokeContext_get_stroke_count(ctx);
     bool ok = allocate_roots(&replacement, stroke_count);
-    uint32_t indexed_stroke_count = 0;
+    uint32_t drawable_stroke_count = 0;
     for (uint32_t stroke_index = 0; ok && stroke_index < stroke_count; stroke_index++)
     {
         const Stroke *stroke = StrokeContext_get_stroke_at(ctx, stroke_index);
         if (!stroke || stroke->point_count == 0)
             continue;
-        indexed_stroke_count++;
+        drawable_stroke_count++;
         if (stroke->point_count < 2)
             continue;
 
@@ -359,12 +360,12 @@ bool SpatialIndex_rebuild(SpatialIndex *index, const StrokeContext *ctx)
     }
 
     StrokeBuildItem *items = NULL;
-    if (ok && indexed_stroke_count > 0)
+    if (ok && drawable_stroke_count > 0)
     {
-        if (replacement.force_allocation_failure || indexed_stroke_count > SIZE_MAX / sizeof(*items))
+        if (replacement.force_allocation_failure || drawable_stroke_count > SIZE_MAX / sizeof(*items))
             ok = false;
         else
-            items = malloc((size_t)indexed_stroke_count * sizeof(*items));
+            items = malloc((size_t)drawable_stroke_count * sizeof(*items));
         if (!items)
             ok = false;
     }
@@ -412,6 +413,7 @@ bool SpatialIndex_rebuild(SpatialIndex *index, const StrokeContext *ctx)
     }
 
     release_data(index);
+    replacement.indexed_stroke_count = stroke_count;
     replacement.generation = next_generation;
     replacement.force_allocation_failure = index->force_allocation_failure;
     *index = replacement;
