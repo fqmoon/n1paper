@@ -4,20 +4,17 @@
 export interface BrushOptions {
     name?: string;
     baseWidth?: number;
-    color?: number;
     type?: string;
 }
 
 export class Brush {
     name: string;
     baseWidth: number;
-    color: number;
     type: string;
 
-    constructor({ name = 'Default Brush', baseWidth = 0.003, color = 0x000000FF, type = 'brush' }: BrushOptions = {}) {
+    constructor({ name = 'Default Brush', baseWidth = 0.003, type = 'brush' }: BrushOptions = {}) {
         this.name = name;
         this.baseWidth = baseWidth;
-        this.color = color;
         this.type = type;
     }
 

@@ -500,14 +500,13 @@ export function App({
       currentPaper.setBrush(new Brush({
         name: currentBrush.name,
         baseWidth: currentBrush.baseWidth,
-        color: currentBrush.color,
         type: preset.type,
       }));
     }
     setSelectedPreset(id);
   };
 
-  const updateBrush = (update: Pick<Brush, 'baseWidth' | 'color'>) => {
+  const updateBrushWidth = (baseWidth: number) => {
     if (!isPaperReady()) return;
     const currentPaper = paperRef.current;
     if (!currentPaper) return;
@@ -515,8 +514,7 @@ export function App({
     if (!currentBrush) return;
     currentPaper.setBrush(new Brush({
       name: currentBrush.name,
-      baseWidth: update.baseWidth,
-      color: update.color,
+      baseWidth,
       type: currentBrush.type,
     }));
   };
@@ -765,14 +763,7 @@ export function App({
               paper={asToolbarPaper(paper)}
               presets={Object.values(presets)}
               selectedPreset={selectedPreset}
-              onBrushWidthChange={(width) => {
-                const currentBrush = paper.activeBrush;
-                if (currentBrush) updateBrush({ baseWidth: width / 1000, color: currentBrush.color });
-              }}
-              onBrushColorChange={(color) => {
-                const currentBrush = paper.activeBrush;
-                if (currentBrush) updateBrush({ baseWidth: currentBrush.baseWidth, color: hexToU32RGBA(color) });
-              }}
+              onBrushWidthChange={(width) => updateBrushWidth(width / 1000)}
               onSelectPreset={selectPreset}
               onClearLayer={() => {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();

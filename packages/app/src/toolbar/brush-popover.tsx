@@ -10,11 +10,9 @@ import styles from './toolbar.module.css';
 interface BrushPopoverProps {
   children: ReactElement;
   width: number;
-  color: string;
   open: boolean;
   onOpenChange(open: boolean): void;
   onWidthChange(width: number): void;
-  onColorChange(color: string): void;
   onEditShader(): void;
   onOpenTemplateLibrary?(): void;
 }
@@ -22,11 +20,9 @@ interface BrushPopoverProps {
 export function BrushPopover({
   children,
   width,
-  color,
   open,
   onOpenChange,
   onWidthChange,
-  onColorChange,
   onEditShader,
   onOpenTemplateLibrary,
 }: BrushPopoverProps) {
@@ -51,10 +47,6 @@ export function BrushPopover({
                   if (Number.isFinite(nextWidth)) onWidthChange(nextWidth);
                 }}
               />
-            </label>
-            <label className={styles.brushControl}>
-              <span>Color</span>
-              <input aria-label="Color" type="color" value={color} onChange={(event) => onColorChange(event.currentTarget.value)} />
             </label>
             <div className={styles.shaderActions}>
               <button

@@ -27,8 +27,8 @@ function createFakeLayer(id: string, color: number) {
 }
 const fakeLayers = [createFakeLayer('layer-1', hexToU32RGBA('#000000')), createFakeLayer('layer-2', hexToU32RGBA('#00ff00'))];
 const brushByLayer = new Map([
-  ['layer-1', new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') })],
-  ['layer-2', new Brush({ baseWidth: 0.008, color: hexToU32RGBA('#00ff00') })],
+  ['layer-1', new Brush({ baseWidth: 0.005 })],
+  ['layer-2', new Brush({ baseWidth: 0.008 })],
 ]);
 const paperListeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
 const emitPaperEvent = (type: 'contentchange' | 'viewchange') => paperListeners.get(type)?.forEach((listener) => listener());
@@ -71,12 +71,7 @@ function createToolbar() {
   const callbacks = {
     paper,
     onBrushWidthChange: (width: number) => {
-      const brush = paper.activeBrush;
-      paper.setBrush(new Brush({ baseWidth: width / 1000, color: brush.color }));
-    },
-    onBrushColorChange: (color: string) => {
-      const brush = paper.activeBrush;
-      paper.setBrush(new Brush({ baseWidth: brush.baseWidth, color: hexToU32RGBA(color) }));
+      paper.setBrush(new Brush({ baseWidth: width / 1000 }));
     },
     onClearLayer: vi.fn(),
     onEditShader: vi.fn(),
@@ -102,8 +97,8 @@ afterEach(() => {
   activeLayer = fakeLayers[0];
   fakeLayers[0].color = hexToU32RGBA('#000000');
   fakeLayers[1].color = hexToU32RGBA('#00ff00');
-  brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005, color: hexToU32RGBA('#000000') }));
-  brushByLayer.set('layer-2', new Brush({ baseWidth: 0.008, color: hexToU32RGBA('#00ff00') }));
+  brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005 }));
+  brushByLayer.set('layer-2', new Brush({ baseWidth: 0.008 }));
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -173,17 +168,14 @@ test('edits the current Brush parameters instead of Mock values', () => {
 
   act(() => black.click());
   const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  const color = document.querySelector<HTMLInputElement>('input[aria-label="Color"]')!;
   expect(width.value).toBe('5');
-  expect(color.value).toBe('#000000');
+  expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
   expect(document.querySelector('input[aria-label="Mock Width"]')).toBeNull();
 
   act(() => {
     setNativeInputValue(width, '12');
-    setNativeInputValue(color, '#ff0000');
   });
   expect(paper.activeBrush.baseWidth).toBe(0.012);
-  expect(paper.activeBrush.color).toBe(hexToU32RGBA('#ff0000'));
 });
 
 test('reflects the active Layer brush after switching layers', () => {
@@ -193,7 +185,7 @@ test('reflects the active Layer brush after switching layers', () => {
   expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('5');
   act(() => paper.layers.activate(fakeLayers[1]));
   expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('8');
-  expect(document.querySelector<HTMLInputElement>('input[aria-label="Color"]')?.value).toBe('#00ff00');
+  expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
 });
 
 test('keeps the Brush and Layer popovers mutually exclusive', () => {

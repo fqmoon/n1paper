@@ -17,7 +17,7 @@ let mockContext;
 let pipelineRequests;
 let renderPasses;
 
-const mockBrush = new Brush({ baseWidth: 0.01, color: 0xFFFFFFFF });
+const mockBrush = new Brush({ baseWidth: 0.01 });
 
 // Deliberately test-only: this is a Layer-wide shader, not a public template or API example.
 // It rasterizes the whole viewport itself and uses Layer color near the latest stroke's Point.
@@ -178,7 +178,7 @@ afterAll(() => {
 test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer.destroyed).toBe(false);
-    const brush = { type: 'brush', baseWidth: 0.02, color: 0x112233FF };
+    const brush = { type: 'brush', baseWidth: 0.02 };
     layer.setBrush(brush);
     expect(layer.getBrush()).toBe(brush);
     expect(layer._curRenderType).toBe('history');
@@ -217,14 +217,13 @@ test('Layer 将输入半径写入 drawing 和 segment 的 Point，并保留笔�
     const exports = mockWasmModule.instance.exports;
     const originalAddPoint = exports.sd_add_point;
     const calls = [];
-    const brush = new Brush({ baseWidth: 0.01, color: 0x112233FF });
+    const brush = new Brush({ baseWidth: 0.01 });
     exports.sd_add_point = (...args) => calls.push(args);
     try {
         layer.strokeStart(0.5, 0.5, 0.004, brush);
         expect(layer._strokeBrush).not.toBe(brush);
-        expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, color: 0x112233FF, type: 'brush' });
+        expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, type: 'brush' });
         brush.baseWidth = 0.02;
-        brush.color = 0x445566FF;
         expect(calls).toEqual([
             [layer._wasmDrawingCtx, 0.5, 0.5, 0.004],
             [layer._wasmSegmentCtx, 0.5, 0.5, 0.004],
@@ -232,7 +231,7 @@ test('Layer 将输入半径写入 drawing 和 segment 的 Point，并保留笔�
         expect(layer._lastTouchPoint).toEqual({ x: 0.5, y: 0.5, radius: 0.004 });
 
         layer.strokeDrawing(0.6, 0.7, 0.012, brush);
-        expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, color: 0x112233FF, type: 'brush' });
+        expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, type: 'brush' });
         expect(calls.slice(2)).toEqual([
             [layer._wasmDrawingCtx, 0.6, 0.7, 0.012],
             [layer._wasmSegmentCtx, 0.6, 0.7, 0.012],
@@ -525,6 +524,27 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(target.getOpacity()).toBe(0.4);
     expect(target.getNeedsRedraw()).toBe(true);
 
+    source.destroy();
+    target.destroy();
+});
+
+test('Layer 导入旧 Brush 颜色时恢复画笔参数，但重新导出不保留该颜色', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    source.setBrush(new Brush({ name: 'Ink', baseWidth: 0.02 }));
+    const file = source.exportLayerFile();
+    const container = decodeContainer(file);
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    expect(descriptor.brush).not.toHaveProperty('color');
+    descriptor.brush.color = 0x123456ff;
+    const legacyFile = encodeContainer({
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
+    });
+
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await target.importLayerFile(legacyFile);
+    expect(target.getBrush()).toMatchObject({ name: 'Ink', baseWidth: 0.02, type: 'brush' });
+    expect(target.getBrush()).not.toHaveProperty('color');
+    expect(decodeJsonPayload(decodeContainer(target.exportLayerFile()).payloads[0]).brush).not.toHaveProperty('color');
     source.destroy();
     target.destroy();
 });

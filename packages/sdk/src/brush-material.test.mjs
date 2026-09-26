@@ -36,7 +36,7 @@ vi.mock('./layer.ts', () => ({
       this.file = null;
       this.destroyed = false;
       this.index = runtime.nextLayer++;
-      this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
+      this.brush = { type: 'brush', baseWidth: 0.01 };
       this.brushMaterial = createBrushMaterial({
         assertAlive: () => {
           if (this.destroyed) throw new Error('Layer has been destroyed');
@@ -70,7 +70,6 @@ vi.mock('./layer.ts', () => ({
           type: this.brush.type ?? 'brush',
           version: 1,
           baseWidth: this.brush.baseWidth ?? 0.01,
-          color: this.brush.color ?? 0xFFFFFFFF,
         },
         brushMaterial: {
           type: this.brushMaterial.getType(),

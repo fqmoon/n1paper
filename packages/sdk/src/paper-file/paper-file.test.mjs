@@ -34,7 +34,7 @@ function rewriteDescriptor(input, mutate, payloads = undefined) {
 
 describe('PAPER root file', () => {
     test('keeps Layer brush parameters inside nested Layer containers', () => {
-        const brush = { name: 'Paper brush', type: 'brush', version: 1, baseWidth: 0.02, color: 0x01020304 };
+        const brush = { name: 'Paper brush', type: 'brush', version: 1, baseWidth: 0.02 };
         const layer = encodeLayerFile({
             view: { left: 1, top: 2, zoom: 1.5 },
             timeline: { pos: 0, end: 0 },

@@ -482,7 +482,6 @@ export class Layer {
                     type: this._brush.type,
                     version: 1,
                     baseWidth: this._brush.baseWidth,
-                    color: this._brush.color,
                 } satisfies BrushFileInput,
                 pointsData,
                 strokesData,
@@ -615,7 +614,6 @@ export class Layer {
         const strokeBrush = new Brush({
             name: brush.name,
             baseWidth: brush.baseWidth,
-            color: brush.color,
             type: brush.type,
         });
         this._strokeBrush = strokeBrush;

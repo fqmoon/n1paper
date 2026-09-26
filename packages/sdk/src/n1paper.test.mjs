@@ -51,7 +51,7 @@ vi.mock('./layer.ts', () => ({
         copyFrom: (other) => { this.lastViewer.left = other.left; this.lastViewer.top = other.top; this.lastViewer.zoom = other.zoom; },
       };
       this.cleaned = false;
-      this.brush = { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF };
+      this.brush = { type: 'brush', baseWidth: 0.01 };
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
       this.fullRebuildDirty = true;
@@ -186,7 +186,7 @@ function editor(count = 2) {
   const strokeTargets = [];
   const createLayer = (index) => ({
     viewer: { left: 0, top: 0, zoom: 1, viewToWorld: () => {} },
-    brush: { type: 'brush', baseWidth: 0.01, color: 0xFFFFFFFF },
+    brush: { type: 'brush', baseWidth: 0.01 },
     getBrush() { return this.brush; },
     setBrush(brush) { this.brush = brush; },
     strokeStart: (...args) => { strokeTargets.push(index); calls.push(['start', ...args]); },
@@ -417,8 +417,8 @@ test('N1Paper 在笔画期间切换当前 Brush 不影响已开始笔画', () =>
 test('N1Paper 为每个 Layer 保存独立 Brush，切换后恢复各自状态', () => {
   const { paper } = editor();
   const [first, second] = paper.layers.items;
-  const firstBrush = { type: 'brush', baseWidth: 0.01, color: 0x111111FF };
-  const secondBrush = { type: 'brush', baseWidth: 0.02, color: 0x222222FF };
+  const firstBrush = { type: 'brush', baseWidth: 0.01 };
+  const secondBrush = { type: 'brush', baseWidth: 0.02 };
 
   first.setBrush(firstBrush);
   paper.layers.activate(second);

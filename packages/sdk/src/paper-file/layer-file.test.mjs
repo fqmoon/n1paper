@@ -20,7 +20,6 @@ const brush = {
     type: 'brush',
     version: 1,
     baseWidth: 0.025,
-    color: 0x12345678,
 };
 
 function validFile(brushMaterial = material, brushData, color = 0x000000ff) {
@@ -63,6 +62,14 @@ describe('standalone layer file', () => {
         const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
         expect(descriptor.brush).toEqual(brush);
         expect(decodeLayerFile(encoded).brush).toEqual(brush);
+    });
+
+    test('reads legacy brush.color but does not retain or write it', () => {
+        const legacy = rewriteDescriptor(validFile(material, brush), (json) => { json.brush.color = 0x12345678; });
+        const decoded = decodeLayerFile(legacy);
+        expect(decoded.brush).toEqual(brush);
+        const descriptor = decodeJsonPayload(decodeContainer(validFile(material, decoded.brush)).payloads[0]);
+        expect(descriptor.brush).not.toHaveProperty('color');
     });
 
     test('writes complete material data inline without a reference', () => {
@@ -162,7 +169,6 @@ describe('standalone layer file', () => {
         ['missing type', (json) => { delete json.brush.type; }],
         ['missing version', (json) => { delete json.brush.version; }],
         ['missing base width', (json) => { delete json.brush.baseWidth; }],
-        ['missing color', (json) => { delete json.brush.color; }],
         ['null brush', (json) => { json.brush = null; }],
         ['invalid type', (json) => { json.brush.type = 1; }],
         ['unsupported type', (json) => { json.brush.type = 'marker'; }],
@@ -171,9 +177,6 @@ describe('standalone layer file', () => {
         ['zero base width', (json) => { json.brush.baseWidth = 0; }],
         ['negative base width', (json) => { json.brush.baseWidth = -1; }],
         ['non-finite base width', (json) => { json.brush.baseWidth = null; }],
-        ['invalid color type', (json) => { json.brush.color = '123'; }],
-        ['negative color', (json) => { json.brush.color = -1; }],
-        ['color outside u32', (json) => { json.brush.color = 0x100000000; }],
     ])('rejects %s brush parameter data on decode', (_name, mutate) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), mutate)))
             .toThrow(/Invalid layer file/);
@@ -227,14 +230,11 @@ describe('standalone layer file', () => {
         ['missing version', { ...brush, version: undefined }],
         ['zero version', { ...brush, version: 0 }],
         ['missing base width', { ...brush, baseWidth: undefined }],
-        ['missing color', { ...brush, color: undefined }],
         ['invalid type', { ...brush, type: 1 }],
         ['unsupported type', { ...brush, type: 'marker' }],
         ['blank type', { ...brush, type: ' ' }],
         ['invalid base width', { ...brush, baseWidth: 0 }],
         ['non-finite base width', { ...brush, baseWidth: Infinity }],
-        ['invalid color', { ...brush, color: -1 }],
-        ['color outside u32', { ...brush, color: 0x100000000 }],
     ])('rejects %s brush parameter data on encode', (_name, invalidBrush) => {
         expect(() => encodeLayerFile({
             view,
