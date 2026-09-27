@@ -274,9 +274,18 @@ test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出�
 test('旧 BVH prefix、committed suffix 与 active stroke 的像素等同全量线性查询', async () => {
   const { bvh, brute } = await compareScene([
     { points: [[0.12, -0.2, 0.045], [0.88, -0.2, 0.045]] },
-    { points: [[0.2, -0.5, 0.06], [0.8, -0.5, 0.06]] },
+    { points: [[0.2, -0.5, 0.015], [0.8, -0.5, 0.16]] },
     { points: [[0.5, -0.8, 0.08]] },
+    { points: [[0.1, -0.9, 0.02], [0.2, -0.9, 0.02]] },
   ], false, 1);
+  expect(bvh).toEqual(brute);
+});
+
+test('linear stroke AABB pruning 保留内部已有负距离时的更优命中', async () => {
+  const { bvh, brute } = await compareScene([
+    { points: [[0.5, -0.5, 0.035]] },
+    { points: [[0.25, -0.5, 0.12], [0.75, -0.5, 0.12]] },
+  ], false, 0);
   expect(bvh).toEqual(brute);
 });
 

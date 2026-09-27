@@ -43,6 +43,9 @@ fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_
     min_distance: ptr<function, f32>) {
     let stroke = n1_stroke(stroke_index);
     if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { return; }
+    let bounds = n1_stroke_bounds(stroke);
+    let bound_distance = distance_to_centerline_bounds(world_position, vec4f(bounds.min, bounds.max));
+    if (bound_distance > max(*min_distance, 0.0)) { return; }
     let begin = n1_stroke_point_begin(stroke);
     let count = n1_stroke_point_count(stroke);
     if (count == 0u) { return; }
