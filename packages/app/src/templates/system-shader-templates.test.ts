@@ -36,6 +36,9 @@ test('registers the default and breathing system templates in order', () => {
         'return vec4f(color.rgb, color.a * coverage * breathing_opacity());',
     );
     expect(breathingSource).toContain('let color = n1_layer_color();');
+    expect(breathingSource).toContain('0.5 * fwidth(min_distance)');
+    expect(breathingSource).toContain('clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0)');
+    expect(breathingSource).not.toContain('smoothstep(');
     expect(breathingSource).not.toContain('point.color');
     expect(breathingSource).not.toContain('first.color');
     expect(breathingSource).toContain(

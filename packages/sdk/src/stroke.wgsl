@@ -84,9 +84,10 @@ fn pixel_world_size(viewer: N1Viewer, resolution: vec2f) -> f32 { return 1.0 / (
 fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
     let viewer = n1_viewer();
     let resolution = n1_resolution();
-    let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
+    // The fragment AA half-width is capped at one pixel; cover its full extent.
+    let padding = pixel_world_size(viewer, resolution);
     let bounds = n1_draw_bounds();
-    return world_to_clip(vertex_for_bounds(N1Bounds(bounds.min - vec2f(anti_alias), bounds.max + vec2f(anti_alias)), vertex_index), viewer, resolution);
+    return world_to_clip(vertex_for_bounds(N1Bounds(bounds.min - vec2f(padding), bounds.max + vec2f(padding)), vertex_index), viewer, resolution);
 }
 
 @fragment
@@ -94,7 +95,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let resolution = n1_resolution();
     let viewer = n1_viewer();
     let world_position = view_to_world(position.xy / vec2f(resolution.x, -resolution.x), viewer);
-    let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
+    let pixel_size = pixel_world_size(viewer, resolution);
     let timeline_position = n1_timeline_position();
     var min_distance = 9999999.0;
 
@@ -173,7 +174,10 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         consider_stroke_linear(world_position, timeline_position, stroke_index, &min_distance);
     }
 
-    let coverage = 1.0 - smoothstep(-anti_alias, anti_alias, min_distance);
+    // Adapt the linear coverage ramp to the screen-space distance gradient.
+    // Keep it within the vertex quad's one-pixel padding.
+    let aa_width = clamp(0.5 * fwidth(min_distance), 1e-6 * pixel_size, pixel_size);
+    let coverage = clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0);
     if (coverage <= 0.0) { discard; }
     let color = n1_layer_color();
     return vec4f(color.rgb, color.a * coverage);

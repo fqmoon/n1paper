@@ -70,9 +70,10 @@ fn breathing_opacity() -> f32 {
 fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
     let viewer = n1_viewer();
     let resolution = n1_resolution();
-    let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
+    // Match the fragment's maximum AA half-width.
+    let padding = pixel_world_size(viewer, resolution);
     let bounds = n1_draw_bounds();
-    let expanded_bounds = N1Bounds(bounds.min - vec2f(anti_alias), bounds.max + vec2f(anti_alias));
+    let expanded_bounds = N1Bounds(bounds.min - vec2f(padding), bounds.max + vec2f(padding));
     return world_to_clip(vertex_for_bounds(expanded_bounds, vertex_index), viewer, resolution);
 }
 
@@ -82,18 +83,17 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let viewer = n1_viewer();
   let view_position = position.xy / vec2f(resolution.x, -resolution.x);
   let world_position = view_to_world(view_position, viewer);
-  let anti_alias = 0.5 * pixel_world_size(viewer, resolution);
+  let pixel_size = pixel_world_size(viewer, resolution);
   let timeline_position = n1_timeline_position();
   var min_distance = 9999999.0;
 
   for (var stroke_index = n1_stroke_count(); stroke_index > 0u; stroke_index -= 1u) {
-    if (min_distance <= -anti_alias) { break; }
     let stroke = n1_stroke(stroke_index - 1u);
     if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { continue; }
 
     let bounds = n1_stroke_bounds(stroke);
-    if (world_position.x < bounds.min.x - anti_alias || world_position.x > bounds.max.x + anti_alias
-        || world_position.y < bounds.min.y - anti_alias || world_position.y > bounds.max.y + anti_alias) { continue; }
+    if (world_position.x < bounds.min.x - pixel_size || world_position.x > bounds.max.x + pixel_size
+        || world_position.y < bounds.min.y - pixel_size || world_position.y > bounds.max.y + pixel_size) { continue; }
 
     let begin = n1_stroke_point_begin(stroke);
     let count = n1_stroke_point_count(stroke);
@@ -109,8 +109,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             let first = n1_point(point_index);
             let second = n1_point(point_index + 1u);
             let maximum_radius = max(first.radius, second.radius);
-            let segment_min = min(first.position, second.position) - vec2f(maximum_radius + anti_alias);
-            let segment_max = max(first.position, second.position) + vec2f(maximum_radius + anti_alias);
+            let segment_min = min(first.position, second.position) - vec2f(maximum_radius + pixel_size);
+            let segment_max = max(first.position, second.position) + vec2f(maximum_radius + pixel_size);
             if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
             let k = nearest_k(world_position, first.position, second.position);
             let center = mix(first.position, second.position, k);
@@ -120,12 +120,13 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             if (relative_distance < min_distance) {
                 min_distance = relative_distance;
             }
-            if (min_distance <= -anti_alias) { break; }
         }
     }
   }
 
-  let coverage = 1.0 - smoothstep(-anti_alias, anti_alias, min_distance);
+  // Derivatives must be evaluated before any fragment discard.
+  let aa_width = clamp(0.5 * fwidth(min_distance), 1e-6 * pixel_size, pixel_size);
+  let coverage = clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0);
   if (coverage <= 0.0) { discard; }
   let color = n1_layer_color();
   return vec4f(color.rgb, color.a * coverage * breathing_opacity());
