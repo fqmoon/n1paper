@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 export type AnimationFrameRateSetting = 'off' | '15' | '30' | '60' | 'display';
+export type RenderResolutionSetting = 'auto' | '50' | '60' | '70' | '80' | '90' | '100';
 
 export interface AppSettingsStorage {
   getItem(key: string): string | null;
@@ -10,6 +11,42 @@ export interface AppSettingsStorage {
 
 export const ANIMATION_FRAME_RATE_STORAGE_KEY = 'n1paper.app.animation-frame-rate';
 export const DEFAULT_ANIMATION_FRAME_RATE_SETTING: AnimationFrameRateSetting = '30';
+export const RENDER_RESOLUTION_STORAGE_KEY = 'n1paper.app.render-resolution';
+export const DEFAULT_RENDER_RESOLUTION_SETTING: RenderResolutionSetting = 'auto';
+
+const RENDER_RESOLUTION_SETTINGS: readonly RenderResolutionSetting[] = ['auto', '50', '60', '70', '80', '90', '100'];
+
+export function isRenderResolutionSetting(value: unknown): value is RenderResolutionSetting {
+  return typeof value === 'string' && RENDER_RESOLUTION_SETTINGS.includes(value as RenderResolutionSetting);
+}
+
+/** 返回相对于 canvas CSS 尺寸的倍率；手动百分比先乘 DPR，自动档始终为 1。 */
+export function renderResolutionScale(setting: RenderResolutionSetting, dpr: number): number {
+  const pixelRatio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  return setting === 'auto' ? 1 : pixelRatio * Number(setting) / 100;
+}
+
+export function loadRenderResolutionSetting(storage: AppSettingsStorage | null = getDefaultStorage()): RenderResolutionSetting {
+  if (!storage) return DEFAULT_RENDER_RESOLUTION_SETTING;
+  try {
+    const value = storage.getItem(RENDER_RESOLUTION_STORAGE_KEY);
+    return isRenderResolutionSetting(value) ? value : DEFAULT_RENDER_RESOLUTION_SETTING;
+  } catch {
+    return DEFAULT_RENDER_RESOLUTION_SETTING;
+  }
+}
+
+export function saveRenderResolutionSetting(
+  setting: RenderResolutionSetting,
+  storage: AppSettingsStorage | null = getDefaultStorage(),
+): void {
+  if (!storage || !isRenderResolutionSetting(setting)) return;
+  try {
+    storage.setItem(RENDER_RESOLUTION_STORAGE_KEY, setting);
+  } catch {
+    // A preference storage failure must not break App interaction.
+  }
+}
 
 const ANIMATION_FRAME_RATE_SETTINGS: readonly AnimationFrameRateSetting[] = ['off', '15', '30', '60', 'display'];
 

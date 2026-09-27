@@ -23,8 +23,13 @@ import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-ed
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
 import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from './template-library';
-import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, saveAnimationFrameRateSetting, type AnimationFrameRateSetting } from './settings/app-settings';
+import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadRenderResolutionSetting, renderResolutionScale, saveAnimationFrameRateSetting, saveRenderResolutionSetting, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialog } from './settings/settings-dialog';
+
+function currentDevicePixelRatio(): number {
+  const ratio = window.devicePixelRatio;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+}
 
 type WorkspaceSession = {
   autosave: AutosaveScheduler;
@@ -205,6 +210,8 @@ export function App({
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [animationFrameRateSetting, setAnimationFrameRateSetting] = useState<AnimationFrameRateSetting>(() => loadAnimationFrameRateSetting());
+  const [renderResolutionSetting, setRenderResolutionSetting] = useState<RenderResolutionSetting>(() => loadRenderResolutionSetting());
+  const [devicePixelRatio, setDevicePixelRatio] = useState(currentDevicePixelRatio);
   const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
   const [saveTemplateDefaultName, setSaveTemplateDefaultName] = useState('');
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -525,6 +532,11 @@ export function App({
     saveAnimationFrameRateSetting(nextSetting);
   };
 
+  const updateRenderResolutionSetting = (nextSetting: RenderResolutionSetting) => {
+    setRenderResolutionSetting(nextSetting);
+    saveRenderResolutionSetting(nextSetting);
+  };
+
   const runWorkspaceOperation = async (operation: () => Promise<void>) => {
     if (deviceLostRef.current || workspaceBusyRef.current) return;
     workspaceBusyRef.current = true;
@@ -552,6 +564,23 @@ export function App({
       workspaceBusyRef.current = false;
     }
   };
+
+  useEffect(() => {
+    let query: MediaQueryList | null = null;
+    const update = () => {
+      const dpr = currentDevicePixelRatio();
+      setDevicePixelRatio(dpr);
+      query?.removeEventListener('change', update);
+      query = typeof window.matchMedia === 'function' ? window.matchMedia(`(resolution: ${dpr}dppx)`) : null;
+      query?.addEventListener('change', update);
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      query?.removeEventListener('change', update);
+    };
+  }, []);
 
   useEffect(() => {
     const element = statusElementRef.current;
@@ -757,6 +786,7 @@ export function App({
               ref={inputRef}
               onCanvasReady={setCanvas}
               paper={paperLoadState === 'ready' && !deviceLost ? paper ?? undefined : undefined}
+              resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
               getEraserBrush={() => eraserBrush}
             />
             {paperLoadState === 'ready' && !deviceLost && paper && <Toolbar
@@ -815,6 +845,9 @@ export function App({
           open={settingsDialogOpen}
           value={animationFrameRateSetting}
           onValueChange={updateAnimationFrameRateSetting}
+          renderResolution={renderResolutionSetting}
+          onRenderResolutionChange={updateRenderResolutionSetting}
+          devicePixelRatio={devicePixelRatio}
           onOpenChange={setSettingsDialogOpen}
         />
       )}

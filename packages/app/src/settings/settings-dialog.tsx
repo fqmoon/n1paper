@@ -6,13 +6,16 @@ import { X } from 'lucide-react';
 
 import { DialogContent } from '@/components/dialog/Dialog';
 
-import type { AnimationFrameRateSetting } from './app-settings';
+import type { AnimationFrameRateSetting, RenderResolutionSetting } from './app-settings';
 import styles from './settings-dialog.module.css';
 
 export interface SettingsDialogProps {
   open: boolean;
   value: AnimationFrameRateSetting;
   onValueChange(value: AnimationFrameRateSetting): void;
+  renderResolution: RenderResolutionSetting;
+  onRenderResolutionChange(value: RenderResolutionSetting): void;
+  devicePixelRatio: number;
   onOpenChange(open: boolean): void;
 }
 
@@ -24,7 +27,10 @@ const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: stri
   { value: 'display', label: '跟随显示器' },
 ];
 
-export function SettingsDialog({ open, value, onValueChange, onOpenChange }: SettingsDialogProps) {
+const renderResolutionOptions: readonly RenderResolutionSetting[] = ['50', '60', '70', '80', '90', '100'];
+
+export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+  const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(100 / devicePixelRatio);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -41,6 +47,19 @@ export function SettingsDialog({ open, value, onValueChange, onOpenChange }: Set
         </header>
         <section className={styles.section} aria-labelledby="settings-rendering-heading">
           <h2 id="settings-rendering-heading" className={styles.sectionTitle}>渲染</h2>
+          <div className={styles.field}>
+            <label htmlFor="render-resolution">渲染分辨率</label>
+            <select
+              id="render-resolution"
+              value={renderResolution}
+              onChange={(event) => onRenderResolutionChange(event.currentTarget.value as RenderResolutionSetting)}
+            >
+              <option value="auto">自动（当前 {autoPercent}%）</option>
+              {renderResolutionOptions.map((option) => (
+                <option key={option} value={option}>{option}%</option>
+              ))}
+            </select>
+          </div>
           <div className={styles.field}>
             <label htmlFor="animation-frame-rate">动画帧率</label>
             <select

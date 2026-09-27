@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult } from 'n1paper';
-import { ANIMATION_FRAME_RATE_STORAGE_KEY } from './settings/app-settings';
+import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY } from './settings/app-settings';
 import indexHtml from '../index.html?raw';
 
 type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
@@ -193,6 +193,7 @@ afterEach(() => {
   root = undefined;
   try {
     window.localStorage.removeItem(ANIMATION_FRAME_RATE_STORAGE_KEY);
+    window.localStorage.removeItem(RENDER_RESOLUTION_STORAGE_KEY);
   } catch {
     // The settings helper is responsible for tolerating unavailable storage.
   }
@@ -341,6 +342,36 @@ test('applies a selected animation frame rate immediately and persists it', asyn
 
   expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(60);
   expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('60');
+});
+
+test('shows the current auto ratio and persists render resolution independently of DPR', async () => {
+  installBootMarkup();
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
+  await renderReadyApp(makeStore(), false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  const select = document.querySelector<HTMLSelectElement>('#render-resolution')!;
+  expect(Array.from(select.options).map((option) => option.value)).toEqual(['auto', '50', '60', '70', '80', '90', '100']);
+  expect(select.value).toBe('auto');
+  expect(select.options[0].textContent).toBe('自动（当前 50%）');
+
+  act(() => {
+    select.value = '70';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
+
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.5);
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(select.value).toBe('70');
+  expect(select.options[0].textContent).toBe('自动（当前 66.67%）');
+
+  act(() => {
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(select.value).toBe('auto');
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('auto');
 });
 
 test('maps the off animation setting to 0 immediately', async () => {

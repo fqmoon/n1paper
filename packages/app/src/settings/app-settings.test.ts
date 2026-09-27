@@ -6,6 +6,11 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   ANIMATION_FRAME_RATE_STORAGE_KEY,
   DEFAULT_ANIMATION_FRAME_RATE_SETTING,
+  DEFAULT_RENDER_RESOLUTION_SETTING,
+  RENDER_RESOLUTION_STORAGE_KEY,
+  loadRenderResolutionSetting,
+  renderResolutionScale,
+  saveRenderResolutionSetting,
   animationFrameRateSettingToFrameRate,
   loadAnimationFrameRateSetting,
   saveAnimationFrameRateSetting,
@@ -69,5 +74,32 @@ describe('animation frame-rate app setting', () => {
     };
 
     expect(() => saveAnimationFrameRateSetting('display', storage)).not.toThrow();
+  });
+});
+
+describe('render resolution app setting', () => {
+  test('defaults to auto and preserves CSS-pixel resolution at any DPR', () => {
+    expect(loadRenderResolutionSetting(createStorage())).toBe(DEFAULT_RENDER_RESOLUTION_SETTING);
+    expect(renderResolutionScale('auto', 1)).toBe(1);
+    expect(renderResolutionScale('auto', 2)).toBe(1);
+    expect(renderResolutionScale('auto', 0.8)).toBe(1);
+  });
+
+  test.each(['50', '60', '70', '80', '90', '100'] as const)('stores the %s%% physical-resolution preset', (value) => {
+    const storage = createStorage();
+    saveRenderResolutionSetting(value, storage);
+    expect(storage.setItem).toHaveBeenCalledWith(RENDER_RESOLUTION_STORAGE_KEY, value);
+    expect(loadRenderResolutionSetting(storage)).toBe(value);
+    expect(renderResolutionScale(value, 2)).toBe(2 * Number(value) / 100);
+  });
+
+  test.each([null, '', '25', '110', '0', '1'])('falls back to auto for invalid value %s', (value) => {
+    expect(loadRenderResolutionSetting(createStorage(value))).toBe('auto');
+  });
+
+  test('tolerates unavailable storage', () => {
+    expect(loadRenderResolutionSetting(null)).toBe('auto');
+    expect(loadRenderResolutionSetting({ getItem: () => { throw new Error('denied'); }, setItem: () => {} })).toBe('auto');
+    expect(() => saveRenderResolutionSetting('70', { getItem: () => null, setItem: () => { throw new Error('denied'); } })).not.toThrow();
   });
 });
