@@ -132,33 +132,52 @@ test('opens and toggles the Brush Popover only on a repeated active black click'
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
-test('opens the shared Shader template library without offering template creation', () => {
+test('offers only Width in the Brush Popover', () => {
   const callbacks = createToolbar();
   const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
 
   act(() => black.click());
+  const brushPopover = document.querySelector('[data-slot="brush-popover"]')!;
+  expect(brushPopover.querySelector('input[aria-label="Width"]')).not.toBeNull();
+  expect(brushPopover.querySelectorAll('button')).toHaveLength(0);
+  expect(callbacks.onOpenTemplateLibrary).not.toHaveBeenCalled();
+  expect(callbacks.onEditShader).not.toHaveBeenCalled();
+});
+
+test('opens the shared Shader template library from the Layer Popover and closes it', () => {
+  const callbacks = createToolbar();
+  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
+
+  act(() => activeLayer.click());
   const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '模板库')!;
   expect(templateButton).toBeDefined();
+  expect(templateButton.closest('[data-slot="layer-popover"]')).not.toBeNull();
+  const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="Edit WGSL"]')!;
+  expect(editButton.parentElement).toBe(templateButton.parentElement);
   expect(document.body.textContent).not.toContain('Save as Template');
   expect(document.body.textContent).not.toContain('Create Template');
 
   act(() => templateButton.click());
   expect(callbacks.onOpenTemplateLibrary).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
-test('renders Edit WGSL as an icon-only control beside the template library', () => {
+test('opens the active Layer Shader Editor from its icon-only control and closes the popover', () => {
   const callbacks = createToolbar();
-  const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
 
-  act(() => black.click());
+  act(() => activeLayer.click());
   const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="Edit WGSL"]')!;
+  const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '模板库')!;
   expect(editButton.textContent?.trim()).toBe('');
   expect(editButton.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  expect(editButton.parentElement?.querySelector('button')?.textContent?.trim()).toBe('模板库');
+  expect(editButton.closest('[data-slot="layer-popover"]')).not.toBeNull();
+  expect(editButton.parentElement).toBe(templateButton.parentElement);
 
   act(() => editButton.click());
   expect(callbacks.onEditShader).toHaveBeenCalledOnce();
+  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 

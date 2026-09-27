@@ -38,9 +38,11 @@ export interface LayerStripProps {
   paper: LayerStripPaper;
   popoverOpen: boolean;
   onPopoverOpenChange(open: boolean): void;
+  onEditShader?(): void;
+  onOpenTemplateLibrary?(): void;
 }
 
-export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange }: LayerStripProps) {
+export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
   const activeButtonRef = useRef<HTMLButtonElement>(null);
 
   const subscribe = useCallback((onStoreChange: () => void) => {
@@ -90,6 +92,8 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange }: LayerStr
       onColorChange={(color) => activeLayer.setColor(hexToU32RGBA(color))}
       onDelete={deleteActiveLayer}
       onOpenChange={onPopoverOpenChange}
+      onEditShader={onEditShader}
+      onOpenTemplateLibrary={onOpenTemplateLibrary}
     >
       <div className={styles.layerStrip} role="group" aria-label="图层列表">
         <div className={styles.layerStripScroller}>

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { SquarePenIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import styles from './toolbar.module.css';
@@ -16,9 +17,23 @@ interface LayerPopoverProps {
   onColorChange(color: string): void;
   onDelete(): void;
   onOpenChange(open: boolean): void;
+  onEditShader?(): void;
+  onOpenTemplateLibrary?(): void;
 }
 
-export function LayerPopover({ children, layerName, open, triggerId, canDelete, color, onColorChange, onDelete, onOpenChange }: LayerPopoverProps) {
+export function LayerPopover({
+  children,
+  layerName,
+  open,
+  triggerId,
+  canDelete,
+  color,
+  onColorChange,
+  onDelete,
+  onOpenChange,
+  onEditShader,
+  onOpenTemplateLibrary,
+}: LayerPopoverProps) {
   return (
     <PopoverPrimitive.Root open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
       {children}
@@ -30,6 +45,30 @@ export function LayerPopover({ children, layerName, open, triggerId, canDelete, 
               <span>Color</span>
               <input aria-label="Layer Color" type="color" value={color} onChange={(event) => onColorChange(event.currentTarget.value)} />
             </label>
+            <div className={styles.shaderActions}>
+              <button
+                className={styles.shaderTemplateButton}
+                type="button"
+                onClick={() => {
+                  onOpenChange(false);
+                  onOpenTemplateLibrary?.();
+                }}
+              >
+                模板库
+              </button>
+              <button
+                className={styles.shaderEditButton}
+                type="button"
+                aria-label="Edit WGSL"
+                title="Edit WGSL"
+                onClick={() => {
+                  onOpenChange(false);
+                  onEditShader?.();
+                }}
+              >
+                <SquarePenIcon size={16} aria-hidden="true" />
+              </button>
+            </div>
             <div className={styles.layerPopoverDivider} />
             <button
               className={styles.layerPopoverDelete}

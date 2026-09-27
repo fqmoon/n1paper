@@ -117,8 +117,6 @@ export function Toolbar({
         open={openPopover === 'brush'}
         onOpenChange={(open) => setPopoverOpen('brush', open)}
         onWidthChange={onBrushWidthChange}
-        onEditShader={() => { setOpenPopover(null); onEditShader?.(); }}
-        onOpenTemplateLibrary={() => { setOpenPopover(null); onOpenTemplateLibrary?.(); }}
       >
         {button}
       </BrushPopover>
@@ -141,6 +139,8 @@ export function Toolbar({
         paper={paper}
         popoverOpen={openPopover === 'layer'}
         onPopoverOpenChange={(open) => setPopoverOpen('layer', open)}
+        onEditShader={onEditShader}
+        onOpenTemplateLibrary={onOpenTemplateLibrary}
       />
     </div>
   );
