@@ -500,6 +500,7 @@ export class N1Paper {
     this._paperLayers.clear(); this._paperLayerStates.clear();
     this._createPaperLayers();
     previousManager.destroy();
+    this._viewLinked = true;
     this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
   }
 
@@ -561,6 +562,7 @@ export class N1Paper {
     this._paperLayers.clear(); this._paperLayerStates.clear();
     this._createPaperLayers();
     previousManager.destroy();
+    this._viewLinked = true;
     this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
     return Object.freeze({ shaderVersionWarnings: Object.freeze(shaderVersionWarnings) });

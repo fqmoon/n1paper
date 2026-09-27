@@ -853,14 +853,51 @@ test('viewLinked 默认开启，切换不改变任何 Viewer 或请求渲染，�
   ]);
 });
 
-test('viewLinked 是实例运行时设置，newPaper 和导入不重置模式', async () => {
+test('newPaper 成功时重置为 linked，并在通知时已更新状态', () => {
   const paper = importEditor();
   paper.setViewLinked(false);
+  const events = [];
+  paper.addEventListener('viewchange', (event) => events.push({ event, linked: paper.viewLinked }));
 
   paper.newPaper();
+
+  expect(paper.viewLinked).toBe(true);
+  expect(events).toEqual([{ event: { type: 'viewchange', source: 'new' }, linked: true }]);
+});
+
+test('导入 Paper 成功时重置为 linked，Viewer 不变时只发送 contentchange', async () => {
+  const paper = importEditor();
+  paper.setViewLinked(false);
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push({ event, linked: paper.viewLinked }));
+  paper.addEventListener('viewchange', (event) => events.push({ event, linked: paper.viewLinked }));
+
+  await paper.importPaperFile(encodePaperFile({
+    layers: [
+      { id: 'bottom', file: layerFile(0, 0) },
+      { id: 'top', file: layerFile(0, 0) },
+    ],
+    activeLayerId: 'bottom',
+  }));
+
+  expect(paper.viewLinked).toBe(true);
+  expect(paper._layerManager.layers.map(({ viewer }) => ({ left: viewer.left, top: viewer.top, zoom: viewer.zoom })))
+    .toEqual([{ left: 0, top: 0, zoom: 1 }, { left: 0, top: 0, zoom: 1 }]);
+  expect(events).toEqual([{ event: { type: 'contentchange', source: 'load' }, linked: true }]);
+});
+
+test('导入 Paper 失败时保留原 linked 状态', async () => {
+  const paper = importEditor();
+  paper.setViewLinked(false);
+  runtime.layerImportErrorAt = 1;
+  const events = [];
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  await expect(paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(2, -3, 4) }] })))
+    .rejects.toThrow('candidate import failed');
+
   expect(paper.viewLinked).toBe(false);
-  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(2, -3, 4) }] }));
-  expect(paper.viewLinked).toBe(false);
+  expect(events).toEqual([]);
 });
 
 test('OFF 时 transformView 仅更新 active Layer', () => {
