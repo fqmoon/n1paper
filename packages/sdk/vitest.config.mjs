@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { preview } from '@vitest/browser-preview';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -14,13 +15,13 @@ export default defineConfig({
     name: 'sdk-browser',
     maxWorkers: 1,
     include: ['src/**/*.test.mjs'],
+    api: {
+      port: 9001,
+    },
     browser: {
-      api: {
-        port: 9001,
-      },
       enabled: true,
-      name: 'chromium',
-      provider: 'preview',
+      instances: [{ browser: 'chromium' }],
+      provider: preview(),
     },
   },
 });

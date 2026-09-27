@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { page } from '@vitest/browser/context';
+import { page } from 'vitest/browser';
 import { afterEach, expect, test } from 'vitest';
 import './style.css';
 

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { act } from 'react';
-import { page } from '@vitest/browser/context';
+import { page } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -81,7 +81,12 @@ test('keeps nested delete confirmation above the library and physically interact
   const buttonRect = confirmButton.getBoundingClientRect();
   expect(document.elementFromPoint(buttonRect.left + buttonRect.width / 2, buttonRect.top + buttonRect.height / 2)).toBe(confirmButton);
   await act(async () => {
-    await page.elementLocator(confirmButton).click();
+    vi.useFakeTimers();
+    try {
+      await page.elementLocator(confirmButton).click();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
 });

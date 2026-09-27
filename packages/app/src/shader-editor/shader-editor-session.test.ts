@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi, type Mock } from 'vitest';
 
 import { ShaderEditorSession } from './shader-editor-session';
 
 const target = { paperId: 'paper-1', layerId: 'layer-1' };
 
-let confirmDiscard: ReturnType<typeof vi.fn>;
+let confirmDiscard: Mock<(message: string) => boolean>;
 
 function createSession() {
   confirmDiscard = vi.fn(() => false);

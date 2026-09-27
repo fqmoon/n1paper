@@ -3,64 +3,46 @@
 
 # WSL2 中运行 Vitest、Windows 主机运行浏览器
 
-## 背景
+## 背景与当前配置
 
-项目包含依赖真实 WebGPU 的 browser tests。开发环境使用 WSL2，但 WSL 内 Chromium 受限于 WSL 图形栈和显卡驱动版本，可能无法获得项目所需的 WebGPU 支持。因此，不能把「WSL 内能安装 Playwright Chromium」视为「WSL 内能执行 WebGPU 测试」。
+项目包含依赖真实 WebGPU 的 browser tests。WSL2 内的 Chromium 可能受 WSL 图形栈与显卡驱动限制，无法取得项目所需的 WebGPU adapter；因此，「WSL 内能安装或启动 Chromium」不等于「WSL 内能执行 WebGPU tests」。目标 Windows 浏览器、驱动和实际 `navigator.gpu` / adapter 获取仍需单独验证。
 
-本项目当前选择继续在 WSL2 内运行 Vitest，并沿用 root workspace 与每个 browser 项目 `maxWorkers: 1` 的方案；不在当前实现中把浏览器迁移到 Windows。本文件记录未来需要该能力时的可选方案及约束。
+当前使用 Vitest `5.0.2`、Vite `8.3.1`、`@vitejs/plugin-react` `6.1.1` 与 `@vitest/browser-preview` `5.0.2`。根目录 `vitest.config.mjs` 的 `test.projects` 调度 App browser、SDK browser 与 SDK node 三个项目。App 与 SDK browser 项目各配置 Chromium preview instance、`maxWorkers: 1`，并通过 `test.api` 分别使用 `9000` 与 `9001` 端口。browser tests 从 `vitest/browser` 导入 browser-side API。
 
-## 当前约束
+当前 browser provider 是 `preview()`：Vitest/Vite 提供测试页面，浏览器访问该页面后在浏览器端执行 tests；它不会在 WSL 内启动 Playwright Chromium，也不提供 Playwright 的 Node-side `Page`、CDP 或截图自动化能力。项目不再直接依赖 `@vitest/browser` 或 `playwright`；`@vitest/browser` 仍会作为 preview provider 的传递依赖出现。
 
-- 当前依赖为 `vitest@2.1.9`、`@vitest/browser@2.1.9`、`playwright@1.60.0`。
-- Vitest 2 的 Playwright provider 会在运行 Vitest 的机器上调用 `playwright.chromium.launch()`；因此从 WSL 启动时，浏览器仍是 Linux 浏览器。
-- 当前根目录以 `vitest.workspace.mjs` 统一执行 App browser、SDK browser 与 SDK node 三个项目。
-- browser 项目限制 `maxWorkers: 1`，以避免共享浏览器测试环境下的并发干扰。
+## 当前方案：Windows 浏览器打开 Preview 页面
 
-## 方案一：Vitest preview provider 打开 Windows 浏览器
+从仓库根目录运行 `npm test`，并在 Windows Chrome/Edge 中打开 Vitest 输出的 browser runner URL。也可以在自己的 shell 环境中将 `BROWSER` / `BROWSER_ARGS` 配置为调用 Windows 浏览器的命令，让 Vite 尝试自动打开 URL；仓库不设置或修改这些环境变量。
 
-这是不升级 Vitest 的较轻量方案。
+先确认 Windows 浏览器能够访问 WSL 中的 Vitest/Vite 地址，优先验证 WSL2 的 `localhost` 转发。若该环境未启用转发，再按本机网络情况选择可达的 WSL 地址，并相应确认服务监听地址与防火墙规则。Preview 不提供 headless 浏览器自动化；它适合当前只需在 browser 页面内使用 API 的 tests。
 
-Vitest 的 `preview` provider 不负责控制或启动 Playwright 浏览器，只让 Vite 打开测试页面。将 WSL 的 `BROWSER` 与 `BROWSER_ARGS` 配置为通过 `powershell.exe`、`cmd.exe` 或 Windows Chrome 打开 URL，即可让测试页面在 Windows 浏览器执行，而 Vitest server 和 runner 继续留在 WSL2。
+App 与 SDK 的 browser API 端口分别保留为 `9000` 与 `9001`。不要同时运行同一项目的多个测试进程，以免争用端口或 browser session。
 
-此方案的限制：
+## 未来方案：连接 Windows Playwright browser server
 
-- 不支持 headless。
-- 不提供 Playwright 的 Node-side `Page`、CDP、截图等自动化能力。
-- workspace 中每个 preview browser 项目必须使用不同的 browser API 端口；App 与 SDK 原先使用的 `9000`、`9001` 可作为端口分配。
-- Windows 浏览器必须可访问 WSL 的 Vitest/Vite 地址。先验证 `localhost` 转发；若环境未启用该能力，则需让服务监听 WSL 网卡并使用对应的 WSL 地址。
+若未来需要 Playwright 的 Node-side 自动化能力，或要由 Vitest 明确连接 Windows 上启动的浏览器，可评估 Vitest 5 对应的独立 adapter `@vitest/browser-playwright`。它和 `playwright` **不是当前项目的直接依赖**；启用此方案时需显式增加匹配的依赖，并从当前 preview provider 配置切换，而不是与当前方案叠加。
 
-当前测试只通过 `@vitest/browser/context` 使用 browser-side API，因此若将来需要实际迁移，优先验证此方案。
-
-## 方案二：Vitest 3 连接 Windows 的 Playwright browser server
-
-若测试需要 Playwright 自动化能力，可升级到 Vitest `3.2.7`。Vitest 从 `3.2.0` 开始支持 Playwright provider 的 `connect` 配置；`3.2.7` 与当前 `vite@5.4.21` 兼容。不要仅为此直接升级至 Vitest 5，因为 Vitest 5 要求 Vite 6 或更高版本。
-
-运行方式：
-
-1. 在 Windows 安装与 WSL Playwright 主、次版本相同的 Playwright，例如两端均为 `1.60.x`。
-2. Windows 端用 `chromium.launchServer()` 启动 Windows Chromium、Chrome 或 Edge，并取得 `wsEndpoint()`。
-3. WSL 的 Vitest Playwright provider 配置为连接该 endpoint，而非 `launch` 本地浏览器。
-4. 验证 Windows 浏览器到 WSL Vitest/Vite server 的网络可达性。
-
-概念配置如下：
+概念配置使用当前 Vitest 5 API：
 
 ```js
+import { playwright } from '@vitest/browser-playwright';
+
 browser: {
   enabled: true,
-  name: 'chromium',
-  provider: 'playwright',
-  providerOptions: {
-    connect: {
+  provider: playwright({
+    connectOptions: {
       wsEndpoint: process.env.VITEST_PLAYWRIGHT_WS_ENDPOINT,
     },
-  },
+  }),
+  instances: [{ browser: 'chromium' }],
 }
 ```
 
-`wsEndpoint` 必须是 Playwright browser server 的 endpoint，**不是**普通 Chrome 使用 `--remote-debugging-port` 暴露的 CDP endpoint。Vitest provider 使用的是 `playwright.chromium.connect()`；它要求由 `launchServer()` 创建的服务，且连接端与启动端的 Playwright 主、次版本一致。
+连接流程：
 
-## 安全与生命周期
+1. 在 Windows 安装与 WSL 端匹配的 Playwright 版本，并用 Windows 端的 Playwright `chromium.launchServer()` 启动目标 Chromium、Chrome 或 Edge，取得 browser server 的 `wsEndpoint`。
+2. 将 endpoint 通过未提交到仓库的环境变量提供给 WSL Vitest `connectOptions.wsEndpoint`；确认 Windows browser server 与 WSL Vitest/Vite 测试页面之间网络可达。
+3. 在目标 Windows 浏览器与显卡驱动上验证 `navigator.gpu`、adapter 获取及项目实际 WebGPU tests；仅能连接或打开页面不足以证明 WebGPU 可用。
 
-- Playwright WebSocket 可完全控制浏览器，endpoint 不得暴露给局域网或不受信任的进程。应限制监听地址，并以 Windows 防火墙仅允许 WSL2 访问。
-- Vitest 完成时会关闭 provider 所连接的 browser。Windows browser server 应按一次测试运行的生命周期启动和回收，或在实现前明确处理复用与关闭语义。
-- 此方案应在真实 Windows 显卡驱动与目标浏览器版本上验证 `navigator.gpu`、adapter 获取及项目实际 WebGPU 测试，而不只验证浏览器窗口能够启动。
+`wsEndpoint` 必须是 Playwright browser server endpoint，**不是**普通 Chrome 通过 `--remote-debugging-port` 暴露的 CDP endpoint。Playwright WebSocket 可完全控制浏览器：应限制 browser server 的监听范围，并以防火墙仅允许可信的 WSL 侧访问；不要暴露给局域网或不受信任的进程。Vitest 结束时会关闭其 browser 连接；Windows 端 browser server 的启动、复用与回收仍须按实际生命周期明确管理。
