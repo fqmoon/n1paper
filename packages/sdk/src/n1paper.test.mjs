@@ -97,6 +97,7 @@ vi.mock('./layer.ts', () => ({
 import { LayerManager } from './layer-manager.ts';
 import { RenderFrameReason } from './render-scheduler.ts';
 import { N1Paper } from './n1paper.ts';
+import { Viewer } from './viewer.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
@@ -155,6 +156,16 @@ function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
   [layers[0].viewer.left, layers[0].viewer.top, layers[0].viewer.zoom] = bottomView;
   [layers[1].viewer.left, layers[1].viewer.top, layers[1].viewer.zoom] = topView;
   paper.requestRender = vi.fn();
+  return paper;
+}
+
+function viewEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
+  const paper = importEditor();
+  [bottomView, topView].forEach(([left, top, zoom], index) => {
+    const viewer = new Viewer();
+    Object.assign(viewer, { left, top, zoom });
+    paper._layerManager.layers[index].viewer = viewer;
+  });
   return paper;
 }
 
@@ -805,6 +816,7 @@ test('N1Paper 通过 ID 切换活动层时发送一次 viewchange', () => {
 
 test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
   const { paper } = editor();
+  paper.setViewLinked(false);
 
   paper.pan(0.2, -0.3);
   expect(paper._layerManager.layers[0].viewer).toMatchObject({ left: -0.2, top: 0.3, zoom: 1 });
@@ -814,9 +826,155 @@ test('N1Paper 切换图层后只操作当前图层的 Viewer', () => {
   expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
   paper.zoomAt(2, 0, 0);
   expect(paper._layerManager.layers[1].viewer).toMatchObject({ left: 0, top: 0, zoom: 2 });
+  expect(paper._layerManager.layers[0].viewer).toMatchObject({ left: -0.2, top: 0.3, zoom: 1 });
 
   paper.layers.activate(layerById(paper, 'first'));
   expect(paper.getView()).toEqual({ left: -0.2, top: 0.3, zoom: 1 });
+});
+
+test('viewLinked 默认开启，切换不改变任何 Viewer 或请求渲染，重复设置不发送事件', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 5]);
+  const viewers = paper._layerManager.layers.map((layer) => layer.viewer);
+  const before = viewers.map(({ left, top, zoom }) => ({ left, top, zoom }));
+  const events = [];
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  expect(paper.viewLinked).toBe(true);
+  paper.setViewLinked(false);
+  paper.setViewLinked(false);
+  expect(paper.viewLinked).toBe(false);
+  paper.setViewLinked(true);
+  expect(paper.viewLinked).toBe(true);
+  expect(viewers.map(({ left, top, zoom }) => ({ left, top, zoom }))).toEqual(before);
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(events).toEqual([
+    { type: 'viewchange', source: 'viewlink' },
+    { type: 'viewchange', source: 'viewlink' },
+  ]);
+});
+
+test('viewLinked 是实例运行时设置，newPaper 和导入不重置模式', async () => {
+  const paper = importEditor();
+  paper.setViewLinked(false);
+
+  paper.newPaper();
+  expect(paper.viewLinked).toBe(false);
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'only', file: layerFile(2, -3, 4) }] }));
+  expect(paper.viewLinked).toBe(false);
+});
+
+test('OFF 时 transformView 仅更新 active Layer', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
+  const [active, inactive] = paper._layerManager.layers.map((layer) => layer.viewer);
+  paper.setViewLinked(false);
+
+  paper.transformView({ zoom: 3, anchorX: 0.25, anchorY: -0.5, targetX: 0.4, targetY: -0.25 });
+
+  expect(active.zoom).toBe(3);
+  expect(active.left).toBeCloseTo(1 + 0.25 / 2 - 0.4 / 3);
+  expect(active.top).toBeCloseTo(-2 - 0.5 / 2 + 0.25 / 3);
+  expect({ left: inactive.left, top: inactive.top, zoom: inactive.zoom }).toEqual({ left: -3, top: 4, zoom: 4 });
+});
+
+test('linked pan 对不同 zoom 的 Layer 产生相同屏幕位移并保持错位', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
+  const viewers = paper._layerManager.layers.map((layer) => layer.viewer);
+  const before = viewers.map((viewer) => {
+    const point = [0, 0];
+    viewer.worldToView(point);
+    return { left: viewer.left, top: viewer.top, zoom: viewer.zoom, point };
+  });
+  const events = [];
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  paper.pan(0.5, -0.25);
+
+  viewers.forEach((viewer, index) => {
+    expect(viewer.left).toBeCloseTo(before[index].left - 0.5 / before[index].zoom);
+    expect(viewer.top).toBeCloseTo(before[index].top + 0.25 / before[index].zoom);
+    expect(viewer.zoom).toBe(before[index].zoom);
+    const point = [0, 0];
+    viewer.worldToView(point);
+    expect(point[0] - before[index].point[0]).toBeCloseTo(0.5);
+    expect(point[1] - before[index].point[1]).toBeCloseTo(-0.25);
+  });
+  expect(viewers[0].left).not.toBe(viewers[1].left);
+  expect(events).toEqual([{ type: 'viewchange', source: 'view' }]);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+});
+
+test('linked zoomAt 和 transformView 使用各层自己的坐标和同一 view-space anchor/target', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
+  const viewers = paper._layerManager.layers.map((layer) => layer.viewer);
+  const anchor = [0.25, -0.5];
+  const target = [0.4, -0.25];
+  const worlds = viewers.map((viewer) => {
+    const point = [...anchor];
+    viewer.viewToWorld(point);
+    return point;
+  });
+  const events = [];
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  paper.transformView({ zoom: 4, anchorX: anchor[0], anchorY: anchor[1], targetX: target[0], targetY: target[1] });
+
+  expect(viewers.map((viewer) => viewer.zoom)).toEqual([4, 8]);
+  viewers.forEach((viewer, index) => {
+    const point = [...worlds[index]];
+    viewer.worldToView(point);
+    expect(point[0]).toBeCloseTo(target[0]);
+    expect(point[1]).toBeCloseTo(target[1]);
+  });
+  expect(viewers[0].left).not.toBe(viewers[1].left);
+  expect(events).toHaveLength(1);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+
+  paper.zoomAt(8, ...target);
+  expect(viewers.map((viewer) => viewer.zoom)).toEqual([8, 16]);
+  viewers.forEach((viewer, index) => {
+    const point = [...worlds[index]];
+    viewer.worldToView(point);
+    expect(point[0]).toBeCloseTo(target[0]);
+    expect(point[1]).toBeCloseTo(target[1]);
+  });
+});
+
+test.each([
+  [100, 2, 200, 100, 4],
+  [0.01, 2, 0.005, 0.01, 1],
+  [2, 100, 4, 4, 100],
+  [2, 0.01, 1, 1, 0.01],
+])('linked zoom 独立 clamp：active=%s，other=%s，targetZoom=%s', (activeZoom, otherZoom, targetZoom, expectedActive, expectedOther) => {
+  const paper = viewEditor([1, -2, activeZoom], [-3, 4, otherZoom]);
+  const viewers = paper._layerManager.layers.map((layer) => layer.viewer);
+  const anchor = [0.25, 0.5];
+  const target = [0.4, 0.75];
+  const worlds = viewers.map((viewer) => {
+    const point = [...anchor];
+    viewer.viewToWorld(point);
+    return point;
+  });
+
+  paper.transformView({ zoom: targetZoom, anchorX: anchor[0], anchorY: anchor[1], targetX: target[0], targetY: target[1] });
+
+  expect(viewers[0].zoom).toBeCloseTo(expectedActive);
+  expect(viewers[1].zoom).toBeCloseTo(expectedOther);
+  viewers.forEach((viewer, index) => {
+    const point = [...worlds[index]];
+    viewer.worldToView(point);
+    expect(point[0]).toBeCloseTo(target[0]);
+    expect(point[1]).toBeCloseTo(target[1]);
+  });
+});
+
+test('单 Layer 在默认 linked 模式下仍按原有 view-space 操作', () => {
+  const { paper } = editor(1);
+  paper._layerManager.layers[0].viewer = new Viewer();
+  paper.pan(0.2, -0.3);
+  paper.zoomAt(2, 0, 0);
+  expect(paper.getView().left).toBeCloseTo(-0.2);
+  expect(paper.getView().top).toBeCloseTo(0.3);
+  expect(paper.getView().zoom).toBe(2);
 });
 
 test.each([1, 2, 3])('N1Paper 保存并加载 %i 层时保留真实图层顺序', async (count) => {

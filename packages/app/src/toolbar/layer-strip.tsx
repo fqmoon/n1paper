@@ -3,7 +3,7 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { hexToU32RGBA } from 'n1paper';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { LayerPopover } from './layer-popover';
@@ -19,6 +19,8 @@ export interface LayerStripLayer {
 }
 
 export interface LayerStripPaper {
+  readonly viewLinked: boolean;
+  setViewLinked(linked: boolean): void;
   readonly layers: {
     readonly items: readonly LayerStripLayer[];
     readonly active: LayerStripLayer;
@@ -54,21 +56,23 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onEditShad
     };
   }, [paper]);
   const getSnapshot = useCallback(() => JSON.stringify({
+    viewLinked: paper.viewLinked,
     ids: paper.layers.items.map((layer) => layer.id),
     activeId: paper.layers.active.id,
     activeColor: paper.layers.active.getColor(),
   }), [paper]);
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
   const activeLayerIndex = layers.indexOf(activeLayer);
   const activeLayerName = String(activeLayerIndex + 1);
   const triggerId = `layer-popover-trigger-${activeLayer.id}`;
   const isPopoverOpen = popoverOpen;
+  const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
 
   useEffect(() => {
     activeButtonRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [snapshot, activeLayer]);
+  }, [activeLayer]);
 
   const addLayer = () => {
     const layer = paper.layers.add();
@@ -96,6 +100,19 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onEditShad
       onOpenTemplateLibrary={onOpenTemplateLibrary}
     >
       <div className={styles.layerStrip} role="group" aria-label="图层列表">
+        <button
+          className={styles.layerLinkButton}
+          type="button"
+          aria-label={linkLabel}
+          aria-pressed={paper.viewLinked}
+          title={linkLabel}
+          onClick={() => paper.setViewLinked(!paper.viewLinked)}
+        >
+          {paper.viewLinked
+            ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
+            : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
+        </button>
+        <div className={styles.layerLinkDivider} aria-hidden="true" />
         <div className={styles.layerStripScroller}>
           {layers.map((layer, index) => {
             const displayIndex = index + 1;

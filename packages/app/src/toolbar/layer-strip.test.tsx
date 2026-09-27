@@ -18,6 +18,7 @@ type FakePaper = LayerStripPaper & {
 function createPaper(count = 2): FakePaper {
   let layers: LayerStripLayer[] = [];
   let active!: LayerStripLayer;
+  let viewLinked = true;
   let nextId = count + 1;
   const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
   const emit = (type: 'contentchange' | 'viewchange') => listeners.get(type)?.forEach((listener) => listener());
@@ -33,6 +34,8 @@ function createPaper(count = 2): FakePaper {
     if (!layers.includes(layer)) throw new RangeError('Invalid layer');
   };
   const paper: FakePaper = {
+    get viewLinked() { return viewLinked; },
+    setViewLinked(linked) { if (viewLinked === linked) return; viewLinked = linked; emit('viewchange'); },
     layers: {
       get items() { return layers.slice(); }, get active() { return active; },
       add() { const layer = makeLayer(`layer-${nextId++}`); layers = [...layers, layer]; emit('contentchange'); return layer; },
@@ -136,9 +139,45 @@ test('Layer Popover controls current Layer color and follows active Layer', () =
   expect(document.querySelector<HTMLInputElement>('input[aria-label="Layer Color"]')?.value).toBe('#000000');
 });
 
-test('uses a horizontally scrollable layer list', () => {
-  const { strip } = createLayerStrip();
-  expect(getComputedStyle(strip.firstElementChild!).overflowX).toBe('auto');
+test('renders a fixed Link icon outside the horizontally scrollable layer list', () => {
+  const paper = createPaper();
+  const { strip } = createLayerStrip(paper);
+  const button = strip.querySelector<HTMLButtonElement>('button[aria-pressed]:first-child')!;
+  const scroller = strip.lastElementChild!;
+
+  expect(button.textContent?.trim()).toBe('');
+  expect(button.getAttribute('aria-label')).toBe('Link');
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(button.querySelector('svg.lucide-link-2')?.getAttribute('aria-hidden')).toBe('true');
+  expect(getComputedStyle(scroller).overflowX).toBe('auto');
+  expect(scroller.contains(button)).toBe(false);
+  expect(scroller.contains(layerButtons(strip)[0])).toBe(true);
+  expect(getComputedStyle(button).flexShrink).toBe('0');
+
+  act(() => button.click());
+  expect(paper.viewLinked).toBe(false);
+  expect(button.getAttribute('aria-label')).toBe('Unlink');
+  expect(button.getAttribute('aria-pressed')).toBe('false');
+  expect(button.querySelector('svg.lucide-unlink-2')).not.toBeNull();
+  expect(openPopover()).toBeNull();
+  act(() => button.click());
+  expect(paper.viewLinked).toBe(true);
+  expect(button.getAttribute('aria-label')).toBe('Link');
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(button.querySelector('svg.lucide-link-2')).not.toBeNull();
+});
+
+test('Link icon reflects external SDK changes without local state', () => {
+  const paper = createPaper();
+  const { strip } = createLayerStrip(paper);
+  const button = strip.firstElementChild as HTMLButtonElement;
+
+  act(() => paper.setViewLinked(false));
+  expect(button.getAttribute('aria-label')).toBe('Unlink');
+  expect(button.querySelector('svg.lucide-unlink-2')).not.toBeNull();
+  act(() => paper.setViewLinked(true));
+  expect(button.getAttribute('aria-label')).toBe('Link');
+  expect(button.querySelector('svg.lucide-link-2')).not.toBeNull();
 });
 
 test('activates an inactive layer without opening its popover', () => {

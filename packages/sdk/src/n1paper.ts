@@ -88,6 +88,7 @@ export class N1Paper {
   private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeStroke: boolean;
   private _strokeBrush: Brush | null;
+  private _viewLinked = true;
   destroyed: boolean;
 
   static async create(options: N1PaperOptions): Promise<N1Paper> {
@@ -396,12 +397,28 @@ export class N1Paper {
   redo() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
   clearLayer() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
+  get viewLinked(): boolean { return this._viewLinked; }
+
+  setViewLinked(linked: boolean): void {
+    this._assertIdle();
+    if (typeof linked !== 'boolean') throw new TypeError('viewLinked must be a boolean');
+    if (this._viewLinked === linked) return;
+    this._viewLinked = linked;
+    this._dispatchEvent('viewchange', 'viewlink');
+  }
+
   getView() {
     const { left, top, zoom } = this._requireViewer();
     return { left, top, zoom };
   }
 
-  pan(dx: number, dy: number): void { this._assertIdle(); const viewer = this._requireViewer(); this._updateView({ left: viewer.left - dx / viewer.zoom, top: viewer.top - dy / viewer.zoom }); }
+  pan(dx: number, dy: number): void {
+    this._assertIdle();
+    const viewers = this._viewLinked ? this._layerManager.layers.map((layer) => layer.viewer) : [this._requireViewer()];
+    this._updateViews(viewers.map((viewer) => ({
+      viewer, next: { left: viewer.left - dx / viewer.zoom, top: viewer.top - dy / viewer.zoom },
+    })));
+  }
   zoomAt(zoom: number, x: number, y: number): void {
     this.transformView({ zoom, anchorX: x, anchorY: y, targetX: x, targetY: y });
   }
@@ -417,15 +434,44 @@ export class N1Paper {
     const validZoom = zoom as number;
     const validTargetX = targetX as number;
     const validTargetY = targetY as number;
-    const world: [number, number] = [anchorX as number, anchorY as number]; this._requireViewer().viewToWorld(world);
-    this._updateView({ zoom: validZoom, left: world[0] - validTargetX / validZoom, top: world[1] - validTargetY / validZoom });
+    if (!this._viewLinked) {
+      const world: [number, number] = [anchorX as number, anchorY as number];
+      this._requireViewer().viewToWorld(world);
+      this._updateView({ zoom: validZoom, left: world[0] - validTargetX / validZoom, top: world[1] - validTargetY / validZoom });
+      return;
+    }
+
+    const scale = validZoom / this._requireViewer().zoom;
+    const transforms = this._layerManager.layers.map((layer) => {
+      const viewer = layer.viewer;
+      const world: [number, number] = [anchorX as number, anchorY as number];
+      viewer.viewToWorld(world);
+      return { viewer, world, left: viewer.left, top: viewer.top, zoom: viewer.zoom };
+    });
+    let changed = false;
+    for (const { viewer, world, left, top, zoom: previousZoom } of transforms) {
+      viewer.zoom = previousZoom * scale;
+      // Use this Layer's effective (possibly clamped) zoom to keep its anchor at the target.
+      viewer.left = world[0] - validTargetX / viewer.zoom;
+      viewer.top = world[1] - validTargetY / viewer.zoom;
+      changed = changed || viewer.left !== left || viewer.top !== top || viewer.zoom !== previousZoom;
+    }
+    this._finishViewUpdate(changed);
   }
   _updateView(next: Partial<{ left: number; top: number; zoom: number }>): void {
-    const viewer = this._requireViewer();
-    const changed = (Object.keys(next) as (keyof typeof next)[]).some((key) => viewer[key] !== next[key]);
-    if (next.left !== undefined) viewer.left = next.left;
-    if (next.top !== undefined) viewer.top = next.top;
-    if (next.zoom !== undefined) viewer.zoom = next.zoom;
+    this._updateViews([{ viewer: this._requireViewer(), next }]);
+  }
+  private _updateViews(updates: readonly { viewer: Viewer; next: Partial<{ left: number; top: number; zoom: number }> }[]): void {
+    let changed = false;
+    for (const { viewer, next } of updates) {
+      changed = (Object.keys(next) as (keyof typeof next)[]).some((key) => viewer[key] !== next[key]) || changed;
+      if (next.left !== undefined) viewer.left = next.left;
+      if (next.top !== undefined) viewer.top = next.top;
+      if (next.zoom !== undefined) viewer.zoom = next.zoom;
+    }
+    this._finishViewUpdate(changed);
+  }
+  private _finishViewUpdate(changed: boolean): void {
     if (changed) this._dispatchEvent('viewchange', 'view');
     this.requestRender();
   }

@@ -33,7 +33,10 @@ const brushByLayer = new Map([
 const paperListeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
 const emitPaperEvent = (type: 'contentchange' | 'viewchange') => paperListeners.get(type)?.forEach((listener) => listener());
 let activeLayer = fakeLayers[0];
+let viewLinked = true;
 const paper = {
+  get viewLinked() { return viewLinked; },
+  setViewLinked(linked: boolean) { if (viewLinked === linked) return; viewLinked = linked; emitPaperEvent('viewchange'); },
   layers: {
     get items() { return fakeLayers; },
     get active() { return activeLayer; },
@@ -95,6 +98,7 @@ afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
   activeLayer = fakeLayers[0];
+  viewLinked = true;
   fakeLayers[0].color = hexToU32RGBA('#000000');
   fakeLayers[1].color = hexToU32RGBA('#00ff00');
   brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005 }));

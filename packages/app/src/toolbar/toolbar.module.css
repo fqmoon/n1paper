@@ -36,7 +36,29 @@
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
+  align-items: center;
   overflow: visible;
+}
+
+.layerLinkButton {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 0;
+}
+
+.toolbar button.layerLinkButton { padding: 0; }
+
+.layerLinkButton svg { flex: none; pointer-events: none; }
+
+.layerLinkDivider {
+  flex: none;
+  width: 1px;
+  height: 28px;
+  margin: 0 8px;
+  background: rgba(0, 0, 0, 0.1);
 }
 
 .layerStripScroller {
