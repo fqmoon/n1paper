@@ -60,14 +60,18 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
 
 test('shows the Shader API documentation in a help panel', () => {
   renderEditor();
-  const help = document.querySelector<HTMLElement>('[aria-label="Shader API v5 帮助"]')!;
+  const help = document.querySelector<HTMLElement>('[aria-label="Shader API v6 帮助"]')!;
   expect(help.hidden).toBe(true);
 
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
 
   expect(help.hidden).toBe(false);
-  expect(help.textContent).toContain('Shader API v5');
-  expect(help.textContent).toContain('n1_vertex_main');
+  expect(help.textContent).toContain('Shader API v6');
+  expect(help.textContent).toContain('内部 fullscreen vertex stage');
+  expect(help.textContent).toContain('完整累计颜色');
+  expect(help.textContent).toContain('n1_previous_color(pixel_position: vec2f)');
+  expect(help.textContent).toContain('n1_sample_previous(uv: vec2f)');
+  expect(help.textContent).toContain('仍按当前 v6 尝试编译');
 });
 
 test('rejects outside presses with visual feedback instead of requesting a close', () => {
@@ -173,7 +177,7 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   const editorHelpButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-editor-modal"] button[aria-controls="shader-abi-help"]')!;
   act(() => editorHelpButton.click());
   expect(editorHelpButton.getAttribute('aria-expanded')).toBe('true');
-  expect(document.querySelector<HTMLElement>('[aria-label="Shader API v5 帮助"]')!.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('[aria-label="Shader API v6 帮助"]')!.hidden).toBe(false);
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
 });
 

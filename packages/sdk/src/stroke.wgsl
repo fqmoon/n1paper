@@ -64,31 +64,8 @@ fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_
     }
 }
 
-fn vertex_for_bounds(bounds: N1Bounds, index: u32) -> vec2f {
-    if (index == 0u) { return bounds.min; }
-    if (index == 1u) { return vec2f(bounds.max.x, bounds.min.y); }
-    if (index == 2u) { return vec2f(bounds.min.x, bounds.max.y); }
-    return bounds.max;
-}
-
-fn world_to_clip(position: vec2f, viewer: N1Viewer, resolution: vec2f) -> vec4f {
-    let view_position = (position - vec2f(viewer.x, viewer.y)) * viewer.zoom;
-    let aspect = resolution.x / resolution.y;
-    return vec4f(view_position * vec2f(2.0, 2.0 * aspect) + vec2f(-1.0, 1.0), 0.0, 1.0);
-}
-
 fn view_to_world(position: vec2f, viewer: N1Viewer) -> vec2f { return position / viewer.zoom + vec2f(viewer.x, viewer.y); }
 fn pixel_world_size(viewer: N1Viewer, resolution: vec2f) -> f32 { return 1.0 / (resolution.x * viewer.zoom); }
-
-@vertex
-fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
-    let viewer = n1_viewer();
-    let resolution = n1_resolution();
-    // The fragment AA half-width is capped at one pixel; cover its full extent.
-    let padding = pixel_world_size(viewer, resolution);
-    let bounds = n1_draw_bounds();
-    return world_to_clip(vertex_for_bounds(N1Bounds(bounds.min - vec2f(padding), bounds.max + vec2f(padding)), vertex_index), viewer, resolution);
-}
 
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -96,6 +73,12 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let viewer = n1_viewer();
     let world_position = view_to_world(position.xy / vec2f(resolution.x, -resolution.x), viewer);
     let pixel_size = pixel_world_size(viewer, resolution);
+    let previous_color = n1_previous_color(position.xy);
+    let bounds = n1_draw_bounds();
+    if (world_position.x < bounds.min.x - pixel_size || world_position.y < bounds.min.y - pixel_size
+        || world_position.x > bounds.max.x + pixel_size || world_position.y > bounds.max.y + pixel_size) {
+        return previous_color;
+    }
     let timeline_position = n1_timeline_position();
     var min_distance = 9999999.0;
 
@@ -174,11 +157,17 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         consider_stroke_linear(world_position, timeline_position, stroke_index, &min_distance);
     }
 
-    // Adapt the linear coverage ramp to the screen-space distance gradient.
-    // Keep it within the vertex quad's one-pixel padding.
-    let aa_width = clamp(0.5 * fwidth(min_distance), 1e-6 * pixel_size, pixel_size);
+    // Use a derivative-independent half-pixel ramp so the earlier bounds
+    // branch remains valid for every fragment in a 2x2 derivative quad.
+    let aa_width = 0.5 * pixel_size;
     let coverage = clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0);
-    if (coverage <= 0.0) { discard; }
+    if (coverage <= 0.0) { return previous_color; }
+
     let color = n1_layer_color();
-    return vec4f(color.rgb, color.a * coverage);
+    let source_alpha = color.a * coverage;
+    if (source_alpha <= 0.0) { return previous_color; }
+    let output_alpha = source_alpha + previous_color.a * (1.0 - source_alpha);
+    let output_rgb = (color.rgb * source_alpha + previous_color.rgb * previous_color.a * (1.0 - source_alpha))
+        / max(output_alpha, 1e-6);
+    return vec4f(output_rgb, output_alpha);
 }

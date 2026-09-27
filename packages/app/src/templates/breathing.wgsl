@@ -10,19 +10,6 @@ fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
     return clamp(dot(point_to_start, segment) / segment_length_squared, 0.0, 1.0);
 }
 
-fn vertex_for_bounds(bounds: N1Bounds, index: u32) -> vec2f {
-    if (index == 0u) { return bounds.min; }
-    if (index == 1u) { return vec2f(bounds.max.x, bounds.min.y); }
-    if (index == 2u) { return vec2f(bounds.min.x, bounds.max.y); }
-    return bounds.max;
-}
-
-fn world_to_clip(position: vec2f, viewer: N1Viewer, resolution: vec2f) -> vec4f {
-    let view_position = (position - vec2f(viewer.x, viewer.y)) * viewer.zoom;
-    let aspect = resolution.x / resolution.y;
-    return vec4f(view_position * vec2f(2.0, 2.0 * aspect) + vec2f(-1.0, 1.0), 0.0, 1.0);
-}
-
 fn view_to_world(position: vec2f, viewer: N1Viewer) -> vec2f {
     return position / viewer.zoom + vec2f(viewer.x, viewer.y);
 }
@@ -66,68 +53,66 @@ fn breathing_opacity() -> f32 {
         1.0);
 }
 
-@vertex
-fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
-    let viewer = n1_viewer();
-    let resolution = n1_resolution();
-    // Match the fragment's maximum AA half-width.
-    let padding = pixel_world_size(viewer, resolution);
-    let bounds = n1_draw_bounds();
-    let expanded_bounds = N1Bounds(bounds.min - vec2f(padding), bounds.max + vec2f(padding));
-    return world_to_clip(vertex_for_bounds(expanded_bounds, vertex_index), viewer, resolution);
-}
-
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-  let resolution = n1_resolution();
-  let viewer = n1_viewer();
-  let view_position = position.xy / vec2f(resolution.x, -resolution.x);
-  let world_position = view_to_world(view_position, viewer);
-  let pixel_size = pixel_world_size(viewer, resolution);
-  let timeline_position = n1_timeline_position();
-  var min_distance = 9999999.0;
+    let resolution = n1_resolution();
+    let viewer = n1_viewer();
+    let view_position = position.xy / vec2f(resolution.x, -resolution.x);
+    let world_position = view_to_world(view_position, viewer);
+    let pixel_size = pixel_world_size(viewer, resolution);
+    let previous = n1_previous_color(position.xy);
+    let draw_bounds = n1_draw_bounds();
 
-  for (var stroke_index = n1_stroke_count(); stroke_index > 0u; stroke_index -= 1u) {
-    let stroke = n1_stroke(stroke_index - 1u);
-    if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { continue; }
+    // The reference bounds enclose stroke geometry; preserve a one-pixel AA pad.
+    if (world_position.x < draw_bounds.min.x - pixel_size || world_position.x > draw_bounds.max.x + pixel_size
+        || world_position.y < draw_bounds.min.y - pixel_size || world_position.y > draw_bounds.max.y + pixel_size) {
+        return previous;
+    }
 
-    let bounds = n1_stroke_bounds(stroke);
-    if (world_position.x < bounds.min.x - pixel_size || world_position.x > bounds.max.x + pixel_size
-        || world_position.y < bounds.min.y - pixel_size || world_position.y > bounds.max.y + pixel_size) { continue; }
+    let timeline_position = n1_timeline_position();
+    var min_distance = 9999999.0;
 
-    let begin = n1_stroke_point_begin(stroke);
-    let count = n1_stroke_point_count(stroke);
-    if (count == 1u) {
-        let point = n1_point(begin);
-        let center = point.position;
-        let distance = length(world_position - center);
-        let relative_distance = distance - point.radius;
-        if (relative_distance < min_distance) { min_distance = relative_distance; }
-    } else {
-        let end = begin + count - 1u;
-        for (var point_index = begin; point_index < end; point_index += 1u) {
-            let first = n1_point(point_index);
-            let second = n1_point(point_index + 1u);
-            let maximum_radius = max(first.radius, second.radius);
-            let segment_min = min(first.position, second.position) - vec2f(maximum_radius + pixel_size);
-            let segment_max = max(first.position, second.position) + vec2f(maximum_radius + pixel_size);
-            if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
-            let k = nearest_k(world_position, first.position, second.position);
-            let center = mix(first.position, second.position, k);
-            let radius = mix(first.radius, second.radius, k);
+    for (var stroke_index = n1_stroke_count(); stroke_index > 0u; stroke_index -= 1u) {
+        let stroke = n1_stroke(stroke_index - 1u);
+        if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { continue; }
+
+        let bounds = n1_stroke_bounds(stroke);
+        if (world_position.x < bounds.min.x - pixel_size || world_position.x > bounds.max.x + pixel_size
+            || world_position.y < bounds.min.y - pixel_size || world_position.y > bounds.max.y + pixel_size) { continue; }
+
+        let begin = n1_stroke_point_begin(stroke);
+        let count = n1_stroke_point_count(stroke);
+        if (count == 1u) {
+            let point = n1_point(begin);
+            let center = point.position;
             let distance = length(world_position - center);
-            let relative_distance = distance - radius;
-            if (relative_distance < min_distance) {
-                min_distance = relative_distance;
+            let relative_distance = distance - point.radius;
+            if (relative_distance < min_distance) { min_distance = relative_distance; }
+        } else {
+            let end = begin + count - 1u;
+            for (var point_index = begin; point_index < end; point_index += 1u) {
+                let first = n1_point(point_index);
+                let second = n1_point(point_index + 1u);
+                let maximum_radius = max(first.radius, second.radius);
+                let segment_min = min(first.position, second.position) - vec2f(maximum_radius + pixel_size);
+                let segment_max = max(first.position, second.position) + vec2f(maximum_radius + pixel_size);
+                if (world_position.x < segment_min.x || world_position.x > segment_max.x || world_position.y < segment_min.y || world_position.y > segment_max.y) { continue; }
+                let k = nearest_k(world_position, first.position, second.position);
+                let center = mix(first.position, second.position, k);
+                let radius = mix(first.radius, second.radius, k);
+                let distance = length(world_position - center);
+                let relative_distance = distance - radius;
+                if (relative_distance < min_distance) { min_distance = relative_distance; }
             }
         }
     }
-  }
 
-  // Derivatives must be evaluated before any fragment discard.
-  let aa_width = clamp(0.5 * fwidth(min_distance), 1e-6 * pixel_size, pixel_size);
-  let coverage = clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0);
-  if (coverage <= 0.0) { discard; }
-  let color = n1_layer_color();
-  return vec4f(color.rgb, color.a * coverage * breathing_opacity());
+    let aa_width = 0.5 * pixel_size;
+    let coverage = clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0);
+    let color = n1_layer_color();
+    let source_alpha = color.a * coverage * breathing_opacity();
+    let output_alpha = source_alpha + previous.a * (1.0 - source_alpha);
+    if (output_alpha <= 0.0) { return vec4f(0.0); }
+    let output_rgb = (color.rgb * source_alpha + previous.rgb * previous.a * (1.0 - source_alpha)) / output_alpha;
+    return vec4f(output_rgb, output_alpha);
 }

@@ -8,6 +8,7 @@ import {
     encodeJsonPayload,
 } from './container.js';
 import type { ByteInput } from './container.js';
+import { SHADER_API_VERSION } from '../shader-abi.js';
 export interface LayerView { left: number; top: number; zoom: number; }
 export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
@@ -56,7 +57,6 @@ const POINTS_VERSION = 4;
 const STROKES_VERSION = 1;
 const BRUSH_VERSION = 1;
 const BRUSH_MATERIAL_VERSION = 3;
-const SHADER_API_VERSION = 5;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
 function incompatible(message: string): never { throw new RangeError(`Incompatible layer file: ${message}`); }

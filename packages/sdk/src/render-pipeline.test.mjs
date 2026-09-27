@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { expect, test } from 'vitest';
+import { SpatialGpuObject } from './spatial-gpu-object.ts';
+import { WebGPURenderer } from './webgpu-renderer.ts';
+
+const WHITE_STAGE = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let previous = n1_sample_previous(position.xy / n1_resolution());
+    return vec4f(previous.rgb, 1.0);
+}`;
+
+const PATTERN_STAGE = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let uv = position.xy / n1_resolution();
+    let previous = n1_sample_previous(uv);
+    let pattern = select(0.25, 0.75, uv.x >= 0.5);
+    let value = previous.r * pattern + f32(n1_layer_index()) * 0.0625;
+    return vec4f(value, value, value, 1.0);
+}`;
+
+const REMAP_STAGE = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let uv = position.xy / n1_resolution();
+    let previous = n1_sample_previous(vec2f(1.0 - uv.x, uv.y));
+    let value = previous.r * 0.5 + f32(n1_layer_index()) * 0.0625;
+    return vec4f(value, value, value, 1.0);
+}`;
+
+const MIX_STAGE = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let uv = position.xy / n1_resolution();
+    let previous = n1_sample_previous(uv).r;
+    let pattern = select(0.25, 0.75, uv.x >= 0.5);
+    let value = previous * 0.25 + pattern * 0.75 + f32(n1_layer_index()) * 0.015625;
+    return vec4f(value, value, value, 1.0);
+}`;
+
+const INVERT_STAGE = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let uv = position.xy / n1_resolution();
+    let previous = n1_sample_previous(uv).r;
+    let value = 1.0 - previous + f32(n1_layer_index()) * 0.03125;
+    return vec4f(value, value, value, 1.0);
+}`;
+
+async function createHarness() {
+    const canvas = document.createElement('canvas');
+    const renderer = new WebGPURenderer(canvas);
+    await renderer.init();
+    const device = renderer.device;
+
+    // Real buffers and bind groups are used for every draw, including ABI groups
+    // which these custom fragment shaders intentionally do not read.
+    const strokeBuffers = [
+        device.createBuffer({ size: 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
+        device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
+        device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+    ];
+    const strokeBindGroup = device.createBindGroup({
+        layout: renderer.getStrokeLayout(),
+        entries: strokeBuffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
+    });
+    const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
+    const viewBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const layerColorBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(viewBuffer, 0, new Float32Array([0, 0, 1, 0]));
+    device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([1, 1, 1, 1]));
+    const uniforms = renderer.createLayerUniformBindGroup(viewBuffer, layerColorBuffer);
+
+    return {
+        renderer,
+        device,
+        strokeBindGroup,
+        spatial,
+        uniforms,
+        destroy() {
+            spatial.destroy();
+            for (const buffer of [...strokeBuffers, viewBuffer, layerColorBuffer]) buffer.destroy();
+            renderer.destroy();
+        },
+    };
+}
+
+function createLayerTexture(device, width, height, format) {
+    return device.createTexture({
+        size: { width, height, depthOrArrayLayers: 1 },
+        format,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+    });
+}
+
+async function readTexture(device, texture, width, height) {
+    const bytesPerRow = Math.ceil(width * 4 / 256) * 256;
+    const buffer = device.createBuffer({
+        size: bytesPerRow * height,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    try {
+        const encoder = device.createCommandEncoder();
+        encoder.copyTextureToBuffer(
+            { texture },
+            { buffer, bytesPerRow, rowsPerImage: height },
+            { width, height, depthOrArrayLayers: 1 },
+        );
+        device.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const padded = new Uint8Array(buffer.getMappedRange()).slice();
+        const pixels = new Uint8Array(width * height * 4);
+        for (let y = 0; y < height; y += 1) {
+            pixels.set(padded.subarray(y * bytesPerRow, y * bytesPerRow + width * 4), y * width * 4);
+        }
+        buffer.unmap();
+        return pixels;
+    } finally {
+        buffer.destroy();
+    }
+}
+
+async function renderLayers(harness, shaderSources, width, height) {
+    const { renderer, device } = harness;
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    renderer.resize(width, height);
+
+    const textures = [];
+    const indexBuffers = [];
+    let validationScopeOpen = false;
+    try {
+        const stages = [];
+        for (let index = 0; index < shaderSources.length; index += 1) {
+            const output = createLayerTexture(device, width, height, format);
+            const indexBuffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            device.queue.writeBuffer(indexBuffer, 0, new Uint32Array([index]));
+            const input = index === 0 ? renderer.getBaseTexture() : textures[index - 1];
+            const stageBindGroup = renderer.createStageBindGroup(input, indexBuffer);
+            const pipeline = await renderer.getStrokePipeline(shaderSources[index]);
+            textures.push(output);
+            indexBuffers.push(indexBuffer);
+            stages.push({ output, stageBindGroup, pipeline });
+        }
+
+        device.pushErrorScope('validation');
+        validationScopeOpen = true;
+        renderer.beginFrame();
+        for (const stage of stages) {
+            renderer.beginRenderPass(stage.output, harness.uniforms, true, stage.pipeline, stage.stageBindGroup);
+            renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
+            renderer.endRenderPass();
+        }
+        renderer.endFrame(textures.at(-1));
+        const validationError = await device.popErrorScope();
+        validationScopeOpen = false;
+        const images = await Promise.all(textures.map((texture) => readTexture(device, texture, width, height)));
+        return { images, validationError };
+    } finally {
+        if (validationScopeOpen) await device.popErrorScope();
+        for (const texture of textures) texture.destroy();
+        for (const buffer of indexBuffers) buffer.destroy();
+    }
+}
+
+function pixelAt(pixels, width, x, y = 0) {
+    return pixels[(y * width + x) * 4];
+}
+
+function expectNearByte(actual, expected, tolerance = 2) {
+    expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
+}
+
+test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变换并在 resize 后 present', async () => {
+    const harness = await createHarness();
+    try {
+        const first = await renderLayers(harness, [WHITE_STAGE, PATTERN_STAGE, REMAP_STAGE], 4, 2);
+        expect(first.validationError).toBeNull();
+        // Layer 0's API result is opaque white; Layer 1 turns it into a spatial pattern.
+        expectNearByte(pixelAt(first.images[0], 4, 0), 255);
+        expectNearByte(pixelAt(first.images[0], 4, 3), 255);
+        expectNearByte(pixelAt(first.images[1], 4, 0), 80);
+        expectNearByte(pixelAt(first.images[1], 4, 3), 207);
+        // Layer 2 samples the opposite UV location and adds its own index contribution.
+        expectNearByte(pixelAt(first.images[2], 4, 0), 135);
+        expectNearByte(pixelAt(first.images[2], 4, 3), 72);
+
+        // A resize changes the canvas and output texture dimensions. renderLayers
+        // creates fresh textures and stage input bindings for this new chain.
+        const resized = await renderLayers(harness, [WHITE_STAGE, PATTERN_STAGE, REMAP_STAGE], 8, 4);
+        expect(resized.validationError).toBeNull();
+        expectNearByte(pixelAt(resized.images[0], 8, 0, 3), 255);
+        expectNearByte(pixelAt(resized.images[1], 8, 0, 3), 80);
+        expectNearByte(pixelAt(resized.images[1], 8, 7, 3), 207);
+        expectNearByte(pixelAt(resized.images[2], 8, 0, 3), 135);
+        expectNearByte(pixelAt(resized.images[2], 8, 7, 3), 72);
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('反转自定义 Shader stage 顺序会改变真实累计图像', async () => {
+    const harness = await createHarness();
+    try {
+        const forward = await renderLayers(harness, [MIX_STAGE, INVERT_STAGE], 4, 2);
+        const reversed = await renderLayers(harness, [INVERT_STAGE, MIX_STAGE], 4, 2);
+        expect(forward.validationError).toBeNull();
+        expect(reversed.validationError).toBeNull();
+
+        const forwardPixels = forward.images.at(-1);
+        const reversedPixels = reversed.images.at(-1);
+        expect(forwardPixels).not.toEqual(reversedPixels);
+        expectNearByte(pixelAt(forwardPixels, 4, 0), 151);
+        expectNearByte(pixelAt(forwardPixels, 4, 3), 56);
+        expectNearByte(pixelAt(reversedPixels, 4, 0), 52);
+        expectNearByte(pixelAt(reversedPixels, 4, 3), 147);
+    } finally {
+        harness.destroy();
+    }
+});

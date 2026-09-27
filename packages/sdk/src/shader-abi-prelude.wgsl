@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader API v5 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v6 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -87,6 +87,31 @@ struct N1InternalSpatialMetadata {
 @group(2) @binding(3) var<storage, read> n1_internal_stroke_leaf_indices: array<u32>;
 @group(2) @binding(4) var<storage, read> n1_internal_stroke_segment_roots: array<u32>;
 @group(2) @binding(5) var<uniform> n1_internal_spatial: N1InternalSpatialMetadata;
+@group(3) @binding(0) var n1_internal_previous_image: texture_2d<f32>;
+@group(3) @binding(1) var n1_internal_previous_sampler: sampler;
+@group(3) @binding(2) var<uniform> n1_internal_layer_index: u32;
+
+@vertex
+fn n1_internal_fullscreen_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
+    if (vertex_index == 0u) { return vec4f(-1.0, -1.0, 0.0, 1.0); }
+    if (vertex_index == 1u) { return vec4f(1.0, -1.0, 0.0, 1.0); }
+    if (vertex_index == 2u) { return vec4f(-1.0, 1.0, 0.0, 1.0); }
+    return vec4f(1.0, 1.0, 0.0, 1.0);
+}
+
+fn n1_layer_index() -> u32 { return n1_internal_layer_index; }
+
+fn n1_previous_color(pixel_position: vec2f) -> vec4f {
+    if (n1_internal_layer_index == 0u) { return vec4f(1.0); }
+    let dimensions = textureDimensions(n1_internal_previous_image);
+    let pixel = clamp(vec2i(pixel_position), vec2i(0), vec2i(dimensions) - vec2i(1));
+    return textureLoad(n1_internal_previous_image, pixel, 0);
+}
+
+fn n1_sample_previous(uv: vec2f) -> vec4f {
+    if (n1_internal_layer_index == 0u) { return vec4f(1.0); }
+    return textureSampleLevel(n1_internal_previous_image, n1_internal_previous_sampler, uv, 0.0);
+}
 
 fn n1_point(index: u32) -> N1Point {
     let point = n1_internal_points[index];

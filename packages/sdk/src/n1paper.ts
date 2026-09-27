@@ -48,7 +48,6 @@ export type PaperEvent =
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { shouldRequestRenderForStroke } from './render-scheduling.js';
-import { RenderFrameReason as RenderFrameReasonValue } from './render-scheduler.js';
 import { RenderScheduler } from './render-scheduler.js';
 import type { ContinuousRenderSource, RenderFrameReason } from './render-scheduler.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
@@ -138,7 +137,6 @@ export class N1Paper {
     await this.renderer.init();
     this._layerManager.createInitial();
     this._createPaperLayers();
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.resize();
   }
 
@@ -206,12 +204,6 @@ export class N1Paper {
         this._dispatchEvent('contentchange', 'layer-color');
       },
     );
-  }
-
-  private _applyLayerRuntimeState(layers: readonly Layer[], activeIndex: number): void {
-    layers.forEach((layer: Layer, index: number) => {
-      layer.setOpacity(index === activeIndex ? 1 : 0.5);
-    });
   }
 
   get isStrokeActive() { return this._activeStroke; }
@@ -302,7 +294,6 @@ export class N1Paper {
     const paperLayer = this._createPaperLayer(id, layer);
     this._paperLayers.set(id, paperLayer);
     this._syncDynamicLayerState();
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');
     return paperLayer;
   }
@@ -313,7 +304,6 @@ export class N1Paper {
     const removed = this._layerManager.remove(id);
     this._paperLayers.delete(id); this._invalidatePaperLayer(id); this._paperLayerStates.delete(id);
     this._syncDynamicLayerState();
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     removed.layer.destroy(); this.requestRender(); this._dispatchEvent('contentchange', 'layerremove');
     if (wasActive) this._dispatchEvent('viewchange', 'layerremove');
   }
@@ -321,7 +311,6 @@ export class N1Paper {
     this._assertIdle();
     const changed = this._layerManager.move(this._requireCurrentPaperLayer(layer), index);
     if (!changed) return false;
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender(); this._dispatchEvent('contentchange', 'layerreorder'); return true;
   }
   private _activateLayer(layer: PaperLayer): void {
@@ -329,7 +318,6 @@ export class N1Paper {
     const id = this._requireCurrentPaperLayer(layer);
     const previousId = this._layerManager.activeId;
     this._layerManager.setActiveId(id);
-    this._applyLayerRuntimeState(this._layerManager.layers, this._layerManager.activeIndex);
     this.requestRender();
     if (previousId !== id) this._dispatchEvent('viewchange', 'layeractive');
   }
@@ -488,7 +476,6 @@ export class N1Paper {
     const nextManager = new LayerManager<Layer>(() => this._createLayer());
     try {
       nextManager.createInitial();
-      this._applyLayerRuntimeState(nextManager.layers, nextManager.activeIndex);
     } catch (error) {
       nextManager.destroy();
       throw error;
@@ -544,7 +531,6 @@ export class N1Paper {
         candidates,
         activeLayerId ?? this._layerManager.activeId,
       );
-      this._applyLayerRuntimeState(nextManager.layers, nextManager.activeIndex);
     } catch (error) {
       if (nextManager) nextManager.destroy();
       else candidates.reverse().forEach((entry) => entry.layer.destroy());
@@ -580,32 +566,19 @@ export class N1Paper {
       Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
     ];
     const layers = this._layerManager.layers;
-    const viewChanged = new Set<Layer>();
-    layers.forEach((layer: Layer) => {
-      if (!Viewer.isEqual(layer.viewer, layer.lastViewer)) viewChanged.add(layer);
-    });
-    const needsClear = viewChanged.size > 0;
-    this.renderer.beginFrame(time, needsClear);
-
-    const renderLayers = new Set<Layer>();
-    if (needsClear) layers.forEach((layer: Layer) => renderLayers.add(layer));
-    if ((_reason & RenderFrameReasonValue.Ordinary) !== 0) {
-      layers.forEach((layer: Layer) => {
-        if (layer._isFullRebuildDirty()) renderLayers.add(layer);
-      });
-    }
-    if ((_reason & RenderFrameReasonValue.Continuous) !== 0) {
-      layers.forEach((layer: Layer) => {
-        if (layer._isAnimationEnabled()) renderLayers.add(layer);
-      });
-    }
+    this.renderer.beginFrame(time);
+    let finalTexture: GPUTexture | null = null;
     try {
-      renderLayers.forEach((layer: Layer) => {
-        if (layer._renderFullRebuild()) layer.lastViewer.copyFrom(layer.viewer);
-      });
-      this.renderer.compositeLayers(layers);
+      let previous = this.renderer.getBaseTexture();
+      for (let index = 0; index < layers.length; index++) {
+        const layer = layers[index];
+        if (!layer._renderFullRebuild(previous, index) || !layer.persistTex) break;
+        layer.lastViewer.copyFrom(layer.viewer);
+        previous = layer.persistTex;
+        if (index === layers.length - 1) finalTexture = previous;
+      }
     } finally {
-      this.renderer.endFrame(null);
+      this.renderer.endFrame(finalTexture);
     }
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }

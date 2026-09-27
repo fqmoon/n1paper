@@ -21,7 +21,7 @@ vi.mock('./webgpu-renderer.ts', () => ({
   WebGPURenderer: class {
     async init() { this.device = {}; this.context = {}; }
     beginFrame() {}
-    compositeLayers() {}
+    getBaseTexture() { return {}; }
     endFrame() {}
     resize() {}
     destroy() {}
@@ -92,7 +92,6 @@ vi.mock('./layer.ts', () => ({
     _isAnimationEnabled() { return false; }
     _renderFullRebuild() { this.fullRebuildDirty = false; return true; }
     resize() {}
-    setOpacity(value) { this.opacity = value; }
     destroy() { this.destroyed = true; }
   },
 }));
@@ -116,7 +115,7 @@ function layerFile(left = 0, top = 0, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 5,
+      shaderApiVersion: 6,
       shaderSource: defaultWgslSource,
     },
   });
@@ -176,10 +175,10 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
 
   expect(firstMaterial.getType()).toBe('wgsl');
   expect(firstMaterial.getVersion()).toBe(3);
-  expect(firstMaterial.getShaderApiVersion()).toBe(5);
+  expect(firstMaterial.getShaderApiVersion()).toBe(6);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
-  expect(defaultWgslSource).toContain('@vertex');
+  expect(defaultWgslSource).not.toContain('@vertex');
   expect(defaultWgslSource).toContain('@fragment');
   expect(defaultWgslSource).toContain('point.position');
   expect(defaultWgslSource).not.toContain('point.position.xy');
@@ -217,7 +216,7 @@ test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', asy
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
   expect(material.getVersion()).toBe(3);
-  expect(material.getShaderApiVersion()).toBe(5);
+  expect(material.getShaderApiVersion()).toBe(6);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await material.setShaderSource(blank);

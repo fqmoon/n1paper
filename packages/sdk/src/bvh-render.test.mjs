@@ -211,15 +211,18 @@ test('writePointRange 扩容后保留已有 GPU prefix 并写入指定 offset', 
   }
 });
 
-test('默认 Shader 的梯度 AA 用线性覆盖率绘制笔画边缘', async () => {
+test('默认 Shader 的线性 AA 将笔画边缘合成到白色累计图像', async () => {
   // At x = 38.5 / 64 the circle edge falls within the AA ramp, not at its center.
   const { bvh, brute } = await compareScene([{ points: [[0.5, -0.5, 0.096875]] }]);
+  const redOffset = navigator.gpu.getPreferredCanvasFormat().startsWith('bgra') ? 2 : 0;
+  const redAt = (pixels, x, y) => pixels[(y * WIDTH + x) * 4 + redOffset];
   const alphaAt = (pixels, x, y) => pixels[(y * WIDTH + x) * 4 + 3];
   expect(bvh).toEqual(brute);
-  expect(alphaAt(bvh, 32, 32)).toBe(255);
-  expect(alphaAt(bvh, 38, 31)).toBeGreaterThan(40);
-  expect(alphaAt(bvh, 38, 31)).toBeLessThan(70);
-  expect(alphaAt(bvh, 39, 31)).toBe(0);
+  expect(alphaAt(bvh, 38, 31)).toBe(255);
+  expect(redAt(bvh, 32, 32)).toBeLessThan(80);
+  expect(redAt(bvh, 38, 31)).toBeGreaterThan(195);
+  expect(redAt(bvh, 38, 31)).toBeLessThan(235);
+  expect(redAt(bvh, 39, 31)).toBe(255);
 });
 
 test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {

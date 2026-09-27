@@ -8,6 +8,7 @@ import { ShaderCompilationError } from './shader-abi.ts';
 let device;
 let context;
 let texture;
+let baseTexture;
 let pass;
 let encoder;
 let canvas;
@@ -16,6 +17,7 @@ let resolveDeviceLost;
 function createRenderer(onDeviceLost) {
   const lost = new Promise((resolve) => { resolveDeviceLost = resolve; });
   texture = { createView: vi.fn(() => ({})) };
+  baseTexture = { createView: vi.fn(() => ({ baseView: true })), destroy: vi.fn() };
   pass = {
     draw: vi.fn(),
     end: vi.fn(),
@@ -34,12 +36,13 @@ function createRenderer(onDeviceLost) {
     createBuffer: vi.fn(() => ({ destroy: vi.fn() })),
     createCommandEncoder: vi.fn(() => encoder),
     createPipelineLayout: vi.fn(() => ({})),
+    createTexture: vi.fn(() => baseTexture),
     createRenderPipeline: vi.fn(() => ({})),
     createRenderPipelineAsync: vi.fn(async () => ({})),
     createSampler: vi.fn(() => ({})),
     createShaderModule: vi.fn(() => ({ getCompilationInfo: vi.fn(async () => ({ messages: [] })) })),
     destroy: vi.fn(),
-    queue: { submit: vi.fn(), writeBuffer: vi.fn() },
+    queue: { submit: vi.fn(), writeBuffer: vi.fn(), writeTexture: vi.fn() },
   };
   context = {
     configure: vi.fn(),
@@ -53,7 +56,7 @@ function createRenderer(onDeviceLost) {
 beforeEach(() => {
   vi.stubGlobal('GPUShaderStage', { FRAGMENT: 1, VERTEX: 2 });
   vi.stubGlobal('GPUBufferUsage', { COPY_DST: 1, UNIFORM: 2 });
-  vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2 });
+  vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2, TEXTURE_BINDING: 4 });
   vi.stubGlobal('navigator', {
     gpu: {
       getPreferredCanvasFormat: vi.fn(() => 'rgba8unorm'),
@@ -84,6 +87,7 @@ test('enforces frame and render pass ordering', async () => {
   expect(() => renderer.drawStrokes({})).toThrow('No active render pass');
   renderer.beginRenderPass(texture, {});
   expect(pass.setPipeline).toHaveBeenLastCalledWith(renderer.sdfPipeline);
+  expect(pass.setBindGroup).toHaveBeenCalledWith(3, device.createBindGroup.mock.results[0].value);
   expect(() => renderer.endFrame()).toThrow('render pass is active');
   renderer.drawStrokes({});
   renderer.endRenderPass();
@@ -92,6 +96,50 @@ test('enforces frame and render pass ordering', async () => {
 
   expect(pass.draw).toHaveBeenCalledWith(4);
   expect(device.queue.submit).toHaveBeenCalledTimes(1);
+  renderer.destroy();
+});
+
+test('creates and releases a white base texture and default stage binding', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  expect(renderer.getBaseTexture()).toBe(baseTexture);
+  expect(device.createTexture).toHaveBeenCalledWith({
+    label: 'rendererBaseTexture',
+    size: { width: 1, height: 1, depthOrArrayLayers: 1 },
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  expect(device.queue.writeTexture).toHaveBeenCalledWith(
+    { texture: baseTexture },
+    new Uint8Array([255, 255, 255, 255]),
+    { bytesPerRow: 4, rowsPerImage: 1 },
+    { width: 1, height: 1, depthOrArrayLayers: 1 },
+  );
+  expect(device.createPipelineLayout.mock.calls[0][0].bindGroupLayouts).toHaveLength(4);
+
+  const defaultIndexBuffer = device.createBuffer.mock.results[1].value;
+  renderer.destroy();
+  expect(baseTexture.destroy).toHaveBeenCalledOnce();
+  expect(defaultIndexBuffer.destroy).toHaveBeenCalledOnce();
+});
+
+test('creates stage bind groups with previous texture, sampler, and layer index uniform', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  const view = { previous: true };
+  const inputTexture = { createView: vi.fn(() => view) };
+  const indexBuffer = { index: true };
+
+  renderer.createStageBindGroup(inputTexture, indexBuffer);
+
+  const descriptor = device.createBindGroup.mock.calls.at(-1)[0];
+  expect(descriptor.layout).toBe(renderer._stageLayout);
+  expect(descriptor.entries).toEqual([
+    { binding: 0, resource: view },
+    { binding: 1, resource: renderer._sampler },
+    { binding: 2, resource: { buffer: indexBuffer } },
+  ]);
   renderer.destroy();
 });
 
@@ -132,8 +180,10 @@ test('selects a stroke pipeline for a render pass', async () => {
   renderer.beginFrame();
 
   const selectedPipeline = {};
-  renderer.beginRenderPass(texture, {}, false, selectedPipeline);
+  const selectedStageBindGroup = {};
+  renderer.beginRenderPass(texture, {}, false, selectedPipeline, selectedStageBindGroup);
   expect(pass.setPipeline).toHaveBeenCalledWith(selectedPipeline);
+  expect(pass.setBindGroup).toHaveBeenCalledWith(3, selectedStageBindGroup);
   renderer.endRenderPass();
   renderer.endFrame();
   renderer.destroy();
@@ -143,8 +193,10 @@ test('caches pipelines by complete source and does not cache failed candidates',
   const renderer = createRenderer();
   await renderer.init();
 
-  const source = 'shader A';
+  const source = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
   const first = await renderer.getStrokePipeline(source);
+  expect(device.createRenderPipelineAsync.mock.calls[0][0].vertex.entryPoint)
+    .toBe('n1_internal_fullscreen_vertex_main');
   expect(await renderer.getStrokePipeline(source)).toBe(first);
 
   device.createRenderPipelineAsync.mockRejectedValueOnce(new Error('candidate failed'));

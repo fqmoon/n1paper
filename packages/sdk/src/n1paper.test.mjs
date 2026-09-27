@@ -32,7 +32,7 @@ vi.mock('./webgpu-renderer.ts', () => ({
     }
     async init() { runtime.rendererInit(); this.device = {}; this.context = {}; }
     beginFrame() {}
-    compositeLayers() {}
+    getBaseTexture() { return {}; }
     endFrame() {}
     resize() {}
     destroy() {}
@@ -43,6 +43,7 @@ vi.mock('./layer.ts', () => ({
   Layer: class {
     constructor(_renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, _onBrushChange, onLayerColorChange) {
       runtime.createdLayers.push(this);
+      this.persistTex = { index: runtime.createdLayers.length - 1 };
       this.onMaterialChange = onMaterialChange;
       this.onLayerColorChange = onLayerColorChange;
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
@@ -58,10 +59,12 @@ vi.mock('./layer.ts', () => ({
       this.color = 0x000000ff;
       this.fullRebuildSucceeds = true;
       this.fullRebuildCalls = [];
+      this.fullRebuildInputs = [];
     }
     _isFullRebuildDirty() { return this.fullRebuildDirty; }
-    _renderFullRebuild() {
+    _renderFullRebuild(previousTexture, layerIndex) {
       this.fullRebuildCalls.push('full');
+      this.fullRebuildInputs.push([previousTexture, layerIndex]);
       if (!this.fullRebuildSucceeds) return false;
       this.fullRebuildDirty = false;
       return true;
@@ -90,7 +93,6 @@ vi.mock('./layer.ts', () => ({
     exportLayerFile() { return this.file; }
     destroy() { this.cleaned = true; }
     resize() {}
-    setOpacity(value) { this.opacity = value; }
   },
 }));
 
@@ -123,7 +125,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 5,
+      shaderApiVersion: 6,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),
@@ -193,7 +195,6 @@ function editor(count = 2) {
     strokeDrawing: (...args) => calls.push(['point', ...args]),
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
     strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
-    setOpacity: () => {},
     _isFullRebuildDirty: () => false,
     _renderFullRebuild: () => true,
     destroy: () => {},
@@ -534,7 +535,7 @@ test('N1Paper importPaperFile 使用 async Promise contract', async () => {
 test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', async () => {
   const paper = importEditor();
   runtime.layerImportWarnings = [
-    { fileShaderApiVersion: 2, materialShaderApiVersion: 4 },
+    { fileShaderApiVersion: 2, materialShaderApiVersion: 6 },
   ];
 
   const result = await paper.importPaperFile(encodePaperFile({ layers: [
@@ -545,7 +546,7 @@ test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', asyn
   expect(result.shaderVersionWarnings).toEqual([{
     layerId: 'bottom',
     fileShaderApiVersion: 2,
-    materialShaderApiVersion: 4,
+    materialShaderApiVersion: 6,
   }]);
   expect(Object.isFrozen(result)).toBe(true);
   expect(Object.isFrozen(result.shaderVersionWarnings)).toBe(true);
@@ -587,54 +588,32 @@ test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总或 
   expect(createSource).toHaveBeenCalledOnce();
 });
 
-test('N1Paper 纯 continuous tick 只重建 dynamic Layer 但始终 composite 全部 Layer', () => {
-  const paper = importEditor();
-  const layers = paper._layerManager.layers;
-  layers[0].animationEnabled = true;
-  layers[1].animationEnabled = false;
-  const renderer = {
-    beginFrame: vi.fn(),
-    compositeLayers: vi.fn(),
-    endFrame: vi.fn(),
-  };
-  paper.renderer = renderer;
-  const dynamicRender = vi.spyOn(layers[0], '_renderFullRebuild');
-  const staticRender = vi.spyOn(layers[1], '_renderFullRebuild');
-
-  paper._renderOnce(100, RenderFrameReason.Continuous);
-
-  expect(renderer.beginFrame).toHaveBeenCalledOnce();
-  expect(renderer.beginFrame.mock.calls[0][0]).toHaveLength(2);
-  expect(dynamicRender).toHaveBeenCalledOnce();
-  expect(staticRender).not.toHaveBeenCalled();
-  expect(renderer.compositeLayers).toHaveBeenCalledOnce();
-  expect(renderer.compositeLayers).toHaveBeenCalledWith(layers);
-  expect(renderer.endFrame).toHaveBeenCalledWith(null);
-});
-
-test('N1Paper ordinary 与 mixed frame 按 dirty/animation work-set full-rebuild', () => {
-  for (const reason of [RenderFrameReason.Ordinary, RenderFrameReason.Mixed]) {
+test('Ordinary、continuous 和 mixed frame 都逐层全量重建并 present 最上层输出', () => {
+  for (const reason of [RenderFrameReason.Ordinary, RenderFrameReason.Continuous, RenderFrameReason.Mixed]) {
     const paper = importEditor();
     const layers = paper._layerManager.layers;
     layers[0].animationEnabled = true;
     layers[1].animationEnabled = false;
+    const baseTexture = {};
     const renderer = {
       beginFrame: vi.fn(),
-      compositeLayers: vi.fn(),
+      getBaseTexture: vi.fn(() => baseTexture),
       endFrame: vi.fn(),
     };
     paper.renderer = renderer;
-    const dynamicRender = vi.spyOn(layers[0], '_renderFullRebuild');
-    const staticRender = vi.spyOn(layers[1], '_renderFullRebuild');
 
     paper._renderOnce(100, reason);
 
     expect(renderer.beginFrame).toHaveBeenCalledOnce();
     expect(renderer.beginFrame.mock.calls[0][0]).toHaveLength(2);
-    expect(dynamicRender).toHaveBeenCalledOnce();
-    expect(staticRender).toHaveBeenCalledOnce();
-    expect(renderer.compositeLayers).toHaveBeenCalledWith(layers);
-    expect(renderer.endFrame).toHaveBeenCalledWith(null);
+    expect(renderer.getBaseTexture).toHaveBeenCalledOnce();
+    expect(layers.map((layer) => layer.fullRebuildInputs)).toEqual([
+      [[baseTexture, 0]],
+      [[layers[0].persistTex, 1]],
+    ]);
+    expect(layers.map((layer) => layer.fullRebuildCalls)).toEqual([['full'], ['full']]);
+    expect(renderer.endFrame).toHaveBeenCalledWith(layers[1].persistTex);
+    expect(renderer).not.toHaveProperty('compositeLayers');
   }
 });
 
@@ -717,7 +696,6 @@ test('N1Paper 导入三层时保留顺序并按稳定 ID 保持当前层', async
 
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['bottom', 'middle', 'top']);
   expect(paper.layers.active.id).toBe('top');
-  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 0.5, 1]);
 });
 
 test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', async () => {
@@ -738,7 +716,6 @@ test('N1Paper 导出并跨实例导入时恢复活动层及其运行时状态', 
   expect(decodePaperFile(exported).activeLayerId).toBe('top');
   expect(target.layers.items.map((layer) => layer.id)).toEqual(['bottom', 'top']);
   expect(target.layers.active.id).toBe('top');
-  expect(target._layerManager.layers.map((layer) => layer.opacity)).toEqual([0.5, 1]);
   expect(target.getView()).toEqual({ left: 2, top: -2, zoom: 2 });
   expect(events).toEqual([
     { type: 'contentchange', source: 'load' },
@@ -758,7 +735,6 @@ test('N1Paper 导入带活动层字段的文件时覆盖当前活动层', async 
   }));
 
   expect(paper.layers.active.id).toBe('bottom');
-  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
 });
 
 test('N1Paper 导入无效活动层字段时保留原状态且不发送事件', async () => {
@@ -795,7 +771,6 @@ test('N1Paper 导入重排后按稳定 ID 保持当前层并更新运行时状�
   ] }));
 
   expect(paper.layers.active.id).toBe('top');
-  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5]);
   expect(previousLayers.every((layer) => layer.cleaned)).toBe(true);
 });
 
@@ -1074,7 +1049,6 @@ test('N1Paper 通过 layers 门面管理稳定 ID 图层并公开只读顺序快
   expect(paper.layers.items.length).toBe(3);
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['bottom', id.id, 'top']);
   expect(paper.layers.active.id).toBe('bottom');
-  expect(paper._layerManager.layers.map((layer) => layer.opacity)).toEqual([1, 0.5, 0.5]);
   expect(paper.requestRender).toHaveBeenCalledOnce();
   expect(events).toEqual([{ type: 'contentchange', source: 'layeradd' }]);
 });
@@ -1127,7 +1101,7 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.renderer = {
     beginFrame: vi.fn(),
-    compositeLayers: vi.fn(),
+    getBaseTexture: vi.fn(() => ({})),
     endFrame: vi.fn(),
   };
   const runtimeLayer = paper._layerManager.activeLayer;

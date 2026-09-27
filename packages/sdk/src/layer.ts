@@ -51,6 +51,7 @@ interface StrokePipelineRenderer {
         uniformBindGroup: GPUBindGroup,
         clear?: boolean,
         pipeline?: GPURenderPipeline,
+        stageBindGroup?: GPUBindGroup,
     ): void;
 }
 
@@ -62,8 +63,9 @@ export class Layer {
     private _viewUniBuf!: GPUBuffer;
     private _layerColorBuf!: GPUBuffer;
     private _uniformBindGroup!: GPUBindGroup;
-    private _opacityBuf!: GPUBuffer;
-    private _compositeBindGroup: GPUBindGroup | null = null;
+    private _stageIndexBuf!: GPUBuffer;
+    private _stageBindGroup: GPUBindGroup | null = null;
+    private _stageInputTexture: GPUTexture | null = null;
     private _wasmCtx: number = 0;
     private _wasmDrawingCtx: number = 0;
     persistTex: GPUTexture | null = null;
@@ -73,7 +75,6 @@ export class Layer {
     private _lastEraserPoint: { x: number; y: number } | null = null;
     private _strokeBrush: Brush | null = null;
     private _brush: Brush;
-    private _opacity = 1;
     private _color = 0x000000ff;
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
@@ -137,7 +138,7 @@ export class Layer {
         let renderContext: RenderContext | null = null;
         let viewUniBuf: GPUBuffer | null = null;
         let layerColorBuf: GPUBuffer | null = null;
-        let opacityBuf: GPUBuffer | null = null;
+        let stageIndexBuf: GPUBuffer | null = null;
         let persistTex: GPUTexture | null = null;
         let wasmCtx = 0;
         let wasmDrawingCtx = 0;
@@ -166,12 +167,11 @@ export class Layer {
             this._writeLayerColorUniform();
             this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf, layerColorBuf);
 
-            opacityBuf = this.device.createBuffer({
+            stageIndexBuf = this.device.createBuffer({
                 size: 4,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
-            this._opacityBuf = opacityBuf;
-            this.setOpacity(1.0);
+            this._stageIndexBuf = stageIndexBuf;
 
             wasmCtx = exports.sd_new_strokecontext();
             if (!wasmCtx) throw new Error('Failed to initialize WASM context');
@@ -193,7 +193,6 @@ export class Layer {
                 format: canvasFormat,
                 usage: GPUTextureUsage.RENDER_ATTACHMENT
                     | GPUTextureUsage.COPY_SRC
-                    | GPUTextureUsage.COPY_DST
                     | GPUTextureUsage.TEXTURE_BINDING,
             });
             this.persistTex = persistTex;
@@ -201,7 +200,7 @@ export class Layer {
             try { renderContext?.cleanup(); } catch {}
             try { viewUniBuf?.destroy(); } catch {}
             try { layerColorBuf?.destroy(); } catch {}
-            try { opacityBuf?.destroy(); } catch {}
+            try { stageIndexBuf?.destroy(); } catch {}
             try { persistTex?.destroy(); } catch {}
             try { if (wasmCtx) exports.sd_delete_strokecontext(wasmCtx); } catch {}
             try { if (wasmDrawingCtx) exports.sd_delete_strokecontext(wasmDrawingCtx); } catch {}
@@ -215,10 +214,6 @@ export class Layer {
 
     get lastViewer() {
         return this._lastViewer;
-    }
-
-    getOpacity() {
-        return this._opacity;
     }
 
     getColor(): number {
@@ -261,40 +256,10 @@ export class Layer {
         this._onBrushChange?.();
     }
 
-    setOpacity(opacity: number): void {
-        this._assertAlive();
-        this._opacity = opacity;
-        if (this.device && this._opacityBuf) {
-            this.device.queue.writeBuffer(this._opacityBuf, 0, new Float32Array([opacity]));
-        }
-    }
-
-    /** Internal Paper hook for full-rebuild frame work-set selection. */
+    /** Retained dirty hint; stage scheduling currently rebuilds every Layer. */
     _isFullRebuildDirty(): boolean {
         this._assertAlive();
         return this._fullRebuildDirty;
-    }
-
-    getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null {
-        this._assertAlive();
-        if (!this.persistTex) return null;
-
-        if (!this._compositeBindGroup) {
-            this._compositeBindGroup = this.device.createBindGroup({
-                layout: layout,
-                entries: [{
-                    binding: 0,
-                    resource: this.persistTex.createView()
-                }, {
-                    binding: 1,
-                    resource: sampler
-                }, {
-                    binding: 2,
-                    resource: { buffer: this._opacityBuf }
-                }]
-            });
-        }
-        return this._compositeBindGroup;
     }
 
     _syncTimelinePos() {
@@ -867,8 +832,8 @@ export class Layer {
 
         if (this.persistTex) {
             this.persistTex.destroy();
-            // 一并清除绑定
-            this._compositeBindGroup = null;
+            this._stageBindGroup = null;
+            this._stageInputTexture = null;
         }
 
         const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
@@ -878,14 +843,13 @@ export class Layer {
             format: canvasFormat,
             usage: GPUTextureUsage.RENDER_ATTACHMENT
                 | GPUTextureUsage.COPY_SRC
-                | GPUTextureUsage.COPY_DST
                 | GPUTextureUsage.TEXTURE_BINDING,
         });
         this._markFullRebuildDirty();
     }
 
-    /** Encode one complete Layer result into persistTex. */
-    _renderFullRebuild(): boolean {
+    /** Encode the complete accumulation through this Layer into persistTex. */
+    _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0): boolean {
         this._assertAlive();
         if (!Viewer.isEqual(this._viewer, this._lastViewer)) this._markFullRebuildDirty();
         if (!this.persistTex) return false;
@@ -900,8 +864,14 @@ export class Layer {
         const bindGroup = strokesGpuObj.getBindGroup();
         if (!bindGroup) return false;
 
+        if (previousTexture === this.persistTex) throw new Error('A Layer cannot read and write the same texture');
+        if (this._stageInputTexture !== previousTexture || !this._stageBindGroup) {
+            this._stageBindGroup = this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf);
+            this._stageInputTexture = previousTexture;
+        }
+        this.device.queue.writeBuffer(this._stageIndexBuf, 0, new Uint32Array([layerIndex]));
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
-        renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline);
+        renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup);
         try {
             this.renderer.drawStrokes(bindGroup, spatialGpuObj.getBindGroup());
         } finally {
@@ -946,10 +916,11 @@ export class Layer {
             this.persistTex = null;
             attempt(() => persistTex.destroy());
         }
-        this._compositeBindGroup = null;
+        this._stageBindGroup = null;
+        this._stageInputTexture = null;
         attempt(() => this._viewUniBuf.destroy());
         attempt(() => this._layerColorBuf.destroy());
-        attempt(() => this._opacityBuf.destroy());
+        attempt(() => this._stageIndexBuf.destroy());
 
         if (hasDestroyError) throw destroyError;
     }

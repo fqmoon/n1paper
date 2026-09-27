@@ -3,12 +3,6 @@
 
 import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
 import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
-import textureShaderCode from './texture.wgsl?raw';
-
-export interface CompositeLayer {
-    persistTex: GPUTexture | null;
-    getCompositeBindGroup(layout: GPUBindGroupLayout, sampler: GPUSampler): GPUBindGroup | null;
-}
 
 /** Stable SDK diagnostics for a GPU device loss. */
 export interface DeviceLostInfo {
@@ -26,13 +20,15 @@ export class WebGPURenderer {
     private _uniformLayout!: GPUBindGroupLayout;
     private _spatialLayout!: GPUBindGroupLayout;
     private _sceneUniBuf!: GPUBuffer;
-    private _compositeLayout!: GPUBindGroupLayout;
-    private _compositePipeline!: GPURenderPipeline;
+    private _stageLayout!: GPUBindGroupLayout;
     private _strokePipelineLayout!: GPUPipelineLayout;
     private _strokeFormat!: GPUTextureFormat;
     private _strokePipelines = new Map<string, GPURenderPipeline>();
     private _strokePipelineCandidates = new Map<string, Promise<GPURenderPipeline>>();
     private _sampler!: GPUSampler;
+    private _baseTexture?: GPUTexture;
+    private _defaultStageIndexBuffer?: GPUBuffer;
+    private _defaultStageBindGroup?: GPUBindGroup;
     private currentEncoder: GPUCommandEncoder | null = null;
     private currentPass: GPURenderPassEncoder | null = null;
     private state: 'new' | 'ready' | 'destroyed' = 'new';
@@ -84,6 +80,27 @@ export class WebGPURenderer {
     getSpatialLayout(): GPUBindGroupLayout {
         this._assertReady();
         return this._spatialLayout;
+    }
+
+    getBaseTexture(): GPUTexture {
+        this._assertReady();
+        return this._baseTexture!;
+    }
+
+    createStageBindGroup(inputTexture: GPUTexture, indexBuffer: GPUBuffer): GPUBindGroup {
+        this._assertReady();
+        return this._createStageBindGroup(inputTexture, indexBuffer);
+    }
+
+    private _createStageBindGroup(inputTexture: GPUTexture, indexBuffer: GPUBuffer): GPUBindGroup {
+        return this.device.createBindGroup({
+            layout: this._stageLayout,
+            entries: [{ binding: 0, resource: inputTexture.createView() }, {
+                binding: 1, resource: this._sampler,
+            }, {
+                binding: 2, resource: { buffer: indexBuffer },
+            }],
+        });
     }
 
     async init(): Promise<void> {
@@ -148,6 +165,9 @@ export class WebGPURenderer {
             } catch {
                 // 保留初始化失败的原始异常。
             }
+            try { this._sceneUniBuf?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
+            try { this._defaultStageIndexBuffer?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
+            try { this._baseTexture?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
             try {
                 acquiredDevice?.destroy();
             } catch {
@@ -219,6 +239,22 @@ export class WebGPURenderer {
             }],
         });
 
+        this._stageLayout = this.device.createBindGroupLayout({
+            entries: [{
+                binding: 0,
+                visibility: GPUShaderStage.FRAGMENT,
+                texture: { sampleType: 'float', viewDimension: '2d' },
+            }, {
+                binding: 1,
+                visibility: GPUShaderStage.FRAGMENT,
+                sampler: { type: 'filtering' },
+            }, {
+                binding: 2,
+                visibility: GPUShaderStage.FRAGMENT,
+                buffer: { type: 'uniform' },
+            }],
+        });
+
         this._uniformLayout = this.device.createBindGroupLayout({
             entries: [{
                 binding: 0,
@@ -240,8 +276,34 @@ export class WebGPURenderer {
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
 
+        this._sampler = this.device.createSampler({
+            addressModeU: 'clamp-to-edge',
+            addressModeV: 'clamp-to-edge',
+            magFilter: 'linear',
+            minFilter: 'linear',
+        });
+        this._baseTexture = this.device.createTexture({
+            label: 'rendererBaseTexture',
+            size: { width: 1, height: 1, depthOrArrayLayers: 1 },
+            format,
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+        });
+        this.device.queue.writeTexture(
+            { texture: this._baseTexture },
+            new Uint8Array([255, 255, 255, 255]),
+            { bytesPerRow: 4, rowsPerImage: 1 },
+            { width: 1, height: 1, depthOrArrayLayers: 1 },
+        );
+        this._defaultStageIndexBuffer = this.device.createBuffer({
+            label: 'rendererDefaultStageIndex',
+            size: 4,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        this.device.queue.writeBuffer(this._defaultStageIndexBuffer, 0, new Uint32Array([0]));
+        this._defaultStageBindGroup = this._createStageBindGroup(this._baseTexture, this._defaultStageIndexBuffer);
+
         const pipelineLayout = this.device.createPipelineLayout({
-            bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout]
+            bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout, this._stageLayout]
         });
 
         this._strokePipelineLayout = pipelineLayout;
@@ -257,61 +319,6 @@ export class WebGPURenderer {
         this.sdfPipeline = defaultPipeline;
         this._strokePipelines.set(shaderPipelineKey(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION), defaultPipeline);
 
-        const compositeShaderModule = this.device.createShaderModule({
-            code: textureShaderCode
-        });
-
-        this._compositeLayout = this.device.createBindGroupLayout({
-            entries: [{
-                binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
-                texture: {}
-            }, {
-                binding: 1,
-                visibility: GPUShaderStage.FRAGMENT,
-                sampler: {}
-            }, {
-                binding: 2,
-                visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: 'uniform' }
-            }]
-        });
-
-        this._compositePipeline = this.device.createRenderPipeline({
-            layout: this.device.createPipelineLayout({
-                bindGroupLayouts: [this._compositeLayout]
-            }),
-            vertex: {
-                module: compositeShaderModule,
-                entryPoint: 'n1_internal_vertex_main',
-            },
-            fragment: {
-                module: compositeShaderModule,
-                entryPoint: 'n1_internal_fragment_main',
-                targets: [{
-                    format,
-                    blend: {
-                        color: {
-                            srcFactor: 'src-alpha',
-                            dstFactor: 'one-minus-src-alpha',
-                            operation: 'add',
-                        },
-                        alpha: {
-                            srcFactor: 'one',
-                            dstFactor: 'one-minus-src-alpha',
-                            operation: 'add',
-                        }
-                    }
-                }]
-            },
-            primitive: { topology: 'triangle-strip' }
-        });
-
-        this._sampler = this.device.createSampler({
-            magFilter: 'linear',
-            minFilter: 'linear',
-        });
-
         if (defaultCompilation.messages.length > 0) {
             console.warn('Default Shader ABI WGSL 编译报告:');
             defaultCompilation.messages.forEach((msg: GPUCompilationMessage) => {
@@ -325,7 +332,7 @@ export class WebGPURenderer {
             layout: this._strokePipelineLayout,
             vertex: {
                 module: shaderModule,
-                entryPoint: 'n1_vertex_main',
+                entryPoint: 'n1_internal_fullscreen_vertex_main',
             },
             fragment: {
                 module: shaderModule,
@@ -370,7 +377,7 @@ export class WebGPURenderer {
                     layout: this._strokePipelineLayout,
                     vertex: {
                         module: shaderModule,
-                        entryPoint: 'n1_vertex_main',
+                        entryPoint: 'n1_internal_fullscreen_vertex_main',
                     },
                     fragment: {
                         module: shaderModule,
@@ -425,6 +432,8 @@ export class WebGPURenderer {
             this.resources.forEach((resource) => attempt(() => resource.destroy?.()));
             if (wasReady) {
                 attempt(() => this._sceneUniBuf.destroy());
+                if (this._defaultStageIndexBuffer) attempt(() => this._defaultStageIndexBuffer?.destroy());
+                if (this._baseTexture) attempt(() => this._baseTexture?.destroy());
                 attempt(() => this.context.unconfigure());
                 attempt(() => this.device.destroy());
             }
@@ -491,6 +500,7 @@ export class WebGPURenderer {
         uniformBindGroup: GPUBindGroup,
         clear = false,
         strokePipeline?: GPURenderPipeline,
+        stageBindGroup?: GPUBindGroup,
     ): void {
         const encoder = this._requireEncoder();
         if (this.currentPass) {
@@ -509,6 +519,7 @@ export class WebGPURenderer {
         const pass = this._requirePass();
         pass.setPipeline(strokePipeline ?? this.sdfPipeline);
         pass.setBindGroup(1, uniformBindGroup);
+        pass.setBindGroup(3, stageBindGroup ?? this._defaultStageBindGroup!);
     }
 
     endRenderPass(): void {
@@ -528,41 +539,4 @@ export class WebGPURenderer {
         pass.draw(4);
     }
 
-    compositeLayers(layers: Iterable<CompositeLayer>): void {
-        const encoder = this._requireEncoder();
-        if (this.currentPass) {
-            throw new Error('Cannot composite layers while a render pass is active');
-        }
-
-        const canvasTexture = this.context.getCurrentTexture();
-        this.currentPass = encoder.beginRenderPass({
-            colorAttachments: [{
-                view: canvasTexture.createView(),
-                loadOp: 'clear',
-                storeOp: 'store',
-                clearValue: { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
-            }]
-        });
-
-        try {
-            const pass = this._requirePass();
-            pass.setPipeline(this._compositePipeline);
-
-            for (const layer of layers) {
-                if (!layer.persistTex) continue;
-
-                const bindGroup = layer.getCompositeBindGroup(this._compositeLayout, this._sampler);
-                if (bindGroup) {
-                    pass.setBindGroup(0, bindGroup);
-                    pass.draw(4);
-                }
-            }
-        } finally {
-            try {
-                this.currentPass?.end();
-            } finally {
-                this.currentPass = null;
-            }
-        }
-    }
 }

@@ -16,36 +16,19 @@ let mockRenderer;
 let mockContext;
 let pipelineRequests;
 let renderPasses;
+let stageBindGroupRequests;
+let baseTexture;
 
 const mockBrush = new Brush({ baseWidth: 0.01 });
 
-// Deliberately test-only: this is a Layer-wide shader, not a public template or API example.
-// It rasterizes the whole viewport itself and uses Layer color near the latest stroke's Point.
+// Deliberately test-only: this Layer-wide shader consumes host fullscreen position
+// directly instead of relying on vertex varyings the host vertex stage cannot provide.
 const TEST_ONLY_LAYER_WIDE_WGSL = `
-struct TestLayerWideVertex {
-    @builtin(position) position: vec4f,
-    @location(0) uv: vec2f,
-};
-
-fn clip_position(vertex_index: u32) -> vec2f {
-    if (vertex_index == 0u) { return vec2f(-1.0, 1.0); }
-    if (vertex_index == 1u) { return vec2f(1.0, 1.0); }
-    if (vertex_index == 2u) { return vec2f(-1.0, -1.0); }
-    return vec2f(1.0, -1.0);
-}
-
-@vertex
-fn n1_vertex_main(@builtin(vertex_index) vertex_index: u32) -> TestLayerWideVertex {
-    let clip = clip_position(vertex_index);
-    var result: TestLayerWideVertex;
-    result.position = vec4f(clip, 0.0, 1.0);
-    result.uv = clip * 0.5 + vec2f(0.5);
-    return result;
-}
-
 @fragment
-fn n1_fragment_main(input: TestLayerWideVertex) -> @location(0) vec4f {
-    var color = vec3f(0.05 + input.uv.x * 0.2, 0.08 + input.uv.y * 0.2, 0.12);
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let resolution = n1_resolution();
+    let uv = vec2f(position.x / resolution.x, 1.0 - position.y / resolution.y);
+    var color = vec3f(0.05 + uv.x * 0.2, 0.08 + uv.y * 0.2, 0.12);
     let stroke_count = n1_stroke_count();
     if (stroke_count > 0u) {
         let stroke = n1_stroke(stroke_count - 1u);
@@ -55,7 +38,7 @@ fn n1_fragment_main(input: TestLayerWideVertex) -> @location(0) vec4f {
             let viewer = n1_viewer();
             let point_clip = (point.position - vec2f(viewer.x, viewer.y)) * viewer.zoom
                 * vec2f(2.0, 2.0 * n1_resolution().x / n1_resolution().y) + vec2f(-1.0, 1.0);
-            let fragment_clip = input.uv * 2.0 - vec2f(1.0);
+            let fragment_clip = uv * 2.0 - vec2f(1.0);
             let coverage = 1.0 - smoothstep(0.025, 0.035, length(fragment_clip - point_clip));
             color = mix(color, n1_layer_color().rgb, coverage);
         }
@@ -153,16 +136,26 @@ beforeAll(async () => {
         beginRenderPass: (...args) => { renderPasses.push(args); },
         endRenderPass: () => {},
         createLayerUniformBindGroup: () => ({}),
+        getBaseTexture: () => baseTexture,
+        createStageBindGroup: (texture, indexBuffer) => {
+            const bindGroup = { texture, indexBuffer };
+            stageBindGroupRequests.push({ texture, indexBuffer, bindGroup });
+            return bindGroup;
+        },
         getSpatialLayout: () => realRenderer.getSpatialLayout()
     };
 
     pipelineRequests = [];
     renderPasses = [];
+    stageBindGroupRequests = [];
+    baseTexture = {};
 });
 
 beforeEach(() => {
     pipelineRequests.length = 0;
     renderPasses.length = 0;
+    stageBindGroupRequests.length = 0;
+    baseTexture = {};
 
     mockContext = {};
 });
@@ -181,9 +174,14 @@ afterAll(() => {
 test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer.destroyed).toBe(false);
+    expect(layer.setOpacity).toBeUndefined();
+    expect(layer.getOpacity).toBeUndefined();
+    expect(layer.getCompositeBindGroup).toBeUndefined();
     expect(layer._wasmCtx).not.toBe(layer._wasmDrawingCtx);
     expect(layer._isFullRebuildDirty()).toBe(true);
     expect(layer._renderFullRebuild()).toBe(true);
+    expect(stageBindGroupRequests[0].texture).toBe(baseTexture);
+    expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
     expect(layer._isFullRebuildDirty()).toBe(false);
     const brush = { type: 'brush', baseWidth: 0.02 };
     layer.setBrush(brush);
@@ -307,7 +305,7 @@ test('文件头 animation directive 只扫描连续精确的 n1paper 行', () =>
 });
 
 test('breathing built-in Shader compiles against the Layer Color accessor', async () => {
-    const pipeline = await realRenderer.getStrokePipeline(breathingShaderSource, 5);
+    const pipeline = await realRenderer.getStrokePipeline(breathingShaderSource, 6);
     expect(pipeline).toBeDefined();
 });
 
@@ -359,7 +357,7 @@ test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async
 
     mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
     layer.destroy();
-    expect(oldSource).toContain('@vertex');
+    expect(oldSource).toContain('@fragment');
 });
 
 test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终关闭', async () => {
@@ -480,18 +478,49 @@ test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', 
     layer.destroy();
 });
 
-test('Layer resize 使新持久纹理变脏并丢弃旧合成绑定', () => {
+test('Layer resize 使新持久纹理变脏并丢弃旧 stage binding', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer._renderFullRebuild()).toBe(true);
-    layer._compositeBindGroup = {};
+    layer._stageBindGroup = {};
+    layer._stageInputTexture = baseTexture;
 
     layer.resize(32, 16);
 
     expect(layer.persistTex.width).toBe(32);
     expect(layer.persistTex.height).toBe(16);
-    expect(layer._compositeBindGroup).toBeNull();
+    expect(layer._stageBindGroup).toBeNull();
+    expect(layer._stageInputTexture).toBeNull();
     expect(layer._isFullRebuildDirty()).toBe(true);
     layer.destroy();
+});
+
+test('Layer 将 stage input/index 传入 RenderPass，并按 input texture 缓存 bind group', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const input = {};
+    const replacementInput = {};
+    const writeBuffer = vi.spyOn(device.queue, 'writeBuffer');
+    try {
+        expect(layer._renderFullRebuild(input, 3)).toBe(true);
+        expect(stageBindGroupRequests).toHaveLength(1);
+        expect(stageBindGroupRequests[0]).toMatchObject({ texture: input, indexBuffer: layer._stageIndexBuf });
+        expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
+        const indexWrite = writeBuffer.mock.calls.find(([buffer]) => buffer === layer._stageIndexBuf);
+        expect(indexWrite[2]).toEqual(new Uint32Array([3]));
+
+        expect(layer._renderFullRebuild(input, 4)).toBe(true);
+        expect(stageBindGroupRequests).toHaveLength(1);
+        expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
+        const latestIndexWrite = writeBuffer.mock.calls.filter(([buffer]) => buffer === layer._stageIndexBuf).at(-1);
+        expect(latestIndexWrite[2]).toEqual(new Uint32Array([4]));
+
+        expect(layer._renderFullRebuild(replacementInput, 5)).toBe(true);
+        expect(stageBindGroupRequests).toHaveLength(2);
+        expect(stageBindGroupRequests[1].texture).toBe(replacementInput);
+        expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[1].bindGroup);
+    } finally {
+        writeBuffer.mockRestore();
+        layer.destroy();
+    }
 });
 
 test('Layer undo/redo 仅在历史位置真实变化时使缓存变脏', () => {
@@ -556,12 +585,11 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(decodeLayerFile(file).pointsData).toHaveLength(12);
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).points).toEqual({ chunk: 1, version: 4 });
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 5, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 6, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(target._renderFullRebuild()).toBe(true);
-    target.setOpacity(0.4);
     const viewerRef = target.viewer;
     await target.importLayerFile(file);
     expect(target.viewer).toBe(viewerRef);
@@ -570,7 +598,6 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(target.viewer.zoom).toBe(2);
     expect(target.getBrushMaterial().getShaderSource()).toBe('persisted layer shader');
     expect(target.getColor()).toBe(0x123456ff);
-    expect(target.getOpacity()).toBe(0.4);
     expect(target._isFullRebuildDirty()).toBe(true);
 
     source.destroy();
@@ -605,7 +632,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 5,
+            shaderApiVersion: 6,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),
@@ -639,7 +666,7 @@ test('Layer 导入 shader pipeline 失败时保持原状态', async () => {
         expect(target._strokePipeline).toBe(oldPipeline);
         expect(target.viewer.left).toBe(7);
         expect(target.getColor()).toBe(0xaabbccff);
-        expect(target.getBrushMaterial().getShaderSource()).toContain('@vertex');
+        expect(target.getBrushMaterial().getShaderSource()).toContain('@fragment');
     } finally {
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
         source.destroy();
@@ -676,8 +703,41 @@ test('Layer color uniform upload failure leaves imported state uncommitted', asy
     }
 });
 
-test('Layer 导入旧 Shader API 版本时按当前 Material ABI 编译并返回 warning', async () => {
+test('旧 Shader API 文件按 v6 编译成功并保留版本 warning', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await source.getBrushMaterial().setShaderSource(breathingShaderSource);
+    const container = decodeContainer(source.exportLayerFile());
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    descriptor.brushMaterial.shaderApiVersion = 2;
+    const file = encodeContainer({
+        payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
+    });
+    const target = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
+    const pipelineFactory = vi.spyOn(realRenderer, 'getStrokePipeline');
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result).toEqual({
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 6 },
+        });
+        expect(Object.isFrozen(result)).toBe(true);
+        expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
+        expect(pipelineFactory).toHaveBeenCalledOnce();
+        expect(pipelineFactory.mock.calls[0][0]).toBe(descriptor.brushMaterial.shaderSource);
+        expect(pipelineFactory.mock.calls[0][1]).toBe(6);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(6);
+        expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
+        expect(target._strokePipeline).not.toBe(realRenderer.sdfPipeline);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(6);
+    } finally {
+        pipelineFactory.mockRestore();
+        source.destroy();
+        target.destroy();
+    }
+});
+
+test('旧 Shader API 文件编译失败时保留源码、fallback 并保留 warning', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await source.getBrushMaterial().setShaderSource('persisted invalid shader');
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
     descriptor.brushMaterial.shaderApiVersion = 2;
@@ -685,38 +745,12 @@ test('Layer 导入旧 Shader API 版本时按当前 Material ABI 编译并返回
         payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
     });
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    const previousPipelineFactory = mockRenderer.getStrokePipeline;
-    mockRenderer.getStrokePipeline = (shaderSource, shaderApiVersion) => {
-        pipelineRequests.push({ shaderSource, shaderApiVersion });
-        return { shaderSource };
-    };
-    try {
-        const result = await target.importLayerFile(file);
-        expect(result).toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 5 },
-        });
-        expect(Object.isFrozen(result)).toBe(true);
-        expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
-        expect(pipelineRequests).toHaveLength(1);
-        expect(pipelineRequests[0].shaderApiVersion).toBe(5);
-        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(5);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(5);
-    } finally {
-        mockRenderer.getStrokePipeline = previousPipelineFactory;
-        source.destroy();
-        target.destroy();
-    }
-});
-
-test('Layer 导入可恢复 shader 错误时保留源码并使用默认 pipeline', async () => {
-    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    await source.getBrushMaterial().setShaderSource('persisted invalid shader');
-    const file = source.exportLayerFile();
-    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const diagnostics = [{ line: 6, column: 2, message: 'invalid import shader' }];
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
     try {
-        await expect(target.importLayerFile(file)).resolves.toEqual({ shaderVersionWarning: null });
+        await expect(target.importLayerFile(file)).resolves.toEqual({
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 6 },
+        });
         expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
         expect(target.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual(diagnostics);
@@ -742,7 +776,6 @@ test('Layer 在 WASM decode 失败时保持原状态', async () => {
     const file = source.exportLayerFile();
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     target.viewer.left = 7;
-    target.setOpacity(0.3);
     const oldContext = target._wasmCtx;
     const originalDecode = mockWasmModule.instance.exports.sd_stroke_decode;
     mockWasmModule.instance.exports.sd_stroke_decode = () => 4;
@@ -750,7 +783,6 @@ test('Layer 在 WASM decode 失败时保持原状态', async () => {
         await expect(target.importLayerFile(file)).rejects.toThrow(/stroke decode/);
         expect(target._wasmCtx).toBe(oldContext);
         expect(target.viewer.left).toBe(7);
-        expect(target.getOpacity()).toBe(0.3);
     } finally {
         mockWasmModule.instance.exports.sd_stroke_decode = originalDecode;
         source.destroy();
@@ -769,12 +801,10 @@ test('Layer 在 LAYER version 不兼容时保持原状态', async () => {
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     target.viewer.left = 7;
-    target.setOpacity(0.3);
     const oldContext = target._wasmCtx;
     await expect(target.importLayerFile(file)).rejects.toThrow(/Incompatible layer file/);
     expect(target._wasmCtx).toBe(oldContext);
     expect(target.viewer.left).toBe(7);
-    expect(target.getOpacity()).toBe(0.3);
 
     source.destroy();
     target.destroy();
@@ -787,7 +817,6 @@ test('Layer destroy 幂等且禁止后续使用', () => {
     expect(() => layer.destroy()).not.toThrow();
     expect(() => layer._renderFullRebuild()).toThrow('Layer has been destroyed');
     expect(() => layer.undo()).toThrow('Layer has been destroyed');
-    expect(() => layer.setOpacity(0.5)).toThrow('Layer has been destroyed');
     expect(() => layer.eraseStrokes(0.5, 0.5, 0.01)).toThrow('Layer has been destroyed');
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
@@ -839,10 +868,9 @@ test('Layer destroy 在资源释放失败后仍释放其余资源', () => {
     layer.persistTex = { destroy: () => released.push('texture') };
     layer._viewUniBuf = { destroy: () => released.push('view') };
     layer._layerColorBuf = { destroy: () => released.push('layer-color') };
-    layer._opacityBuf = { destroy: () => released.push('opacity') };
 
     expect(() => layer.destroy()).toThrow('resource failed');
-    expect(released).toEqual(['texture', 'view', 'layer-color', 'opacity']);
+    expect(released).toEqual(['texture', 'view', 'layer-color']);
     expect(layer.destroyed).toBe(true);
     expect(layer._wasmCtx).toBe(0);
     expect(layer._wasmDrawingCtx).toBe(0);
@@ -1060,6 +1088,8 @@ test('增量 GPU stroke 同步覆盖 start、多点 frame/end 补传、cancel �
 
 test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide shader，只有一个 Material pass/drawStrokes', async () => {
     expect(TEST_ONLY_LAYER_WIDE_WGSL).not.toContain('n1_draw_bounds');
+    expect(TEST_ONLY_LAYER_WIDE_WGSL).not.toContain('@location(0) uv');
+    expect(TEST_ONLY_LAYER_WIDE_WGSL).toContain('@builtin(position) position');
     expect(TEST_ONLY_LAYER_WIDE_WGSL).toContain('n1_stroke_count');
     expect(TEST_ONLY_LAYER_WIDE_WGSL).toContain('n1_point');
 
