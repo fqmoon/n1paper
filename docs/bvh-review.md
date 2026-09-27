@@ -5,52 +5,30 @@
 
 本文只保留 BVH 渲染审查中尚未解决的风险与待验证事项。Layer 当前使用[完整输入与 full-rebuild](adr/full-layer-rebuild.md)；旧增量路径已移除。
 
-## 1. 绘制帧的完整输入复制与上传
+## 1. 线性路径缺少空间裁剪
 
-**结论：成本存在；属于后续性能优化，不是本轮渲染架构收敛的目标。**
+**结论：成立；没有使用 BVH 的路径会逐段检查可见笔画。**
 
-绘制中构造 history 与 active stroke 拼接后的 transient input，再通过 `writeAllData` 上传全部 points 和 strokes。因此每个实际重建该 Layer 的绘制帧都有：
-
-- WASM 到 JS 的 history 数据复制；
-- JS 中的拼接与 active point index 修正；
-- history 加 active 的完整 GPU buffer 上传。
-
-drawing points buffer 的增长步长为 `2 * sizeofPoint`，即当前 ABI 下的 96 字节。容量不够时会创建新 GPU buffer、复制旧 buffer，并重建 bind group。
-
-严格说扩容不是每帧必然发生，而是容量不足时发生，通常随 active point 增长约每两点发生一次；完整数据复制和上传则发生在每个包含 active stroke 的 Layer 重建帧。
-
-相关位置：
-
-- `packages/sdk/src/layer.ts`：完整输入的 Layer 级 full-rebuild 路径
-- `packages/sdk/src/drawing-render-input.ts`：完整 transient input 构造
-- `packages/sdk/src/render-context.ts`：drawing buffer 初始增长步长
-- `packages/sdk/src/strokes-gpu-object.ts`：扩容、copy 和 bind group 重建
-
-## 2. 线性回退路径失去旧 shader 的早期裁剪
-
-**结论：成立；索引不可用时有明确性能回退。**
-
-新 `consider_stroke_linear` 会遍历每个可见 stroke 的所有 segment，但没有旧实现中的：
+当前 `consider_stroke_linear` 会遍历每个可见 stroke 的所有 segment，没有 stroke 或 segment AABB 裁剪，也没有在获得完全覆盖样本后提前退出：
 
 - stroke AABB 裁剪；
 - segment AABB 裁剪；
 - 在已获得完全覆盖样本后按 `min_distance <= -anti_alias` 提前退出。
 
-这影响索引构建失败、使用旧 WASM、或测试中关闭 BVH 的情况。正常 BVH 路径仍会对 active suffix 使用线性扫描，但 active stroke 通常较小。
+这影响空间索引不可用时的回退路径、测试中关闭 BVH 的路径，以及正常 BVH 路径中的未索引后缀。未索引后缀包含近期提交的笔画和绘制中的 active stroke；其实际成本取决于后缀规模与笔画长度。
 
 相关位置：
 
 - `packages/sdk/src/stroke.wgsl`
 - `packages/sdk/src/spatial-gpu-object.ts`
 
-## 3. 接口、测试钩子和 benchmark 日志清理项
+## 2. 接口与测试钩子清理项
 
 **结论：成立；多数为低优先级维护问题。**
 
 - `force_allocation_failure` 是编入生产结构体和逻辑中的内部测试钩子，但未作为公开 WASM 方法暴露。
 - spatial metadata 的 `generation` 字段会写入 uniform，但 WGSL 未读取。
 - `setUseBvhForDebug` 留在 production 实现中供测试切换；它不是 package 根导出的 SDK API，但仍增加运行时代码分支。
-- 第一个 BVH browser test 无条件跑八帧 benchmark 并打印日志；第二个测试也因显式开启 benchmark 而打印日志。
 
 相关位置：
 
@@ -61,30 +39,9 @@ drawing points buffer 的增长步长为 `2 * sizeofPoint`，即当前 ABI 下�
 - `packages/sdk/src/shader-abi-prelude.wgsl`
 - `packages/sdk/src/bvh-render.test.mjs`
 
-## 4. strokeEnd 会全量重建并同步空间索引
-
-**结论：成立；大型文档下可能形成“抬笔卡顿”，但与 fragment 查询性能是不同问题。**
-
-当前 `StrokeContext_concat()` 会调用 `SpatialIndex_rebuild()`，因此每次完成一笔后都会重新构建：
-
-- 全部 segment 数据；
-- 每个 stroke 的 segment BVH；
-- 顶层 stroke BVH。
-
-随后 `_syncSpatialIndex()` 会将新的索引重新同步到 GPU。当前 `SpatialGpuObject.sync()` 通过重新创建 storage buffer 并重建 bind group 完成更新。
-
-因此 BVH 改善了静态渲染阶段的 fragment 查询复杂度，但也引入了一个独立的提交阶段成本。文档规模增大后，应单独测量 strokeEnd 的 CPU rebuild、WASM→JS copy、GPU upload 和 bind group rebuild 时间。
-
-相关位置：
-
-- `packages/sdk/wasm/src/stroke_context.c`
-- `packages/sdk/wasm/src/spatial_index.c`
-- `packages/sdk/src/layer.ts`
-- `packages/sdk/src/spatial-gpu-object.ts`
-
 ## 建议优先级
 
-1. 评估绘制帧的 history 全量复制和上传成本；优化输入传输时仍须保持 Shader 可访问完整 Layer 的语义，不恢复局部增量覆盖。
-2. 评估并优化 strokeEnd 的全量 SpatialIndex rebuild / GPU sync；文档规模增长后可考虑增量索引更新。
-3. 为线性回退恢复保守的 AABB 裁剪；提前退出需在确认输出语义不变后再恢复。
-4. 清理测试钩子、无效 metadata 和测试日志。
+1. 为线性路径增加保守的 AABB 裁剪；提前退出需确认输出语义不变。
+2. 评估是否移除生产构建中的测试钩子、未使用 metadata 和调试开关。
+
+BVH 重建与 GPU 同步成本及其待验证事项见[独立 Hardening 文档](hardening/bvh-rebuild-and-sync-cost.md)。
