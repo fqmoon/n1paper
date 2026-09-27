@@ -23,9 +23,6 @@ export type ShaderTemplateUpdate = Partial<ShaderTemplateDraft>;
 /** Stable identity for the default App-shipped system template. */
 export const SYSTEM_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000001';
 export const DEFAULT_SHADER_TEMPLATE_UUID = SYSTEM_SHADER_TEMPLATE_UUID;
-/** Stable identity for the App-shipped breathing system template. */
-export const BREATHING_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000002';
-
 export class ShaderTemplateReadOnlyError extends Error {
     constructor(uuid: string) {
         super(`System shader template is read-only: ${uuid}`);

@@ -8,7 +8,6 @@ import { WebGPURenderer } from './webgpu-renderer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.ts';
-import breathingShaderSource from '../../app/src/templates/breathing.wgsl?raw';
 
 let device;
 let mockWasmModule;
@@ -46,6 +45,16 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     return vec4f(color, 1.0);
 }
 `;
+
+// Simulates an older Paper carrying its own v6 animated shader source rather
+// than referring to a currently shipped system template.
+const STORED_ANIMATED_SHADER = `// @n1paper animation on
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let previous = n1_previous_color(position.xy);
+    let opacity = 0.65 + 0.35 * sin(f32(n1_time().x % 3000000u) * 0.0000020943951);
+    return vec4f(previous.rgb * opacity, previous.a);
+}`;
 
 let realRenderer;
 
@@ -302,11 +311,6 @@ test('文件头 animation directive 只扫描连续精确的 n1paper 行', () =>
 
     expect(scanShaderAnimationDirective('// @n1paper animation on\n// @n1paper animation off').diagnostics[0].message)
         .toContain('Duplicate');
-});
-
-test('breathing built-in Shader compiles against the Layer Color accessor', async () => {
-    const pipeline = await realRenderer.getStrokePipeline(breathingShaderSource, 6);
-    expect(pipeline).toBeDefined();
 });
 
 test('Layer Color validates u32, updates its uniform, and marks a color rebuild', () => {
@@ -705,7 +709,7 @@ test('Layer color uniform upload failure leaves imported state uncommitted', asy
 
 test('旧 Shader API 文件按 v6 编译成功并保留版本 warning', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    await source.getBrushMaterial().setShaderSource(breathingShaderSource);
+    await source.getBrushMaterial().setShaderSource(STORED_ANIMATED_SHADER);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
     descriptor.brushMaterial.shaderApiVersion = 2;
@@ -725,6 +729,7 @@ test('旧 Shader API 文件按 v6 编译成功并保留版本 warning', async ()
         expect(pipelineFactory.mock.calls[0][0]).toBe(descriptor.brushMaterial.shaderSource);
         expect(pipelineFactory.mock.calls[0][1]).toBe(6);
         expect(target.getBrushMaterial().getShaderApiVersion()).toBe(6);
+        expect(target.getBrushMaterial().getShaderSource()).toBe(STORED_ANIMATED_SHADER);
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         expect(target._strokePipeline).not.toBe(realRenderer.sdfPipeline);
         expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(6);

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
+import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
 import { SpatialGpuObject } from './spatial-gpu-object.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
 
@@ -79,6 +80,8 @@ async function createHarness() {
     return {
         renderer,
         device,
+        strokeBuffers,
+        layerColorBuffer,
         strokeBindGroup,
         spatial,
         uniforms,
@@ -88,6 +91,23 @@ async function createHarness() {
             renderer.destroy();
         },
     };
+}
+
+function setSinglePointStroke(harness, x, y, radius) {
+    const { device, strokeBuffers, layerColorBuffer } = harness;
+    device.queue.writeBuffer(strokeBuffers[0], 0, new Float32Array([x, y, radius]));
+    const stroke = new ArrayBuffer(32);
+    const view = new DataView(stroke);
+    view.setUint32(4, 1, true); // one point, beginning at index zero
+    view.setFloat32(8, x - radius, true);
+    view.setFloat32(12, y - radius, true);
+    view.setFloat32(16, x + radius, true);
+    view.setFloat32(20, y + radius, true);
+    view.setUint32(28, 0xFFFFFFFF, true); // not erased
+    device.queue.writeBuffer(strokeBuffers[1], 0, stroke);
+    device.queue.writeBuffer(strokeBuffers[2], 0, new Uint32Array([1]));
+    device.queue.writeBuffer(strokeBuffers[3], 0, new Float32Array([x - radius, y - radius, x + radius, y + radius]));
+    device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([0, 0, 0, 1]));
 }
 
 function createLayerTexture(device, width, height, format) {
@@ -198,6 +218,32 @@ test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变�
         expectNearByte(pixelAt(resized.images[1], 8, 7, 3), 207);
         expectNearByte(pixelAt(resized.images[2], 8, 0, 3), 135);
         expectNearByte(pixelAt(resized.images[2], 8, 7, 3), 72);
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('默认 Stroke 在真实 WebGPU 上恢复 gradient AA，局部评估并透传前序图像', async () => {
+    const harness = await createHarness();
+    try {
+        const width = 32;
+        // Fragment (8, 8) lies at the center; a diagonal edge passes near (11, 11).
+        setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
+        const { images, validationError } = await renderLayers(harness, [PATTERN_STAGE, DEFAULT_WGSL_SOURCE], width, 16);
+        expect(validationError).toBeNull();
+        const previous = images[0];
+        const output = images[1];
+        for (const [x, y] of [[0, 8], [13, 8], [14, 8], [15, 8], [31, 8]]) {
+            expect(pixelAt(output, width, x, y)).toBe(pixelAt(previous, width, x, y));
+        }
+        expect(pixelAt(output, width, 8, 8)).toBeLessThan(pixelAt(previous, width, 8, 8));
+        // At this diagonal edge fwidth is larger than one pixel; the ramp must
+        // differ from a fixed 0.5-pixel width while remaining continuous.
+        const diagonal = pixelAt(output, width, 11, 11);
+        // With radius 4px the SDF is sqrt(18) - 4; the diagonal quad has
+        // fwidth = 2 * (5 - sqrt(18)), producing ~42 from a 64-gray input.
+        // A fixed 0.5px AA width would instead produce ~47.
+        expectNearByte(diagonal, 42, 3);
     } finally {
         harness.destroy();
     }
