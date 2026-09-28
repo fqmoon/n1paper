@@ -17,6 +17,7 @@ beforeEach(() => {
   renderer = {
     beginFrame: vi.fn(),
     getBaseTexture: vi.fn(() => baseTexture),
+    clearCanvasTransparent: vi.fn(),
     endFrame: vi.fn(),
   };
 });
@@ -55,6 +56,7 @@ function clearCalls(layers) {
   layers.forEach((layer) => { layer.fullCalls.length = 0; });
   renderer.beginFrame.mockClear();
   renderer.getBaseTexture.mockClear();
+  renderer.clearCanvasTransparent.mockClear();
   renderer.endFrame.mockClear();
 }
 
@@ -65,7 +67,7 @@ test('首次全链重建后，任意 frame reason 的无 dirty 请求均不创�
     [[baseTexture, 0]], [[layers[0].persistTex, 1]], [[layers[1].persistTex, 2]],
   ]);
   expect(renderer.endFrame).toHaveBeenCalledWith(layers[2].persistTex);
-  expect(paper.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
   clearCalls(layers);
   for (const reason of [RenderFrameReason.Ordinary, RenderFrameReason.Continuous, RenderFrameReason.Mixed]) {
     paper._renderOnce(101, reason);
@@ -86,7 +88,7 @@ test('修改 L3 只重建 L3..top，前缀纹理直接作为输入', () => {
   ]);
   expect(renderer.getBaseTexture).not.toHaveBeenCalled();
   expect(renderer.endFrame).toHaveBeenCalledWith(layers[4].persistTex);
-  expect(paper.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
 });
 
 test('L4 与 L2 连续内容变化合并为 L2 起点', () => {
@@ -95,7 +97,7 @@ test('L4 与 L2 连续内容变化合并为 L2 起点', () => {
   clearCalls(layers);
   paper.invalidateFrom(4);
   paper.invalidateFrom(2);
-  expect(paper.contentDirtyFrom).toBe(2);
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
   paper._renderOnce(101, RenderFrameReason.Mixed);
   expect(layers.map((layer) => layer.fullCalls)).toEqual([
     [], [], [[layers[1].persistTex, 2]], [[layers[2].persistTex, 3]], [[layers[3].persistTex, 4]],
@@ -107,7 +109,7 @@ test('只有 L2 动画时每帧只重建 L2..top；L4 内容变化仍从 L2 开�
   paper._renderOnce(100, RenderFrameReason.Ordinary);
   layers[2].animationEnabled = true;
   paper._syncDynamicLayerState();
-  expect(paper.animationDirtyFrom).toBe(2);
+  expect(paper._compositor.animationDirtyFrom).toBe(2);
   for (const [reason, dirty] of [[RenderFrameReason.Continuous, false], [RenderFrameReason.Mixed, true]]) {
     clearCalls(layers);
     if (dirty) paper.invalidateFrom(4);
@@ -115,15 +117,113 @@ test('只有 L2 动画时每帧只重建 L2..top；L4 内容变化仍从 L2 开�
     expect(layers.map((layer) => layer.fullCalls)).toEqual([
       [], [], [[layers[1].persistTex, 2]], [[layers[2].persistTex, 3]], [[layers[3].persistTex, 4]],
     ]);
-    expect(paper.contentDirtyFrom).toBeNull();
-    expect(paper.animationDirtyFrom).toBe(2);
+    expect(paper._compositor.contentDirtyFrom).toBeNull();
+    expect(paper._compositor.animationDirtyFrom).toBe(2);
   }
   layers[2].animationEnabled = false;
   paper._syncDynamicLayerState();
   clearCalls(layers);
   paper._renderOnce(102, RenderFrameReason.Continuous);
-  expect(paper.animationDirtyFrom).toBeNull();
+  expect(paper._compositor.animationDirtyFrom).toBeNull();
   expect(renderer.beginFrame).not.toHaveBeenCalled();
+});
+
+test.each([
+  { disabled: [1], rebuilt: [2] },
+  { disabled: [2], rebuilt: [] },
+])('关闭物理 Layer $disabled 后只重建可见后缀并保留物理 stage index', ({ disabled, rebuilt }) => {
+  const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+
+  for (const index of disabled) paper.layers.items[index].setEnabled(false);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+
+  expect(layers.map((layer) => layer.fullCalls)).toEqual([
+    [], [], ...(rebuilt.includes(2) ? [[[layers[0].persistTex, 2]]] : [[]]),
+  ]);
+  if (rebuilt.length) expect(renderer.endFrame).toHaveBeenCalledWith(layers[2].persistTex);
+  else expect(renderer.endFrame).toHaveBeenCalledWith(layers[1].persistTex);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+});
+
+test('关闭物理第 0 层时更高 index 读透明 base；重新启用及移动后恢复正确合成链', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+
+  paper.layers.items[0].setEnabled(false);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  expect(layers.map((layer) => layer.fullCalls)).toEqual([
+    [], [[baseTexture, 1]], [[layers[1].persistTex, 2]],
+  ]);
+  clearCalls(layers);
+
+  paper.layers.items[0].setEnabled(true);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(layers.map((layer) => layer.fullCalls)).toEqual([
+    [[baseTexture, 0]], [[layers[0].persistTex, 1]], [[layers[1].persistTex, 2]],
+  ]);
+  clearCalls(layers);
+
+  paper.layers.move(paper.layers.items[2], 0);
+  paper._renderOnce(103, RenderFrameReason.Ordinary);
+  expect(layers[2].fullCalls).toEqual([[baseTexture, 0]]);
+  expect(layers[0].fullCalls).toEqual([[layers[2].persistTex, 1]]);
+  expect(layers[1].fullCalls).toEqual([[layers[0].persistTex, 2]]);
+  expect(renderer.endFrame).toHaveBeenCalledWith(layers[1].persistTex);
+});
+
+test('关闭全部 Layer 后清除画布为透明，重复设置相同状态不产生新 dirty', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+
+  for (const handle of paper.layers.items) handle.setEnabled(false);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  expect(renderer.clearCanvasTransparent).toHaveBeenCalledOnce();
+  expect(renderer.endFrame).toHaveBeenCalledWith(null);
+  expect(layers.map((layer) => layer.fullCalls)).toEqual([[], [], []]);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+
+  clearCalls(layers);
+  paper.layers.items[0].setEnabled(false);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(renderer.beginFrame).not.toHaveBeenCalled();
+  expect(renderer.clearCanvasTransparent).not.toHaveBeenCalled();
+});
+
+test('透明清除失败时保留 dirty，重试后才提交无可见 Layer 状态', () => {
+  const { paper } = paperWithLayers(['bottom', 'top']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  paper.layers.items.forEach((handle) => handle.setEnabled(false));
+  renderer.clearCanvasTransparent.mockImplementationOnce(() => { throw new Error('clear failed'); });
+
+  expect(() => paper._renderOnce(101, RenderFrameReason.Ordinary)).toThrow('clear failed');
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(renderer.endFrame).toHaveBeenCalledWith(null);
+
+  clearCalls([]);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(renderer.clearCanvasTransparent).toHaveBeenCalledOnce();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+});
+
+test('禁用 Layer 的 SDK 内容改变仍从其物理位置失效并复用可见前缀', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  paper.layers.items[1].setEnabled(false);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+
+  paper.invalidateFrom(1);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+
+  expect(layers.map((layer) => layer.fullCalls)).toEqual([
+    [], [], [[layers[0].persistTex, 2]],
+  ]);
+  expect(renderer.getBaseTexture).not.toHaveBeenCalled();
+  expect(renderer.endFrame).toHaveBeenCalledWith(layers[2].persistTex);
 });
 
 test('reorder / insert / remove 使用最早受影响索引，并跟随新顺序更新动画起点', () => {
@@ -132,21 +232,21 @@ test('reorder / insert / remove 使用最早受影响索引，并跟随新顺序
   layers[3].animationEnabled = true;
   paper._syncDynamicLayerState();
   paper.layers.move(paper.layers.items[3], 1);
-  expect(paper.contentDirtyFrom).toBe(1);
-  expect(paper.animationDirtyFrom).toBe(1);
+  expect(paper._compositor.contentDirtyFrom).toBe(1);
+  expect(paper._compositor.animationDirtyFrom).toBe(1);
   clearCalls(layers);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers[0].fullCalls).toEqual([]);
-  expect(paper.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
   paper.layers.add(2);
-  expect(paper.contentDirtyFrom).toBe(2);
-  expect(paper.animationDirtyFrom).toBe(1);
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
+  expect(paper._compositor.animationDirtyFrom).toBe(1);
   paper._renderOnce(102, RenderFrameReason.Ordinary);
   paper.layers.remove(paper.layers.items[2]);
-  expect(paper.contentDirtyFrom).toBe(2);
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
   paper._renderOnce(103, RenderFrameReason.Ordinary);
   paper.layers.remove(paper.layers.items.at(-1));
-  expect(paper.contentDirtyFrom).toBe(paper.layers.items.length - 1);
+  expect(paper._compositor.contentDirtyFrom).toBe(paper.layers.items.length - 1);
 });
 
 test('删除唯一的动画 Layer 释放 continuous source 并用新的顶层输出', () => {
@@ -159,8 +259,8 @@ test('删除唯一的动画 Layer 释放 continuous source 并用新的顶层输
   paper.setAnimationFrameRate(30);
   paper.layers.remove(paper.layers.items[2]);
   expect(source.release).toHaveBeenCalledOnce();
-  expect(paper.animationDirtyFrom).toBeNull();
-  expect(paper.contentDirtyFrom).toBe(1);
+  expect(paper._compositor.animationDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBe(1);
   clearCalls(layers);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers[0].fullCalls).toEqual([]);
@@ -175,11 +275,11 @@ test('GPU frame 提交失败时不消费内容 dirty', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'top']);
   renderer.endFrame.mockImplementationOnce(() => { throw new Error('submit failed'); });
   expect(() => paper._renderOnce(100, RenderFrameReason.Ordinary)).toThrow('submit failed');
-  expect(paper.contentDirtyFrom).toBe(0);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
   clearCalls(layers);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers[0].fullCalls).toEqual([[baseTexture, 0]]);
-  expect(paper.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
 });
 
 test('Layer 重建失败时停止后续 Layer，并以 null 结束帧而不 present', () => {
@@ -194,10 +294,10 @@ test('Layer 重建失败时停止后续 Layer，并以 null 结束帧而不 pres
   ]);
   expect(renderer.endFrame).toHaveBeenCalledOnce();
   expect(renderer.endFrame).toHaveBeenCalledWith(null);
-  expect(paper.contentDirtyFrom).toBe(0);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
   layers[1].fullRebuildSucceeds = true;
   clearCalls(layers);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers[2].fullCalls).toEqual([[layers[1].persistTex, 2]]);
-  expect(paper.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
 });

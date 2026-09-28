@@ -126,6 +126,25 @@ test('creates and releases a transparent base texture and default stage binding'
   expect(defaultIndexBuffer.destroy).toHaveBeenCalledOnce();
 });
 
+test('clearCanvasTransparent records a transparent full-canvas clear inside the active frame', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  renderer.beginFrame();
+  renderer.clearCanvasTransparent();
+  expect(encoder.beginRenderPass).toHaveBeenCalledWith({
+    colorAttachments: [{
+      view: texture.createView.mock.results.at(-1)?.value,
+      clearValue: { r: 0, g: 0, b: 0, a: 0 },
+      loadOp: 'clear',
+      storeOp: 'store',
+    }],
+  });
+  expect(pass.end).toHaveBeenCalledOnce();
+  renderer.endFrame(null);
+  renderer.destroy();
+});
+
 test('creates stage bind groups with previous texture, sampler, and layer index uniform', async () => {
   const renderer = createRenderer();
   await renderer.init();

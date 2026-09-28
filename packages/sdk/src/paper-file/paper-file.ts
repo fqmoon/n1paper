@@ -17,10 +17,15 @@ type JsonObject = Record<string, unknown>;
 export interface PaperLayerFile {
     id: LayerId;
     file: Uint8Array;
+    enabled?: boolean;
+}
+
+export interface PaperLayerData extends PaperLayerFile {
+    enabled: boolean;
 }
 
 export interface PaperFileData {
-    layers: PaperLayerFile[];
+    layers: PaperLayerData[];
     activeLayerId: LayerId | null;
 }
 
@@ -52,13 +57,20 @@ function containerIndex(value: unknown, name: string): number {
     return value as number;
 }
 
-function validateLayers(layers: unknown): PaperLayerFile[] {
+function validateLayers(layers: unknown): PaperLayerData[] {
     if (!Array.isArray(layers) || layers.length === 0) fail('layers must contain at least one layer');
     const ids = new Set<string>();
     return layers.map((entry, index) => {
         if (!isPlainObject(entry) || !isLayerId(entry.id) || ids.has(entry.id)) fail(`layers[${index}].id must be unique and non-empty`);
+        if (Object.prototype.hasOwnProperty.call(entry, 'enabled') && typeof entry.enabled !== 'boolean') {
+            fail(`layers[${index}].enabled must be a boolean`);
+        }
         ids.add(entry.id);
-        return { id: entry.id, file: asBytes(entry.file, `layers[${index}].file`) };
+        return {
+            id: entry.id,
+            file: asBytes(entry.file, `layers[${index}].file`),
+            enabled: entry.enabled === undefined ? true : entry.enabled as boolean,
+        };
     });
 }
 
@@ -76,7 +88,7 @@ export function encodePaperFile({
         payloads: [
             encodeJsonPayload({
                 ...(activeLayerId === undefined || activeLayerId === null ? {} : { activeLayerId }),
-                layers: files.map((file, index) => ({ id: file.id, containerIndex: index + 1 })),
+                layers: files.map((file, index) => ({ id: file.id, containerIndex: index + 1, enabled: file.enabled })),
             }),
             ...files.map((entry) => entry.file),
         ],
@@ -99,6 +111,10 @@ export function decodePaperFile(input: unknown): PaperFileData {
     const ids = new Set<string>();
     const layers = descriptor.layers.map((item, listIndex) => {
         requireFields(item, ['containerIndex'], `descriptor.layers[${listIndex}]`);
+        if (Object.prototype.hasOwnProperty.call(item, 'enabled') && typeof item.enabled !== 'boolean') {
+            fail(`descriptor.layers[${listIndex}].enabled must be a boolean`);
+        }
+        const enabled = item.enabled === undefined ? true : item.enabled as boolean;
         const index = containerIndex(item.containerIndex, `descriptor.layers[${listIndex}].containerIndex`);
         if (index === 0) fail(`descriptor.layers[${listIndex}].containerIndex must not point to the descriptor`);
         if (index >= payloads.length) fail(`descriptor.layers[${listIndex}].containerIndex is out of range`);
@@ -107,7 +123,7 @@ export function decodePaperFile(input: unknown): PaperFileData {
         if (!isLayerId(id) || ids.has(id)) fail(`descriptor.layers[${listIndex}].id must be unique and non-empty`);
         ids.add(id);
         orderedFiles[index] = payloads[index];
-        return { id, index };
+        return { id, index, enabled };
     });
     if (orderedFiles.slice(1).some((file) => file === undefined)) fail('descriptor.layers must cover every direct child payload');
 
@@ -120,12 +136,12 @@ export function decodePaperFile(input: unknown): PaperFileData {
 
     return {
         activeLayerId,
-        layers: layers.map(({ id, index }, listIndex) => {
+        layers: layers.map(({ id, index, enabled }, listIndex) => {
             const file = orderedFiles[index]!;
             try {
                 // Validate each nested container before any App state is touched.
                 decodeLayerFile(file);
-                return { id, file: file.slice() };
+                return { id, file: file.slice(), enabled };
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 throw new RangeError(`Invalid PAPER layer ${listIndex}: ${message}`);

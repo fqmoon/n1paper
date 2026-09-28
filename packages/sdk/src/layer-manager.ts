@@ -7,7 +7,11 @@ import type { LayerId } from './layer-id.js';
 export interface ManagedLayer<T> {
     id: LayerId;
     layer: T;
+    enabled: boolean;
 }
+
+/** Input entries may omit enabled for older in-memory callers. */
+type ManagedLayerInput<T> = Omit<ManagedLayer<T>, 'enabled'> & { enabled?: boolean };
 
 /** Owns the runtime Layer collection, its stable identities, and resource release. */
 export class LayerManager<T extends { destroy(): void }> {
@@ -31,7 +35,7 @@ export class LayerManager<T extends { destroy(): void }> {
     /** Takes ownership of a fully constructed Layer collection, such as an imported document. */
     static fromEntries<T extends { destroy(): void }>(
         createLayer: (id: LayerId) => T,
-        entries: ManagedLayer<T>[],
+        entries: ManagedLayerInput<T>[],
         activeId: LayerId | null = null,
         createId = createLayerId,
     ): LayerManager<T> {
@@ -48,7 +52,7 @@ export class LayerManager<T extends { destroy(): void }> {
             for (let index = 0; index < count; index += 1) {
                 const id = this._createId();
                 if (!isLayerId(id) || entries.some((entry) => entry.id === id)) throw new RangeError('Layer ID must be unique and non-empty');
-                entries.push({ id, layer: this._createLayer(id) });
+                entries.push({ id, layer: this._createLayer(id), enabled: true });
             }
             this._adoptEntries(entries, entries[0].id);
         } catch (error) {
@@ -61,7 +65,7 @@ export class LayerManager<T extends { destroy(): void }> {
         if (!Number.isInteger(index) || index < 0 || index > this._entries.length) throw new RangeError('Invalid layer index');
         const id = this._createId();
         if (!isLayerId(id) || this._entries.some((entry) => entry.id === id)) throw new RangeError('Layer ID must be unique and non-empty');
-        const entry = { id, layer: this._createLayer(id) };
+        const entry = { id, layer: this._createLayer(id), enabled: true };
         this._entries.splice(index, 0, entry);
         return { ...entry };
     }
@@ -85,23 +89,42 @@ export class LayerManager<T extends { destroy(): void }> {
         return true;
     }
 
+    isEnabled(id: LayerId): boolean {
+        const entry = this._entries.find((item) => item.id === id);
+        if (!entry) throw new RangeError('Invalid layer ID');
+        return entry.enabled;
+    }
+
+    setEnabled(id: LayerId, enabled: boolean): boolean {
+        if (typeof enabled !== 'boolean') throw new TypeError('enabled must be a boolean');
+        const entry = this._entries.find((item) => item.id === id);
+        if (!entry) throw new RangeError('Invalid layer ID');
+        if (entry.enabled === enabled) return false;
+        entry.enabled = enabled;
+        return true;
+    }
+
     setActiveId(id: LayerId): void {
         if (!this._entries.some((entry) => entry.id === id)) throw new RangeError('Invalid layer ID');
         this._activeId = id;
     }
 
-    private _adoptEntries(entries: ManagedLayer<T>[], activeId: LayerId | null): void {
+    private _adoptEntries(entries: ManagedLayerInput<T>[], activeId: LayerId | null): void {
         if (!Array.isArray(entries) || entries.length === 0) throw new RangeError('Layer collection must contain at least one layer');
-        const nextEntries = entries.map((entry) => ({ ...entry }));
+        const nextEntries = entries.map((entry) => ({
+            ...entry,
+            enabled: entry && Object.prototype.hasOwnProperty.call(entry, 'enabled') ? entry.enabled : true,
+        }));
         const ids = new Set<string>();
         const layers = new Set<T>();
         for (const entry of nextEntries) {
             if (!isLayerId(entry?.id) || !entry.layer || ids.has(entry.id)) throw new RangeError('Layer IDs must be unique and non-empty');
             if (layers.has(entry.layer)) throw new RangeError('Layer instances must be unique');
+            if (typeof entry.enabled !== 'boolean') throw new TypeError('enabled must be a boolean');
             ids.add(entry.id);
             layers.add(entry.layer);
         }
-        this._entries = nextEntries;
+        this._entries = nextEntries as ManagedLayer<T>[];
         this._activeId = activeId !== null && ids.has(activeId) ? activeId : nextEntries[0].id;
     }
 

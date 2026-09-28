@@ -22,11 +22,31 @@ export class PaperLayer {
   readonly #layerId: LayerId;
   readonly #state: PaperLayerState;
   readonly #layer: PaperLayerRuntime;
+  readonly #getEnabled: () => boolean;
+  readonly #setEnabled: (enabled: boolean) => void;
 
-  private constructor(id: LayerId, state: PaperLayerState, layer: PaperLayerRuntime) {
+  private constructor(
+    id: LayerId,
+    state: PaperLayerState,
+    layer: PaperLayerRuntime,
+    getEnabled: () => boolean,
+    setEnabled: (enabled: boolean) => void,
+  ) {
     this.#layerId = id;
     this.#state = state;
     this.#layer = layer;
+    this.#getEnabled = getEnabled;
+    this.#setEnabled = setEnabled;
+  }
+
+  get enabled(): boolean {
+    this._assertValid();
+    return this.#getEnabled();
+  }
+
+  setEnabled(enabled: boolean): void {
+    this._assertValid();
+    this.#setEnabled(enabled);
   }
 
   /** Stable persistent identity, valid only while this handle belongs to its Paper. */

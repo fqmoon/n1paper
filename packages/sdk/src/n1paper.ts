@@ -6,6 +6,7 @@ import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import type { LayerImportResult } from './layer.js';
 import { LayerManager } from './layer-manager.js';
+import { LayerCompositor } from './layer-compositor.js';
 import { PaperLayers } from './paper-layers.js';
 import { PaperLayer } from './paper-layer.js';
 import type { LayerId } from './layer-id.js';
@@ -80,10 +81,7 @@ export class N1Paper {
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _deviceLostInfo: N1PaperDeviceLostInfo | null;
   private readonly _renderScheduler: RenderScheduler;
-  /** Derived from the current manager only; candidate import Layers are excluded. */
-  private _dynamicLayerCount: number;
-  private contentDirtyFrom: number | null = 0;
-  private animationDirtyFrom: number | null = null;
+  private readonly _compositor: LayerCompositor;
   private _animationFrameRate = 0;
   private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeStroke: boolean;
@@ -118,7 +116,7 @@ export class N1Paper {
     this._eventListeners = new Map();
     this._deviceLostInfo = null;
     this._renderScheduler = new RenderScheduler((timestamp, reason) => this._renderOnce(timestamp, reason));
-    this._dynamicLayerCount = 0;
+    this._compositor = new LayerCompositor(() => this._layerManager.entries, () => this.renderer);
     this._activeStroke = false;
     this._strokeBrush = null;
     this.destroyed = false;
@@ -228,8 +226,14 @@ export class N1Paper {
       id: LayerId,
       state: { valid: boolean },
       layer: Layer,
+      getEnabled: () => boolean,
+      setEnabled: (enabled: boolean) => void,
     ) => PaperLayer;
-    const layer = new Constructor(id, state, runtimeLayer);
+    const layer = new Constructor(
+      id, state, runtimeLayer,
+      () => this._layerManager.isEnabled(id),
+      (enabled) => this._setLayerEnabled(layer, enabled),
+    );
     this._paperLayerStates.set(id, state);
     return layer;
   }
@@ -243,20 +247,14 @@ export class N1Paper {
     this._syncDynamicLayerState();
   }
 
-  /** Only committed current Layers participate in animation scheduling. */
+  /** Only committed, enabled Layers participate in animation scheduling. */
   private _syncDynamicLayerState(): void {
-    this._dynamicLayerCount = 0;
-    this.animationDirtyFrom = null;
-    this._layerManager.layers.forEach((layer, index) => {
-      if (typeof layer._isAnimationEnabled !== 'function' || !layer._isAnimationEnabled()) return;
-      this._dynamicLayerCount += 1;
-      this.animationDirtyFrom ??= index;
-    });
+    this._compositor.syncAnimation();
     this._syncContinuousRenderSource();
   }
 
   private invalidateFrom(index: number): void {
-    this.contentDirtyFrom = this.contentDirtyFrom === null ? index : Math.min(this.contentDirtyFrom, index);
+    this._compositor.invalidateFrom(index);
   }
 
   private _invalidateLayer(layer: Layer): void {
@@ -268,7 +266,7 @@ export class N1Paper {
     const shouldRun = !this.destroyed
       && !this._deviceLostInfo
       && this._animationFrameRate > 0
-      && this._dynamicLayerCount > 0;
+      && this._compositor.animatedLayerCount > 0;
     if (!shouldRun) {
       this._continuousRenderSource?.release();
       this._continuousRenderSource = null;
@@ -284,7 +282,7 @@ export class N1Paper {
   }
 
   private _getDynamicLayerCount(): number {
-    return this._dynamicLayerCount;
+    return this._compositor.animatedLayerCount;
   }
   private _invalidatePaperLayer(id: LayerId): void {
     const state = this._paperLayerStates.get(id);
@@ -308,6 +306,17 @@ export class N1Paper {
   private _activeRuntimeLayer(): Layer {
     this._assertReady();
     return this._layerManager.activeLayer!;
+  }
+
+  private _setLayerEnabled(layer: PaperLayer, enabled: boolean): void {
+    this._assertIdle();
+    const id = this._requireCurrentPaperLayer(layer);
+    const index = this._layerManager.ids.indexOf(id);
+    if (!this._layerManager.setEnabled(id, enabled)) return;
+    this.invalidateFrom(index);
+    this._syncDynamicLayerState();
+    this.requestRender();
+    this._dispatchEvent('contentchange', 'layerenabled');
   }
 
   private _addLayer(index = this._layerManager.layers.length): PaperLayer {
@@ -547,9 +556,9 @@ export class N1Paper {
   exportPaperFile() {
     this._assertIdle();
     let changed = false;
-    const layers = this._layerManager.entries.map(({ id, layer }) => {
+    const layers = this._layerManager.entries.map(({ id, layer, enabled }) => {
       changed = Boolean(layer.commitInteraction?.()) || changed;
-      return { id, file: layer.exportLayerFile() };
+      return { id, file: layer.exportLayerFile(), enabled };
     });
     if (changed) this._dispatchEvent('contentchange', 'commit');
     return encodePaperFile({ layers, activeLayerId: this._layerManager.activeId });
@@ -558,13 +567,13 @@ export class N1Paper {
   async importPaperFile(input: unknown): Promise<PaperImportResult> {
     this._assertIdle();
     const { layers, activeLayerId } = decodePaperFile(input);
-    const candidates: { id: LayerId; layer: Layer }[] = [];
+    const candidates: { id: LayerId; layer: Layer; enabled: boolean }[] = [];
     const shaderVersionWarnings: PaperShaderVersionWarning[] = [];
     let nextManager: LayerManager<Layer> | null = null;
     try {
-      for (const { id, file } of layers) {
+      for (const { id, file, enabled } of layers) {
         const layer = this._createLayer();
-        candidates.push({ id, layer });
+        candidates.push({ id, layer, enabled });
         const result: LayerImportResult = await layer.importLayerFile(file);
         if (result?.shaderVersionWarning) {
           shaderVersionWarnings.push(Object.freeze({
@@ -614,29 +623,7 @@ export class N1Paper {
       timestampUs >>> 0,
       Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
     ];
-    const renderFrom = this.contentDirtyFrom === null
-      ? this.animationDirtyFrom
-      : this.animationDirtyFrom === null
-        ? this.contentDirtyFrom
-        : Math.min(this.contentDirtyFrom, this.animationDirtyFrom);
-    if (renderFrom === null) return;
-
-    const layers = this._layerManager.layers;
-    this.renderer.beginFrame(time);
-    let finalTexture: GPUTexture | null = null;
-    try {
-      let previous = renderFrom === 0 ? this.renderer.getBaseTexture() : layers[renderFrom - 1].persistTex;
-      if (!previous) throw new Error('Missing cached Layer prefix texture');
-      for (let index = renderFrom; index < layers.length; index++) {
-        const layer = layers[index];
-        if (!layer._renderFullRebuild(previous, index) || !layer.persistTex) break;
-        previous = layer.persistTex;
-        if (index === layers.length - 1) finalTexture = previous;
-      }
-    } finally {
-      this.renderer.endFrame(finalTexture);
-    }
-    if (finalTexture) this.contentDirtyFrom = null;
+    this._compositor.render(time);
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
 
@@ -654,7 +641,6 @@ export class N1Paper {
     for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
     this._paperLayers.clear(); this._paperLayerStates.clear();
     this._layerManager.destroy();
-    this._dynamicLayerCount = 0;
     this.renderer?.destroy();
     this.destroyed = true;
   }

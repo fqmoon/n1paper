@@ -22,7 +22,7 @@ const emptyLayer = (left) => encodeLayerFile({
 });
 
 function layers(...files) {
-    return files.map((file, index) => ({ id: `layer-${index + 1}`, file }));
+    return files.map((file, index) => ({ id: `layer-${index + 1}`, file, enabled: true }));
 }
 
 function rewriteDescriptor(input, mutate, payloads = undefined) {
@@ -48,22 +48,44 @@ describe('PAPER root file', () => {
         expect(decodeLayerFile(decoded.layers[0].file).brush).toEqual(brush);
     });
 
-    test('round-trips stable IDs, active layer, and physical payload order', () => {
+    test('round-trips stable IDs, enabled state, active layer, and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);
-        const encoded = encodePaperFile({ layers: layers(first, second), activeLayerId: 'layer-2' });
+        const expectedLayers = layers(first, second);
+        expectedLayers[0].enabled = false;
+        const encoded = encodePaperFile({ layers: expectedLayers, activeLayerId: 'layer-2' });
         const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
 
         expect(descriptor.activeLayerId).toBe('layer-2');
-        expect(decodePaperFile(encoded)).toEqual({ layers: layers(first, second), activeLayerId: 'layer-2' });
+        expect(descriptor.layers.map((layer) => layer.enabled)).toEqual([false, true]);
+        expect(decodePaperFile(encoded)).toEqual({ layers: expectedLayers, activeLayerId: 'layer-2' });
 
         const reordered = rewriteDescriptor(encoded, (nextDescriptor) => {
             nextDescriptor.layers = [
-                { id: 'layer-1', containerIndex: 2 },
-                { id: 'layer-2', containerIndex: 1 },
+                { id: 'layer-1', containerIndex: 2, enabled: false },
+                { id: 'layer-2', containerIndex: 1, enabled: true },
             ];
         }, [second, first]);
-        expect(decodePaperFile(reordered)).toEqual({ layers: layers(first, second), activeLayerId: 'layer-2' });
+        expect(decodePaperFile(reordered)).toEqual({ layers: expectedLayers, activeLayerId: 'layer-2' });
+    });
+
+    test('defaults enabled to true when encoding and decoding legacy descriptors', () => {
+        const encoded = encodePaperFile({ layers: [{ id: 'layer-1', file: emptyLayer(1) }] });
+        const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
+        expect(descriptor.layers[0].enabled).toBe(true);
+
+        const legacy = rewriteDescriptor(encoded, (value) => { delete value.layers[0].enabled; });
+        expect(decodePaperFile(legacy).layers[0].enabled).toBe(true);
+    });
+
+    test.each([null, 0, 'false'])('rejects non-boolean enabled value %s while encoding', (enabled) => {
+        expect(() => encodePaperFile({ layers: [{ id: 'layer-1', file: emptyLayer(1), enabled }] })).toThrow(/enabled.*boolean/i);
+    });
+
+    test.each([null, 0, 'false'])('rejects non-boolean enabled value %s while decoding', (enabled) => {
+        const encoded = encodePaperFile({ layers: layers(emptyLayer(1)) });
+        const malformed = rewriteDescriptor(encoded, (descriptor) => { descriptor.layers[0].enabled = enabled; });
+        expect(() => decodePaperFile(malformed)).toThrow(/enabled.*boolean/i);
     });
 
     test.each([undefined, null])('accepts legacy PAPER files with %s activeLayerId', (activeLayerId) => {

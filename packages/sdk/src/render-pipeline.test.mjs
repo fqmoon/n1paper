@@ -238,6 +238,19 @@ test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变�
     }
 });
 
+test('真实 WebGPU 接受 all-disabled 的透明清屏帧', async () => {
+    const harness = await createHarness();
+    try {
+        harness.device.pushErrorScope('validation');
+        harness.renderer.beginFrame();
+        harness.renderer.clearCanvasTransparent();
+        harness.renderer.endFrame(null);
+        expect(await harness.device.popErrorScope()).toBeNull();
+    } finally {
+        harness.destroy();
+    }
+});
+
 test('透明 base 经物理 Layer 0 与更高索引的 previous helpers 透传', async () => {
     const harness = await createHarness();
     try {

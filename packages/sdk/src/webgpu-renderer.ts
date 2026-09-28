@@ -484,6 +484,21 @@ export class WebGPURenderer {
         this.currentEncoder = encoder;
     }
 
+    /** Explicitly clear the full canvas; the 1×1 base texture cannot be copied to it. */
+    clearCanvasTransparent(): void {
+        const encoder = this._requireEncoder();
+        if (this.currentPass) throw new Error('Cannot clear canvas while a render pass is active');
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [{
+                view: this.context.getCurrentTexture().createView(),
+                loadOp: 'clear',
+                storeOp: 'store',
+                clearValue: { r: 0, g: 0, b: 0, a: 0 },
+            }],
+        });
+        pass.end();
+    }
+
     endFrame(activeTex: GPUTexture | null = null): void {
         const encoder = this._requireEncoder();
         if (this.currentPass) {

@@ -23,7 +23,15 @@ test('LayerManager 创建具有唯一稳定 ID 的初始集合并封装其可变
   expect(() => manager.createInitial()).toThrow(/already been initialized/);
 });
 
-test('LayerManager 从完整条目构造并按存在的当前 ID 选择图层', () => {
+test('LayerManager 从完整条目构造时默认启用省略 enabled 的旧式条目', () => {
+  const first = createLayer('first');
+  const manager = LayerManager.fromEntries((id) => createLayer(id), [{ id: 'first', layer: first }]);
+
+  expect(manager.entries).toEqual([{ id: 'first', layer: first, enabled: true }]);
+  manager.destroy();
+});
+
+test('LayerManager 从完整条目构造时按存在的当前 ID 选择图层', () => {
   const first = createLayer('first');
   const second = createLayer('second');
   const manager = LayerManager.fromEntries(
@@ -55,6 +63,9 @@ test('LayerManager 拒绝无效条目而不接管其资源', () => {
   const second = createLayer('second');
 
   expect(() => LayerManager.fromEntries((id) => createLayer(id), [])).toThrow(/at least one/);
+  expect(() => LayerManager.fromEntries((id) => createLayer(id), [
+    { id: 'undefined-enabled', layer: first, enabled: undefined },
+  ])).toThrow(/enabled must be a boolean/);
   expect(() => LayerManager.fromEntries((id) => createLayer(id), [
     { id: 'same', layer: first },
     { id: 'same', layer: second },
