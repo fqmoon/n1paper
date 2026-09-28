@@ -29,7 +29,6 @@ const declarationFiles = [
   'paper-file/paper-file.d.ts',
   'render-context.d.ts',
   'render-scheduler.d.ts',
-  'render-scheduling.d.ts',
   'runtime-types.d.ts',
   'shader-abi.d.ts',
   'spatial-gpu-object.d.ts',

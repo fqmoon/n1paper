@@ -47,7 +47,6 @@ export type PaperEvent =
   | { type: 'contentchange' | 'viewchange'; source: string }
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
-import { shouldRequestRenderForStroke } from './render-scheduling.js';
 import { RenderScheduler } from './render-scheduler.js';
 import type { ContinuousRenderSource, RenderFrameReason } from './render-scheduler.js';
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
@@ -410,7 +409,7 @@ export class N1Paper {
     const result = layer[method](x, y, radius, brush);
     const contentChanged = result.kind === 'paint' || result.erased;
     if (contentChanged) this._invalidateLayer(layer);
-    if (contentChanged || shouldRequestRenderForStroke(brush, layer)) this.requestRender();
+    if (contentChanged) this.requestRender();
   }
 
   undo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.undo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
@@ -626,7 +625,6 @@ export class N1Paper {
       for (let index = renderFrom; index < layers.length; index++) {
         const layer = layers[index];
         if (!layer._renderFullRebuild(previous, index) || !layer.persistTex) break;
-        layer.lastViewer.copyFrom(layer.viewer);
         previous = layer.persistTex;
         if (index === layers.length - 1) finalTexture = previous;
       }

@@ -32,10 +32,8 @@ vi.mock('./layer.ts', () => ({
   Layer: class {
     constructor(_renderer, _device, _context, _wasmModule, isPaperStrokeActive, onMaterialChange) {
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
-      this.lastViewer = { copyFrom: () => {} };
       this.file = null;
       this.destroyed = false;
-      this.fullRebuildDirty = true;
       this.index = runtime.nextLayer++;
       this.brush = { type: 'brush', baseWidth: 0.01 };
       this.brushMaterial = createBrushMaterial({
@@ -44,7 +42,6 @@ vi.mock('./layer.ts', () => ({
         },
         isStrokeActive: () => Boolean(isPaperStrokeActive?.()),
         onMaterialChange: () => {
-          this.fullRebuildDirty = true;
           onMaterialChange?.();
         },
       });
@@ -88,9 +85,8 @@ vi.mock('./layer.ts', () => ({
     strokeDrawing() { return { kind: 'paint' }; }
     strokeEnd() { return false; }
     strokeCancel() { return false; }
-    _isFullRebuildDirty() { return this.fullRebuildDirty; }
     _isAnimationEnabled() { return false; }
-    _renderFullRebuild() { this.fullRebuildDirty = false; return true; }
+    _renderFullRebuild() { return true; }
     resize() {}
     destroy() { this.destroyed = true; }
   },

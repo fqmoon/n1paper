@@ -21,23 +21,8 @@ beforeEach(() => {
   };
 });
 
-function makeViewer() {
-  return {
-    left: 0,
-    top: 0,
-    zoom: 1,
-    copyFrom(other) {
-      this.left = other.left;
-      this.top = other.top;
-      this.zoom = other.zoom;
-    },
-  };
-}
-
 function makeLayer(spec) {
   const layer = {
-    viewer: makeViewer(),
-    lastViewer: makeViewer(),
     persistTex: { name: spec.name },
     fullCalls: [],
     fullRebuildSucceeds: true,
@@ -200,10 +185,6 @@ test('GPU frame 提交失败时不消费内容 dirty', () => {
 test('Layer 重建失败时停止后续 Layer，并以 null 结束帧而不 present', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
   layers[1].fullRebuildSucceeds = false;
-  layers[0].viewer.left = 4;
-  layers[1].viewer.left = 5;
-  layers[2].viewer.left = 6;
-
   paper._renderOnce(100, RenderFrameReason.Ordinary);
 
   expect(layers.map((layer) => layer.fullCalls)).toEqual([
@@ -211,9 +192,6 @@ test('Layer 重建失败时停止后续 Layer，并以 null 结束帧而不 pres
     [[layers[0].persistTex, 1]],
     [],
   ]);
-  expect(layers[0].lastViewer.left).toBe(4);
-  expect(layers[1].lastViewer.left).toBe(0);
-  expect(layers[2].lastViewer.left).toBe(0);
   expect(renderer.endFrame).toHaveBeenCalledOnce();
   expect(renderer.endFrame).toHaveBeenCalledWith(null);
   expect(paper.contentDirtyFrom).toBe(0);

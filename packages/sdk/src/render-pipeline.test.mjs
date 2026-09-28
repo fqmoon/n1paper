@@ -267,7 +267,6 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
             const layer = {
                 persistTex, stageIndex,
                 pipeline: await renderer.getStrokePipeline(source),
-                viewer: {}, lastViewer: { copyFrom() {} },
                 calls: 0,
                 _renderFullRebuild(previous, index) {
                     this.calls += 1;

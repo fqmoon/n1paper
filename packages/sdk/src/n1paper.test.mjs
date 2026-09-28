@@ -47,26 +47,19 @@ vi.mock('./layer.ts', () => ({
       this.onMaterialChange = onMaterialChange;
       this.onLayerColorChange = onLayerColorChange;
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
-      this.lastViewer = {
-        left: 0, top: 0, zoom: 1,
-        copyFrom: (other) => { this.lastViewer.left = other.left; this.lastViewer.top = other.top; this.lastViewer.zoom = other.zoom; },
-      };
       this.cleaned = false;
       this.brush = { type: 'brush', baseWidth: 0.01 };
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
-      this.fullRebuildDirty = true;
       this.color = 0x000000ff;
       this.fullRebuildSucceeds = true;
       this.fullRebuildCalls = [];
       this.fullRebuildInputs = [];
     }
-    _isFullRebuildDirty() { return this.fullRebuildDirty; }
     _renderFullRebuild(previousTexture, layerIndex) {
       this.fullRebuildCalls.push('full');
       this.fullRebuildInputs.push([previousTexture, layerIndex]);
       if (!this.fullRebuildSucceeds) return false;
-      this.fullRebuildDirty = false;
       return true;
     }
     getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline }; }
@@ -77,7 +70,6 @@ vi.mock('./layer.ts', () => ({
     setColor(color) {
       if (this.color === color) return;
       this.color = color;
-      this.fullRebuildDirty = true;
       this.onLayerColorChange?.();
     }
     async importLayerFile(file) {
@@ -205,7 +197,6 @@ function editor(count = 2) {
     },
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
     strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
-    _isFullRebuildDirty: () => false,
     _renderFullRebuild: () => true,
     destroy: () => {},
   });
@@ -1126,7 +1117,7 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
 
   paper._renderOnce(0, RenderFrameReason.Ordinary);
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full']);
-  expect(runtimeLayer.fullRebuildDirty).toBe(false);
+  expect(paper.contentDirtyFrom).toBeNull();
 
   // Animation dirty is updated when the committed Material animation state changes.
   runtimeLayer.animationEnabled = true;
@@ -1137,10 +1128,10 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   activeLayer.setColor(0xabcdefFF);
   runtimeLayer.fullRebuildSucceeds = false;
   paper._renderOnce(0, RenderFrameReason.Ordinary);
-  expect(runtimeLayer.fullRebuildDirty).toBe(true);
+  expect(paper.contentDirtyFrom).toBe(0);
   runtimeLayer.fullRebuildSucceeds = true;
   paper._renderOnce(0, RenderFrameReason.Ordinary);
-  expect(runtimeLayer.fullRebuildDirty).toBe(false);
+  expect(paper.contentDirtyFrom).toBeNull();
 });
 
 test('Layer 颜色及 Material 改变按当前位置失效，关闭 Material 动画不留下持续 dirty', () => {
@@ -1185,6 +1176,34 @@ test('笔画及擦除、timeline 操作只使活动 Layer 的后缀失效', () =
   layer.eraserChanged = true;
   paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
   expect(paper.contentDirtyFrom).toBe(2);
+  paper.endStroke();
+});
+
+test('输入只为画笔预览和有效擦除请求渲染', () => {
+  const { paper } = editor();
+  const layer = paper._layerManager.activeLayer;
+  paper.requestRender = vi.fn();
+  paper.contentDirtyFrom = null;
+
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
+  expect(paper.requestRender).toHaveBeenCalledTimes(1);
+  paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.005 });
+  expect(paper.requestRender).toHaveBeenCalledTimes(2);
+  paper.cancelStroke();
+  paper.requestRender.mockClear();
+  paper.contentDirtyFrom = null;
+
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.005 });
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(paper.contentDirtyFrom).toBeNull();
+  paper.endStroke();
+  paper.requestRender.mockClear();
+
+  layer.eraserChanged = true;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+  expect(paper.contentDirtyFrom).toBe(0);
   paper.endStroke();
 });
 

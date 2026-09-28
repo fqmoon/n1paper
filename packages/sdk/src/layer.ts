@@ -73,7 +73,6 @@ export class Layer {
     private _wasmDrawingCtx: number = 0;
     persistTex: GPUTexture | null = null;
     private _viewer!: Viewer;
-    private _lastViewer!: Viewer;
     private _currentDrawingStrokeId: number | null = null;
     private _lastEraserPoint: { x: number; y: number } | null = null;
     private _strokeBrush: Brush | null = null;
@@ -81,7 +80,6 @@ export class Layer {
     private _color = 0x000000ff;
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
-    private _fullRebuildDirty = true;
     private _strokeStartHistoryPointCount = 0;
     private _strokeStartHistoryStrokeCount = 0;
     private _uploadedActivePointCount = 0;
@@ -133,7 +131,6 @@ export class Layer {
                 this._strokePipeline = prepared.pipeline;
             },
             onMaterialChange: () => {
-                this._markFullRebuildDirty();
                 this._onMaterialChange?.();
             },
         });
@@ -149,7 +146,6 @@ export class Layer {
 
         try {
             this._viewer = new Viewer();
-            this._lastViewer = new Viewer();
 
             this._strokePipeline = this.renderer.sdfPipeline;
 
@@ -215,10 +211,6 @@ export class Layer {
         return this._viewer;
     }
 
-    get lastViewer() {
-        return this._lastViewer;
-    }
-
     getColor(): number {
         this._assertAlive();
         return this._color;
@@ -232,7 +224,6 @@ export class Layer {
         if (color === this._color) return;
         this._writeLayerColorUniform(color);
         this._color = color;
-        this._markFullRebuildDirty();
         this._onLayerColorChange?.();
     }
 
@@ -257,12 +248,6 @@ export class Layer {
         if (!brush) throw new TypeError('Brush is required');
         this._brush = brush;
         this._onBrushChange?.();
-    }
-
-    /** Retained Layer-local dirty hint; Paper schedules the rebuild suffix independently. */
-    _isFullRebuildDirty(): boolean {
-        this._assertAlive();
-        return this._fullRebuildDirty;
     }
 
     _syncTimelinePos() {
@@ -299,7 +284,6 @@ export class Layer {
         this._syncTimelinePos();
         this._syncAABB();
         const changed = this._getTimelinePosition() !== before;
-        if (changed) this._markFullRebuildDirty();
         return changed;
     }
 
@@ -313,7 +297,6 @@ export class Layer {
         this._syncTimelinePos();
         this._syncAABB();
         const changed = this._getTimelinePosition() !== before;
-        if (changed) this._markFullRebuildDirty();
         return changed;
     }
 
@@ -562,7 +545,6 @@ export class Layer {
             this._uploadedActivePointCount = 0;
             this._unindexedPointCount = exports.sd_spatial_is_available(this._wasmCtx)
                 ? 0 : exports.sd_get_point_count(this._wasmCtx);
-            this._markFullRebuildDirty();
             exports.sd_clear_strokecontext(this._wasmDrawingCtx);
             exports.sd_delete_strokecontext(oldCtx);
             oldRenderContext.cleanup();
@@ -620,7 +602,6 @@ export class Layer {
         }
         // The first point is immediately visible on the shared history GPU object.
         this._syncActiveStrokeGpuData();
-        this._markFullRebuildDirty();
         return PAINT_INPUT_RESULT;
     }
 
@@ -654,7 +635,6 @@ export class Layer {
             const ctx = this._wasmDrawingCtx;
             exports.sd_add_point(ctx, x, y, radius);
         }
-        this._markFullRebuildDirty();
         return PAINT_INPUT_RESULT;
     }
 
@@ -694,7 +674,6 @@ export class Layer {
         this._strokeBrush = null;
         this._uploadedActivePointCount = 0;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
-        this._markFullRebuildDirty();
         return this._getTimelinePosition() !== before;
     }
 
@@ -717,7 +696,6 @@ export class Layer {
         this._writeHistoryStrokesAndBounds();
         this._uploadedActivePointCount = 0;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
-        this._markFullRebuildDirty();
         return false;
     }
 
@@ -748,7 +726,6 @@ export class Layer {
         this._lastEraserPoint = { x: worldX, y: worldY };
 
         if (erased) {
-            this._markFullRebuildDirty();
             this._syncTimelinePos();
             // Full GPU buffer update with modified stroke erased_at
             const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
@@ -776,7 +753,6 @@ export class Layer {
         this._strokeBrush = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
-            this._markFullRebuildDirty();
             // erase_flush 中执行了 clean_stale_range, 可能修改了 stale 笔画的
             // created_at/erased_at, 需要重新上传完整 strokes 数组到 GPU
             const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
@@ -820,7 +796,6 @@ export class Layer {
         this.renderContext.getStrokesGpuObj().clear();
         this._syncSpatialIndex();
 
-        this._markFullRebuildDirty();
         this._syncTimelinePos();
         return changed;
     }
@@ -848,13 +823,11 @@ export class Layer {
                 | GPUTextureUsage.COPY_SRC
                 | GPUTextureUsage.TEXTURE_BINDING,
         });
-        this._markFullRebuildDirty();
     }
 
     /** Encode the complete accumulation through this Layer into persistTex. */
     _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0): boolean {
         this._assertAlive();
-        if (!Viewer.isEqual(this._viewer, this._lastViewer)) this._markFullRebuildDirty();
         if (!this.persistTex) return false;
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
@@ -880,7 +853,6 @@ export class Layer {
         } finally {
             this.renderer.endRenderPass();
         }
-        this._fullRebuildDirty = false;
         return true;
     }
 
@@ -959,10 +931,6 @@ export class Layer {
             ((color >>> 8) & 0xff) / 255,
             (color & 0xff) / 255,
         ]));
-    }
-
-    private _markFullRebuildDirty(): void {
-        this._fullRebuildDirty = true;
     }
 
     private _assertAlive(): void {

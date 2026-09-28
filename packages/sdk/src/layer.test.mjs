@@ -187,11 +187,9 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     expect(layer.getOpacity).toBeUndefined();
     expect(layer.getCompositeBindGroup).toBeUndefined();
     expect(layer._wasmCtx).not.toBe(layer._wasmDrawingCtx);
-    expect(layer._isFullRebuildDirty()).toBe(true);
     expect(layer._renderFullRebuild()).toBe(true);
     expect(stageBindGroupRequests[0].texture).toBe(baseTexture);
     expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
-    expect(layer._isFullRebuildDirty()).toBe(false);
     const brush = { type: 'brush', baseWidth: 0.02 };
     layer.setBrush(brush);
     expect(layer.getBrush()).toBe(brush);
@@ -200,7 +198,6 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     // 开始绘制一笔
     layer.strokeStart(0.5, 0.5, 0.005, mockBrush);
     expect(layer._currentDrawingStrokeId).not.toBeNull();
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     // 绘制中
     layer.strokeDrawing(0.6, 0.6, 0.006, mockBrush);
@@ -209,7 +206,6 @@ test('Layer 应该能够被初始化并正确处理 WebGPU 资源', () => {
     // 结束绘制
     layer.strokeEnd();
     expect(layer._currentDrawingStrokeId).toBeNull();
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     // 测试唯一 Layer 渲染入口不抛出异常
     expect(() => {
@@ -314,7 +310,7 @@ test('文件头 animation directive 只扫描连续精确的 n1paper 行', () =>
         .toContain('Duplicate');
 });
 
-test('Layer Color validates u32, updates its uniform, and marks a color rebuild', () => {
+test('Layer Color validates u32, updates its uniform, and notifies Paper', () => {
     const onColorChange = vi.fn();
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule, undefined, undefined, undefined, onColorChange);
     expect(layer._renderFullRebuild()).toBe(true);
@@ -326,7 +322,6 @@ test('Layer Color validates u32, updates its uniform, and marks a color rebuild'
     }
     layer.setColor(0x12345678);
     expect(layer.getColor()).toBe(0x12345678);
-    expect(layer._isFullRebuildDirty()).toBe(true);
     expect(onColorChange).toHaveBeenCalledOnce();
     const colorWrite = writeBuffer.mock.calls.find(([buffer]) => buffer === layer._layerColorBuf);
     [0x12 / 255, 0x34 / 255, 0x56 / 255, 0x78 / 255].forEach((value, index) => {
@@ -349,7 +344,6 @@ test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async
     await material.setShaderSource(nextSource);
     expect(material.getShaderSource()).toBe(nextSource);
     expect(layer._strokePipeline).toEqual({ shaderSource: nextSource });
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     const committedPipeline = layer._strokePipeline;
     mockRenderer.getStrokePipeline = () => {
@@ -358,7 +352,6 @@ test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async
     await expect(material.setShaderSource('rejected shader')).rejects.toThrow('pipeline failed');
     expect(material.getShaderSource()).toBe(nextSource);
     expect(layer._strokePipeline).toBe(committedPipeline);
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
     layer.destroy();
@@ -420,7 +413,6 @@ test('Layer 将可恢复 shader 编译失败提交为默认 pipeline fallback', 
     expect(material.getShaderCompilationDiagnostics()).toEqual(diagnostics);
     expect(decodeLayerFile(layer.exportLayerFile()).brushMaterial.shaderSource).toBe('invalid shader');
     expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
-    expect(layer._isFullRebuildDirty()).toBe(true);
     expect(onMaterialChange).toHaveBeenCalledOnce();
 
     mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
@@ -446,7 +438,6 @@ test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
     expect(layer._renderFullRebuild()).toBe(true);
     layer.strokeCancel();
     expect(layer._currentDrawingStrokeId).toBeNull();
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     // 清理
     layer.destroy();
@@ -460,7 +451,6 @@ test('Layer eraseStrokes 应该能正确处理橡皮擦滑动和状态清理', (
     // 开始擦除
     const erased = layer.eraseStrokes(0.5, 0.5, 0.02);
     expect(erased).toBe(true);
-    expect(layer._isFullRebuildDirty()).toBe(true);
     expect(layer._lastEraserPoint).toEqual({ x: 0.5, y: 0.5 });
 
     // 结束擦除，重置状态
@@ -478,12 +468,11 @@ test('Layer clear 应该能够成功清空 WASM 上下文和 GPU 缓存状态', 
     expect(layer.clear()).toBe(true);
     expect(layer._currentDrawingStrokeId).toBeNull();
     expect(layer._lastEraserPoint).toBeNull();
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     layer.destroy();
 });
 
-test('Layer resize 使新持久纹理变脏并丢弃旧 stage binding', () => {
+test('Layer resize 替换持久纹理并丢弃旧 stage binding', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer._renderFullRebuild()).toBe(true);
     layer._stageBindGroup = {};
@@ -495,7 +484,6 @@ test('Layer resize 使新持久纹理变脏并丢弃旧 stage binding', () => {
     expect(layer.persistTex.height).toBe(16);
     expect(layer._stageBindGroup).toBeNull();
     expect(layer._stageInputTexture).toBeNull();
-    expect(layer._isFullRebuildDirty()).toBe(true);
     layer.destroy();
 });
 
@@ -528,7 +516,7 @@ test('Layer 将 stage input/index 传入 RenderPass，并按 input texture 缓�
     }
 });
 
-test('Layer undo/redo 仅在历史位置真实变化时使缓存变脏', () => {
+test('Layer undo/redo 报告历史位置是否真实变化', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const exports = mockWasmModule.instance.exports;
     const originals = {
@@ -549,10 +537,8 @@ test('Layer undo/redo 仅在历史位置真实变化时使缓存变脏', () => {
     try {
         expect(layer._renderFullRebuild()).toBe(true);
         expect(layer.undo()).toBe(true);
-        expect(layer._isFullRebuildDirty()).toBe(true);
         expect(layer._renderFullRebuild()).toBe(true);
         expect(layer.redo()).toBe(true);
-        expect(layer._isFullRebuildDirty()).toBe(true);
     } finally {
         exports.sd_timeline_get_pos = originals.getPos;
         exports.sd_timeline_get_visible_pos = originals.getVisiblePos;
@@ -564,7 +550,7 @@ test('Layer undo/redo 仅在历史位置真实变化时使缓存变脏', () => {
     }
 });
 
-test('Layer clear 在没有 stroke 时不报告内容变化但仍使持久缓存变脏', () => {
+test('Layer clear 在没有 stroke 时不报告内容变化', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer._renderFullRebuild()).toBe(true);
     const exports = mockWasmModule.instance.exports;
@@ -572,7 +558,6 @@ test('Layer clear 在没有 stroke 时不报告内容变化但仍使持久缓存
     exports.sd_get_stroke_count = () => 0;
 
     expect(layer.clear()).toBe(false);
-    expect(layer._isFullRebuildDirty()).toBe(true);
 
     exports.sd_get_stroke_count = getStrokeCount;
     layer.destroy();
@@ -603,7 +588,6 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(target.viewer.zoom).toBe(2);
     expect(target.getBrushMaterial().getShaderSource()).toBe('persisted layer shader');
     expect(target.getColor()).toBe(0x123456ff);
-    expect(target._isFullRebuildDirty()).toBe(true);
 
     source.destroy();
     target.destroy();
@@ -1139,14 +1123,13 @@ test('Layer full-rebuild active drawing 编译并使用 test-only Layer-wide sha
     expect(endRenderPass).toHaveBeenCalledOnce();
 });
 
-test('Layer full-rebuild 无 active drawing 时使用 history，并在失败后保留 dirty 供重试', () => {
+test('Layer full-rebuild 无 active drawing 时使用 history，失败后仍可重试', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const history = layer.renderContext.getStrokesGpuObj();
     const historyWrite = vi.spyOn(history, 'writeAllStrokes');
     const getBindGroup = vi.spyOn(history, 'getBindGroup').mockReturnValue(null);
 
     expect(layer._renderFullRebuild()).toBe(false);
-    expect(layer._isFullRebuildDirty()).toBe(true);
     expect(renderPasses).toHaveLength(0);
 
     getBindGroup.mockRestore();
@@ -1155,6 +1138,5 @@ test('Layer full-rebuild 无 active drawing 时使用 history，并在失败后�
     expect(historyWrite).not.toHaveBeenCalled();
     expect(renderPasses).toHaveLength(1);
     expect(renderPasses[0][2]).toBe(true);
-    expect(layer._isFullRebuildDirty()).toBe(false);
     layer.destroy();
 });
