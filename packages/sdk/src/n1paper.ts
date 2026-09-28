@@ -83,6 +83,8 @@ export class N1Paper {
   private readonly _renderScheduler: RenderScheduler;
   /** Derived from the current manager only; candidate import Layers are excluded. */
   private _dynamicLayerCount: number;
+  private contentDirtyFrom: number | null = 0;
+  private animationDirtyFrom: number | null = null;
   private _animationFrameRate = 0;
   private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeStroke: boolean;
@@ -185,13 +187,15 @@ export class N1Paper {
     if (!this.renderer || !this.wasmModule || !this.renderer.device || !this.renderer.context) {
       throw new Error('N1Paper has not been initialized');
     }
-    return new Layer(
+    let layer: Layer;
+    layer = new Layer(
       this.renderer,
       this.renderer.device,
       this.renderer.context,
       this.wasmModule,
       () => this._activeStroke,
       () => {
+        this._invalidateLayer(layer);
         this._syncDynamicLayerState();
         this.requestRender();
         this._dispatchEvent('contentchange', 'material');
@@ -200,10 +204,12 @@ export class N1Paper {
         this._dispatchEvent('contentchange', 'brush');
       },
       () => {
+        this._invalidateLayer(layer);
         this.requestRender();
         this._dispatchEvent('contentchange', 'layer-color');
       },
     );
+    return layer;
   }
 
   get isStrokeActive() { return this._activeStroke; }
@@ -233,13 +239,25 @@ export class N1Paper {
     this._syncDynamicLayerState();
   }
 
-  /** Internal Stage 4 foundation: only committed current Layers are counted. */
+  /** Only committed current Layers participate in animation scheduling. */
   private _syncDynamicLayerState(): void {
-    this._dynamicLayerCount = this._layerManager.layers.reduce(
-      (count, layer) => count + (typeof layer._isAnimationEnabled === 'function' && layer._isAnimationEnabled() ? 1 : 0),
-      0,
-    );
+    this._dynamicLayerCount = 0;
+    this.animationDirtyFrom = null;
+    this._layerManager.layers.forEach((layer, index) => {
+      if (typeof layer._isAnimationEnabled !== 'function' || !layer._isAnimationEnabled()) return;
+      this._dynamicLayerCount += 1;
+      this.animationDirtyFrom ??= index;
+    });
     this._syncContinuousRenderSource();
+  }
+
+  private invalidateFrom(index: number): void {
+    this.contentDirtyFrom = this.contentDirtyFrom === null ? index : Math.min(this.contentDirtyFrom, index);
+  }
+
+  private _invalidateLayer(layer: Layer): void {
+    const index = this._layerManager.layers.indexOf(layer);
+    if (index !== -1) this.invalidateFrom(index);
   }
 
   private _syncContinuousRenderSource(): void {
@@ -293,6 +311,7 @@ export class N1Paper {
     const { id, layer } = this._layerManager.add(index);
     const paperLayer = this._createPaperLayer(id, layer);
     this._paperLayers.set(id, paperLayer);
+    this.invalidateFrom(index);
     this._syncDynamicLayerState();
     this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');
     return paperLayer;
@@ -301,16 +320,23 @@ export class N1Paper {
     this._assertIdle();
     const id = this._requireCurrentPaperLayer(layer);
     const wasActive = id === this._layerManager.activeId;
+    const index = this._layerManager.ids.indexOf(id);
     const removed = this._layerManager.remove(id);
     this._paperLayers.delete(id); this._invalidatePaperLayer(id); this._paperLayerStates.delete(id);
+    // Removing the top Layer still needs a valid top texture to present.
+    this.invalidateFrom(Math.min(index, this._layerManager.layers.length - 1));
     this._syncDynamicLayerState();
     removed.layer.destroy(); this.requestRender(); this._dispatchEvent('contentchange', 'layerremove');
     if (wasActive) this._dispatchEvent('viewchange', 'layerremove');
   }
   private _moveLayer(layer: PaperLayer, index: number): boolean {
     this._assertIdle();
-    const changed = this._layerManager.move(this._requireCurrentPaperLayer(layer), index);
+    const id = this._requireCurrentPaperLayer(layer);
+    const oldIndex = this._layerManager.ids.indexOf(id);
+    const changed = this._layerManager.move(id, index);
     if (!changed) return false;
+    this.invalidateFrom(Math.min(oldIndex, index));
+    this._syncDynamicLayerState();
     this.requestRender(); this._dispatchEvent('contentchange', 'layerreorder'); return true;
   }
   private _activateLayer(layer: PaperLayer): void {
@@ -351,9 +377,11 @@ export class N1Paper {
   endStroke() {
     if (!this._activeStroke) throw new Error('No active stroke');
     const brush = this._strokeBrush;
+    const layer = this._activeRuntimeLayer();
     let changed;
-    try { changed = this._activeRuntimeLayer()?.strokeEnd(brush ?? undefined) ?? false; }
+    try { changed = layer.strokeEnd(brush ?? undefined); }
     finally { this._activeStroke = false; this._strokeBrush = null; }
+    if (brush?.type !== 'eraser' || changed) this._invalidateLayer(layer);
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
@@ -361,9 +389,11 @@ export class N1Paper {
   cancelStroke() {
     if (!this._activeStroke) throw new Error('No active stroke');
     const brush = this._strokeBrush;
+    const layer = this._activeRuntimeLayer();
     let changed;
-    try { changed = this._activeRuntimeLayer()?.strokeCancel(brush ?? undefined) ?? false; }
+    try { changed = layer.strokeCancel(brush ?? undefined); }
     finally { this._activeStroke = false; this._strokeBrush = null; }
+    if (brush?.type !== 'eraser' || changed) this._invalidateLayer(layer);
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
@@ -377,13 +407,15 @@ export class N1Paper {
     const layer = this._activeRuntimeLayer();
     const brush = this._strokeBrush;
     if (!layer || !brush) throw new Error('No active layer or Brush');
-    layer[method](x, y, radius, brush);
-    if (shouldRequestRenderForStroke(brush, layer)) this.requestRender();
+    const result = layer[method](x, y, radius, brush);
+    const contentChanged = result.kind === 'paint' || result.erased;
+    if (contentChanged) this._invalidateLayer(layer);
+    if (contentChanged || shouldRequestRenderForStroke(brush, layer)) this.requestRender();
   }
 
-  undo() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.undo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
-  redo() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.redo(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
-  clearLayer() { this._assertIdle(); const changed = this._activeRuntimeLayer()?.clear(); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
+  undo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.undo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
+  redo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.redo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
+  clearLayer() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.clear(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
   get viewLinked(): boolean { return this._viewLinked; }
 
@@ -437,29 +469,40 @@ export class N1Paper {
       return { viewer, world, left: viewer.left, top: viewer.top, zoom: viewer.zoom };
     });
     let changed = false;
-    for (const { viewer, world, left, top, zoom: previousZoom } of transforms) {
+    let dirtyFrom: number | null = null;
+    for (const [index, { viewer, world, left, top, zoom: previousZoom }] of transforms.entries()) {
       viewer.zoom = previousZoom * scale;
       // Use this Layer's effective (possibly clamped) zoom to keep its anchor at the target.
       viewer.left = world[0] - validTargetX / viewer.zoom;
       viewer.top = world[1] - validTargetY / viewer.zoom;
-      changed = changed || viewer.left !== left || viewer.top !== top || viewer.zoom !== previousZoom;
+      const viewerChanged = viewer.left !== left || viewer.top !== top || viewer.zoom !== previousZoom;
+      if (viewerChanged) dirtyFrom ??= index;
+      changed = changed || viewerChanged;
     }
-    this._finishViewUpdate(changed);
+    this._finishViewUpdate(changed, dirtyFrom);
   }
   _updateView(next: Partial<{ left: number; top: number; zoom: number }>): void {
     this._updateViews([{ viewer: this._requireViewer(), next }]);
   }
   private _updateViews(updates: readonly { viewer: Viewer; next: Partial<{ left: number; top: number; zoom: number }> }[]): void {
     let changed = false;
+    let dirtyFrom: number | null = null;
+    const viewerIndices = new Map(this._layerManager.layers.map((layer, index) => [layer.viewer, index]));
     for (const { viewer, next } of updates) {
+      const { left, top, zoom } = viewer;
       changed = (Object.keys(next) as (keyof typeof next)[]).some((key) => viewer[key] !== next[key]) || changed;
       if (next.left !== undefined) viewer.left = next.left;
       if (next.top !== undefined) viewer.top = next.top;
       if (next.zoom !== undefined) viewer.zoom = next.zoom;
+      if (viewer.left !== left || viewer.top !== top || viewer.zoom !== zoom) {
+        const index = viewerIndices.get(viewer);
+        if (index !== undefined) dirtyFrom = dirtyFrom === null ? index : Math.min(dirtyFrom, index);
+      }
     }
-    this._finishViewUpdate(changed);
+    this._finishViewUpdate(changed, dirtyFrom);
   }
-  private _finishViewUpdate(changed: boolean): void {
+  private _finishViewUpdate(changed: boolean, dirtyFrom: number | null): void {
+    if (dirtyFrom !== null) this.invalidateFrom(dirtyFrom);
     if (changed) this._dispatchEvent('viewchange', 'view');
     this.requestRender();
   }
@@ -468,7 +511,7 @@ export class N1Paper {
     // ResizeObserver can report a transient collapsed layout while surrounding UI changes.
     if (!(width > 0 && height > 0)) return;
     if (!this.renderer) throw new Error('N1Paper has not been initialized');
-    this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.requestRender();
+    this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.invalidateFrom(0); this.requestRender();
   }
 
   newPaper(): void {
@@ -488,6 +531,7 @@ export class N1Paper {
     this._createPaperLayers();
     previousManager.destroy();
     this._viewLinked = true;
+    this.invalidateFrom(0);
     this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
   }
 
@@ -549,6 +593,7 @@ export class N1Paper {
     this._createPaperLayers();
     previousManager.destroy();
     this._viewLinked = true;
+    this.invalidateFrom(0);
     this.requestRender(); this._dispatchEvent('contentchange', 'load');
     if (viewChanged) this._dispatchEvent('viewchange', 'load');
     return Object.freeze({ shaderVersionWarnings: Object.freeze(shaderVersionWarnings) });
@@ -565,12 +610,20 @@ export class N1Paper {
       timestampUs >>> 0,
       Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
     ];
+    const renderFrom = this.contentDirtyFrom === null
+      ? this.animationDirtyFrom
+      : this.animationDirtyFrom === null
+        ? this.contentDirtyFrom
+        : Math.min(this.contentDirtyFrom, this.animationDirtyFrom);
+    if (renderFrom === null) return;
+
     const layers = this._layerManager.layers;
     this.renderer.beginFrame(time);
     let finalTexture: GPUTexture | null = null;
     try {
-      let previous = this.renderer.getBaseTexture();
-      for (let index = 0; index < layers.length; index++) {
+      let previous = renderFrom === 0 ? this.renderer.getBaseTexture() : layers[renderFrom - 1].persistTex;
+      if (!previous) throw new Error('Missing cached Layer prefix texture');
+      for (let index = renderFrom; index < layers.length; index++) {
         const layer = layers[index];
         if (!layer._renderFullRebuild(previous, index) || !layer.persistTex) break;
         layer.lastViewer.copyFrom(layer.viewer);
@@ -580,6 +633,7 @@ export class N1Paper {
     } finally {
       this.renderer.endFrame(finalTexture);
     }
+    if (finalTexture) this.contentDirtyFrom = null;
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
 

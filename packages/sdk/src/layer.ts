@@ -15,6 +15,9 @@ import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
 const BVH_REBUILD_POINT_THRESHOLD = 512;
 
+type StrokeInputResult = { kind: 'paint' } | { kind: 'erase'; erased: boolean };
+const PAINT_INPUT_RESULT = Object.freeze({ kind: 'paint' as const });
+
 interface BrushMaterialWithCommit extends BrushMaterial {
     _commitShaderSource(
         source: string,
@@ -256,7 +259,7 @@ export class Layer {
         this._onBrushChange?.();
     }
 
-    /** Retained dirty hint; stage scheduling currently rebuilds every Layer. */
+    /** Retained Layer-local dirty hint; Paper schedules the rebuild suffix independently. */
     _isFullRebuildDirty(): boolean {
         this._assertAlive();
         return this._fullRebuildDirty;
@@ -575,7 +578,7 @@ export class Layer {
         }
     }
 
-    strokeStart(x: number, y: number, radius: number, brush: Brush): void {
+    strokeStart(x: number, y: number, radius: number, brush: Brush): StrokeInputResult {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeStart');
@@ -591,8 +594,7 @@ export class Layer {
         });
         this._strokeBrush = strokeBrush;
         if (strokeBrush.type === 'eraser') {
-            this.eraseStrokes(x, y, strokeBrush.baseWidth);
-            return;
+            return { kind: 'erase', erased: this.eraseStrokes(x, y, strokeBrush.baseWidth) };
         }
 
         const exports = this.wasmModule.instance.exports;
@@ -619,9 +621,10 @@ export class Layer {
         // The first point is immediately visible on the shared history GPU object.
         this._syncActiveStrokeGpuData();
         this._markFullRebuildDirty();
+        return PAINT_INPUT_RESULT;
     }
 
-    strokeDrawing(x: number, y: number, radius: number, brush: Brush): void {
+    strokeDrawing(x: number, y: number, radius: number, brush: Brush): StrokeInputResult {
         this._assertAlive();
         if (!brush) {
             throw new Error('Brush is required for strokeDrawing');
@@ -631,12 +634,11 @@ export class Layer {
         }
         const strokeBrush = this._strokeBrush ?? brush;
         if (strokeBrush.type === 'eraser') {
-            this.eraseStrokes(x, y, strokeBrush.baseWidth);
-            return;
+            return { kind: 'erase', erased: this.eraseStrokes(x, y, strokeBrush.baseWidth) };
         }
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
-            return;
+            return PAINT_INPUT_RESULT;
         }
 
         const exports = this.wasmModule.instance.exports;
@@ -653,6 +655,7 @@ export class Layer {
             exports.sd_add_point(ctx, x, y, radius);
         }
         this._markFullRebuildDirty();
+        return PAINT_INPUT_RESULT;
     }
 
     strokeEnd(brush?: Brush): boolean {

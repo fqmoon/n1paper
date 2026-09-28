@@ -84,8 +84,8 @@ vi.mock('./layer.ts', () => ({
       });
     }
 
-    strokeStart() {}
-    strokeDrawing() {}
+    strokeStart() { return { kind: 'paint' }; }
+    strokeDrawing() { return { kind: 'paint' }; }
     strokeEnd() { return false; }
     strokeCancel() { return false; }
     _isFullRebuildDirty() { return this.fullRebuildDirty; }

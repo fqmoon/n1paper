@@ -5,6 +5,9 @@ import { expect, test } from 'vitest';
 import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
 import { SpatialGpuObject } from './spatial-gpu-object.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
+import { LayerManager } from './layer-manager.ts';
+import { N1Paper } from './n1paper.ts';
+import { RenderFrameReason } from './render-scheduler.ts';
 
 const WHITE_STAGE = `
 @fragment
@@ -245,6 +248,66 @@ test('默认 Stroke 在真实 WebGPU 上恢复 gradient AA，局部评估并透�
         // A fixed 0.5px AA width would instead produce ~47.
         expectNearByte(diagonal, 42, 3);
     } finally {
+        harness.destroy();
+    }
+});
+
+test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', async () => {
+    const harness = await createHarness();
+    const { renderer, device } = harness;
+    const width = 4;
+    const height = 2;
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    const layers = [];
+    try {
+        renderer.resize(width, height);
+        for (const source of [WHITE_STAGE, PATTERN_STAGE, REMAP_STAGE]) {
+            const persistTex = createLayerTexture(device, width, height, format);
+            const stageIndex = device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            const layer = {
+                persistTex, stageIndex,
+                pipeline: await renderer.getStrokePipeline(source),
+                viewer: {}, lastViewer: { copyFrom() {} },
+                calls: 0,
+                _renderFullRebuild(previous, index) {
+                    this.calls += 1;
+                    device.queue.writeBuffer(stageIndex, 0, new Uint32Array([index]));
+                    const stage = renderer.createStageBindGroup(previous, stageIndex);
+                    renderer.beginRenderPass(persistTex, harness.uniforms, true, this.pipeline, stage);
+                    renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
+                    renderer.endRenderPass();
+                    return true;
+                },
+                destroy() {},
+            };
+            layers.push(layer);
+        }
+        const paper = new N1Paper({ canvas: renderer.canvas, wasmUrl: '/unused.wasm' });
+        paper.renderer = renderer;
+        paper._layerManager = LayerManager.fromEntries(
+            () => { throw new Error('unused'); },
+            layers.map((layer, index) => ({ id: `layer-${index}`, layer })),
+        );
+        paper._renderOnce(100, RenderFrameReason.Ordinary);
+        const prefix = await readTexture(device, layers[1].persistTex, width, height);
+
+        layers[2].pipeline = await renderer.getStrokePipeline(INVERT_STAGE);
+        paper.invalidateFrom(2);
+        paper._renderOnce(101, RenderFrameReason.Ordinary);
+        const suffixPixels = await readTexture(device, layers[2].persistTex, width, height);
+        expect(layers.map((layer) => layer.calls)).toEqual([1, 1, 2]);
+        expect(await readTexture(device, layers[1].persistTex, width, height)).toEqual(prefix);
+
+        paper.invalidateFrom(0);
+        paper._renderOnce(101, RenderFrameReason.Ordinary);
+        const fullPixels = await readTexture(device, layers[2].persistTex, width, height);
+        expect(layers.map((layer) => layer.calls)).toEqual([2, 2, 3]);
+        expect(suffixPixels).toEqual(fullPixels);
+    } finally {
+        for (const layer of layers) {
+            layer.stageIndex.destroy();
+            layer.persistTex.destroy();
+        }
         harness.destroy();
     }
 });

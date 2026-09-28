@@ -191,8 +191,18 @@ function editor(count = 2) {
     brush: { type: 'brush', baseWidth: 0.01 },
     getBrush() { return this.brush; },
     setBrush(brush) { this.brush = brush; },
-    strokeStart: (...args) => { strokeTargets.push(index); calls.push(['start', ...args]); },
-    strokeDrawing: (...args) => calls.push(['point', ...args]),
+    strokeStart(...args) {
+      strokeTargets.push(index); calls.push(['start', ...args]);
+      return args[3]?.type === 'eraser'
+        ? { kind: 'erase', erased: this.eraserChanged ?? false }
+        : { kind: 'paint' };
+    },
+    strokeDrawing(...args) {
+      calls.push(['point', ...args]);
+      return args[3]?.type === 'eraser'
+        ? { kind: 'erase', erased: this.eraserChanged ?? false }
+        : { kind: 'paint' };
+    },
     strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
     strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
     _isFullRebuildDirty: () => false,
@@ -1025,9 +1035,11 @@ test('N1Paper 导入失败时保留原状态且不发送变化事件', async () 
   runtime.layerImportErrorAt = 3;
   const createdBefore = runtime.createdLayers.length;
 
+  paper.contentDirtyFrom = null;
   await expect(paper.importPaperFile(encodePaperFile({ layers: paperLayers([layerFile(3), layerFile(4), layerFile(5)]) })))
     .rejects.toThrow('candidate import failed');
 
+  expect(paper.contentDirtyFrom).toBeNull();
   const candidates = runtime.createdLayers.slice(createdBefore);
   expect(candidates).toHaveLength(3);
   expect(candidates.every((layer) => layer.cleaned)).toBe(true);
@@ -1116,8 +1128,9 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full']);
   expect(runtimeLayer.fullRebuildDirty).toBe(false);
 
-  // Animation frames use the same rebuild entry point even with active drawing.
+  // Animation dirty is updated when the committed Material animation state changes.
   runtimeLayer.animationEnabled = true;
+  paper._syncDynamicLayerState();
   paper._renderOnce(0, RenderFrameReason.Continuous);
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full', 'full']);
 
@@ -1128,6 +1141,98 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   runtimeLayer.fullRebuildSucceeds = true;
   paper._renderOnce(0, RenderFrameReason.Ordinary);
   expect(runtimeLayer.fullRebuildDirty).toBe(false);
+});
+
+test('Layer 颜色及 Material 改变按当前位置失效，关闭 Material 动画不留下持续 dirty', () => {
+  const paper = importEditor();
+  const [, top] = paper._layerManager.layers;
+  paper.contentDirtyFrom = null;
+  paper.layers.items[1].setColor(0xaabbccdd);
+  expect(paper.contentDirtyFrom).toBe(1);
+  paper.contentDirtyFrom = null;
+  top.animationEnabled = true;
+  top.onMaterialChange();
+  expect(paper.contentDirtyFrom).toBe(1);
+  expect(paper.animationDirtyFrom).toBe(1);
+  paper.layers.move(paper.layers.items[1], 0);
+  expect(paper.animationDirtyFrom).toBe(0);
+  paper.contentDirtyFrom = null;
+  top.animationEnabled = false;
+  top.onMaterialChange();
+  expect(paper.contentDirtyFrom).toBe(0);
+  expect(paper.animationDirtyFrom).toBeNull();
+});
+
+test('笔画及擦除、timeline 操作只使活动 Layer 的后缀失效', () => {
+  const { paper } = editor(3);
+  paper.contentDirtyFrom = null;
+  paper.layers.activate(paper.layers.items[2]);
+  expect(paper.contentDirtyFrom).toBeNull();
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
+  expect(paper.contentDirtyFrom).toBe(2);
+  paper.contentDirtyFrom = null;
+  paper.cancelStroke();
+  expect(paper.contentDirtyFrom).toBe(2);
+
+  paper.contentDirtyFrom = null;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  expect(paper.contentDirtyFrom).toBeNull();
+  paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.005 });
+  expect(paper.contentDirtyFrom).toBeNull();
+  paper.cancelStroke();
+  expect(paper.contentDirtyFrom).toBeNull();
+  const layer = paper._layerManager.activeLayer;
+  layer.eraserChanged = true;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  expect(paper.contentDirtyFrom).toBe(2);
+  paper.endStroke();
+});
+
+test('timeline 的 undo / redo / clear 仅在有效变化时失效活动层', () => {
+  const { paper } = editor(3);
+  paper.layers.activate(paper.layers.items[2]);
+  const layer = paper._layerManager.activeLayer;
+  layer.undo = vi.fn(() => false);
+  layer.redo = vi.fn(() => true);
+  layer.clear = vi.fn(() => true);
+  paper.contentDirtyFrom = null;
+  expect(paper.undo()).toBe(false);
+  expect(paper.contentDirtyFrom).toBeNull();
+  expect(paper.redo()).toBe(true);
+  expect(paper.contentDirtyFrom).toBe(2);
+  paper.contentDirtyFrom = null;
+  expect(paper.clearLayer()).toBe(true);
+  expect(paper.contentDirtyFrom).toBe(2);
+});
+
+test('linked / unlinked Viewer 改变按最早受影响 Layer 失效，空操作不失效', () => {
+  const paper = viewEditor();
+  paper.contentDirtyFrom = null;
+  paper.setViewLinked(false);
+  paper.layers.activate(paper.layers.items[1]);
+  paper.pan(0.1, 0);
+  expect(paper.contentDirtyFrom).toBe(1);
+  paper.contentDirtyFrom = null;
+  paper.pan(0, 0);
+  expect(paper.contentDirtyFrom).toBeNull();
+  paper.setViewLinked(true);
+  paper.pan(0.1, 0);
+  expect(paper.contentDirtyFrom).toBe(0);
+});
+
+test('resize 与成功 load 从零失效，load 动画仅扫描提交后的 Layer', async () => {
+  const paper = importEditor();
+  paper.renderer.resize = vi.fn();
+  paper.contentDirtyFrom = null;
+  paper.resize(8, 8);
+  expect(paper.contentDirtyFrom).toBe(0);
+  paper.contentDirtyFrom = null;
+  runtime.animationLayerImportCalls = [2];
+  await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0) }, { id: 'top', file: layerFile(1) },
+  ] }));
+  expect(paper.contentDirtyFrom).toBe(0);
+  expect(paper.animationDirtyFrom).toBe(1);
 });
 
 test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 对象', () => {
@@ -1149,6 +1254,7 @@ test('N1Paper PaperLayer 保持移动和激活身份，拒绝 foreign 与 stale 
 
 test('N1Paper newPaper creates fresh Layer IDs and replaces runtime Layers', () => {
   const paper = importEditor();
+  paper.contentDirtyFrom = null;
   const oldHandles = paper.layers.items;
   const oldRuntimeLayers = paper._layerManager.layers;
   const renderer = paper.renderer;
@@ -1156,6 +1262,7 @@ test('N1Paper newPaper creates fresh Layer IDs and replaces runtime Layers', () 
 
   paper.newPaper();
 
+  expect(paper.contentDirtyFrom).toBe(0);
   expect(paper.renderer).toBe(renderer);
   expect(paper.wasmModule).toBe(wasmModule);
 

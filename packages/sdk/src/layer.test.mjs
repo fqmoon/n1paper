@@ -231,13 +231,13 @@ test('Layer 将输入半径写入 active drawing Point，历史独立保留', ()
     const brush = new Brush({ baseWidth: 0.01 });
     exports.sd_add_point = (...args) => calls.push(args);
     try {
-        layer.strokeStart(0.5, 0.5, 0.004, brush);
+        expect(layer.strokeStart(0.5, 0.5, 0.004, brush)).toEqual({ kind: 'paint' });
         expect(layer._strokeBrush).not.toBe(brush);
         expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, type: 'brush' });
         brush.baseWidth = 0.02;
         expect(calls).toEqual([[layer._wasmDrawingCtx, 0.5, 0.5, 0.004]]);
 
-        layer.strokeDrawing(0.6, 0.7, 0.012, brush);
+        expect(layer.strokeDrawing(0.6, 0.7, 0.012, brush)).toEqual({ kind: 'paint' });
         expect(layer._strokeBrush).toMatchObject({ baseWidth: 0.01, type: 'brush' });
         expect(calls.slice(1)).toEqual([[layer._wasmDrawingCtx, 0.6, 0.7, 0.012]]);
     } finally {
@@ -251,9 +251,10 @@ test('Layer 橡皮擦使用锁定 Brush 的 baseWidth 而非点的 radius', () =
     const eraser = new Brush({ type: 'eraser', baseWidth: 0.025 });
     const erase = vi.spyOn(layer, 'eraseStrokes').mockReturnValue(false);
     try {
-        layer.strokeStart(0.2, 0.3, 0.004, eraser);
+        expect(layer.strokeStart(0.2, 0.3, 0.004, eraser)).toEqual({ kind: 'erase', erased: false });
         eraser.baseWidth = 0.1;
-        layer.strokeDrawing(0.4, 0.5, 0.008, eraser);
+        erase.mockReturnValue(true);
+        expect(layer.strokeDrawing(0.4, 0.5, 0.008, eraser)).toEqual({ kind: 'erase', erased: true });
         expect(erase.mock.calls).toEqual([
             [0.2, 0.3, 0.025],
             [0.4, 0.5, 0.025],
