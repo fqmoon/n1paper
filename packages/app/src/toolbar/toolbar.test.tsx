@@ -21,6 +21,8 @@ function createFakeLayer(id: string, color: number) {
   return {
     id,
     color,
+    enabled: true,
+    setEnabled(enabled: boolean) { this.enabled = enabled; emitPaperEvent('contentchange'); },
     getColor() { return this.color; },
     setColor(nextColor: number) { this.color = nextColor; emitPaperEvent('contentchange'); },
   };
@@ -41,7 +43,9 @@ const paper = {
     get items() { return fakeLayers; },
     get active() { return activeLayer; },
     add: () => createFakeLayer('layer-3', hexToU32RGBA('#000000')),
+    duplicate: async (layer: typeof fakeLayers[number]) => layer,
     remove: () => {},
+    move: () => false,
     activate: (layer: typeof fakeLayers[number]) => {
       activeLayer = layer;
       emitPaperEvent('viewchange');

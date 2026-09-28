@@ -21,6 +21,7 @@ let machine: InteractionMachine;
 
 beforeEach(() => {
   paper = {
+    layers: { active: { enabled: true } }, viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
     addStrokePoint: vi.fn(), beginStroke: vi.fn(), cancelStroke: vi.fn(), endStroke: vi.fn(),
     getView: vi.fn(() => ({ zoom: 2 })), pan: vi.fn(), transformView: vi.fn(), zoomAt: vi.fn(),
@@ -84,6 +85,17 @@ test('a second pointer cancels drawing and transitions through two-pointer drag'
   expect(paper.cancelStroke).toHaveBeenCalledOnce();
   expect(paper.pan.mock.calls[0][0]).toBeCloseTo(0.05);
   expect(paper.pan.mock.calls[0][1]).toBe(0);
+});
+
+test('rechecks current Layer and link state during a pan gesture', () => {
+  paper.viewLinked = false;
+  machine.pointerDown([first], 'pan');
+  paper.layers.active.enabled = false;
+  machine.pointerMove([first], { ...first, x: 0.15 });
+  expect(paper.pan).not.toHaveBeenCalled();
+  paper.viewLinked = true;
+  machine.pointerMove([first], { ...first, x: 0.2 });
+  expect(paper.pan.mock.calls[0][0]).toBeCloseTo(0.05);
 });
 
 test('reset cancels an active stroke', () => {

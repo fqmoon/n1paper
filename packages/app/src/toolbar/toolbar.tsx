@@ -37,6 +37,7 @@ export interface ToolbarProps {
   selectedPreset: string;
   onBrushWidthChange(width: number): void;
   onClearLayer(): void;
+  onBeforeLayerMutation?(): void;
   onEditShader?(): void;
   onOpenTemplateLibrary?(): void;
   onRedo(): void;
@@ -73,6 +74,7 @@ export function Toolbar({
   selectedPreset,
   onBrushWidthChange,
   onClearLayer,
+  onBeforeLayerMutation,
   onEditShader,
   onOpenTemplateLibrary,
   onRedo,
@@ -139,6 +141,7 @@ export function Toolbar({
         paper={paper}
         popoverOpen={openPopover === 'layer'}
         onPopoverOpenChange={(open) => setPopoverOpen('layer', open)}
+        onBeforeLayerMutation={onBeforeLayerMutation}
         onEditShader={onEditShader}
         onOpenTemplateLibrary={onOpenTemplateLibrary}
       />

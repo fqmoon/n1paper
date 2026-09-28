@@ -251,6 +251,56 @@ test('真实 WebGPU 接受 all-disabled 的透明清屏帧', async () => {
     }
 });
 
+test('all-disabled clears an already presented GPU canvas to transparent pixels', async () => {
+    const harness = await createHarness();
+    const { renderer, device } = harness;
+    const width = 4;
+    const height = 2;
+    renderer.resize(width, height);
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    // The production canvas only requires COPY_DST. Enable readback for this test.
+    renderer.context.configure({
+        device, format, alphaMode: 'premultiplied',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
+    });
+    const persistTex = createLayerTexture(device, width, height, format);
+    const stageIndex = device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const layer = {
+        persistTex,
+        _renderFullRebuild(previous, index) {
+            device.queue.writeBuffer(stageIndex, 0, new Uint32Array([index]));
+            const stage = renderer.createStageBindGroup(previous, stageIndex);
+            renderer.beginRenderPass(persistTex, harness.uniforms, true, this.pipeline, stage);
+            renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
+            renderer.endRenderPass();
+            return true;
+        },
+        destroy() {},
+    };
+    try {
+        layer.pipeline = await renderer.getStrokePipeline(WHITE_STAGE);
+        const paper = new N1Paper({ canvas: renderer.canvas, wasmUrl: '/unused.wasm' });
+        paper.renderer = renderer;
+        paper._layerManager = LayerManager.fromEntries(() => { throw new Error('unused'); }, [{ id: 'visible', layer }]);
+        const presented = renderer.context.getCurrentTexture();
+        paper._renderOnce(100, RenderFrameReason.Ordinary);
+        const visiblePixels = await readTexture(device, presented, width, height);
+        expect(rgbaAt(visiblePixels, width, 0)).toEqual([255, 255, 255, 255]);
+
+        paper._layerManager.setEnabled('visible', false);
+        paper.invalidateFrom(0);
+        const cleared = renderer.context.getCurrentTexture();
+        paper._renderOnce(101, RenderFrameReason.Ordinary);
+        const clearPixels = await readTexture(device, cleared, width, height);
+        expect(rgbaAt(clearPixels, width, 0)).toEqual([0, 0, 0, 0]);
+        expect(rgbaAt(clearPixels, width, 3, 1)).toEqual([0, 0, 0, 0]);
+    } finally {
+        stageIndex.destroy();
+        persistTex.destroy();
+        harness.destroy();
+    }
+});
+
 test('透明 base 经物理 Layer 0 与更高索引的 previous helpers 透传', async () => {
     const harness = await createHarness();
     try {

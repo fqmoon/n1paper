@@ -1039,6 +1039,22 @@ test('linked pan 对不同 zoom 的 Layer 产生相同屏幕位移并保持错�
   expect(paper.requestRender).toHaveBeenCalledOnce();
 });
 
+test('linked view still transforms disabled viewers when the disabled Layer is active', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
+  const disabled = paper.layers.active;
+  disabled.setEnabled(false);
+  const viewers = paper._layerManager.layers.map((layer) => layer.viewer);
+  const positions = viewers.map((viewer) => ({ left: viewer.left, top: viewer.top, zoom: viewer.zoom }));
+
+  paper.pan(0.4, -0.2);
+  paper.zoomAt(4, 0, 0);
+
+  expect(viewers[0].left).not.toBe(positions[0].left);
+  expect(viewers[1].left).not.toBe(positions[1].left);
+  expect(viewers.map((viewer) => viewer.zoom)).toEqual([4, 8]);
+  expect(disabled.enabled).toBe(false);
+});
+
 test('linked zoomAt 和 transformView 使用各层自己的坐标和同一 view-space anchor/target', () => {
   const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
   const viewers = paper._layerManager.layers.map((layer) => layer.viewer);

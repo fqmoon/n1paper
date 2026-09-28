@@ -20,6 +20,8 @@ function strokeRadius(baseWidth: number, point: InputPoint): number {
 }
 
 export interface InputPaper {
+  readonly layers: { readonly active: { readonly enabled: boolean } };
+  readonly viewLinked: boolean;
   activeBrush: StrokeBrush | null;
   addStrokePoint(point: StrokePoint): void;
   beginStroke(point: StrokePoint, brush?: StrokeBrush): void;
@@ -37,7 +39,7 @@ export interface InputPaper {
   zoomAt(zoom: number, x: number, y: number): void;
 }
 
-type InteractionState = 'none' | 'drawing' | 'dragging-one' | 'dragging-two';
+type InteractionState = 'none' | 'drawing' | 'blocked-draw' | 'dragging-one' | 'dragging-two';
 export type PointerIntent = 'draw' | 'erase' | 'pan';
 
 export class InteractionMachine {
@@ -68,9 +70,13 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
+  private _canDraw() { return this._paper.layers.active.enabled; }
+  private _canChangeView() { return this._paper.viewLinked || this._paper.layers.active.enabled; }
+
   pointerDown(points: InputPoint[], intent: PointerIntent) {
     if (this._state === 'none') {
       if (intent === 'pan') this._enterOnePointerDrag(points[0]);
+      else if (!this._canDraw()) this._state = 'blocked-draw';
       else {
         const eraserBrush = intent === 'erase' ? this._getEraserBrush() : null;
         const brush = eraserBrush ?? this._paper.activeBrush;
@@ -87,7 +93,7 @@ export class InteractionMachine {
     } else if (this._state === 'drawing') {
       this._paper.cancelStroke();
       this._enterTwoPointerDrag(points);
-    } else if (this._state === 'dragging-one') {
+    } else if (this._state === 'blocked-draw' || this._state === 'dragging-one') {
       this._enterTwoPointerDrag(points);
     }
     this._updateCursor();
@@ -95,9 +101,15 @@ export class InteractionMachine {
 
   pointerMove(points: InputPoint[], point: InputPoint) {
     if (this._state === 'drawing') {
-      this._paper.addStrokePoint(this._strokePoint(point, this._strokeBaseWidth!, this._erasing));
+      if (!this._canDraw()) {
+        this._paper.cancelStroke();
+        this._state = 'blocked-draw';
+        this._strokeBaseWidth = null;
+        this._erasing = false;
+        this._updateCursor();
+      } else this._paper.addStrokePoint(this._strokePoint(point, this._strokeBaseWidth!, this._erasing));
     } else if (this._state === 'dragging-one') {
-      if (this._previousPoint) this._paper.pan(...pointDelta(this._previousPoint, point));
+      if (this._previousPoint && this._canChangeView()) this._paper.pan(...pointDelta(this._previousPoint, point));
       this._previousPoint = point;
     } else if (this._state === 'dragging-two' && points.length === 2) {
       this._updateTwoPointerDrag(points);
@@ -106,8 +118,13 @@ export class InteractionMachine {
 
   pointerEnd(points: InputPoint[], reason: 'up' | 'cancel') {
     if (this._state === 'drawing') {
-      if (reason === 'up') this._paper.endStroke();
-      else this._paper.cancelStroke();
+      try {
+        if (reason === 'up' && this._canDraw()) this._paper.endStroke();
+        else this._paper.cancelStroke();
+      } finally {
+        this._enterNone();
+      }
+    } else if (this._state === 'blocked-draw' && points.length === 0) {
       this._enterNone();
     } else if (this._state === 'dragging-two') {
       if (points.length === 1) this._enterOnePointerDrag(points[0]);
@@ -121,7 +138,7 @@ export class InteractionMachine {
   _updateTwoPointerDrag(points: InputPoint[]) {
     const next = gestureFromPoints(points);
     const previous = this._previousGesture;
-    if (previous && next.span >= PINCH_EPSILON && previous.span >= PINCH_EPSILON) {
+    if (previous && this._canChangeView() && next.span >= PINCH_EPSILON && previous.span >= PINCH_EPSILON) {
       const zoom = this._paper.getView().zoom * next.span / previous.span;
       this._paper.transformView({
         zoom,
@@ -135,7 +152,7 @@ export class InteractionMachine {
   }
 
   wheel(point: InputPoint, deltaY: number) {
-    if (this._state === 'drawing') return;
+    if (this._state === 'drawing' || !this._canChangeView()) return;
     this._paper.zoomAt(this._paper.getView().zoom * Math.pow(0.999, deltaY), point.x, point.y);
   }
 
@@ -149,9 +166,12 @@ export class InteractionMachine {
 
   endActiveStroke() {
     if (this._state !== 'drawing') return;
-    this._paper.endStroke();
-    this._enterNone();
-    this._updateCursor();
+    try {
+      this._paper.endStroke();
+    } finally {
+      this._enterNone();
+      this._updateCursor();
+    }
   }
 
   private _strokePoint(point: InputPoint, baseWidth: number, erasing: boolean): StrokePoint {
@@ -190,9 +210,12 @@ export class InteractionMachine {
   }
 
   reset() {
-    if (this._state === 'drawing') this._paper.cancelStroke();
-    this._spacePressed = false;
-    this._enterNone();
-    this._updateCursor();
+    try {
+      if (this._state === 'drawing') this._paper.cancelStroke();
+    } finally {
+      this._spacePressed = false;
+      this._enterNone();
+      this._updateCursor();
+    }
   }
 }

@@ -13,8 +13,13 @@ interface LayerPopoverProps {
   open: boolean;
   triggerId: string | null;
   canDelete: boolean;
+  enabled: boolean;
+  pending: boolean;
+  error: string;
   color: string;
   onColorChange(color: string): void;
+  onToggleEnabled(): void;
+  onDuplicate(): void;
   onDelete(): void;
   onOpenChange(open: boolean): void;
   onEditShader?(): void;
@@ -27,8 +32,13 @@ export function LayerPopover({
   open,
   triggerId,
   canDelete,
+  enabled,
+  pending,
+  error,
   color,
   onColorChange,
+  onToggleEnabled,
+  onDuplicate,
   onDelete,
   onOpenChange,
   onEditShader,
@@ -43,12 +53,13 @@ export function LayerPopover({
             <PopoverPrimitive.Title className={styles.layerPopoverTitle}>图层 {layerName}</PopoverPrimitive.Title>
             <label className={styles.brushControl}>
               <span>Color</span>
-              <input aria-label="Layer Color" type="color" value={color} onChange={(event) => onColorChange(event.currentTarget.value)} />
+              <input aria-label="Layer Color" type="color" value={color} disabled={pending} onChange={(event) => onColorChange(event.currentTarget.value)} />
             </label>
             <div className={styles.shaderActions}>
               <button
                 className={styles.shaderTemplateButton}
                 type="button"
+                disabled={pending}
                 onClick={() => {
                   onOpenChange(false);
                   onOpenTemplateLibrary?.();
@@ -61,6 +72,7 @@ export function LayerPopover({
                 type="button"
                 aria-label="Edit WGSL"
                 title="Edit WGSL"
+                disabled={pending}
                 onClick={() => {
                   onOpenChange(false);
                   onEditShader?.();
@@ -69,6 +81,14 @@ export function LayerPopover({
                 <SquarePenIcon size={16} aria-hidden="true" />
               </button>
             </div>
+            <div className={styles.layerPopoverDivider} />
+            <button className={styles.layerPopoverAction} type="button" aria-label={enabled ? 'Disable Layer' : 'Enable Layer'} disabled={pending} onClick={onToggleEnabled}>
+              {enabled ? 'Disable Layer' : 'Enable Layer'}
+            </button>
+            <button className={styles.layerPopoverAction} type="button" aria-label="Duplicate Layer" disabled={pending} onClick={onDuplicate}>
+              {pending ? 'Duplicating…' : 'Duplicate Layer'}
+            </button>
+            {error && <div className={styles.layerPopoverError} role="alert">{error}</div>}
             <div className={styles.layerPopoverDivider} />
             <button
               className={styles.layerPopoverDelete}

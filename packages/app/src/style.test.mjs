@@ -35,6 +35,12 @@ test('keeps an open narrow sidebar and its close button inside an extremely narr
   expect(document.elementFromPoint(Math.ceil(sidebarRect.right) + 1, 100)?.id).toBe('webgpu-canvas');
 });
 
+test('shows a magenta backdrop through unrendered canvas pixels', () => {
+  document.body.innerHTML = '<div class="canvas-area"><canvas id="webgpu-canvas"></canvas></div>';
+  expect(getComputedStyle(document.querySelector('.canvas-area')).backgroundColor).toBe('rgb(255, 0, 255)');
+  expect(getComputedStyle(document.querySelector('#webgpu-canvas')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+});
+
 test('keeps the recovery error and narrow sidebar trigger above the failed Paper overlay', () => {
   document.body.innerHTML = `
     <main class="main" style="width: 100%; height: 100%;">

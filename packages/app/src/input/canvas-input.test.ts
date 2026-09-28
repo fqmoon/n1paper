@@ -41,6 +41,8 @@ beforeEach(() => {
   canvas.hasPointerCapture = vi.fn((id: number) => captured.has(id));
   canvas.releasePointerCapture = vi.fn((id: number) => captured.delete(id));
   paper = {
+    layers: { active: { enabled: true } },
+    viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
     beginStroke: vi.fn(),
     addStrokePoint: vi.fn(),
@@ -159,6 +161,15 @@ test('ends an active stroke and resets pointer input for a forced operation', ()
   expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
 });
 
+test('forced stroke end releases capture even when the SDK end fails', () => {
+  canvas.dispatchEvent(event('pointerdown'));
+  paper.endStroke.mockImplementationOnce(() => { throw new Error('end failed'); });
+  expect(() => input.endActiveStroke()).toThrow('end failed');
+  expect(captured.size).toBe(0);
+  input.endActiveStroke();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+});
+
 test('cancels drawing and changes to two-pointer pan and zoom', () => {
   canvas.dispatchEvent(event('pointerdown', { pointerId: 1, offsetX: 20, offsetY: 20 }));
   canvas.dispatchEvent(event('pointerdown', { pointerId: 2, offsetX: 60, offsetY: 20 }));
@@ -259,6 +270,75 @@ test('cancels drawing on pointer cancellation and window blur', () => {
   window.dispatchEvent(new Event('blur'));
   expect(paper.cancelStroke).toHaveBeenCalledTimes(2);
   expect(captured.size).toBe(0);
+});
+
+test('blocks drawing and right-button erasing on a disabled Layer without leaving captured pointers', () => {
+  paper.layers.active.enabled = false;
+  canvas.dispatchEvent(event('pointerdown'));
+  canvas.dispatchEvent(event('pointermove', { offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 2 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 2, pointerType: 'mouse', button: 2 }));
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
+  expect(captured.size).toBe(0);
+  paper.layers.active.enabled = true;
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 3 }));
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+});
+
+test('blocks independent pan, pinch, and wheel on disabled unlinked Layer, but retains pointer tracking', () => {
+  paper.viewLinked = false;
+  paper.layers.active.enabled = false;
+  window.dispatchEvent(event('keydown', { code: 'Space' }));
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', button: 0 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse' }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 3, pointerType: 'mouse', button: 1 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 3, pointerType: 'mouse', button: 1, offsetX: 50 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 3, pointerType: 'mouse', button: 1 }));
+  window.dispatchEvent(event('keyup', { code: 'Space' }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 4 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 5, offsetX: 60 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 5, offsetX: 90 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 5 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 4, offsetX: 50 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 4 }));
+  const wheel = event('wheel', { deltaY: 100 });
+  canvas.dispatchEvent(wheel);
+  expect(wheel.defaultPrevented).toBe(true);
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.pan).not.toHaveBeenCalled();
+  expect(paper.transformView).not.toHaveBeenCalled();
+  expect(paper.zoomAt).not.toHaveBeenCalled();
+  expect(captured.size).toBe(0);
+});
+
+test('allows linked view gestures on disabled active Layer, including a two-finger start without a stroke', () => {
+  paper.layers.active.enabled = false;
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 1 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 2, offsetX: 60 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 2, offsetX: 90 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 2 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 1, offsetX: 30 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 1 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 3, pointerType: 'mouse', button: 1 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 3, pointerType: 'mouse', button: 1, offsetX: 45 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 3, pointerType: 'mouse', button: 1 }));
+  canvas.dispatchEvent(event('wheel', { deltaY: 100 }));
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.transformView).toHaveBeenCalled();
+  expect(paper.pan).toHaveBeenCalled();
+  expect(paper.zoomAt).toHaveBeenCalled();
+  expect(captured.size).toBe(0);
+});
+
+test('cleans up pointer capture if stroke startup throws', () => {
+  paper.beginStroke.mockImplementationOnce(() => { throw new Error('stroke failed'); });
+  expect(() => input._onPointerDown(event('pointerdown') as PointerEvent)).toThrow('stroke failed');
+  expect(captured.size).toBe(0);
+  input.endActiveStroke();
+  expect(paper.endStroke).not.toHaveBeenCalled();
 });
 
 test('zooms wheel input at the pointer unless drawing is active', () => {

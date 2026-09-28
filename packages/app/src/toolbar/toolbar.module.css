@@ -33,6 +33,7 @@
 }
 
 .layerStrip {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
@@ -140,6 +141,35 @@
 
 .layerStripScroller > button { flex: none; white-space: nowrap; }
 
+.layerItem { position: relative; display: flex; flex: none; align-items: center; }
+.layerItem[data-drop='before']::before,
+.layerItem[data-drop='after']::after {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 3px;
+  border-radius: 3px;
+  background: #6f7fc7;
+  content: '';
+}
+.layerItem[data-drop='before']::before { left: -5px; }
+.layerItem[data-drop='after']::after { right: -5px; }
+.toolbar button.layerDragHandle { flex: none; width: 22px; height: 36px; padding: 0; justify-content: center; touch-action: none; cursor: grab; }
+.toolbar button.layerDragHandle:active { cursor: grabbing; }
+.layerDragHandle svg { pointer-events: none; }
+.layerButton.layerDisabled { opacity: 0.48; text-decoration: line-through; }
+.layerActionError {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  max-width: 20rem;
+  padding: 6px;
+  border-radius: 6px;
+  background: #fff0f0;
+  color: #b42318;
+  font-size: 12px;
+}
+
 .layerButton,
 .addLayerButton {
   justify-content: center;
@@ -236,6 +266,9 @@
   margin: 0.75rem -1rem;
   background: rgba(0, 0, 0, 0.1);
 }
+
+.layerPopoverAction { width: 100%; margin-top: 0.4rem; justify-content: flex-start; }
+.layerPopoverError { margin-top: 0.5rem; color: #b42318; font-size: 0.8rem; }
 
 .layerPopoverDelete {
   display: flex;

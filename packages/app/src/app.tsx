@@ -798,6 +798,7 @@ export function App({
               onClearLayer={() => {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
               }}
+              onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
               onEditShader={openShaderWindow}
               onOpenTemplateLibrary={openTemplateLibrary}
               onUndo={() => paper.undo()}

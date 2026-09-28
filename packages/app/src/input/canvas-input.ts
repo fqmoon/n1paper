@@ -100,20 +100,29 @@ export class CanvasInput {
     if (event.pointerType === 'mouse' && (event.button === 1 || event.button === 2)) event.preventDefault();
     const point = this._pointFromEvent(event);
     this._pointers.set(point.id, point);
-    this._canvas.setPointerCapture?.(point.id);
-
-    if (this._pointers.size === 1 && intent !== 'pan') this._drawingPointerId = point.id;
-    else this._drawingPointerId = null;
-    this._machine.pointerDown(this._getPoints(), intent);
+    try {
+      this._canvas.setPointerCapture?.(point.id);
+      if (this._pointers.size === 1 && intent !== 'pan') this._drawingPointerId = point.id;
+      else this._drawingPointerId = null;
+      this._machine.pointerDown(this._getPoints(), intent);
+    } catch (error) {
+      this._reset();
+      throw error;
+    }
   }
 
   _onPointerMove(event: PointerEvent) {
     if (!this._pointers.has(event.pointerId)) return;
-    const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
-    for (const sample of samples) {
-      const point = this._pointFromEvent(sample, this._pointers.get(event.pointerId) ?? null);
-      this._pointers.set(point.id, point);
-      this._machine.pointerMove(this._getPoints(), point);
+    try {
+      const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
+      for (const sample of samples) {
+        const point = this._pointFromEvent(sample, this._pointers.get(event.pointerId) ?? null);
+        this._pointers.set(point.id, point);
+        this._machine.pointerMove(this._getPoints(), point);
+      }
+    } catch (error) {
+      this._reset();
+      throw error;
     }
   }
 
@@ -124,16 +133,20 @@ export class CanvasInput {
 
   _onPointerEnd(event: PointerEvent, reason: 'up' | 'cancel') {
     if (!this._pointers.has(event.pointerId)) return;
-    if (reason === 'up' && this._drawingPointerId === event.pointerId) {
-      const point = this._pointFromEvent(event, this._pointers.get(event.pointerId) ?? null);
-      this._pointers.set(point.id, point);
-      this._machine.pointerMove(this._getPoints(), point);
+    try {
+      if (reason === 'up' && this._drawingPointerId === event.pointerId) {
+        const point = this._pointFromEvent(event, this._pointers.get(event.pointerId) ?? null);
+        this._pointers.set(point.id, point);
+        this._machine.pointerMove(this._getPoints(), point);
+      }
+      this._pointers.delete(event.pointerId);
+      if (this._drawingPointerId === event.pointerId) this._drawingPointerId = null;
+      if (this._canvas.hasPointerCapture?.(event.pointerId)) this._canvas.releasePointerCapture(event.pointerId);
+      this._machine.pointerEnd(this._getPoints(), reason);
+    } catch (error) {
+      this._reset();
+      throw error;
     }
-    this._pointers.delete(event.pointerId);
-    if (this._drawingPointerId === event.pointerId) this._drawingPointerId = null;
-    if (this._canvas.hasPointerCapture?.(event.pointerId)) this._canvas.releasePointerCapture(event.pointerId);
-
-    this._machine.pointerEnd(this._getPoints(), reason);
   }
 
   _onWheel(event: WheelEvent) {
@@ -159,12 +172,15 @@ export class CanvasInput {
   }
 
   endActiveStroke() {
-    this._machine.endActiveStroke();
-    this._drawingPointerId = null;
-    for (const id of this._pointers.keys()) {
-      if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
+    try {
+      this._machine.endActiveStroke();
+    } finally {
+      this._drawingPointerId = null;
+      for (const id of this._pointers.keys()) {
+        if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
+      }
+      this._pointers.clear();
     }
-    this._pointers.clear();
   }
 
   _reset() {

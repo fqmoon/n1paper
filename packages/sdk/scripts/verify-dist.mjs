@@ -18,6 +18,7 @@ const declarationFiles = [
   'n1paper-core.d.ts',
   'index.d.ts',
   'layer.d.ts',
+  'layer-compositor.d.ts',
   'layer-id.d.ts',
   'layer-manager.d.ts',
   'n1paper.d.ts',
