@@ -99,11 +99,13 @@ test('enforces frame and render pass ordering', async () => {
   renderer.destroy();
 });
 
-test('creates and releases a white base texture and default stage binding', async () => {
+test('creates and releases a transparent base texture and default stage binding', async () => {
   const renderer = createRenderer();
   await renderer.init();
 
   expect(renderer.getBaseTexture()).toBe(baseTexture);
+  expect(context.configure).toHaveBeenCalledWith(expect.objectContaining({ alphaMode: 'premultiplied' }));
+  expect(renderer.paperPipeline).toBeDefined();
   expect(device.createTexture).toHaveBeenCalledWith({
     label: 'rendererBaseTexture',
     size: { width: 1, height: 1, depthOrArrayLayers: 1 },
@@ -112,7 +114,7 @@ test('creates and releases a white base texture and default stage binding', asyn
   });
   expect(device.queue.writeTexture).toHaveBeenCalledWith(
     { texture: baseTexture },
-    new Uint8Array([255, 255, 255, 255]),
+    new Uint8Array([0, 0, 0, 0]),
     { bytesPerRow: 4, rowsPerImage: 1 },
     { width: 1, height: 1, depthOrArrayLayers: 1 },
   );

@@ -62,7 +62,8 @@ vi.mock('./layer.ts', () => ({
       if (!this.fullRebuildSucceeds) return false;
       return true;
     }
-    getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline }; }
+    getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline, getShaderSource: () => this.shaderSource }; }
+    _installBuiltinPaper() { this.color = 0xffffffff; this.shaderSource = 'builtin paper'; }
     _isAnimationEnabled() { return this.animationEnabled; }
     getBrush() { return this.brush; }
     setBrush(brush) { this.brush = brush; }
@@ -117,7 +118,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 6,
+      shaderApiVersion: 7,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),
@@ -268,6 +269,24 @@ test('N1Paper 最后一个 dynamic Layer 消失时释放 source', () => {
   paper._syncDynamicLayerState();
   expect(source.release).toHaveBeenCalledOnce();
   expect(paper._continuousRenderSource).toBeNull();
+});
+
+test('新 Paper 与 newPaper 同步创建普通白纸层，并默认选中 stroke 层', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  for (const reset of [false, true]) {
+    if (reset) expect(paper.newPaper()).toBeUndefined();
+    expect(paper.layers.items).toHaveLength(2);
+    expect(paper.layers.active).toBe(paper.layers.items[1]);
+    expect(paper.layers.items[0].getColor()).toBe(0xffffffff);
+    expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBe('builtin paper');
+    expect(paper.layers.items[1].getColor()).toBe(0x000000ff);
+    const added = paper.layers.add();
+    expect(added.getBrushMaterial().getShaderSource()).toBeUndefined();
+    paper.layers.remove(added);
+  }
+  paper.layers.move(paper.layers.items[0], 1);
+  paper.layers.remove(paper.layers.items[1]);
+  paper.destroy();
 });
 
 test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
@@ -536,7 +555,7 @@ test('N1Paper importPaperFile 使用 async Promise contract', async () => {
 test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', async () => {
   const paper = importEditor();
   runtime.layerImportWarnings = [
-    { fileShaderApiVersion: 2, materialShaderApiVersion: 6 },
+    { fileShaderApiVersion: 2, materialShaderApiVersion: 7 },
   ];
 
   const result = await paper.importPaperFile(encodePaperFile({ layers: [
@@ -547,7 +566,7 @@ test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', asyn
   expect(result.shaderVersionWarnings).toEqual([{
     layerId: 'bottom',
     fileShaderApiVersion: 2,
-    materialShaderApiVersion: 6,
+    materialShaderApiVersion: 7,
   }]);
   expect(Object.isFrozen(result)).toBe(true);
   expect(Object.isFrozen(result.shaderVersionWarnings)).toBe(true);

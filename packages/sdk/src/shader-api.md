@@ -1,9 +1,9 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader API v6
+# Shader API v7
 
-Shader module 必须实现 `n1_fragment_main`；runtime 使用内部 fullscreen vertex stage 和 4-vertex triangle strip 为每个 Layer 产生完整累计图像。自定义的旧 `n1_vertex_main` 可以保留，但不再参与 pipeline。每个 Layer 收到前一个 Layer 的累计图像并返回完整累计颜色，而不是独立 Layer 颜色；Layer 0 的 previous image API 返回白色。v6 的 Point 只提供最终几何信息；旧 v4 Shader 若读取被删除的字段，需要自行迁移。导入文件中声明的 Shader API 版本不匹配时会提示 warning，并仍按当前 v6 尝试编译，失败则使用默认 Material。
+Shader module 必须实现 `n1_fragment_main`；runtime 使用内部 fullscreen vertex stage 和 4-vertex triangle strip 为每个 Layer 产生完整累计图像。自定义的旧 `n1_vertex_main` 可以保留，但不再参与 pipeline。每个 Layer 收到前一个 Layer 的累计图像并返回完整累计颜色，而不是独立 Layer 颜色；Layer 0 的 previous image 来自透明 base texture。previous image 和返回的完整累计颜色均为预乘 alpha RGBA。v7 的 Point 只提供最终几何信息；旧 v4 Shader 若读取被删除的字段，需要自行迁移。导入文件中声明的 Shader API 版本不匹配时会提示 warning，并仍按当前 v7 尝试编译，失败则使用默认 Material。旧 Shader 源码不自动迁移，能编译但画面变化是可接受的；旧 PAPER 的隐式白底外观不保证保留。
 
 坐标和 bounds 使用 world unit。公开数据和 accessor 如下：
 
@@ -32,11 +32,11 @@ fn n1_previous_color(pixel_position: vec2f) -> vec4f;
 fn n1_sample_previous(uv: vec2f) -> vec4f;
 ```
 
-`n1_previous_color()` 接受 fragment pixel position，使用 `textureLoad` 读取并 clamp 到输入纹理范围；`n1_sample_previous()` 按 UV 使用 linear clamp sampler 在 mip level 0 采样。两者在 Layer 0 都返回不透明白色。Layer shader 必须返回完整累计颜色；默认 Stroke shader 对当前笔触执行 src-over 合成，自定义 shader 可直接变换或替换 previous image。
+`n1_previous_color()` 接受 fragment pixel position，使用 `textureLoad` 读取并 clamp 到输入纹理范围；`n1_sample_previous()` 按 UV 使用 linear clamp sampler 在 mip level 0 采样。两者在 Layer 0 也读取透明 base texture，之后读取前一物理 Layer 的累计纹理。Layer shader 必须返回预乘 alpha 的完整累计颜色；默认 Stroke shader 对当前笔触执行 src-over 合成，自定义 shader 可直接变换或替换 previous image。新 Paper 的第一层使用内建 paper shader 输出白纸，第二层使用默认 Stroke shader 并默认激活；纸层仍是普通可移动、可删除的 Layer。
 
 `position` 是采样点的 world-space 坐标；`radius` 是调用方输入的最终 world-space 半径。App 当前根据画笔基础宽度、采样压力和 viewport 速度计算该值；SDK 不根据这些原始属性重新计算。单点默认 SDF 为 `length(world_position - point.position) - point.radius`；线段使用中心线最近参数线性插值端点中心和半径，再计算距离。压力、倾角、方向、采样时间、采样速度和 Point Color 不再保存在 Point 中，也不能从 Shader 访问。App 可用采样时间计算速度，但 SDK 的绘制 Point 输入只有 `x`、`y`、`radius`；只有最终半径随笔迹保存。
 
-`n1_layer_index()` 返回当前 pipeline 顺序中的零基 Layer index，不是稳定 Layer ID。`n1_layer_color()` 返回当前 Layer 的 non-premultiplied sRGB RGBA，范围 `[0, 1]`；默认 Shader 将其作为当前 Stroke 的 source color，与 previous image 做 src-over 合成。旧 Layer descriptor 缺少颜色时按不透明黑色处理。
+`n1_layer_index()` 返回当前 pipeline 顺序中的零基 Layer index，不是稳定 Layer ID。`n1_layer_color()` 返回当前 Layer 存储的非预乘 RGBA，范围 `[0, 1]`；即使 alpha 为 0，RGB 仍保留原色。与预乘的 previous image 合成之前，Shader 需要自行预乘 source：默认 Stroke shader 以 `source_alpha = color.a * coverage`、`source_rgb = color.rgb * source_alpha` 做 src-over，内建 paper shader 则以 `color.rgb * color.a` 做 src-over。自定义 Shader 的 previous image 和返回值仍须使用预乘 alpha。旧 Layer descriptor 缺少颜色时按不透明黑色处理。
 
 `n1_stroke_count()` 返回当前 draw 可访问的 Stroke 数量，每个 Stroke 有连续的 Point range；index 不代表 GPU 地址。当前 Layer 级 full-rebuild 路径下，该 draw 在静态时包含 history，绘制时包含 history 与 active stroke（仍由生命周期字段决定哪些 Stroke 有效）。`n1_stroke_bounds()`、`n1_draw_bounds()` 是 Host 按 Point 半径计算的参考 bounds；Layer 的 render bounds 静态时取 history AABB，绘制时取 history AABB ∪ active stroke AABB。每个 Layer 都由 fullscreen stage 输出完整累计图像；默认 Stroke Shader 只在参考 bounds 外扩两个像素的区域内评估 BVH/SDF，以保留 gradient `fwidth(min_distance)` 的 derivative guard；在参考 bounds 外扩一个像素的可见范围之外，计算 derivative 后透传 previous image。实现依据见 [fragment bounds 内的 gradient AA](../../../docs/adr/gradient-aa-with-fragment-bounds.md)。自定义 Shader 可自行决定如何使用 bounds；Host 不裁剪 fragment，因此 bounds 外的 image-space 效果可以输出。局部效果若超出 Stroke 几何边界，需由 Shader 自行处理计算范围；自动推导范围的 material `influence` 尚未实现。CPU eraser 仅按 Point 半径命中，自定义视觉范围可能与之不同。渲染架构决策见 [完整 Layer 输入与 full-rebuild](../../../docs/adr/full-layer-rebuild.md)。
 

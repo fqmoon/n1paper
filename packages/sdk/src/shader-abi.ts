@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 6 as const;
+export const SHADER_API_VERSION = 7 as const;
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
 export interface ShaderCompilationDiagnostic {
@@ -181,5 +181,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:5;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:6;${source}`;
 }

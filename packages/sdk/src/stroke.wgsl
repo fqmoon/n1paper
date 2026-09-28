@@ -176,8 +176,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let color = n1_layer_color();
     let source_alpha = color.a * coverage;
     if (source_alpha <= 0.0) { return previous_color; }
-    let output_alpha = source_alpha + previous_color.a * (1.0 - source_alpha);
-    let output_rgb = (color.rgb * source_alpha + previous_color.rgb * previous_color.a * (1.0 - source_alpha))
-        / max(output_alpha, 1e-6);
-    return vec4f(output_rgb, output_alpha);
+    let source_rgb = color.rgb * source_alpha;
+    return vec4f(source_rgb + previous_color.rgb * (1.0 - source_alpha),
+        source_alpha + previous_color.a * (1.0 - source_alpha));
 }

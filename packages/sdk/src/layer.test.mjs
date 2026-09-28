@@ -329,6 +329,11 @@ test('Layer Color validates u32, updates its uniform, and notifies Paper', () =>
     });
     layer.setColor(0x12345678);
     expect(onColorChange).toHaveBeenCalledOnce();
+    layer.setColor(0x12345600);
+    const transparentWrite = writeBuffer.mock.calls.filter(([buffer]) => buffer === layer._layerColorBuf).at(-1);
+    [0x12 / 255, 0x34 / 255, 0x56 / 255, 0].forEach((value, index) => {
+        expect(transparentWrite[2][index]).toBeCloseTo(value, 7);
+    });
 
     writeBuffer.mockRestore();
     layer.destroy();
@@ -575,7 +580,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(decodeLayerFile(file).pointsData).toHaveLength(12);
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).points).toEqual({ chunk: 1, version: 4 });
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 6, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -621,7 +626,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 6,
+            shaderApiVersion: 7,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),
@@ -692,7 +697,7 @@ test('Layer color uniform upload failure leaves imported state uncommitted', asy
     }
 });
 
-test('旧 Shader API 文件按 v6 编译成功并保留版本 warning', async () => {
+test('旧 Shader API 文件按 v7 编译成功并保留版本 warning', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     await source.getBrushMaterial().setShaderSource(STORED_ANIMATED_SHADER);
     const container = decodeContainer(source.exportLayerFile());
@@ -706,18 +711,18 @@ test('旧 Shader API 文件按 v6 编译成功并保留版本 warning', async ()
     try {
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 6 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 7 },
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
         expect(pipelineFactory).toHaveBeenCalledOnce();
         expect(pipelineFactory.mock.calls[0][0]).toBe(descriptor.brushMaterial.shaderSource);
-        expect(pipelineFactory.mock.calls[0][1]).toBe(6);
-        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(6);
+        expect(pipelineFactory.mock.calls[0][1]).toBe(7);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(7);
         expect(target.getBrushMaterial().getShaderSource()).toBe(STORED_ANIMATED_SHADER);
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         expect(target._strokePipeline).not.toBe(realRenderer.sdfPipeline);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(6);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(7);
     } finally {
         pipelineFactory.mockRestore();
         source.destroy();
@@ -739,7 +744,7 @@ test('旧 Shader API 文件编译失败时保留源码、fallback 并保留 warn
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
     try {
         await expect(target.importLayerFile(file)).resolves.toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 6 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 7 },
         });
         expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);

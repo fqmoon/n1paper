@@ -136,7 +136,7 @@ export class N1Paper {
     this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
     this.renderer = new WebGPURenderer(this.canvas, (info) => this._handleDeviceLost(info));
     await this.renderer.init();
-    this._layerManager.createInitial();
+    this._createDefaultLayers(this._layerManager);
     this._createPaperLayers();
     this.resize();
   }
@@ -232,6 +232,11 @@ export class N1Paper {
     const layer = new Constructor(id, state, runtimeLayer);
     this._paperLayerStates.set(id, state);
     return layer;
+  }
+  private _createDefaultLayers(manager: LayerManager<Layer>): void {
+    manager.createInitial();
+    manager.layers[0]._installBuiltinPaper();
+    manager.setActiveId(manager.ids[1]);
   }
   private _createPaperLayers(): void {
     this._paperLayers = new Map(this._layerManager.entries.map(({ id, layer }) => [id, this._createPaperLayer(id, layer)]));
@@ -517,7 +522,7 @@ export class N1Paper {
     this._assertIdle();
     const nextManager = new LayerManager<Layer>(() => this._createLayer());
     try {
-      nextManager.createInitial();
+      this._createDefaultLayers(nextManager);
     } catch (error) {
       nextManager.destroy();
       throw error;

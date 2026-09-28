@@ -11,7 +11,7 @@ const abiPrelude = source('../src/shader-abi-prelude.wgsl');
 const layerCodec = source('../src/paper-file/layer-file.ts');
 const shaderAbi = source('../src/shader-abi.ts');
 
-test('StrokePoint C layout, PNTS v4 stride, and Shader API v6 fields agree', () => {
+test('StrokePoint C layout, PNTS v4 stride, and Shader API v7 fields agree', () => {
   expect(pointHeader).toContain('offsetof(StrokePoint, radius) == 8');
   expect(pointHeader).toContain('sizeof(StrokePoint) == 12');
 
@@ -29,5 +29,5 @@ test('StrokePoint C layout, PNTS v4 stride, and Shader API v6 fields agree', () 
 
   expect(layerCodec).toContain('const POINTS_STRIDE = 12;');
   expect(layerCodec).toContain('const POINTS_VERSION = 4;');
-  expect(shaderAbi).toContain('export const SHADER_API_VERSION = 6 as const;');
+  expect(shaderAbi).toContain('export const SHADER_API_VERSION = 7 as const;');
 });

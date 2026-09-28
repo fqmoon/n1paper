@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
+import PAPER_WGSL_SOURCE from './paper.wgsl?raw';
 import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 /** Stable SDK diagnostics for a GPU device loss. */
@@ -15,6 +16,7 @@ export class WebGPURenderer {
     device!: GPUDevice;
     context!: GPUCanvasContext;
     sdfPipeline!: GPURenderPipeline;
+    paperPipeline!: GPURenderPipeline;
     resources: Set<{ destroy?: () => void }>;
     private _strokeLayout!: GPUBindGroupLayout;
     private _uniformLayout!: GPUBindGroupLayout;
@@ -154,6 +156,7 @@ export class WebGPURenderer {
                 device: acquiredDevice,
                 format: canvasFormat,
                 usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+                alphaMode: 'premultiplied',
             });
 
             await this._createSdfPipeline(canvasFormat);
@@ -290,7 +293,7 @@ export class WebGPURenderer {
         });
         this.device.queue.writeTexture(
             { texture: this._baseTexture },
-            new Uint8Array([255, 255, 255, 255]),
+            new Uint8Array([0, 0, 0, 0]),
             { bytesPerRow: 4, rowsPerImage: 1 },
             { width: 1, height: 1, depthOrArrayLayers: 1 },
         );
@@ -318,6 +321,17 @@ export class WebGPURenderer {
         const defaultPipeline = this._createStrokePipeline(defaultShaderModule, format);
         this.sdfPipeline = defaultPipeline;
         this._strokePipelines.set(shaderPipelineKey(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION), defaultPipeline);
+
+        const paperShaderModule = this.device.createShaderModule({
+            code: composeShaderSource(PAPER_WGSL_SOURCE, SHADER_API_VERSION),
+        });
+        const paperCompilation = await paperShaderModule.getCompilationInfo();
+        const paperErrors = paperCompilation.messages.filter((message) => message.type === 'error');
+        if (paperErrors.length > 0) {
+            throw new Error(paperErrors.map((message) => `Paper Shader ABI WGSL line ${message.lineNum}:${message.linePos}: ${message.message}`).join('\n'));
+        }
+        this.paperPipeline = this._createStrokePipeline(paperShaderModule, format);
+        this._strokePipelines.set(shaderPipelineKey(PAPER_WGSL_SOURCE, SHADER_API_VERSION), this.paperPipeline);
 
         if (defaultCompilation.messages.length > 0) {
             console.warn('Default Shader ABI WGSL 编译报告:');

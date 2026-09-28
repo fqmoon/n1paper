@@ -3,6 +3,7 @@
 
 import { expect, test } from 'vitest';
 import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
+import PAPER_WGSL_SOURCE from './paper.wgsl?raw';
 import { SpatialGpuObject } from './spatial-gpu-object.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
 import { LayerManager } from './layer-manager.ts';
@@ -11,9 +12,14 @@ import { RenderFrameReason } from './render-scheduler.ts';
 
 const WHITE_STAGE = `
 @fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let previous = n1_sample_previous(position.xy / n1_resolution());
-    return vec4f(previous.rgb, 1.0);
+fn n1_fragment_main() -> @location(0) vec4f {
+    return vec4f(1.0);
+}`;
+
+const GRAY_STAGE = `
+@fragment
+fn n1_fragment_main() -> @location(0) vec4f {
+    return vec4f(0.25, 0.25, 0.25, 1.0);
 }`;
 
 const PATTERN_STAGE = `
@@ -194,6 +200,12 @@ function pixelAt(pixels, width, x, y = 0) {
     return pixels[(y * width + x) * 4];
 }
 
+function rgbaAt(pixels, width, x, y = 0) {
+    const bytes = [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
+    return navigator.gpu.getPreferredCanvasFormat().startsWith('bgra')
+        ? [bytes[2], bytes[1], bytes[0], bytes[3]] : bytes;
+}
+
 function expectNearByte(actual, expected, tolerance = 2) {
     expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
 }
@@ -226,13 +238,67 @@ test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变�
     }
 });
 
+test('透明 base 经物理 Layer 0 与更高索引的 previous helpers 透传', async () => {
+    const harness = await createHarness();
+    try {
+        const sampled = `@fragment fn n1_fragment_main(@builtin(position) p: vec4f) -> @location(0) vec4f {
+            return n1_sample_previous(p.xy / n1_resolution());
+        }`;
+        const loaded = `@fragment fn n1_fragment_main(@builtin(position) p: vec4f) -> @location(0) vec4f {
+            return n1_previous_color(p.xy);
+        }`;
+        const { images, validationError } = await renderLayers(harness, [sampled, loaded, sampled], 4, 2);
+        expect(validationError).toBeNull();
+        for (const image of images) expect(rgbaAt(image, 4, 1)).toEqual([0, 0, 0, 0]);
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('内建白纸与半透明纸色使用预乘累计色', async () => {
+    const harness = await createHarness();
+    try {
+        const white = await renderLayers(harness, [PAPER_WGSL_SOURCE, DEFAULT_WGSL_SOURCE], 4, 2);
+        expect(white.validationError).toBeNull();
+        expect(rgbaAt(white.images[0], 4, 1)).toEqual([255, 255, 255, 255]);
+        expect(rgbaAt(white.images[1], 4, 1)).toEqual([255, 255, 255, 255]);
+        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
+        const tinted = await renderLayers(harness, [PAPER_WGSL_SOURCE], 4, 2);
+        expect(tinted.validationError).toBeNull();
+        [102, 26, 13, 128].forEach((value, index) => expectNearByte(rgbaAt(tinted.images[0], 4, 1)[index], value));
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('默认 Stroke 在透明底输出预乘颜色，AA 边缘无 straight-alpha 光晕', async () => {
+    const harness = await createHarness();
+    try {
+        const width = 32;
+        setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
+        // Layer color stays straight; the Shader premultiplies using alpha and coverage.
+        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
+        const { images, validationError } = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16);
+        expect(validationError).toBeNull();
+        expect(rgbaAt(images[0], width, 0, 8)).toEqual([0, 0, 0, 0]);
+        const center = rgbaAt(images[0], width, 8, 8);
+        [102, 26, 13, 128].forEach((value, index) => expectNearByte(center[index], value));
+        const edge = rgbaAt(images[0], width, 11, 11);
+        expect(edge[3]).toBeGreaterThan(0);
+        expect(edge[3]).toBeLessThan(center[3]);
+        expectNearByte(edge[0] / edge[3] * 255, 204, 5);
+    } finally {
+        harness.destroy();
+    }
+});
+
 test('默认 Stroke 在真实 WebGPU 上恢复 gradient AA，局部评估并透传前序图像', async () => {
     const harness = await createHarness();
     try {
         const width = 32;
         // Fragment (8, 8) lies at the center; a diagonal edge passes near (11, 11).
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
-        const { images, validationError } = await renderLayers(harness, [PATTERN_STAGE, DEFAULT_WGSL_SOURCE], width, 16);
+        const { images, validationError } = await renderLayers(harness, [GRAY_STAGE, DEFAULT_WGSL_SOURCE], width, 16);
         expect(validationError).toBeNull();
         const previous = images[0];
         const output = images[1];
@@ -322,10 +388,10 @@ test('反转自定义 Shader stage 顺序会改变真实累计图像', async () 
         const forwardPixels = forward.images.at(-1);
         const reversedPixels = reversed.images.at(-1);
         expect(forwardPixels).not.toEqual(reversedPixels);
-        expectNearByte(pixelAt(forwardPixels, 4, 0), 151);
-        expectNearByte(pixelAt(forwardPixels, 4, 3), 56);
-        expectNearByte(pixelAt(reversedPixels, 4, 0), 52);
-        expectNearByte(pixelAt(reversedPixels, 4, 3), 147);
+        expectNearByte(pixelAt(forwardPixels, 4, 0), 215);
+        expectNearByte(pixelAt(forwardPixels, 4, 3), 120);
+        expectNearByte(pixelAt(reversedPixels, 4, 0), 116);
+        expectNearByte(pixelAt(reversedPixels, 4, 3), 211);
     } finally {
         harness.destroy();
     }
