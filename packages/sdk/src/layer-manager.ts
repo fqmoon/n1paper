@@ -70,6 +70,17 @@ export class LayerManager<T extends { destroy(): void }> {
         return { ...entry };
     }
 
+    /** Takes ownership of an already initialized Layer only after all insertion checks pass. */
+    insert(entry: ManagedLayer<T>, index: number): ManagedLayer<T> {
+        if (!Number.isInteger(index) || index < 0 || index > this._entries.length) throw new RangeError('Invalid layer index');
+        if (!isLayerId(entry?.id) || this._entries.some((item) => item.id === entry.id)) throw new RangeError('Layer ID must be unique and non-empty');
+        if (!entry.layer || this._entries.some((item) => item.layer === entry.layer)) throw new RangeError('Layer instances must be unique');
+        if (typeof entry.enabled !== 'boolean') throw new TypeError('enabled must be a boolean');
+        const adopted = { id: entry.id, layer: entry.layer, enabled: entry.enabled };
+        this._entries.splice(index, 0, adopted);
+        return { ...adopted };
+    }
+
     remove(id: LayerId): ManagedLayer<T> {
         if (this._entries.length <= 1) throw new RangeError('Layer collection must contain at least one layer');
         const index = this._entries.findIndex((entry) => entry.id === id);

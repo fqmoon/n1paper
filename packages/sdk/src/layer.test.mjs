@@ -593,9 +593,28 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(target.viewer.zoom).toBe(2);
     expect(target.getBrushMaterial().getShaderSource()).toBe('persisted layer shader');
     expect(target.getColor()).toBe(0x123456ff);
+    expect(target._wasmCtx).not.toBe(source._wasmCtx);
+    expect(target._wasmDrawingCtx).not.toBe(source._wasmDrawingCtx);
+    expect(target.renderContext).not.toBe(source.renderContext);
+    expect(target.persistTex).not.toBe(source.persistTex);
+    expect(target.viewer).not.toBe(source.viewer);
+    expect(decodeLayerFile(target.exportLayerFile())).toEqual(decodeLayerFile(file));
 
     source.destroy();
+    expect(target.exportLayerFile()).toBeInstanceOf(Uint8Array);
     target.destroy();
+});
+
+test('LAYER 导出沿用 commitInteraction：未完成的 Layer 手势先提交再编码', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const commit = vi.spyOn(layer, 'commitInteraction');
+    layer.strokeStart(0.5, 0.5, 0.005, mockBrush);
+    expect(layer._currentDrawingStrokeId).not.toBeNull();
+
+    expect(decodeLayerFile(layer.exportLayerFile()).pointsData).toHaveLength(12);
+    expect(commit).toHaveBeenCalledOnce();
+    expect(layer._currentDrawingStrokeId).toBeNull();
+    layer.destroy();
 });
 
 test('Layer 导入旧 Brush 颜色时恢复画笔参数，但重新导出不保留该颜色', async () => {

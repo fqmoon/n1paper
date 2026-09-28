@@ -249,6 +249,39 @@ test('reorder / insert / remove 使用最早受影响索引，并跟随新顺序
   expect(paper._compositor.contentDirtyFrom).toBe(paper.layers.items.length - 1);
 });
 
+test('复制后从实际插入位置重建，并在随后的 move 中保持正确物理 stage index', async () => {
+  const { paper, layers } = paperWithLayers(['L0', 'L1', 'L2']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+  let serial = 0;
+  paper._createLayer = () => makeLayer({
+    name: `copy-${serial++}`,
+    exportLayerFile() { return this.name; },
+    async importLayerFile(file) { this.imported = file; },
+  });
+  layers[1].exportLayerFile = () => 'L1';
+
+  const copy = await paper.layers.duplicate(paper.layers.items[1]);
+  const duplicate = paper._layerManager.layers[2];
+  expect(duplicate.imported).toBe('L1');
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  expect(layers[0].fullCalls).toEqual([]);
+  expect(layers[1].fullCalls).toEqual([]);
+  expect(duplicate.fullCalls).toEqual([[layers[1].persistTex, 2]]);
+  expect(layers[2].fullCalls).toEqual([[duplicate.persistTex, 3]]);
+  expect(renderer.endFrame).toHaveBeenCalledWith(layers[2].persistTex);
+
+  clearCalls([...layers, duplicate]);
+  paper.layers.move(copy, 0);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(duplicate.fullCalls).toEqual([[baseTexture, 0]]);
+  expect(layers[0].fullCalls).toEqual([[duplicate.persistTex, 1]]);
+  expect(layers[1].fullCalls).toEqual([[layers[0].persistTex, 2]]);
+  expect(layers[2].fullCalls).toEqual([[layers[1].persistTex, 3]]);
+});
+
 test('删除唯一的动画 Layer 释放 continuous source 并用新的顶层输出', () => {
   const { paper, layers } = paperWithLayers(['L0', 'L1', 'L2']);
   paper._renderOnce(100, RenderFrameReason.Ordinary);

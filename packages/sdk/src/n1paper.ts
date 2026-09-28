@@ -9,6 +9,7 @@ import { LayerManager } from './layer-manager.js';
 import { LayerCompositor } from './layer-compositor.js';
 import { PaperLayers } from './paper-layers.js';
 import { PaperLayer } from './paper-layer.js';
+import { createLayerId } from './layer-id.js';
 import type { LayerId } from './layer-id.js';
 import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
@@ -109,6 +110,7 @@ export class N1Paper {
       getItems: () => this._getPaperLayers(),
       getActive: () => this._getActivePaperLayer(),
       add: (index) => this._addLayer(index),
+      duplicate: (layer, index) => this._duplicateLayer(layer, index),
       remove: (layer) => this._removeLayer(layer),
       move: (layer, index) => this._moveLayer(layer, index),
       activate: (layer) => this._activateLayer(layer),
@@ -328,6 +330,57 @@ export class N1Paper {
     this._syncDynamicLayerState();
     this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');
     return paperLayer;
+  }
+  private async _duplicateLayer(source: PaperLayer, index?: number): Promise<PaperLayer> {
+    this._assertIdle();
+    const sourceId = this._requireCurrentPaperLayer(source);
+    const manager = this._layerManager;
+    if (index !== undefined && (!Number.isInteger(index) || index < 0 || index > manager.ids.length)) {
+      throw new RangeError('Invalid layer index');
+    }
+    const sourceEntry = manager.entries.find((entry) => entry.id === sourceId)!;
+    // The LAYER file and PAPER-level enabled flag describe one invocation-time snapshot.
+    const enabled = sourceEntry.enabled;
+    const file = sourceEntry.layer.exportLayerFile();
+    let candidate: Layer | null = null;
+    try {
+      candidate = this._createLayer();
+      await candidate.importLayerFile(file);
+      this._assertIdle();
+      if (this._layerManager !== manager || this._paperLayers.get(sourceId) !== source) {
+        throw new Error('Source Layer is no longer current');
+      }
+      const insertIndex = index === undefined ? manager.ids.indexOf(sourceId) + 1 : index;
+      if (insertIndex < 0 || insertIndex > manager.ids.length) throw new RangeError('Invalid layer index');
+      const id = createLayerId();
+      // _createPaperLayer prepares a private validity state; neither it nor the
+      // candidate is exposed until the manager has accepted the new entry.
+      if (manager.ids.includes(id)) throw new RangeError('Layer ID must be unique and non-empty');
+      const handle = this._createPaperLayer(id, candidate);
+      let inserted = false;
+      try {
+        manager.insert({ id, layer: candidate, enabled }, insertIndex);
+        inserted = true;
+        this._paperLayers.set(id, handle);
+        manager.setActiveId(id);
+      } catch (error) {
+        // A failed synchronous commit must not expose or retain the candidate.
+        if (inserted) manager.remove(id);
+        this._paperLayers.delete(id);
+        this._invalidatePaperLayer(id);
+        this._paperLayerStates.delete(id);
+        throw error;
+      }
+      candidate = null; // The manager now owns the independent runtime Layer.
+      this.invalidateFrom(insertIndex);
+      this._syncDynamicLayerState();
+      this.requestRender();
+      this._dispatchEvent('contentchange', 'layerduplicate');
+      this._dispatchEvent('viewchange', 'layeractive');
+      return handle;
+    } finally {
+      candidate?.destroy();
+    }
   }
   private _removeLayer(layer: PaperLayer): void {
     this._assertIdle();

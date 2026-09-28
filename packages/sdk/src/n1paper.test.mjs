@@ -9,6 +9,7 @@ const runtime = vi.hoisted(() => ({
   decodeLayerFile: null,
   layerImportCalls: 0,
   layerImportErrorAt: null,
+  layerCreateErrorAt: null,
   fallbackLayerImportCalls: [],
   layerImportWarnings: [],
   animationLayerImportCalls: [],
@@ -43,6 +44,7 @@ vi.mock('./webgpu-renderer.ts', () => ({
 vi.mock('./layer.ts', () => ({
   Layer: class {
     constructor(_renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, _onBrushChange, onLayerColorChange) {
+      if (runtime.createdLayers.length + 1 === runtime.layerCreateErrorAt) throw new Error('candidate creation failed');
       runtime.createdLayers.push(this);
       this.persistTex = { index: runtime.createdLayers.length - 1 };
       this.onMaterialChange = onMaterialChange;
@@ -104,6 +106,7 @@ beforeEach(() => {
   runtime.decodeLayerFile = decodeLayerFile;
   runtime.layerImportCalls = 0;
   runtime.layerImportErrorAt = null;
+  runtime.layerCreateErrorAt = null;
   runtime.fallbackLayerImportCalls = [];
   runtime.layerImportWarnings = [];
   runtime.animationLayerImportCalls = [];
@@ -1174,6 +1177,291 @@ test('N1Paper 通过 layers 门面管理稳定 ID 图层并公开只读顺序快
   expect(paper.layers.active.id).toBe('bottom');
   expect(paper.requestRender).toHaveBeenCalledOnce();
   expect(events).toEqual([{ type: 'contentchange', source: 'layeradd' }]);
+});
+
+test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、激活独立副本', async () => {
+  const paper = importEditor();
+  const file = encodeLayerFile({
+    view: { left: 3, top: -4, zoom: 2 },
+    timeline: { pos: 1, end: 2 },
+    color: 0x123456ff,
+    brush: { name: 'Ink', type: 'eraser', version: 1, baseWidth: 0.02 },
+    brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
+    pointsData: new Uint8Array(12),
+    strokesData: new Uint8Array(16),
+  });
+  await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0) }, { id: 'top', file },
+  ] }));
+  const source = paper.layers.items[1];
+  source.setEnabled(false);
+  const originalRuntime = paper._layerManager.layers[1];
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender.mockClear();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+
+  const pending = paper.layers.duplicate(source);
+  expect(pending).toBeInstanceOf(Promise);
+  const copy = await pending;
+  const copiedRuntime = paper._layerManager.layers[2];
+  expect(paper.layers.items).toEqual([paper.layers.items[0], source, copy]);
+  expect(paper.layers.active).toBe(copy);
+  expect(copy.id).not.toBe(source.id);
+  expect(copy.enabled).toBe(false);
+  expect(copiedRuntime).not.toBe(originalRuntime);
+  expect(copiedRuntime.persistTex).not.toBe(originalRuntime.persistTex);
+  expect(copiedRuntime.viewer).not.toBe(originalRuntime.viewer);
+  expect(decodeLayerFile(copiedRuntime.exportLayerFile())).toEqual(decodeLayerFile(originalRuntime.exportLayerFile()));
+  expect(originalRuntime.cleaned).toBe(false);
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+  expect(events).toEqual([
+    { type: 'contentchange', source: 'layerduplicate' },
+    { type: 'viewchange', source: 'layeractive' },
+  ]);
+  expect(decodePaperFile(paper.exportPaperFile()).layers.map(({ enabled }) => enabled)).toEqual([true, false, false]);
+});
+
+test('duplicate 显式 index 与 add 一致，重排期间默认插入位置跟随源 Layer', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0) }, { id: 'top', file: layerFile(1) },
+  ] }));
+  const [bottom, top] = paper.layers.items;
+  const first = await paper.layers.duplicate(top, 0);
+  expect(paper.layers.items.map(({ id }) => id)).toEqual([first.id, bottom.id, top.id]);
+  const last = await paper.layers.duplicate(bottom, 3);
+  expect(paper.layers.items.at(-1)).toBe(last);
+  expect(paper.layers.active).toBe(last);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+
+  let release;
+  runtime.layerImportGate = new Promise((resolve) => { release = resolve; });
+  const pending = paper.layers.duplicate(bottom);
+  await Promise.resolve();
+  paper.layers.move(bottom, paper.layers.items.length - 1);
+  release();
+  const copy = await pending;
+  expect(paper.layers.items.at(-1)).toBe(copy);
+  expect(paper.layers.items.at(-2)).toBe(bottom);
+  expect(paper.layers.active).toBe(copy);
+});
+
+test('duplicate 的显式 index 按提交时层数重新校验，但可跟随无冲突的集合变化', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0) }, { id: 'top', file: layerFile(1) },
+  ] }));
+  const [bottom, top] = paper.layers.items;
+  let release;
+  runtime.layerImportGate = new Promise((resolve) => { release = resolve; });
+  const pending = paper.layers.duplicate(top, 2);
+  await Promise.resolve();
+  const added = paper.layers.add(0);
+  release();
+  const copy = await pending;
+  expect(paper.layers.items).toEqual([added, bottom, copy, top]);
+
+  let releaseNext;
+  runtime.layerImportGate = new Promise((resolve) => { releaseNext = resolve; });
+  const next = paper.layers.duplicate(top, 4);
+  await Promise.resolve();
+  paper.layers.remove(added);
+  releaseNext();
+  const before = paper.layers.items;
+  await expect(next).rejects.toThrow(/Invalid layer index/);
+  expect(paper.layers.items).toEqual(before);
+});
+
+test('duplicate 等待导入时保持调用瞬间的 enabled 快照', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  source.setEnabled(false);
+  let release;
+  runtime.layerImportGate = new Promise((resolve) => { release = resolve; });
+  const pending = paper.layers.duplicate(source);
+  await Promise.resolve();
+  source.setEnabled(true);
+  release();
+  const copy = await pending;
+  expect(source.enabled).toBe(true);
+  expect(copy.enabled).toBe(false);
+});
+
+test('duplicate 保留导入的动画与 shader fallback 行为，只在提交后调度 enabled 动画', async () => {
+  const paper = importEditor();
+  runtime.fallbackLayerImportCalls = [runtime.layerImportCalls + 1];
+  runtime.animationLayerImportCalls = [runtime.layerImportCalls + 1];
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  expect(source.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+  expect(paper._compositor.animatedLayerCount).toBe(1);
+  const scheduler = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(fakeContinuousSource());
+  paper.setAnimationFrameRate(30);
+  expect(scheduler).toHaveBeenCalledOnce();
+  runtime.fallbackLayerImportCalls.push(runtime.layerImportCalls + 1);
+  runtime.animationLayerImportCalls.push(runtime.layerImportCalls + 1);
+  let release;
+  runtime.layerImportGate = new Promise((resolve) => { release = resolve; });
+  const pending = paper.layers.duplicate(source);
+  await Promise.resolve();
+  expect(paper._compositor.animatedLayerCount).toBe(1);
+  expect(scheduler).toHaveBeenCalledOnce();
+  release();
+  const copy = await pending;
+  expect(copy.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+  expect(paper._compositor.animatedLayerCount).toBe(2);
+  expect(scheduler).toHaveBeenCalledOnce();
+  copy.setEnabled(false);
+  expect(paper._compositor.animatedLayerCount).toBe(1);
+});
+
+test('duplicate 拒绝 invalid/foreign/stale handle、index 和活动笔画', async () => {
+  const unready = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  await expect(unready.layers.duplicate(null)).rejects.toThrow(/not been initialized/);
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  const foreign = importEditor().layers.active;
+  for (const handle of [foreign, {}, null]) {
+    await expect(paper.layers.duplicate(handle)).rejects.toThrow(/Layer/);
+  }
+  for (const index of [-1, 2, NaN, Infinity, 0.5, null, '1']) {
+    await expect(paper.layers.duplicate(source, index)).rejects.toThrow(/Invalid layer index/);
+  }
+  // importEditor uses a persistence-only Layer mock without stroke methods.
+  paper._activeStroke = true;
+  await expect(paper.layers.duplicate(source)).rejects.toThrow(/stroke is active/);
+  paper._activeStroke = false;
+  paper.layers.add();
+  paper.layers.remove(source);
+  await expect(paper.layers.duplicate(source)).rejects.toThrow(/no longer valid/);
+});
+
+test('duplicate 候选创建与导入失败不影响原 handles、dirty、事件和调度', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  const originalRuntime = paper._layerManager.activeLayer;
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender.mockClear();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+  runtime.layerCreateErrorAt = runtime.createdLayers.length + 1;
+  await expect(paper.layers.duplicate(source)).rejects.toThrow('candidate creation failed');
+  runtime.layerCreateErrorAt = null;
+  runtime.layerImportErrorAt = runtime.layerImportCalls + 1;
+  const createdBefore = runtime.createdLayers.length;
+  await expect(paper.layers.duplicate(source)).rejects.toThrow('candidate import failed');
+  expect(runtime.createdLayers[createdBefore].cleaned).toBe(true);
+  expect(paper.layers.items).toEqual([source]);
+  expect(paper.layers.active).toBe(source);
+  expect(paper._layerManager.activeLayer).toBe(originalRuntime);
+  expect(originalRuntime.cleaned).toBe(false);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(paper._renderScheduler.hasPendingFrame).toBe(false);
+  expect(events).toEqual([]);
+});
+
+test('duplicate 等待期间进入活动笔画时拒绝提交并释放候选', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  let release;
+  runtime.layerImportGate = new Promise((resolve) => { release = resolve; });
+  const createdBefore = runtime.createdLayers.length;
+  const pending = paper.layers.duplicate(source);
+  await Promise.resolve();
+  paper._activeStroke = true;
+  release();
+  await expect(pending).rejects.toThrow(/stroke is active/);
+  paper._activeStroke = false;
+  expect(runtime.createdLayers[createdBefore].cleaned).toBe(true);
+  expect(paper.layers.items).toEqual([source]);
+});
+
+test('duplicate 受控插入拒绝候选时清除暂存 handle 并释放候选', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  const statesBefore = paper._paperLayerStates.size;
+  const createdBefore = runtime.createdLayers.length;
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender.mockClear();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  vi.spyOn(paper._layerManager, 'insert').mockImplementationOnce(() => { throw new Error('insert failed'); });
+
+  await expect(paper.layers.duplicate(source)).rejects.toThrow('insert failed');
+  expect(runtime.createdLayers[createdBefore].cleaned).toBe(true);
+  expect(paper._paperLayerStates.size).toBe(statesBefore);
+  expect(paper.layers.items).toEqual([source]);
+  expect(paper.layers.active).toBe(source);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(events).toEqual([]);
+});
+
+test('duplicate 等待期间源移除、Paper 替换或销毁时拒绝且释放候选', async () => {
+  for (const change of ['remove', 'newPaper', 'importPaperFile', 'destroy']) {
+    const paper = importEditor();
+    await paper.importPaperFile(encodePaperFile({ layers: [
+      { id: 'source', file: layerFile(0) }, { id: 'other', file: layerFile(1) },
+    ] }));
+    const source = paper.layers.items[0];
+    const other = paper.layers.items[1];
+    const events = [];
+    paper.addEventListener('contentchange', (event) => events.push(event));
+    paper.addEventListener('viewchange', (event) => events.push(event));
+    let release;
+    runtime.layerImportGate = new Promise((resolve) => { release = resolve; });
+    const createdBefore = runtime.createdLayers.length;
+    const pending = paper.layers.duplicate(source);
+    await Promise.resolve();
+    const candidate = runtime.createdLayers[createdBefore];
+    runtime.layerImportGate = null;
+    if (change === 'remove') paper.layers.remove(source);
+    if (change === 'newPaper') paper.newPaper();
+    if (change === 'importPaperFile') await paper.importPaperFile(encodePaperFile({ layers: [
+      { id: 'source', file: layerFile(3) }, { id: 'other', file: layerFile(4) },
+    ] }));
+    if (change === 'destroy') paper.destroy();
+    const previousHandles = change === 'destroy' ? [] : paper.layers.items;
+    const previousEvents = [...events];
+    release();
+    await expect(pending).rejects.toThrow();
+    expect(candidate.cleaned).toBe(true);
+    if (change !== 'destroy') {
+      expect(paper.layers.items).toEqual(previousHandles);
+      expect(events).toEqual(previousEvents);
+      if (change === 'remove') expect(paper.layers.items).toEqual([other]);
+    }
+  }
+});
+
+test('duplicate 的导出沿用 commitInteraction 语义；导出失败不制造成功事件', async () => {
+  const paper = importEditor();
+  await paper.importPaperFile(encodePaperFile({ layers: [{ id: 'source', file: layerFile(0) }] }));
+  const source = paper.layers.active;
+  const original = paper._layerManager.activeLayer;
+  const exportFile = original.exportLayerFile.bind(original);
+  const commit = vi.fn();
+  original.exportLayerFile = () => { commit(); return exportFile(); };
+  await paper.layers.duplicate(source);
+  expect(commit).toHaveBeenCalledOnce();
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  original.exportLayerFile = () => { commit(); throw new Error('export failed after commit'); };
+  const previous = paper.layers.items;
+  await expect(paper.layers.duplicate(source)).rejects.toThrow('export failed after commit');
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(paper.layers.items).toEqual(previous);
+  expect(events).toEqual([]);
 });
 
 test('N1Paper 删除当前图层时释放资源、回退并通知视图变化', () => {

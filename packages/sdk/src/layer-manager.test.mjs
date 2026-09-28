@@ -109,6 +109,31 @@ test('LayerManager 支持受控插入、删除和重排，并维护当前层', (
   manager.destroy();
 });
 
+test('LayerManager 只接管合法的已构造 Layer，失败时不销毁候选或改变顺序', () => {
+  const manager = new LayerManager((id) => createLayer(id), () => 'initial');
+  manager.createInitial(1);
+  const first = manager.entries[0];
+  const candidate = createLayer('copy');
+  const entry = { id: 'copy', layer: candidate, enabled: false };
+
+  for (const invalid of [-1, 2, 1.5, NaN, Infinity]) {
+    expect(() => manager.insert(entry, invalid)).toThrow(/Invalid layer index/);
+  }
+  expect(() => manager.insert({ ...entry, id: first.id }, 1)).toThrow(/unique/);
+  expect(() => manager.insert({ ...entry, layer: first.layer }, 1)).toThrow(/instances/);
+  expect(() => manager.insert({ ...entry, enabled: undefined }, 1)).toThrow(/boolean/);
+  expect(manager.entries).toEqual([first]);
+  expect(candidate.destroyed).toBe(0);
+
+  const inserted = manager.insert(entry, 1);
+  entry.enabled = true;
+  expect(inserted).toEqual({ id: 'copy', layer: candidate, enabled: false });
+  expect(manager.entries[1].enabled).toBe(false);
+  expect(manager.activeId).toBe(first.id);
+  manager.destroy();
+  expect(candidate.destroyed).toBe(1);
+});
+
 test('LayerManager 拒绝无效当前层', () => {
   const manager = new LayerManager((id) => createLayer(id), () => 'created');
 
