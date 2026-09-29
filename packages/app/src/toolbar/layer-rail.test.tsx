@@ -71,9 +71,34 @@ function layerButtons(strip: HTMLElement) {
 }
 function openPopover() { return document.querySelector<HTMLElement>('[data-slot="layer-popover"][data-open]'); }
 
+function pointer(type: string, y: number, pointerType = 'mouse', x = 50) {
+  return new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType, button: 0, clientX: x, clientY: y });
+}
+
+function touch(type: string, button: HTMLButtonElement, y: number, x = 50) {
+  const point = new Touch({ identifier: 7, target: button, clientX: x, clientY: y });
+  const ended = type === 'touchend' || type === 'touchcancel';
+  return new TouchEvent(type, {
+    bubbles: true, cancelable: true,
+    touches: ended ? [] : [point],
+    targetTouches: ended ? [] : [point],
+    changedTouches: [point],
+  });
+}
+
+function mockRows(strip: HTMLElement) {
+  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 300 } as DOMRect);
+  const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-layer-id]'));
+  rows.forEach((row, index) => vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: index * 50, bottom: (index + 1) * 50, width: 100, height: 50 } as DOMRect));
+  return rows;
+}
+
 afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
@@ -85,13 +110,13 @@ test('renders a single layer and disables deletion', () => {
   expect(document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')?.disabled).toBe(true);
 });
 
-test('layer popover opens to the left without covering the drag handle', async () => {
+test('layer popover opens to the left without covering the layer index', async () => {
   const { strip } = createLayerRail(createPaper(1));
-  const handle = strip.querySelector<HTMLButtonElement>('[aria-label^="移动图层 1"]')!;
-  act(() => layerButtons(strip)[0].click());
+  const index = layerButtons(strip)[0];
+  act(() => index.click());
   await vi.waitFor(() => {
     const popup = openPopover()!;
-    expect(popup.getBoundingClientRect().right).toBeLessThan(handle.getBoundingClientRect().left);
+    expect(popup.getBoundingClientRect().right).toBeLessThan(index.getBoundingClientRect().left);
   });
 });
 
@@ -192,7 +217,7 @@ test('prepares an idle stroke before mutations and preserves the SDK state on pr
   const before = vi.fn();
   const { strip } = createLayerRail(paper, before);
   const move = vi.spyOn(paper.layers, 'move');
-  act(() => strip.querySelector<HTMLButtonElement>('[aria-label^="移动图层 1"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  act(() => layerButtons(strip)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
   expect(before).toHaveBeenCalledOnce();
   expect(before.mock.invocationCallOrder[0]).toBeLessThan(move.mock.invocationCallOrder[0]);
   act(() => layerButtons(strip)[1].click());
@@ -208,6 +233,8 @@ test('keeps Link outside the vertical scroll area and reflects SDK link changes'
   const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
   const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
   expect(getComputedStyle(scroller).overflowY).toBe('auto');
+  expect(getComputedStyle(scroller).overflowX).toBe('hidden');
+  expect(getComputedStyle(layerButtons(strip)[0]).touchAction).toBe('pan-y');
   expect(scroller.contains(link)).toBe(false);
   expect(getComputedStyle(link).flexShrink).toBe('0');
   act(() => link.click());
@@ -255,7 +282,7 @@ test('rail stays against the Canvas right edge without occupying a sidebar colum
   const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
   const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
   expect(rail.right).toBeCloseTo(canvas.right - 16, 0);
-  expect(rail.width).toBeLessThan(90);
+  expect(rail.width).toBeLessThan(60);
   expect(rail.top + rail.height / 2).toBeCloseTo(canvas.top + canvas.height / 2, 0);
   expect(link.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
   expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
@@ -297,18 +324,24 @@ test('adds and deletes through the SDK, following activation and fallback', () =
   expect(paper.layers.active.id).toBe('layer-3');
 });
 
+test('layer rows contain only the index, with no permanent drag handle', () => {
+  const { strip } = createLayerRail(createPaper(3));
+  expect(strip.querySelector('[class*="layerDragHandle"]')).toBeNull();
+  expect(Array.from(strip.querySelectorAll('[data-layer-id]')).map((row) => row.querySelectorAll('button').length)).toEqual([1, 1, 1]);
+});
+
 test('moves layers by ArrowUp/Down in physical SDK order without changing activation', () => {
   const paper = createPaper(3);
   const { strip } = createLayerRail(paper);
   const move = vi.spyOn(paper.layers, 'move');
-  const topHandle = strip.querySelector<HTMLButtonElement>('[aria-label^="移动图层 1"]')!;
-  act(() => topHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  const topIndex = layerButtons(strip)[0];
+  act(() => topIndex.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-1', 'layer-3']);
   expect(strip.querySelector('[data-layer-id="layer-1"] button[aria-label^="图层 "]')?.textContent).toBe('2');
   expect(paper.layers.active.id).toBe('layer-1');
   expect(move).toHaveBeenCalledWith(paper.layers.active, 1);
-  const bottomHandle = strip.querySelector<HTMLButtonElement>('[aria-label^="移动图层 3"]')!;
-  act(() => bottomHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
+  const bottomIndex = layerButtons(strip)[2];
+  act(() => bottomIndex.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })));
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-3', 'layer-1']);
 });
 
@@ -316,20 +349,197 @@ test('pointer drag uses vertical geometry and commits once at the physical final
   const paper = createPaper(3);
   const { strip } = createLayerRail(paper);
   const move = vi.spyOn(paper.layers, 'move');
-  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
-  vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: 0, bottom: 300 } as DOMRect);
-  const rows = Array.from(scroller.querySelectorAll<HTMLElement>('[data-layer-id]'));
-  rows.forEach((row, index) => vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 100, top: index * 50, bottom: (index + 1) * 50, width: 100, height: 50 } as DOMRect));
-  const handle = rows[0].querySelector<HTMLButtonElement>('[aria-label^="移动图层 1"]')!;
-  vi.spyOn(handle, 'setPointerCapture').mockImplementation(() => {});
-  const pointer = (type: string, y: number) => new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'mouse', button: 0, clientX: 50, clientY: y });
-  act(() => { handle.dispatchEvent(pointer('pointerdown', 25)); handle.dispatchEvent(pointer('pointerup', 25)); });
+  const rows = mockRows(strip);
+  const index = rows[0].querySelector<HTMLButtonElement>('button[aria-label^="图层 "]')!;
+  vi.spyOn(index, 'setPointerCapture').mockImplementation(() => {});
+  act(() => { index.dispatchEvent(pointer('pointerdown', 25)); index.dispatchEvent(pointer('pointerup', 25)); });
   expect(move).not.toHaveBeenCalled();
-  act(() => { handle.dispatchEvent(pointer('pointerdown', 25)); handle.dispatchEvent(pointer('pointermove', 125)); handle.dispatchEvent(pointer('pointercancel', 125)); });
+  act(() => { index.dispatchEvent(pointer('pointerdown', 25)); index.dispatchEvent(pointer('pointermove', 125)); index.dispatchEvent(pointer('pointercancel', 125)); });
   expect(move).not.toHaveBeenCalled();
-  act(() => { handle.dispatchEvent(pointer('pointerdown', 25)); handle.dispatchEvent(pointer('pointermove', 125)); handle.dispatchEvent(pointer('pointerup', 125)); });
+  act(() => { index.dispatchEvent(pointer('pointerdown', 25)); index.dispatchEvent(pointer('pointermove', 125)); index.dispatchEvent(pointer('pointerup', 125)); });
   expect(move).toHaveBeenCalledOnce();
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-3', 'layer-1']);
   expect(strip.querySelector('[data-layer-id="layer-1"] button[aria-label^="图层 "]')?.textContent).toBe('3');
   expect(move).toHaveBeenCalledWith(paper.layers.items[2], 2);
+  expect(paper.layers.active.id).toBe('layer-1');
+});
+
+test('desktop threshold preserves click semantics, while a drag never activates or opens the menu', () => {
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const rows = mockRows(strip);
+  const inactive = rows[1].querySelector<HTMLButtonElement>('button')!;
+  vi.spyOn(inactive, 'setPointerCapture').mockImplementation(() => {});
+  act(() => {
+    inactive.dispatchEvent(pointer('pointerdown', 75));
+    inactive.dispatchEvent(pointer('pointermove', 80));
+    inactive.dispatchEvent(pointer('pointerup', 80));
+    inactive.click();
+  });
+  expect(paper.layers.active.id).toBe('layer-2');
+  expect(move).not.toHaveBeenCalled();
+  const active = strip.querySelector<HTMLButtonElement>('[data-layer-id="layer-2"] button')!;
+  vi.spyOn(active, 'setPointerCapture').mockImplementation(() => {});
+  act(() => {
+    active.dispatchEvent(pointer('pointerdown', 75));
+    active.dispatchEvent(pointer('pointerup', 75));
+    active.click();
+  });
+  expect(openPopover()).not.toBeNull();
+  act(() => active.click());
+  expect(openPopover()).toBeNull();
+  act(() => {
+    active.dispatchEvent(pointer('pointerdown', 75));
+    active.dispatchEvent(pointer('pointermove', 125));
+  });
+  expect(move).not.toHaveBeenCalled();
+  expect(active.className).toContain('layerDragging');
+  expect(strip.querySelector('[data-layer-id="layer-3"]')?.getAttribute('data-drop')).toBe('after');
+  act(() => { active.dispatchEvent(pointer('pointerup', 125)); active.click(); });
+  expect(move).toHaveBeenCalledOnce();
+  expect(paper.layers.active.id).toBe('layer-2');
+  expect(openPopover()).toBeNull();
+  expect(active.className).not.toContain('layerDragging');
+  act(() => {
+    active.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    active.click();
+  });
+  expect(openPopover()).not.toBeNull();
+});
+
+test('pointer cancel and lost capture do not commit, and dropping on the same slot is a no-op', () => {
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const index = mockRows(strip)[0].querySelector<HTMLButtonElement>('button')!;
+  vi.spyOn(index, 'setPointerCapture').mockImplementation(() => {});
+  act(() => {
+    index.dispatchEvent(pointer('pointerdown', 25));
+    index.dispatchEvent(pointer('pointermove', 125));
+    index.dispatchEvent(pointer('lostpointercapture', 125));
+    index.click();
+  });
+  expect(move).not.toHaveBeenCalled();
+  expect(openPopover()).toBeNull();
+  act(() => {
+    index.dispatchEvent(pointer('pointerdown', 25));
+    index.dispatchEvent(pointer('pointermove', 32));
+    index.dispatchEvent(pointer('pointerup', 32));
+    index.click();
+  });
+  expect(move).not.toHaveBeenCalled();
+  expect(openPopover()).toBeNull();
+});
+
+test('touch swipe cancels long press and leaves native vertical scrolling available', () => {
+  vi.useFakeTimers();
+  const paper = createPaper(40);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  const index = layerButtons(strip)[0];
+  const firstMove = touch('touchmove', index, 31);
+  const scrollMove = touch('touchmove', index, 35);
+  act(() => {
+    index.dispatchEvent(touch('touchstart', index, 25));
+    index.dispatchEvent(firstMove);
+    index.dispatchEvent(scrollMove);
+    vi.advanceTimersByTime(500);
+    index.dispatchEvent(touch('touchend', index, 45));
+  });
+  expect(firstMove.defaultPrevented).toBe(false);
+  expect(scrollMove.defaultPrevented).toBe(false);
+  expect(move).not.toHaveBeenCalled();
+  expect(index.className).not.toContain('layerDragging');
+  expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+  scroller.scrollTop = 100;
+  expect(scroller.scrollTop).toBe(100);
+});
+
+test('browser scroll cancellation before long press never becomes a reorder', () => {
+  vi.useFakeTimers();
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const index = layerButtons(strip)[0];
+  act(() => {
+    index.dispatchEvent(touch('touchstart', index, 25));
+    index.dispatchEvent(pointer('pointercancel', 25, 'touch'));
+    vi.advanceTimersByTime(500);
+    index.dispatchEvent(touch('touchend', index, 125));
+  });
+  expect(move).not.toHaveBeenCalled();
+  expect(index.className).not.toContain('layerDragging');
+});
+
+test('touch long press reorders only on release and suppresses the resulting click', () => {
+  vi.useFakeTimers();
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const index = mockRows(strip)[0].querySelector<HTMLButtonElement>('button')!;
+  act(() => { index.dispatchEvent(touch('touchstart', index, 25)); vi.advanceTimersByTime(400); });
+  expect(index.className).toContain('layerDragging');
+  const reorderMove = touch('touchmove', index, 125);
+  act(() => index.dispatchEvent(reorderMove));
+  expect(reorderMove.defaultPrevented).toBe(true);
+  expect(move).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(1000));
+  act(() => { index.dispatchEvent(touch('touchend', index, 125)); index.click(); });
+  expect(move).toHaveBeenCalledOnce();
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-3', 'layer-1']);
+  expect(paper.layers.active.id).toBe('layer-1');
+  expect(openPopover()).toBeNull();
+});
+
+test('uncancelable touch movement after long press aborts rather than competing with browser scroll', () => {
+  vi.useFakeTimers();
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const index = mockRows(strip)[0].querySelector<HTMLButtonElement>('button')!;
+  act(() => {
+    index.dispatchEvent(touch('touchstart', index, 25));
+    vi.advanceTimersByTime(400);
+    index.dispatchEvent(new TouchEvent('touchmove', {
+      bubbles: true, cancelable: false,
+      touches: [new Touch({ identifier: 7, target: index, clientX: 50, clientY: 125 })],
+    }));
+    index.dispatchEvent(touch('touchend', index, 125));
+  });
+  expect(move).not.toHaveBeenCalled();
+});
+
+test('touch cancel never commits or opens a menu, while a normal tap still activates', () => {
+  vi.useFakeTimers();
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const rows = mockRows(strip);
+  const active = rows[0].querySelector<HTMLButtonElement>('button')!;
+  act(() => {
+    active.dispatchEvent(touch('touchstart', active, 25));
+    vi.advanceTimersByTime(400);
+    active.dispatchEvent(touch('touchmove', active, 125));
+    active.dispatchEvent(touch('touchcancel', active, 125));
+    active.click();
+  });
+  expect(move).not.toHaveBeenCalled();
+  expect(openPopover()).toBeNull();
+  const inactive = rows[1].querySelector<HTMLButtonElement>('button')!;
+  act(() => {
+    inactive.dispatchEvent(touch('touchstart', inactive, 75));
+    inactive.dispatchEvent(touch('touchend', inactive, 75));
+    inactive.click();
+  });
+  expect(paper.layers.active.id).toBe('layer-2');
+  expect(openPopover()).toBeNull();
+  const newActive = strip.querySelector<HTMLButtonElement>('[data-layer-id="layer-2"] button')!;
+  act(() => {
+    newActive.dispatchEvent(touch('touchstart', newActive, 75));
+    newActive.dispatchEvent(touch('touchend', newActive, 75));
+    newActive.click();
+  });
+  expect(openPopover()).not.toBeNull();
 });
