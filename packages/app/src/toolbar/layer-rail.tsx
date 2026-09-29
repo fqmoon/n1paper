@@ -224,6 +224,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.mode === 'pointer-pending') {
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
+      onPopoverOpenChange(false);
       drag.mode = 'pointer-dragging';
       suppressClickRef.current = Date.now() + 800;
       setDraggingId(drag.layerId);
@@ -248,6 +249,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     dragRef.current = drag;
     const timer = window.setTimeout(() => {
       if (dragRef.current !== drag || drag.mode !== 'touch-pending') return;
+      onPopoverOpenChange(false);
       drag.mode = 'touch-dragging';
       suppressClickRef.current = Date.now() + 800;
       setDraggingId(drag.layerId);

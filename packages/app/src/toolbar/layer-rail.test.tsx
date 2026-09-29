@@ -116,7 +116,9 @@ test('layer popover opens to the left without covering the layer index', async (
   act(() => index.click());
   await vi.waitFor(() => {
     const popup = openPopover()!;
-    expect(popup.getBoundingClientRect().right).toBeLessThan(index.getBoundingClientRect().left);
+    const gap = index.getBoundingClientRect().left - popup.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(20);
   });
 });
 
@@ -408,6 +410,32 @@ test('desktop threshold preserves click semantics, while a drag never activates 
   expect(openPopover()).not.toBeNull();
 });
 
+test('desktop drag closes an already open active layer menu only after crossing the threshold', () => {
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const active = mockRows(strip)[0].querySelector<HTMLButtonElement>('button')!;
+  vi.spyOn(active, 'setPointerCapture').mockImplementation(() => {});
+  act(() => active.click());
+  expect(openPopover()).not.toBeNull();
+  act(() => {
+    active.dispatchEvent(pointer('pointerdown', 25));
+    active.dispatchEvent(pointer('pointermove', 30));
+  });
+  expect(openPopover()).not.toBeNull();
+  expect(active.className).not.toContain('layerDragging');
+  act(() => active.dispatchEvent(pointer('pointermove', 125)));
+  expect(openPopover()).toBeNull();
+  expect(active.className).toContain('layerDragging');
+  expect(strip.querySelector('[data-layer-id="layer-3"]')?.getAttribute('data-drop')).toBe('after');
+  act(() => { active.dispatchEvent(pointer('pointerup', 125)); active.click(); });
+  expect(move).toHaveBeenCalledOnce();
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-3', 'layer-1']);
+  expect(paper.layers.active.id).toBe('layer-1');
+  expect(active.className).not.toContain('layerDragging');
+  expect(openPopover()).toBeNull();
+});
+
 test('pointer cancel and lost capture do not commit, and dropping on the same slot is a no-op', () => {
   const paper = createPaper(3);
   const { strip } = createLayerRail(paper);
@@ -490,6 +518,35 @@ test('touch long press reorders only on release and suppresses the resulting cli
   expect(move).toHaveBeenCalledOnce();
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-3', 'layer-1']);
   expect(paper.layers.active.id).toBe('layer-1');
+  expect(openPopover()).toBeNull();
+});
+
+test('touch long press keeps an open menu until reorder begins, then closes it', () => {
+  vi.useFakeTimers();
+  const paper = createPaper(3);
+  const { strip } = createLayerRail(paper);
+  const move = vi.spyOn(paper.layers, 'move');
+  const active = mockRows(strip)[0].querySelector<HTMLButtonElement>('button')!;
+  act(() => active.click());
+  expect(openPopover()).not.toBeNull();
+  act(() => {
+    active.dispatchEvent(touch('touchstart', active, 25));
+    vi.advanceTimersByTime(399);
+  });
+  expect(openPopover()).not.toBeNull();
+  expect(active.className).not.toContain('layerDragging');
+  act(() => vi.advanceTimersByTime(1));
+  expect(openPopover()).toBeNull();
+  expect(active.className).toContain('layerDragging');
+  const reorderMove = touch('touchmove', active, 125);
+  act(() => active.dispatchEvent(reorderMove));
+  expect(reorderMove.defaultPrevented).toBe(true);
+  expect(move).not.toHaveBeenCalled();
+  act(() => { active.dispatchEvent(touch('touchend', active, 125)); active.click(); });
+  expect(move).toHaveBeenCalledOnce();
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-3', 'layer-1']);
+  expect(paper.layers.active.id).toBe('layer-1');
+  expect(active.className).not.toContain('layerDragging');
   expect(openPopover()).toBeNull();
 });
 

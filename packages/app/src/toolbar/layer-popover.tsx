@@ -48,7 +48,7 @@ export function LayerPopover({
     <PopoverPrimitive.Root open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
       {children}
       <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="left" align="center" sideOffset={36}>
+        <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="left" align="center" sideOffset={12}>
           <PopoverPrimitive.Popup data-slot="layer-popover" className={styles.layerPopover} aria-label={`图层 ${layerName} 面板`}>
             <PopoverPrimitive.Title className={styles.layerPopoverTitle}>图层 {layerName}</PopoverPrimitive.Title>
             <label className={styles.brushControl}>
