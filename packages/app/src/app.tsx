@@ -18,6 +18,7 @@ import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { Toolbar, type ToolbarPaper, type ToolbarPreset } from './toolbar/toolbar';
+import { LayerRail } from './toolbar/layer-rail';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
@@ -221,6 +222,11 @@ export function App({
   const [deviceLost, setDeviceLost] = useState(false);
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
   const [selectedPreset, setSelectedPreset] = useState('black');
+  const [openToolPopover, setOpenToolPopover] = useState<'brush' | 'layer' | null>(null);
+  useEffect(() => { setOpenToolPopover(null); }, [paper]);
+  const setToolPopoverOpen = (target: 'brush' | 'layer', open: boolean) => {
+    setOpenToolPopover((current) => open ? target : current === target ? null : current);
+  };
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [shaderFallbackLayerNumbers, setShaderFallbackLayerNumbers] = useState<readonly number[]>([]);
@@ -798,11 +804,18 @@ export function App({
               onClearLayer={() => {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
               }}
+              brushPopoverOpen={openToolPopover === 'brush'}
+              onBrushPopoverOpenChange={(open) => setToolPopoverOpen('brush', open)}
+              onUndo={() => paper.undo()}
+              onRedo={() => paper.redo()}
+            />}
+            {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
+              paper={paper}
+              popoverOpen={openToolPopover === 'layer'}
+              onPopoverOpenChange={(open) => setToolPopoverOpen('layer', open)}
               onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
               onEditShader={openShaderWindow}
               onOpenTemplateLibrary={openTemplateLibrary}
-              onUndo={() => paper.undo()}
-              onRedo={() => paper.redo()}
             />}
             {paperLoadState === 'failed' && !deviceLost && (
               <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">

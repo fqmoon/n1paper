@@ -116,7 +116,10 @@ vi.mock('./templates/shader-template-manager', () => ({
 }));
 
 vi.mock('./toolbar/toolbar', () => ({
-  Toolbar: ({ onEditShader, onOpenTemplateLibrary }: { onEditShader(): void; onOpenTemplateLibrary(): void }) => (
+  Toolbar: () => <div data-testid="toolbar" />,
+}));
+vi.mock('./toolbar/layer-rail', () => ({
+  LayerRail: ({ onEditShader, onOpenTemplateLibrary }: { onEditShader(): void; onOpenTemplateLibrary(): void }) => (
     <>
       <button type="button" data-testid="edit-shader" onClick={onEditShader}>编辑 Shader</button>
       <button type="button" data-testid="open-library" onClick={onOpenTemplateLibrary}>打开模板库</button>

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Brush, hexToU32RGBA } from 'n1paper';
 
 import { Toolbar } from './toolbar';
+import { LayerRail } from './layer-rail';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -73,9 +74,8 @@ function setNativeInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function createToolbar() {
-  document.body.innerHTML = '<div id="toolbar-root"></div>';
-  const callbacks = {
+function createToolbarCallbacks() {
+  return {
     paper,
     onBrushWidthChange: (width: number) => {
       paper.setBrush(new Brush({ baseWidth: width / 1000 }));
@@ -87,13 +87,37 @@ function createToolbar() {
     onSelectPreset: vi.fn(),
     onUndo: vi.fn(),
   };
+}
+
+type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
+
+function ToolbarHarness({ callbacks, selectedPreset = 'black' }: { callbacks: ToolbarCallbacks; selectedPreset?: string }) {
+  const [brushPopoverOpen, setBrushPopoverOpen] = useState(false);
+  const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
+  return <>
+    <Toolbar
+      presets={presets}
+      selectedPreset={selectedPreset}
+      brushPopoverOpen={brushPopoverOpen}
+      onBrushPopoverOpenChange={(open) => { setBrushPopoverOpen(open); if (open) setLayerPopoverOpen(false); }}
+      {...callbacks}
+    />
+    <LayerRail
+      paper={paper}
+      popoverOpen={layerPopoverOpen}
+      onPopoverOpenChange={(open) => { setLayerPopoverOpen(open); if (open) setBrushPopoverOpen(false); }}
+      onEditShader={callbacks.onEditShader}
+      onOpenTemplateLibrary={callbacks.onOpenTemplateLibrary}
+    />
+  </>;
+}
+
+function createToolbar() {
+  document.body.innerHTML = '<div id="toolbar-root"></div>';
+  const callbacks = createToolbarCallbacks();
   act(() => {
     reactRoot = createRoot(document.querySelector('#toolbar-root')!);
-    reactRoot.render(<Toolbar
-      presets={presets}
-      selectedPreset="black"
-      {...callbacks}
-    />);
+    reactRoot.render(<ToolbarHarness callbacks={callbacks} />);
   });
   return callbacks;
 }
@@ -116,7 +140,9 @@ test('renders the selected preset as a pressed drawing tool', () => {
 
   const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] > div:first-child button[aria-pressed]'));
   const black = toolButtons.find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-  expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
+  const toolbar = document.querySelector('[role="toolbar"]')!;
+  expect(toolbar).not.toBeNull();
+  expect(toolbar.querySelector('[role="group"][aria-label="图层列表"]')).toBeNull();
   expect(document.querySelector('[role="group"][aria-label="图层列表"]')).not.toBeNull();
   expect(black.getAttribute('aria-pressed')).toBe('true');
   expect(toolButtons.map((button) => button.textContent)).toEqual(['画笔 1 (黑)', '橡皮擦']);
@@ -124,7 +150,7 @@ test('renders the selected preset as a pressed drawing tool', () => {
 
 test('selects black normally when it is inactive', () => {
   const callbacks = createToolbar();
-  act(() => reactRoot?.render(<Toolbar presets={presets} selectedPreset="eraser" {...callbacks} />));
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} selectedPreset="eraser" />));
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!.click());
   expect(callbacks.onSelectPreset).toHaveBeenCalledWith('black');
 });
@@ -241,8 +267,8 @@ test('clears only when the controller reports the eraser is already selected', (
   expect(callbacks.onSelectPreset).toHaveBeenCalledWith('eraser');
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 
-  act(() => reactRoot?.render(<Toolbar presets={presets} selectedPreset="eraser" {...callbacks} />));
-  act(() => eraser.click());
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} selectedPreset="eraser" />));
+  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!.click());
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
 });
 

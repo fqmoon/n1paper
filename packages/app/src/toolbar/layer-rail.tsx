@@ -3,7 +3,7 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { hexToU32RGBA } from 'n1paper';
-import { ChevronDown, GripVertical, Link2, Unlink2 } from 'lucide-react';
+import { GripVertical, Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type * as React from 'react';
 
@@ -12,7 +12,7 @@ import styles from './toolbar.module.css';
 
 type PaperEventType = 'contentchange' | 'viewchange';
 
-/** The part of the SDK Paper contract needed by the LayerStrip. */
+/** The part of the SDK Paper contract needed by the LayerRail. */
 export interface LayerStripLayer {
   readonly id: string;
   readonly enabled: boolean;
@@ -64,7 +64,7 @@ export interface LayerStripProps {
   onOpenTemplateLibrary?(): void;
 }
 
-export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
+export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
@@ -158,13 +158,13 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
     if (clientY < bounds.top || clientY > bounds.bottom || clientX < bounds.left || clientX > bounds.right) return null;
     for (const item of scroller.querySelectorAll<HTMLElement>('[data-layer-id]')) {
       const rect = item.getBoundingClientRect();
-      if (clientX <= rect.right) {
-        return { layerId: item.dataset.layerId!, after: clientX >= rect.left + rect.width / 2 };
+      if (clientY <= rect.bottom) {
+        return { layerId: item.dataset.layerId!, after: clientY >= rect.top + rect.height / 2 };
       }
     }
     const items = paper.layers.items;
-    const last = items[items.length - 1];
-    return last ? { layerId: last.id, after: true } : null;
+    const bottom = items[items.length - 1];
+    return bottom ? { layerId: bottom.id, after: true } : null;
   };
 
   const startDrag = (event: React.PointerEvent<HTMLButtonElement>, layer: LayerStripLayer) => {
@@ -182,8 +182,8 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
     const scroller = scrollerRef.current;
     if (scroller) {
       const bounds = scroller.getBoundingClientRect();
-      if (event.clientX > bounds.right - 24) scroller.scrollLeft += 12;
-      else if (event.clientX < bounds.left + 24) scroller.scrollLeft -= 12;
+      if (event.clientY > bounds.bottom - 24) scroller.scrollTop += 12;
+      else if (event.clientY < bounds.top + 24) scroller.scrollTop -= 12;
     }
     setDropSlot(findDropSlot(event.clientX, event.clientY));
   };
@@ -231,7 +231,7 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
       onEditShader={onEditShader}
       onOpenTemplateLibrary={onOpenTemplateLibrary}
     >
-      <div className={styles.layerStrip} role="group" aria-label="图层列表">
+      <div className={styles.layerRail} role="group" aria-label="图层列表">
         <button
           className={styles.layerLinkButton}
           type="button"
@@ -245,7 +245,7 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
             : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
         </button>
         <div className={styles.layerLinkDivider} aria-hidden="true" />
-        <div className={styles.layerStripScroller} ref={scrollerRef}>
+        <div className={styles.layerScrollArea} ref={scrollerRef}>
           {layers.map((layer, index) => {
             const displayIndex = index + 1;
             const isActive = layer === activeLayer;
@@ -260,8 +260,7 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
                   aria-pressed="true"
                   aria-label={label}
                 >
-                  {displayIndex}
-                  <ChevronDown className={`${styles.layerChevron} ${popoverOpen ? styles.layerChevronOpen : ''}`} size={16} strokeWidth={2.25} aria-hidden="true" />
+                  <span className={styles.layerIndex}>{displayIndex}</span>
                 </PopoverPrimitive.Trigger>
               : <button
                   className={className}
@@ -269,13 +268,12 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
                   aria-pressed="false"
                   aria-label={label}
                   onClick={() => runMutation(() => { onPopoverOpenChange(false); paper.layers.activate(layer); })}
-                >{displayIndex}</button>;
+                ><span className={styles.layerIndex}>{displayIndex}</span></button>;
             return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id} data-drop={dropSlot?.layerId === layer.id ? (dropSlot.after ? 'after' : 'before') : undefined}>
-              {button}
               <button
                 className={styles.layerDragHandle}
                 type="button"
-                aria-label={`移动图层 ${displayIndex}，使用左右方向键或拖拽`}
+                aria-label={`移动图层 ${displayIndex}，使用上下方向键或拖拽`}
                 disabled={duplicating}
                 onPointerDown={(event) => startDrag(event, layer)}
                 onPointerMove={moveDrag}
@@ -283,11 +281,12 @@ export function LayerStrip({ paper, popoverOpen, onPopoverOpenChange, onBeforeLa
                 onPointerCancel={(event) => finishDrag(event, true)}
                 onLostPointerCapture={(event) => finishDrag(event, true)}
                 onKeyDown={(event) => {
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
                   event.preventDefault();
-                  moveByKeyboard(layer, event.key === 'ArrowLeft' ? -1 : 1);
+                  moveByKeyboard(layer, event.key === 'ArrowUp' ? -1 : 1);
                 }}
               ><GripVertical size={14} aria-hidden="true" /></button>
+              {button}
             </div>;
           })}
           <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={addLayer}>+</button>

@@ -3,12 +3,12 @@
 
 import clsx from 'clsx';
 import { Redo2, Undo2 } from 'lucide-react';
-import { Fragment, useCallback, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import { Brush } from 'n1paper';
 
 import { BrushPopover } from './brush-popover';
-import { LayerStrip, type LayerStripPaper } from './layer-strip';
+import type { LayerStripPaper } from './layer-rail';
 import styles from './toolbar.module.css';
 
 export interface ToolbarPreset {
@@ -37,9 +37,8 @@ export interface ToolbarProps {
   selectedPreset: string;
   onBrushWidthChange(width: number): void;
   onClearLayer(): void;
-  onBeforeLayerMutation?(): void;
-  onEditShader?(): void;
-  onOpenTemplateLibrary?(): void;
+  brushPopoverOpen: boolean;
+  onBrushPopoverOpenChange(open: boolean): void;
   onRedo(): void;
   onSelectPreset(id: string): void;
   onUndo(): void;
@@ -74,24 +73,16 @@ export function Toolbar({
   selectedPreset,
   onBrushWidthChange,
   onClearLayer,
-  onBeforeLayerMutation,
-  onEditShader,
-  onOpenTemplateLibrary,
+  brushPopoverOpen,
+  onBrushPopoverOpenChange,
   onRedo,
   onSelectPreset,
   onUndo,
 }: ToolbarProps) {
-  const [openPopover, setOpenPopover] = useState<'brush' | 'layer' | null>(null);
   const brush = useActiveLayerBrush(paper);
   const brushWidth = brush.baseWidth * 1000;
 
-  const setPopoverOpen = (popover: 'brush' | 'layer', open: boolean) => {
-    setOpenPopover((current) => open ? popover : current === popover ? null : current);
-  };
-
-  const toggleBrush = () => {
-    setOpenPopover((current) => current === 'brush' ? null : 'brush');
-  };
+  const toggleBrush = () => onBrushPopoverOpenChange(!brushPopoverOpen);
 
   const renderPreset = (preset: ToolbarPreset) => {
     const isSelected = preset.id === selectedPreset;
@@ -116,8 +107,8 @@ export function Toolbar({
       <BrushPopover
         key={preset.id}
         width={brushWidth}
-        open={openPopover === 'brush'}
-        onOpenChange={(open) => setPopoverOpen('brush', open)}
+        open={brushPopoverOpen}
+        onOpenChange={onBrushPopoverOpenChange}
         onWidthChange={onBrushWidthChange}
       >
         {button}
@@ -137,14 +128,6 @@ export function Toolbar({
         <div className={styles.separator} aria-hidden="true"></div>
         {presets.map(renderPreset)}
       </div>
-      <LayerStrip
-        paper={paper}
-        popoverOpen={openPopover === 'layer'}
-        onPopoverOpenChange={(open) => setPopoverOpen('layer', open)}
-        onBeforeLayerMutation={onBeforeLayerMutation}
-        onEditShader={onEditShader}
-        onOpenTemplateLibrary={onOpenTemplateLibrary}
-      />
     </div>
   );
 }
