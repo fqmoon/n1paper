@@ -1,9 +1,55 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+// Graph paper: world-space cells with screen-space line widths.
+const MINOR_SPACING: f32 = 0.01;
+const MAJOR_SPACING: f32 = 0.10;
+const MINOR_WIDTH_PX: f32 = 0.7;
+const MAJOR_WIDTH_PX: f32 = 1.25;
+const MINOR_ALPHA: f32 = 0.045;
+const MAJOR_ALPHA: f32 = 0.095;
+
+fn grid_distance(world_position: vec2f, spacing: f32) -> f32 {
+    let cell = world_position / spacing;
+    let distance = abs(cell - round(cell)) * spacing;
+    return min(distance.x, distance.y);
+}
+
+fn line_coverage(distance: f32, pixel_world_size: f32, width_px: f32) -> f32 {
+    let half_width = pixel_world_size * width_px * 0.5;
+    let aa = pixel_world_size * 0.75;
+    return 1.0 - smoothstep(
+        max(0.0, half_width - aa),
+        half_width + aa,
+        distance,
+    );
+}
+
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let previous = n1_previous_color(position.xy);
+    let resolution = n1_resolution();
+    let viewer = n1_viewer();
+    let view_position = position.xy / vec2f(resolution.x, -resolution.x);
+    let world_position = view_position / viewer.zoom + vec2f(viewer.x, viewer.y);
+    let pixel_world_size = 1.0 / (resolution.x * viewer.zoom);
+
+    let minor_coverage = line_coverage(
+        grid_distance(world_position, MINOR_SPACING), pixel_world_size, MINOR_WIDTH_PX,
+    );
+    let minor_lod = smoothstep(4.0, 8.0, MINOR_SPACING / pixel_world_size);
+    let major_coverage = line_coverage(
+        grid_distance(world_position, MAJOR_SPACING), pixel_world_size, MAJOR_WIDTH_PX,
+    );
+    let major_lod = smoothstep(2.0, 5.0, MAJOR_SPACING / pixel_world_size);
+    // Major lines replace minor lines rather than stacking their opacity.
+    let grid_alpha = max(
+        minor_coverage * minor_lod * MINOR_ALPHA,
+        major_coverage * major_lod * MAJOR_ALPHA,
+    );
+
+    // Only grid lines contribute; the space between them preserves the previous image.
     let color = n1_layer_color();
-    return vec4f(color.rgb * color.a, color.a) + previous * (1.0 - color.a);
+    let source_alpha = color.a * grid_alpha;
+    let previous = n1_previous_color(position.xy);
+    return vec4f(color.rgb * source_alpha, source_alpha) + previous * (1.0 - source_alpha);
 }

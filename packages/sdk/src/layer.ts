@@ -236,7 +236,7 @@ export class Layer {
     /** Install the precompiled built-in paper Material on a new default Layer. */
     _installBuiltinPaper(): void {
         this._assertAlive();
-        this._color = 0xffffffff;
+        this._color = 0x6b859eff;
         this._writeLayerColorUniform();
         this._strokePipeline = this.renderer.paperPipeline;
         this._brushMaterial._commitShaderSource(PAPER_WGSL_SOURCE);

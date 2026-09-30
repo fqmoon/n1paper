@@ -212,7 +212,7 @@ body {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #ff00ff;
+  background: #ffffff;
 }
 
 #webgpu-canvas {
