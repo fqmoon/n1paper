@@ -9,7 +9,6 @@ import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
 import { createBrushMaterial } from './brush-material.js';
-import PAPER_WGSL_SOURCE from './paper.wgsl?raw';
 import type { BrushMaterial } from './brush-material.js';
 import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic } from './shader-abi.js';
@@ -231,15 +230,6 @@ export class Layer {
     getBrushMaterial(): BrushMaterial {
         this._assertAlive();
         return this._brushMaterial;
-    }
-
-    /** Install the precompiled built-in paper Material on a new default Layer. */
-    _installBuiltinPaper(): void {
-        this._assertAlive();
-        this._color = 0x6b859eff;
-        this._writeLayerColorUniform();
-        this._strokePipeline = this.renderer.paperPipeline;
-        this._brushMaterial._commitShaderSource(PAPER_WGSL_SOURCE);
     }
 
     /** Internal Paper hook; animation is derived from the committed Material only. */

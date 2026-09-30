@@ -241,7 +241,6 @@ export class N1Paper {
   }
   private _createDefaultLayers(manager: LayerManager<Layer>): void {
     manager.createInitial();
-    manager.layers[0]._installBuiltinPaper();
     manager.setActiveId(manager.ids[1]);
   }
   private _createPaperLayers(): void {

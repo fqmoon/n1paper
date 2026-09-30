@@ -105,7 +105,6 @@ test('creates and releases a transparent base texture and default stage binding'
 
   expect(renderer.getBaseTexture()).toBe(baseTexture);
   expect(context.configure).toHaveBeenCalledWith(expect.objectContaining({ alphaMode: 'premultiplied' }));
-  expect(renderer.paperPipeline).toBeDefined();
   expect(device.createTexture).toHaveBeenCalledWith({
     label: 'rendererBaseTexture',
     size: { width: 1, height: 1, depthOrArrayLayers: 1 },

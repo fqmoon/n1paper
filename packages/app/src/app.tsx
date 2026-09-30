@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning } from 'n1paper';
 
 import { finishBoot, setBootStatus, showBootError } from './boot';
@@ -14,6 +14,7 @@ import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
+import { installPaperBackground } from './paper-background';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
@@ -607,6 +608,10 @@ export function App({
         setBootStatus('Starting drawing engine');
         const nextPaper = await N1Paper.create({ canvas, wasmUrl });
         if (disposed) return;
+        // A fresh runtime Paper starts with the SDK default Stroke Material;
+        // install the App-owned graph paper background before it can be
+        // exported to storage or shown without a stored file to import.
+        await installPaperBackground(nextPaper);
         nextPaper.setAnimationFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
         initializedPaper = nextPaper;
         setBootStatus('Opening workspace');
@@ -758,15 +763,27 @@ export function App({
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [paper]);
 
+  // Workspace operations create fresh runtime Papers through newPaper(); this
+  // adapter installs the graph paper background before the caller exports the
+  // fresh Paper to storage.
+  const editablePaper = useMemo(() => (paper ? {
+    exportPaperFile: () => paper.exportPaperFile(),
+    importPaperFile: (bytes: Uint8Array) => paper.importPaperFile(bytes),
+    newPaper: () => {
+      paper.newPaper();
+      return installPaperBackground(paper);
+    },
+  } : null), [paper]);
+
   return (
     <OverlayStackProvider>
       <div ref={setLayoutRoot} className="app-shell">
-        {!deviceLost && paper && canvas && layoutRoot && triggerRoot && workspaceSession && (
+        {!deviceLost && paper && editablePaper && canvas && layoutRoot && triggerRoot && workspaceSession && (
           <Sidebar
             layoutRoot={layoutRoot}
             triggerRoot={triggerRoot}
             canvas={canvas}
-            paper={paper}
+            paper={editablePaper}
             workspace={workspaceSession.workspace}
             autosave={workspaceSession.autosave}
             currentPaper={workspaceSession.currentPaper}

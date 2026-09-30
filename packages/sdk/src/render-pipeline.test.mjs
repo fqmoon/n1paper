@@ -3,10 +3,16 @@
 
 import { expect, test } from 'vitest';
 import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
-import PAPER_WGSL_SOURCE from './paper.wgsl?raw';
-import { SpatialGpuObject } from './spatial-gpu-object.ts';
-import { WebGPURenderer } from './webgpu-renderer.ts';
 import { LayerManager } from './layer-manager.ts';
+import {
+    createHarness,
+    createLayerTexture,
+    expectNearByte,
+    pixelAt,
+    readTexture,
+    renderLayers,
+    rgbaAt,
+} from './test-support/render-harness.mjs';
 import { N1Paper } from './n1paper.ts';
 import { RenderFrameReason } from './render-scheduler.ts';
 
@@ -20,6 +26,12 @@ const GRAY_STAGE = `
 @fragment
 fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(0.25, 0.25, 0.25, 1.0);
+}`;
+
+const TRANSPARENT_STAGE = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    return n1_sample_previous(position.xy / n1_resolution());
 }`;
 
 const PATTERN_STAGE = `
@@ -60,49 +72,6 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     return vec4f(value, value, value, 1.0);
 }`;
 
-async function createHarness() {
-    const canvas = document.createElement('canvas');
-    const renderer = new WebGPURenderer(canvas);
-    await renderer.init();
-    const device = renderer.device;
-
-    // Real buffers and bind groups are used for every draw, including ABI groups
-    // which these custom fragment shaders intentionally do not read.
-    const strokeBuffers = [
-        device.createBuffer({ size: 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
-        device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
-        device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-        device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-        device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-    ];
-    const strokeBindGroup = device.createBindGroup({
-        layout: renderer.getStrokeLayout(),
-        entries: strokeBuffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
-    });
-    const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
-    const viewBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const layerColorBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(viewBuffer, 0, new Float32Array([0, 0, 1, 0]));
-    device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([1, 1, 1, 1]));
-    const uniforms = renderer.createLayerUniformBindGroup(viewBuffer, layerColorBuffer);
-
-    return {
-        renderer,
-        device,
-        strokeBuffers,
-        viewBuffer,
-        layerColorBuffer,
-        strokeBindGroup,
-        spatial,
-        uniforms,
-        destroy() {
-            spatial.destroy();
-            for (const buffer of [...strokeBuffers, viewBuffer, layerColorBuffer]) buffer.destroy();
-            renderer.destroy();
-        },
-    };
-}
-
 function setSinglePointStroke(harness, x, y, radius) {
     const { device, strokeBuffers, layerColorBuffer } = harness;
     device.queue.writeBuffer(strokeBuffers[0], 0, new Float32Array([x, y, radius]));
@@ -118,97 +87,6 @@ function setSinglePointStroke(harness, x, y, radius) {
     device.queue.writeBuffer(strokeBuffers[2], 0, new Uint32Array([1]));
     device.queue.writeBuffer(strokeBuffers[3], 0, new Float32Array([x - radius, y - radius, x + radius, y + radius]));
     device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([0, 0, 0, 1]));
-}
-
-function createLayerTexture(device, width, height, format) {
-    return device.createTexture({
-        size: { width, height, depthOrArrayLayers: 1 },
-        format,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
-    });
-}
-
-async function readTexture(device, texture, width, height) {
-    const bytesPerRow = Math.ceil(width * 4 / 256) * 256;
-    const buffer = device.createBuffer({
-        size: bytesPerRow * height,
-        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-    });
-    try {
-        const encoder = device.createCommandEncoder();
-        encoder.copyTextureToBuffer(
-            { texture },
-            { buffer, bytesPerRow, rowsPerImage: height },
-            { width, height, depthOrArrayLayers: 1 },
-        );
-        device.queue.submit([encoder.finish()]);
-        await buffer.mapAsync(GPUMapMode.READ);
-        const padded = new Uint8Array(buffer.getMappedRange()).slice();
-        const pixels = new Uint8Array(width * height * 4);
-        for (let y = 0; y < height; y += 1) {
-            pixels.set(padded.subarray(y * bytesPerRow, y * bytesPerRow + width * 4), y * width * 4);
-        }
-        buffer.unmap();
-        return pixels;
-    } finally {
-        buffer.destroy();
-    }
-}
-
-async function renderLayers(harness, shaderSources, width, height) {
-    const { renderer, device } = harness;
-    const format = navigator.gpu.getPreferredCanvasFormat();
-    renderer.resize(width, height);
-
-    const textures = [];
-    const indexBuffers = [];
-    let validationScopeOpen = false;
-    try {
-        const stages = [];
-        for (let index = 0; index < shaderSources.length; index += 1) {
-            const output = createLayerTexture(device, width, height, format);
-            const indexBuffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-            device.queue.writeBuffer(indexBuffer, 0, new Uint32Array([index]));
-            const input = index === 0 ? renderer.getBaseTexture() : textures[index - 1];
-            const stageBindGroup = renderer.createStageBindGroup(input, indexBuffer);
-            const pipeline = await renderer.getStrokePipeline(shaderSources[index]);
-            textures.push(output);
-            indexBuffers.push(indexBuffer);
-            stages.push({ output, stageBindGroup, pipeline });
-        }
-
-        device.pushErrorScope('validation');
-        validationScopeOpen = true;
-        renderer.beginFrame();
-        for (const stage of stages) {
-            renderer.beginRenderPass(stage.output, harness.uniforms, true, stage.pipeline, stage.stageBindGroup);
-            renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
-            renderer.endRenderPass();
-        }
-        renderer.endFrame(textures.at(-1));
-        const validationError = await device.popErrorScope();
-        validationScopeOpen = false;
-        const images = await Promise.all(textures.map((texture) => readTexture(device, texture, width, height)));
-        return { images, validationError };
-    } finally {
-        if (validationScopeOpen) await device.popErrorScope();
-        for (const texture of textures) texture.destroy();
-        for (const buffer of indexBuffers) buffer.destroy();
-    }
-}
-
-function pixelAt(pixels, width, x, y = 0) {
-    return pixels[(y * width + x) * 4];
-}
-
-function rgbaAt(pixels, width, x, y = 0) {
-    const bytes = [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
-    return navigator.gpu.getPreferredCanvasFormat().startsWith('bgra')
-        ? [bytes[2], bytes[1], bytes[0], bytes[3]] : bytes;
-}
-
-function expectNearByte(actual, expected, tolerance = 2) {
-    expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
 }
 
 test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变换并在 resize 后 present', async () => {
@@ -319,94 +197,16 @@ test('透明 base 经物理 Layer 0 与更高索引的 previous helpers 透传',
     }
 });
 
-test('网格完全渐隐时透传透明底与前序图像，不填充底色', async () => {
+test('透传型 Shader 不被 layer color 填充：透明底保持全零，前序图像原样输出', async () => {
     const harness = await createHarness();
     try {
-        const transparent = await renderLayers(harness, [PAPER_WGSL_SOURCE, DEFAULT_WGSL_SOURCE], 4, 2);
+        const transparent = await renderLayers(harness, [TRANSPARENT_STAGE, DEFAULT_WGSL_SOURCE], 4, 2);
         expect(transparent.validationError).toBeNull();
         for (const image of transparent.images) expect(image.every((value) => value === 0)).toBe(true);
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
-        const overGray = await renderLayers(harness, [GRAY_STAGE, PAPER_WGSL_SOURCE], 4, 2);
+        const overGray = await renderLayers(harness, [GRAY_STAGE, TRANSPARENT_STAGE], 4, 2);
         expect(overGray.validationError).toBeNull();
         expect(overGray.images[1]).toEqual(overGray.images[0]);
-    } finally {
-        harness.destroy();
-    }
-});
-
-test('内建网格纸区分主次网格，随视图移动缩放并在远景渐隐', async () => {
-    const harness = await createHarness();
-    const width = 1000;
-    try {
-        const initial = await renderLayers(harness, [PAPER_WGSL_SOURCE, DEFAULT_WGSL_SOURCE], width, 20);
-        expect(initial.validationError).toBeNull();
-        const major = rgbaAt(initial.images[0], width, 100, 5);
-        const minor = rgbaAt(initial.images[0], width, 10, 5);
-        expect(rgbaAt(initial.images[0], width, 55, 5)).toEqual([0, 0, 0, 0]);
-        [17, 17, 17, 17].forEach((value, index) => expectNearByte(major[index], value, 1));
-        [7, 7, 7, 7].forEach((value, index) => expectNearByte(minor[index], value, 1));
-        expect(major[3]).toBeGreaterThan(minor[3]);
-        expect(rgbaAt(initial.images[0], width, 55, 0)).toEqual(major);
-        expect(rgbaAt(initial.images[0], width, 55, 10)).toEqual(minor);
-        expect(initial.images[1]).toEqual(initial.images[0]); // Empty Stroke preserves the grid.
-
-        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0.005, -0.005, 1, 0]));
-        const panned = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
-        expect(panned.validationError).toBeNull();
-        expect(rgbaAt(panned.images[0], width, 95, 0)).toEqual(major);
-        expect(rgbaAt(panned.images[0], width, 100, 0)).toEqual([0, 0, 0, 0]);
-
-        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, 2, 0]));
-        const zoomed = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
-        expect(zoomed.validationError).toBeNull();
-        expect(rgbaAt(zoomed.images[0], width, 200, 5)).toEqual(major);
-        expect(rgbaAt(zoomed.images[0], width, 20, 5)).toEqual(minor);
-        expect(rgbaAt(zoomed.images[0], width, 10, 5)).toEqual([0, 0, 0, 0]);
-
-        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, 0.01, 0]));
-        const distant = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
-        expect(distant.validationError).toBeNull();
-        expect(distant.images[0].every((value) => value === 0)).toBe(true);
-    } finally {
-        harness.destroy();
-    }
-});
-
-test('Layer color 控制网格颜色与透明度，并以预乘颜色合成前一层', async () => {
-    const harness = await createHarness();
-    const width = 1000;
-    try {
-        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
-        const transparentBase = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
-        expect(transparentBase.validationError).toBeNull();
-        [7, 2, 1, 8].forEach((value, index) =>
-            expectNearByte(rgbaAt(transparentBase.images[0], width, 100, 5)[index], value, 1));
-        expect(rgbaAt(transparentBase.images[0], width, 55, 5)).toEqual([0, 0, 0, 0]);
-
-        const overGray = await renderLayers(harness, [GRAY_STAGE, PAPER_WGSL_SOURCE], width, 20);
-        expect(overGray.validationError).toBeNull();
-        [69, 64, 63, 255].forEach((value, index) =>
-            expectNearByte(rgbaAt(overGray.images[1], width, 100, 5)[index], value, 1));
-        expect(rgbaAt(overGray.images[1], width, 55, 5)).toEqual(rgbaAt(overGray.images[0], width, 55, 5));
-
-        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 1]));
-        const fullAlpha = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
-        expect(fullAlpha.validationError).toBeNull();
-        [14, 3, 2, 17].forEach((value, index) =>
-            expectNearByte(rgbaAt(fullAlpha.images[0], width, 100, 5)[index], value, 1));
-
-        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0, 0, 1, 0.5]));
-        const blue = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
-        expect(blue.validationError).toBeNull();
-        const blueLine = rgbaAt(blue.images[0], width, 100, 5);
-        expect(blueLine.slice(0, 2)).toEqual([0, 0]);
-        expectNearByte(blueLine[2], 8, 1);
-        expect(blueLine[3]).toBe(rgbaAt(transparentBase.images[0], width, 100, 5)[3]);
-
-        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0]));
-        const invisible = await renderLayers(harness, [GRAY_STAGE, PAPER_WGSL_SOURCE], width, 20);
-        expect(invisible.validationError).toBeNull();
-        expect(invisible.images[1]).toEqual(invisible.images[0]);
     } finally {
         harness.destroy();
     }

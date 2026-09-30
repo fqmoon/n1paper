@@ -66,7 +66,6 @@ vi.mock('./layer.ts', () => ({
       return true;
     }
     getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline, getShaderSource: () => this.shaderSource }; }
-    _installBuiltinPaper() { this.color = 0x6b859eff; this.shaderSource = 'builtin paper'; }
     _isAnimationEnabled() { return this.animationEnabled; }
     getBrush() { return this.brush; }
     setBrush(brush) { this.brush = brush; }
@@ -335,14 +334,14 @@ test('N1Paper 最后一个 dynamic Layer 消失时释放 source', () => {
   expect(paper._continuousRenderSource).toBeNull();
 });
 
-test('新 Paper 与 newPaper 同步创建浅蓝灰网格层，并默认选中 stroke 层', async () => {
+test('新 Paper 与 newPaper 同步创建两个默认 Layer，并默认选中 stroke 层', async () => {
   const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
   for (const reset of [false, true]) {
     if (reset) expect(paper.newPaper()).toBeUndefined();
     expect(paper.layers.items).toHaveLength(2);
     expect(paper.layers.active).toBe(paper.layers.items[1]);
-    expect(paper.layers.items[0].getColor()).toBe(0x6b859eff);
-    expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBe('builtin paper');
+    expect(paper.layers.items[0].getColor()).toBe(0x000000ff);
+    expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBeUndefined();
     expect(paper.layers.items[1].getColor()).toBe(0x000000ff);
     const added = paper.layers.add();
     expect(added.getBrushMaterial().getShaderSource()).toBeUndefined();

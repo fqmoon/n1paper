@@ -233,6 +233,43 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   expect(runtimeBytes).toEqual(new Uint8Array([9]));
 });
 
+test('rolls back the previous Paper when the fresh Paper background install rejects', async () => {
+  let runtimeBytes = new Uint8Array([9]);
+  const newPaper = vi.fn(() => {
+    runtimeBytes = new Uint8Array([4]);
+    return Promise.reject(new Error('background install failed'));
+  });
+  const createPaper = vi.fn(async () => ({ id: 'three', name: 'Three' }));
+  const workspace = {
+    listPapers: async () => [{ id: 'one', name: 'One' }],
+    getCurrentPaperId: () => 'one',
+    loadPaper: async () => new Uint8Array([2]),
+    setCurrentPaper: async () => {},
+    createPaper,
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
+  });
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => runtimeBytes,
+    importPaperFile: imported,
+    newPaper,
+  }, autosave);
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.createPaper());
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(newPaper).toHaveBeenCalledOnce();
+  expect(createPaper).not.toHaveBeenCalled();
+  expect(imported).toHaveBeenCalledWith(new Uint8Array([9]));
+  expect(runtimeBytes).toEqual(new Uint8Array([9]));
+});
+
 test('loading state rejects every workspace operation', async () => {
   const workspace = {
     listPapers: vi.fn(async () => [{ id: 'one', name: 'One' }]),

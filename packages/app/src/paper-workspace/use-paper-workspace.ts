@@ -16,7 +16,8 @@ import type { PaperWorkspace } from './paper-workspace';
 interface EditablePaper {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
-  newPaper(): void;
+  /** May resolve asynchronously after installing a fresh Paper background. */
+  newPaper(): void | Promise<void>;
 }
 
 export type PaperLoadState = 'loading' | 'ready' | 'failed';
@@ -129,8 +130,12 @@ export function usePaperWorkspace({
     currentPaper.beginTransition();
     let runtimeChanged = false;
     try {
-      paper.newPaper();
+      // The synchronous part of newPaper() swaps the runtime Layers, so the
+      // runtime is already changed once it returns; the returned promise
+      // (background install) must settle before exportPaperFile() persists.
+      const created = paper.newPaper();
       runtimeChanged = true;
+      await created;
       const metadata = await workspace.createPaper(paper.exportPaperFile());
       currentPaper.bind(metadata.id);
       onPaperLoaded?.();
