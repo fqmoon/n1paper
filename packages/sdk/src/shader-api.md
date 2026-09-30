@@ -32,7 +32,7 @@ fn n1_previous_color(pixel_position: vec2f) -> vec4f;
 fn n1_sample_previous(uv: vec2f) -> vec4f;
 ```
 
-`n1_previous_color()` 接受 fragment pixel position，使用 `textureLoad` 读取并 clamp 到输入纹理范围；`n1_sample_previous()` 按 UV 使用 linear clamp sampler 在 mip level 0 采样。两者在 Layer 0 也读取透明 base texture，之后读取前一物理 Layer 的累计纹理。Layer shader 必须返回预乘 alpha 的完整累计颜色；默认 Stroke shader 对当前笔触执行 src-over 合成，自定义 shader 可直接变换或替换 previous image。新 Paper 默认创建两个 Layer，均使用默认 Stroke shader，第二层默认激活；背景纸层是普通可移动、可删除的 Layer，其背景外观（如网格纸）由应用通过 BrushMaterial 注入自定义背景 shader 实现。
+`n1_previous_color()` 接受 fragment pixel position，使用 `textureLoad` 读取并 clamp 到输入纹理范围；`n1_sample_previous()` 按 UV 使用 linear clamp sampler 在 mip level 0 采样。两者在 Layer 0 也读取透明 base texture，之后读取前一物理 Layer 的累计纹理。Layer shader 必须返回预乘 alpha 的完整累计颜色；默认 Stroke shader 对当前笔触执行 src-over 合成，自定义 shader 可直接变换或替换 previous image。新 Paper 默认创建一层，使用默认 Stroke shader；`N1Paper.create()` 与 `newPaper()` 都可携带层描述（层数、每层的 Shader 源与颜色）与激活层序号，不传时即为这一层默认层。背景纸层是普通可移动、可删除的 Layer，其背景外观（如网格纸）由宿主以层描述提供，SDK 不内建任何纸张外观。
 
 `position` 是采样点的 world-space 坐标；`radius` 是调用方输入的最终 world-space 半径。App 当前根据画笔基础宽度、采样压力和 viewport 速度计算该值；SDK 不根据这些原始属性重新计算。单点默认 SDF 为 `length(world_position - point.position) - point.radius`；线段使用中心线最近参数线性插值端点中心和半径，再计算距离。压力、倾角、方向、采样时间、采样速度和 Point Color 不再保存在 Point 中，也不能从 Shader 访问。App 可用采样时间计算速度，但 SDK 的绘制 Point 输入只有 `x`、`y`、`radius`；只有最终半径随笔迹保存。
 

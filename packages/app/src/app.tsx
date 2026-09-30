@@ -14,7 +14,7 @@ import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
-import { installPaperBackground } from './paper-background';
+import { newPaperOptions } from './paper-background';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
@@ -605,16 +605,24 @@ export function App({
 
     const initialize = async () => {
       try {
-        setBootStatus('Starting drawing engine');
-        const nextPaper = await N1Paper.create({ canvas, wasmUrl });
+        // The stored Paper decides whether this runtime needs the App-owned
+        // fresh-Paper description at all; opening the Workspace first avoids
+        // compiling a background Shader that an import is about to replace.
+        setBootStatus('Opening workspace');
+        const workspace = new PaperWorkspace();
+        await workspace.initialize();
         if (disposed) return;
-        // A fresh runtime Paper starts with the SDK default Stroke Material;
-        // install the App-owned graph paper background before it can be
-        // exported to storage or shown without a stored file to import.
-        await installPaperBackground(nextPaper);
+        const storedPaperId = workspace.getCurrentPaperId();
+
+        setBootStatus('Starting drawing engine');
+        const nextPaper = await N1Paper.create({
+          canvas,
+          wasmUrl,
+          ...(storedPaperId === null ? newPaperOptions() : {}),
+        });
+        if (disposed) return;
         nextPaper.setAnimationFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
         initializedPaper = nextPaper;
-        setBootStatus('Opening workspace');
         paperRef.current = nextPaper;
 
         // Subscribe immediately: N1Paper replays a loss that happened during
@@ -629,9 +637,6 @@ export function App({
         nextPaper.addEventListener('devicelost', onDeviceLost);
         if (deviceLostRef.current) return;
 
-        const workspace = new PaperWorkspace();
-        await workspace.initialize();
-        if (disposed || deviceLostRef.current) return;
         const currentPaperSession = new CurrentPaperSession({
           paper: nextPaper,
           persistence: workspace,
@@ -680,7 +685,7 @@ export function App({
         nextPaper.addEventListener('viewchange', handleChange);
 
         setBootStatus('Opening current Paper');
-        let paperId = workspace.getCurrentPaperId();
+        let paperId = storedPaperId;
         let importResult: PaperImportResult | undefined;
         if (paperId === null) {
           paperId = (await workspace.createPaper(nextPaper.exportPaperFile())).id;
@@ -764,15 +769,12 @@ export function App({
   }, [paper]);
 
   // Workspace operations create fresh runtime Papers through newPaper(); this
-  // adapter installs the graph paper background before the caller exports the
-  // fresh Paper to storage.
+  // adapter describes the App-owned Layers before the caller exports the fresh
+  // Paper to storage.
   const editablePaper = useMemo(() => (paper ? {
     exportPaperFile: () => paper.exportPaperFile(),
     importPaperFile: (bytes: Uint8Array) => paper.importPaperFile(bytes),
-    newPaper: () => {
-      paper.newPaper();
-      return installPaperBackground(paper);
-    },
+    newPaper: () => paper.newPaper(newPaperOptions()),
   } : null), [paper]);
 
   return (

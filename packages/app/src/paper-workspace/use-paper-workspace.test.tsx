@@ -20,7 +20,7 @@ let reactRoot: Root | undefined;
 function renderHook(workspace: PaperWorkspace, paper: {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
-  newPaper?(): void;
+  newPaper?(): void | Promise<void>;
 }, autosave: AutosaveScheduler, archiveWorkspace?: () => Promise<Blob>, onPaperLoaded?: (result?: PaperImportResult) => void, paperLoadState: PaperLoadState = 'ready', runWorkspaceOperation?: (operation: () => Promise<void>) => void | Promise<void>, onPaperLoadFailed?: () => void) {
   let result: ReturnType<typeof usePaperWorkspace> | undefined;
   const root = document.createElement('div');
@@ -233,12 +233,11 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   expect(runtimeBytes).toEqual(new Uint8Array([9]));
 });
 
-test('rolls back the previous Paper when the fresh Paper background install rejects', async () => {
+test('keeps the previous Paper when the fresh Paper rejects, without importing it back', async () => {
   let runtimeBytes = new Uint8Array([9]);
-  const newPaper = vi.fn(() => {
-    runtimeBytes = new Uint8Array([4]);
-    return Promise.reject(new Error('background install failed'));
-  });
+  // A described new Paper builds its Layers before adopting them, so a
+  // rejection leaves the runtime the caller already had.
+  const newPaper = vi.fn(async () => { throw new Error('Layer build failed'); });
   const createPaper = vi.fn(async () => ({ id: 'three', name: 'Three' }));
   const workspace = {
     listPapers: async () => [{ id: 'one', name: 'One' }],
@@ -266,8 +265,10 @@ test('rolls back the previous Paper when the fresh Paper background install reje
   });
   expect(newPaper).toHaveBeenCalledOnce();
   expect(createPaper).not.toHaveBeenCalled();
-  expect(imported).toHaveBeenCalledWith(new Uint8Array([9]));
+  expect(imported).not.toHaveBeenCalled();
   expect(runtimeBytes).toEqual(new Uint8Array([9]));
+  expect(hook.currentPaper.state).toBe('bound');
+  expect(hook.currentPaper.currentPaperId).toBe('one');
 });
 
 test('loading state rejects every workspace operation', async () => {

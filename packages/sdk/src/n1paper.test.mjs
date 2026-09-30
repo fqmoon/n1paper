@@ -14,6 +14,10 @@ const runtime = vi.hoisted(() => ({
   layerImportWarnings: [],
   animationLayerImportCalls: [],
   layerImportGate: null,
+  shaderSourceCalls: 0,
+  shaderSourceErrorAt: null,
+  shaderSourceGate: null,
+  fallbackShaderSources: [],
   createdLayers: [],
   rendererDeviceLost: null,
 }));
@@ -65,7 +69,19 @@ vi.mock('./layer.ts', () => ({
       if (!this.fullRebuildSucceeds) return false;
       return true;
     }
-    getBrushMaterial() { return { isUsingFallbackPipeline: () => this.usesFallbackPipeline, getShaderSource: () => this.shaderSource }; }
+    getBrushMaterial() {
+      return {
+        isUsingFallbackPipeline: () => this.usesFallbackPipeline,
+        getShaderSource: () => this.shaderSource,
+        setShaderSource: async (source) => {
+          runtime.shaderSourceCalls += 1;
+          if (runtime.shaderSourceErrorAt === runtime.shaderSourceCalls) throw new Error('shader source failed');
+          if (runtime.shaderSourceGate) await runtime.shaderSourceGate;
+          this.shaderSource = source;
+          this.usesFallbackPipeline = runtime.fallbackShaderSources.includes(source);
+        },
+      };
+    }
     _isAnimationEnabled() { return this.animationEnabled; }
     getBrush() { return this.brush; }
     setBrush(brush) { this.brush = brush; }
@@ -110,6 +126,10 @@ beforeEach(() => {
   runtime.layerImportWarnings = [];
   runtime.animationLayerImportCalls = [];
   runtime.layerImportGate = null;
+  runtime.shaderSourceCalls = 0;
+  runtime.shaderSourceErrorAt = null;
+  runtime.shaderSourceGate = null;
+  runtime.fallbackShaderSources = [];
   runtime.createdLayers = [];
   runtime.rendererDeviceLost = null;
 });
@@ -334,21 +354,116 @@ test('N1Paper 最后一个 dynamic Layer 消失时释放 source', () => {
   expect(paper._continuousRenderSource).toBeNull();
 });
 
-test('新 Paper 与 newPaper 同步创建两个默认 Layer，并默认选中 stroke 层', async () => {
+test('新 Paper 与 newPaper 默认创建一层默认笔刷 Layer，并选中它', async () => {
   const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
   for (const reset of [false, true]) {
     if (reset) expect(paper.newPaper()).toBeUndefined();
-    expect(paper.layers.items).toHaveLength(2);
-    expect(paper.layers.active).toBe(paper.layers.items[1]);
+    expect(paper.layers.items).toHaveLength(1);
+    expect(paper.layers.active).toBe(paper.layers.items[0]);
     expect(paper.layers.items[0].getColor()).toBe(0x000000ff);
     expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBeUndefined();
-    expect(paper.layers.items[1].getColor()).toBe(0x000000ff);
+    expect(paper.layers.items[0].getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
     const added = paper.layers.add();
     expect(added.getBrushMaterial().getShaderSource()).toBeUndefined();
     paper.layers.remove(added);
   }
-  paper.layers.move(paper.layers.items[0], 1);
-  paper.layers.remove(paper.layers.items[1]);
+  paper.destroy();
+});
+
+test('创建时可携带层描述与激活层序号', async () => {
+  const paper = await N1Paper.create({
+    canvas: { clientWidth: 1, clientHeight: 1 },
+    wasmUrl: '/n1paper-core.wasm',
+    layers: [{ shaderSource: 'grid shader', color: 0x6b859eff }, {}],
+    activeLayerIndex: 1,
+  });
+
+  expect(paper.layers.items).toHaveLength(2);
+  expect(paper.layers.items.map((layer) => layer.getColor())).toEqual([0x6b859eff, 0x000000ff]);
+  expect(paper.layers.items.map((layer) => layer.getBrushMaterial().getShaderSource())).toEqual(['grid shader', undefined]);
+  expect(paper.layers.items[0].getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
+  expect(paper.layers.active).toBe(paper.layers.items[1]);
+  paper.destroy();
+});
+
+test('层描述的激活层序号缺省为第一层', async () => {
+  const paper = await N1Paper.create({
+    canvas: { clientWidth: 1, clientHeight: 1 },
+    wasmUrl: '/n1paper-core.wasm',
+    layers: [{ color: 0x0000ffff }, {}],
+  });
+
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  expect(paper.layers.items[0].getColor()).toBe(0x0000ffff);
+  paper.destroy();
+});
+
+test('newPaper 携带层描述时先构建候选层，成功后整体替换', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  const previousRuntimeLayers = paper._layerManager.layers;
+  const previousHandles = paper.layers.items;
+
+  const created = paper.newPaper({ layers: [{ shaderSource: 'grid shader' }, {}], activeLayerIndex: 1 });
+  expect(created).toBeInstanceOf(Promise);
+  await created;
+
+  expect(paper.layers.items).toHaveLength(2);
+  expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBe('grid shader');
+  expect(paper.layers.active).toBe(paper.layers.items[1]);
+  expect(previousRuntimeLayers.every((layer) => layer.cleaned)).toBe(true);
+  previousHandles.forEach((layer) => expect(() => layer.id).toThrow(/no longer valid/));
+  paper.destroy();
+});
+
+test('层描述里的 Shader 编译失败仍算成功，源被保留并标记为降级', async () => {
+  runtime.fallbackShaderSources = ['broken shader'];
+  const paper = await N1Paper.create({
+    canvas: { clientWidth: 1, clientHeight: 1 },
+    wasmUrl: '/n1paper-core.wasm',
+    layers: [{ shaderSource: 'broken shader' }, {}],
+    activeLayerIndex: 1,
+  });
+
+  expect(paper.layers.items).toHaveLength(2);
+  expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBe('broken shader');
+  expect(paper.layers.items[0].getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+  expect(paper.getShaderFallbackLayers()).toEqual([paper.layers.items[0]]);
+  paper.destroy();
+});
+
+test('层描述构建失败时释放候选层且运行时保持原状', async () => {
+  const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
+  const previousRuntimeLayers = paper._layerManager.layers;
+  const previousHandles = paper.layers.items;
+  runtime.shaderSourceErrorAt = 2;
+
+  await expect(paper.newPaper({ layers: [{ shaderSource: 'first shader' }, { shaderSource: 'second shader' }] }))
+    .rejects.toThrow('shader source failed');
+
+  expect(paper._layerManager.layers).toEqual(previousRuntimeLayers);
+  expect(paper.layers.items).toEqual(previousHandles);
+  expect(previousRuntimeLayers.every((layer) => !layer.cleaned)).toBe(true);
+  expect(runtime.createdLayers.filter((layer) => layer.cleaned)).toHaveLength(2);
+  expect(previousHandles[0].getBrushMaterial().getShaderSource()).toBeUndefined();
+  paper.destroy();
+});
+
+test('拒绝非法的层描述且不创建任何 Layer', async () => {
+  const options = { canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' };
+
+  await expect(N1Paper.create({ ...options, layers: [] })).rejects.toThrow(/at least one Layer/);
+  await expect(N1Paper.create({ ...options, layers: [null] })).rejects.toThrow(/layers\[0\] must be an object/);
+  await expect(N1Paper.create({ ...options, layers: [{ shaderSource: ' ' }] })).rejects.toThrow(/shaderSource/);
+  await expect(N1Paper.create({ ...options, layers: [{ color: -1 }] })).rejects.toThrow(/color/);
+  await expect(N1Paper.create({ ...options, layers: [{}], activeLayerIndex: 1 })).rejects.toThrow(/activeLayerIndex/);
+  await expect(N1Paper.create({ ...options, layers: [{}], activeLayerIndex: -1 })).rejects.toThrow(/activeLayerIndex/);
+  await expect(N1Paper.create({ ...options, layers: [{ strokes: [] }] })).rejects.toThrow(/not supported/);
+  expect(runtime.createdLayers).toEqual([]);
+  expect(runtime.rendererInit).not.toHaveBeenCalled();
+
+  const paper = await N1Paper.create(options);
+  expect(() => paper.newPaper({ layers: [{}], activeLayerIndex: 2 })).toThrow(/activeLayerIndex/);
+  expect(paper.layers.items).toHaveLength(1);
   paper.destroy();
 });
 
@@ -1740,7 +1855,7 @@ test('N1Paper newPaper creates fresh Layer IDs and replaces runtime Layers', () 
 
   const firstNewHandles = paper.layers.items;
   const firstNewIds = firstNewHandles.map((layer) => layer.id);
-  expect(firstNewIds).toHaveLength(2);
+  expect(firstNewIds).toHaveLength(1);
   expect(firstNewIds).not.toContain('bottom');
   expect(firstNewIds).not.toContain('top');
   expect(oldRuntimeLayers.every((layer) => layer.cleaned)).toBe(true);

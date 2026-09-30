@@ -130,12 +130,11 @@ export function usePaperWorkspace({
     currentPaper.beginTransition();
     let runtimeChanged = false;
     try {
-      // The synchronous part of newPaper() swaps the runtime Layers, so the
-      // runtime is already changed once it returns; the returned promise
-      // (background install) must settle before exportPaperFile() persists.
-      const created = paper.newPaper();
+      // A described new Paper compiles its Layers and swaps them before the
+      // promise settles, so a rejection leaves the runtime untouched; export
+      // must wait for that point to persist what was actually adopted.
+      await paper.newPaper();
       runtimeChanged = true;
-      await created;
       const metadata = await workspace.createPaper(paper.exportPaperFile());
       currentPaper.bind(metadata.id);
       onPaperLoaded?.();

@@ -605,6 +605,59 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     target.destroy();
 });
 
+test('层描述与层文件对同一颜色和 Shader 源产生相同的 Layer 状态', async () => {
+    mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+    const described = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    described.setColor(0x6b859eff);
+    await described.getBrushMaterial().setShaderSource('grid shader');
+
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    source.setColor(0x6b859eff);
+    await source.getBrushMaterial().setShaderSource('grid shader');
+    const file = source.exportLayerFile();
+    const imported = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await imported.importLayerFile(file);
+
+    for (const layer of [described, imported]) {
+        expect(layer.getColor()).toBe(0x6b859eff);
+        expect(layer.getBrushMaterial().getShaderSource()).toBe('grid shader');
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
+        expect(layer.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual([]);
+        expect(layer._strokePipeline).toEqual({ shaderSource: 'grid shader' });
+    }
+    const describedFile = decodeLayerFile(described.exportLayerFile());
+    const importedFile = decodeLayerFile(imported.exportLayerFile());
+    expect(describedFile.color).toBe(importedFile.color);
+    expect(describedFile.brushMaterial).toEqual(importedFile.brushMaterial);
+
+    const diagnostics = [{ line: 1, column: 2, message: 'expected expression' }];
+    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
+    const fallbackDescribed = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await fallbackDescribed.getBrushMaterial().setShaderSource('broken grid shader');
+    const fallbackImport = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const brokenFile = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+    await brokenFile.getBrushMaterial().setShaderSource('broken grid shader');
+    const failedFile = brokenFile.exportLayerFile();
+    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
+    await fallbackImport.importLayerFile(failedFile);
+
+    for (const layer of [fallbackDescribed, fallbackImport]) {
+        expect(layer.getBrushMaterial().getShaderSource()).toBe('broken grid shader');
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+        expect(layer.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual(diagnostics);
+        expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
+    }
+    mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+
+    described.destroy();
+    imported.destroy();
+    source.destroy();
+    fallbackDescribed.destroy();
+    fallbackImport.destroy();
+    brokenFile.destroy();
+});
+
 test('LAYER 导出沿用 commitInteraction：未完成的 Layer 手势先提交再编码', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const commit = vi.spyOn(layer, 'commitInteraction');

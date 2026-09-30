@@ -6,10 +6,12 @@
 export { N1Paper } from './n1paper.js';
 export type {
   N1PaperDeviceLostInfo,
+  NewPaperOptions,
   PaperEvent,
   PaperEventListener,
   PaperEventType,
   PaperImportResult,
+  PaperLayerOptions,
   PaperShaderVersionWarning,
 } from './n1paper.js';
 export { PaperLayer } from './paper-layer.js';

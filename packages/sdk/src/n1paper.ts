@@ -16,9 +16,84 @@ import type { Brush } from './brush.js';
 import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
 
-export interface N1PaperOptions {
+/** Appearance of one Layer of a fresh Paper. Every field is optional. */
+export interface PaperLayerOptions {
+  /** WGSL source applied to the Layer's Brush Material. */
+  shaderSource?: string;
+  /** Non-premultiplied Layer color as u32 RGBA; the Layer ink color once it renders strokes. */
+  color?: number;
+}
+
+/**
+ * The fresh-Paper description. `newPaper()` accepts exactly the same shape, so
+ * creating a runtime Paper and resetting it describe one document model.
+ */
+export interface NewPaperOptions {
+  /**
+   * Layers in display and compositing order. Omitted means one plain Layer
+   * using the SDK default Stroke Material.
+   */
+  layers?: readonly PaperLayerOptions[];
+  /** Zero-based index of the active Layer; defaults to 0. */
+  activeLayerIndex?: number;
+}
+
+export interface N1PaperOptions extends NewPaperOptions {
   canvas: HTMLCanvasElement;
   wasmUrl: string;
+}
+
+function failOptions(message: string): never { throw new TypeError(message); }
+
+function copyLayerOptions(value: unknown, index: number): PaperLayerOptions {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    failOptions(`layers[${index}] must be an object`);
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== 'shaderSource' && key !== 'color') failOptions(`layers[${index}].${key} is not supported`);
+  }
+  const { shaderSource, color } = value as PaperLayerOptions;
+  if (shaderSource !== undefined && (typeof shaderSource !== 'string' || shaderSource.trim() === '')) {
+    failOptions(`layers[${index}].shaderSource must be a non-blank string`);
+  }
+  if (color !== undefined && (!Number.isSafeInteger(color) || color < 0 || color > 0xffffffff)) {
+    failOptions(`layers[${index}].color must be a u32`);
+  }
+  return Object.freeze({
+    ...(shaderSource === undefined ? {} : { shaderSource }),
+    ...(color === undefined ? {} : { color }),
+  });
+}
+
+/**
+ * Validates and copies a fresh-Paper description so later caller mutation cannot
+ * change an in-flight asynchronous Layer build.
+ */
+function copyNewPaperOptions(options: NewPaperOptions | undefined): NewPaperOptions {
+  if (options === undefined) return Object.freeze({ activeLayerIndex: 0 });
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) {
+    failOptions('New Paper options must be an object');
+  }
+  for (const key of Object.keys(options)) {
+    if (key !== 'layers' && key !== 'activeLayerIndex') failOptions(`New Paper option ${key} is not supported`);
+  }
+  const { layers, activeLayerIndex } = options;
+  let copiedLayers: readonly PaperLayerOptions[] | undefined;
+  if (layers !== undefined) {
+    if (!Array.isArray(layers) || layers.length === 0) {
+      throw new RangeError('A fresh Paper needs at least one Layer');
+    }
+    copiedLayers = Object.freeze(layers.map((layer, index) => copyLayerOptions(layer, index)));
+  }
+  const layerCount = copiedLayers?.length ?? 1;
+  if (activeLayerIndex !== undefined
+    && (!Number.isSafeInteger(activeLayerIndex) || activeLayerIndex < 0 || activeLayerIndex >= layerCount)) {
+    throw new RangeError(`activeLayerIndex must be an integer within the ${layerCount} fresh Layer(s)`);
+  }
+  return Object.freeze({
+    ...(copiedLayers === undefined ? {} : { layers: copiedLayers }),
+    activeLayerIndex: activeLayerIndex ?? 0,
+  });
 }
 
 export interface PaperShaderVersionWarning {
@@ -87,6 +162,7 @@ export class N1Paper {
   private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeStroke: boolean;
   private _strokeBrush: Brush | null;
+  private readonly _newPaperOptions: NewPaperOptions;
   private _viewLinked = true;
   destroyed: boolean;
 
@@ -96,9 +172,12 @@ export class N1Paper {
     return paper;
   }
 
-  constructor({ canvas, wasmUrl }: Partial<N1PaperOptions> = {}) {
+  constructor(options: Partial<N1PaperOptions> = {}) {
+    const { canvas, wasmUrl } = options;
     if (!canvas) throw new TypeError('N1Paper.create requires a canvas');
     if (typeof wasmUrl !== 'string' || wasmUrl.trim() === '') throw new TypeError('N1Paper.create requires wasmUrl');
+    // Validate the fresh-Paper description before any GPU resource exists.
+    this._newPaperOptions = copyNewPaperOptions({ layers: options.layers, activeLayerIndex: options.activeLayerIndex });
     this.canvas = canvas;
     this.wasmUrl = wasmUrl;
     this.renderer = null;
@@ -136,7 +215,9 @@ export class N1Paper {
     this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
     this.renderer = new WebGPURenderer(this.canvas, (info) => this._handleDeviceLost(info));
     await this.renderer.init();
-    this._createDefaultLayers(this._layerManager);
+    // The initial collection may be described by the caller; every other
+    // creation path goes through newPaper().
+    await this._populateLayers(this._layerManager, this._newPaperOptions);
     this._createPaperLayers();
     this.resize();
   }
@@ -239,9 +320,62 @@ export class N1Paper {
     this._paperLayerStates.set(id, state);
     return layer;
   }
+  /** A fresh Paper with no description is one plain Layer, which is active. */
   private _createDefaultLayers(manager: LayerManager<Layer>): void {
-    manager.createInitial();
-    manager.setActiveId(manager.ids[1]);
+    manager.createInitial(1);
+  }
+  /**
+   * Fills an empty manager from a fresh-Paper description. A failed build
+   * releases its candidates so the caller keeps its previous collection.
+   */
+  private async _populateLayers(manager: LayerManager<Layer>, options: NewPaperOptions): Promise<void> {
+    const specs = options.layers;
+    try {
+      if (specs === undefined) {
+        this._createDefaultLayers(manager);
+        return;
+      }
+      manager.createInitial(specs.length);
+      const layers = manager.layers;
+      for (let index = 0; index < specs.length; index += 1) {
+        const { color, shaderSource } = specs[index];
+        // A description sets only what it names; everything else keeps its Layer default.
+        if (color !== undefined) layers[index].setColor(color);
+        if (shaderSource !== undefined) await layers[index].getBrushMaterial().setShaderSource(shaderSource);
+      }
+      manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0]);
+    } catch (error) {
+      manager.destroy();
+      throw error;
+    }
+  }
+  private _createDefaultLayerManager(): LayerManager<Layer> {
+    const manager = new LayerManager<Layer>(() => this._createLayer());
+    try {
+      this._createDefaultLayers(manager);
+    } catch (error) {
+      manager.destroy();
+      throw error;
+    }
+    return manager;
+  }
+  /** Adopts a fully built collection and releases the previous one. */
+  private _replaceLayerManager(nextManager: LayerManager<Layer>): void {
+    const previousManager = this._layerManager;
+    this._layerManager = nextManager;
+    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
+    this._paperLayers.clear(); this._paperLayerStates.clear();
+    this._createPaperLayers();
+    previousManager.destroy();
+    this._viewLinked = true;
+    this.invalidateFrom(0);
+    this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
+  }
+  /** Builds a described collection, then adopts it; nothing is replaced on failure. */
+  private async _replaceLayersFromOptions(options: NewPaperOptions): Promise<void> {
+    const manager = new LayerManager<Layer>(() => this._createLayer());
+    await this._populateLayers(manager, options);
+    this._replaceLayerManager(manager);
   }
   private _createPaperLayers(): void {
     this._paperLayers = new Map(this._layerManager.entries.map(({ id, layer }) => [id, this._createPaperLayer(id, layer)]));
@@ -579,25 +713,16 @@ export class N1Paper {
     this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.invalidateFrom(0); this.requestRender();
   }
 
-  newPaper(): void {
+  newPaper(options: NewPaperOptions = {}): void | Promise<void> {
     this._assertIdle();
-    const nextManager = new LayerManager<Layer>(() => this._createLayer());
-    try {
-      this._createDefaultLayers(nextManager);
-    } catch (error) {
-      nextManager.destroy();
-      throw error;
+    const fresh = copyNewPaperOptions(options);
+    // A plain collection is still replaced synchronously; a described one has
+    // to compile every Layer it names before it can be adopted.
+    if (fresh.layers === undefined) {
+      this._replaceLayerManager(this._createDefaultLayerManager());
+      return;
     }
-
-    const previousManager = this._layerManager;
-    this._layerManager = nextManager;
-    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
-    this._paperLayers.clear(); this._paperLayerStates.clear();
-    this._createPaperLayers();
-    previousManager.destroy();
-    this._viewLinked = true;
-    this.invalidateFrom(0);
-    this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
+    return this._replaceLayersFromOptions(fresh);
   }
 
   /** Current Layers whose persisted shader is rendered through the default fallback pipeline. */

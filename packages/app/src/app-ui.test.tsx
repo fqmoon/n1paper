@@ -61,7 +61,7 @@ const mocks = vi.hoisted(() => {
   const workspace = {
     initialize: vi.fn(async () => null),
     createPaper: vi.fn(async () => ({ id: 'paper-1' })),
-    getCurrentPaperId: vi.fn(() => 'paper-1'),
+    getCurrentPaperId: vi.fn((): string | null => 'paper-1'),
     loadPaper: vi.fn(async () => new Uint8Array()),
     savePaper: vi.fn(async () => undefined),
   };
@@ -281,13 +281,13 @@ test('releases the boot barrier when the initial Paper is recoverable', async ()
 test('reports normal boot phases and closes after the initial Paper is ready', async () => {
   installBootMarkup();
 
-  let resolvePaper!: (paper: typeof mocks.paper) => void;
-  const paperReady = new Promise<typeof mocks.paper>((resolve) => { resolvePaper = resolve; });
-  vi.spyOn(N1Paper, 'create').mockReturnValueOnce(paperReady as never);
-
   let resolveWorkspace!: () => void;
   const workspaceReady = new Promise<null>((resolve) => { resolveWorkspace = () => resolve(null); });
   mocks.workspace.initialize.mockImplementationOnce(() => workspaceReady);
+
+  let resolvePaper!: (paper: typeof mocks.paper) => void;
+  const paperReady = new Promise<typeof mocks.paper>((resolve) => { resolvePaper = resolve; });
+  const create = vi.spyOn(N1Paper, 'create').mockReturnValueOnce(paperReady as never);
 
   let resolveInitialLoad!: (bytes: Uint8Array<ArrayBuffer>) => void;
   const initialLoad = new Promise<Uint8Array<ArrayBuffer>>((resolve) => { resolveInitialLoad = resolve; });
@@ -300,21 +300,25 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
     await Promise.resolve();
   });
 
-  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Starting drawing engine'));
-  expect(appContainer.hasAttribute('inert')).toBe(true);
-
-  await act(async () => {
-    resolvePaper(mocks.paper);
-    await Promise.resolve();
-  });
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledOnce();
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledWith(30);
+  // The stored Paper decides the fresh-Paper description, so the Workspace opens first.
   await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening workspace'));
+  expect(appContainer.hasAttribute('inert')).toBe(true);
 
   await act(async () => {
     resolveWorkspace();
     await Promise.resolve();
   });
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Starting drawing engine'));
+
+  await act(async () => {
+    resolvePaper(mocks.paper);
+    await Promise.resolve();
+  });
+  expect(create).toHaveBeenCalledOnce();
+  // An existing Paper is imported over the runtime, so it needs no App description.
+  expect(create.mock.calls[0][0]).not.toHaveProperty('layers');
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledOnce();
+  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledWith(30);
   await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening current Paper'));
   expect(appContainer.hasAttribute('inert')).toBe(true);
 
@@ -325,6 +329,59 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
   await vi.waitFor(() => expect(document.querySelector('#boot-overlay')).toBeNull());
   expect(appContainer.hasAttribute('inert')).toBe(false);
+});
+
+test('creates the first runtime Paper from the App description when the Workspace has none', async () => {
+  installBootMarkup();
+  mocks.workspace.getCurrentPaperId.mockImplementationOnce(() => null);
+  const create = vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
+  const options = create.mock.calls[0][0] as unknown as { layers?: unknown[]; activeLayerIndex?: number };
+  expect(options.layers).toHaveLength(2);
+  expect(options.layers?.[0]).toMatchObject({ shaderSource: expect.any(String), color: expect.any(Number) });
+  expect(options.layers?.[1]).toEqual({});
+  expect(options.activeLayerIndex).toBe(1);
+  // The described Layer 0 is what the blank Paper persists.
+  expect(mocks.workspace.createPaper).toHaveBeenCalledWith(mocks.paper.exportPaperFile.mock.results[0].value);
+});
+
+test('writes nothing when the App unmounts while the runtime Paper is still being created', async () => {
+  installBootMarkup();
+  mocks.workspace.getCurrentPaperId.mockImplementationOnce(() => null);
+  let resolvePaper!: (paper: typeof mocks.paper) => void;
+  const paperReady = new Promise<typeof mocks.paper>((resolve) => { resolvePaper = resolve; });
+  vi.spyOn(N1Paper, 'create').mockReturnValueOnce(paperReady as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(document.querySelector('#boot-status-text')?.textContent).toBe('Starting drawing engine');
+
+  act(() => { root?.unmount(); });
+  await act(async () => {
+    resolvePaper(mocks.paper);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(mocks.workspace.createPaper).not.toHaveBeenCalled();
+  expect(mocks.paper.deviceLostListenerCount()).toBe(0);
+  expect(mocks.paper.layers.items).toHaveLength(1);
 });
 
 test('applies a selected animation frame rate immediately and persists it', async () => {
