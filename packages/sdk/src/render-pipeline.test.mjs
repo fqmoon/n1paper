@@ -2,8 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
-import PAPER_WGSL_SOURCE from './paper.wgsl?raw';
+import { DEFAULT_BRUSH_WGSL_SOURCE } from './brush-material.ts';
+import GRAPH_PAPER_WGSL_SOURCE from './paper.wgsl?raw';
 import { SpatialGpuObject } from './spatial-gpu-object.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
 import { LayerManager } from './layer-manager.ts';
@@ -322,11 +322,11 @@ test('透明 base 经物理 Layer 0 与更高索引的 previous helpers 透传',
 test('网格完全渐隐时透传透明底与前序图像，不填充底色', async () => {
     const harness = await createHarness();
     try {
-        const transparent = await renderLayers(harness, [PAPER_WGSL_SOURCE, DEFAULT_WGSL_SOURCE], 4, 2);
+        const transparent = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE, DEFAULT_BRUSH_WGSL_SOURCE], 4, 2);
         expect(transparent.validationError).toBeNull();
         for (const image of transparent.images) expect(image.every((value) => value === 0)).toBe(true);
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
-        const overGray = await renderLayers(harness, [GRAY_STAGE, PAPER_WGSL_SOURCE], 4, 2);
+        const overGray = await renderLayers(harness, [GRAY_STAGE, GRAPH_PAPER_WGSL_SOURCE], 4, 2);
         expect(overGray.validationError).toBeNull();
         expect(overGray.images[1]).toEqual(overGray.images[0]);
     } finally {
@@ -338,7 +338,7 @@ test('内建网格纸区分主次网格，随视图移动缩放并在远景渐�
     const harness = await createHarness();
     const width = 1000;
     try {
-        const initial = await renderLayers(harness, [PAPER_WGSL_SOURCE, DEFAULT_WGSL_SOURCE], width, 20);
+        const initial = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE, DEFAULT_BRUSH_WGSL_SOURCE], width, 20);
         expect(initial.validationError).toBeNull();
         const major = rgbaAt(initial.images[0], width, 100, 5);
         const minor = rgbaAt(initial.images[0], width, 10, 5);
@@ -351,20 +351,20 @@ test('内建网格纸区分主次网格，随视图移动缩放并在远景渐�
         expect(initial.images[1]).toEqual(initial.images[0]); // Empty Stroke preserves the grid.
 
         harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0.005, -0.005, 1, 0]));
-        const panned = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
+        const panned = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(panned.validationError).toBeNull();
         expect(rgbaAt(panned.images[0], width, 95, 0)).toEqual(major);
         expect(rgbaAt(panned.images[0], width, 100, 0)).toEqual([0, 0, 0, 0]);
 
         harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, 2, 0]));
-        const zoomed = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
+        const zoomed = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(zoomed.validationError).toBeNull();
         expect(rgbaAt(zoomed.images[0], width, 200, 5)).toEqual(major);
         expect(rgbaAt(zoomed.images[0], width, 20, 5)).toEqual(minor);
         expect(rgbaAt(zoomed.images[0], width, 10, 5)).toEqual([0, 0, 0, 0]);
 
         harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, 0.01, 0]));
-        const distant = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
+        const distant = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(distant.validationError).toBeNull();
         expect(distant.images[0].every((value) => value === 0)).toBe(true);
     } finally {
@@ -377,26 +377,26 @@ test('Layer color 控制网格颜色与透明度，并以预乘颜色合成前�
     const width = 1000;
     try {
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
-        const transparentBase = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
+        const transparentBase = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(transparentBase.validationError).toBeNull();
         [7, 2, 1, 8].forEach((value, index) =>
             expectNearByte(rgbaAt(transparentBase.images[0], width, 100, 5)[index], value, 1));
         expect(rgbaAt(transparentBase.images[0], width, 55, 5)).toEqual([0, 0, 0, 0]);
 
-        const overGray = await renderLayers(harness, [GRAY_STAGE, PAPER_WGSL_SOURCE], width, 20);
+        const overGray = await renderLayers(harness, [GRAY_STAGE, GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(overGray.validationError).toBeNull();
         [69, 64, 63, 255].forEach((value, index) =>
             expectNearByte(rgbaAt(overGray.images[1], width, 100, 5)[index], value, 1));
         expect(rgbaAt(overGray.images[1], width, 55, 5)).toEqual(rgbaAt(overGray.images[0], width, 55, 5));
 
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 1]));
-        const fullAlpha = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
+        const fullAlpha = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(fullAlpha.validationError).toBeNull();
         [14, 3, 2, 17].forEach((value, index) =>
             expectNearByte(rgbaAt(fullAlpha.images[0], width, 100, 5)[index], value, 1));
 
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0, 0, 1, 0.5]));
-        const blue = await renderLayers(harness, [PAPER_WGSL_SOURCE], width, 20);
+        const blue = await renderLayers(harness, [GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(blue.validationError).toBeNull();
         const blueLine = rgbaAt(blue.images[0], width, 100, 5);
         expect(blueLine.slice(0, 2)).toEqual([0, 0]);
@@ -404,7 +404,7 @@ test('Layer color 控制网格颜色与透明度，并以预乘颜色合成前�
         expect(blueLine[3]).toBe(rgbaAt(transparentBase.images[0], width, 100, 5)[3]);
 
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0]));
-        const invisible = await renderLayers(harness, [GRAY_STAGE, PAPER_WGSL_SOURCE], width, 20);
+        const invisible = await renderLayers(harness, [GRAY_STAGE, GRAPH_PAPER_WGSL_SOURCE], width, 20);
         expect(invisible.validationError).toBeNull();
         expect(invisible.images[1]).toEqual(invisible.images[0]);
     } finally {
@@ -419,7 +419,7 @@ test('默认 Stroke 在透明底输出预乘颜色，AA 边缘无 straight-alpha
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
         // Layer color stays straight; the Shader premultiplies using alpha and coverage.
         harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
-        const { images, validationError } = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16);
+        const { images, validationError } = await renderLayers(harness, [DEFAULT_BRUSH_WGSL_SOURCE], width, 16);
         expect(validationError).toBeNull();
         expect(rgbaAt(images[0], width, 0, 8)).toEqual([0, 0, 0, 0]);
         const center = rgbaAt(images[0], width, 8, 8);
@@ -439,7 +439,7 @@ test('默认 Stroke 在真实 WebGPU 上恢复 gradient AA，局部评估并透�
         const width = 32;
         // Fragment (8, 8) lies at the center; a diagonal edge passes near (11, 11).
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
-        const { images, validationError } = await renderLayers(harness, [GRAY_STAGE, DEFAULT_WGSL_SOURCE], width, 16);
+        const { images, validationError } = await renderLayers(harness, [GRAY_STAGE, DEFAULT_BRUSH_WGSL_SOURCE], width, 16);
         expect(validationError).toBeNull();
         const previous = images[0];
         const output = images[1];

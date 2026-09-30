@@ -4,11 +4,13 @@
 import { expect, test } from 'vitest';
 
 import {
+    GRID_PAPER_SHADER_TEMPLATE_UUID,
     ShaderTemplateReadOnlyError,
     type ShaderTemplate,
     type ShaderTemplateRecord,
 } from './shader-template';
 import { ShaderTemplateManager } from './shader-template-manager';
+import { SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 import {
     UserShaderTemplateStore,
     type UserShaderTemplatePersistence,
@@ -75,6 +77,16 @@ test('returns complete source-tagged entries with systems first and sorted users
             source: 'user',
         },
     ]);
+});
+
+test('lists built-in templates in catalogue order before user initialization', () => {
+    const manager = new ShaderTemplateManager();
+
+    expect(manager.listTemplates()).toEqual(SYSTEM_SHADER_TEMPLATES.map((template) => ({ ...template, source: 'system' })));
+    expect(manager.getTemplate(GRID_PAPER_SHADER_TEMPLATE_UUID)).toEqual({
+        ...SYSTEM_SHADER_TEMPLATES[0],
+        source: 'system',
+    });
 });
 
 test('keeps systems visible when initialization fails and rejects the error', async () => {
@@ -152,6 +164,18 @@ test('manager owns system protection and UUID conflict checks', async () => {
     await userConflictManager.initialize();
     await expect(userConflictManager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 3 }))
         .rejects.toThrow(/already exists/);
+});
+
+test('protects the built-in grid paper template as read-only', async () => {
+    const manager = new ShaderTemplateManager({
+        userStore: new UserShaderTemplateStore({ persistence: persistence() }),
+    });
+    await manager.initialize();
+
+    await expect(manager.renameTemplate(GRID_PAPER_SHADER_TEMPLATE_UUID, 'Changed'))
+        .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
+    await expect(manager.deleteTemplate(GRID_PAPER_SHADER_TEMPLATE_UUID))
+        .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
 });
 
 test('manager rejects persisted records conflicting with any supplied system UUID', async () => {

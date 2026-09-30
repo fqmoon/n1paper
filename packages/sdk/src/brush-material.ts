@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import defaultWgslSource from './stroke.wgsl?raw';
+import defaultBrushWgslSource from './stroke.wgsl?raw';
+import graphPaperWgslSource from './paper.wgsl?raw';
 import { SHADER_API_VERSION } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
@@ -23,8 +24,10 @@ export interface BrushMaterial {
     setShaderSource(source: string): Promise<void>;
 }
 
-/** The complete built-in stroke shader used by the default renderer. */
-export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
+/** The complete built-in shader used by the default brush renderer. */
+export const DEFAULT_BRUSH_WGSL_SOURCE = defaultBrushWgslSource;
+/** The complete built-in graph paper shader used by the default Paper Layer. */
+export const GRAPH_PAPER_WGSL_SOURCE = graphPaperWgslSource;
 const MATERIAL_VERSION = 3 as const;
 
 interface PreparedShaderSource {
@@ -75,7 +78,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         type: 'wgsl',
         version: MATERIAL_VERSION,
         shaderApiVersion: SHADER_API_VERSION,
-        shaderSource: DEFAULT_WGSL_SOURCE,
+        shaderSource: DEFAULT_BRUSH_WGSL_SOURCE,
         shaderCompilationDiagnostics: Object.freeze([]),
         animationEnabled: false,
     };
