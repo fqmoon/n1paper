@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const runtime = vi.hoisted(() => ({
   rendererInit: vi.fn(),
+  rendererDestroy: vi.fn(),
   wasmVersion: '0.11.0',
   decodeLayerFile: null,
   layerImportCalls: 0,
@@ -33,6 +34,8 @@ vi.mock('./webgpu-renderer.ts', () => ({
   WebGPURenderer: class {
     constructor(canvas, onDeviceLost) {
       this.canvas = canvas;
+      canvas.width ??= 64;
+      canvas.height ??= 64;
       runtime.rendererDeviceLost = onDeviceLost;
     }
     async init() { runtime.rendererInit(); this.device = {}; this.context = {}; }
@@ -40,19 +43,23 @@ vi.mock('./webgpu-renderer.ts', () => ({
     getBaseTexture() { return {}; }
     clearCanvasTransparent() {}
     endFrame() {}
-    resize() {}
-    destroy() {}
+    resize(width, height) { this.canvas.width = width; this.canvas.height = height; }
+    destroy() { runtime.rendererDestroy(); }
   },
 }));
 
 vi.mock('./layer.ts', () => ({
   Layer: class {
-    constructor(_renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, _onBrushChange, onLayerColorChange) {
+    constructor(renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, onBrushChange, onLayerColorChange, assertCanModify) {
       if (runtime.createdLayers.length + 1 === runtime.layerCreateErrorAt) throw new Error('candidate creation failed');
       runtime.createdLayers.push(this);
-      this.persistTex = { index: runtime.createdLayers.length - 1 };
+      this.persistTex = { index: runtime.createdLayers.length - 1, width: renderer.canvas?.width ?? 64, height: renderer.canvas?.height ?? 64 };
       this.onMaterialChange = onMaterialChange;
+      this.onBrushChange = onBrushChange;
       this.onLayerColorChange = onLayerColorChange;
+      this.assertCanModify = assertCanModify;
+      this.file = layerFile(0);
+      this.destroyCalls = 0;
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.cleaned = false;
       this.brush = { type: 'brush', baseWidth: 0.01 };
@@ -74,19 +81,25 @@ vi.mock('./layer.ts', () => ({
         isUsingFallbackPipeline: () => this.usesFallbackPipeline,
         getShaderSource: () => this.shaderSource,
         setShaderSource: async (source) => {
+          this.assertCanModify?.();
           runtime.shaderSourceCalls += 1;
           if (runtime.shaderSourceErrorAt === runtime.shaderSourceCalls) throw new Error('shader source failed');
           if (runtime.shaderSourceGate) await runtime.shaderSourceGate;
+          if (this.cleaned) throw new Error('Layer has been destroyed');
+          this.assertCanModify?.();
           this.shaderSource = source;
           this.usesFallbackPipeline = runtime.fallbackShaderSources.includes(source);
+          this.animationEnabled = source.startsWith('animated');
+          this.onMaterialChange?.();
         },
       };
     }
     _isAnimationEnabled() { return this.animationEnabled; }
     getBrush() { return this.brush; }
-    setBrush(brush) { this.brush = brush; }
+    setBrush(brush) { this.assertCanModify?.(); this.brush = brush; this.onBrushChange?.(); }
     getColor() { return this.color; }
     setColor(color) {
+      this.assertCanModify?.();
       if (this.color === color) return;
       this.color = color;
       this.onLayerColorChange?.();
@@ -98,12 +111,21 @@ vi.mock('./layer.ts', () => ({
       this.animationEnabled = runtime.animationLayerImportCalls.includes(runtime.layerImportCalls);
       this.file = file;
       if (runtime.layerImportGate) await runtime.layerImportGate;
+      if (this.cleaned) throw new Error('Layer has been destroyed');
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
       return { shaderVersionWarning: runtime.layerImportWarnings[runtime.layerImportCalls - 1] ?? null };
     }
     exportLayerFile() { return this.file; }
-    destroy() { this.cleaned = true; }
-    resize() {}
+    destroy() {
+      if (this.cleaned) return;
+      this.cleaned = true;
+      this.destroyCalls += 1;
+    }
+    resize(width, height) {
+      if (!(width > 0 && height > 0)) throw new Error('Invalid texture size');
+      this.persistTex.width = width;
+      this.persistTex.height = height;
+    }
   },
 }));
 
@@ -117,6 +139,7 @@ import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
 
 beforeEach(() => {
   runtime.rendererInit.mockClear();
+  runtime.rendererDestroy.mockClear();
   runtime.wasmVersion = N1Paper.version;
   runtime.decodeLayerFile = decodeLayerFile;
   runtime.layerImportCalls = 0;
@@ -163,8 +186,11 @@ function installManager(paper, entries, activeId = null) {
 }
 
 function importEditor(bottomView = [0, 0, 1], topView = [0, 0, 1]) {
-  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
-  paper.renderer = { device: {}, context: {}, destroy() {} };
+  const paper = new N1Paper({ canvas: { width: 64, height: 64 }, wasmUrl: '/n1paper-core.wasm' });
+  paper.renderer = {
+    canvas: paper.canvas, device: {}, context: {}, destroy() {},
+    resize(width, height) { paper.canvas.width = width; paper.canvas.height = height; },
+  };
   paper.wasmModule = {};
   installManager(paper, [
     { id: 'bottom', layer: paper._createLayer() },
@@ -197,7 +223,7 @@ function fakeContinuousSource() {
 }
 
 function editor(count = 2) {
-  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
+  const paper = new N1Paper({ canvas: { width: 64, height: 64 }, wasmUrl: '/n1paper-core.wasm' });
   paper.renderer = { device: {}, context: {}, destroy() {} };
   paper.wasmModule = {};
   const calls = [];
@@ -232,6 +258,276 @@ function editor(count = 2) {
   paper.requestRender = () => {};
   return { paper, calls, strokeTargets };
 }
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((release) => { resolve = release; });
+  return { promise, resolve };
+}
+
+function gatedReplacement(paper, kind) {
+  const gate = deferred();
+  const before = runtime.createdLayers.length;
+  let pending;
+  if (kind === 'new') {
+    runtime.shaderSourceGate = gate.promise;
+    pending = paper.newPaper({ layers: [{ shaderSource: 'animated grid shader', color: 0x6b859eff }, {}], activeLayerIndex: 1 });
+  } else {
+    runtime.layerImportGate = gate.promise;
+    pending = paper.importPaperFile(encodePaperFile({ layers: [
+      { id: 'imported-bottom', file: layerFile(3) }, { id: 'imported-top', file: layerFile(4) },
+    ], activeLayerId: 'imported-top' }));
+  }
+  // Capture rejection immediately so destroy tests cannot produce unhandled promises.
+  const outcome = pending.then(() => null, (error) => error);
+  return { pending, outcome, release: gate.resolve, before };
+}
+
+for (const kind of ['new', 'import']) {
+  test(`${kind} 替换等待期间 resize，提交使用最新像素尺寸且没有提前通知`, async () => {
+    for (const [width, height] of [[128, 96], [32, 24]]) {
+      const paper = importEditor();
+      const original = paper.layers.items;
+      paper._compositor.contentDirtyFrom = null;
+      const events = [];
+      paper.addEventListener('contentchange', (event) => events.push(event));
+      paper.addEventListener('viewchange', (event) => events.push(event));
+      const operation = gatedReplacement(paper, kind);
+      expect(paper.layers.items).toEqual(original);
+      expect(paper._compositor.contentDirtyFrom).toBeNull();
+      expect(paper._compositor.animatedLayerCount).toBe(0);
+      expect(paper.requestRender).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
+
+      paper.resize(width, height);
+      expect(paper.canvas).toMatchObject({ width, height });
+      expect(events).toEqual([]);
+      operation.release();
+      await operation.pending;
+      expect(paper._layerManager.layers.every((layer) => layer.persistTex.width === width && layer.persistTex.height === height)).toBe(true);
+      expect(events.map((event) => event.source)).toEqual(kind === 'new' ? ['new', 'new'] : ['load', 'load']);
+      expect(paper.layers.active).toBe(paper.layers.items[1]);
+      expect(paper._replacement).toBeNull();
+      original.forEach((handle) => expect(() => handle.id).toThrow(/no longer valid/));
+      paper.destroy();
+    }
+  });
+
+  test(`${kind} 提交前 resize 失败时保留旧集合、handles、事件和编辑能力`, async () => {
+    const paper = importEditor();
+    const handles = paper.layers.items;
+    const previousManager = paper._layerManager;
+    const events = [];
+    paper.addEventListener('contentchange', (event) => events.push(event));
+    paper.addEventListener('viewchange', (event) => events.push(event));
+    paper._compositor.contentDirtyFrom = null;
+    const operation = gatedReplacement(paper, kind);
+    vi.spyOn(runtime.createdLayers[operation.before], 'resize').mockImplementationOnce(() => { throw new Error('candidate resize failed'); });
+    operation.release();
+    await expect(operation.pending).rejects.toThrow('candidate resize failed');
+    expect(paper._layerManager).toBe(previousManager);
+    expect(paper.layers.items).toEqual(handles);
+    expect(previousManager.layers.every((layer) => !layer.cleaned)).toBe(true);
+    expect(runtime.createdLayers.slice(operation.before).every((layer) => layer.cleaned && layer.destroyCalls === 1)).toBe(true);
+    expect(paper._compositor.contentDirtyFrom).toBeNull();
+    expect(paper.requestRender).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+    expect(paper._replacement).toBeNull();
+    expect(() => paper.exportPaperFile()).not.toThrow();
+    expect(() => handles[0].setColor(0x0000ffff)).not.toThrow();
+    paper.destroy();
+  });
+
+  test(`${kind} 等待期间拒绝冲突操作，保留只读、resize 和动画配置`, async () => {
+    const paper = importEditor();
+    const [bottom, top] = paper.layers.items;
+    const material = bottom.getBrushMaterial();
+    const operation = gatedReplacement(paper, kind);
+    const blocked = /replacement is in progress/;
+    for (const mutate of [
+      () => paper.beginStroke({ x: 0.5, y: 0.5, radius: 0.01 }),
+      () => paper.undo(), () => paper.redo(), () => paper.clearLayer(),
+      () => paper.pan(1, 1), () => paper.zoomAt(2, 0.5, 0.5), () => paper.setViewLinked(false),
+      () => paper.layers.add(), () => paper.layers.remove(top), () => paper.layers.move(top, 0),
+      () => paper.layers.activate(top), () => bottom.setEnabled(false),
+      () => bottom.setColor(bottom.getColor()), () => bottom.setBrush({ type: 'eraser' }),
+      () => paper.setBrush({ type: 'eraser' }), () => { paper.activeBrush = { type: 'eraser' }; },
+      () => paper.exportPaperFile(), () => paper.newPaper(),
+      () => paper.newPaper({ layers: [{}] }),
+    ]) expect(mutate).toThrow(blocked);
+    await expect(paper.layers.duplicate(bottom)).rejects.toThrow(blocked);
+    await expect(paper.importPaperFile(encodePaperFile({ layers: [{ id: 'other', file: layerFile(0) }] }))).rejects.toThrow(blocked);
+    await expect(material.setShaderSource('blocked shader')).rejects.toThrow(blocked);
+    expect(paper.layers.items).toEqual([bottom, top]);
+    expect(bottom.getColor()).toBe(0x000000ff);
+    expect(paper.isStrokeActive).toBe(false);
+    expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
+    expect(() => paper.setAnimationFrameRate(30)).not.toThrow();
+    expect(() => paper.resize(96, 80)).not.toThrow();
+    operation.release();
+    await operation.pending;
+    expect(paper._replacement).toBeNull();
+    expect(() => paper.layers.active.setColor(0x0000ffff)).not.toThrow();
+    paper.destroy();
+  });
+
+  test(`${kind} 等待期间 destroy 立即释放候选，恢复执行后不提交或创建后续层`, async () => {
+    const paper = importEditor();
+    const previousLayers = paper._layerManager.layers;
+    const handles = paper.layers.items;
+    const events = [];
+    paper.addEventListener('contentchange', (event) => events.push(event));
+    paper.addEventListener('viewchange', (event) => events.push(event));
+    const operation = gatedReplacement(paper, kind);
+    const createdCount = runtime.createdLayers.length;
+    const candidates = runtime.createdLayers.slice(operation.before);
+    paper.destroy();
+    expect(paper.destroyed).toBe(true);
+    expect(paper._replacement).toBeNull();
+    expect([...previousLayers, ...candidates].every((layer) => layer.cleaned && layer.destroyCalls === 1)).toBe(true);
+    expect(paper._layerManager.layers).toEqual([]);
+    handles.forEach((handle) => expect(() => handle.id).toThrow(/no longer valid/));
+    operation.release();
+    expect(await operation.outcome).toBeInstanceOf(Error);
+    expect(runtime.createdLayers).toHaveLength(createdCount);
+    expect(paper._layerManager.layers).toEqual([]);
+    expect(events).toEqual([]);
+    paper.destroy();
+    expect(candidates.every((layer) => layer.destroyCalls === 1)).toBe(true);
+  });
+}
+
+test('没有 Shader 的描述式新建也不能在 destroy 后提交', async () => {
+  const paper = importEditor();
+  const before = runtime.createdLayers.length;
+  const pending = paper.newPaper({ layers: [{}] });
+  const outcome = pending.catch((error) => error);
+  paper.destroy();
+  expect(await outcome).toBeInstanceOf(Error);
+  expect(paper._layerManager.layers).toEqual([]);
+  expect(runtime.createdLayers[before].destroyCalls).toBe(1);
+});
+
+test('描述式新建后续层构建失败，不提前改变事件、dirty 或动画状态', async () => {
+  const paper = importEditor();
+  const handles = paper.layers.items;
+  paper._compositor.contentDirtyFrom = null;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+  const scheduler = vi.spyOn(paper._renderScheduler, 'createContinuousSource');
+  paper.setAnimationFrameRate(30);
+  runtime.shaderSourceErrorAt = runtime.shaderSourceCalls + 2;
+  await expect(paper.newPaper({ layers: [
+    { shaderSource: 'animated grid shader', color: 0x6b859eff }, { shaderSource: 'failing shader' },
+  ] })).rejects.toThrow('shader source failed');
+  expect(paper.layers.items).toEqual(handles);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.animatedLayerCount).toBe(0);
+  expect(scheduler).not.toHaveBeenCalled();
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(events).toEqual([]);
+  expect(paper._replacement).toBeNull();
+  await expect(handles[0].getBrushMaterial().setShaderSource('recovered shader')).resolves.toBeUndefined();
+  expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
+  paper.destroy();
+});
+
+test('新建成功通知前已解除保护，监听者可导出完整的新集合', async () => {
+  const paper = importEditor();
+  const exported = [];
+  paper.addEventListener('contentchange', (event) => {
+    if (event.source === 'new') exported.push(decodePaperFile(paper.exportPaperFile()));
+  });
+  await paper.newPaper({ layers: [{ shaderSource: 'grid shader' }, {}], activeLayerIndex: 1 });
+  expect(exported).toHaveLength(1);
+  expect(exported[0].layers.map(({ id }) => id)).toEqual(paper.layers.items.map(({ id }) => id));
+  expect(exported[0].activeLayerId).toBe(paper.layers.active.id);
+  paper.destroy();
+});
+
+test('前一次替换的 finally 不解除成功事件监听者启动的新替换', async () => {
+  const paper = importEditor();
+  const gate = deferred();
+  let nested;
+  paper.addEventListener('contentchange', (event) => {
+    if (event.source !== 'new' || nested) return;
+    runtime.shaderSourceGate = gate.promise;
+    nested = paper.newPaper({ layers: [{ shaderSource: 'nested shader' }] });
+  });
+  await paper.newPaper({ layers: [{ shaderSource: 'first shader' }] });
+  expect(nested).toBeInstanceOf(Promise);
+  expect(() => paper.newPaper()).toThrow(/replacement is in progress/);
+  gate.resolve();
+  await nested;
+  expect(paper.layers.active.getBrushMaterial().getShaderSource()).toBe('nested shader');
+  expect(paper._replacement).toBeNull();
+  paper.destroy();
+});
+
+test('旧 Layer 清理失败不拒绝已成功采用的新 Paper，并继续清理其他旧 Layer', async () => {
+  const paper = importEditor();
+  const previous = paper._layerManager.layers;
+  const error = new Error('old Layer cleanup failed');
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(previous[0], 'destroy').mockImplementationOnce(() => {
+    previous[0].cleaned = true;
+    previous[0].destroyCalls += 1;
+    throw error;
+  });
+  try {
+    await expect(paper.newPaper({ layers: [{}] })).resolves.toBeUndefined();
+    expect(previous.every((layer) => layer.cleaned && layer.destroyCalls === 1)).toBe(true);
+    expect(report).toHaveBeenCalledWith('Failed to release previous Paper Layers', error);
+    expect(paper.layers.items).toHaveLength(1);
+    expect(paper._replacement).toBeNull();
+  } finally {
+    report.mockRestore();
+    paper.destroy();
+  }
+});
+
+test('初始化描述不会提前通知；失败释放候选与 renderer', async () => {
+  const gate = deferred();
+  runtime.shaderSourceGate = gate.promise;
+  const paper = new N1Paper({
+    canvas: { width: 64, height: 64, clientWidth: 64, clientHeight: 64 }, wasmUrl: '/n1paper-core.wasm',
+    layers: [{ shaderSource: 'animated grid shader', color: 0x6b859eff }, { shaderSource: 'failing shader' }],
+  });
+  runtime.shaderSourceErrorAt = 2;
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper.addEventListener('viewchange', (event) => events.push(event));
+  const pending = paper.init();
+  const outcome = pending.catch((error) => error);
+  await vi.waitFor(() => expect(runtime.shaderSourceCalls).toBe(1));
+  expect(paper._layerManager.layers).toEqual([]);
+  expect(paper._renderScheduler.hasPendingFrame).toBe(false);
+  expect(events).toEqual([]);
+  gate.resolve();
+  expect(await outcome).toMatchObject({ message: 'shader source failed' });
+  expect(runtime.createdLayers.every((layer) => layer.cleaned && layer.destroyCalls === 1)).toBe(true);
+  expect(runtime.rendererDestroy).toHaveBeenCalledOnce();
+  expect(events).toEqual([]);
+  expect(paper.destroyed).toBe(true);
+});
+
+test('初始化候选等待期间 destroy 后不得继续配置或采用 Layer', async () => {
+  const gate = deferred();
+  runtime.shaderSourceGate = gate.promise;
+  const paper = new N1Paper({
+    canvas: { width: 64, height: 64 }, wasmUrl: '/n1paper-core.wasm',
+    layers: [{ shaderSource: 'first shader' }, { shaderSource: 'second shader' }],
+  });
+  const outcome = paper.init().catch((error) => error);
+  await vi.waitFor(() => expect(runtime.shaderSourceCalls).toBe(1));
+  paper.destroy();
+  expect(runtime.createdLayers.every((layer) => layer.cleaned && layer.destroyCalls === 1)).toBe(true);
+  gate.resolve();
+  expect(await outcome).toBeInstanceOf(Error);
+  expect(runtime.shaderSourceCalls).toBe(1);
+  expect(paper._layerManager.layers).toEqual([]);
+});
 
 test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
   expect(() => new N1Paper()).toThrow('N1Paper.create requires a canvas');

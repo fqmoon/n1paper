@@ -339,6 +339,47 @@ test('Layer Color validates u32, updates its uniform, and notifies Paper', () =>
     layer.destroy();
 });
 
+test('Layer 颜色与 Brush 修改遵守可修改保护；standalone Layer 默认不受保护', () => {
+    let allowed = true;
+    const assertCanModify = vi.fn(() => {
+        if (!allowed) throw new Error('Layer is being replaced');
+    });
+    const protectedLayer = new Layer(
+        mockRenderer, device, mockContext, mockWasmModule,
+        undefined, undefined, undefined, undefined, assertCanModify,
+    );
+    const standaloneLayer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const protectedBrush = new Brush({ name: 'Protected', baseWidth: 0.02 });
+    const rejectedBrush = new Brush({ name: 'Rejected', baseWidth: 0.03 });
+    const standaloneBrush = new Brush({ name: 'Standalone', baseWidth: 0.04 });
+    try {
+        protectedLayer.setColor(0x12345678);
+        protectedLayer.setBrush(protectedBrush);
+        allowed = false;
+
+        expect(() => protectedLayer.setColor(0x87654321)).toThrow('Layer is being replaced');
+        expect(() => protectedLayer.setBrush(rejectedBrush)).toThrow('Layer is being replaced');
+        expect(protectedLayer.getColor()).toBe(0x12345678);
+        expect(protectedLayer.getBrush()).toBe(protectedBrush);
+
+        standaloneLayer.strokeStart(0.5, 0.5, 0.005, mockBrush);
+        expect(() => standaloneLayer.setColor(0xabcdef01)).not.toThrow();
+        expect(() => standaloneLayer.setBrush(standaloneBrush)).not.toThrow();
+        expect(standaloneLayer.getColor()).toBe(0xabcdef01);
+        expect(standaloneLayer.getBrush()).toBe(standaloneBrush);
+        standaloneLayer.strokeCancel();
+
+        allowed = true;
+        protectedLayer.setColor(0x87654321);
+        protectedLayer.setBrush(rejectedBrush);
+        expect(protectedLayer.getColor()).toBe(0x87654321);
+        expect(protectedLayer.getBrush()).toBe(rejectedBrush);
+    } finally {
+        protectedLayer.destroy();
+        standaloneLayer.destroy();
+    }
+});
+
 test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     expect(layer._renderFullRebuild()).toBe(true);

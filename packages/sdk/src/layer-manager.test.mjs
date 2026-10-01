@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { LayerManager } from './layer-manager.ts';
 
@@ -21,6 +21,32 @@ test('LayerManager 创建具有唯一稳定 ID 的初始集合并封装其可变
   expect(manager.activeId).toBe('layer-0');
   expect(manager.activeIndex).toBe(0);
   expect(() => manager.createInitial()).toThrow(/already been initialized/);
+});
+
+test('LayerManager 初始构造失败时尝试释放所有候选，并保留构造错误', () => {
+  const created = [];
+  const creationError = new Error('candidate creation failed');
+  const cleanupError = new Error('candidate cleanup failed');
+  let nextId = 0;
+  const manager = new LayerManager((id) => {
+    if (created.length === 3) throw creationError;
+    const layer = createLayer(id);
+    if (created.length === 2) layer.destroy = () => { layer.destroyed += 1; throw cleanupError; };
+    created.push(layer);
+    return layer;
+  }, () => `layer-${nextId++}`);
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(() => manager.createInitial(4)).toThrow(creationError);
+    expect(created.map((layer) => layer.destroyed)).toEqual([1, 1, 1]);
+    expect(manager.entries).toEqual([]);
+    expect(manager.activeId).toBeNull();
+    expect(report).toHaveBeenCalledWith('Failed to release initial Layer candidate', cleanupError);
+    expect(() => manager.destroy()).not.toThrow();
+    expect(created.map((layer) => layer.destroyed)).toEqual([1, 1, 1]);
+  } finally {
+    report.mockRestore();
+  }
 });
 
 test('LayerManager 从完整条目构造时默认启用省略 enabled 的旧式条目', () => {
@@ -48,6 +74,25 @@ test('LayerManager 从完整条目构造时按存在的当前 ID 选择图层', 
   expect(first.destroyed).toBe(1);
   expect(second.destroyed).toBe(1);
   expect(manager.entries).toEqual([]);
+});
+
+test('LayerManager 清理某层失败仍释放其他层，并且不重复接管已释放资源', () => {
+  const first = createLayer('first');
+  const second = createLayer('second');
+  const failure = new Error('first cleanup failed');
+  first.destroy = () => { first.destroyed += 1; throw failure; };
+  const manager = LayerManager.fromEntries((id) => createLayer(id), [
+    { id: 'first', layer: first }, { id: 'second', layer: second },
+  ]);
+
+  expect(() => manager.destroy()).toThrow(failure);
+  expect(first.destroyed).toBe(1);
+  expect(second.destroyed).toBe(1);
+  expect(manager.entries).toEqual([]);
+  expect(manager.activeId).toBeNull();
+  expect(() => manager.destroy()).not.toThrow();
+  expect(first.destroyed).toBe(1);
+  expect(second.destroyed).toBe(1);
 });
 
 test('LayerManager 从完整条目构造时在当前 ID 不存在时回退首层', () => {

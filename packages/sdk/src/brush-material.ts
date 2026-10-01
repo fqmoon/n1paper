@@ -35,6 +35,7 @@ interface PreparedShaderSource {
 
 interface BrushMaterialOwner {
     assertAlive(): void;
+    assertCanModify?(): void;
     isStrokeActive(): boolean;
     prepareShaderSource?(source: string): PreparedShaderSource | Promise<PreparedShaderSource>;
     commitShaderSource?(source: string, candidate: unknown): void;
@@ -104,6 +105,11 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     }
 
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void> {
+        try {
+            this._owner.assertCanModify?.();
+        } catch (error) {
+            return Promise.reject(error);
+        }
         const pending = this._pendingDefinition.then(() => this._applyDefinition(update));
         this._pendingDefinition = pending.catch(() => undefined);
         return pending;
@@ -111,6 +117,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
 
     private async _applyDefinition(update: BrushMaterialDefinitionUpdate): Promise<void> {
         this._owner.assertAlive();
+        this._owner.assertCanModify?.();
         if (!isPlainObject(update)) fail('definition update must be an object');
         for (const key of Object.keys(update)) {
             if (key !== 'shaderSource') fail(`definition update field ${key} is not supported`);
@@ -133,6 +140,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         } else await this._owner.updateShaderSource?.(shaderSource);
 
         this._owner.assertAlive();
+        this._owner.assertCanModify?.();
         if (this._owner.isStrokeActive()) throw new Error('Cannot modify BrushMaterial while a stroke is active');
         this._owner.commitShaderSource?.(shaderSource, candidate);
         this._state.shaderSource = shaderSource;

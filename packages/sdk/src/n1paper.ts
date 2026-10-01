@@ -141,7 +141,21 @@ function createRuntimeExports(core: N1PaperCoreModule): N1PaperRuntimeExports {
   }) as unknown as N1PaperRuntimeExports;
 }
 
-/** A DOM-independent PAPER editor. */
+/** Owns temporary resources until they are adopted or the operation ends. */
+interface PaperReplacement {
+  releaseCandidates: (() => void) | null;
+}
+
+/**
+ * A DOM-independent PAPER editor.
+ *
+ * While an asynchronous newPaper() or importPaperFile() replacement is pending,
+ * drawing, history/view changes, Layer mutations (including Brush/Material
+ * updates), export, and further new/import/duplicate requests are rejected.
+ * Reads, resize(), animation frame-rate configuration, and destroy() remain
+ * available. Replacement notifications run after the new collection is fully
+ * adopted and the protection is released, so listeners can export it.
+ */
 export class N1Paper {
   static version = SDK_VERSION;
 
@@ -164,6 +178,7 @@ export class N1Paper {
   private _strokeBrush: Brush | null;
   private readonly _newPaperOptions: NewPaperOptions;
   private _viewLinked = true;
+  private _replacement: PaperReplacement | null = null;
   destroyed: boolean;
 
   static async create(options: N1PaperOptions): Promise<N1Paper> {
@@ -204,22 +219,38 @@ export class N1Paper {
   }
 
   async init() {
-    const origin = await createWasmModule({
-      locateFile: (name) => name.endsWith('.wasm') ? this.wasmUrl : name,
-    });
-    const wasmVersion = origin.UTF8ToString(origin._sd_get_version());
-    if (wasmVersion !== N1Paper.version) {
-      throw new Error(`N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM ${wasmVersion}`);
+    const manager = new LayerManager<Layer>(() => this._createLayer());
+    const replacement = this._beginReplacement(() => manager.destroy());
+    try {
+      const origin = await createWasmModule({
+        locateFile: (name) => name.endsWith('.wasm') ? this.wasmUrl : name,
+      });
+      this._assertReplacement(replacement);
+      const wasmVersion = origin.UTF8ToString(origin._sd_get_version());
+      if (wasmVersion !== N1Paper.version) {
+        throw new Error(`N1Paper SDK/WASM version mismatch: SDK ${N1Paper.version}, WASM ${wasmVersion}`);
+      }
+      this.wasmVersion = wasmVersion;
+      this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
+      this.renderer = new WebGPURenderer(this.canvas, (info) => this._handleDeviceLost(info));
+      await this.renderer.init();
+      this._assertReplacement(replacement);
+      // Initial Layers are private until the entire description is ready.
+      await this._populateLayers(manager, this._newPaperOptions, replacement);
+      this._adoptLayerManager(manager, replacement);
+      this.resize();
+    } catch (error) {
+      this._finishReplacement(replacement);
+      // A failed create() does not expose a Paper the caller could destroy.
+      try {
+        // Renderer initialization may have settled after an earlier destroy().
+        if (this.destroyed) this.renderer?.destroy();
+        else this.destroy();
+      } catch (cleanupError) { console.error(cleanupError); }
+      throw error;
+    } finally {
+      this._finishReplacement(replacement);
     }
-    this.wasmVersion = wasmVersion;
-    this.wasmModule = { instance: { exports: createRuntimeExports(origin) } };
-    this.renderer = new WebGPURenderer(this.canvas, (info) => this._handleDeviceLost(info));
-    await this.renderer.init();
-    // The initial collection may be described by the caller; every other
-    // creation path goes through newPaper().
-    await this._populateLayers(this._layerManager, this._newPaperOptions);
-    this._createPaperLayers();
-    this.resize();
   }
 
   addEventListener(type: PaperEventType, listener: PaperEventListener): void {
@@ -275,18 +306,25 @@ export class N1Paper {
       this.wasmModule,
       () => this._activeStroke,
       () => {
+        if (!this._isCommittedLayer(layer)) return;
         this._invalidateLayer(layer);
         this._syncDynamicLayerState();
         this.requestRender();
         this._dispatchEvent('contentchange', 'material');
       },
       () => {
+        if (!this._isCommittedLayer(layer)) return;
         this._dispatchEvent('contentchange', 'brush');
       },
       () => {
+        if (!this._isCommittedLayer(layer)) return;
         this._invalidateLayer(layer);
         this.requestRender();
         this._dispatchEvent('contentchange', 'layer-color');
+      },
+      () => {
+        this._assertNotDestroyed();
+        if (this._isCommittedLayer(layer)) this._assertNoReplacement();
       },
     );
     return layer;
@@ -324,58 +362,87 @@ export class N1Paper {
   private _createDefaultLayers(manager: LayerManager<Layer>): void {
     manager.createInitial(1);
   }
-  /**
-   * Fills an empty manager from a fresh-Paper description. A failed build
-   * releases its candidates so the caller keeps its previous collection.
-   */
-  private async _populateLayers(manager: LayerManager<Layer>, options: NewPaperOptions): Promise<void> {
+  /** Fills a private collection; the replacement owns failure cleanup. */
+  private async _populateLayers(manager: LayerManager<Layer>, options: NewPaperOptions, replacement: PaperReplacement): Promise<void> {
+    this._assertReplacement(replacement);
     const specs = options.layers;
-    try {
-      if (specs === undefined) {
-        this._createDefaultLayers(manager);
-        return;
-      }
-      manager.createInitial(specs.length);
-      const layers = manager.layers;
-      for (let index = 0; index < specs.length; index += 1) {
-        const { color, shaderSource } = specs[index];
-        // A description sets only what it names; everything else keeps its Layer default.
-        if (color !== undefined) layers[index].setColor(color);
-        if (shaderSource !== undefined) await layers[index].getBrushMaterial().setShaderSource(shaderSource);
-      }
-      manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0]);
-    } catch (error) {
-      manager.destroy();
-      throw error;
-    }
-  }
-  private _createDefaultLayerManager(): LayerManager<Layer> {
-    const manager = new LayerManager<Layer>(() => this._createLayer());
-    try {
+    if (specs === undefined) {
       this._createDefaultLayers(manager);
-    } catch (error) {
-      manager.destroy();
-      throw error;
+      return;
     }
-    return manager;
+    manager.createInitial(specs.length);
+    const layers = manager.layers;
+    for (let index = 0; index < specs.length; index += 1) {
+      this._assertReplacement(replacement);
+      const { color, shaderSource } = specs[index];
+      if (color !== undefined) layers[index].setColor(color);
+      if (shaderSource !== undefined) {
+        await layers[index].getBrushMaterial().setShaderSource(shaderSource);
+        this._assertReplacement(replacement);
+      }
+    }
+    manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0]);
   }
-  /** Adopts a fully built collection and releases the previous one. */
-  private _replaceLayerManager(nextManager: LayerManager<Layer>): void {
+
+  private _beginReplacement(releaseCandidates: () => void): PaperReplacement {
+    this._assertNotDestroyed();
+    this._assertNoReplacement();
+    const replacement = { releaseCandidates };
+    this._replacement = replacement;
+    return replacement;
+  }
+
+  private _assertReplacement(replacement: PaperReplacement): void {
+    this._assertNotDestroyed();
+    if (this._replacement !== replacement) throw new Error('Paper replacement is no longer current');
+  }
+
+  private _finishReplacement(replacement: PaperReplacement): void {
+    const release = replacement.releaseCandidates;
+    replacement.releaseCandidates = null;
+    try {
+      release?.();
+    } catch (error) {
+      console.error('Failed to release Paper candidates', error);
+    } finally {
+      if (this._replacement === replacement) this._replacement = null;
+    }
+  }
+
+  /** Performs fallible texture updates before changing the public collection. */
+  private _adoptLayerManager(nextManager: LayerManager<Layer>, replacement: PaperReplacement): void {
+    this._assertReplacement(replacement);
+    const { width, height } = this.canvas;
+    nextManager.layers.forEach((layer) => layer.resize(width, height));
+    this._assertReplacement(replacement);
     const previousManager = this._layerManager;
     this._layerManager = nextManager;
+    replacement.releaseCandidates = null; // Ownership has moved to the Paper.
     for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
     this._paperLayers.clear(); this._paperLayerStates.clear();
     this._createPaperLayers();
-    previousManager.destroy();
     this._viewLinked = true;
     this.invalidateFrom(0);
-    this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
+    // Cleanup failures must not report an adopted Paper as a failed build.
+    try { previousManager.destroy(); } catch (error) { console.error('Failed to release previous Paper Layers', error); }
+    this._finishReplacement(replacement);
   }
-  /** Builds a described collection, then adopts it; nothing is replaced on failure. */
+
+  /** Builds a described collection, then adopts it; nothing is replaced on build failure. */
   private async _replaceLayersFromOptions(options: NewPaperOptions): Promise<void> {
     const manager = new LayerManager<Layer>(() => this._createLayer());
-    await this._populateLayers(manager, options);
-    this._replaceLayerManager(manager);
+    const replacement = this._beginReplacement(() => manager.destroy());
+    try {
+      await this._populateLayers(manager, options, replacement);
+      this._adoptLayerManager(manager, replacement);
+      this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
+    } finally {
+      this._finishReplacement(replacement);
+    }
+  }
+
+  private _isCommittedLayer(layer: Layer): boolean {
+    return !this.destroyed && this._layerManager.layers.includes(layer);
   }
   private _createPaperLayers(): void {
     this._paperLayers = new Map(this._layerManager.entries.map(({ id, layer }) => [id, this._createPaperLayer(id, layer)]));
@@ -557,11 +624,15 @@ export class N1Paper {
   }
 
   setBrush(brush: Brush): void {
+    this._assertNotDestroyed();
+    this._assertNoReplacement();
     if (!brush) throw new TypeError('Brush is required');
     this._activeRuntimeLayer().setBrush(brush);
   }
 
   beginStroke(sample: StrokeSample, brush?: Brush): void {
+    this._assertNotDestroyed();
+    this._assertNoReplacement();
     if (this._activeStroke) throw new Error('A stroke is already active');
     brush ??= this.activeBrush ?? undefined;
     if (!this._activeRuntimeLayer() || !brush) throw new Error('Set both an active layer and Brush before drawing');
@@ -713,13 +784,31 @@ export class N1Paper {
     this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.invalidateFrom(0); this.requestRender();
   }
 
+  /**
+   * Replaces the current Paper with a fresh one and invalidates its old Layer handles.
+   * Returns synchronously when layers are omitted; otherwise await the returned
+   * Promise before using or exporting the new Paper. Invalid options throw
+   * synchronously; a failed asynchronous build rejects without replacing the old
+   * contents or handles, and emits no replacement notifications.
+   * Shader compilation diagnostics preserve the source with fallback rendering
+   * and do not reject the build. Success emits content/view changes with source 'new'.
+   * @see N1Paper for operations allowed while replacement is pending.
+   */
   newPaper(options: NewPaperOptions = {}): void | Promise<void> {
     this._assertIdle();
     const fresh = copyNewPaperOptions(options);
     // A plain collection is still replaced synchronously; a described one has
     // to compile every Layer it names before it can be adopted.
     if (fresh.layers === undefined) {
-      this._replaceLayerManager(this._createDefaultLayerManager());
+      const manager = new LayerManager<Layer>(() => this._createLayer());
+      const replacement = this._beginReplacement(() => manager.destroy());
+      try {
+        this._createDefaultLayers(manager);
+        this._adoptLayerManager(manager, replacement);
+        this.requestRender(); this._dispatchEvent('contentchange', 'new'); this._dispatchEvent('viewchange', 'new');
+      } finally {
+        this._finishReplacement(replacement);
+      }
       return;
     }
     return this._replaceLayersFromOptions(fresh);
@@ -741,17 +830,32 @@ export class N1Paper {
     return encodePaperFile({ layers, activeLayerId: this._layerManager.activeId });
   }
 
+  /**
+   * Imports a PAPER file, replacing the current contents only after the whole
+   * file is ready. A rejected import preserves the old contents and Layer handles
+   * and emits no replacement notifications. Shader compilation diagnostics keep
+   * the stored source with fallback rendering and do not reject the import.
+   * Success invalidates old handles and emits a content change with source 'load';
+   * a view change with the same source is emitted only when the view changes.
+   * @see N1Paper for operations allowed while replacement is pending.
+   */
   async importPaperFile(input: unknown): Promise<PaperImportResult> {
     this._assertIdle();
     const { layers, activeLayerId } = decodePaperFile(input);
     const candidates: { id: LayerId; layer: Layer; enabled: boolean }[] = [];
     const shaderVersionWarnings: PaperShaderVersionWarning[] = [];
-    let nextManager: LayerManager<Layer> | null = null;
+    const replacement = this._beginReplacement(() => {
+      for (const { layer } of candidates.splice(0).reverse()) {
+        try { layer.destroy(); } catch (error) { console.error('Failed to release Paper candidate Layer', error); }
+      }
+    });
     try {
       for (const { id, file, enabled } of layers) {
+        this._assertReplacement(replacement);
         const layer = this._createLayer();
         candidates.push({ id, layer, enabled });
         const result: LayerImportResult = await layer.importLayerFile(file);
+        this._assertReplacement(replacement);
         if (result?.shaderVersionWarning) {
           shaderVersionWarnings.push(Object.freeze({
             layerId: id,
@@ -760,33 +864,25 @@ export class N1Paper {
           }));
         }
       }
-      nextManager = LayerManager.fromEntries(
+      const nextManager = LayerManager.fromEntries(
         () => this._createLayer(),
         candidates,
         activeLayerId ?? this._layerManager.activeId,
       );
-    } catch (error) {
-      if (nextManager) nextManager.destroy();
-      else candidates.reverse().forEach((entry) => entry.layer.destroy());
-      throw error;
+      replacement.releaseCandidates = () => nextManager.destroy();
+      const previousManager = this._layerManager;
+      const previousLayersById = new Map(previousManager.entries.map(({ id, layer }) => [id, layer]));
+      const viewChanged = previousManager.activeId !== nextManager.activeId || candidates.some(({ id, layer }) => {
+        const previousLayer = previousLayersById.get(id);
+        return !previousLayer || !Viewer.isEqual(layer.viewer, previousLayer.viewer);
+      });
+      this._adoptLayerManager(nextManager, replacement);
+      this.requestRender(); this._dispatchEvent('contentchange', 'load');
+      if (viewChanged) this._dispatchEvent('viewchange', 'load');
+      return Object.freeze({ shaderVersionWarnings: Object.freeze(shaderVersionWarnings) });
+    } finally {
+      this._finishReplacement(replacement);
     }
-    if (!nextManager) throw new Error('Failed to create imported Layer collection');
-    const previousManager = this._layerManager;
-    const previousLayersById = new Map(previousManager.entries.map(({ id, layer }) => [id, layer]));
-    const viewChanged = previousManager.activeId !== nextManager.activeId || candidates.some(({ id, layer }) => {
-      const previousLayer = previousLayersById.get(id);
-      return !previousLayer || !Viewer.isEqual(layer.viewer, previousLayer.viewer);
-    });
-    this._layerManager = nextManager;
-    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
-    this._paperLayers.clear(); this._paperLayerStates.clear();
-    this._createPaperLayers();
-    previousManager.destroy();
-    this._viewLinked = true;
-    this.invalidateFrom(0);
-    this.requestRender(); this._dispatchEvent('contentchange', 'load');
-    if (viewChanged) this._dispatchEvent('viewchange', 'load');
-    return Object.freeze({ shaderVersionWarnings: Object.freeze(shaderVersionWarnings) });
   }
 
   requestRender() {
@@ -804,21 +900,39 @@ export class N1Paper {
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
 
-  private _assertReady(): void {
+  private _assertNotDestroyed(): void {
     if (this.destroyed) throw new Error('N1Paper has been destroyed');
+  }
+  private _assertNoReplacement(): void {
+    if (this._replacement) throw new Error('Cannot change editor state while a Paper replacement is in progress');
+  }
+  private _assertReady(): void {
+    this._assertNotDestroyed();
     if (!this.renderer || !this.wasmModule || !this._layerManager.activeLayer) throw new Error('N1Paper has not been initialized');
   }
-  _assertIdle() { this._assertReady(); if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active'); }
+  _assertIdle() {
+    this._assertReady();
+    this._assertNoReplacement();
+    if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active');
+  }
+  /**
+   * Releases resources and invalidates Layer handles. An in-flight replacement
+   * cannot commit after destruction and its Promise rejects. Safe to call again.
+   */
   destroy() {
     if (this.destroyed) return;
-    this._renderScheduler.stop();
-    this._continuousRenderSource?.release();
-    this._continuousRenderSource = null;
-    if (this._activeStroke) this.cancelStroke();
-    for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
-    this._paperLayers.clear(); this._paperLayerStates.clear();
-    this._layerManager.destroy();
-    this.renderer?.destroy();
-    this.destroyed = true;
+    // End a stroke while its Layer is still usable, then prevent reentrant work.
+    try { if (this._activeStroke) this.cancelStroke(); }
+    finally {
+      this.destroyed = true;
+      this._renderScheduler.stop();
+      this._continuousRenderSource?.release();
+      this._continuousRenderSource = null;
+      if (this._replacement) this._finishReplacement(this._replacement);
+      for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
+      this._paperLayers.clear(); this._paperLayerStates.clear();
+      try { this._layerManager.destroy(); }
+      finally { this.renderer?.destroy(); }
+    }
   }
 }

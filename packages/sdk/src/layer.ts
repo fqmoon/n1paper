@@ -86,6 +86,7 @@ export class Layer {
     private _unindexedPointCount = 0;
     private destroyed = false;
     private readonly _isPaperStrokeActive: () => boolean;
+    private readonly _assertCanModify?: () => void;
     private readonly _onMaterialChange?: () => void;
     private readonly _onBrushChange?: () => void;
     private readonly _onLayerColorChange?: () => void;
@@ -101,11 +102,13 @@ export class Layer {
         onMaterialChange?: () => void,
         onBrushChange?: () => void,
         onLayerColorChange?: () => void,
+        assertCanModify?: () => void,
     ) {
         this.renderer = renderer;
         this.device = device;
         this.wasmModule = wasmModule;
         this._brush = new Brush();
+        this._assertCanModify = assertCanModify;
         this._onMaterialChange = onMaterialChange;
         this._onBrushChange = onBrushChange;
         this._onLayerColorChange = onLayerColorChange;
@@ -114,6 +117,7 @@ export class Layer {
         ));
         this._brushMaterial = createBrushMaterial({
             assertAlive: () => this._assertAlive(),
+            assertCanModify: () => this._assertCanModify?.(),
             isStrokeActive: () => this._isPaperStrokeActive(),
             prepareShaderSource: async (source) => {
                 const prepared = await this._prepareStrokePipeline(source);
@@ -221,6 +225,7 @@ export class Layer {
         if (!Number.isSafeInteger(color) || color < 0 || color > 0xffffffff) {
             throw new TypeError('Layer color must be a u32');
         }
+        this._assertCanModify?.();
         if (color === this._color) return;
         this._writeLayerColorUniform(color);
         this._color = color;
@@ -246,6 +251,7 @@ export class Layer {
     setBrush(brush: Brush): void {
         this._assertAlive();
         if (!brush) throw new TypeError('Brush is required');
+        this._assertCanModify?.();
         this._brush = brush;
         this._onBrushChange?.();
     }

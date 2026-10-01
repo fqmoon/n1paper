@@ -15,6 +15,12 @@ import { usePaperWorkspace, type PaperLoadState } from './use-paper-workspace';
 
 const emptyPaperImportResult = (): PaperImportResult => ({ shaderVersionWarnings: [] });
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
 let reactRoot: Root | undefined;
 
 function renderHook(workspace: PaperWorkspace, paper: {
@@ -231,6 +237,110 @@ test('restores the previous canvas when selecting or creating a Paper fails', as
   expect(createPaper).toHaveBeenLastCalledWith(new Uint8Array([4]));
   expect(imported).toHaveBeenLastCalledWith(new Uint8Array([9]));
   expect(runtimeBytes).toEqual(new Uint8Array([9]));
+});
+
+test('waits for described new Paper initialization before exporting it for persistence', async () => {
+  let currentPaperId = 'broken';
+  let runtimeBytes = new Uint8Array([0]);
+  const initialization = deferred<void>();
+  const initializationStarted = deferred<void>();
+  const operationFinished = deferred<void>();
+  const exported = vi.fn(() => new Uint8Array(runtimeBytes));
+  const createPaper = vi.fn(async (bytes: Uint8Array) => {
+    currentPaperId = 'new';
+    expect(bytes).toEqual(new Uint8Array([4]));
+    return { id: 'new', name: 'New' };
+  });
+  const workspace = {
+    listPapers: async () => [{ id: 'broken', name: 'Broken' }, { id: 'new', name: 'New' }],
+    getCurrentPaperId: () => currentPaperId,
+    createPaper,
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const newPaper = vi.fn(() => {
+    initializationStarted.resolve(undefined);
+    return initialization.promise;
+  });
+  const hook = renderHook(workspace, {
+    exportPaperFile: exported,
+    importPaperFile: vi.fn(async () => emptyPaperImportResult()),
+    newPaper,
+  }, autosave, undefined, undefined, 'failed', async (operation) => {
+    try {
+      await operation();
+    } finally {
+      operationFinished.resolve(undefined);
+    }
+  });
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.createPaper());
+  await act(async () => { await initializationStarted.promise; });
+
+  expect(exported).not.toHaveBeenCalled();
+  expect(createPaper).not.toHaveBeenCalled();
+
+  runtimeBytes = new Uint8Array([4]);
+  initialization.resolve(undefined);
+  await act(async () => { await operationFinished.promise; });
+
+  expect(exported).toHaveBeenCalledOnce();
+  expect(createPaper).toHaveBeenCalledWith(new Uint8Array([4]));
+  expect(currentPaperId).toBe('new');
+});
+
+test('rolls back the previous Paper when persistence fails after async new Paper succeeds', async () => {
+  let currentPaperId = 'one';
+  let runtimeBytes = new Uint8Array([9]);
+  const initialization = deferred<void>();
+  const initializationStarted = deferred<void>();
+  const operationFinished = deferred<void>();
+  const exported = vi.fn(() => new Uint8Array(runtimeBytes));
+  const newPaper = vi.fn(() => {
+    initializationStarted.resolve(undefined);
+    return initialization.promise;
+  });
+  const createPaper = vi.fn(async () => { throw new Error('creation failed'); });
+  const workspace = {
+    listPapers: async () => [{ id: 'one', name: 'One' }],
+    getCurrentPaperId: () => currentPaperId,
+    createPaper,
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = new Uint8Array(bytes);
+    return emptyPaperImportResult();
+  });
+  const hook = renderHook(workspace, {
+    exportPaperFile: exported,
+    importPaperFile: imported,
+    newPaper,
+  }, autosave, undefined, undefined, 'ready', async (operation) => {
+    try {
+      await operation();
+    } catch {
+      // The hook's default workspace runner also consumes operation failures.
+    } finally {
+      operationFinished.resolve(undefined);
+    }
+  });
+
+  await act(async () => { await Promise.resolve(); });
+  act(() => hook.result.createPaper());
+  await act(async () => { await initializationStarted.promise; });
+  expect(createPaper).not.toHaveBeenCalled();
+
+  runtimeBytes = new Uint8Array([4]);
+  initialization.resolve(undefined);
+  await act(async () => { await operationFinished.promise; });
+
+  expect(createPaper).toHaveBeenCalledWith(new Uint8Array([4]));
+  expect(imported).toHaveBeenCalledOnce();
+  expect(imported).toHaveBeenCalledWith(new Uint8Array([9]));
+  expect(runtimeBytes).toEqual(new Uint8Array([9]));
+  expect(currentPaperId).toBe('one');
+  expect(hook.currentPaper.state).toBe('bound');
+  expect(hook.currentPaper.currentPaperId).toBe('one');
 });
 
 test('keeps the previous Paper when the fresh Paper rejects, without importing it back', async () => {

@@ -30,8 +30,12 @@ vi.mock('./webgpu-renderer.ts', () => ({
 
 vi.mock('./layer.ts', () => ({
   Layer: class {
-    constructor(_renderer, _device, _context, _wasmModule, isPaperStrokeActive, onMaterialChange) {
+    constructor(
+      _renderer, _device, _context, _wasmModule, isPaperStrokeActive,
+      onMaterialChange, _onBrushChange, _onLayerColorChange, assertCanModify,
+    ) {
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+      this.assertCanModify = assertCanModify;
       this.file = null;
       this.destroyed = false;
       this.index = runtime.nextLayer++;
@@ -40,6 +44,7 @@ vi.mock('./layer.ts', () => ({
         assertAlive: () => {
           if (this.destroyed) throw new Error('Layer has been destroyed');
         },
+        assertCanModify: () => this.assertCanModify?.(),
         isStrokeActive: () => Boolean(isPaperStrokeActive?.()),
         onMaterialChange: () => {
           onMaterialChange?.();
@@ -49,7 +54,10 @@ vi.mock('./layer.ts', () => ({
 
     getBrushMaterial() { return this.brushMaterial; }
     getBrush() { return this.brush; }
-    setBrush(brush) { this.brush = brush; }
+    setBrush(brush) {
+      this.assertCanModify?.();
+      this.brush = brush;
+    }
 
     async importLayerFile(file) {
       this.file = file;
@@ -118,8 +126,8 @@ function layerFile(left = 0, top = 0, zoom = 1) {
 }
 
 function createPaper() {
-  const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
-  paper.renderer = { device: {}, context: {}, destroy() {} };
+  const paper = new N1Paper({ canvas: { width: 64, height: 64 }, wasmUrl: '/n1paper-core.wasm' });
+  paper.renderer = { canvas: paper.canvas, device: {}, context: {}, destroy() {} };
   paper.wasmModule = {};
   paper._layerManager.createInitial();
   paper._createPaperLayers();
@@ -161,6 +169,108 @@ test('候选更新 hook 可同步或异步完成，失败时保持已提交源�
   owner.updateShaderSource.mockImplementation(() => undefined);
   await material.setShaderSource('sync candidate');
   expect(material.getShaderSource()).toBe('sync candidate');
+});
+
+test('BrushMaterial 修改权限在入队阶段拒绝时异步返回 rejection，恢复后队列可继续', async () => {
+  let allowed = false;
+  const prepareShaderSource = vi.fn(async (source) => ({
+    candidate: source,
+    diagnostics: [],
+    animationEnabled: false,
+  }));
+  const material = createBrushMaterial({
+    assertAlive: vi.fn(),
+    assertCanModify: () => {
+      if (!allowed) throw new Error('Layer is being replaced');
+    },
+    isStrokeActive: () => false,
+    prepareShaderSource,
+  });
+
+  let pending;
+  expect(() => { pending = material.setShaderSource('rejected at enqueue'); }).not.toThrow();
+  await expect(pending).rejects.toThrow('Layer is being replaced');
+  expect(prepareShaderSource).not.toHaveBeenCalled();
+  expect(material.getShaderSource()).toBe(defaultWgslSource);
+
+  allowed = true;
+  await material.setShaderSource('recovered after enqueue rejection');
+  expect(material.getShaderSource()).toBe('recovered after enqueue rejection');
+});
+
+test('BrushMaterial 排队等待时权限失效会拒绝该项，后续更新仍可继续', async () => {
+  let releaseFirstCandidate;
+  let signalFirstCandidateStarted;
+  const firstCandidateStarted = new Promise((resolve) => { signalFirstCandidateStarted = resolve; });
+  const firstCandidate = new Promise((resolve) => { releaseFirstCandidate = resolve; });
+  const prepareShaderSource = vi.fn(async (source) => {
+    if (source === 'first queued candidate') {
+      signalFirstCandidateStarted();
+      await firstCandidate;
+    }
+    return { candidate: source, diagnostics: [], animationEnabled: false };
+  });
+  let allowed = true;
+  const material = createBrushMaterial({
+    assertAlive: vi.fn(),
+    assertCanModify: () => {
+      if (!allowed) throw new Error('Permission expired while queued');
+    },
+    isStrokeActive: () => false,
+    prepareShaderSource,
+    onMaterialChange: () => { allowed = false; },
+  });
+
+  const first = material.setShaderSource('first queued candidate');
+  await firstCandidateStarted;
+  const queued = material.setShaderSource('waited candidate');
+  releaseFirstCandidate();
+
+  await first;
+  await expect(queued).rejects.toThrow('Permission expired while queued');
+  expect(material.getShaderSource()).toBe('first queued candidate');
+  expect(prepareShaderSource.mock.calls.map(([source]) => source)).toEqual(['first queued candidate']);
+
+  allowed = true;
+  await material.setShaderSource('recovered after queued rejection');
+  expect(material.getShaderSource()).toBe('recovered after queued rejection');
+});
+
+test('BrushMaterial 编译完成但提交前权限失效时保持原状态，恢复后可更新', async () => {
+  let allowed = true;
+  let releaseCandidate;
+  let signalCandidateStarted;
+  const candidateStarted = new Promise((resolve) => { signalCandidateStarted = resolve; });
+  const candidate = new Promise((resolve) => { releaseCandidate = resolve; });
+  const commitShaderSource = vi.fn();
+  const material = createBrushMaterial({
+    assertAlive: vi.fn(),
+    assertCanModify: () => {
+      if (!allowed) throw new Error('Permission expired before commit');
+    },
+    isStrokeActive: () => false,
+    prepareShaderSource: async (source) => {
+      if (source === 'candidate pending permission') {
+        signalCandidateStarted();
+        await candidate;
+      }
+      return { candidate: source, diagnostics: [], animationEnabled: false };
+    },
+    commitShaderSource,
+  });
+
+  const pending = material.setShaderSource('candidate pending permission');
+  await candidateStarted;
+  allowed = false;
+  releaseCandidate();
+  await expect(pending).rejects.toThrow('Permission expired before commit');
+  expect(material.getShaderSource()).toBe(defaultWgslSource);
+  expect(commitShaderSource).not.toHaveBeenCalled();
+
+  allowed = true;
+  await material.setShaderSource('recovered before commit');
+  expect(material.getShaderSource()).toBe('recovered before commit');
+  expect(commitShaderSource).toHaveBeenCalledOnce();
 });
 
 test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', async () => {

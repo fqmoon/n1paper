@@ -56,7 +56,10 @@ export class LayerManager<T extends { destroy(): void }> {
             }
             this._adoptEntries(entries, entries[0].id);
         } catch (error) {
-            entries.reverse().forEach((entry) => entry.layer.destroy());
+            for (const entry of entries.reverse()) {
+                try { entry.layer.destroy(); }
+                catch (cleanupError) { console.error('Failed to release initial Layer candidate', cleanupError); }
+            }
             throw error;
         }
     }
@@ -143,6 +146,15 @@ export class LayerManager<T extends { destroy(): void }> {
         const entries = this._entries;
         this._entries = [];
         this._activeId = null;
-        entries.forEach((entry) => entry.layer.destroy());
+        let firstError: unknown;
+        let failed = false;
+        for (const entry of entries) {
+            try { entry.layer.destroy(); }
+            catch (error) {
+                if (!failed) firstError = error;
+                failed = true;
+            }
+        }
+        if (failed) throw firstError;
     }
 }
