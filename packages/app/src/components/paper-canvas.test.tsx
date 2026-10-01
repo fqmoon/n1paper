@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { ToolType } from 'n1paper';
 
-import { PaperCanvas } from './paper-canvas';
+import { PaperCanvas, type PaperCanvasController } from './paper-canvas';
+
+const mocks = vi.hoisted(() => ({
+  inputs: [] as {
+    getActiveTool(): ToolType;
+    endActiveStroke: ReturnType<typeof vi.fn>;
+    destroy: ReturnType<typeof vi.fn>;
+  }[],
+}));
 
 vi.mock('../input/canvas-input', () => ({
   CanvasInput: class {
-    endActiveStroke() {}
-    destroy() {}
+    endActiveStroke = vi.fn();
+    destroy = vi.fn();
+    constructor({ getActiveTool }: { getActiveTool(): ToolType }) {
+      mocks.inputs.push({ getActiveTool, endActiveStroke: this.endActiveStroke, destroy: this.destroy });
+    }
   },
 }));
 
@@ -26,6 +38,7 @@ afterEach(() => {
   container = undefined;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  mocks.inputs.length = 0;
 });
 
 test('resizes the render target on layout and scale changes without changing the CSS size', () => {
@@ -45,7 +58,7 @@ test('resizes the render target on layout and scale changes without changing the
   document.body.append(container);
   root = createRoot(container);
   const render = (resolutionScale: number) => (
-    <PaperCanvas paper={paper} resolutionScale={resolutionScale} onCanvasReady={() => {}} getEraserBrush={() => ({ baseWidth: 1 })} />
+    <PaperCanvas paper={paper} resolutionScale={resolutionScale} onCanvasReady={() => {}} activeTool="draw" />
   );
 
   act(() => root!.render(render(1)));
@@ -59,4 +72,46 @@ test('resizes the render target on layout and scale changes without changing the
   act(() => notifyResize?.());
   expect((paper as { resize: ReturnType<typeof vi.fn> }).resize).toHaveBeenLastCalledWith(141, 71);
   expect(container.querySelector('canvas')?.style.width).toBe('');
+});
+
+test('reads the latest tool without rebuilding input, and preserves it across input remounts', () => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  });
+  const paper = { resize: vi.fn() } as never;
+  const controller = createRef<PaperCanvasController>();
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  const render = (activeTool: ToolType, available = true) => (
+    <PaperCanvas
+      ref={controller}
+      paper={available ? paper : undefined}
+      resolutionScale={1}
+      onCanvasReady={() => {}}
+      activeTool={activeTool}
+    />
+  );
+
+  act(() => root!.render(render('draw')));
+  const initialInput = mocks.inputs[0];
+  expect(initialInput.getActiveTool()).toBe('draw');
+  act(() => root!.render(render('erase')));
+  expect(initialInput.getActiveTool()).toBe('erase');
+  expect(mocks.inputs).toHaveLength(1);
+  expect(initialInput.destroy).not.toHaveBeenCalled();
+  expect(initialInput.endActiveStroke).not.toHaveBeenCalled();
+
+  act(() => root!.render(render('erase', false)));
+  expect(initialInput.destroy).toHaveBeenCalledOnce();
+  act(() => root!.render(render('erase')));
+  expect(mocks.inputs).toHaveLength(2);
+  expect(mocks.inputs[1].getActiveTool()).toBe('erase');
+  act(() => controller.current!.endActiveStroke());
+  expect(mocks.inputs[1].endActiveStroke).toHaveBeenCalledOnce();
+
+  act(() => root!.render(render('draw')));
+  expect(mocks.inputs[1].getActiveTool()).toBe('draw');
+  expect(mocks.inputs).toHaveLength(2);
 });

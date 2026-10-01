@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { Redo2, Undo2 } from 'lucide-react';
 import { Fragment, useCallback, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
-import { Brush } from 'n1paper';
+import type { Brush, ToolType } from 'n1paper';
 
 import { BrushPopover } from './brush-popover';
 import type { LayerStripPaper } from './layer-rail';
@@ -15,16 +15,15 @@ export interface ToolbarPreset {
   id: string;
   label: string;
   color: string;
-  type: 'brush' | 'eraser';
+  tool: ToolType;
 }
 
 /**
  * Required SDK contract for per-layer brush settings.
  *
- * `setBrush` updates the active Layer brush used by a subsequent no-argument
- * `beginStroke`, without changing completed strokes or stroke undo/redo
- * history. It emits `contentchange` after an update; layer activation emits
- * `viewchange`.
+ * `setBrush` updates the active Layer width used to compute subsequent Draw
+ * samples, without changing completed strokes or stroke undo/redo history.
+ * It emits `contentchange` after an update; layer activation emits `viewchange`.
  */
 export interface ToolbarPaper extends LayerStripPaper {
   readonly activeBrush: Brush | null;
@@ -34,13 +33,13 @@ export interface ToolbarPaper extends LayerStripPaper {
 export interface ToolbarProps {
   paper: ToolbarPaper;
   presets: ToolbarPreset[];
-  selectedPreset: string;
+  activeTool: ToolType;
   onBrushWidthChange(width: number): void;
   onClearLayer(): void;
   brushPopoverOpen: boolean;
   onBrushPopoverOpenChange(open: boolean): void;
   onRedo(): void;
-  onSelectPreset(id: string): void;
+  onSelectTool(tool: ToolType): void;
   onUndo(): void;
 }
 
@@ -61,7 +60,7 @@ function useActiveLayerBrush(paper: ToolbarPaper): Brush {
   }, [paper]);
   const getSnapshot = useCallback(() => {
     const brush = activeLayerBrush(paper);
-    return `${paper.layers.active.id}:${brush.name}:${brush.type}:${brush.baseWidth}`;
+    return `${paper.layers.active.id}:${brush.baseWidth}`;
   }, [paper]);
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return activeLayerBrush(paper);
@@ -70,13 +69,13 @@ function useActiveLayerBrush(paper: ToolbarPaper): Brush {
 export function Toolbar({
   paper,
   presets,
-  selectedPreset,
+  activeTool,
   onBrushWidthChange,
   onClearLayer,
   brushPopoverOpen,
   onBrushPopoverOpenChange,
   onRedo,
-  onSelectPreset,
+  onSelectTool,
   onUndo,
 }: ToolbarProps) {
   const brush = useActiveLayerBrush(paper);
@@ -85,7 +84,7 @@ export function Toolbar({
   const toggleBrush = () => onBrushPopoverOpenChange(!brushPopoverOpen);
 
   const renderPreset = (preset: ToolbarPreset) => {
-    const isSelected = preset.id === selectedPreset;
+    const isSelected = preset.tool === activeTool;
     const colorStyle = { '--brush-color': preset.color } as CSSProperties;
     const button = (
       <button
@@ -94,9 +93,9 @@ export function Toolbar({
         aria-pressed={isSelected}
         style={colorStyle}
         onClick={() => {
-          if (isSelected && preset.type === 'eraser') onClearLayer();
+          if (isSelected && preset.tool === 'erase') onClearLayer();
           else if (isSelected && preset.id === 'black') toggleBrush();
-          else onSelectPreset(preset.id);
+          else onSelectTool(preset.tool);
         }}
       >
         {preset.label}

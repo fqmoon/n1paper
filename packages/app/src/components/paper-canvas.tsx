@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import type { ToolType } from 'n1paper';
 
 import { CanvasInput } from '../input/canvas-input';
 
@@ -14,12 +15,17 @@ interface PaperCanvasProps {
   paper?: { resize(width?: number, height?: number): void } & ConstructorParameters<typeof CanvasInput>[0]['paper'];
   /** 相对于 canvas CSS 尺寸的渲染像素倍率，不是相对于屏幕物理像素。 */
   resolutionScale: number;
-  getEraserBrush(): { baseWidth: number };
+  activeTool: ToolType;
 }
 
-export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, getEraserBrush }, ref) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<CanvasInput | null>(null);
+  const activeToolRef = useRef(activeTool);
+
+  useLayoutEffect(() => {
+    activeToolRef.current = activeTool;
+  }, [activeTool]);
 
   useImperativeHandle(ref, () => ({
     endActiveStroke: () => inputRef.current?.endActiveStroke(),
@@ -33,7 +39,7 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
     const canvas = canvasRef.current;
     if (!canvas || !paper) return;
 
-    const input = new CanvasInput({ canvas, paper, getEraserBrush });
+    const input = new CanvasInput({ canvas, paper, getActiveTool: () => activeToolRef.current });
     inputRef.current = input;
     return () => {
       if (inputRef.current === input) inputRef.current = null;

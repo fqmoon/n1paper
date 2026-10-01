@@ -4,7 +4,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { Brush, hexToU32RGBA } from 'n1paper';
+import { Brush, hexToU32RGBA, type ToolType } from 'n1paper';
 
 import { Toolbar } from './toolbar';
 import { LayerRail } from './layer-rail';
@@ -14,8 +14,8 @@ import { LayerRail } from './layer-rail';
 let reactRoot: Root | undefined;
 
 const presets = [
-  { id: 'black', label: '画笔 1 (黑)', color: '#000000', type: 'brush' as const },
-  { id: 'eraser', label: '橡皮擦', color: '#007aff', type: 'eraser' as const },
+  { id: 'black', label: '画笔 1 (黑)', color: '#000000', tool: 'draw' as const },
+  { id: 'eraser', label: '橡皮擦', color: '#007aff', tool: 'erase' as const },
 ];
 
 function createFakeLayer(id: string, color: number) {
@@ -84,20 +84,20 @@ function createToolbarCallbacks() {
     onEditShader: vi.fn(),
     onOpenTemplateLibrary: vi.fn(),
     onRedo: vi.fn(),
-    onSelectPreset: vi.fn(),
+    onSelectTool: vi.fn(),
     onUndo: vi.fn(),
   };
 }
 
 type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
 
-function ToolbarHarness({ callbacks, selectedPreset = 'black' }: { callbacks: ToolbarCallbacks; selectedPreset?: string }) {
+function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: ToolbarCallbacks; activeTool?: ToolType }) {
   const [brushPopoverOpen, setBrushPopoverOpen] = useState(false);
   const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
   return <>
     <Toolbar
       presets={presets}
-      selectedPreset={selectedPreset}
+      activeTool={activeTool}
       brushPopoverOpen={brushPopoverOpen}
       onBrushPopoverOpenChange={(open) => { setBrushPopoverOpen(open); if (open) setLayerPopoverOpen(false); }}
       {...callbacks}
@@ -135,7 +135,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test('renders the selected preset as a pressed drawing tool', () => {
+test('renders the selected tool as a pressed drawing tool', () => {
   createToolbar();
 
   const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] > div:first-child button[aria-pressed]'));
@@ -150,9 +150,9 @@ test('renders the selected preset as a pressed drawing tool', () => {
 
 test('selects black normally when it is inactive', () => {
   const callbacks = createToolbar();
-  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} selectedPreset="eraser" />));
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!.click());
-  expect(callbacks.onSelectPreset).toHaveBeenCalledWith('black');
+  expect(callbacks.onSelectTool).toHaveBeenCalledWith('draw');
 });
 
 test('opens and toggles the Brush Popover only on a repeated active black click', () => {
@@ -160,7 +160,7 @@ test('opens and toggles the Brush Popover only on a repeated active black click'
   const black = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
 
   act(() => black.click());
-  expect(callbacks.onSelectPreset).not.toHaveBeenCalled();
+  expect(callbacks.onSelectTool).not.toHaveBeenCalled();
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
   act(() => black.click());
   expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
@@ -264,12 +264,24 @@ test('clears only when the controller reports the eraser is already selected', (
   const eraser = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!;
 
   act(() => eraser.click());
-  expect(callbacks.onSelectPreset).toHaveBeenCalledWith('eraser');
+  expect(callbacks.onSelectTool).toHaveBeenCalledWith('erase');
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 
-  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} selectedPreset="eraser" />));
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!.click());
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
+});
+
+test('erase has no width editor and remains selected after a Layer switch', () => {
+  const callbacks = createToolbar();
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
+  act(() => paper.layers.activate(fakeLayers[1]));
+  const eraser = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!;
+  expect(eraser.getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('input[aria-label="Width"]')).toBeNull();
+  expect(document.querySelector('[data-slot="brush-popover"]')).toBeNull();
+  expect(paper.activeBrush.baseWidth).toBe(0.008);
+  expect(callbacks.onSelectTool).not.toHaveBeenCalled();
 });
 
 test('forwards undo and redo commands without rendering export', () => {

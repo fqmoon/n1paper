@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning } from 'n1paper';
+import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning, type ToolType } from 'n1paper';
 
 import { finishBoot, setBootStatus, showBootError } from './boot';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
@@ -192,16 +192,14 @@ function defaultTemplateName(now = new Date()) {
   return `未命名 ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
-const eraserBrush = new Brush({ baseWidth: 0.02, type: 'eraser' });
-
 function asToolbarPaper(paper: N1Paper): ToolbarPaper {
   return paper;
 }
 
-const presets: Record<string, ToolbarPreset> = {
-  black: { label: '画笔 1 (黑)', color: '#000000', id: 'black', type: 'brush' },
-  eraser: { label: '橡皮擦', color: '#007aff', id: 'eraser', type: 'eraser' },
-};
+const presets: ToolbarPreset[] = [
+  { label: '画笔 1 (黑)', color: '#000000', id: 'black', tool: 'draw' },
+  { label: '橡皮擦', color: '#007aff', id: 'eraser', tool: 'erase' },
+];
 
 export function App({
   templateStore: suppliedTemplateStore,
@@ -222,7 +220,7 @@ export function App({
   const [paperLoadState, setPaperLoadState] = useState<PaperLoadState>('loading');
   const [deviceLost, setDeviceLost] = useState(false);
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState('black');
+  const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [openToolPopover, setOpenToolPopover] = useState<'brush' | 'layer' | null>(null);
   useEffect(() => { setOpenToolPopover(null); }, [paper]);
   const setToolPopoverOpen = (target: 'brush' | 'layer', open: boolean) => {
@@ -504,20 +502,9 @@ export function App({
     },
   } : undefined;
 
-  const selectPreset = (id: string) => {
+  const selectTool = (tool: ToolType) => {
     if (!isPaperReady()) return;
-    const preset = presets[id];
-    if (!preset) return;
-    const currentPaper = paperRef.current;
-    const currentBrush = currentPaper?.activeBrush;
-    if (currentPaper && currentBrush) {
-      currentPaper.setBrush(new Brush({
-        name: currentBrush.name,
-        baseWidth: currentBrush.baseWidth,
-        type: preset.type,
-      }));
-    }
-    setSelectedPreset(id);
+    setActiveTool(tool);
   };
 
   const updateBrushWidth = (baseWidth: number) => {
@@ -526,11 +513,7 @@ export function App({
     if (!currentPaper) return;
     const currentBrush = currentPaper.activeBrush;
     if (!currentBrush) return;
-    currentPaper.setBrush(new Brush({
-      name: currentBrush.name,
-      baseWidth,
-      type: currentBrush.type,
-    }));
+    currentPaper.setBrush(new Brush({ baseWidth }));
   };
 
   const updateAnimationFrameRateSetting = (nextSetting: AnimationFrameRateSetting) => {
@@ -698,7 +681,6 @@ export function App({
         updateShaderVersionWarning(nextPaper, importResult);
         updateShaderFallbackWarning(nextPaper);
 
-        selectPreset('black');
         if (!disposed && !deviceLostRef.current) updatePaperLoadState('ready');
       } catch (caught) {
         if (!disposed) showBootError(describeError(caught));
@@ -805,14 +787,14 @@ export function App({
               onCanvasReady={setCanvas}
               paper={paperLoadState === 'ready' && !deviceLost ? paper ?? undefined : undefined}
               resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
-              getEraserBrush={() => eraserBrush}
+              activeTool={activeTool}
             />
             {paperLoadState === 'ready' && !deviceLost && paper && <Toolbar
               paper={asToolbarPaper(paper)}
-              presets={Object.values(presets)}
-              selectedPreset={selectedPreset}
+              presets={presets}
+              activeTool={activeTool}
               onBrushWidthChange={(width) => updateBrushWidth(width / 1000)}
-              onSelectPreset={selectPreset}
+              onSelectTool={selectTool}
               onClearLayer={() => {
                 if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
               }}

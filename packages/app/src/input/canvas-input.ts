@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import type { ToolType } from 'n1paper';
+
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import { viewportSpeed, type InputPoint } from './gesture';
 
@@ -12,6 +14,7 @@ export class CanvasInput {
   private readonly _documentTarget: Document;
   private readonly _pointers: Map<number, InputPoint>;
   private readonly _machine: InteractionMachine;
+  private readonly _getActiveTool: () => ToolType;
   private _drawingPointerId: number | null;
   private readonly _listeners: {
     pointerdown: (event: PointerEvent) => void;
@@ -28,13 +31,13 @@ export class CanvasInput {
   constructor({
     canvas,
     paper,
-    getEraserBrush,
+    getActiveTool,
     windowTarget = window,
     documentTarget = document,
   }: {
     canvas: HTMLCanvasElement;
     paper: InputPaper;
-    getEraserBrush: () => { baseWidth: number };
+    getActiveTool: () => ToolType;
     windowTarget?: Window;
     documentTarget?: Document;
   }) {
@@ -42,7 +45,8 @@ export class CanvasInput {
     this._windowTarget = windowTarget;
     this._documentTarget = documentTarget;
     this._pointers = new Map();
-    this._machine = new InteractionMachine({ paper, getEraserBrush, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._getActiveTool = getActiveTool;
+    this._machine = new InteractionMachine({ paper, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
     this._drawingPointerId = null;
 
     this._listeners = {
@@ -86,10 +90,10 @@ export class CanvasInput {
   _getPoints(): InputPoint[] { return [...this._pointers.values()]; }
 
   _pointerIntent(event: PointerEvent): PointerIntent | null {
-    if (event.pointerType !== 'mouse') return 'draw';
+    if (event.pointerType !== 'mouse') return this._getActiveTool();
     if (event.button === 2) return 'erase';
     if (event.button === 1) return 'pan';
-    if (event.button === 0) return this._machine.isSpacePressed() ? 'pan' : 'draw';
+    if (event.button === 0) return this._machine.isSpacePressed() ? 'pan' : this._getActiveTool();
     return null;
   }
 

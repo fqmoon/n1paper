@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => {
       active: firstLayer,
     },
     getShaderFallbackLayers: vi.fn(() => [] as { id: string }[]),
-    activeBrush: { name: 'brush', baseWidth: 0.02, type: 'brush' },
+    activeBrush: { baseWidth: 0.02 },
     setBrush: vi.fn(),
     addEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
       if (type === 'devicelost') deviceLostListeners.add(listener);
@@ -70,13 +70,9 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('n1paper', () => ({
   Brush: class Brush {
-    name: string;
     baseWidth: number;
-    type: string;
-    constructor(options: { name?: string; baseWidth: number; type: string }) {
-      this.name = options.name ?? '';
-      this.baseWidth = options.baseWidth;
-      this.type = options.type;
+    constructor({ baseWidth = 0.003 }: { baseWidth?: number } = {}) {
+      this.baseWidth = baseWidth;
     }
   },
   N1Paper: {
