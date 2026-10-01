@@ -442,9 +442,7 @@ export class Layer {
                 },
                 color: this._color,
                 brush: {
-                    name: this._brush.name,
-                    type: this._brush.type,
-                    version: 1,
+                    version: 2,
                     baseWidth: this._brush.baseWidth,
                 } satisfies BrushFileInput,
                 pointsData,
@@ -473,7 +471,7 @@ export class Layer {
         const decoded = decodeLayerFile(input);
         const importedBrush = decoded.brush == null
             ? new Brush()
-            : new Brush(decoded.brush);
+            : new Brush({ baseWidth: decoded.brush.baseWidth });
         const { shaderSource, shaderApiVersion } = decoded.brushMaterial;
         const exports = this.wasmModule.instance.exports;
         let candidateCtx = 0;

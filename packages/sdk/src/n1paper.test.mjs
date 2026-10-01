@@ -1611,7 +1611,7 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
     view: { left: 3, top: -4, zoom: 2 },
     timeline: { pos: 1, end: 2 },
     color: 0x123456ff,
-    brush: { name: 'Ink', type: 'eraser', version: 1, baseWidth: 0.02 },
+    brush: { version: 2, baseWidth: 0.02 },
     brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
     pointsData: new Uint8Array(12),
     strokesData: new Uint8Array(16),
@@ -1622,6 +1622,10 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
   const source = paper.layers.items[1];
   source.setEnabled(false);
   const originalRuntime = paper._layerManager.layers[1];
+  const sourceBrush = originalRuntime.getBrush();
+  sourceBrush.name = 'Ink';
+  sourceBrush.type = 'eraser';
+  sourceBrush.baseWidth = 0.02;
   paper._compositor.contentDirtyFrom = null;
   paper.requestRender.mockClear();
   const events = [];
@@ -1639,7 +1643,10 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
   expect(copiedRuntime).not.toBe(originalRuntime);
   expect(copiedRuntime.persistTex).not.toBe(originalRuntime.persistTex);
   expect(copiedRuntime.viewer).not.toBe(originalRuntime.viewer);
-  expect(decodeLayerFile(copiedRuntime.exportLayerFile())).toEqual(decodeLayerFile(originalRuntime.exportLayerFile()));
+  expect(decodeLayerFile(copiedRuntime.file)).toEqual(decodeLayerFile(originalRuntime.exportLayerFile()));
+  expect(decodeLayerFile(copiedRuntime.file).brush).toEqual({ version: 2, baseWidth: 0.02 });
+  expect(originalRuntime.getBrush()).toBe(sourceBrush);
+  expect(sourceBrush).toMatchObject({ name: 'Ink', type: 'eraser', baseWidth: 0.02 });
   expect(originalRuntime.cleaned).toBe(false);
   expect(paper._compositor.contentDirtyFrom).toBe(2);
   expect(paper.requestRender).toHaveBeenCalledOnce();

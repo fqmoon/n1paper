@@ -16,9 +16,7 @@ const material = {
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
 const brush = {
-    name: 'Ink',
-    type: 'brush',
-    version: 1,
+    version: 2,
     baseWidth: 0.025,
 };
 
@@ -57,19 +55,35 @@ describe('standalone layer file', () => {
         expect(decoded.pointsData).toEqual(points);
     });
 
-    test('round-trips versioned Layer brush parameters', () => {
+    test('round-trips version 2 Brush parameters with exactly two fields', () => {
         const encoded = validFile(undefined, brush);
         const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
-        expect(descriptor.brush).toEqual(brush);
+        expect(descriptor.brush).toEqual({ version: 2, baseWidth: 0.025 });
         expect(decodeLayerFile(encoded).brush).toEqual(brush);
     });
 
-    test('reads legacy brush.color but does not retain or write it', () => {
-        const legacy = rewriteDescriptor(validFile(material, brush), (json) => { json.brush.color = 0x12345678; });
-        const decoded = decodeLayerFile(legacy);
+    test('ignores legacy and unknown Brush fields on decode and encode', () => {
+        const polluted = rewriteDescriptor(validFile(material, brush), (json) => {
+            Object.assign(json.brush, {
+                name: 1,
+                type: { obsolete: true },
+                color: -1,
+                extra: 'ignored',
+            });
+        });
+        const decoded = decodeLayerFile(polluted);
         expect(decoded.brush).toEqual(brush);
-        const descriptor = decodeJsonPayload(decodeContainer(validFile(material, decoded.brush)).payloads[0]);
-        expect(descriptor.brush).not.toHaveProperty('color');
+
+        const encoded = validFile(material, {
+            ...decoded.brush,
+            name: null,
+            type: 'eraser',
+            color: 0x12345678,
+            extra: { ignored: true },
+        });
+        const descriptor = decodeJsonPayload(decodeContainer(encoded).payloads[0]);
+        expect(descriptor.brush).toEqual({ version: 2, baseWidth: 0.025 });
+        expect(Object.keys(descriptor.brush)).toEqual(['version', 'baseWidth']);
     });
 
     test('writes complete material data inline without a reference', () => {
@@ -164,21 +178,21 @@ describe('standalone layer file', () => {
     });
 
     test.each([
-        ['invalid name type', (json) => { json.brush.name = 1; }],
-        ['blank name', (json) => { json.brush.name = '  '; }],
-        ['missing type', (json) => { delete json.brush.type; }],
         ['missing version', (json) => { delete json.brush.version; }],
+        ['null version', (json) => { json.brush.version = null; }],
+        ['zero version', (json) => { json.brush.version = 0; }],
+        ['negative version', (json) => { json.brush.version = -1; }],
+        ['fractional version', (json) => { json.brush.version = 1.5; }],
+        ['string version', (json) => { json.brush.version = '2'; }],
+        ['oversized version', (json) => { json.brush.version = 0x1_0000_0000; }],
         ['missing base width', (json) => { delete json.brush.baseWidth; }],
-        ['null brush', (json) => { json.brush = null; }],
-        ['invalid type', (json) => { json.brush.type = 1; }],
-        ['unsupported type', (json) => { json.brush.type = 'marker'; }],
-        ['blank type', (json) => { json.brush.type = '  '; }],
         ['invalid base width type', (json) => { json.brush.baseWidth = '0.025'; }],
         ['zero base width', (json) => { json.brush.baseWidth = 0; }],
         ['negative base width', (json) => { json.brush.baseWidth = -1; }],
-        ['non-finite base width', (json) => { json.brush.baseWidth = null; }],
-    ])('rejects %s brush parameter data on decode', (_name, mutate) => {
-        expect(() => decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), mutate)))
+        ['non-finite base width', (json) => { json.brush.baseWidth = Infinity; }],
+        ['null brush', (json) => { json.brush = null; }],
+    ])('rejects %s Brush data on decode', (_name, mutate) => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(material, brush), mutate)))
             .toThrow(/Invalid layer file/);
     });
 
@@ -188,9 +202,9 @@ describe('standalone layer file', () => {
         }))).toThrow(/Incompatible layer file/);
     });
 
-    test('rejects an unsupported brush version as incompatible', () => {
-        expect(() => decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), (json) => {
-            json.brush.version = 2;
+    test.each([1, 3])('rejects Brush v%s as incompatible', (version) => {
+        expect(() => decodeLayerFile(rewriteDescriptor(validFile(material, brush), (json) => {
+            json.brush.version = version;
         }))).toThrow(/Incompatible layer file/);
     });
 
@@ -225,31 +239,34 @@ describe('standalone layer file', () => {
     });
 
     test.each([
-        ['invalid name', { ...brush, name: ' ' }],
-        ['missing type', { ...brush, type: undefined }],
         ['missing version', { ...brush, version: undefined }],
         ['zero version', { ...brush, version: 0 }],
+        ['negative version', { ...brush, version: -1 }],
+        ['fractional version', { ...brush, version: 1.5 }],
+        ['string version', { ...brush, version: '2' }],
+        ['oversized version', { ...brush, version: 0x1_0000_0000 }],
         ['missing base width', { ...brush, baseWidth: undefined }],
-        ['invalid type', { ...brush, type: 1 }],
-        ['unsupported type', { ...brush, type: 'marker' }],
-        ['blank type', { ...brush, type: ' ' }],
-        ['invalid base width', { ...brush, baseWidth: 0 }],
+        ['invalid base width type', { ...brush, baseWidth: '0.025' }],
+        ['zero base width', { ...brush, baseWidth: 0 }],
+        ['negative base width', { ...brush, baseWidth: -1 }],
         ['non-finite base width', { ...brush, baseWidth: Infinity }],
-    ])('rejects %s brush parameter data on encode', (_name, invalidBrush) => {
+    ])('rejects %s Brush data on encode', (_name, invalidBrush) => {
         expect(() => encodeLayerFile({
             view,
             timeline,
             brush: invalidBrush,
+            brushMaterial: material,
             pointsData: points,
             strokesData: strokes,
         })).toThrow(/Invalid layer file/);
     });
 
-    test('rejects an unsupported brush version as incompatible on encode', () => {
+    test.each([1, 3])('rejects Brush v%s as incompatible on encode', (version) => {
         expect(() => encodeLayerFile({
             view,
             timeline,
-            brush: { ...brush, version: 2 },
+            brush: { ...brush, version },
+            brushMaterial: material,
             pointsData: points,
             strokesData: strokes,
         })).toThrow(/Incompatible layer file/);
@@ -286,11 +303,8 @@ describe('standalone layer file', () => {
         })).toThrow(/Invalid layer file/);
     });
 
-    test('normalizes a pre-name brush descriptor to the default name', () => {
-        const decoded = decodeLayerFile(rewriteDescriptor(validFile(undefined, brush), (json) => {
-            delete json.brush.name;
-        }));
-        expect(decoded.brush).toEqual({ ...brush, name: 'Default Brush' });
+    test('decodes a Layer file without Brush as null', () => {
+        expect(decodeLayerFile(validFile()).brush).toBeNull();
     });
 
     test('rejects a descriptor without the required BrushMaterial', () => {

@@ -75,9 +75,7 @@ vi.mock('./layer.ts', () => ({
       return encodeLayerFile({
         ...decoded,
         brush: {
-          name: this.brush.name ?? 'Default Brush',
-          type: this.brush.type ?? 'brush',
-          version: 1,
+          version: 2,
           baseWidth: this.brush.baseWidth ?? 0.01,
         },
         brushMaterial: {

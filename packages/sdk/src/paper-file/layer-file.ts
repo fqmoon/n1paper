@@ -24,17 +24,12 @@ export interface BrushMaterialFileInput {
     shaderApiVersion: number;
     shaderSource: string;
 }
-export type BrushFileType = 'brush' | 'eraser';
 export interface BrushFileData {
-    name: string;
-    type: BrushFileType;
-    version: 1;
+    version: 2;
     baseWidth: number;
 }
 export interface BrushFileInput {
-    name?: string;
-    type: string;
-    version: number;
+    version: 2;
     baseWidth: number;
 }
 export interface LayerFileData {
@@ -55,7 +50,7 @@ const POINTS_STRIDE = 12;
 const STROKES_STRIDE = 16;
 const POINTS_VERSION = 4;
 const STROKES_VERSION = 1;
-const BRUSH_VERSION = 1;
+const BRUSH_VERSION = 2;
 const BRUSH_MATERIAL_VERSION = 3;
 
 function fail(message: string): never { throw new RangeError(`Invalid layer file: ${message}`); }
@@ -103,19 +98,13 @@ function validateTimeline(timeline: unknown): LayerTimeline {
     return { pos, end };
 }
 function validateBrush(value: unknown): BrushFileData {
-    requireFields(value, ['type', 'version', 'baseWidth'], 'brush');
-    if (value.name !== undefined && (typeof value.name !== 'string' || value.name.trim() === '')) fail('brush.name must be a non-blank string');
-    if (value.type !== 'brush' && value.type !== 'eraser') fail('brush.type must be brush or eraser');
+    requireFields(value, ['version', 'baseWidth'], 'brush');
     const version = positiveU32(value.version, 'brush.version');
-    if (version > BRUSH_VERSION) incompatible(`brush.version ${version} exceeds supported version ${BRUSH_VERSION}`);
+    if (version !== BRUSH_VERSION) incompatible(`brush.version ${version} is not supported; version ${BRUSH_VERSION} is required`);
     if (typeof value.baseWidth !== 'number' || !Number.isFinite(value.baseWidth) || value.baseWidth <= 0) {
         fail('brush.baseWidth must be a finite number greater than zero');
     }
-    const name = value.name === undefined ? 'Default Brush' : value.name as string;
-    const type = value.type as BrushFileType;
-    const baseWidth = value.baseWidth as number;
-    // Legacy brush.color is ignored; only the Layer color affects rendering.
-    return { name, type, version: 1, baseWidth };
+    return { version: BRUSH_VERSION, baseWidth: value.baseWidth };
 }
 function validateBrushMaterial(value: unknown, allowLegacyShaderApiVersion = false): BrushMaterialFileData {
     requireFields(value, ['type', 'version', 'shaderApiVersion', 'shaderSource'], 'brushMaterial');

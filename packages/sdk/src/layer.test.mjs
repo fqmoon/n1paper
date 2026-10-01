@@ -615,11 +615,14 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     source.viewer.top = -4;
     source.viewer.zoom = 2;
     source.setColor(0x123456ff);
+    const sourceBrush = new Brush({ name: 'Ink', type: 'eraser', baseWidth: 0.025 });
+    source.setBrush(sourceBrush);
     await source.getBrushMaterial().setShaderSource('persisted layer shader');
     expect(decodeLayerFile(source.exportLayerFile()).color).toBe(0x123456ff);
     const file = source.exportLayerFile();
     expect(decodeLayerFile(file).pointsData).toHaveLength(12);
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).points).toEqual({ chunk: 1, version: 4 });
+    expect(decodeJsonPayload(decodeContainer(file).payloads[0]).brush).toEqual({ version: 2, baseWidth: 0.025 });
     expect(decodeLayerFile(file).brushMaterial).toEqual({
         type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: 'persisted layer shader',
     });
@@ -634,6 +637,9 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(target.viewer.zoom).toBe(2);
     expect(target.getBrushMaterial().getShaderSource()).toBe('persisted layer shader');
     expect(target.getColor()).toBe(0x123456ff);
+    expect(target.getBrush()).toMatchObject({ name: 'Default Brush', type: 'brush', baseWidth: 0.025 });
+    expect(source.getBrush()).toBe(sourceBrush);
+    expect(source.getBrush()).toMatchObject({ name: 'Ink', type: 'eraser', baseWidth: 0.025 });
     expect(target._wasmCtx).not.toBe(source._wasmCtx);
     expect(target._wasmDrawingCtx).not.toBe(source._wasmDrawingCtx);
     expect(target.renderContext).not.toBe(source.renderContext);
@@ -711,24 +717,45 @@ test('LAYER 导出沿用 commitInteraction：未完成的 Layer 手势先提交�
     layer.destroy();
 });
 
-test('Layer 导入旧 Brush 颜色时恢复画笔参数，但重新导出不保留该颜色', async () => {
+test('Layer 导入 v2 Brush 中额外的 name/type/color 不恢复且不改变 source Brush', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    source.setBrush(new Brush({ name: 'Ink', baseWidth: 0.02 }));
+    const sourceBrush = new Brush({ name: 'Ink', type: 'eraser', baseWidth: 0.02 });
+    source.setBrush(sourceBrush);
     const file = source.exportLayerFile();
     const container = decodeContainer(file);
     const descriptor = decodeJsonPayload(container.payloads[0]);
-    expect(descriptor.brush).not.toHaveProperty('color');
+    expect(descriptor.brush).toEqual({ version: 2, baseWidth: 0.02 });
+    descriptor.brush.name = 'Ink';
+    descriptor.brush.type = 'eraser';
     descriptor.brush.color = 0x123456ff;
-    const legacyFile = encodeContainer({
+    const extendedFile = encodeContainer({
         payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    await target.importLayerFile(legacyFile);
-    expect(target.getBrush()).toMatchObject({ name: 'Ink', baseWidth: 0.02, type: 'brush' });
-    expect(target.getBrush()).not.toHaveProperty('color');
-    expect(decodeJsonPayload(decodeContainer(target.exportLayerFile()).payloads[0]).brush).not.toHaveProperty('color');
+    await target.importLayerFile(extendedFile);
+    expect(target.getBrush()).toMatchObject({ name: 'Default Brush', baseWidth: 0.02, type: 'brush' });
+    expect(source.getBrush()).toBe(sourceBrush);
+    expect(source.getBrush()).toMatchObject({ name: 'Ink', baseWidth: 0.02, type: 'eraser' });
+    expect(decodeJsonPayload(decodeContainer(target.exportLayerFile()).payloads[0]).brush)
+        .toEqual({ version: 2, baseWidth: 0.02 });
     source.destroy();
+    target.destroy();
+});
+
+test('Layer 文件没有 Brush 时导入默认 Brush', async () => {
+    const file = encodeLayerFile({
+        view: { left: 0, top: 0, zoom: 1 },
+        timeline: { pos: 0, end: 0 },
+        brushMaterial: {
+            type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: '@fragment fn main() {}',
+        },
+        pointsData: new Uint8Array(),
+        strokesData: new Uint8Array(),
+    });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await target.importLayerFile(file);
+    expect(target.getBrush()).toMatchObject({ name: 'Default Brush', baseWidth: 0.003, type: 'brush' });
     target.destroy();
 });
 
@@ -913,6 +940,40 @@ test('Layer 在 LAYER version 不兼容时保持原状态', async () => {
     await expect(target.importLayerFile(file)).rejects.toThrow(/Incompatible layer file/);
     expect(target._wasmCtx).toBe(oldContext);
     expect(target.viewer.left).toBe(7);
+
+    source.destroy();
+    target.destroy();
+});
+
+test('Layer 在 Brush v1 不兼容时事务性保持旧状态', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const fileContainer = decodeContainer(source.exportLayerFile());
+    const descriptor = decodeJsonPayload(fileContainer.payloads[0]);
+    descriptor.brush.version = 1;
+    const file = encodeContainer({
+        payloads: [encodeJsonPayload(descriptor), ...fileContainer.payloads.slice(1)],
+    });
+
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const oldBrush = new Brush({ name: 'Keep', type: 'eraser', baseWidth: 0.04 });
+    target.setBrush(oldBrush);
+    target.setColor(0xaabbccff);
+    target.viewer.left = 7;
+    const oldContext = target._wasmCtx;
+    const oldDrawingContext = target._wasmDrawingCtx;
+    const oldRenderContext = target.renderContext;
+    const oldPipeline = target._strokePipeline;
+    const oldMaterialSource = target.getBrushMaterial().getShaderSource();
+
+    await expect(target.importLayerFile(file)).rejects.toThrow(/Incompatible layer file/);
+    expect(target._wasmCtx).toBe(oldContext);
+    expect(target._wasmDrawingCtx).toBe(oldDrawingContext);
+    expect(target.renderContext).toBe(oldRenderContext);
+    expect(target._strokePipeline).toBe(oldPipeline);
+    expect(target.viewer.left).toBe(7);
+    expect(target.getColor()).toBe(0xaabbccff);
+    expect(target.getBrush()).toBe(oldBrush);
+    expect(target.getBrushMaterial().getShaderSource()).toBe(oldMaterialSource);
 
     source.destroy();
     target.destroy();

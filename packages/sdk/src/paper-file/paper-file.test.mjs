@@ -33,8 +33,8 @@ function rewriteDescriptor(input, mutate, payloads = undefined) {
 }
 
 describe('PAPER root file', () => {
-    test('keeps Layer brush parameters inside nested Layer containers', () => {
-        const brush = { name: 'Paper brush', type: 'brush', version: 1, baseWidth: 0.02 };
+    test('keeps exact v2 Brush parameters inside nested Layer containers', () => {
+        const brush = { version: 2, baseWidth: 0.02 };
         const layer = encodeLayerFile({
             view: { left: 1, top: 2, zoom: 1.5 },
             timeline: { pos: 0, end: 0 },
@@ -45,7 +45,35 @@ describe('PAPER root file', () => {
         });
         const paper = encodePaperFile({ layers: [{ id: 'layer-1', file: layer }] });
         const decoded = decodePaperFile(paper);
-        expect(decodeLayerFile(decoded.layers[0].file).brush).toEqual(brush);
+        const nestedLayer = decodeLayerFile(decoded.layers[0].file);
+        expect(nestedLayer.brush).toEqual(brush);
+        const nestedDescriptor = decodeJsonPayload(decodeContainer(decoded.layers[0].file).payloads[0]);
+        expect(nestedDescriptor.brush).toEqual({ version: 2, baseWidth: 0.02 });
+        expect(Object.keys(nestedDescriptor.brush)).toEqual(['version', 'baseWidth']);
+    });
+
+    test('rejects nested LAYER Brush v1 as incompatible', () => {
+        const layer = encodeLayerFile({
+            view: { left: 1, top: 2, zoom: 1.5 },
+            timeline: { pos: 0, end: 0 },
+            brush: { version: 2, baseWidth: 0.02 },
+            brushMaterial: material,
+            pointsData: new Uint8Array(),
+            strokesData: new Uint8Array(),
+        });
+        const paper = encodePaperFile({ layers: [{ id: 'layer-1', file: layer }] });
+        const root = decodeContainer(paper);
+        const nested = decodeContainer(root.payloads[1]);
+        const nestedDescriptor = decodeJsonPayload(nested.payloads[0]);
+        nestedDescriptor.brush.version = 1;
+        const malformedLayer = encodeContainer({
+            payloads: [encodeJsonPayload(nestedDescriptor), ...nested.payloads.slice(1)],
+        });
+        const malformedPaper = encodeContainer({
+            payloads: [root.payloads[0], malformedLayer, ...root.payloads.slice(2)],
+        });
+
+        expect(() => decodePaperFile(malformedPaper)).toThrow(/Incompatible layer file/);
     });
 
     test('round-trips stable IDs, enabled state, active layer, and physical payload order', () => {
