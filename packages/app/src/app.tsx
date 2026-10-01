@@ -548,12 +548,8 @@ export function App({
     if (deviceLostRef.current || workspaceBusyRef.current) return;
     workspaceBusyRef.current = true;
     if (layoutRoot) layoutRoot.inert = true;
-    let loadingShownAt: number | null = null;
-    const loadingTimer = setTimeout(() => {
-      if (deviceLostRef.current) return;
-      setLoading(true);
-      loadingShownAt = performance.now();
-    }, 180);
+    setLoading(true);
+    const loadingShownAt = performance.now();
     setError('');
     try {
       inputRef.current?.endActiveStroke();
@@ -561,11 +557,8 @@ export function App({
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
-      clearTimeout(loadingTimer);
-      if (loadingShownAt !== null) {
-        const remaining = 200 - (performance.now() - loadingShownAt);
-        if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
-      }
+      const remaining = 200 - (performance.now() - loadingShownAt);
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
       setLoading(false);
       if (layoutRoot) layoutRoot.inert = false;
       workspaceBusyRef.current = false;
