@@ -34,7 +34,7 @@ function makeLayer(spec) {
       if (!this.fullRebuildSucceeds) return false;
       return true;
     },
-    getBrush() { return { type: 'brush' }; },
+    getBrush() { return { baseWidth: 0.003 }; },
     setBrush() {},
     destroy() {},
   };

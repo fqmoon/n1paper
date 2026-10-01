@@ -62,7 +62,7 @@ vi.mock('./layer.ts', () => ({
       this.destroyCalls = 0;
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.cleaned = false;
-      this.brush = { type: 'brush', baseWidth: 0.01 };
+      this.brush = { baseWidth: 0.01 };
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
       this.color = 0x000000ff;
@@ -121,6 +121,12 @@ vi.mock('./layer.ts', () => ({
       this.cleaned = true;
       this.destroyCalls += 1;
     }
+    strokeStart(_x, _y, _radius) {}
+    strokeDrawing(_x, _y, _radius) {}
+    strokeEnd() { return true; }
+    strokeCancel() { return false; }
+    eraseStrokes(_x, _y, _radius) { return false; }
+    eraseEnd() { return false; }
     resize(width, height) {
       if (!(width > 0 && height > 0)) throw new Error('Invalid texture size');
       this.persistTex.width = width;
@@ -227,36 +233,39 @@ function editor(count = 2) {
   paper.renderer = { device: {}, context: {}, destroy() {} };
   paper.wasmModule = {};
   const calls = [];
-  const strokeTargets = [];
-  const createLayer = (index) => ({
+  const createLayer = () => ({
     viewer: { left: 0, top: 0, zoom: 1, viewToWorld: () => {} },
-    brush: { type: 'brush', baseWidth: 0.01 },
+    brush: { baseWidth: 0.01 },
     getBrush() { return this.brush; },
     setBrush(brush) { this.brush = brush; },
-    strokeStart(...args) {
-      strokeTargets.push(index); calls.push(['start', ...args]);
-      return args[3]?.type === 'eraser'
-        ? { kind: 'erase', erased: this.eraserChanged ?? false }
-        : { kind: 'paint' };
+    strokeStart(x, y, radius) {
+      calls.push(['start', x, y, radius]);
     },
-    strokeDrawing(...args) {
-      calls.push(['point', ...args]);
-      return args[3]?.type === 'eraser'
-        ? { kind: 'erase', erased: this.eraserChanged ?? false }
-        : { kind: 'paint' };
+    strokeDrawing(x, y, radius) { calls.push(['point', x, y, radius]); },
+    strokeEnd: () => { calls.push(['end']); return true; },
+    strokeCancel: () => { calls.push(['cancel']); return false; },
+    eraseStrokes(x, y, radius) {
+      calls.push(['erase', x, y, radius]);
+      if (this.eraserChanged) this.eraseChanged = true;
+      return this.eraserChanged ?? false;
     },
-    strokeEnd: (...args) => { calls.push(['end', ...args]); return true; },
-    strokeCancel: (...args) => { calls.push(['cancel', ...args]); return false; },
+    eraseEnd() {
+      calls.push(['eraseEnd']);
+      const changed = this.eraseEndChanged ?? this.eraseChanged ?? false;
+      this.eraseChanged = false;
+      this.eraseEndChanged = undefined;
+      return changed;
+    },
     _renderFullRebuild: () => true,
     _isAnimationEnabled() { return this.animationEnabled ?? false; },
     animationEnabled: false,
     destroy: () => {},
   });
   const ids = ['first', 'second', 'third'];
-  installManager(paper, ids.slice(0, count).map((id, index) => ({ id, layer: createLayer(index) })));
-  paper.activeBrush = { type: 'brush' };
+  installManager(paper, ids.slice(0, count).map((id) => ({ id, layer: createLayer() })));
+  paper.activeBrush = { baseWidth: 0.01 };
   paper.requestRender = () => {};
-  return { paper, calls, strokeTargets };
+  return { paper, calls };
 }
 
 function deferred() {
@@ -346,12 +355,13 @@ for (const kind of ['new', 'import']) {
     const blocked = /replacement is in progress/;
     for (const mutate of [
       () => paper.beginStroke({ x: 0.5, y: 0.5, radius: 0.01 }),
+      () => paper.beginStroke({ x: 0.5, y: 0.5, radius: 0.01 }, 'erase'),
       () => paper.undo(), () => paper.redo(), () => paper.clearLayer(),
       () => paper.pan(1, 1), () => paper.zoomAt(2, 0.5, 0.5), () => paper.setViewLinked(false),
       () => paper.layers.add(), () => paper.layers.remove(top), () => paper.layers.move(top, 0),
       () => paper.layers.activate(top), () => bottom.setEnabled(false),
-      () => bottom.setColor(bottom.getColor()), () => bottom.setBrush({ type: 'eraser' }),
-      () => paper.setBrush({ type: 'eraser' }), () => { paper.activeBrush = { type: 'eraser' }; },
+      () => bottom.setColor(bottom.getColor()), () => bottom.setBrush({ baseWidth: 0.02 }),
+      () => paper.setBrush({ baseWidth: 0.02 }), () => { paper.activeBrush = { baseWidth: 0.02 }; },
       () => paper.exportPaperFile(), () => paper.newPaper(),
       () => paper.newPaper({ layers: [{}] }),
     ]) expect(mutate).toThrow(blocked);
@@ -870,46 +880,98 @@ test('N1Paper 在 WASM 版本不一致时拒绝初始化', async () => {
   expect(runtime.rendererInit).not.toHaveBeenCalled();
 });
 
-test('N1Paper 笔画生命周期默认锁定当前 Brush', () => {
+test('N1Paper 笔画默认使用 draw，并按原值向 Layer 转发样本半径', () => {
   const { paper, calls } = editor();
   const changes = [];
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender = vi.fn();
   paper.addEventListener('contentchange', (event) => changes.push(event));
+  paper._layerManager.activeLayer.getBrush = () => { throw new Error('draw must not require a Brush'); };
+
   expect(paper.isStrokeActive).toBe(false);
   paper.beginStroke({ x: 0.2, y: -0.3, radius: 0.004 });
   expect(paper.isStrokeActive).toBe(true);
   expect(() => paper.layers.activate(layerById(paper, 'second'))).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, radius: 0.008 });
   paper.endStroke();
+
   expect(paper.isStrokeActive).toBe(false);
-  expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
-  expect(calls[0]).toEqual(['start', 0.2, -0.3, 0.004, paper.activeBrush]);
-  expect(calls[1]).toEqual(['point', 0.4, -0.5, 0.008, paper.activeBrush]);
-  expect(calls[2][1]).toBe(paper.activeBrush);
-  expect(paper._strokeBrush).toBeNull();
+  expect(calls).toEqual([
+    ['start', 0.2, -0.3, 0.004],
+    ['point', 0.4, -0.5, 0.008],
+    ['end'],
+  ]);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(paper.requestRender).toHaveBeenCalledTimes(3);
   expect(changes).toEqual([{ type: 'contentchange', source: 'stroke' }]);
 });
 
-test('N1Paper 在笔画期间切换当前 Brush 不影响已开始笔画', () => {
+test('N1Paper 拒绝非法 tool 且不调用 Layer、改变状态或发出副作用', () => {
   const { paper, calls } = editor();
-  const firstBrush = paper.activeBrush;
-  const nextBrush = { type: 'brush' };
+  const events = [];
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender = vi.fn();
+  paper.addEventListener('contentchange', (event) => events.push(event));
+
+  for (const tool of ['paint', '', {}, null]) {
+    expect(() => paper.beginStroke({ x: 0.2, y: -0.3, radius: 0.004 }, tool)).toThrow(/tool/i);
+    expect(paper.isStrokeActive).toBe(false);
+  }
+  expect(calls).toEqual([]);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(events).toEqual([]);
+});
+
+test('N1Paper draw 与 erase 互斥，空擦除仍保持活动直到完成', () => {
+  const { paper, calls } = editor();
+  const events = [];
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender = vi.fn();
+  paper.addEventListener('contentchange', (event) => events.push(event));
 
   paper.beginStroke({ x: 0.2, y: -0.3, radius: 0.004 });
-  paper.setBrush(nextBrush);
+  expect(() => paper.beginStroke({ x: 0.3, y: -0.4, radius: 0.006 }, 'erase')).toThrow(/already active/);
+  paper.endStroke();
+  paper._compositor.contentDirtyFrom = null;
+  paper._layerManager.activeLayer.getBrush = () => { throw new Error('erase must not require a Brush'); };
+  paper.beginStroke({ x: 0.3, y: -0.4, radius: 0.006 }, 'erase');
+  expect(paper.isStrokeActive).toBe(true);
+  expect(() => paper.beginStroke({ x: 0.4, y: -0.5, radius: 0.008 }, 'draw')).toThrow(/already active/);
+  expect(() => paper.layers.activate(layerById(paper, 'second'))).toThrow(/stroke is active/);
+  expect(() => paper.layers.add()).toThrow(/stroke is active/);
   paper.addStrokePoint({ x: 0.4, y: -0.5, radius: 0.008 });
   paper.endStroke();
 
-  expect(paper.activeBrush).toBe(nextBrush);
-  expect(calls[0]).toEqual(['start', 0.2, -0.3, 0.004, firstBrush]);
-  expect(calls[1]).toEqual(['point', 0.4, -0.5, 0.008, firstBrush]);
-  expect(calls[2][1]).toBe(firstBrush);
+  expect(calls).toEqual([
+    ['start', 0.2, -0.3, 0.004], ['end'],
+    ['erase', 0.3, -0.4, 0.006], ['erase', 0.4, -0.5, 0.008], ['eraseEnd'],
+  ]);
+  expect(paper.isStrokeActive).toBe(false);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(events).toEqual([{ type: 'contentchange', source: 'stroke' }]);
+  expect(paper.requestRender).toHaveBeenCalledTimes(3);
+});
+
+test('N1Paper 无活动笔画时 end/cancel 不调用 Layer，add 被拒绝', () => {
+  const { paper, calls } = editor();
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender = vi.fn();
+
+  expect(() => paper.addStrokePoint({ x: 0, y: 0, radius: 0.005 })).toThrow(/No active stroke/i);
+  expect(() => paper.endStroke()).toThrow(/No active stroke/i);
+  expect(() => paper.cancelStroke()).toThrow(/No active stroke/i);
+  expect(calls).toEqual([]);
+  expect(paper.isStrokeActive).toBe(false);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(paper.requestRender).not.toHaveBeenCalled();
 });
 
 test('N1Paper 为每个 Layer 保存独立 Brush，切换后恢复各自状态', () => {
   const { paper } = editor();
   const [first, second] = paper.layers.items;
-  const firstBrush = { type: 'brush', baseWidth: 0.01 };
-  const secondBrush = { type: 'brush', baseWidth: 0.02 };
+  const firstBrush = { baseWidth: 0.01 };
+  const secondBrush = { baseWidth: 0.02 };
 
   first.setBrush(firstBrush);
   paper.layers.activate(second);
@@ -921,72 +983,146 @@ test('N1Paper 为每个 Layer 保存独立 Brush，切换后恢复各自状态',
   expect(second.getBrush()).toBe(secondBrush);
 });
 
-test('N1Paper 第三层 active 时 Pen 和 Eraser Brush 都写入当前层', () => {
-  const { paper, calls, strokeTargets } = editor(3);
-  const eraserBrush = { type: 'eraser' };
+test.each(['draw', 'erase'])('N1Paper 活动 %s 固定工具和目标 Layer，不从修改后的 Brush 重算半径', (type) => {
+  const { paper, calls } = editor(3);
+  const layers = paper._layerManager.layers;
+  const inactiveDraw = layers.slice(0, 2).map((layer) => vi.spyOn(layer, 'strokeStart'));
+  const inactiveErase = layers.slice(0, 2).map((layer) => vi.spyOn(layer, 'eraseStrokes'));
+  paper.layers.activate(paper.layers.items[2]);
+  const brush = paper.activeBrush;
+  const nextBrush = { baseWidth: 0.5 };
 
-  paper.layers.activate(layerById(paper, 'third'));
-  paper.setBrush({ type: 'brush' });
-  paper.beginStroke({ x: 0.2, y: -0.3, radius: 0.004 }, paper.activeBrush);
-  paper.endStroke();
-  paper.beginStroke({ x: 0.3, y: -0.4, radius: 0.006 }, eraserBrush);
+  paper.beginStroke({ x: 0.2, y: 0.3, radius: 0.004 }, type);
+  brush.baseWidth = 0.7;
+  paper.setBrush(nextBrush);
+  paper.addStrokePoint({ x: 0.4, y: 0.5, radius: 0.008 });
   paper.endStroke();
 
+  expect(paper.activeBrush).toBe(nextBrush);
   expect(paper.layers.active.id).toBe('third');
-  expect(strokeTargets).toEqual([2, 2]);
+  expect(calls).toEqual(type === 'draw' ? [
+    ['start', 0.2, 0.3, 0.004], ['point', 0.4, 0.5, 0.008], ['end'],
+  ] : [
+    ['erase', 0.2, 0.3, 0.004], ['erase', 0.4, 0.5, 0.008], ['eraseEnd'],
+  ]);
+  for (const spy of [...inactiveDraw, ...inactiveErase]) expect(spy).not.toHaveBeenCalled();
 });
 
-test('N1Paper 为显式 Brush 锁定单次笔画且不改变 activeBrush', () => {
-  const { paper, calls } = editor();
-  const activeBrush = paper.activeBrush;
-  const eraserBrush = { type: 'eraser' };
-
-  paper.beginStroke({ x: 0.2, y: -0.3, radius: 0.004 }, eraserBrush);
-  paper.addStrokePoint({ x: 0.4, y: -0.5, radius: 0.008 });
-  paper.endStroke();
-
-  expect(calls.map(([type]) => type)).toEqual(['start', 'point', 'end']);
-  expect(calls[0]).toEqual(['start', 0.2, -0.3, 0.004, eraserBrush]);
-  expect(calls[1]).toEqual(['point', 0.4, -0.5, 0.008, eraserBrush]);
-  expect(calls[2][1]).toBe(eraserBrush);
-  expect(paper.activeBrush).toBe(activeBrush);
-  expect(paper._strokeBrush).toBeNull();
+test('N1Paper 空擦除期间拒绝集合修改、replacement、历史、视图和导出操作', async () => {
+  const { paper } = editor(3);
+  const [first, second] = paper.layers.items;
+  const blocked = /stroke is active/;
+  paper.beginStroke({ x: 0.2, y: 0.3, radius: 0.004 }, 'erase');
+  try {
+    for (const operation of [
+      () => paper.layers.add(), () => paper.layers.remove(second),
+      () => paper.layers.move(second, 0), () => paper.layers.activate(second),
+      () => first.setEnabled(false), () => paper.newPaper(),
+      () => paper.undo(), () => paper.redo(), () => paper.clearLayer(),
+      () => paper.pan(1, 1), () => paper.zoomAt(2, 0.5, 0.5),
+      () => paper.setViewLinked(false), () => paper.exportPaperFile(),
+    ]) expect(operation).toThrow(blocked);
+    await expect(paper.layers.duplicate(first)).rejects.toThrow(blocked);
+    await expect(paper.importPaperFile(new Uint8Array())).rejects.toThrow(blocked);
+    expect(paper.layers.items).toHaveLength(3);
+    expect(paper.layers.active).toBe(first);
+    expect(paper.isStrokeActive).toBe(true);
+  } finally {
+    paper.cancelStroke();
+  }
+  expect(paper.isStrokeActive).toBe(false);
+  expect(() => paper.layers.activate(second)).not.toThrow();
 });
 
-test('N1Paper 取消笔画后释放锁定的 Brush', () => {
+test('N1Paper draw 与 erase 的 begin/add 都拒绝非法样本且不部分转发', () => {
   const { paper, calls } = editor();
-  const eraserBrush = { type: 'eraser' };
+  const invalidSamples = [
+    null, {}, { y: 0, radius: 0.005 }, { x: 0, radius: 0.005 },
+    { x: NaN, y: 0, radius: 0.005 }, { x: 0, y: Infinity, radius: 0.005 },
+    { x: 0, y: 0, radius: undefined }, { x: 0, y: 0, radius: null },
+    { x: 0, y: 0, radius: NaN }, { x: 0, y: 0, radius: Infinity },
+    { x: 0, y: 0, radius: -Infinity }, { x: 0, y: 0, radius: 0 },
+    { x: 0, y: 0, radius: -0.01 }, { x: 0, y: 0, radius: Number.MAX_VALUE },
+    { x: 0, y: 0, radius: Number.MIN_VALUE },
+  ];
 
-  paper.beginStroke({ x: 0.2, y: -0.3, radius: 0.004 }, eraserBrush);
+  for (const tool of ['draw', 'erase']) {
+    for (const sample of invalidSamples) {
+      expect(() => paper.beginStroke(sample, tool)).toThrow();
+      expect(paper.isStrokeActive).toBe(false);
+    }
+    expect(calls).toEqual([]);
+
+    paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, tool);
+    const inputCount = calls.length;
+    for (const sample of invalidSamples) {
+      expect(() => paper.addStrokePoint(sample)).toThrow();
+      expect(paper.isStrokeActive).toBe(true);
+      expect(calls).toHaveLength(inputCount);
+    }
+    paper.cancelStroke();
+    calls.length = 0;
+  }
+});
+
+test('N1Paper 取消 erase 恰好 flush 一次并保留已发生的擦除', () => {
+  const { paper, calls } = editor();
+  const events = [];
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender = vi.fn();
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  paper._layerManager.activeLayer.eraserChanged = true;
+
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
+  paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.006 });
   paper.cancelStroke();
 
-  expect(calls.at(-1)).toEqual(['cancel', eraserBrush]);
-  expect(paper._strokeBrush).toBeNull();
-  expect(() => paper.setBrush({ type: 'brush' })).not.toThrow();
+  expect(calls).toEqual([
+    ['erase', 0, 0, 0.005], ['erase', 0.1, 0.1, 0.006], ['eraseEnd'],
+  ]);
+  expect(calls.filter(([type]) => type === 'eraseEnd')).toHaveLength(1);
+  expect(calls.some(([type]) => type === 'cancel')).toBe(false);
+  expect(paper.isStrokeActive).toBe(false);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(events).toEqual([{ type: 'contentchange', source: 'stroke' }]);
+  expect(paper.requestRender).toHaveBeenCalledTimes(3);
 });
 
-test('N1Paper 拒绝失序笔画和不完整样本', () => {
+test('N1Paper destroy 通过 cancelStroke flush 活动 erase', () => {
+  const { paper, calls } = editor();
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
+
+  paper.destroy();
+
+  expect(calls).toEqual([['erase', 0, 0, 0.005], ['eraseEnd']]);
+  expect(calls.filter(([type]) => type === 'eraseEnd')).toHaveLength(1);
+  expect(paper.isStrokeActive).toBe(false);
+  expect(paper.destroyed).toBe(true);
+});
+
+test('N1Paper begin 成功后才激活 tool，生命周期异常仍释放活动状态', () => {
   const { paper } = editor();
-  expect(() => paper.addStrokePoint({ x: 0, y: 0, radius: 0.005 })).toThrow(/No active stroke/);
-  expect(() => paper.beginStroke({ x: 0, radius: 0.005 })).toThrow(/normalized x and y/);
-});
+  const layer = paper._layerManager.activeLayer;
+  vi.spyOn(layer, 'strokeStart').mockImplementation(() => { throw new Error('draw start failed'); });
+  expect(() => paper.beginStroke({ x: 0, y: 0, radius: 0.005 })).toThrow('draw start failed');
+  expect(paper.isStrokeActive).toBe(false);
+  layer.strokeStart.mockRestore();
 
-test('N1Paper 在 begin/add 输入边界拒绝非有限或非正半径', () => {
-  const { paper, calls } = editor();
-  const invalidRadii = [undefined, null, NaN, Infinity, -Infinity, 0, -0.01, Number.MAX_VALUE, Number.MIN_VALUE];
+  vi.spyOn(layer, 'eraseStrokes').mockImplementation(() => { throw new Error('erase start failed'); });
+  expect(() => paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase')).toThrow('erase start failed');
+  expect(paper.isStrokeActive).toBe(false);
+  layer.eraseStrokes.mockRestore();
 
-  for (const radius of invalidRadii) {
-    expect(() => paper.beginStroke({ x: 0, y: 0, radius })).toThrow(/radius/);
-    expect(paper.isStrokeActive).toBe(false);
-  }
-
+  vi.spyOn(layer, 'strokeEnd').mockImplementation(() => { throw new Error('draw end failed'); });
   paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
-  expect(calls[0]).toEqual(['start', 0, 0, 0.005, paper.activeBrush]);
-  for (const radius of invalidRadii) {
-    expect(() => paper.addStrokePoint({ x: 0.1, y: 0.1, radius })).toThrow(/radius/);
-    expect(calls).toHaveLength(1);
-  }
-  paper.cancelStroke();
+  expect(() => paper.endStroke()).toThrow('draw end failed');
+  expect(paper.isStrokeActive).toBe(false);
+  layer.strokeEnd.mockRestore();
+
+  vi.spyOn(layer, 'eraseEnd').mockImplementation(() => { throw new Error('erase end failed'); });
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
+  expect(() => paper.cancelStroke()).toThrow('erase end failed');
+  expect(paper.isStrokeActive).toBe(false);
 });
 
 test('N1Paper 返回不可变的当前视图快照', () => {
@@ -1623,8 +1759,6 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
   source.setEnabled(false);
   const originalRuntime = paper._layerManager.layers[1];
   const sourceBrush = originalRuntime.getBrush();
-  sourceBrush.name = 'Ink';
-  sourceBrush.type = 'eraser';
   sourceBrush.baseWidth = 0.02;
   paper._compositor.contentDirtyFrom = null;
   paper.requestRender.mockClear();
@@ -1646,7 +1780,7 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
   expect(decodeLayerFile(copiedRuntime.file)).toEqual(decodeLayerFile(originalRuntime.exportLayerFile()));
   expect(decodeLayerFile(copiedRuntime.file).brush).toEqual({ version: 2, baseWidth: 0.02 });
   expect(originalRuntime.getBrush()).toBe(sourceBrush);
-  expect(sourceBrush).toMatchObject({ name: 'Ink', type: 'eraser', baseWidth: 0.02 });
+  expect(sourceBrush).toMatchObject({ baseWidth: 0.02 });
   expect(originalRuntime.cleaned).toBe(false);
   expect(paper._compositor.contentDirtyFrom).toBe(2);
   expect(paper.requestRender).toHaveBeenCalledOnce();
@@ -1765,10 +1899,9 @@ test('duplicate 拒绝 invalid/foreign/stale handle、index 和活动笔画', as
   for (const index of [-1, 2, NaN, Infinity, 0.5, null, '1']) {
     await expect(paper.layers.duplicate(source, index)).rejects.toThrow(/Invalid layer index/);
   }
-  // importEditor uses a persistence-only Layer mock without stroke methods.
-  paper._activeStroke = true;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   await expect(paper.layers.duplicate(source)).rejects.toThrow(/stroke is active/);
-  paper._activeStroke = false;
+  paper.cancelStroke();
   paper.layers.add();
   paper.layers.remove(source);
   await expect(paper.layers.duplicate(source)).rejects.toThrow(/no longer valid/);
@@ -1810,10 +1943,10 @@ test('duplicate 等待期间进入活动笔画时拒绝提交并释放候选', a
   const createdBefore = runtime.createdLayers.length;
   const pending = paper.layers.duplicate(source);
   await Promise.resolve();
-  paper._activeStroke = true;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   release();
   await expect(pending).rejects.toThrow(/stroke is active/);
-  paper._activeStroke = false;
+  paper.cancelStroke();
   expect(runtime.createdLayers[createdBefore].cleaned).toBe(true);
   expect(paper.layers.items).toEqual([source]);
 });
@@ -2037,7 +2170,7 @@ test('笔画及擦除、timeline 操作只使活动 Layer 的后缀失效', () =
   expect(paper._compositor.contentDirtyFrom).toBe(2);
 
   paper._compositor.contentDirtyFrom = null;
-  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   expect(paper._compositor.contentDirtyFrom).toBeNull();
   paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.005 });
   expect(paper._compositor.contentDirtyFrom).toBeNull();
@@ -2045,9 +2178,19 @@ test('笔画及擦除、timeline 操作只使活动 Layer 的后缀失效', () =
   expect(paper._compositor.contentDirtyFrom).toBeNull();
   const layer = paper._layerManager.activeLayer;
   layer.eraserChanged = true;
-  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  layer.eraseEndChanged = false;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   expect(paper._compositor.contentDirtyFrom).toBe(2);
+  paper._compositor.contentDirtyFrom = null;
   paper.endStroke();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+
+  layer.eraserChanged = false;
+  layer.eraseEndChanged = true;
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  paper.endStroke();
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
 });
 
 test('输入只为画笔预览和有效擦除请求渲染', () => {
@@ -2064,7 +2207,7 @@ test('输入只为画笔预览和有效擦除请求渲染', () => {
   paper.requestRender.mockClear();
   paper._compositor.contentDirtyFrom = null;
 
-  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.005 });
   expect(paper.requestRender).not.toHaveBeenCalled();
   expect(paper._compositor.contentDirtyFrom).toBeNull();
@@ -2072,7 +2215,7 @@ test('输入只为画笔预览和有效擦除请求渲染', () => {
   paper.requestRender.mockClear();
 
   layer.eraserChanged = true;
-  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, { type: 'eraser' });
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   expect(paper.requestRender).toHaveBeenCalledOnce();
   expect(paper._compositor.contentDirtyFrom).toBe(0);
   paper.endStroke();

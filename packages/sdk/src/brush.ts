@@ -2,20 +2,14 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 export interface BrushOptions {
-    name?: string;
     baseWidth?: number;
-    type?: string;
 }
 
+/** Per-Layer width configuration; callers compute the final radius before sending a Stroke sample. */
 export class Brush {
-    name: string;
     baseWidth: number;
-    type: string;
 
-    constructor({ name = 'Default Brush', baseWidth = 0.003, type = 'brush' }: BrushOptions = {}) {
-        this.name = name;
+    constructor({ baseWidth = 0.003 }: BrushOptions = {}) {
         this.baseWidth = baseWidth;
-        this.type = type;
     }
-
 }

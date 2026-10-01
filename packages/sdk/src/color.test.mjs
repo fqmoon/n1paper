@@ -10,6 +10,9 @@ test('SDK entry point exports hexToU32RGBA with RGBA conversion behavior', () =>
   expect(hexToU32RGBA(null)).toBe(0xffffffff);
 });
 
-test('Brush instances expose only name, baseWidth, and type', () => {
-  expect(Reflect.ownKeys(new Brush())).toEqual(['name', 'baseWidth', 'type']);
+test('Brush instances expose only baseWidth', () => {
+  const brush = new Brush();
+  expect(Reflect.ownKeys(brush)).toEqual(['baseWidth']);
+  expect(brush.baseWidth).toBe(0.003);
+  expect(new Brush({ baseWidth: 0.02 }).baseWidth).toBe(0.02);
 });

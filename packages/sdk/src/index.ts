@@ -13,6 +13,8 @@ export type {
   PaperImportResult,
   PaperLayerOptions,
   PaperShaderVersionWarning,
+  StrokeSample,
+  ToolType,
 } from './n1paper.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';

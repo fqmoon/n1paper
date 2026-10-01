@@ -15,9 +15,6 @@ import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
 const BVH_REBUILD_POINT_THRESHOLD = 512;
 
-type StrokeInputResult = { kind: 'paint' } | { kind: 'erase'; erased: boolean };
-const PAINT_INPUT_RESULT = Object.freeze({ kind: 'paint' as const });
-
 interface BrushMaterialWithCommit extends BrushMaterial {
     _commitShaderSource(
         source: string,
@@ -75,7 +72,6 @@ export class Layer {
     private _viewer!: Viewer;
     private _currentDrawingStrokeId: number | null = null;
     private _lastEraserPoint: { x: number; y: number } | null = null;
-    private _strokeBrush: Brush | null = null;
     private _brush: Brush;
     private _color = 0x000000ff;
     private _sizeofStroke!: number;
@@ -542,7 +538,6 @@ export class Layer {
             this._viewer.top = decoded.view.top;
             this._viewer.zoom = decoded.view.zoom;
             this._currentDrawingStrokeId = null;
-            this._strokeBrush = null;
             this._lastEraserPoint = null;
             this._strokeStartHistoryPointCount = exports.sd_get_point_count(this._wasmCtx);
             this._strokeStartHistoryStrokeCount = exports.sd_get_stroke_count(this._wasmCtx);
@@ -564,24 +559,9 @@ export class Layer {
         }
     }
 
-    strokeStart(x: number, y: number, radius: number, brush: Brush): StrokeInputResult {
+    strokeStart(x: number, y: number, radius: number): void {
         this._assertAlive();
-        if (!brush) {
-            throw new Error('Brush is required for strokeStart');
-        }
-        if (typeof radius !== 'number' || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
-            throw new TypeError('Stroke points require a positive f32 radius');
-        }
-        // Lock values, not the mutable Brush object, for the whole gesture.
-        const strokeBrush = new Brush({
-            name: brush.name,
-            baseWidth: brush.baseWidth,
-            type: brush.type,
-        });
-        this._strokeBrush = strokeBrush;
-        if (strokeBrush.type === 'eraser') {
-            return { kind: 'erase', erased: this.eraseStrokes(x, y, strokeBrush.baseWidth) };
-        }
+        this._assertPointInput(x, y, radius);
 
         const exports = this.wasmModule.instance.exports;
 
@@ -606,24 +586,14 @@ export class Layer {
         }
         // The first point is immediately visible on the shared history GPU object.
         this._syncActiveStrokeGpuData();
-        return PAINT_INPUT_RESULT;
     }
 
-    strokeDrawing(x: number, y: number, radius: number, brush: Brush): StrokeInputResult {
+    strokeDrawing(x: number, y: number, radius: number): void {
         this._assertAlive();
-        if (!brush) {
-            throw new Error('Brush is required for strokeDrawing');
-        }
-        if (typeof radius !== 'number' || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
-            throw new TypeError('Stroke points require a positive f32 radius');
-        }
-        const strokeBrush = this._strokeBrush ?? brush;
-        if (strokeBrush.type === 'eraser') {
-            return { kind: 'erase', erased: this.eraseStrokes(x, y, strokeBrush.baseWidth) };
-        }
+        this._assertPointInput(x, y, radius);
         if (this._currentDrawingStrokeId === null) {
             console.warn('No stroke is currently being drawn.');
-            return PAINT_INPUT_RESULT;
+            return;
         }
 
         const exports = this.wasmModule.instance.exports;
@@ -639,16 +609,10 @@ export class Layer {
             const ctx = this._wasmDrawingCtx;
             exports.sd_add_point(ctx, x, y, radius);
         }
-        return PAINT_INPUT_RESULT;
     }
 
-    strokeEnd(brush?: Brush): boolean {
+    strokeEnd(): boolean {
         this._assertAlive();
-        const strokeBrush = this._strokeBrush ?? brush;
-        if (strokeBrush?.type === 'eraser') {
-            return this.eraseEnd();
-        }
-
         if (this._currentDrawingStrokeId === null) return false;
 
         const exports = this.wasmModule.instance.exports;
@@ -675,26 +639,19 @@ export class Layer {
 
         // 5. Clean up
         this._currentDrawingStrokeId = null;
-        this._strokeBrush = null;
         this._uploadedActivePointCount = 0;
         exports.sd_clear_strokecontext(this._wasmDrawingCtx);
         return this._getTimelinePosition() !== before;
     }
 
-    strokeCancel(brush?: Brush): boolean {
+    strokeCancel(): boolean {
         this._assertAlive();
-        const strokeBrush = this._strokeBrush ?? brush;
-        if (strokeBrush?.type === 'eraser') {
-            return this.eraseEnd();
-        }
-
         if (this._currentDrawingStrokeId === null) return false;
 
         const exports = this.wasmModule.instance.exports;
 
         // Reset drawing state
         this._currentDrawingStrokeId = null;
-        this._strokeBrush = null;
 
         // Restore history metadata; already-uploaded active points remain an invisible GPU tail.
         this._writeHistoryStrokesAndBounds();
@@ -703,8 +660,10 @@ export class Layer {
         return false;
     }
 
+    /** Marks strokes hit by the segment from the previous point, using a world-space radius. */
     eraseStrokes(x: number, y: number, radius: number): boolean {
         this._assertAlive();
+        this._assertPointInput(x, y, radius);
         const exports = this.wasmModule.instance.exports;
 
         // Convert coordinates from view space to world space
@@ -750,11 +709,11 @@ export class Layer {
         return erased;
     }
 
+    /** Flushes all marks as one history operation and resets the erase segment. */
     eraseEnd() {
         this._assertAlive();
         const before = this._getTimelinePosition();
         this._lastEraserPoint = null;
-        this._strokeBrush = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
             // erase_flush 中执行了 clean_stale_range, 可能修改了 stale 笔画的
@@ -794,7 +753,6 @@ export class Layer {
         if (this._wasmDrawingCtx) exports.sd_clear_strokecontext(this._wasmDrawingCtx);
 
         this._currentDrawingStrokeId = null;
-        this._strokeBrush = null;
         this._lastEraserPoint = null;
 
         this.renderContext.getStrokesGpuObj().clear();
@@ -935,6 +893,15 @@ export class Layer {
             ((color >>> 8) & 0xff) / 255,
             (color & 0xff) / 255,
         ]));
+    }
+
+    private _assertPointInput(x: number, y: number, radius: number): void {
+        if (![x, y].every(Number.isFinite)) {
+            throw new TypeError('Stroke points require finite normalized x and y');
+        }
+        if (typeof radius !== 'number' || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
+            throw new TypeError('Stroke points require a positive f32 radius');
+        }
     }
 
     private _assertAlive(): void {

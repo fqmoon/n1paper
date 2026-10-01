@@ -39,7 +39,7 @@ vi.mock('./layer.ts', () => ({
       this.file = null;
       this.destroyed = false;
       this.index = runtime.nextLayer++;
-      this.brush = { type: 'brush', baseWidth: 0.01 };
+      this.brush = { baseWidth: 0.01 };
       this.brushMaterial = createBrushMaterial({
         assertAlive: () => {
           if (this.destroyed) throw new Error('Layer has been destroyed');
@@ -87,10 +87,12 @@ vi.mock('./layer.ts', () => ({
       });
     }
 
-    strokeStart() { return { kind: 'paint' }; }
-    strokeDrawing() { return { kind: 'paint' }; }
+    strokeStart(_x, _y, _radius) {}
+    strokeDrawing(_x, _y, _radius) {}
     strokeEnd() { return false; }
     strokeCancel() { return false; }
+    eraseStrokes(_x, _y, _radius) { return false; }
+    eraseEnd() { return false; }
     _isAnimationEnabled() { return false; }
     _renderFullRebuild() { return true; }
     resize() {}
@@ -130,7 +132,7 @@ function createPaper() {
   paper._layerManager.createInitial();
   paper._createPaperLayers();
   for (const layer of paper._layerManager.layers) layer.file = layerFile();
-  paper.activeBrush = { type: 'brush' };
+  paper.activeBrush = { baseWidth: 0.01 };
   paper.requestRender = vi.fn();
   return paper;
 }
@@ -329,7 +331,7 @@ test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', asy
   await expect(material.setShaderSource(null)).rejects.toThrow('shader source must be a string');
 });
 
-test('active stroke 期间拒绝修改 BrushMaterial，且成功修改产生 material contentchange', async () => {
+test.each(['draw', 'erase'])('active %s 期间拒绝修改 BrushMaterial，且成功修改产生 material contentchange', async (type) => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
   const events = [];
@@ -338,7 +340,7 @@ test('active stroke 期间拒绝修改 BrushMaterial，且成功修改产生 mat
   await material.setShaderSource('runtime-only shader');
   expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
 
-  paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, type);
   await expect(material.setShaderSource('rejected during stroke'))
     .rejects.toThrow(/stroke is active/i);
   expect(material.getShaderSource()).toBe('runtime-only shader');

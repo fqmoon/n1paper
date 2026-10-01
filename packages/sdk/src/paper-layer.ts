@@ -70,7 +70,7 @@ export class PaperLayer {
     this.#layer.setColor(color);
   }
 
-  /** The brush state used by subsequent strokes on this Layer. */
+  /** Per-Layer width configuration for callers computing subsequent Draw sample radii. */
   getBrush(): Brush {
     this._assertValid();
     return this.#layer.getBrush();

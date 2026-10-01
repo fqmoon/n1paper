@@ -106,6 +106,10 @@ export interface PaperImportResult {
   readonly shaderVersionWarnings: readonly PaperShaderVersionWarning[];
 }
 
+/** The operation selected once at the beginning of a Stroke gesture. */
+export type ToolType = 'draw' | 'erase';
+
+/** A Draw or Erase input; neither operation derives its radius from Brush. */
 export interface StrokeSample {
   /** Normalized view-space position. */
   x: number;
@@ -150,7 +154,7 @@ interface PaperReplacement {
  * A DOM-independent PAPER editor.
  *
  * While an asynchronous newPaper() or importPaperFile() replacement is pending,
- * drawing, history/view changes, Layer mutations (including Brush/Material
+ * drawing/erasing, history/view changes, Layer mutations (including Brush/Material
  * updates), export, and further new/import/duplicate requests are rejected.
  * Reads, resize(), animation frame-rate configuration, and destroy() remain
  * available. Replacement notifications run after the new collection is fully
@@ -174,8 +178,7 @@ export class N1Paper {
   private readonly _compositor: LayerCompositor;
   private _animationFrameRate = 0;
   private _continuousRenderSource: ContinuousRenderSource | null = null;
-  private _activeStroke: boolean;
-  private _strokeBrush: Brush | null;
+  private _activeTool: ToolType | null;
   private readonly _newPaperOptions: NewPaperOptions;
   private _viewLinked = true;
   private _replacement: PaperReplacement | null = null;
@@ -213,8 +216,7 @@ export class N1Paper {
     this._deviceLostInfo = null;
     this._renderScheduler = new RenderScheduler((timestamp, reason) => this._renderOnce(timestamp, reason));
     this._compositor = new LayerCompositor(() => this._layerManager.entries, () => this.renderer);
-    this._activeStroke = false;
-    this._strokeBrush = null;
+    this._activeTool = null;
     this.destroyed = false;
   }
 
@@ -304,7 +306,7 @@ export class N1Paper {
       this.renderer.device,
       this.renderer.context,
       this.wasmModule,
-      () => this._activeStroke,
+      () => this.isStrokeActive,
       () => {
         if (!this._isCommittedLayer(layer)) return;
         this._invalidateLayer(layer);
@@ -330,7 +332,8 @@ export class N1Paper {
     return layer;
   }
 
-  get isStrokeActive() { return this._activeStroke; }
+  /** True throughout either a Draw or an Erase gesture, even if Erase has not hit anything. */
+  get isStrokeActive() { return this._activeTool !== null; }
 
   /** Configure the Paper's single animation continuous-render source. */
   setAnimationFrameRate(frameRate: number): void {
@@ -630,57 +633,65 @@ export class N1Paper {
     this._activeRuntimeLayer().setBrush(brush);
   }
 
-  beginStroke(sample: StrokeSample, brush?: Brush): void {
+  /** Begins a gesture with a fixed tool; the caller supplies the final world-space radius. */
+  beginStroke(sample: StrokeSample, type: ToolType = 'draw'): void {
     this._assertNotDestroyed();
     this._assertNoReplacement();
-    if (this._activeStroke) throw new Error('A stroke is already active');
-    brush ??= this.activeBrush ?? undefined;
-    if (!this._activeRuntimeLayer() || !brush) throw new Error('Set both an active layer and Brush before drawing');
-    this._strokeBrush = brush;
-    try { this._draw('strokeStart', sample); }
-    catch (error) { this._strokeBrush = null; throw error; }
-    this._activeStroke = true;
+    this._assertReady();
+    if (this.isStrokeActive) throw new Error('A stroke is already active');
+    if (type !== 'draw' && type !== 'erase') throw new TypeError('Stroke tool type must be draw or erase');
+    this._inputStroke('strokeStart', sample, type);
+    this._activeTool = type;
   }
 
-  addStrokePoint(sample: StrokeSample): void { if (!this._activeStroke) throw new Error('No active stroke'); this._draw('strokeDrawing', sample); }
+  addStrokePoint(sample: StrokeSample): void {
+    if (this._activeTool === null) throw new Error('No active stroke');
+    this._inputStroke('strokeDrawing', sample, this._activeTool);
+  }
 
+  /** Commits the active Draw or Erase gesture as one history operation. */
   endStroke() {
-    if (!this._activeStroke) throw new Error('No active stroke');
-    const brush = this._strokeBrush;
+    const type = this._activeTool;
+    if (type === null) throw new Error('No active stroke');
     const layer = this._activeRuntimeLayer();
     let changed;
-    try { changed = layer.strokeEnd(brush ?? undefined); }
-    finally { this._activeStroke = false; this._strokeBrush = null; }
-    if (brush?.type !== 'eraser' || changed) this._invalidateLayer(layer);
+    try { changed = type === 'draw' ? layer.strokeEnd() : layer.eraseEnd(); }
+    finally { this._activeTool = null; }
+    if (type === 'draw' || changed) this._invalidateLayer(layer);
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
+  /**
+   * Discards a Draw preview, but flushes already-applied Erase marks as history.
+   * Erase cancellation is not rollback; see docs/hardening/stroke-cancel-semantics.md.
+   */
   cancelStroke() {
-    if (!this._activeStroke) throw new Error('No active stroke');
-    const brush = this._strokeBrush;
+    const type = this._activeTool;
+    if (type === null) throw new Error('No active stroke');
     const layer = this._activeRuntimeLayer();
     let changed;
-    try { changed = layer.strokeCancel(brush ?? undefined); }
-    finally { this._activeStroke = false; this._strokeBrush = null; }
-    if (brush?.type !== 'eraser' || changed) this._invalidateLayer(layer);
+    try { changed = type === 'draw' ? layer.strokeCancel() : layer.eraseEnd(); }
+    finally { this._activeTool = null; }
+    if (type === 'draw' || changed) this._invalidateLayer(layer);
     this.requestRender();
     if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
-  _draw(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample): void {
+  private _inputStroke(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample, type: ToolType): void {
     const { x, y, radius } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
     if (typeof radius !== 'number' || !Number.isFinite(radius) || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
       throw new TypeError('Stroke samples require a positive f32 world-space radius');
     }
     const layer = this._activeRuntimeLayer();
-    const brush = this._strokeBrush;
-    if (!layer || !brush) throw new Error('No active layer or Brush');
-    const result = layer[method](x, y, radius, brush);
-    const contentChanged = result.kind === 'paint' || result.erased;
-    if (contentChanged) this._invalidateLayer(layer);
-    if (contentChanged) this.requestRender();
+    let contentChanged = true;
+    if (type === 'erase') contentChanged = layer.eraseStrokes(x, y, radius);
+    else layer[method](x, y, radius);
+    if (contentChanged) {
+      this._invalidateLayer(layer);
+      this.requestRender();
+    }
   }
 
   undo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.undo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
@@ -913,7 +924,7 @@ export class N1Paper {
   _assertIdle() {
     this._assertReady();
     this._assertNoReplacement();
-    if (this._activeStroke) throw new Error('Cannot change editor state while a stroke is active');
+    if (this.isStrokeActive) throw new Error('Cannot change editor state while a stroke is active');
   }
   /**
    * Releases resources and invalidates Layer handles. An in-flight replacement
@@ -922,7 +933,7 @@ export class N1Paper {
   destroy() {
     if (this.destroyed) return;
     // End a stroke while its Layer is still usable, then prevent reentrant work.
-    try { if (this._activeStroke) this.cancelStroke(); }
+    try { if (this.isStrokeActive) this.cancelStroke(); }
     finally {
       this.destroyed = true;
       this._renderScheduler.stop();
