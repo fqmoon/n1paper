@@ -4,6 +4,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { Brush, hexToU32RGBA, type ToolType } from 'n1paper';
 
 import { Toolbar } from './toolbar';
@@ -76,6 +77,7 @@ function createToolbarCallbacks() {
       paper.setBrush(new Brush({ baseWidth: width / 1000 }));
     },
     onClearLayer: vi.fn(),
+    onBeforeLayerMutation: vi.fn(),
     onEditShader: vi.fn(),
     onOpenTemplateLibrary: vi.fn(),
     onRedo: vi.fn(),
@@ -87,36 +89,35 @@ function createToolbarCallbacks() {
 type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
 
 function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: ToolbarCallbacks; activeTool?: ToolType }) {
-  const [brushPopoverOpen, setBrushPopoverOpen] = useState(false);
   const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
   return <>
     <Toolbar
       activeTool={activeTool}
-      brushPopoverOpen={brushPopoverOpen}
-      onBrushPopoverOpenChange={(open) => { setBrushPopoverOpen(open); if (open) setLayerPopoverOpen(false); }}
       {...callbacks}
     />
     <LayerRail
       paper={paper}
       popoverOpen={layerPopoverOpen}
-      onPopoverOpenChange={(open) => { setLayerPopoverOpen(open); if (open) setBrushPopoverOpen(false); }}
+      onPopoverOpenChange={setLayerPopoverOpen}
+      onClearLayer={callbacks.onClearLayer}
+      onBeforeLayerMutation={callbacks.onBeforeLayerMutation}
       onEditShader={callbacks.onEditShader}
       onOpenTemplateLibrary={callbacks.onOpenTemplateLibrary}
     />
   </>;
 }
 
-function createToolbar() {
+function createToolbar(activeTool: ToolType = 'draw') {
   document.body.innerHTML = '<div id="toolbar-root"></div>';
   const callbacks = createToolbarCallbacks();
   act(() => {
     reactRoot = createRoot(document.querySelector('#toolbar-root')!);
-    reactRoot.render(<ToolbarHarness callbacks={callbacks} />);
+    reactRoot.render(<ToolbarHarness callbacks={callbacks} activeTool={activeTool} />);
   });
   return callbacks;
 }
 
-afterEach(() => {
+afterEach(async () => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
   activeLayer = fakeLayers[0];
@@ -127,56 +128,50 @@ afterEach(() => {
   brushByLayer.set('layer-2', new Brush({ baseWidth: 0.008 }));
   vi.restoreAllMocks();
   document.body.replaceChildren();
+  await page.viewport(414, 896);
 });
 
-test('renders Draw as the initially pressed tool with unchanged labels and colors', () => {
+test('renders Draw as the initially pressed tool and renders Draw Context with width', () => {
   createToolbar();
 
-  const toolButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] > div:first-child button[aria-pressed]'));
-  const draw = toolButtons.find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
+  const switchGroup = document.querySelector('[role="group"][aria-label="绘图模式切换"]')!;
+  expect(switchGroup).not.toBeNull();
+  const toolButtons = Array.from(switchGroup.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));
+  const draw = toolButtons.find((button) => button.textContent?.trim() === '画笔')!;
   const erase = toolButtons.find((button) => button.textContent?.trim() === '橡皮擦')!;
-  const toolbar = document.querySelector('[role="toolbar"]')!;
-  expect(toolbar).not.toBeNull();
-  expect(toolbar.querySelector('[role="group"][aria-label="图层列表"]')).toBeNull();
-  expect(document.querySelector('[role="group"][aria-label="图层列表"]')).not.toBeNull();
+
   expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(erase.getAttribute('aria-pressed')).toBe('false');
-  expect(draw.style.getPropertyValue('--brush-color')).toBe('#000000');
-  expect(erase.style.getPropertyValue('--brush-color')).toBe('#007aff');
-  expect(toolButtons.map((button) => button.textContent?.trim())).toEqual(['画笔 1 (黑)', '橡皮擦']);
+
+  const contextSlot = document.querySelector('[data-slot="context-slot"]')!;
+  expect(contextSlot).not.toBeNull();
+  const widthInput = contextSlot.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
+  expect(widthInput).not.toBeNull();
+  expect(widthInput.value).toBe('5');
+  expect(contextSlot.querySelector('input[aria-label="Color"]')).toBeNull();
+  expect(contextSlot.querySelector('button')).toBeNull();
 });
 
-test('selects inactive Draw without opening the Brush Popover', () => {
-  const callbacks = createToolbar();
-  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!.click());
+test('selects inactive Draw without side effects', () => {
+  const callbacks = createToolbar('erase');
+  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔')!;
+  act(() => draw.click());
   expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('draw');
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
-  expect(document.querySelector('[data-slot="brush-popover"]')).toBeNull();
 });
 
-test('opens and toggles the Brush Popover only on a repeated active Draw click', () => {
-  const callbacks = createToolbar();
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-
+test('repeated active tool click is a no-op without triggering commands', () => {
+  const callbacks = createToolbar('draw');
+  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔')!;
   act(() => draw.click());
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
-  act(() => draw.click());
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
-});
 
-test('offers only Width in the Brush Popover', () => {
-  const callbacks = createToolbar();
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-
-  act(() => draw.click());
-  const brushPopover = document.querySelector('[data-slot="brush-popover"]')!;
-  expect(brushPopover.querySelector('input[aria-label="Width"]')).not.toBeNull();
-  expect(brushPopover.querySelectorAll('button')).toHaveLength(0);
-  expect(callbacks.onOpenTemplateLibrary).not.toHaveBeenCalled();
-  expect(callbacks.onEditShader).not.toHaveBeenCalled();
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
+  const erase = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '橡皮擦')!;
+  act(() => erase.click());
+  expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+  expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 });
 
 test('opens the shared Shader template library from the Layer Popover and closes it', () => {
@@ -195,7 +190,6 @@ test('opens the shared Shader template library from the Layer Popover and closes
   act(() => templateButton.click());
   expect(callbacks.onOpenTemplateLibrary).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
 test('opens the active Layer Shader Editor from its icon-only control and closes the popover', () => {
@@ -213,81 +207,58 @@ test('opens the active Layer Shader Editor from its icon-only control and closes
   act(() => editButton.click());
   expect(callbacks.onEditShader).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
-test('edits only the current Layer baseWidth instead of Mock values', () => {
+test('edits active Layer baseWidth directly in Draw Context', () => {
   createToolbar();
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-
-  act(() => draw.click());
   const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
   expect(width.value).toBe('5');
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
-  expect(document.querySelector('input[aria-label="Mock Width"]')).toBeNull();
 
   act(() => {
     setNativeInputValue(width, '12');
   });
   expect(paper.activeBrush.baseWidth).toBe(0.012);
   expect(brushByLayer.get('layer-2')?.baseWidth).toBe(0.008);
-  expect(fakeLayers[0].color).toBe(hexToU32RGBA('#000000'));
-  expect(fakeLayers[1].color).toBe(hexToU32RGBA('#00ff00'));
 });
 
-test('reflects the active Layer brush after switching layers without selecting another tool', () => {
+test('reflects active Layer width in Draw Context after switching layers', () => {
   const callbacks = createToolbar();
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-  act(() => draw.click());
-  expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('5');
+  const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
+  expect(width.value).toBe('5');
+  expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
+
   act(() => paper.layers.activate(fakeLayers[1]));
   expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('8');
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
-  expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
 });
 
-test('keeps the Brush and Layer popovers mutually exclusive', () => {
-  createToolbar();
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔 1 (黑)')!;
-  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
+test.each(['draw', 'erase'] as const)('offers Clear Layer only in the Layer Popover in %s mode', (activeTool) => {
+  const callbacks = createToolbar(activeTool);
+  const toolbar = document.querySelector('[role="toolbar"]')!;
+  expect(Array.from(toolbar.querySelectorAll('button')).some((button) => button.textContent?.trim() === '清空图层')).toBe(false);
 
-  act(() => activeLayer.click());
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).not.toBeNull();
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!.click());
+  const popover = document.querySelector('[data-slot="layer-popover"][data-open]')!;
+  const clearButton = Array.from(popover.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '清空图层')!;
+  expect(clearButton).not.toBeNull();
 
-  act(() => draw.click());
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
-
-  act(() => activeLayer.click());
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).not.toBeNull();
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
-});
-
-test('clears only when the controller reports the eraser is already selected', () => {
-  const callbacks = createToolbar();
-  const eraser = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!;
-
-  act(() => eraser.click());
-  expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('erase');
-  expect(callbacks.onClearLayer).not.toHaveBeenCalled();
-  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
-
-  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!.click());
+  act(() => clearButton.click());
+  expect(callbacks.onBeforeLayerMutation).toHaveBeenCalledOnce();
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
-  expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('erase');
+  expect(callbacks.onBeforeLayerMutation.mock.invocationCallOrder[0]).toBeLessThan(callbacks.onClearLayer.mock.invocationCallOrder[0]);
+  expect(callbacks.onSelectTool).not.toHaveBeenCalled();
 });
 
-test('erase has no width editor and remains selected after a Layer switch', () => {
-  const callbacks = createToolbar();
-  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
+test('erase remains selected after a Layer switch and keeps Erase Context', () => {
+  const callbacks = createToolbar('erase');
   act(() => paper.layers.activate(fakeLayers[1]));
   const eraser = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!;
   expect(eraser.getAttribute('aria-pressed')).toBe('true');
   expect(document.querySelector('input[aria-label="Width"]')).toBeNull();
-  expect(document.querySelector('[data-slot="brush-popover"]')).toBeNull();
+  expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
+  expect(document.querySelector('[data-slot="context-slot"]')).toBeNull();
   expect(paper.activeBrush.baseWidth).toBe(0.008);
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
 });
@@ -301,6 +272,57 @@ test('forwards undo and redo commands without rendering export', () => {
   expect(callbacks.onUndo).toHaveBeenCalledOnce();
   expect(callbacks.onRedo).toHaveBeenCalledOnce();
   expect(Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '导出')).toBeUndefined();
+});
+
+test('centers the mode switch and removes the right context in Erase mode on narrow and wide screens', async () => {
+  const callbacks = createToolbar();
+
+  for (const viewportWidth of [320, 375, 500, 501, 768]) {
+    await page.viewport(viewportWidth, 896);
+    const toolbar = document.querySelector<HTMLElement>('[role="toolbar"]')!;
+    let drawWidth = 0;
+    let drawSwitchLeft = 0;
+
+    for (const mode of ['draw', 'erase'] as const) {
+      act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool={mode} />));
+      const rect = toolbar.getBoundingClientRect();
+      const switchRect = toolbar.querySelector('[aria-label="绘图模式切换"]')!.getBoundingClientRect();
+      expect(switchRect.left + switchRect.width / 2).toBeCloseTo(viewportWidth / 2);
+      expect(rect.left).toBeGreaterThanOrEqual(16);
+      expect(rect.right).toBeLessThanOrEqual(viewportWidth - 16);
+      const context = toolbar.querySelector('[data-slot="context-slot"]');
+      if (mode === 'draw') {
+        drawWidth = rect.width;
+        drawSwitchLeft = switchRect.left;
+        expect(context).not.toBeNull();
+        expect(toolbar.children.length).toBe(5);
+      } else {
+        expect(rect.width).toBeLessThan(drawWidth);
+        expect(switchRect.left).toBe(drawSwitchLeft);
+        expect(context).toBeNull();
+        expect(toolbar.children.length).toBe(3);
+      }
+
+      for (const control of toolbar.querySelectorAll('button, input')) {
+        const controlRect = control.getBoundingClientRect();
+        expect(controlRect.left).toBeGreaterThanOrEqual(rect.left);
+        expect(controlRect.right).toBeLessThanOrEqual(rect.right);
+        expect(controlRect.top).toBeGreaterThanOrEqual(rect.top);
+        expect(controlRect.bottom).toBeLessThanOrEqual(rect.bottom);
+      }
+    }
+  }
+});
+
+test('keeps the selected mode white and the Layer clear command red', () => {
+  const callbacks = createToolbar();
+  const selected = document.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
+  expect(getComputedStyle(selected).backgroundColor).toBe('rgb(255, 255, 255)');
+
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!.click());
+  const clear = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="layer-popover"] button')).find((button) => button.textContent?.trim() === '清空图层')!;
+  expect(getComputedStyle(clear).color).toBe('rgb(180, 35, 24)');
 });
 
 test('renders undo and redo as icon-only accessible controls', () => {

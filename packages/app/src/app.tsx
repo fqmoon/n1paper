@@ -216,11 +216,8 @@ export function App({
   const [deviceLost, setDeviceLost] = useState(false);
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
-  const [openToolPopover, setOpenToolPopover] = useState<'brush' | 'layer' | null>(null);
-  useEffect(() => { setOpenToolPopover(null); }, [paper]);
-  const setToolPopoverOpen = (target: 'brush' | 'layer', open: boolean) => {
-    setOpenToolPopover((current) => open ? target : current === target ? null : current);
-  };
+  const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
+  useEffect(() => { setLayerPopoverOpen(false); }, [paper]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [shaderFallbackLayerNumbers, setShaderFallbackLayerNumbers] = useState<readonly number[]>([]);
@@ -789,19 +786,17 @@ export function App({
               activeTool={activeTool}
               onBrushWidthChange={(width) => updateBrushWidth(width / 1000)}
               onSelectTool={selectTool}
-              onClearLayer={() => {
-                if (confirm('是否清空对应图层的画布内容？')) paper.clearLayer();
-              }}
-              brushPopoverOpen={openToolPopover === 'brush'}
-              onBrushPopoverOpenChange={(open) => setToolPopoverOpen('brush', open)}
               onUndo={() => paper.undo()}
               onRedo={() => paper.redo()}
             />}
             {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
               paper={paper}
-              popoverOpen={openToolPopover === 'layer'}
-              onPopoverOpenChange={(open) => setToolPopoverOpen('layer', open)}
+              popoverOpen={layerPopoverOpen}
+              onPopoverOpenChange={setLayerPopoverOpen}
               onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
+              onClearLayer={() => {
+                if (confirm('确定清空当前图层的全部笔画？此操作不可撤销！')) paper.clearLayer();
+              }}
               onEditShader={openShaderWindow}
               onOpenTemplateLibrary={openTemplateLibrary}
             />}

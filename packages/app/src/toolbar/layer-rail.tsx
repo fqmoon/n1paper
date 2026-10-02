@@ -61,11 +61,12 @@ export interface LayerStripProps {
   popoverOpen: boolean;
   onPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation?(): void;
+  onClearLayer?(): void;
   onEditShader?(): void;
   onOpenTemplateLibrary?(): void;
 }
 
-export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
+export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onClearLayer, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
@@ -310,6 +311,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
       onToggleEnabled={() => runMutation(() => activeLayer.setEnabled(!activeLayer.enabled))}
       onDuplicate={() => { void duplicateActiveLayer(); }}
       onDelete={deleteActiveLayer}
+      onClearLayer={onClearLayer ? () => { runMutation(onClearLayer); } : undefined}
       onOpenChange={onPopoverOpenChange}
       onEditShader={onEditShader}
       onOpenTemplateLibrary={onOpenTemplateLibrary}
