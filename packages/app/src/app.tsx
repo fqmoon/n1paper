@@ -2,14 +2,15 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Brush, hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning, type ToolType } from 'n1paper';
+import { hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning } from 'n1paper';
 
 import { finishBoot, setBootStatus, showBootError } from './boot';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
-import { PaperCanvas, type PaperCanvasController } from './components/paper-canvas';
+import type { PaperCanvasController } from './components/paper-canvas';
+import { DrawingSurface } from './components/drawing-surface';
 import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
@@ -18,7 +19,6 @@ import { newPaperOptions } from './paper-background';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
-import { Toolbar, type ToolbarPaper } from './toolbar/toolbar';
 import { LayerRail } from './toolbar/layer-rail';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
@@ -192,10 +192,6 @@ function defaultTemplateName(now = new Date()) {
   return `未命名 ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
-function asToolbarPaper(paper: N1Paper): ToolbarPaper {
-  return paper;
-}
-
 export function App({
   templateStore: suppliedTemplateStore,
   TemplateLibrary: TemplateLibraryView = ShaderTemplateLibraryDialog,
@@ -215,7 +211,6 @@ export function App({
   const [paperLoadState, setPaperLoadState] = useState<PaperLoadState>('loading');
   const [deviceLost, setDeviceLost] = useState(false);
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
-  const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
   useEffect(() => { setLayerPopoverOpen(false); }, [paper]);
   const [error, setError] = useState('');
@@ -494,20 +489,6 @@ export function App({
     },
   } : undefined;
 
-  const selectTool = (tool: ToolType) => {
-    if (!isPaperReady()) return;
-    setActiveTool(tool);
-  };
-
-  const updateBrushWidth = (baseWidth: number) => {
-    if (!isPaperReady()) return;
-    const currentPaper = paperRef.current;
-    if (!currentPaper) return;
-    const currentBrush = currentPaper.activeBrush;
-    if (!currentBrush) return;
-    currentPaper.setBrush(new Brush({ baseWidth }));
-  };
-
   const updateAnimationFrameRateSetting = (nextSetting: AnimationFrameRateSetting) => {
     setAnimationFrameRateSetting(nextSetting);
     paperRef.current?.setAnimationFrameRate(animationFrameRateSettingToFrameRate(nextSetting));
@@ -774,21 +755,13 @@ export function App({
         <main className="main">
           <header className="topbar"><div ref={setTriggerRoot}></div></header>
           <div className="canvas-area">
-            <PaperCanvas
+            <DrawingSurface
               ref={inputRef}
               onCanvasReady={setCanvas}
               paper={paperLoadState === 'ready' && !deviceLost ? paper ?? undefined : undefined}
               resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
-              activeTool={activeTool}
+              canInteract={isPaperReady}
             />
-            {paperLoadState === 'ready' && !deviceLost && paper && <Toolbar
-              paper={asToolbarPaper(paper)}
-              activeTool={activeTool}
-              onBrushWidthChange={(width) => updateBrushWidth(width / 1000)}
-              onSelectTool={selectTool}
-              onUndo={() => paper.undo()}
-              onRedo={() => paper.redo()}
-            />}
             {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
               paper={paper}
               popoverOpen={layerPopoverOpen}

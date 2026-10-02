@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { forwardRef, useState } from 'react';
+import { Brush, type N1Paper, type ToolType } from 'n1paper';
+
+import { Toolbar } from '../toolbar/toolbar';
+import { PaperCanvas, type PaperCanvasController } from './paper-canvas';
+
+interface DrawingSurfaceProps {
+  onCanvasReady(canvas: HTMLCanvasElement): void;
+  paper?: N1Paper;
+  resolutionScale: number;
+  canInteract(): boolean;
+}
+
+/** Keep mounted across Paper transitions so the selected tool survives them. */
+export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, canInteract }, ref) {
+  const [activeTool, setActiveTool] = useState<ToolType>('draw');
+
+  return <>
+    <PaperCanvas
+      ref={ref}
+      onCanvasReady={onCanvasReady}
+      paper={paper}
+      resolutionScale={resolutionScale}
+      activeTool={activeTool}
+    />
+    {paper && <Toolbar
+      paper={paper}
+      activeTool={activeTool}
+      onSelectTool={(tool) => {
+        if (canInteract()) setActiveTool(tool);
+      }}
+      onBrushWidthChange={(width) => {
+        if (!canInteract() || !paper.activeBrush) return;
+        paper.setBrush(new Brush({ baseWidth: width / 1000 }));
+      }}
+      onUndo={() => paper.undo()}
+      onRedo={() => paper.redo()}
+    />}
+  </>;
+});

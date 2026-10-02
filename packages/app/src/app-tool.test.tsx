@@ -85,6 +85,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     autosaveInstances,
+    renders: { sidebar: 0, layerRail: 0, settings: 0, templateLibrary: 0 },
     brushOptions,
     eventLog,
     firstLayer,
@@ -183,12 +184,13 @@ vi.mock('./toolbar/toolbar', () => ({
 }));
 
 vi.mock('./toolbar/layer-rail', () => ({
-  LayerRail: ({ paper }: { paper: any }) => (
-    <div data-testid="layer-rail">
+  LayerRail: ({ paper }: { paper: any }) => {
+    mocks.renders.layerRail++;
+    return <div data-testid="layer-rail">
       <button type="button" data-testid="activate-layer-1" onClick={() => paper.layers.activate(paper.layers.items[0])}>Layer 1</button>
       <button type="button" data-testid="activate-layer-2" onClick={() => paper.layers.activate(paper.layers.items[1])}>Layer 2</button>
-    </div>
-  ),
+    </div>;
+  },
 }));
 
 vi.mock('./sidebar/sidebar', async () => {
@@ -218,6 +220,7 @@ vi.mock('./sidebar/sidebar', async () => {
         setCurrentPaper(id: string): Promise<unknown>;
       };
     }) => {
+      mocks.renders.sidebar++;
       const [saveResult, setSaveResult] = React.useState('');
       const [importState, setImportState] = React.useState('idle');
       return (
@@ -247,6 +250,28 @@ vi.mock('./sidebar/sidebar', async () => {
           <output data-testid="import-state">{importState}</output>
         </div>
       );
+    },
+  };
+});
+
+vi.mock('./settings/settings-dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./settings/settings-dialog')>();
+  return {
+    ...actual,
+    SettingsDialog: (props: Parameters<typeof actual.SettingsDialog>[0]) => {
+      mocks.renders.settings++;
+      return <actual.SettingsDialog {...props} />;
+    },
+  };
+});
+
+vi.mock('./template-library', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./template-library')>();
+  return {
+    ...actual,
+    ShaderTemplateLibraryDialog: (props: Parameters<typeof actual.ShaderTemplateLibraryDialog>[0]) => {
+      mocks.renders.templateLibrary++;
+      return <actual.ShaderTemplateLibraryDialog {...props} />;
     },
   };
 });
@@ -335,11 +360,31 @@ test('writes Toolbar width only to the Layer active at callback time', async () 
   expect(mocks.secondLayer.brush.baseWidth).toBe(0.036);
 });
 
-test('keeps App tool state independent of brushes and Paper operations', async () => {
+test('isolates tool changes from workspace, layer controls, and dialogs', async () => {
+  await renderReadyApp();
+  const rendersBefore = { ...mocks.renders };
+  for (const count of Object.values(rendersBefore)) expect(count).toBeGreaterThan(0);
+  mocks.eventLog.length = 0;
+
+  for (const tool of ['erase', 'draw', 'erase', 'draw'] as const) {
+    act(() => document.querySelector<HTMLButtonElement>(`[data-testid="select-${tool}"]`)!.click());
+    expectActiveTool(tool);
+    expect(mocks.renders).toEqual(rendersBefore);
+  }
+  expect(mocks.paper.setBrush).not.toHaveBeenCalled();
+  expect(mocks.eventLog).toEqual([]);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="set-brush-width"]')!.click());
+  expect(mocks.paper.activeBrush.baseWidth).toBe(0.036);
+  expect(mocks.eventLog).toEqual(['contentchange']);
+  expect(mocks.renders).toEqual(rendersBefore);
+});
+
+test('keeps drawing tool state independent of brushes and Paper operations', async () => {
   await renderReadyApp();
   expectActiveTool('draw');
 
-  // Changing tools is App state only: it neither replaces the active Layer Brush nor emits Paper content changes.
+  // Changing tools is local drawing state: it neither replaces the active Layer Brush nor emits Paper content changes.
   mocks.eventLog.length = 0;
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="select-erase"]')!.click());
   expectActiveTool('erase');
