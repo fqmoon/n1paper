@@ -296,9 +296,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   const pointSample = functionBody('point_sample');
   const segmentSample = functionBody('segment_sample');
   expect(pointSample).toContain('distance - point.radius');
-  expect(segmentSample).toContain('let center = mix(first.position, second.position, k);');
-  expect(segmentSample).toContain('let radius = mix(first.radius, second.radius, k);');
-  expect(segmentSample).toContain('distance - radius');
+  expect(segmentSample).toContain('return uneven_capsule_sample(world_position, first, second);');
   for (const input of ['tilt', 'orientation']) {
     expect(defaultWgslSource).not.toContain(`.${input}`);
   }

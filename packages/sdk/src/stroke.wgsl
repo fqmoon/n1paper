@@ -5,25 +5,38 @@ struct N1DistanceSample {
     distance: f32,
 };
 
-fn nearest_k(point: vec2f, start: vec2f, end: vec2f) -> f32 {
-    let point_to_start = point - start;
-    let segment = end - start;
-    let segment_length_squared = dot(segment, segment);
-    if (segment_length_squared <= 1e-12) { return 0.0; }
-    return clamp(dot(point_to_start, segment) / segment_length_squared, 0.0, 1.0);
-}
-
 fn point_sample(world_position: vec2f, point: N1Point) -> N1DistanceSample {
     let distance = length(world_position - point.position);
     return N1DistanceSample(distance - point.radius);
 }
 
+fn uneven_capsule_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1DistanceSample {
+    let segment = second.position - first.position;
+    let h = length(segment);
+    let r0 = first.radius;
+    let r1 = second.radius;
+    // Guard before normalization: a contained sweep is exactly its larger disk.
+    if (h <= 1e-6 || abs(r0 - r1) >= h) {
+        if (r1 > r0) { return point_sample(world_position, second); }
+        return point_sample(world_position, first);
+    }
+
+    let tangent = segment / h;
+    let normal = vec2f(-tangent.y, tangent.x);
+    let offset = world_position - first.position;
+    let local = vec2f(dot(offset, tangent), abs(dot(offset, normal)));
+    // (b, a) is the unit outward normal of the upper common tangent.
+    let b = (r0 - r1) / h;
+    let a = sqrt(1.0 - b * b);
+    let k = a * local.x - b * local.y;
+    // Tangential projection partitions the two exposed arcs and the straight side.
+    if (k < 0.0) { return N1DistanceSample(length(local) - r0); }
+    if (k > a * h) { return N1DistanceSample(length(local - vec2f(h, 0.0)) - r1); }
+    return N1DistanceSample(b * local.x + a * local.y - r0);
+}
+
 fn segment_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1DistanceSample {
-    let k = nearest_k(world_position, first.position, second.position);
-    let center = mix(first.position, second.position, k);
-    let radius = mix(first.radius, second.radius, k);
-    let distance = length(world_position - center);
-    return N1DistanceSample(distance - radius);
+    return uneven_capsule_sample(world_position, first, second);
 }
 
 fn distance_to_centerline_bounds(position: vec2f, bounds: vec4f) -> f32 {

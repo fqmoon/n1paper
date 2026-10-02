@@ -186,6 +186,18 @@ async function compareScene(paths, benchmark = false, indexedCount = paths.lengt
   spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy(); return { bvh, brute };
 }
 
+function alphaAtPixel(pixels, x, y) {
+  return pixels[(y * WIDTH + x) * 4 + 3];
+}
+
+function visiblePixelCount(pixels) {
+  let count = 0;
+  for (let offset = 3; offset < pixels.length; offset += 4) {
+    if (pixels[offset] > 0) count += 1;
+  }
+  return count;
+}
+
 test('writePointRange 扩容后保留已有 GPU prefix 并写入指定 offset', async () => {
   const canvas = document.createElement('canvas');
   const renderer = new WebGPURenderer(canvas);
@@ -319,6 +331,103 @@ test('near-first 遍历多层 stroke/segment BVH 后仍保持重叠区域像素�
     { points: [overlap] },
   ]);
   expect(bvh).toEqual(brute);
+});
+
+// Dyadic geometry makes the containment comparisons exact in f32. Probes lie
+// more than one pixel inside the sweep, ruling out vacuous all-transparent equality.
+const UNEVEN_CAPSULE_CASES = [
+  {
+    name: '等半径线段',
+    paths: [{ points: [[0.25, -0.5, 0.0625], [0.75, -0.5, 0.0625]] }],
+    probes: [[40, 32]],
+  },
+  {
+    name: '半径沿线段递增',
+    paths: [{ points: [[0.25, -0.5, 0.03125], [0.75, -0.5, 0.125]] }],
+    probes: [[40, 32]],
+  },
+  {
+    name: '半径沿线段递减',
+    paths: [{ points: [[0.25, -0.5, 0.125], [0.75, -0.5, 0.03125]] }],
+    probes: [[24, 32]],
+  },
+  {
+    // h = 0.25，|Δr| = 0.25：两者在 f32 中严格相等，退化分支被精确命中；
+    // 探针位于粗端圆内部、细端圆外部（旧的 k-mix 近似会判成外部）。
+    name: 'abs(radius delta) == h 的包含（dyadic 精确值）',
+    paths: [{ points: [[0.375, -0.5, 0.375], [0.625, -0.5, 0.125]] }],
+    probes: [[38, 16]],
+  },
+  {
+    // h = 0.125，|Δr| = 0.25 > h：细端圆被粗端圆完全包含，粗端在前。
+    name: '>h 的包含（粗端在前）',
+    paths: [{ points: [[0.4375, -0.5, 0.375], [0.5625, -0.5, 0.125]] }],
+    probes: [[41, 18]],
+  },
+  {
+    // h = 0.125，|Δr| = 0.25 > h：同样的包含关系，但粗端在后（端点顺序互换）。
+    name: '>h 的包含（粗端在后）',
+    paths: [{ points: [[0.4375, -0.5, 0.125], [0.5625, -0.5, 0.375]] }],
+    probes: [[21, 21]],
+  },
+  {
+    // 首尾点重合：方向向量为零，SDF 必须退化为半径相同的圆而不是 NaN。
+    name: '首尾点重合的退化线段',
+    paths: [{ points: [[0.4375, -0.5, 0.0625], [0.4375, -0.5, 0.0625]] }],
+    probes: [[27, 31]],
+  },
+  {
+    // h = 2^-22 < 1e-6; positions remain distinct in f32.
+    name: '极短变半径线段',
+    paths: [{ points: [[0.5, -0.5, 0.0625], [0.5000002384185791, -0.5, 0.015625]] }],
+    probes: [[32, 32]],
+  },
+  {
+    name: '极短等半径线段',
+    paths: [{ points: [[0.5, -0.5, 0.0625], [0.5000002384185791, -0.5, 0.0625]] }],
+    probes: [[32, 32]],
+  },
+];
+
+test.each(UNEVEN_CAPSULE_CASES)('精确 Uneven Capsule SDF 下 $name 的 BVH 与 brute-force 像素一致', async ({ paths, probes }) => {
+  const { bvh, brute } = await compareScene(paths);
+  expect(bvh).toEqual(brute);
+  expect(visiblePixelCount(bvh)).toBeGreaterThan(0);
+  expect(visiblePixelCount(brute)).toBeGreaterThan(0);
+  for (const [x, y] of probes) {
+    expect(alphaAtPixel(bvh, x, y)).toBe(255);
+  }
+});
+
+function layeredZigzag(xBegin, yFirst, ySecond, count) {
+  const radii = [0.02, 0.06, 0.03, 0.09, 0.025, 0.07, 0.05];
+  return Array.from({ length: count }, (_, index) => [
+    xBegin + index * 0.06,
+    index % 2 ? ySecond : yFirst,
+    radii[index % radii.length],
+  ]);
+}
+
+// Seven strokes force an internal stroke BVH root; paths with 12, 10 and 5
+// segments also exercise internal segment nodes, varying radii and overlap.
+const LAYERED_VARIABLE_RADIUS_SCENE = [
+  { points: layeredZigzag(0.15, -0.35, -0.6, 13) },
+  { points: layeredZigzag(0.18, -0.6, -0.35, 11) },
+  { points: [[0.5, -0.5, 0.11]] },
+  { points: [[0.35, -0.5, 0.02], [0.65, -0.5, 0.09]] },
+  { points: [[0.25, -0.55, 0.07], [0.35, -0.45, 0.03], [0.45, -0.55, 0.06], [0.55, -0.45, 0.025], [0.65, -0.55, 0.08], [0.75, -0.45, 0.04]] },
+  { points: [[0.78, -0.3, 0.045]] },
+  { points: [[0.2, -0.5, 0.05], [0.8, -0.5, 0.015]] },
+];
+
+test.each([
+  { label: '全量索引', indexedCount: LAYERED_VARIABLE_RADIUS_SCENE.length },
+  { label: '前缀索引 + 线性后缀', indexedCount: 5 },
+])('多层重叠变半径多段场景（$label）的 BVH 与 brute-force 像素一致', async ({ indexedCount }) => {
+  const { bvh, brute } = await compareScene(LAYERED_VARIABLE_RADIUS_SCENE, false, indexedCount);
+  expect(bvh).toEqual(brute);
+  expect(visiblePixelCount(bvh)).toBeGreaterThan(0);
+  expect(visiblePixelCount(brute)).toBeGreaterThan(0);
 });
 
 test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸', async () => {
