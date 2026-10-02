@@ -105,7 +105,7 @@
   max-width: var(--context-width);
   height: 36px;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .drawContext {
@@ -116,30 +116,43 @@
 }
 
 .contextControl {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  width: 100%;
   font-size: 12px;
   color: #555555;
   font-weight: 500;
   user-select: none;
 }
 
-.contextLabel {
-  flex: none;
-}
-
-.contextControl input[type='number'] {
-  width: 44px;
+.contextControl input[type='range'] {
+  width: 100%;
+  min-width: 0;
   height: 28px;
   box-sizing: border-box;
-  padding: 0 4px;
-  border: 1px solid rgba(0, 0, 0, 0.14);
+  margin: 0;
+  padding: 0;
+  accent-color: #555555;
+  cursor: pointer;
+}
+
+.widthTooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.9);
-  font: inherit;
-  font-size: 13px;
-  text-align: center;
+  background: #333333;
+  color: #ffffff;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.contextControl:hover .widthTooltip,
+.contextControl:focus-within .widthTooltip {
+  visibility: visible;
 }
 
 .layerRail {

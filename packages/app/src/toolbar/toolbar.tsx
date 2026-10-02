@@ -26,6 +26,8 @@ export interface ToolbarProps {
   onUndo(): void;
 }
 
+const BRUSH_WIDTH_STEPS = [1, 3, 5, 10, 30] as const;
+
 function activeLayerBrush(paper: ToolbarPaper): Brush {
   const brush = paper.activeBrush;
   if (!brush) throw new Error('An active Layer Brush is required');
@@ -62,6 +64,9 @@ export function Toolbar({
   onUndo,
 }: ToolbarProps) {
   const brushWidth = useActiveLayerBrushWidth(paper);
+  const widthStep = BRUSH_WIDTH_STEPS.reduce((nearest, width, index) => (
+    Math.abs(width - brushWidth) < Math.abs(BRUSH_WIDTH_STEPS[nearest] - brushWidth) ? index : nearest
+  ), 0);
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
@@ -104,19 +109,20 @@ export function Toolbar({
         <div className={styles.contextSlot} data-slot="context-slot" data-mode={activeTool}>
           <div className={styles.drawContext}>
             <label className={styles.contextControl}>
-              <span className={styles.contextLabel}>粗细</span>
               <input
                 aria-label="Width"
-                type="number"
-                min="1"
-                max="100"
+                type="range"
+                min="0"
+                max={BRUSH_WIDTH_STEPS.length - 1}
                 step="1"
-                value={brushWidth}
+                value={widthStep}
+                aria-valuetext={String(brushWidth)}
                 onChange={(event) => {
-                  const nextWidth = event.currentTarget.valueAsNumber;
-                  if (Number.isFinite(nextWidth)) onBrushWidthChange(nextWidth);
+                  const nextWidth = BRUSH_WIDTH_STEPS[event.currentTarget.valueAsNumber];
+                  if (nextWidth !== undefined) onBrushWidthChange(nextWidth);
                 }}
               />
+              <span className={styles.widthTooltip} aria-hidden="true">{brushWidth}</span>
             </label>
           </div>
         </div>

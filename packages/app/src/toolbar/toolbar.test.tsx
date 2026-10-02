@@ -147,9 +147,29 @@ test('renders Draw as the initially pressed tool and renders Draw Context with w
   expect(contextSlot).not.toBeNull();
   const widthInput = contextSlot.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
   expect(widthInput).not.toBeNull();
-  expect(widthInput.value).toBe('5');
+  expect(widthInput.type).toBe('range');
+  expect(widthInput.min).toBe('0');
+  expect(widthInput.max).toBe('4');
+  expect(widthInput.step).toBe('1');
+  expect(widthInput.value).toBe('2');
+  expect(widthInput.getAttribute('aria-valuetext')).toBe('5');
+  expect(contextSlot.textContent).not.toContain('粗细');
   expect(contextSlot.querySelector('input[aria-label="Color"]')).toBeNull();
   expect(contextSlot.querySelector('button')).toBeNull();
+});
+
+test('uses the default width of 3 and maps all five slider steps to brush widths', () => {
+  createToolbar();
+  act(() => paper.setBrush(new Brush()));
+  const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
+  expect(width.value).toBe('1');
+  expect(width.getAttribute('aria-valuetext')).toBe('3');
+
+  for (const [index, brushWidth] of [1, 3, 5, 10, 30].entries()) {
+    act(() => setNativeInputValue(width, String(index)));
+    expect(paper.activeBrush.baseWidth).toBe(brushWidth / 1000);
+    expect(width.getAttribute('aria-valuetext')).toBe(String(brushWidth));
+  }
 });
 
 test('selects inactive Draw without side effects', () => {
@@ -212,24 +232,33 @@ test('opens the active Layer Shader Editor from its icon-only control and closes
 test('edits active Layer baseWidth directly in Draw Context', () => {
   createToolbar();
   const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  expect(width.value).toBe('5');
+  expect(width.value).toBe('2');
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
 
   act(() => {
-    setNativeInputValue(width, '12');
+    setNativeInputValue(width, '3');
   });
-  expect(paper.activeBrush.baseWidth).toBe(0.012);
+  expect(paper.activeBrush.baseWidth).toBe(0.01);
   expect(brushByLayer.get('layer-2')?.baseWidth).toBe(0.008);
+  const tooltip = width.parentElement!.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+  expect(tooltip.textContent).toBe('10');
+  expect(getComputedStyle(tooltip).visibility).toBe('hidden');
+  act(() => width.focus());
+  expect(getComputedStyle(tooltip).visibility).toBe('visible');
+  act(() => width.blur());
+  expect(getComputedStyle(tooltip).visibility).toBe('hidden');
 });
 
 test('reflects active Layer width in Draw Context after switching layers', () => {
   const callbacks = createToolbar();
   const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  expect(width.value).toBe('5');
+  expect(width.value).toBe('2');
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
 
   act(() => paper.layers.activate(fakeLayers[1]));
-  expect(document.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe('8');
+  expect(width.value).toBe('3');
+  expect(width.getAttribute('aria-valuetext')).toBe('8');
+  expect(paper.activeBrush.baseWidth).toBe(0.008);
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
 });
