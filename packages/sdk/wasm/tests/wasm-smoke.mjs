@@ -169,8 +169,87 @@ if (isStrokeVisible(branchErase, 0) || isStrokeVisible(branchErase, 1)) {
     throw new Error('WASM effective erase redo did not preserve branch metadata');
 }
 
+// Real WASM narrow-phase regressions. No fixture builds a spatial index.
+// Dyadic tangencies distinguish exact contact from a one-f32-ULP-scale gap.
+const capsuleCases = [
+    { name: 'continuous midpoint crossing', points: [[0, 0, 0.003], [1, 0, 0.003]], movement: [0.5, -0.1, 0.5, 0.1], radius: 0.001, hit: true },
+    { name: 'stationary midpoint', points: [[0, 0, 0.003], [1, 0, 0.003]], movement: [0.5, 0, 0.5, 0], radius: 0.001, hit: true },
+    // Both projection breakpoints and all movement endpoints miss; only the
+    // quadratic minimum inside the middle interval detects the crossing.
+    { name: 'oblique crossing through all projection regions', points: [[0, 0, 0.003], [1, 0, 0.003]], movement: [0.375, -0.125, 0.625, 0.125], radius: 0.001, hit: true },
+    { name: 'parallel gap', points: [[0, 0, 0.003], [1, 0, 0.003]], movement: [0.25, 0.005, 0.75, 0.005], radius: 0.001, hit: false },
+    { name: 'parallel tangency', points: [[0, 0, 0.0625], [1, 0, 0.0625]], movement: [0.25, 0.125, 0.75, 0.125], radius: 0.0625, hit: true },
+    { name: 'parallel just inside', points: [[0, 0, 0.0625], [1, 0, 0.0625]], movement: [0.25, 0.125 - 2 ** -20, 0.75, 0.125 - 2 ** -20], radius: 0.0625, hit: true },
+    { name: 'parallel just outside', points: [[0, 0, 0.0625], [1, 0, 0.0625]], movement: [0.25, 0.125 + 2 ** -20, 0.75, 0.125 + 2 ** -20], radius: 0.0625, hit: false },
+    { name: 'endpoint tangency', points: [[0, 0, 0.0625], [1, 0, 0.0625]], movement: [-0.125, 0, -0.125, 0], radius: 0.0625, hit: true },
+    { name: 'endpoint gap', points: [[0, 0, 0.0625], [1, 0, 0.0625]], movement: [-0.125 - 2 ** -20, 0, -0.125 - 2 ** -20, 0], radius: 0.0625, hit: false },
+    { name: 'overlapping AABBs but disjoint geometry', points: [[0, 0, 0.03125], [1, 1, 0.03125]], movement: [0.25, 0.75, 0.25, 0.75], radius: 0.03125, hit: false },
+    { name: 'collinear overlap', points: [[0, 0, 0.0625], [1, 0, 0.0625]], movement: [0.25, 0, 0.75, 0], radius: 0.03125, hit: true },
+    { name: 'short eraser movement reaches thin stroke', points: [[0, 0, 1e-7], [1, 0, 1e-7]], movement: [0.5, 2 ** -18, 0.5, 0], radius: 1e-7, hit: true },
+    { name: 'single point moving hit', points: [[0, 0, 0.0625]], movement: [-1, 0.125, 1, 0.125], radius: 0.0625, hit: true },
+    { name: 'single point stationary hit', points: [[0, 0, 0.0625]], movement: [0.125, 0, 0.125, 0], radius: 0.0625, hit: true },
+    { name: 'single point miss', points: [[0, 0, 0.0625]], movement: [0.25, 0, 0.25, 0], radius: 0.0625, hit: false },
+    { name: 'coincident equal radii', points: [[0, 0, 0.0625], [0, 0, 0.0625]], movement: [-1, 0.125, 1, 0.125], radius: 0.0625, hit: true },
+    { name: 'coincident selects larger disk', points: [[0, 0, 0.03125], [0, 0, 0.125]], movement: [0, 0.125, 0, 0.125], radius: 0.03125, hit: true },
+    { name: 'coincident larger disk miss', points: [[0, 0, 0.03125], [0, 0, 0.125]], movement: [0.25, 0, 0.25, 0], radius: 0.03125, hit: false },
+    // The h=5, r0=1, r1=4 sweep has tangent normal (-0.6, 0.8).
+    // (1, 2) is on that side, but the old projection geometry returns +0.4.
+    { name: 'uneven common tangent visible to shader', points: [[0, 0, 1], [5, 0, 4]], movement: [1, 2, 1, 2], radius: 0.125, hit: true },
+    { name: 'uneven side eraser tangency', points: [[0, 0, 1], [5, 0, 4]], movement: [0.25, 3, 0.25, 3], radius: 1.25, hit: true },
+    { name: 'uneven side just inside', points: [[0, 0, 1], [5, 0, 4]], movement: [0.25, 3 - 2 ** -20, 0.25, 3 - 2 ** -20], radius: 1.25, hit: true },
+    { name: 'uneven side just outside', points: [[0, 0, 1], [5, 0, 4]], movement: [0.25, 3 + 2 ** -20, 0.25, 3 + 2 ** -20], radius: 1.25, hit: false },
+    { name: 'uneven moving crossing', points: [[0, 0, 1], [5, 0, 4]], movement: [1, -3, 1, 3], radius: 0.125, hit: true },
+    { name: 'uneven thin side gap rejects maximum radius', points: [[0, 0, 1], [5, 0, 4]], movement: [0, 2, 0, 2], radius: 0.125, hit: false },
+    { name: 'uneven exposed start arc', points: [[0, 0, 1], [5, 0, 4]], movement: [-1.125, 0, -1.125, 0], radius: 0.125, hit: true },
+    { name: 'uneven exposed end arc', points: [[0, 0, 1], [5, 0, 4]], movement: [9.125, 0, 9.125, 0], radius: 0.125, hit: true },
+    { name: 'containment at radius delta equals length', points: [[0, 0, 1], [1, 0, 2]], movement: [1, 2.125, 1, 2.125], radius: 0.125, hit: true },
+    { name: 'strict containment', points: [[0, 0, 1], [1, 0, 3]], movement: [1, 3.125, 1, 3.125], radius: 0.125, hit: true },
+    { name: 'contained disk gap', points: [[0, 0, 1], [1, 0, 3]], movement: [1, 3.25, 1, 3.25], radius: 0.125, hit: false },
+    { name: 'short uneven segment selects larger endpoint', points: [[0, 0, 1e-7], [5e-7, 0, 2e-7]], movement: [5e-7, 0, 5e-7, 0], radius: 1e-8, hit: true },
+    { name: 'short uneven segment omits smaller endpoint', points: [[0, 0, 1e-7], [5e-7, 0, 2e-7]], movement: [0, 0, 0, 0], radius: 1e-8, hit: false },
+    { name: 'short equal segment selects first endpoint', points: [[0, 0, 1e-7], [5e-7, 0, 1e-7]], movement: [0, 0, 0, 0], radius: 1e-8, hit: true, reverseStroke: false },
+    { name: 'short equal segment omits second endpoint', points: [[0, 0, 1e-7], [5e-7, 0, 1e-7]], movement: [5e-7, 0, 5e-7, 0], radius: 1e-8, hit: false, reverseStroke: false },
+    { name: 'threshold selects first endpoint', points: [[0, 0, 1e-7], [1e-6, 0, 1e-7]], movement: [1e-6, 0, 1e-6, 0], radius: 1e-8, hit: false, reverseStroke: false },
+    { name: 'above threshold remains a sweep', points: [[0, 0, 1e-7], [2e-6, 0, 1e-7]], movement: [1e-6, 0, 1e-6, 0], radius: 1e-8, hit: true },
+    { name: 'only a later pair hits', points: [[0, 0, 0.003], [1, 0, 0.003], [2, 0, 0.003]], movement: [1.5, -0.1, 1.5, 0.1], radius: 0.001, hit: true },
+    { name: 'empty stroke', points: [], movement: [0, 0, 0, 0], radius: 0.125, hit: false },
+];
+let capsuleChecks = 0;
+for (const fixture of capsuleCases) {
+    for (const reverseStroke of fixture.reverseStroke === false ? [false] : [false, true]) {
+        for (const reverseMovement of [false, true]) {
+            for (const rotate of [false, true]) {
+                const transform = (x, y) => rotate ? [-y, x] : [x, y];
+                const points = fixture.points.map(([x, y, r]) => [...transform(x, y), r]);
+                if (reverseStroke) points.reverse();
+                const start = transform(...fixture.movement.slice(0, 2));
+                const end = transform(...fixture.movement.slice(2));
+                const movement = reverseMovement ? [...end, ...start] : [...start, ...end];
+                const ctx = e.sd_new_strokecontext();
+                try {
+                    e.sd_clear_strokecontext(drawing);
+                    e.sd_create_stroke(drawing);
+                    for (const point of points) e.sd_add_point(drawing, ...point);
+                    e.sd_concat_strokecontext(ctx, drawing);
+                    if (e.sd_get_point_count(ctx) !== points.length || e.sd_spatial_get_indexed_stroke_count(ctx) !== 0) {
+                        throw new Error(`bad collision fixture: ${fixture.name}`);
+                    }
+                    const actual = Boolean(e.sd_erase_mark(ctx, ...movement, fixture.radius));
+                    if (actual !== fixture.hit) {
+                        throw new Error(`WASM collision ${fixture.name} (reverseStroke=${reverseStroke}, reverseMovement=${reverseMovement}, rotate=${rotate}): expected ${fixture.hit}, got ${actual}`);
+                    }
+                    if (actual && isStrokeVisible(ctx, 0)) throw new Error('collision failed to mark stroke erased');
+                    capsuleChecks += 1;
+                } finally {
+                    e.sd_delete_strokecontext(ctx);
+                }
+            }
+        }
+    }
+}
+
 for (const ctx of eraseContexts) e.sd_delete_strokecontext(ctx);
 e.free(lenPtr); e.free(pointPtr); e.free(strokePtr);
 e.sd_delete_strokecontext(spatialDrawing); e.sd_delete_strokecontext(spatial);
 e.sd_delete_strokecontext(restored); e.sd_delete_strokecontext(drawing); e.sd_delete_strokecontext(context);
-console.log(`${mode} WASM codec and erasure smoke passed`);
+console.log(`${mode} WASM codec and erasure smoke passed (${capsuleChecks} capsule checks)`);
