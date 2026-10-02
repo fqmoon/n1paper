@@ -3,6 +3,7 @@
 
 .toolbar {
   --history-button-width: 36px;
+  --history-gap: 8px;
   --switch-button-width: 72px;
   --toolbar-gap: 12px;
   --divider-margin: 4px;
@@ -24,7 +25,7 @@
   /* Anchor the mode switch, rather than the toolbar shell, at the canvas center. */
   transform: translateX(calc(
     0px - var(--inline-padding) - 1px
-    - (2 * var(--history-button-width) + 4px)
+    - (2 * var(--history-button-width) + var(--history-gap))
     - 2 * var(--toolbar-gap) - (1px + 2 * var(--divider-margin))
     - (var(--switch-button-width) + 4px)
   ));
@@ -41,8 +42,8 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  width: calc(2 * var(--history-button-width) + 4px);
+  gap: var(--history-gap);
+  width: calc(2 * var(--history-button-width) + var(--history-gap));
 }
 
 .switchGroup {
@@ -467,6 +468,7 @@
 @media (max-width: 500px) {
   .toolbar {
     --history-button-width: 30px;
+    --history-gap: 4px;
     --switch-button-width: 40px;
     --toolbar-gap: 4px;
     --divider-margin: 0px;

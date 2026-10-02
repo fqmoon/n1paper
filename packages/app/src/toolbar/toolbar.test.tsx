@@ -286,6 +286,9 @@ test('centers the mode switch and removes the right context in Erase mode on nar
     for (const mode of ['draw', 'erase'] as const) {
       act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool={mode} />));
       const rect = toolbar.getBoundingClientRect();
+      const undoRect = toolbar.querySelector('[aria-label="撤销"]')!.getBoundingClientRect();
+      const redoRect = toolbar.querySelector('[aria-label="重做"]')!.getBoundingClientRect();
+      expect(redoRect.left - undoRect.right).toBeCloseTo(viewportWidth <= 500 ? 4 : 8);
       const switchRect = toolbar.querySelector('[aria-label="绘图模式切换"]')!.getBoundingClientRect();
       expect(switchRect.left + switchRect.width / 2).toBeCloseTo(viewportWidth / 2);
       expect(rect.left).toBeGreaterThanOrEqual(16);
