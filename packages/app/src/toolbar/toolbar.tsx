@@ -3,20 +3,13 @@
 
 import clsx from 'clsx';
 import { Redo2, Undo2 } from 'lucide-react';
-import { Fragment, useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
 import { BrushPopover } from './brush-popover';
 import type { LayerStripPaper } from './layer-rail';
 import styles from './toolbar.module.css';
-
-export interface ToolbarPreset {
-  id: string;
-  label: string;
-  color: string;
-  tool: ToolType;
-}
 
 /**
  * Required SDK contract for per-layer brush settings.
@@ -32,7 +25,6 @@ export interface ToolbarPaper extends LayerStripPaper {
 
 export interface ToolbarProps {
   paper: ToolbarPaper;
-  presets: ToolbarPreset[];
   activeTool: ToolType;
   onBrushWidthChange(width: number): void;
   onClearLayer(): void;
@@ -68,7 +60,6 @@ function useActiveLayerBrush(paper: ToolbarPaper): Brush {
 
 export function Toolbar({
   paper,
-  presets,
   activeTool,
   onBrushWidthChange,
   onClearLayer,
@@ -83,37 +74,20 @@ export function Toolbar({
 
   const toggleBrush = () => onBrushPopoverOpenChange(!brushPopoverOpen);
 
-  const renderPreset = (preset: ToolbarPreset) => {
-    const isSelected = preset.tool === activeTool;
-    const colorStyle = { '--brush-color': preset.color } as CSSProperties;
-    const button = (
-      <button
-        className={clsx(styles.presetButton, isSelected && styles.active)}
-        type="button"
-        aria-pressed={isSelected}
-        style={colorStyle}
-        onClick={() => {
-          if (isSelected && preset.tool === 'erase') onClearLayer();
-          else if (isSelected && preset.id === 'black') toggleBrush();
-          else onSelectTool(preset.tool);
-        }}
-      >
-        {preset.label}
-      </button>
-    );
-    if (preset.id !== 'black' || !isSelected) return <Fragment key={preset.id}>{button}</Fragment>;
-    return (
-      <BrushPopover
-        key={preset.id}
-        width={brushWidth}
-        open={brushPopoverOpen}
-        onOpenChange={onBrushPopoverOpenChange}
-        onWidthChange={onBrushWidthChange}
-      >
-        {button}
-      </BrushPopover>
-    );
-  };
+  const drawButton = (
+    <button
+      className={clsx(styles.presetButton, activeTool === 'draw' && styles.active)}
+      type="button"
+      aria-pressed={activeTool === 'draw'}
+      style={{ '--brush-color': '#000000' } as CSSProperties}
+      onClick={() => {
+        if (activeTool === 'draw') toggleBrush();
+        else onSelectTool('draw');
+      }}
+    >
+      画笔 1 (黑)
+    </button>
+  );
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
@@ -125,7 +99,28 @@ export function Toolbar({
           <Redo2 size={20} strokeWidth={2.25} aria-hidden="true" />
         </button>
         <div className={styles.separator} aria-hidden="true"></div>
-        {presets.map(renderPreset)}
+        {activeTool === 'draw' ? (
+          <BrushPopover
+            width={brushWidth}
+            open={brushPopoverOpen}
+            onOpenChange={onBrushPopoverOpenChange}
+            onWidthChange={onBrushWidthChange}
+          >
+            {drawButton}
+          </BrushPopover>
+        ) : drawButton}
+        <button
+          className={clsx(styles.presetButton, activeTool === 'erase' && styles.active)}
+          type="button"
+          aria-pressed={activeTool === 'erase'}
+          style={{ '--brush-color': '#007aff' } as CSSProperties}
+          onClick={() => {
+            if (activeTool === 'erase') onClearLayer();
+            else onSelectTool('erase');
+          }}
+        >
+          橡皮擦
+        </button>
       </div>
     </div>
   );

@@ -18,7 +18,7 @@ import { newPaperOptions } from './paper-background';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
-import { Toolbar, type ToolbarPaper, type ToolbarPreset } from './toolbar/toolbar';
+import { Toolbar, type ToolbarPaper } from './toolbar/toolbar';
 import { LayerRail } from './toolbar/layer-rail';
 import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
@@ -195,11 +195,6 @@ function defaultTemplateName(now = new Date()) {
 function asToolbarPaper(paper: N1Paper): ToolbarPaper {
   return paper;
 }
-
-const presets: ToolbarPreset[] = [
-  { label: '画笔 1 (黑)', color: '#000000', id: 'black', tool: 'draw' },
-  { label: '橡皮擦', color: '#007aff', id: 'eraser', tool: 'erase' },
-];
 
 export function App({
   templateStore: suppliedTemplateStore,
@@ -791,7 +786,6 @@ export function App({
             />
             {paperLoadState === 'ready' && !deviceLost && paper && <Toolbar
               paper={asToolbarPaper(paper)}
-              presets={presets}
               activeTool={activeTool}
               onBrushWidthChange={(width) => updateBrushWidth(width / 1000)}
               onSelectTool={selectTool}

@@ -314,6 +314,27 @@ function expectActiveTool(tool: ToolType) {
   if (toolbar) expect(toolbar.getAttribute('data-active-tool')).toBe(tool);
 }
 
+test('writes Toolbar width only to the Layer active at callback time', async () => {
+  await renderReadyApp();
+  expectActiveTool('draw');
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="activate-layer-2"]')!.click());
+  expectActiveTool('draw');
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="set-brush-width"]')!.click());
+
+  expect(mocks.paper.layers.active.id).toBe('layer-2');
+  expect(mocks.firstLayer.brush.baseWidth).toBe(0.02);
+  expect(mocks.secondLayer.brush.baseWidth).toBe(0.036);
+  expect(mocks.brushOptions).toEqual([{ baseWidth: 0.036 }]);
+  expect(mocks.paper.setBrush).toHaveBeenCalledOnce();
+  expect(Object.keys(mocks.paper.setBrush.mock.calls[0][0])).toEqual(['baseWidth']);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="activate-layer-1"]')!.click());
+  expectActiveTool('draw');
+  expect(mocks.paper.activeBrush.baseWidth).toBe(0.02);
+  expect(mocks.secondLayer.brush.baseWidth).toBe(0.036);
+});
+
 test('keeps App tool state independent of brushes and Paper operations', async () => {
   await renderReadyApp();
   expectActiveTool('draw');
