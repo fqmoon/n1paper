@@ -364,8 +364,13 @@
 
 .shaderEditButton svg { display: block; }
 
-.layerPopover {
-  min-width: 13rem;
+.layerPopover,
+.layerColorPopover {
+  box-sizing: border-box;
+  width: 15rem;
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  overflow-y: auto;
   padding: 0.75rem 1rem;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 12px;
@@ -380,7 +385,23 @@
 .layerPopover[data-open] { opacity: 1; transform: scale(1) translateY(0); }
 
 .layerPopoverTitle { margin: 0 0 0.75rem; font-size: 0.875rem; }
-.layerPopover > .brushControl { margin-bottom: 0.75rem; }
+.layerColorPositioner { z-index: 450; outline: none; }
+.layerColorHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.layerColorTitle { margin: 0; font-size: 0.875rem; }
+.layerColorClose { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.layerColorClose:hover { background: rgba(0, 0, 0, 0.06); }
+.layerColorTrigger { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; margin-bottom: 0.75rem; padding: 0.4rem; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.layerColorTrigger:hover:not(:disabled) { background: rgba(0, 0, 0, 0.04); }
+.layerColorTrigger:disabled { opacity: 0.45; cursor: not-allowed; }
+.layerColorSwatch { flex: none; width: 1.5rem; height: 1.5rem; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 4px; background-color: #fff; background-image: conic-gradient(#ddd 25%, transparent 0 50%, #ddd 0 75%, transparent 0); background-size: 0.75rem 0.75rem; }
+.layerColorSwatch > span { display: block; width: 100%; height: 100%; }
+.layerColorControl { display: grid; gap: 0.75rem; }
+.layerColorControl[aria-disabled='true'] { opacity: 0.45; }
+.layerColorControl .layerColorPicker { width: 100%; height: 12rem; }
+.layerColorPicker :global(.react-colorful__hue),
+.layerColorPicker :global(.react-colorful__alpha) { height: 1.75rem; flex-shrink: 0; }
+.layerColorPicker :global(.react-colorful__interactive:focus-visible) { outline: 2px solid #6f7fc7; outline-offset: 2px; }
+.layerColorInput { width: 7rem; min-width: 0; box-sizing: border-box; padding: 0.35rem; border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 6px; font: inherit; }
 
 .layerPopoverDivider {
   height: 1px;

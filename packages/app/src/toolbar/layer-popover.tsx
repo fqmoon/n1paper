@@ -2,8 +2,9 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
-import { SquarePenIcon } from 'lucide-react';
+import { SquarePenIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import styles from './toolbar.module.css';
 
@@ -46,6 +47,15 @@ export function LayerPopover({
   onEditShader,
   onOpenTemplateLibrary,
 }: LayerPopoverProps) {
+  const changeColor = (hex: string) => {
+    if (pending) return;
+    const digits = hex.replace(/^#/, '');
+    const expanded = digits.length === 3 || digits.length === 4
+      ? Array.from(digits, (digit) => digit + digit).join('')
+      : digits;
+    onColorChange(`#${expanded.length === 6 ? `${expanded}ff` : expanded}`);
+  };
+
   return (
     <PopoverPrimitive.Root open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
       {children}
@@ -53,10 +63,33 @@ export function LayerPopover({
         <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="left" align="center" sideOffset={12}>
           <PopoverPrimitive.Popup data-slot="layer-popover" className={styles.layerPopover} aria-label={`图层 ${layerName} 面板`}>
             <PopoverPrimitive.Title className={styles.layerPopoverTitle}>图层 {layerName}</PopoverPrimitive.Title>
-            <label className={styles.brushControl}>
-              <span>Color</span>
-              <input aria-label="Layer Color" type="color" value={color} disabled={pending} onChange={(event) => onColorChange(event.currentTarget.value)} />
-            </label>
+            {open && <PopoverPrimitive.Root key={triggerId}>
+              <PopoverPrimitive.Trigger className={styles.layerColorTrigger} disabled={pending} aria-label="编辑图层颜色">
+                <span>颜色</span>
+                <span className={styles.layerColorSwatch} style={{ borderColor: color.slice(0, 7) }} aria-hidden="true">
+                  <span style={{ backgroundColor: color }} />
+                </span>
+              </PopoverPrimitive.Trigger>
+              <PopoverPrimitive.Portal>
+                <PopoverPrimitive.Positioner className={styles.layerColorPositioner} side="left" align="start" sideOffset={12}>
+                  <PopoverPrimitive.Popup data-slot="layer-color-popover" className={styles.layerColorPopover} aria-label="图层颜色面板">
+                    <div className={styles.layerColorHeader}>
+                      <PopoverPrimitive.Title className={styles.layerColorTitle}>颜色</PopoverPrimitive.Title>
+                      <PopoverPrimitive.Close className={styles.layerColorClose} aria-label="关闭颜色面板">
+                        <XIcon size={16} aria-hidden="true" />
+                      </PopoverPrimitive.Close>
+                    </div>
+                    <div className={styles.layerColorControl} role="group" aria-label="图层颜色" aria-disabled={pending} inert={pending}>
+                      <HexAlphaColorPicker className={styles.layerColorPicker} color={color} onChange={changeColor} />
+                      <label className={styles.brushControl}>
+                        <span>HEX</span>
+                        <HexColorInput className={styles.layerColorInput} aria-label="Layer Color" color={color} onChange={changeColor} alpha prefixed disabled={pending} />
+                      </label>
+                    </div>
+                  </PopoverPrimitive.Popup>
+                </PopoverPrimitive.Positioner>
+              </PopoverPrimitive.Portal>
+            </PopoverPrimitive.Root>}
             <div className={styles.shaderActions}>
               <button
                 className={styles.shaderTemplateButton}

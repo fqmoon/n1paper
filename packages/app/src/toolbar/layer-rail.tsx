@@ -38,7 +38,7 @@ export interface LayerStripPaper {
 }
 
 function layerColorToHex(color: number): string {
-  return `#${((color >>> 24) & 0xff).toString(16).padStart(2, '0')}${((color >>> 16) & 0xff).toString(16).padStart(2, '0')}${((color >>> 8) & 0xff).toString(16).padStart(2, '0')}`;
+  return `#${color.toString(16).padStart(8, '0')}`;
 }
 
 function describeError(error: unknown): string {

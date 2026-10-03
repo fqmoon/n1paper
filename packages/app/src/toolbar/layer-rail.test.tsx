@@ -71,6 +71,31 @@ function layerButtons(strip: HTMLElement) {
 }
 function openPopover() { return document.querySelector<HTMLElement>('[data-slot="layer-popover"][data-open]'); }
 
+function colorInput() { return document.querySelector<HTMLInputElement>('input[aria-label="Layer Color"]')!; }
+
+function openColorPopover() {
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑图层颜色"]')!.click());
+}
+
+function colorPopover() { return document.querySelector<HTMLElement>('[data-slot="layer-color-popover"][data-open]'); }
+
+function enterColor(value: string) {
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(colorInput(), value);
+    colorInput().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function alphaSlider() { return document.querySelector<HTMLElement>('[role="slider"][aria-label="Alpha"]')!; }
+
+function adjustAlpha(keyCode: number) {
+  act(() => {
+    alphaSlider().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, keyCode }));
+    alphaSlider().dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, keyCode }));
+  });
+}
+
 function pointer(type: string, y: number, pointerType = 'mouse', x = 50) {
   return new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType, button: 0, clientX: x, clientY: y });
 }
@@ -150,14 +175,10 @@ test('active layer toggles its popover and its controls update the active SDK la
   const { strip } = createLayerRail(paper);
   act(() => layerButtons(strip)[0].click());
   expect(openPopover()?.textContent).toContain('图层 1');
-  const color = document.querySelector<HTMLInputElement>('input[aria-label="Layer Color"]')!;
-  expect(color.value).toBe('#000000');
-  act(() => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    setter?.call(color, '#12abef');
-    color.dispatchEvent(new Event('input', { bubbles: true }));
-    color.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  openColorPopover();
+  expect(colorInput().value).toBe('#000000ff');
+  expect(colorInput().type).toBe('text');
+  enterColor('#12abef');
   expect(paper.layers.active.getColor()).toBe(0x12abefff);
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!.click());
   expect(paper.layers.active.enabled).toBe(false);
@@ -170,6 +191,122 @@ test('active layer toggles its popover and its controls update the active SDK la
   expect(openPopover()).toBeNull();
   act(() => layerButtons(strip)[2].click());
   expect(openPopover()?.textContent).toContain('图层 3');
+});
+
+test('color entry opens a separate panel and closing it preserves the layer panel', async () => {
+  const paper = createPaper();
+  paper.layers.active.setColor(0x12345680);
+  const { strip } = createLayerRail(paper);
+  act(() => layerButtons(strip)[0].click());
+  expect(colorPopover()).toBeNull();
+  expect(colorInput()).toBeNull();
+  const entry = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层颜色"]')!;
+  expect(entry.textContent).toBe('颜色');
+  const expectedSwatch = document.createElement('span');
+  expectedSwatch.style.backgroundColor = '#12345680';
+  expect(entry.querySelector<HTMLElement>('[aria-hidden] > span')?.style.backgroundColor).toBe(expectedSwatch.style.backgroundColor);
+  expect(entry.querySelector<HTMLElement>('[aria-hidden]')?.style.borderColor).toBe('rgb(18, 52, 86)');
+  openColorPopover();
+  expect(colorPopover()).not.toBeNull();
+  expect(openPopover()?.contains(colorInput())).toBe(false);
+  enterColor('#abcdef40');
+  expect(openPopover()).not.toBeNull();
+  expect(colorPopover()).not.toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭颜色面板"]')!.click());
+  expect(colorPopover()).toBeNull();
+  expect(openPopover()).not.toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(entry));
+  openColorPopover();
+  expect(colorInput().value).toBe('#abcdef40');
+  act(() => colorInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect(colorPopover()).toBeNull();
+  expect(openPopover()).not.toBeNull();
+  openColorPopover();
+  act(() => layerButtons(strip)[0].click());
+  expect(openPopover()).toBeNull();
+  expect(colorPopover()).toBeNull();
+});
+
+test.each([
+  ['#12abef80', 0x12abef80],
+  ['#12345600', 0x12345600],
+  ['#abc', 0xaabbccff],
+  ['#abcd', 0xaabbccdd],
+])('color input normalizes %s and preserves RGBA', (hex, expected) => {
+  const { paper, strip } = createLayerRail();
+  act(() => layerButtons(strip)[0].click());
+  openColorPopover();
+  enterColor(hex);
+  expect(paper.layers.active.getColor()).toBe(expected);
+  expect(colorInput().value).toBe(`#${expected.toString(16).padStart(8, '0')}`);
+});
+
+test('color controls follow external SDK changes, active layers, and Paper loads', () => {
+  const { paper, strip } = createLayerRail();
+  act(() => layerButtons(strip)[0].click());
+  openColorPopover();
+  act(() => paper.layers.active.setColor(0x12345678));
+  expect(colorInput().value).toBe('#12345678');
+  act(() => paper.layers.items[1].setColor(0xabcdef80));
+  act(() => layerButtons(strip)[1].click());
+  act(() => layerButtons(strip)[1].click());
+  expect(colorPopover()).toBeNull();
+  openColorPopover();
+  expect(colorInput().value).toBe('#abcdef80');
+  act(() => paper.replaceLayers(['loaded']));
+  expect(colorPopover()).toBeNull();
+  openColorPopover();
+  expect(colorInput().value).toBe('#000000ff');
+});
+
+test('alpha keyboard edits preserve RGB at zero opacity and survive reopening', () => {
+  const beforeMutation = vi.fn();
+  const paper = createPaper();
+  paper.layers.active.setColor(0x12345600);
+  const { strip } = createLayerRail(paper, beforeMutation);
+  act(() => layerButtons(strip)[0].click());
+  openColorPopover();
+  expect(colorInput().value).toBe('#12345600');
+  adjustAlpha(39);
+  expect(paper.layers.active.getColor()).toBe(0x1234560d);
+  expect(beforeMutation).toHaveBeenCalledOnce();
+  act(() => layerButtons(strip)[0].click());
+  act(() => layerButtons(strip)[0].click());
+  expect(colorPopover()).toBeNull();
+  openColorPopover();
+  expect(colorInput().value).toBe('#1234560d');
+});
+
+test.each(['mouse', 'touch'])('alpha slider updates the SDK while dragging with %s', (inputType) => {
+  const { paper, strip } = createLayerRail();
+  act(() => layerButtons(strip)[0].click());
+  openColorPopover();
+  const slider = alphaSlider();
+  const rect = slider.getBoundingClientRect();
+  const point = (fraction: number) => ({ clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2 });
+  const sendTouch = (type: string, fraction: number) => {
+    const position = point(fraction);
+    // Synthetic Touch coordinates are independent; react-colorful reads pageX/pageY.
+    const contact = new Touch({ identifier: 10, target: slider, ...position, pageX: position.clientX + window.scrollX, pageY: position.clientY + window.scrollY });
+    const ended = type === 'touchend';
+    (type === 'touchstart' ? slider : window).dispatchEvent(new TouchEvent(type, {
+      bubbles: true, cancelable: true, touches: ended ? [] : [contact], changedTouches: [contact],
+    }));
+  };
+  act(() => {
+    if (inputType === 'mouse') slider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, ...point(0.5) }));
+    else sendTouch('touchstart', 0.5);
+  });
+  expect(paper.layers.active.getColor()).toBe(0x00000080);
+  act(() => {
+    if (inputType === 'mouse') window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, ...point(0.25) }));
+    else sendTouch('touchmove', 0.25);
+  });
+  expect(paper.layers.active.getColor()).toBe(0x00000040);
+  act(() => {
+    if (inputType === 'mouse') window.dispatchEvent(new MouseEvent('mouseup'));
+    else sendTouch('touchend', 0.25);
+  });
 });
 
 test('switching layers closes the current menu; clicking the new active index opens it', () => {
@@ -196,11 +333,18 @@ test('duplicate waits for completion, blocks conflicting actions, and reports a 
     return actualDuplicate(layer);
   });
   act(() => layerButtons(strip)[0].click());
+  openColorPopover();
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!.click());
   expect(duplicate).toHaveBeenCalledOnce();
   expect(document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')?.disabled).toBe(true);
   expect(strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')?.disabled).toBe(true);
   expect(paper.layers.items).toHaveLength(2);
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="编辑图层颜色"]')?.disabled).toBe(true);
+  expect(colorInput().disabled).toBe(true);
+  expect(alphaSlider().closest('[role="group"]')?.hasAttribute('inert')).toBe(true);
+  enterColor('#12345680');
+  adjustAlpha(37);
+  expect(paper.layers.active.getColor()).toBe(0x000000ff);
   await act(async () => { finish(); await pending; });
   expect(paper.layers.active.id).toBe('layer-3');
   expect(openPopover()).toBeNull();
