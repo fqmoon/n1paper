@@ -716,8 +716,7 @@ export class Layer {
         this._lastEraserPoint = null;
         const exports = this.wasmModule.instance.exports;
         if (exports.sd_erase_flush(this._wasmCtx)) {
-            // erase_flush 中执行了 clean_stale_range, 可能修改了 stale 笔画的
-            // created_at/erased_at, 需要重新上传完整 strokes 数组到 GPU
+            // 提交后同步完整笔画数据与边界；旧 redo 分支已在首次命中时清理。
             const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
             if (strokeCount > 0) {
                 const strokesPtr = exports.sd_get_strokes(this._wasmCtx);

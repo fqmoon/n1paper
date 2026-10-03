@@ -137,6 +137,74 @@ if (e.sd_timeline_get_pos(multiStrokeErase) !== 3
     throw new Error('WASM erase redo did not reapply stroke erasure');
 }
 
+// Undoing an erase leaves old erasedAt values for redo. Empty gestures must not reuse them.
+const eraseUndoEmpty = newEraseFixture();
+if (!e.sd_erase_mark(eraseUndoEmpty, -1, 0, 11, 0, 0.1) || !e.sd_erase_flush(eraseUndoEmpty)) {
+    throw new Error('WASM erase-undo empty fixture setup failed');
+}
+e.sd_timeline_undo(eraseUndoEmpty);
+for (let i = 0; i < 2; i += 1) {
+    if (e.sd_erase_mark(eraseUndoEmpty, 20, 0, 21, 0, 0.1)
+        || e.sd_timeline_get_visible_pos(eraseUndoEmpty) !== 2
+        || e.sd_erase_flush(eraseUndoEmpty)
+        || e.sd_timeline_get_pos(eraseUndoEmpty) !== 2
+        || e.sd_timeline_get_end(eraseUndoEmpty) !== 3
+        || !e.sd_timeline_can_redo(eraseUndoEmpty)
+        || ![0, 1].every((index) => isStrokeVisible(eraseUndoEmpty, index)
+            && strokeTimeline(eraseUndoEmpty, index).erasedAt === 3)) {
+        throw new Error('WASM empty erase after erase undo reapplied or discarded old erasure');
+    }
+}
+e.sd_timeline_redo(eraseUndoEmpty);
+if ([0, 1].some((index) => isStrokeVisible(eraseUndoEmpty, index))) {
+    throw new Error('WASM empty erase after erase undo damaged redo');
+}
+
+const eraseUndoPartial = newEraseFixture();
+if (!e.sd_erase_mark(eraseUndoPartial, -1, 0, 11, 0, 0.1) || !e.sd_erase_flush(eraseUndoPartial)) {
+    throw new Error('WASM erase-undo partial fixture setup failed');
+}
+e.sd_timeline_undo(eraseUndoPartial);
+if (!e.sd_erase_mark(eraseUndoPartial, -1, 0, 1, 0, 0.1)
+    || isStrokeVisible(eraseUndoPartial, 0) || !isStrokeVisible(eraseUndoPartial, 1)
+    || strokeTimeline(eraseUndoPartial, 1).erasedAt !== 0xFFFFFFFF
+    || e.sd_timeline_can_redo(eraseUndoPartial)
+    || !e.sd_erase_flush(eraseUndoPartial)
+    || e.sd_erase_flush(eraseUndoPartial)
+    || e.sd_timeline_get_pos(eraseUndoPartial) !== 3
+    || e.sd_timeline_get_end(eraseUndoPartial) !== 3
+    || isStrokeVisible(eraseUndoPartial, 0) || !isStrokeVisible(eraseUndoPartial, 1)) {
+    throw new Error('WASM partial erase after erase undo reused untouched old erasure');
+}
+e.sd_timeline_undo(eraseUndoPartial);
+if (![0, 1].every((index) => isStrokeVisible(eraseUndoPartial, index))) {
+    throw new Error('WASM partial erase undo did not restore both strokes');
+}
+e.sd_timeline_redo(eraseUndoPartial);
+if (isStrokeVisible(eraseUndoPartial, 0) || !isStrokeVisible(eraseUndoPartial, 1)) {
+    throw new Error('WASM partial erase redo erased untouched stroke');
+}
+
+const delayedErase = newEraseFixture();
+if (!e.sd_erase_mark(delayedErase, -1, 0, 11, 0, 0.1) || !e.sd_erase_flush(delayedErase)) {
+    throw new Error('WASM delayed erase fixture setup failed');
+}
+e.sd_timeline_undo(delayedErase);
+if (e.sd_erase_mark(delayedErase, 20, 0, 21, 0, 0.1)
+    || e.sd_timeline_get_visible_pos(delayedErase) !== 2
+    || !e.sd_timeline_can_redo(delayedErase)
+    || !e.sd_erase_mark(delayedErase, -1, 0, 1, 0, 0.1)
+    || e.sd_erase_mark(delayedErase, -1, 0, 1, 0, 0.1)
+    || !e.sd_erase_mark(delayedErase, 9, 0, 11, 0, 0.1)
+    || e.sd_timeline_get_pos(delayedErase) !== 2
+    || ![0, 1].every((index) => strokeTimeline(delayedErase, index).erasedAt === 3
+        && !isStrokeVisible(delayedErase, index))
+    || !e.sd_erase_flush(delayedErase)
+    || e.sd_timeline_get_pos(delayedErase) !== 3
+    || e.sd_erase_flush(delayedErase)) {
+    throw new Error('WASM delayed multi-hit erase did not commit exactly one operation');
+}
+
 const emptyErase = newEraseFixture();
 e.sd_timeline_undo(emptyErase);
 if (e.sd_erase_mark(emptyErase, 20, 0, 21, 0, 0.1) || e.sd_erase_flush(emptyErase)
