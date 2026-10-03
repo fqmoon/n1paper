@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { forwardRef, useState } from 'react';
+import { forwardRef, useRef, useState } from 'react';
 import { Brush, type N1Paper, type ToolType } from 'n1paper';
 
 import { Toolbar } from '../toolbar/toolbar';
@@ -17,6 +17,9 @@ interface DrawingSurfaceProps {
 /** Keep mounted across Paper transitions so the selected tool survives them. */
 export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, canInteract }, ref) {
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
+  const [eraserWidth, setEraserWidth] = useState(() => new Brush().baseWidth * 1000);
+  // WidthControl reads accepted writes synchronously, before React renders them.
+  const eraserWidthRef = useRef(eraserWidth);
 
   return <>
     <PaperCanvas
@@ -25,10 +28,18 @@ export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfacePr
       paper={paper}
       resolutionScale={resolutionScale}
       activeTool={activeTool}
+      eraserWidth={eraserWidth}
     />
     {paper && <Toolbar
       paper={paper}
       activeTool={activeTool}
+      eraserWidth={eraserWidth}
+      getEraserWidth={() => eraserWidthRef.current}
+      onEraserWidthChange={(width) => {
+        if (!canInteract()) return;
+        eraserWidthRef.current = width;
+        setEraserWidth(width);
+      }}
       onSelectTool={(tool) => {
         if (canInteract()) setActiveTool(tool);
       }}

@@ -32,12 +32,15 @@ export class CanvasInput {
     canvas,
     paper,
     getActiveTool,
+    getEraserWidth,
     windowTarget = window,
     documentTarget = document,
   }: {
     canvas: HTMLCanvasElement;
     paper: InputPaper;
     getActiveTool: () => ToolType;
+    /** Final world-space eraser radius, sampled at gesture start. */
+    getEraserWidth: () => number;
     windowTarget?: Window;
     documentTarget?: Document;
   }) {
@@ -46,7 +49,7 @@ export class CanvasInput {
     this._documentTarget = documentTarget;
     this._pointers = new Map();
     this._getActiveTool = getActiveTool;
-    this._machine = new InteractionMachine({ paper, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._machine = new InteractionMachine({ paper, getEraserWidth, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
     this._drawingPointerId = null;
 
     this._listeners = {

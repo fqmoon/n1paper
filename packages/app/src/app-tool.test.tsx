@@ -108,9 +108,9 @@ const mocks = vi.hoisted(() => {
 vi.mock('n1paper', () => ({
   Brush: class Brush {
     baseWidth: number;
-    constructor(options: { baseWidth: number }) {
-      this.baseWidth = options.baseWidth;
-      mocks.brushOptions.push({ ...options });
+    constructor(options?: { baseWidth: number }) {
+      this.baseWidth = options?.baseWidth ?? 0.003;
+      if (options) mocks.brushOptions.push({ ...options });
     }
   },
   N1Paper: {
@@ -168,17 +168,22 @@ vi.mock('./templates/shader-template-manager', () => ({
 vi.mock('./toolbar/toolbar', () => ({
   Toolbar: ({
     activeTool,
+    eraserWidth,
+    onEraserWidthChange,
     onBrushWidthChange,
     onSelectTool,
   }: {
     activeTool: ToolType;
+    eraserWidth: number;
+    onEraserWidthChange(width: number): void;
     onBrushWidthChange(width: number): void;
     onSelectTool(tool: ToolType): void;
   }) => (
-    <div data-testid="toolbar" data-active-tool={activeTool}>
+    <div data-testid="toolbar" data-active-tool={activeTool} data-eraser-width={eraserWidth}>
       <button type="button" data-testid="select-draw" onClick={() => onSelectTool('draw')}>Draw</button>
       <button type="button" data-testid="select-erase" onClick={() => onSelectTool('erase')}>Erase</button>
       <button type="button" data-testid="set-brush-width" onClick={() => onBrushWidthChange(36)}>Set width</button>
+      <button type="button" data-testid="set-eraser-width" onClick={() => onEraserWidthChange(12)}>Set eraser width</button>
     </div>
   ),
 }));
@@ -358,6 +363,24 @@ test('writes Toolbar width only to the Layer active at callback time', async () 
   expectActiveTool('draw');
   expect(mocks.paper.activeBrush.baseWidth).toBe(0.02);
   expect(mocks.secondLayer.brush.baseWidth).toBe(0.036);
+});
+
+test('remembers eraser width independently of Layer brushes and tool switches', async () => {
+  await renderReadyApp();
+  const eraserWidth = () => Number(document.querySelector('[data-testid="toolbar"]')?.getAttribute('data-eraser-width'));
+  expect(eraserWidth()).toBe(3);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="select-erase"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="set-eraser-width"]')!.click());
+  expect(eraserWidth()).toBe(12);
+  expect(mocks.paper.activeBrush.baseWidth).toBe(0.02);
+  expect(mocks.paper.setBrush).not.toHaveBeenCalled();
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="select-draw"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="set-brush-width"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="activate-layer-2"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="select-erase"]')!.click());
+  expect(eraserWidth()).toBe(12);
+  expect(mocks.firstLayer.brush.baseWidth).toBe(0.036);
+  expect(mocks.secondLayer.brush.baseWidth).toBe(0.08);
 });
 
 test('isolates tool changes from workspace, layer controls, and dialogs', async () => {

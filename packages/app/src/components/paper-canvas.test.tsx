@@ -11,6 +11,7 @@ import { PaperCanvas, type PaperCanvasController } from './paper-canvas';
 const mocks = vi.hoisted(() => ({
   inputs: [] as {
     getActiveTool(): ToolType;
+    getEraserWidth(): number;
     endActiveStroke: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
   }[],
@@ -20,8 +21,8 @@ vi.mock('../input/canvas-input', () => ({
   CanvasInput: class {
     endActiveStroke = vi.fn();
     destroy = vi.fn();
-    constructor({ getActiveTool }: { getActiveTool(): ToolType }) {
-      mocks.inputs.push({ getActiveTool, endActiveStroke: this.endActiveStroke, destroy: this.destroy });
+    constructor({ getActiveTool, getEraserWidth }: { getActiveTool(): ToolType; getEraserWidth(): number }) {
+      mocks.inputs.push({ getActiveTool, getEraserWidth, endActiveStroke: this.endActiveStroke, destroy: this.destroy });
     }
   },
 }));
@@ -58,7 +59,7 @@ test('resizes the render target on layout and scale changes without changing the
   document.body.append(container);
   root = createRoot(container);
   const render = (resolutionScale: number) => (
-    <PaperCanvas paper={paper} resolutionScale={resolutionScale} onCanvasReady={() => {}} activeTool="draw" />
+    <PaperCanvas paper={paper} resolutionScale={resolutionScale} onCanvasReady={() => {}} activeTool="draw" eraserWidth={3} />
   );
 
   act(() => root!.render(render(1)));
@@ -84,21 +85,24 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  const render = (activeTool: ToolType, available = true) => (
+  const render = (activeTool: ToolType, available = true, eraserWidth = 3) => (
     <PaperCanvas
       ref={controller}
       paper={available ? paper : undefined}
       resolutionScale={1}
       onCanvasReady={() => {}}
       activeTool={activeTool}
+      eraserWidth={eraserWidth}
     />
   );
 
   act(() => root!.render(render('draw')));
   const initialInput = mocks.inputs[0];
   expect(initialInput.getActiveTool()).toBe('draw');
-  act(() => root!.render(render('erase')));
+  expect(initialInput.getEraserWidth()).toBe(0.003);
+  act(() => root!.render(render('erase', true, 12)));
   expect(initialInput.getActiveTool()).toBe('erase');
+  expect(initialInput.getEraserWidth()).toBe(0.012);
   expect(mocks.inputs).toHaveLength(1);
   expect(initialInput.destroy).not.toHaveBeenCalled();
   expect(initialInput.endActiveStroke).not.toHaveBeenCalled();

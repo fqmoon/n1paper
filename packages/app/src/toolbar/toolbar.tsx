@@ -21,6 +21,9 @@ export interface ToolbarPaper extends LayerStripPaper {
 export interface ToolbarProps {
   paper: ToolbarPaper;
   activeTool: ToolType;
+  eraserWidth: number;
+  getEraserWidth(): number;
+  onEraserWidthChange(width: number): void;
   onBrushWidthChange(width: number): void;
   onRedo(): void;
   onSelectTool(tool: ToolType): void;
@@ -60,6 +63,9 @@ function useActiveLayerBrushWidth(paper: ToolbarPaper): number {
 export function Toolbar({
   paper,
   activeTool,
+  eraserWidth,
+  getEraserWidth,
+  onEraserWidthChange,
   onBrushWidthChange,
   onRedo,
   onSelectTool,
@@ -108,17 +114,16 @@ export function Toolbar({
         </button>
       </div>
 
-      {activeTool === 'draw' && <>
-        <div className={styles.separator} aria-hidden="true" />
-        <div className={styles.contextSlot} data-slot="context-slot" data-mode={activeTool}>
-          <WidthControl
-            key={activeLayerId}
-            value={brushWidth}
-            getCurrentValue={() => paper.layers.active.id === activeLayerId ? activeLayerBrushWidth(paper) : null}
-            onChange={onBrushWidthChange}
-          />
-        </div>
-      </>}
+      <div className={styles.separator} aria-hidden="true" />
+      <div className={styles.contextSlot} data-slot="context-slot" data-mode={activeTool}>
+        <WidthControl
+          key={activeTool === 'draw' ? `draw:${activeLayerId}` : 'erase'}
+          value={activeTool === 'draw' ? brushWidth : eraserWidth}
+          getCurrentValue={() => activeTool === 'erase' ? getEraserWidth()
+            : paper.layers.active.id === activeLayerId ? activeLayerBrushWidth(paper) : null}
+          onChange={activeTool === 'draw' ? onBrushWidthChange : onEraserWidthChange}
+        />
+      </div>
     </div>
   );
 }

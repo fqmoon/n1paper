@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act, useState } from 'react';
+import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -109,6 +109,7 @@ function createToolbarCallbacks() {
     onBrushWidthChange: (width: number) => {
       paper.setBrush(new Brush({ baseWidth: width / 1000 }));
     },
+    onEraserWidthChange: vi.fn(),
     onClearLayer: vi.fn(),
     onBeforeLayerMutation: vi.fn(),
     onEditShader: vi.fn(),
@@ -123,10 +124,19 @@ type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
 
 function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: ToolbarCallbacks; activeTool?: ToolType }) {
   const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
+  const [eraserWidth, setEraserWidth] = useState(3);
+  const eraserWidthRef = useRef(3);
   return <>
     <Toolbar
-      activeTool={activeTool}
       {...callbacks}
+      activeTool={activeTool}
+      eraserWidth={eraserWidth}
+      getEraserWidth={() => eraserWidthRef.current}
+      onEraserWidthChange={(width) => {
+        eraserWidthRef.current = width;
+        setEraserWidth(width);
+        callbacks.onEraserWidthChange(width);
+      }}
     />
     <LayerRail
       paper={paper}
@@ -369,7 +379,7 @@ test('layer changes, external width changes, and mode changes end pointer drag',
     movePointer(control, 20);
     reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />);
   });
-  expect(document.querySelector('button[role="slider"][aria-label="Width"]')).toBeNull();
+  expect(widthValue()).toBe(3);
 });
 
 test('accepts primary mouse, touch, and pen pointers but ignores non-primary and secondary presses', () => {
@@ -549,11 +559,46 @@ test('erase remains selected after a Layer switch and keeps Erase Context', () =
   act(() => paper.layers.activate(fakeLayers[1]));
   const eraser = document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
   expect(eraser.getAttribute('aria-pressed')).toBe('true');
-  expect(document.querySelector('button[role="slider"][aria-label="Width"]')).toBeNull();
+  expect(widthValue()).toBe(3);
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
-  expect(document.querySelector('[data-slot="context-slot"]')).toBeNull();
   expect(paper.activeBrush.baseWidth).toBe(0.008);
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+});
+
+test('eraser drag continues across multiple accepted width changes', () => {
+  const callbacks = createToolbar('erase');
+  const change = vi.spyOn(callbacks, 'onEraserWidthChange');
+  const control = getWidthControl();
+  act(() => startPointer(control, 0));
+
+  for (const [x, expectedWidth] of [[80, 6], [160, 12]]) {
+    act(() => movePointer(control, x));
+    expect(widthValue()).toBe(expectedWidth);
+  }
+  act(() => endPointer(control));
+
+  expect(change.mock.calls.map(([width]) => width)).toEqual([6, 12]);
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
+});
+
+test('eraser width is independent from Brush width and is retained when switching modes', () => {
+  const callbacks = createToolbar('erase');
+  const change = vi.spyOn(callbacks, 'onEraserWidthChange');
+  expect(widthValue()).toBe(3);
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
+
+  act(() => key(getWidthControl(), 'ArrowRight'));
+  expect(widthValue()).toBe(4);
+  expect(change).toHaveBeenCalledExactlyOnceWith(4);
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
+
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="draw" />));
+  expect(widthValue()).toBe(5);
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
+
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
+  expect(widthValue()).toBe(4);
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
 });
 
 test('forwards undo and redo commands without rendering export', () => {
@@ -567,49 +612,34 @@ test('forwards undo and redo commands without rendering export', () => {
   expect(Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '导出')).toBeUndefined();
 });
 
-test('centers the mode switch and removes the right context in Erase mode on narrow and wide screens', async () => {
+test('centers the entire toolbar and preserves its geometry across modes on narrow and wide screens', async () => {
   const callbacks = createToolbar();
 
   for (const viewportWidth of [320, 375, 500, 501, 768]) {
     await page.viewport(viewportWidth, 896);
     const toolbar = document.querySelector<HTMLElement>('[role="toolbar"]')!;
-    let drawWidth = 0;
-    let drawSwitchLeft = 0;
+    let drawGeometry: number[] | undefined;
 
     for (const mode of ['draw', 'erase'] as const) {
       act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool={mode} />));
       const rect = toolbar.getBoundingClientRect();
+      expect(rect.left + rect.width / 2).toBeCloseTo(viewportWidth / 2);
+      expect(rect.left).toBeGreaterThanOrEqual(16);
+      expect(rect.right).toBeLessThanOrEqual(viewportWidth - 16);
       const undoRect = toolbar.querySelector('[aria-label="撤销"]')!.getBoundingClientRect();
       const redoRect = toolbar.querySelector('[aria-label="重做"]')!.getBoundingClientRect();
       expect(redoRect.left - undoRect.right).toBeCloseTo(viewportWidth <= 500 ? 4 : 8);
-      const switchRect = toolbar.querySelector('[aria-label="绘图模式切换"]')!.getBoundingClientRect();
-      expect(switchRect.left + switchRect.width / 2).toBeCloseTo(viewportWidth / 2);
-      expect(rect.left).toBeGreaterThanOrEqual(16);
-      expect(rect.right).toBeLessThanOrEqual(viewportWidth - 16);
-      const context = toolbar.querySelector('[data-slot="context-slot"]');
-      if (mode === 'draw') {
-        drawWidth = rect.width;
-        drawSwitchLeft = switchRect.left;
-        expect(context).not.toBeNull();
-        const width = context!.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
-        expect(width).not.toBeNull();
-        expect(width.getBoundingClientRect().width).toBe(64);
-        expect(width.querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
-        expect(toolbar.children.length).toBe(5);
-      } else {
-        expect(rect.width).toBeLessThan(drawWidth);
-        expect(switchRect.left).toBe(drawSwitchLeft);
-        expect(context).toBeNull();
-        expect(toolbar.children.length).toBe(3);
-      }
+      const width = getWidthControl();
+      expect(width.getBoundingClientRect().width).toBe(64);
+      expect(width.querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
 
-      for (const control of toolbar.querySelectorAll('button, input')) {
-        const controlRect = control.getBoundingClientRect();
-        expect(controlRect.left).toBeGreaterThanOrEqual(rect.left);
-        expect(controlRect.right).toBeLessThanOrEqual(rect.right);
-        expect(controlRect.top).toBeGreaterThanOrEqual(rect.top);
-        expect(controlRect.bottom).toBeLessThanOrEqual(rect.bottom);
+      const geometry = [rect.left, rect.top, rect.width, rect.height];
+      for (const selector of ['[aria-label="撤销"]', '[aria-label="重做"]', '[aria-label="绘图模式切换"]', 'button[role="slider"][aria-label="Width"]']) {
+        const controlRect = toolbar.querySelector(selector)!.getBoundingClientRect();
+        geometry.push(controlRect.left, controlRect.top, controlRect.width, controlRect.height);
       }
+      if (mode === 'draw') drawGeometry = geometry;
+      else expect(geometry).toEqual(drawGeometry);
     }
   }
 });

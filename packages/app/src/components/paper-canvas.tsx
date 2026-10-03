@@ -16,16 +16,19 @@ interface PaperCanvasProps {
   /** 相对于 canvas CSS 尺寸的渲染像素倍率，不是相对于屏幕物理像素。 */
   resolutionScale: number;
   activeTool: ToolType;
+  eraserWidth: number;
 }
 
-export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool }, ref) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<CanvasInput | null>(null);
   const activeToolRef = useRef(activeTool);
+  const eraserWidthRef = useRef(eraserWidth);
 
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
-  }, [activeTool]);
+    eraserWidthRef.current = eraserWidth;
+  }, [activeTool, eraserWidth]);
 
   useImperativeHandle(ref, () => ({
     endActiveStroke: () => inputRef.current?.endActiveStroke(),
@@ -39,7 +42,11 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
     const canvas = canvasRef.current;
     if (!canvas || !paper) return;
 
-    const input = new CanvasInput({ canvas, paper, getActiveTool: () => activeToolRef.current });
+    const input = new CanvasInput({
+      canvas, paper,
+      getActiveTool: () => activeToolRef.current,
+      getEraserWidth: () => eraserWidthRef.current / 1000,
+    });
     inputRef.current = input;
     return () => {
       if (inputRef.current === input) inputRef.current = null;

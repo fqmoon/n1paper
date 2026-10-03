@@ -6,9 +6,6 @@ import type { ToolType } from 'n1paper';
 import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './gesture';
 
 const PINCH_EPSILON = 1e-6;
-// Width 1 in the Toolbar's units, expressed as a final world-space radius.
-const ERASER_RADIUS = 0.001;
-
 interface StrokePoint { x: number; y: number; radius: number }
 interface StrokeBrush { baseWidth: number }
 
@@ -49,6 +46,7 @@ export type PointerIntent = ToolType | 'pan';
 export class InteractionMachine {
   private readonly _paper: InputPaper;
   private readonly _setCursor: (cursor: string) => void;
+  private readonly _getEraserWidth: () => number;
   private _strokeBaseWidth: number | null;
   private _erasing: boolean;
   private _state: InteractionState;
@@ -56,12 +54,15 @@ export class InteractionMachine {
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
 
-  constructor({ paper, setCursor }: {
+  constructor({ paper, setCursor, getEraserWidth }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
+    /** Final world-space eraser radius, sampled at gesture start. */
+    getEraserWidth: () => number;
   }) {
     this._paper = paper;
     this._setCursor = setCursor;
+    this._getEraserWidth = getEraserWidth;
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -80,7 +81,7 @@ export class InteractionMachine {
       else if (!this._canDraw()) this._state = 'blocked-draw';
       else {
         const erasing = intent === 'erase';
-        let baseWidth: number | null = null;
+        let baseWidth = erasing ? this._getEraserWidth() : 0;
         if (!erasing) {
           const brush = this._paper.activeBrush;
           if (!brush) throw new Error('Set a Brush before drawing');
@@ -177,7 +178,7 @@ export class InteractionMachine {
   }
 
   private _strokePoint(point: InputPoint, baseWidth: number | null, erasing: boolean): StrokePoint {
-    return { x: point.x, y: point.y, radius: erasing ? ERASER_RADIUS : strokeRadius(baseWidth!, point) };
+    return { x: point.x, y: point.y, radius: erasing ? baseWidth! : strokeRadius(baseWidth!, point) };
   }
 
   _enterNone() {

@@ -22,13 +22,7 @@
   height: 52px;
   box-sizing: border-box;
   padding: 0 var(--inline-padding);
-  /* Anchor the mode switch, rather than the toolbar shell, at the canvas center. */
-  transform: translateX(calc(
-    0px - var(--inline-padding) - 1px
-    - (2 * var(--history-button-width) + var(--history-gap))
-    - 2 * var(--toolbar-gap) - (1px + 2 * var(--divider-margin))
-    - (var(--switch-button-width) + 4px)
-  ));
+  transform: translateX(-50%);
   overflow: visible;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 16px;
