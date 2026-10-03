@@ -476,13 +476,22 @@
 
 @media (max-width: 500px) {
   .toolbar {
-    --history-button-width: 30px;
+    --history-button-width: 40px;
     --history-gap: 4px;
-    --switch-button-width: 40px;
-    --toolbar-gap: 4px;
-    --divider-margin: 0px;
-    --inline-padding: 6px;
+    --switch-button-width: 52px;
+    --toolbar-gap: 6px;
+    --divider-margin: 1px;
+    --inline-padding: 8px;
+    height: 56px;
   }
+
+  .iconButton,
+  .switchButton,
+  .contextSlot,
+  .widthControl {
+    height: 40px;
+  }
+
   .switchButton { font-size: 12px; letter-spacing: 0; }
 }
 
