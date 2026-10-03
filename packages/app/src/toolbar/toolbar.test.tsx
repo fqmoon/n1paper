@@ -63,11 +63,44 @@ const paper = {
   },
 };
 
-function setNativeInputValue(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  if (!setter) throw new Error('HTMLInputElement value setter is unavailable');
-  setter.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+function getWidthControl() {
+  return document.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
+}
+
+function widthValue(control = getWidthControl()) {
+  return Number(control.getAttribute('aria-valuenow'));
+}
+
+function pointerEvent(type: string, options: PointerEventInit = {}) {
+  return new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true, ...options });
+}
+
+function startPointer(control: HTMLButtonElement, x: number, pointerId = 1, pointerType: string = 'mouse') {
+  const captured = new Set<number>();
+  control.setPointerCapture = vi.fn((id: number) => { captured.add(id); });
+  control.hasPointerCapture = vi.fn((id: number) => captured.has(id));
+  control.releasePointerCapture = vi.fn((id: number) => { captured.delete(id); });
+  control.dispatchEvent(pointerEvent('pointerdown', { pointerId, pointerType, button: 0, clientX: x }));
+  return captured;
+}
+
+function movePointer(control: HTMLButtonElement, x: number, pointerId = 1, pointerType: string = 'mouse') {
+  control.dispatchEvent(pointerEvent('pointermove', { pointerId, pointerType, button: 0, clientX: x }));
+}
+
+function endPointer(control: HTMLButtonElement, type: 'pointerup' | 'pointercancel' | 'lostpointercapture' = 'pointerup', pointerId = 1) {
+  control.dispatchEvent(pointerEvent(type, { pointerId }));
+}
+
+function key(control: HTMLButtonElement, keyName: string) {
+  control.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true }));
+}
+
+function wheel(control: HTMLButtonElement, deltaY: number, deltaMode = 0, timeStamp?: number) {
+  const event = new WheelEvent('wheel', { deltaY, deltaMode, bubbles: true, cancelable: true });
+  if (timeStamp !== undefined) Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+  control.dispatchEvent(event);
+  return event;
 }
 
 function createToolbarCallbacks() {
@@ -145,31 +178,269 @@ test('renders Draw as the initially pressed tool and renders Draw Context with w
 
   const contextSlot = document.querySelector('[data-slot="context-slot"]')!;
   expect(contextSlot).not.toBeNull();
-  const widthInput = contextSlot.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  expect(widthInput).not.toBeNull();
-  expect(widthInput.type).toBe('range');
-  expect(widthInput.min).toBe('0');
-  expect(widthInput.max).toBe('4');
-  expect(widthInput.step).toBe('1');
-  expect(widthInput.value).toBe('2');
-  expect(widthInput.getAttribute('aria-valuetext')).toBe('5');
-  expect(contextSlot.textContent).not.toContain('粗细');
+  const width = contextSlot.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
+  expect(width).not.toBeNull();
+  expect(width.getAttribute('aria-valuemin')).toBe('1');
+  expect(width.getAttribute('aria-valuemax')).toBe('100');
+  expect(width.getAttribute('aria-valuenow')).toBe('5');
+  expect(width.title).toBe('左右拖动调整粗细');
+  expect(width.querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
+  expect(width.textContent).toContain('5');
   expect(contextSlot.querySelector('input[aria-label="Color"]')).toBeNull();
-  expect(contextSlot.querySelector('button')).toBeNull();
 });
 
-test('uses the default width of 3 and maps all five slider steps to brush widths', () => {
+test('uses the default width of 3', () => {
   createToolbar();
   act(() => paper.setBrush(new Brush()));
-  const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  expect(width.value).toBe('1');
-  expect(width.getAttribute('aria-valuetext')).toBe('3');
+  expect(widthValue()).toBe(3);
+});
 
-  for (const [index, brushWidth] of [1, 3, 5, 10, 30].entries()) {
-    act(() => setNativeInputValue(width, String(index)));
-    expect(paper.activeBrush.baseWidth).toBe(brushWidth / 1000);
-    expect(width.getAttribute('aria-valuetext')).toBe(String(brushWidth));
+test('scales width proportionally with pointer drag and preserves fractional increments', () => {
+  createToolbar();
+  const control = getWidthControl();
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 80);
+    endPointer(control);
+  });
+  expect(widthValue()).toBeCloseTo(10);
+
+  act(() => paper.setBrush(new Brush({ baseWidth: 0.001 })));
+  const lowWidth = getWidthControl();
+  act(() => {
+    startPointer(lowWidth, 0);
+    for (let x = 8; x <= 80; x += 8) movePointer(lowWidth, x);
+    endPointer(lowWidth);
+  });
+  expect(widthValue()).toBeCloseTo(2);
+});
+
+test('pointer drag segments are independent, and boundaries discard overshoot for immediate reversal', () => {
+  createToolbar();
+  const callbacks = createToolbarCallbacks();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const control = getWidthControl();
+
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 40);
+    movePointer(control, 80);
+    endPointer(control);
+  });
+  expect(widthValue()).toBeCloseTo(10);
+  act(() => {
+    paper.setBrush(new Brush({ baseWidth: 0.005 }));
+    startPointer(control, 0);
+    movePointer(control, 80);
+    endPointer(control);
+  });
+  expect(widthValue()).toBe(10);
+
+  act(() => {
+    paper.setBrush(new Brush({ baseWidth: 0.1 }));
+    startPointer(getWidthControl(), 0);
+    movePointer(getWidthControl(), 80);
+    movePointer(getWidthControl(), 72);
+    endPointer(getWidthControl());
+  });
+  expect(widthValue()).toBe(Math.round(100 * 2 ** (-8 / 80)));
+});
+
+test.each(['pointerup', 'pointercancel', 'lostpointercapture'] as const)('%s ends interaction without extra writes', (endType) => {
+  createToolbar();
+  const callbacks = createToolbarCallbacks();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const control = getWidthControl();
+  act(() => {
+    startPointer(control, 0, 7, 'pen');
+    movePointer(control, 20, 7, 'pen');
+    endPointer(control, endType, 7);
+    movePointer(control, 40, 7, 'pen');
+  });
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(widthValue()).toBe(Math.round(5 * 2 ** (20 / 80)));
+});
+
+test('keyboard adjusts integer width, supports boundaries, and unchanged boundaries do not write', () => {
+  createToolbar();
+  const callbacks = createToolbarCallbacks();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const width = getWidthControl();
+
+  act(() => key(width, 'ArrowUp'));
+  expect(widthValue()).toBe(6);
+  act(() => key(width, 'ArrowLeft'));
+  expect(widthValue()).toBe(5);
+  act(() => key(width, 'ArrowDown'));
+  expect(widthValue()).toBe(4);
+  act(() => key(width, 'Home'));
+  expect(widthValue()).toBe(1);
+  act(() => key(width, 'ArrowLeft'));
+  expect(widthValue()).toBe(1);
+  act(() => key(width, 'End'));
+  expect(widthValue()).toBe(100);
+  act(() => key(width, 'ArrowRight'));
+  expect(widthValue()).toBe(100);
+  expect(change).toHaveBeenCalledTimes(5);
+});
+
+test('wheel accumulates threshold, supports pixel, line, and page deltas, and cancels only handled events', () => {
+  createToolbar();
+  const callbacks = createToolbarCallbacks();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const control = getWidthControl();
+  const belowThreshold = wheel(control, 39);
+  expect(belowThreshold.defaultPrevented).toBe(true);
+  act(() => wheel(control, 1));
+  expect(widthValue()).toBe(4);
+  let handled!: WheelEvent;
+  act(() => { handled = wheel(control, -40); });
+  expect(handled.defaultPrevented).toBe(true);
+  expect(widthValue()).toBe(5);
+
+  act(() => {
+    wheel(control, 3, 1);
+    wheel(control, 1, 1); // 4 lines × 16px = 64px
+  });
+  expect(widthValue()).toBe(4);
+  Object.defineProperty(control, 'clientHeight', { configurable: true, value: 80 });
+  act(() => wheel(control, -1, 2));
+  expect(widthValue()).toBe(6);
+  expect(change).toHaveBeenCalledTimes(4);
+});
+
+test('wheel accumulation resets after idle, and keyboard or wheel ends pointer drag', () => {
+  createToolbar();
+  const control = getWidthControl();
+  act(() => {
+    wheel(control, 30, 0, 1000);
+    wheel(control, 10, 0, 1201);
+  });
+  expect(widthValue()).toBe(5);
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 20);
+    key(control, 'ArrowRight');
+    movePointer(control, 40);
+  });
+  expect(widthValue()).toBe(7);
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 20);
+    wheel(control, -40);
+    movePointer(control, 40);
+  });
+  expect(widthValue()).toBe(9);
+});
+
+test('layer changes, external width changes, and mode changes end pointer drag', () => {
+  createToolbar();
+  const callbacks = createToolbarCallbacks();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  let control = getWidthControl();
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 20);
+    paper.layers.activate(fakeLayers[1]);
+    movePointer(control, 40);
+  });
+  expect(widthValue()).toBe(8);
+  expect(change).toHaveBeenCalledExactlyOnceWith(6);
+  expect(brushByLayer.get('layer-1')?.baseWidth).toBe(0.006);
+  change.mockClear();
+
+  control = getWidthControl();
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 20);
+    paper.setBrush(new Brush({ baseWidth: 0.02 }));
+    movePointer(control, 40);
+  });
+  expect(widthValue()).toBe(20);
+  expect(change).toHaveBeenCalledExactlyOnceWith(10);
+
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 20);
+    reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />);
+  });
+  expect(document.querySelector('button[role="slider"][aria-label="Width"]')).toBeNull();
+});
+
+test('accepts primary mouse, touch, and pen pointers but ignores non-primary and secondary presses', () => {
+  createToolbar();
+  const control = getWidthControl();
+  for (const [pointerId, pointerType] of [[1, 'mouse'], [2, 'touch'], [3, 'pen']] as const) {
+    act(() => {
+      startPointer(control, 0, pointerId, pointerType);
+      movePointer(control, 80, pointerId, pointerType);
+      endPointer(control, 'pointerup', pointerId);
+    });
   }
+  expect(widthValue()).toBe(40);
+
+  act(() => {
+    control.dispatchEvent(pointerEvent('pointerdown', { button: 0, isPrimary: false, pointerId: 4 }));
+    movePointer(control, 80, 4);
+    control.dispatchEvent(pointerEvent('pointerdown', { button: 2, pointerId: 5 }));
+    movePointer(control, 80, 5);
+  });
+  expect(widthValue()).toBe(40);
+});
+
+test('keyboard modifiers and ctrl/meta wheel gestures pass through', () => {
+  createToolbar();
+  const control = getWidthControl();
+  const modifiedKey = new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true });
+  const modifiedWheel = new WheelEvent('wheel', { deltaY: 40, ctrlKey: true, bubbles: true, cancelable: true });
+  const metaWheel = new WheelEvent('wheel', { deltaY: 40, metaKey: true, bubbles: true, cancelable: true });
+  act(() => {
+    control.dispatchEvent(modifiedKey);
+    control.dispatchEvent(modifiedWheel);
+    control.dispatchEvent(metaWheel);
+  });
+  expect(modifiedKey.defaultPrevented).toBe(false);
+  expect(modifiedWheel.defaultPrevented).toBe(false);
+  expect(metaWheel.defaultPrevented).toBe(false);
+  expect(widthValue()).toBe(5);
+});
+
+test('unmount ends drag and removes interaction listeners', () => {
+  createToolbar();
+  const callbacks = createToolbarCallbacks();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const control = getWidthControl();
+  act(() => {
+    startPointer(control, 0);
+    reactRoot?.unmount();
+    reactRoot = undefined;
+  });
+  act(() => movePointer(control, 80));
+  expect(change).not.toHaveBeenCalled();
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
+});
+
+test('rejected width callback does not bypass the callback or change displayed width', () => {
+  createToolbar();
+  const callbacks = { ...createToolbarCallbacks(), onBrushWidthChange: vi.fn() };
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const control = getWidthControl();
+  act(() => {
+    startPointer(control, 0);
+    movePointer(control, 80);
+    movePointer(control, 120);
+    endPointer(control);
+  });
+  expect(callbacks.onBrushWidthChange).toHaveBeenCalledOnce();
+  expect(callbacks.onBrushWidthChange).toHaveBeenCalledWith(10);
+  expect(widthValue()).toBe(5);
+  expect(paper.activeBrush.baseWidth).toBe(0.005);
 });
 
 test('selects inactive Draw without side effects', () => {
@@ -231,33 +502,26 @@ test('opens the active Layer Shader Editor from its icon-only control and closes
 
 test('edits active Layer baseWidth directly in Draw Context', () => {
   createToolbar();
-  const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  expect(width.value).toBe('2');
+  const width = getWidthControl();
+  expect(widthValue(width)).toBe(5);
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
 
-  act(() => {
-    setNativeInputValue(width, '3');
-  });
-  expect(paper.activeBrush.baseWidth).toBe(0.01);
+  act(() => key(width, 'ArrowRight'));
+  expect(paper.activeBrush.baseWidth).toBe(0.006);
   expect(brushByLayer.get('layer-2')?.baseWidth).toBe(0.008);
-  const tooltip = width.parentElement!.querySelector<HTMLElement>('[aria-hidden="true"]')!;
-  expect(tooltip.textContent).toBe('10');
-  expect(getComputedStyle(tooltip).visibility).toBe('hidden');
-  act(() => width.focus());
-  expect(getComputedStyle(tooltip).visibility).toBe('visible');
-  act(() => width.blur());
-  expect(getComputedStyle(tooltip).visibility).toBe('hidden');
+  expect(widthValue(width)).toBe(6);
+  expect(width.textContent).toContain('6');
 });
 
 test('reflects active Layer width in Draw Context after switching layers', () => {
   const callbacks = createToolbar();
-  const width = document.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
-  expect(width.value).toBe('2');
+  const width = getWidthControl();
+  expect(widthValue(width)).toBe(5);
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
 
   act(() => paper.layers.activate(fakeLayers[1]));
-  expect(width.value).toBe('3');
-  expect(width.getAttribute('aria-valuetext')).toBe('8');
+  expect(widthValue()).toBe(8);
+  expect(getWidthControl().getAttribute('aria-valuenow')).toBe('8');
   expect(paper.activeBrush.baseWidth).toBe(0.008);
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
@@ -285,7 +549,7 @@ test('erase remains selected after a Layer switch and keeps Erase Context', () =
   act(() => paper.layers.activate(fakeLayers[1]));
   const eraser = document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
   expect(eraser.getAttribute('aria-pressed')).toBe('true');
-  expect(document.querySelector('input[aria-label="Width"]')).toBeNull();
+  expect(document.querySelector('button[role="slider"][aria-label="Width"]')).toBeNull();
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
   expect(document.querySelector('[data-slot="context-slot"]')).toBeNull();
   expect(paper.activeBrush.baseWidth).toBe(0.008);
@@ -327,6 +591,10 @@ test('centers the mode switch and removes the right context in Erase mode on nar
         drawWidth = rect.width;
         drawSwitchLeft = switchRect.left;
         expect(context).not.toBeNull();
+        const width = context!.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
+        expect(width).not.toBeNull();
+        expect(width.getBoundingClientRect().width).toBe(64);
+        expect(width.querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
         expect(toolbar.children.length).toBe(5);
       } else {
         expect(rect.width).toBeLessThan(drawWidth);

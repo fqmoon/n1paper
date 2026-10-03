@@ -8,7 +8,7 @@
   --toolbar-gap: 12px;
   --divider-margin: 4px;
   --inline-padding: 16px;
-  --context-width: 100px;
+  --context-width: 64px;
   position: absolute;
   bottom: 24px;
   left: 50%;
@@ -108,52 +108,33 @@
   overflow: visible;
 }
 
-.drawContext {
+.widthControl {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   width: 100%;
-}
-
-.contextControl {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  font-size: 12px;
-  color: #555555;
-  font-weight: 500;
-  user-select: none;
-}
-
-.contextControl input[type='range'] {
-  width: 100%;
-  min-width: 0;
-  height: 28px;
+  height: 36px;
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  accent-color: #555555;
-  cursor: pointer;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #555555;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
 }
 
-.widthTooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: #333333;
-  color: #ffffff;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.contextControl:hover .widthTooltip,
-.contextControl:focus-within .widthTooltip {
-  visibility: visible;
-}
+.widthControl svg { flex: none; }
+.widthControl span { min-width: 3ch; text-align: right; }
+.widthControl:hover { background: rgba(255, 255, 255, 0.5); color: #111111; }
+.widthControl:focus-visible { outline: 2px solid #6f7fc7; outline-offset: 1px; }
 
 .layerRail {
   position: absolute;
@@ -486,7 +467,6 @@
     --toolbar-gap: 4px;
     --divider-margin: 0px;
     --inline-padding: 6px;
-    --context-width: 84px;
   }
   .switchButton { font-size: 12px; letter-spacing: 0; }
 }

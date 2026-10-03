@@ -8,6 +8,7 @@ import type { Brush, ToolType } from 'n1paper';
 
 import type { LayerStripPaper } from './layer-rail';
 import styles from './toolbar.module.css';
+import { WidthControl } from './width-control';
 
 /**
  * Required SDK contract for per-layer brush and layer settings.
@@ -26,12 +27,14 @@ export interface ToolbarProps {
   onUndo(): void;
 }
 
-const BRUSH_WIDTH_STEPS = [1, 3, 5, 10, 30] as const;
-
 function activeLayerBrush(paper: ToolbarPaper): Brush {
   const brush = paper.activeBrush;
   if (!brush) throw new Error('An active Layer Brush is required');
   return brush;
+}
+
+function activeLayerBrushWidth(paper: ToolbarPaper): number {
+  return Number((activeLayerBrush(paper).baseWidth * 1000).toPrecision(12));
 }
 
 function useActiveLayerBrushWidth(paper: ToolbarPaper): number {
@@ -51,8 +54,7 @@ function useActiveLayerBrushWidth(paper: ToolbarPaper): number {
 
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-  const brush = activeLayerBrush(paper);
-  return brush.baseWidth * 1000;
+  return activeLayerBrushWidth(paper);
 }
 
 export function Toolbar({
@@ -64,9 +66,7 @@ export function Toolbar({
   onUndo,
 }: ToolbarProps) {
   const brushWidth = useActiveLayerBrushWidth(paper);
-  const widthStep = BRUSH_WIDTH_STEPS.reduce((nearest, width, index) => (
-    Math.abs(width - brushWidth) < Math.abs(BRUSH_WIDTH_STEPS[nearest] - brushWidth) ? index : nearest
-  ), 0);
+  const activeLayerId = paper.layers.active.id;
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
@@ -111,24 +111,12 @@ export function Toolbar({
       {activeTool === 'draw' && <>
         <div className={styles.separator} aria-hidden="true" />
         <div className={styles.contextSlot} data-slot="context-slot" data-mode={activeTool}>
-          <div className={styles.drawContext}>
-            <label className={styles.contextControl}>
-              <input
-                aria-label="Width"
-                type="range"
-                min="0"
-                max={BRUSH_WIDTH_STEPS.length - 1}
-                step="1"
-                value={widthStep}
-                aria-valuetext={String(brushWidth)}
-                onChange={(event) => {
-                  const nextWidth = BRUSH_WIDTH_STEPS[event.currentTarget.valueAsNumber];
-                  if (nextWidth !== undefined) onBrushWidthChange(nextWidth);
-                }}
-              />
-              <span className={styles.widthTooltip} aria-hidden="true">{brushWidth}</span>
-            </label>
-          </div>
+          <WidthControl
+            key={activeLayerId}
+            value={brushWidth}
+            getCurrentValue={() => paper.layers.active.id === activeLayerId ? activeLayerBrushWidth(paper) : null}
+            onChange={onBrushWidthChange}
+          />
         </div>
       </>}
     </div>
