@@ -137,8 +137,8 @@ test('renders Draw as the initially pressed tool and renders Draw Context with w
   const switchGroup = document.querySelector('[role="group"][aria-label="绘图模式切换"]')!;
   expect(switchGroup).not.toBeNull();
   const toolButtons = Array.from(switchGroup.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));
-  const draw = toolButtons.find((button) => button.textContent?.trim() === '画笔')!;
-  const erase = toolButtons.find((button) => button.textContent?.trim() === '橡皮擦')!;
+  const draw = toolButtons.find((button) => button.getAttribute('aria-label') === '画笔')!;
+  const erase = toolButtons.find((button) => button.getAttribute('aria-label') === '橡皮擦')!;
 
   expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(erase.getAttribute('aria-pressed')).toBe('false');
@@ -174,7 +174,7 @@ test('uses the default width of 3 and maps all five slider steps to brush widths
 
 test('selects inactive Draw without side effects', () => {
   const callbacks = createToolbar('erase');
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔')!;
+  const draw = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
   act(() => draw.click());
   expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('draw');
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
@@ -182,13 +182,13 @@ test('selects inactive Draw without side effects', () => {
 
 test('repeated active tool click is a no-op without triggering commands', () => {
   const callbacks = createToolbar('draw');
-  const draw = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '画笔')!;
+  const draw = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
   act(() => draw.click());
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 
   act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
-  const erase = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '橡皮擦')!;
+  const erase = document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
   act(() => erase.click());
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
@@ -283,7 +283,7 @@ test.each(['draw', 'erase'] as const)('offers Clear Layer only in the Layer Popo
 test('erase remains selected after a Layer switch and keeps Erase Context', () => {
   const callbacks = createToolbar('erase');
   act(() => paper.layers.activate(fakeLayers[1]));
-  const eraser = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '橡皮擦')!;
+  const eraser = document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
   expect(eraser.getAttribute('aria-pressed')).toBe('true');
   expect(document.querySelector('input[aria-label="Width"]')).toBeNull();
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
@@ -355,6 +355,17 @@ test('keeps the selected mode white and the Layer clear command red', () => {
   act(() => document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!.click());
   const clear = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="layer-popover"] button')).find((button) => button.textContent?.trim() === '清空图层')!;
   expect(getComputedStyle(clear).color).toBe('rgb(180, 35, 24)');
+});
+
+test('renders drawing tools as icon-only accessible controls', () => {
+  createToolbar();
+
+  for (const [label, icon] of [['画笔', 'pencil-sparkles'], ['橡皮擦', 'eraser']]) {
+    const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(button.textContent?.trim()).toBe('');
+    expect(button.title).toBe(label);
+    expect(button.querySelector(`svg.lucide-${icon}[aria-hidden="true"]`)).not.toBeNull();
+  }
 });
 
 test('renders undo and redo as icon-only accessible controls', () => {

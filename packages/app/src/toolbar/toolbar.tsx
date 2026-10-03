@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import clsx from 'clsx';
-import { Redo2, Undo2 } from 'lucide-react';
+import { Eraser, PencilSparkles, Redo2, Undo2 } from 'lucide-react';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
@@ -85,22 +85,26 @@ export function Toolbar({
         <button
           className={clsx(styles.switchButton, activeTool === 'draw' && styles.switchActive)}
           type="button"
+          aria-label="画笔"
+          title="画笔"
           aria-pressed={activeTool === 'draw'}
           onClick={() => {
             if (activeTool !== 'draw') onSelectTool('draw');
           }}
         >
-          画笔
+          <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
         </button>
         <button
           className={clsx(styles.switchButton, activeTool === 'erase' && styles.switchActive)}
           type="button"
+          aria-label="橡皮擦"
+          title="橡皮擦"
           aria-pressed={activeTool === 'erase'}
           onClick={() => {
             if (activeTool !== 'erase') onSelectTool('erase');
           }}
         >
-          橡皮擦
+          <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
         </button>
       </div>
 
