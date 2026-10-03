@@ -79,6 +79,19 @@ function openColorPopover() {
 
 function colorPopover() { return document.querySelector<HTMLElement>('[data-slot="layer-color-popover"][data-open]'); }
 
+test('removes the nested color panel when the Layer Popover is closed by its owner', () => {
+  const { paper } = createLayerRail();
+  const onPopoverOpenChange = vi.fn();
+  act(() => reactRoot!.render(<LayerRail paper={paper} popoverOpen={true} onPopoverOpenChange={onPopoverOpenChange} />));
+  openColorPopover();
+  expect(openPopover()).not.toBeNull();
+  expect(colorPopover()).not.toBeNull();
+
+  act(() => reactRoot!.render(<LayerRail paper={paper} popoverOpen={false} onPopoverOpenChange={onPopoverOpenChange} />));
+  expect(openPopover()).toBeNull();
+  expect(colorPopover()).toBeNull();
+});
+
 function enterColor(value: string) {
   act(() => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;

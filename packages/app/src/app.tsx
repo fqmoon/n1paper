@@ -213,6 +213,16 @@ export function App({
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
   const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
   useEffect(() => { setLayerPopoverOpen(false); }, [paper]);
+  useEffect(() => {
+    if (!canvas || !layerPopoverOpen) return;
+    const onCanvasPointerDown = (event: PointerEvent) => {
+      setLayerPopoverOpen(false);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+    return () => canvas.removeEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+  }, [canvas, layerPopoverOpen]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [shaderFallbackLayerNumbers, setShaderFallbackLayerNumbers] = useState<readonly number[]>([]);

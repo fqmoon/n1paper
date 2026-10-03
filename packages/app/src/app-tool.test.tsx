@@ -189,9 +189,14 @@ vi.mock('./toolbar/toolbar', () => ({
 }));
 
 vi.mock('./toolbar/layer-rail', () => ({
-  LayerRail: ({ paper }: { paper: any }) => {
+  LayerRail: ({ paper, popoverOpen, onPopoverOpenChange }: {
+    paper: any;
+    popoverOpen: boolean;
+    onPopoverOpenChange(open: boolean): void;
+  }) => {
     mocks.renders.layerRail++;
-    return <div data-testid="layer-rail">
+    return <div data-testid="layer-rail" data-popover-open={String(popoverOpen)}>
+      <button type="button" data-testid="open-layer-popover" onClick={() => onPopoverOpenChange(true)}>Open layer popover</button>
       <button type="button" data-testid="activate-layer-1" onClick={() => paper.layers.activate(paper.layers.items[0])}>Layer 1</button>
       <button type="button" data-testid="activate-layer-2" onClick={() => paper.layers.activate(paper.layers.items[1])}>Layer 2</button>
     </div>;
@@ -343,6 +348,45 @@ function expectActiveTool(tool: ToolType) {
   const toolbar = document.querySelector('[data-testid="toolbar"]');
   if (toolbar) expect(toolbar.getAttribute('data-active-tool')).toBe(tool);
 }
+
+test.each(['touch', 'pen', 'mouse'])('consumes the Canvas %s press that closes the Layer Popover', async (pointerType) => {
+  await renderReadyApp();
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
+  const canvasInput = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInput);
+  const press = () => new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType, pointerId: 1 });
+  const openPopover = () => act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-layer-popover"]')!.click());
+
+  // A closed popover must not block input.
+  act(() => canvas.dispatchEvent(press()));
+  expect(canvasInput).toHaveBeenCalledOnce();
+  canvasInput.mockClear();
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    openPopover();
+    expect(document.querySelector('[data-testid="layer-rail"]')?.getAttribute('data-popover-open')).toBe('true');
+    const firstPress = press();
+    act(() => canvas.dispatchEvent(firstPress));
+    expect(firstPress.defaultPrevented).toBe(true);
+    expect(canvasInput).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="layer-rail"]')?.getAttribute('data-popover-open')).toBe('false');
+    act(() => canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType, pointerId: 1 })));
+
+    const nextPress = press();
+    act(() => canvas.dispatchEvent(nextPress));
+    expect(nextPress.defaultPrevented).toBe(false);
+    expect(canvasInput).toHaveBeenCalledOnce();
+    canvasInput.mockClear();
+  }
+
+  openPopover();
+  act(() => root?.unmount());
+  root = undefined;
+  const afterUnmount = press();
+  canvas.dispatchEvent(afterUnmount);
+  expect(afterUnmount.defaultPrevented).toBe(false);
+  expect(canvasInput).toHaveBeenCalledOnce();
+});
 
 test('writes Toolbar width only to the Layer active at callback time', async () => {
   await renderReadyApp();

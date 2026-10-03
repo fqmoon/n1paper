@@ -63,6 +63,31 @@ beforeEach(() => {
 
 afterEach(() => input.destroy());
 
+test('ignores movement and release when the pointerdown was consumed before Canvas input', () => {
+  const consumePress = (press: Event) => {
+    press.preventDefault();
+    press.stopImmediatePropagation();
+  };
+  canvas.addEventListener('pointerdown', consumePress, { capture: true, once: true });
+  canvas.dispatchEvent(event('pointerdown'));
+  canvas.dispatchEvent(event('pointermove', { offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { offsetX: 60 }));
+  canvas.dispatchEvent(event('pointercancel'));
+
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
+  expect(paper.endStroke).not.toHaveBeenCalled();
+  expect(paper.cancelStroke).not.toHaveBeenCalled();
+  expect(paper.pan).not.toHaveBeenCalled();
+  expect(paper.transformView).not.toHaveBeenCalled();
+  expect(canvas.setPointerCapture).not.toHaveBeenCalled();
+
+  canvas.dispatchEvent(event('pointerdown'));
+  canvas.dispatchEvent(event('pointerup'));
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+});
+
 test('draws one-pointer strokes with final radii and no input metadata sent to SDK', () => {
   canvas.dispatchEvent(event('pointerdown', { timeStamp: 100 }));
   canvas.dispatchEvent(event('pointermove', { offsetX: 40, offsetY: 10, timeStamp: 110 }));
