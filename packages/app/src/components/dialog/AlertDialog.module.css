@@ -17,6 +17,7 @@
   width: min(calc(100vw - 2rem), 24rem);
   gap: 1rem;
   padding: 1rem;
+  box-sizing: border-box;
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-panel);
   background: var(--surface-bg-solid);
