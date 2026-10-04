@@ -536,6 +536,7 @@ test('active and disabled visual state is preserved', () => {
 });
 
 test('adds and deletes through the SDK, following activation and fallback', () => {
+  const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
   const paper = createPaper(3);
   const { strip } = createLayerRail(paper);
   act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
@@ -547,6 +548,24 @@ test('adds and deletes through the SDK, following activation and fallback', () =
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 2"]')!.click());
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-3', 'layer-4']);
   expect(paper.layers.active.id).toBe('layer-3');
+  expect(confirmation).toHaveBeenCalledWith('确定删除当前图层？此操作不可撤销！');
+  expect(openPopover()).toBeNull();
+});
+
+test('cancelling layer deletion preserves the layer and open popover without starting a mutation', () => {
+  const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const beforeMutation = vi.fn();
+  const paper = createPaper(2);
+  const remove = vi.spyOn(paper.layers, 'remove');
+  const { strip } = createLayerRail(paper, beforeMutation);
+  act(() => layerButtons(strip)[0].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  expect(confirmation).toHaveBeenCalledWith('确定删除当前图层？此操作不可撤销！');
+  expect(remove).not.toHaveBeenCalled();
+  expect(beforeMutation).not.toHaveBeenCalled();
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2']);
+  expect(paper.layers.active.id).toBe('layer-1');
+  expect(openPopover()).not.toBeNull();
 });
 
 test('layer rows contain only the index, with no permanent drag handle', () => {

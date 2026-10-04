@@ -142,6 +142,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
 
   const deleteActiveLayer = () => {
     if (layers.length <= 1) return;
+    if (!confirm('确定删除当前图层？此操作不可撤销！')) return;
     runMutation(() => {
       paper.layers.remove(activeLayer);
       onPopoverOpenChange(false);
