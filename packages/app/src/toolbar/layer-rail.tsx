@@ -6,6 +6,7 @@ import { hexToU32RGBA } from 'n1paper';
 import { Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type * as React from 'react';
+import { flushSync } from 'react-dom';
 
 import { LayerPopover } from './layer-popover';
 import styles from './toolbar.module.css';
@@ -67,6 +68,7 @@ export interface LayerStripProps {
 }
 
 export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onClearLayer, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
+  const popoverActionsRef = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
@@ -144,8 +146,12 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     if (layers.length <= 1) return;
     if (!confirm('确定删除当前图层？此操作不可撤销！')) return;
     runMutation(() => {
-      paper.layers.remove(activeLayer);
-      onPopoverOpenChange(false);
+      // Commit the closed state before forcing unmount; finish both before the next paint.
+      flushSync(() => {
+        paper.layers.remove(activeLayer);
+        onPopoverOpenChange(false);
+      });
+      flushSync(() => popoverActionsRef.current?.unmount());
     });
   };
 
@@ -300,6 +306,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
 
   return (
     <LayerPopover
+      actionsRef={popoverActionsRef}
       layerName={activeLayerName}
       open={popoverOpen}
       triggerId={popoverOpen ? triggerId : null}
@@ -369,26 +376,25 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
                 moveByKeyboard(layer, event.key === 'ArrowUp' ? -1 : 1);
               },
             };
-            const button = isActive
-              ? <PopoverPrimitive.Trigger
-                  id={triggerId}
-                  ref={activeButtonRef}
-                  className={className}
-                  type="button"
-                  aria-pressed="true"
-                  aria-label={label}
-                  {...gestureProps}
-                >
-                  <span className={styles.layerIndex}>{displayIndex}</span>
-                </PopoverPrimitive.Trigger>
-              : <button
-                  className={className}
-                  type="button"
-                  aria-pressed="false"
-                  aria-label={label}
-                  {...gestureProps}
-                  onClick={() => runMutation(() => { onPopoverOpenChange(false); paper.layers.activate(layer); })}
-                ><span className={styles.layerIndex}>{displayIndex}</span></button>;
+            const button = <PopoverPrimitive.Trigger
+              id={`layer-popover-trigger-${layer.id}`}
+              ref={isActive ? activeButtonRef : undefined}
+              className={className}
+              type="button"
+              aria-pressed={isActive}
+              aria-label={label}
+              {...gestureProps}
+              onClick={(event) => {
+                if (isActive) return;
+                event.preventBaseUIHandler();
+                runMutation(() => {
+                  onPopoverOpenChange(false);
+                  paper.layers.activate(layer);
+                });
+              }}
+            >
+              <span className={styles.layerIndex}>{displayIndex}</span>
+            </PopoverPrimitive.Trigger>;
             return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id} data-drop={dropSlot?.layerId === layer.id ? (dropSlot.after ? 'after' : 'before') : undefined}>
               {button}
             </div>;

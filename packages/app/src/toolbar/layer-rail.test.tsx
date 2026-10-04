@@ -193,6 +193,67 @@ test('renders layers 1 to N from top to bottom and opens the menu only on a seco
   expect(openPopover()?.textContent).toContain('图层 3');
 });
 
+test('switching layers preserves button nodes and the original anchor throughout the exit animation', async () => {
+  const { strip, paper } = createLayerRail(createPaper(3));
+  const buttons = layerButtons(strip);
+  act(() => buttons[0].click());
+  await vi.waitFor(() => expect(openPopover()!.getBoundingClientRect().width).toBeGreaterThan(0));
+  const popup = openPopover()!;
+  const positioner = popup.parentElement!;
+  await vi.waitFor(() => expect(positioner.getBoundingClientRect().left).toBeGreaterThan(20));
+  const originalX = positioner.getBoundingClientRect().left;
+  act(() => buttons[1].click());
+  expect(paper.layers.active.id).toBe('layer-2');
+  layerButtons(strip).forEach((button, index) => expect(button).toBe(buttons[index]));
+  expect(openPopover()).toBeNull();
+  expect(popup.isConnected).toBe(true);
+
+  let samples = 0;
+  await new Promise<void>((resolve, reject) => {
+    const deadline = performance.now() + 1000;
+    const sample = () => {
+      try {
+        if (!popup.isConnected) {
+          expect(samples).toBeGreaterThan(0);
+          resolve();
+          return;
+        }
+        expect(buttons[0].isConnected).toBe(true);
+        expect(positioner.getBoundingClientRect().left).toBeCloseTo(originalX, 0);
+        expect(performance.now()).toBeLessThan(deadline);
+        samples += 1;
+        requestAnimationFrame(sample);
+      } catch (error) { reject(error); }
+    };
+    requestAnimationFrame(sample);
+  });
+  act(() => buttons[1].click());
+  expect(openPopover()?.textContent).toContain('图层 2');
+});
+
+test('deleting a layer immediately unmounts both popovers before the removed anchor can be positioned', () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const { strip, paper } = createLayerRail(createPaper(2));
+  act(() => layerButtons(strip)[0].click());
+  openColorPopover();
+  expect(colorPopover()).not.toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  expect(paper.layers.active.id).toBe('layer-2');
+  expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
+  expect(document.querySelector('[data-slot="layer-color-popover"]')).toBeNull();
+});
+
+test('a failed layer deletion preserves the open panel and reports the error', () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const { strip, paper } = createLayerRail(createPaper(2));
+  vi.spyOn(paper.layers, 'remove').mockImplementation(() => { throw new Error('Remove failed'); });
+  act(() => layerButtons(strip)[0].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  expect(paper.layers.items).toHaveLength(2);
+  expect(openPopover()).not.toBeNull();
+  expect(openPopover()?.querySelector('[role="alert"]')?.textContent).toBe('Remove failed');
+});
+
 test('updates from SDK changes and PAPER loads without a local layer copy', () => {
   const paper = createPaper(1);
   const { strip } = createLayerRail(paper);

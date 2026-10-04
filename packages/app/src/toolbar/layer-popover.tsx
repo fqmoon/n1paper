@@ -3,12 +3,13 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { SquarePenIcon, XIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import styles from './toolbar.module.css';
 
 interface LayerPopoverProps {
+  actionsRef: RefObject<PopoverPrimitive.Root.Actions | null>;
   children: ReactNode;
   layerName: string;
   open: boolean;
@@ -29,6 +30,7 @@ interface LayerPopoverProps {
 }
 
 export function LayerPopover({
+  actionsRef,
   children,
   layerName,
   open,
@@ -57,7 +59,7 @@ export function LayerPopover({
   };
 
   return (
-    <PopoverPrimitive.Root open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
+    <PopoverPrimitive.Root actionsRef={actionsRef} open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
       {children}
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="left" align="center" sideOffset={12}>
