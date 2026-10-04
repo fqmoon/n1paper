@@ -4,6 +4,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import '../style.css';
+import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { PaperListPanel, type PaperListEntry } from './paper-list-panel';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,17 +17,33 @@ let renderList: ((papers: PaperListEntry[], currentPaperId: string | null, optio
   navigationDisabled?: boolean;
 }) => void) | undefined;
 
-afterEach(() => {
+afterEach(async () => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
   renderList = undefined;
   vi.restoreAllMocks();
   document.body.replaceChildren();
+  await page.viewport(414, 896);
 });
 
-function createList() {
-  const root = document.createElement('div');
-  document.body.append(root);
+function createList(inSidebar = false) {
+  let root: HTMLElement;
+  if (inSidebar) {
+    document.body.innerHTML = `
+      <div id="app-shell" class="app-shell sidebar-open">
+        <aside class="sidebar" aria-label="工作区侧栏">
+          <div class="sidebar-header"><h2>-1paper</h2><button type="button" aria-label="关闭侧栏"></button></div>
+          <div class="sidebar-content"><div class="paper-list-panel" id="paper-list-root"></div></div>
+          <div class="sidebar-footer"><a href="https://github.com/fqmoon/n1paper" aria-label="仓库"></a><button type="button" aria-label="设置"></button></div>
+        </aside>
+        <main class="main"><header class="topbar"></header><div class="canvas-area"></div></main>
+      </div>
+    `;
+    root = document.querySelector<HTMLElement>('#paper-list-root')!;
+  } else {
+    root = document.createElement('div');
+    document.body.append(root);
+  }
   const onSelect = vi.fn();
   const onCreate = vi.fn();
   const onImport = vi.fn();
@@ -37,23 +56,42 @@ function createList() {
   reactRoot = createRoot(root);
   renderList = (papers, currentPaperId, options = {}) => {
     reactRoot?.render(
-      <PaperListPanel
-        {...options}
-        papers={papers}
-        currentPaperId={currentPaperId}
-        onSelect={onSelect}
-        onCreate={onCreate}
-        onImport={onImport}
-        onClearWorkspace={onClearWorkspace}
-        onRename={onRename}
-        onMoveToTop={onMoveToTop}
-        onExport={onExport}
-        onExportWorkspace={onExportWorkspace}
-        onDelete={onDelete}
-      />,
+      <OverlayStackProvider>
+        <PaperListPanel
+          {...options}
+          papers={papers}
+          currentPaperId={currentPaperId}
+          onSelect={onSelect}
+          onCreate={onCreate}
+          onImport={onImport}
+          onClearWorkspace={onClearWorkspace}
+          onRename={onRename}
+          onMoveToTop={onMoveToTop}
+          onExport={onExport}
+          onExportWorkspace={onExportWorkspace}
+          onDelete={onDelete}
+        />
+      </OverlayStackProvider>,
     );
   };
   return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onMoveToTop, onExport, onExportWorkspace, onDelete };
+}
+
+function expectWithinViewport(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThan(0);
+  expect(rect.height).toBeGreaterThan(0);
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+  expect(rect.top).toBeGreaterThanOrEqual(0);
+  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+}
+
+function expectHitTarget(element: HTMLElement) {
+  expectWithinViewport(element);
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  expect(hit && (hit === element || element.contains(hit))).toBe(true);
 }
 
 test('renders papers and marks the current paper', () => {
@@ -322,4 +360,56 @@ test('confirms deletion with an alert dialog before dispatching it', () => {
   act(() => confirmButton?.click());
   expect(onDelete).toHaveBeenCalledWith('one');
   expect(document.querySelector('[role="alertdialog"]')?.hasAttribute('data-closed')).toBe(true);
+});
+
+test('fits Paper rows, item menu, and inline rename in a 360px sidebar', async () => {
+  await page.viewport(360, 800);
+  const { root } = createList(true);
+  const sidebar = document.querySelector<HTMLElement>('.sidebar')!;
+  const longName = 'A very long Paper name that must remain clipped within the narrow workspace sidebar';
+  act(() => renderList?.([{ id: 'paper', name: longName }], 'paper'));
+
+  const shell = document.querySelector<HTMLElement>('#app-shell')!;
+  expect(shell.getBoundingClientRect().width).toBe(360);
+  expect(sidebar.getBoundingClientRect().right).toBeLessThanOrEqual(360);
+  const row = root.querySelector<HTMLElement>('[data-paper-id="paper"]')!.parentElement!;
+  const paperButton = root.querySelector<HTMLButtonElement>('[data-paper-id="paper"]')!;
+  const menuButton = root.querySelector<HTMLButtonElement>('[aria-label$="的菜单"]')!;
+  [row, paperButton, menuButton].forEach(expectHitTarget);
+
+  act(() => menuButton.click());
+  const menu = document.querySelector<HTMLElement>('[role="menu"][data-open]')!;
+  expectWithinViewport(menu);
+  const menuItems = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  expect(menuItems.length).toBeGreaterThan(0);
+  menuItems.forEach(expectHitTarget);
+  const renameItem = menuItems.find((item) => item.textContent === '重命名')!;
+  act(() => renameItem.click());
+
+  const renameInput = root.querySelector<HTMLInputElement>('[aria-label^="重命名 "]')!;
+  expectHitTarget(renameInput);
+});
+
+test('keeps the Workspace menu and clear confirmation usable in the 360px sidebar', async () => {
+  await page.viewport(360, 800);
+  const { root } = createList(true);
+  act(() => renderList?.([], null));
+
+  const create = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '新建')!;
+  const workspaceButton = root.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')!;
+  [create, workspaceButton].forEach(expectHitTarget);
+  act(() => workspaceButton.click());
+  const menu = document.querySelector<HTMLElement>('[role="menu"][data-open]')!;
+  expectWithinViewport(menu);
+  const menuItems = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  menuItems.forEach(expectHitTarget);
+  const clearItem = menuItems.find((item) => item.textContent === '清空工作区')!;
+  act(() => clearItem.click());
+
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  expectWithinViewport(dialog);
+  const input = dialog.querySelector<HTMLInputElement>('[aria-label="确认清空工作区"]')!;
+  const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '清空工作区')!;
+  const cancel = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '取消')!;
+  [input, confirm, cancel].forEach(expectHitTarget);
 });

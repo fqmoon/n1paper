@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import '../style.css';
 import { act, useState } from 'react';
+import { page } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -37,6 +39,44 @@ function renderEditor(overrides: Partial<React.ComponentProps<typeof ShaderEdito
     root.render(<ShaderEditorWindow {...values} />);
   });
   return values;
+}
+
+function expectContained(child: HTMLElement, parent: HTMLElement) {
+  const childRect = child.getBoundingClientRect();
+  const parentRect = parent.getBoundingClientRect();
+  expect(childRect.width).toBeGreaterThan(0);
+  expect(childRect.left).toBeGreaterThanOrEqual(parentRect.left - 1);
+  expect(childRect.right).toBeLessThanOrEqual(parentRect.right + 1);
+  expect(childRect.top).toBeGreaterThanOrEqual(parentRect.top - 1);
+  expect(childRect.bottom).toBeLessThanOrEqual(parentRect.bottom + 1);
+}
+
+function expectInViewport(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.left).toBeGreaterThanOrEqual(-1);
+  expect(rect.right).toBeLessThanOrEqual(window.innerWidth + 1);
+  expect(rect.top).toBeGreaterThanOrEqual(-1);
+  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+}
+
+function expectCenterHit(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  expect(hit === element || (hit !== null && element.contains(hit))).toBe(true);
+}
+
+async function with360pxViewport(run: () => Promise<void>) {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(360, 800);
+    await document.fonts.ready;
+    await run();
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
 }
 
 test('is a modal editor with a backdrop, fixed target, draft, and apply controls', () => {
@@ -301,6 +341,111 @@ test('displays the actual asynchronous apply error and keeps the editor open', a
   expect(status.getAttribute('data-apply-state')).toBe('error');
   expect(modal).not.toBeNull();
   expect(button.disabled).toBe(false);
+});
+
+test('keeps the editor frame, footer actions, and scrolling diagnostics within 360px', async () => {
+  await with360pxViewport(async () => {
+    renderEditor({
+      shaderApiVersion: 3,
+      dirty: true,
+      usingFallbackPipeline: true,
+      shaderCompilationDiagnostics: Array.from({ length: 8 }, (_, index) => ({
+        line: index + 1,
+        column: 4,
+        message: `diagnostic ${index + 1}: expected expression near shader token ${'token-'.repeat(4)}`,
+      })),
+      onOpenTemplateLibrary: vi.fn(),
+      onSaveTemplate: vi.fn(),
+    });
+
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    const header = modal.children[0] as HTMLElement;
+    const headerInfo = header.firstElementChild as HTMLElement;
+    const editorBody = modal.children[1] as HTMLElement;
+    const footer = modal.children[2] as HTMLElement;
+    const headerActions = header.lastElementChild as HTMLElement;
+    const helpButton = header.querySelector<HTMLButtonElement>('button[aria-controls="shader-abi-help"]')!;
+    const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
+    const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
+    const editorPane = textarea.parentElement as HTMLElement;
+    const status = modal.querySelector<HTMLElement>('[data-apply-state]')!;
+    const fallbackWarning = modal.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
+    const diagnostics = fallbackWarning.querySelector<HTMLElement>('[aria-label="Shader 编译诊断"]')!;
+    const libraryButton = modal.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!;
+    const saveButton = modal.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
+    const applyButton = Array.from(footer.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
+
+    expectInViewport(modal);
+    expectContained(header, modal);
+    expectContained(headerInfo, header);
+    expectContained(headerInfo.firstElementChild as HTMLElement, headerInfo);
+    expectContained(headerInfo.lastElementChild as HTMLElement, headerInfo);
+    expectContained(headerActions, header);
+    expectContained(helpButton, headerActions);
+    expectContained(closeButton, headerActions);
+    expectContained(editorBody, modal);
+    expectContained(editorPane, editorBody);
+    expectContained(textarea, editorPane);
+    expectContained(status, editorPane);
+    expectContained(fallbackWarning, editorPane);
+    expectContained(footer, modal);
+    for (const button of [helpButton, closeButton, libraryButton, saveButton, applyButton]) {
+      expectContained(button, button === helpButton || button === closeButton ? headerActions : footer);
+      expectCenterHit(button);
+    }
+    expect(getComputedStyle(fallbackWarning).overflowY).toBe('auto');
+    expect(fallbackWarning.scrollHeight).toBeGreaterThan(fallbackWarning.clientHeight);
+    const diagnosticsRect = diagnostics.getBoundingClientRect();
+    const warningRect = fallbackWarning.getBoundingClientRect();
+    expect(diagnosticsRect.left).toBeGreaterThanOrEqual(warningRect.left - 1);
+    expect(diagnosticsRect.right).toBeLessThanOrEqual(warningRect.right + 1);
+
+  });
+});
+
+test('keeps the help panel and its header/footer controls inside the 360px editor', async () => {
+  await with360pxViewport(async () => {
+    renderEditor({
+      onOpenTemplateLibrary: vi.fn(),
+      onSaveTemplate: vi.fn(),
+      shaderApiVersion: 3,
+    });
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    const header = modal.children[0] as HTMLElement;
+    const headerInfo = header.firstElementChild as HTMLElement;
+    const editorBody = modal.children[1] as HTMLElement;
+    const footer = modal.children[2] as HTMLElement;
+    const helpButton = header.querySelector<HTMLButtonElement>('button[aria-controls="shader-abi-help"]')!;
+
+    act(() => helpButton.click());
+
+    const editorPane = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.parentElement as HTMLElement;
+    const helpPanel = modal.querySelector<HTMLElement>('[aria-label="Shader API 帮助"]')!;
+    const helpText = helpPanel.querySelector<HTMLElement>('pre')!;
+    const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
+    const applyButton = Array.from(footer.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
+
+    expectInViewport(modal);
+    expect(getComputedStyle(editorPane).display).toBe('none');
+    expect(helpPanel.hidden).toBe(false);
+    expectContained(helpPanel, editorBody);
+    // The documentation is intentionally taller than its scrolling panel.
+    const textRect = helpText.getBoundingClientRect();
+    const panelRect = helpPanel.getBoundingClientRect();
+    expect(textRect.width).toBeGreaterThan(0);
+    expect(textRect.left).toBeGreaterThanOrEqual(panelRect.left);
+    expect(textRect.right).toBeLessThanOrEqual(panelRect.right);
+    expect(helpPanel.scrollWidth).toBeLessThanOrEqual(helpPanel.clientWidth + 1);
+    expect(getComputedStyle(helpPanel).overflowY).toBe('auto');
+    expectContained(header, modal);
+    expectContained(headerInfo, header);
+    expectContained(headerInfo.firstElementChild as HTMLElement, headerInfo);
+    expectContained(headerInfo.lastElementChild as HTMLElement, headerInfo);
+    expectContained(footer, modal);
+    for (const button of [helpButton, closeButton, applyButton]) {
+      expectCenterHit(button);
+    }
+  });
 });
 
 test('uses the header close button as the explicit close action', () => {

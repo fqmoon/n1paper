@@ -4,7 +4,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import type { PaperImportResult } from 'n1paper';
+import '../style.css';
 import { AutosaveScheduler } from '@/autosave-scheduler';
 import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
@@ -43,9 +45,11 @@ function createStorage(initialValue: string | null = null) {
 function createSidebar({ narrow = false, storage = createStorage(), onOpenSettings = vi.fn() } = {}) {
   document.body.innerHTML = `
     <div id="root" class="app-shell">
-      <div id="sidebar-react-root"></div>
-      <main class="main"><header class="topbar"><div id="trigger-root"></div></header></main>
-      <canvas id="canvas"></canvas>
+      <div id="sidebar-react-root" style="display: contents"></div>
+      <main class="main">
+        <header class="topbar"><div id="trigger-root"></div></header>
+        <div class="canvas-area"><canvas id="canvas"></canvas></div>
+      </main>
     </div>
   `;
   const mediaQueryList = createMediaQueryList(narrow);
@@ -86,6 +90,26 @@ function createSidebar({ narrow = false, storage = createStorage(), onOpenSettin
     mediaQueryList,
     storage,
   };
+}
+
+function expectHitTarget(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThan(0);
+  expect(rect.height).toBeGreaterThan(0);
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  expect(hit && (hit === element || element.contains(hit))).toBe(true);
+}
+
+function expectInsideSidebar(element: HTMLElement, sidebar: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const sidebarRect = sidebar.getBoundingClientRect();
+  expect(rect.left).toBeGreaterThanOrEqual(sidebarRect.left);
+  expect(rect.right).toBeLessThanOrEqual(sidebarRect.right);
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+  expect(rect.top).toBeGreaterThanOrEqual(0);
+  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+  expectHitTarget(element);
 }
 
 afterEach(() => {
@@ -259,6 +283,37 @@ test('falls back safely when sidebar storage is unavailable', () => {
   expect(root.classList.contains('sidebar-open')).toBe(true);
   expect(() => act(() => toggle.click())).not.toThrow();
   expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+});
+
+test('fits the open narrow Sidebar and its controls inside the 360px app layout', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(360, 800);
+    const { root, sidebarRoot, toggle, close } = createSidebar({ narrow: true });
+    const shellRect = root.getBoundingClientRect();
+    expect(shellRect.width).toBe(360);
+    expect(shellRect.height).toBe(800);
+    expect(toggle.hidden).toBe(false);
+    expectHitTarget(toggle);
+
+    act(() => toggle.click());
+    await vi.waitFor(() => expect(sidebarRoot.getBoundingClientRect().right).toBeCloseTo(281, 0));
+    expect(root.classList.contains('sidebar-open')).toBe(true);
+    expectInsideSidebar(close, sidebarRoot);
+
+    const create = Array.from(sidebarRoot.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '新建')!;
+    const workspaceMenu = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')!;
+    const repository = sidebarRoot.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
+    const settings = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+    [create, workspaceMenu, repository, settings].forEach((control) => expectInsideSidebar(control, sidebarRoot));
+
+    act(() => close.click());
+    await vi.waitFor(() => expect(sidebarRoot.getBoundingClientRect().right).toBeCloseTo(0, 0));
+    expect(toggle.hidden).toBe(false);
+    expectHitTarget(toggle);
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
 });
 
 test('loads and operates on Papers through the Sidebar', async () => {

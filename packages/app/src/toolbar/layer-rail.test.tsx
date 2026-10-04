@@ -4,6 +4,8 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import '../style.css';
 
 import { LayerRail, type LayerStripLayer, type LayerStripPaper } from './layer-rail';
 
@@ -50,17 +52,17 @@ function createPaper(count = 2): FakePaper {
   return paper;
 }
 
-function ControlledLayerRail({ paper, beforeMutation }: { paper: LayerStripPaper; beforeMutation?: () => void }) {
+function ControlledLayerRail({ paper, beforeMutation, onClearLayer }: { paper: LayerStripPaper; beforeMutation?: () => void; onClearLayer?: () => void }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
-  return <LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} />;
+  return <LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} onClearLayer={onClearLayer} />;
 }
 
-function createLayerRail(paper = createPaper(), beforeMutation?: () => void) {
+function createLayerRail(paper = createPaper(), beforeMutation?: () => void, options: { parent?: HTMLElement; onClearLayer?: () => void } = {}) {
   const root = document.createElement('div');
-  document.body.append(root);
+  (options.parent ?? document.body).append(root);
   act(() => {
     reactRoot = createRoot(root);
-    reactRoot.render(<ControlledLayerRail paper={paper} beforeMutation={beforeMutation} />);
+    reactRoot.render(<ControlledLayerRail paper={paper} beforeMutation={beforeMutation} onClearLayer={options.onClearLayer} />);
   });
   return { paper, root, strip: root.querySelector<HTMLElement>('[role="group"][aria-label="图层列表"]')! };
 }
@@ -78,6 +80,23 @@ function openColorPopover() {
 }
 
 function colorPopover() { return document.querySelector<HTMLElement>('[data-slot="layer-color-popover"][data-open]'); }
+
+function expectWithinViewport(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThan(0);
+  expect(rect.height).toBeGreaterThan(0);
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+  expect(rect.top).toBeGreaterThanOrEqual(0);
+  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+}
+
+function expectHitTarget(element: HTMLElement) {
+  expectWithinViewport(element);
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  expect(hit && (hit === element || element.contains(hit))).toBe(true);
+}
 
 test('removes the nested color panel when the Layer Popover is closed by its owner', () => {
   const { paper } = createLayerRail();
@@ -132,12 +151,13 @@ function mockRows(strip: HTMLElement) {
   return rows;
 }
 
-afterEach(() => {
+afterEach(async () => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
+  await page.viewport(414, 896);
 });
 
 test('renders a single layer and disables deletion', () => {
@@ -445,6 +465,52 @@ test('rail stays against the Canvas right edge without occupying a sidebar colum
   expect(rail.top + rail.height / 2).toBeCloseTo(canvas.top + canvas.height / 2, 0);
   expect(link.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
   expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
+});
+
+test('LayerRail, LayerPopover, and ColorPopover fit and remain hittable on a 360px Canvas', async () => {
+  await page.viewport(360, 800);
+  document.body.innerHTML = `
+    <div class="app-shell sidebar-collapsed">
+      <aside class="sidebar"></aside>
+      <main class="main"><div class="canvas-area"><div id="layer-rail-root"></div></div></main>
+    </div>
+  `;
+  const canvas = document.querySelector<HTMLElement>('.canvas-area')!;
+  const { strip } = createLayerRail(createPaper(2), undefined, { parent: canvas, onClearLayer: vi.fn() });
+  const canvasRect = canvas.getBoundingClientRect();
+  const rail = strip.getBoundingClientRect();
+  expectWithinViewport(strip);
+  expect(rail.right).toBeCloseTo(canvasRect.right - 16, 0);
+  expect(rail.left).toBeGreaterThanOrEqual(canvasRect.left);
+
+  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const index = layerButtons(strip)[0];
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  [link, index, add].forEach(expectHitTarget);
+  act(() => index.click());
+  const layerPanel = openPopover()!;
+  expect(layerPanel).not.toBeNull();
+  expectWithinViewport(layerPanel);
+  const template = Array.from(layerPanel.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '模板库')!;
+  const layerControls = [
+    layerPanel.querySelector<HTMLButtonElement>('[aria-label="编辑图层颜色"]')!,
+    template,
+    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Edit WGSL"]')!,
+    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!,
+    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!,
+    Array.from(layerPanel.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '清空图层')!,
+    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!,
+  ];
+  layerControls.forEach(expectHitTarget);
+
+  openColorPopover();
+  const colorPanel = colorPopover()!;
+  expect(colorPanel).not.toBeNull();
+  expectWithinViewport(colorPanel);
+  expectHitTarget(colorInput());
+  expectHitTarget(alphaSlider());
+  const closeColor = colorPanel.querySelector<HTMLButtonElement>('[aria-label="关闭颜色面板"]')!;
+  expectHitTarget(closeColor);
 });
 
 test('layer numbers of one, two, and three digits keep minimum button width', () => {

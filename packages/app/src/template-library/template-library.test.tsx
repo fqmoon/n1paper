@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import '../style.css';
 import { act } from 'react';
 import { page } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
@@ -41,6 +42,44 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof ShaderTemp
     root.render(<OverlayStackProvider><ShaderTemplateLibrary {...values} /></OverlayStackProvider>);
   });
   return { container, values };
+}
+
+function expectContained(child: HTMLElement, parent: HTMLElement) {
+  const childRect = child.getBoundingClientRect();
+  const parentRect = parent.getBoundingClientRect();
+  expect(childRect.width).toBeGreaterThan(0);
+  expect(childRect.left).toBeGreaterThanOrEqual(parentRect.left - 1);
+  expect(childRect.right).toBeLessThanOrEqual(parentRect.right + 1);
+  expect(childRect.top).toBeGreaterThanOrEqual(parentRect.top - 1);
+  expect(childRect.bottom).toBeLessThanOrEqual(parentRect.bottom + 1);
+}
+
+function expectInViewport(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.left).toBeGreaterThanOrEqual(-1);
+  expect(rect.right).toBeLessThanOrEqual(window.innerWidth + 1);
+  expect(rect.top).toBeGreaterThanOrEqual(-1);
+  expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+}
+
+function expectCenterHit(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  expect(hit === element || (hit !== null && element.contains(hit))).toBe(true);
+}
+
+async function with360pxViewport(run: () => Promise<void>) {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(360, 800);
+    await document.fonts.ready;
+    await run();
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
 }
 
 test('renders the library page through a viewport Portal', () => {
@@ -175,6 +214,92 @@ test('confirms user-template deletion and leaves cancel side-effect free', async
     await Promise.resolve();
   });
   expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
+});
+
+test('fits long-name cards, detail actions, and the template name dialog at 360px', async () => {
+  await with360pxViewport(async () => {
+    const longName = '超长模板名称'.repeat(16);
+    const userTemplate: ShaderTemplate = {
+      uuid: 'long-user-template',
+      name: longName,
+      shaderSource: 'user source',
+      shaderApiVersion: 3,
+      source: 'user',
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    act(() => {
+      root = createRoot(container);
+      root.render(
+        <OverlayStackProvider>
+          <ShaderTemplateLibraryDialog
+            open
+            onOpenChange={vi.fn()}
+            templates={[templates[0], userTemplate]}
+            onApply={vi.fn()}
+            onRenameTemplate={vi.fn()}
+            onDeleteTemplate={vi.fn()}
+          />
+        </OverlayStackProvider>,
+      );
+    });
+
+    const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+    const libraryHeader = library.querySelector('header')!;
+    const closeLibrary = library.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 模板库"]')!;
+    const libraryRoot = library.querySelector<HTMLElement>('[data-slot="shader-template-library"]')!;
+    const libraryBody = libraryRoot.parentElement as HTMLElement;
+    const grid = library.querySelector<HTMLElement>('[data-slot="shader-template-grid"]')!;
+    const longCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="long-user-template"]')!;
+    const cardName = longCard.querySelector<HTMLElement>('span:last-child')!;
+
+    expectInViewport(library);
+    expectContained(libraryHeader, library);
+    expectContained(closeLibrary, libraryHeader);
+    expectCenterHit(closeLibrary);
+    expectContained(libraryBody, library);
+    expectContained(libraryRoot, libraryBody);
+    expectContained(grid, libraryBody);
+    expectContained(longCard, grid);
+    expectContained(cardName, longCard);
+    expect(getComputedStyle(cardName).textOverflow).toBe('ellipsis');
+    expect(cardName.scrollWidth).toBeGreaterThan(cardName.clientWidth);
+    expectCenterHit(longCard);
+
+    act(() => longCard.click());
+    const detail = library.querySelector<HTMLElement>('[data-slot="shader-template-detail"]')!;
+    const detailName = detail.querySelector<HTMLElement>('h3')!;
+    const actions = detail.querySelector<HTMLElement>('div:last-child')!;
+    const apply = Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
+    const rename = Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!;
+    const remove = Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '删除')!;
+
+    expectContained(detail, libraryBody);
+    expectContained(detailName, detail);
+    expect(detailName.scrollWidth).toBeLessThanOrEqual(detailName.clientWidth);
+    expectContained(actions, detail);
+    for (const button of [apply, rename, remove]) {
+      expectContained(button, actions);
+      expectCenterHit(button);
+    }
+
+    act(() => rename.click());
+    const nameDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
+    const nameInput = nameDialog.querySelector<HTMLInputElement>('[aria-label="模板名称"]')!;
+    const nameButtons = Array.from(nameDialog.querySelectorAll<HTMLButtonElement>('button'));
+    const cancelRename = nameButtons.find((button) => button.textContent === '取消')!;
+    const submitRename = nameButtons.find((button) => button.textContent === '重命名')!;
+
+    expectInViewport(nameDialog);
+    expect(nameInput.value).toBe(longName);
+    expectContained(nameInput, nameDialog);
+    expectContained(cancelRename, nameDialog);
+    expectContained(submitRename, nameDialog);
+    expectCenterHit(nameInput);
+    expectCenterHit(submitRename);
+
+    expectCenterHit(cancelRename);
+  });
 });
 
 test('provides a name-only save dialog with the default selected', async () => {

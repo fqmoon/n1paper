@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { page } from 'vitest/browser';
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ToolType } from 'n1paper';
 
 import { PaperCanvas, type PaperCanvasController } from './paper-canvas';
+import '../style.css';
 
 const mocks = vi.hoisted(() => ({
   inputs: [] as {
@@ -73,6 +75,45 @@ test('resizes the render target on layout and scale changes without changing the
   act(() => notifyResize?.());
   expect((paper as { resize: ReturnType<typeof vi.fn> }).resize).toHaveBeenLastCalledWith(141, 71);
   expect(container.querySelector('canvas')?.style.width).toBe('');
+});
+
+test('fits the canvas to its real 360px parent layout', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  });
+  const paper = { resize: vi.fn() } as never;
+  container = document.createElement('div');
+  container.style.cssText = 'position: relative; width: 100vw; height: 100dvh;';
+  document.body.append(container);
+  root = createRoot(container);
+
+  try {
+    await page.viewport(360, 640);
+    act(() => root!.render(
+      <div className="canvas-area">
+        <PaperCanvas paper={paper} resolutionScale={1.25} onCanvasReady={() => {}} activeTool="draw" eraserWidth={3} />
+      </div>,
+    ));
+
+    const area = container.querySelector<HTMLElement>('.canvas-area')!;
+    const canvas = area.querySelector<HTMLCanvasElement>('canvas')!;
+    const areaRect = area.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    expect(areaRect.width).toBe(360);
+    expect(canvasRect.width).toBe(areaRect.width);
+    expect(canvasRect.height).toBe(areaRect.height);
+    expect(canvasRect.left).toBe(areaRect.left);
+    expect(canvasRect.right).toBeLessThanOrEqual(360);
+    expect(canvas.clientWidth).toBe(360);
+  } finally {
+    if (root) act(() => root?.unmount());
+    container.remove();
+    root = undefined;
+    container = undefined;
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
 });
 
 test('reads the latest tool without rebuilding input, and preserves it across input remounts', () => {

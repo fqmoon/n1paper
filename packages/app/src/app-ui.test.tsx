@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { page } from 'vitest/browser';
+import './style.css';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -237,6 +239,43 @@ async function renderReadyApp(store: AppTemplateStore, openShaderEditor = true) 
   }
   return container;
 }
+
+function expectMobileBounds(element: Element, parent: Element | null = null) {
+  const rect = element.getBoundingClientRect();
+  const bounds = parent?.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThan(0);
+  expect(rect.height).toBeGreaterThan(0);
+  expect(rect.left).toBeGreaterThanOrEqual((bounds?.left ?? 0) - 0.5);
+  expect(rect.right).toBeLessThanOrEqual((bounds?.right ?? window.innerWidth) + 0.5);
+}
+
+test('keeps a long Shader warning and its close button within the 360px Canvas', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(360, 800);
+    await document.fonts.ready;
+    mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map(mocks.makeLayer);
+    // Version and fallback warnings share the same layout; use the longer message.
+    mocks.paper.importPaperFile.mockResolvedValueOnce({
+      shaderVersionWarnings: [
+        { layerId: 'layer-1', fileShaderApiVersion: 1, materialShaderApiVersion: 3 },
+        { layerId: 'layer-3', fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
+      ],
+    });
+    const container = await renderReadyApp(makeStore(), false);
+    container.style.height = '100dvh';
+    const canvasArea = document.querySelector('.canvas-area')!;
+    const warning = document.querySelector('[data-slot="paper-shader-version-warning"]')!;
+    expectMobileBounds(warning, canvasArea);
+    for (const child of warning.children) expectMobileBounds(child, warning);
+    expect(warning.scrollWidth).toBeLessThanOrEqual(warning.clientWidth + 1);
+    const close = warning.querySelector<HTMLButtonElement>('button')!;
+    const rect = close.getBoundingClientRect();
+    expect(close.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true);
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
 
 test('keeps the boot barrier and reports fatal initialization errors', async () => {
   installBootMarkup();

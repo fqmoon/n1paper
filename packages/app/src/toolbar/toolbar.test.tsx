@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { Brush, hexToU32RGBA, type ToolType } from 'n1paper';
+import '../style.css';
 
 import { Toolbar } from './toolbar';
 import { LayerRail } from './layer-rail';
@@ -65,6 +66,14 @@ const paper = {
 
 function getWidthControl() {
   return document.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
+}
+
+function expectHitTarget(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThan(0);
+  expect(rect.height).toBeGreaterThan(0);
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  expect(hit && (hit === element || element.contains(hit))).toBe(true);
 }
 
 function widthValue(control = getWidthControl()) {
@@ -151,7 +160,15 @@ function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: Toolbar
 }
 
 function createToolbar(activeTool: ToolType = 'draw') {
-  document.body.innerHTML = '<div id="toolbar-root"></div>';
+  document.body.innerHTML = `
+    <div class="app-shell sidebar-collapsed">
+      <aside class="sidebar"></aside>
+      <main class="main">
+        <header class="topbar"></header>
+        <div class="canvas-area"><div id="toolbar-root"></div></div>
+      </main>
+    </div>
+  `;
   const callbacks = createToolbarCallbacks();
   act(() => {
     reactRoot = createRoot(document.querySelector('#toolbar-root')!);
@@ -615,7 +632,7 @@ test('forwards undo and redo commands without rendering export', () => {
 test('centers the entire toolbar and preserves its geometry across modes on narrow and wide screens', async () => {
   const callbacks = createToolbar();
 
-  for (const viewportWidth of [320, 375, 500, 501, 768]) {
+  for (const viewportWidth of [360, 375, 500, 501, 768]) {
     await page.viewport(viewportWidth, 896);
     const toolbar = document.querySelector<HTMLElement>('[role="toolbar"]')!;
     let drawGeometry: number[] | undefined;
@@ -626,15 +643,37 @@ test('centers the entire toolbar and preserves its geometry across modes on narr
       expect(rect.left + rect.width / 2).toBeCloseTo(viewportWidth / 2);
       expect(rect.left).toBeGreaterThanOrEqual(16);
       expect(rect.right).toBeLessThanOrEqual(viewportWidth - 16);
-      const undoRect = toolbar.querySelector('[aria-label="撤销"]')!.getBoundingClientRect();
-      const redoRect = toolbar.querySelector('[aria-label="重做"]')!.getBoundingClientRect();
-      expect(redoRect.left - undoRect.right).toBeCloseTo(viewportWidth <= 500 ? 4 : 8);
+      const undo = toolbar.querySelector<HTMLButtonElement>('[aria-label="撤销"]')!;
+      const redo = toolbar.querySelector<HTMLButtonElement>('[aria-label="重做"]')!;
+      const draw = toolbar.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
+      const erase = toolbar.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
       const width = getWidthControl();
+      const undoRect = undo.getBoundingClientRect();
+      const redoRect = redo.getBoundingClientRect();
+      expect(redoRect.left - undoRect.right).toBeCloseTo(viewportWidth <= 500 ? 4 : 8);
       expect(width.getBoundingClientRect().width).toBe(64);
       expect(width.querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
 
+      const controls = [undo, redo, draw, erase, width];
+      for (const control of controls) {
+        const controlRect = control.getBoundingClientRect();
+        expect(controlRect.left).toBeGreaterThanOrEqual(0);
+        expect(controlRect.right).toBeLessThanOrEqual(viewportWidth);
+        expect(controlRect.top).toBeGreaterThanOrEqual(0);
+        expect(controlRect.bottom).toBeLessThanOrEqual(window.innerHeight);
+        expect(controlRect.left).toBeGreaterThanOrEqual(rect.left);
+        expect(controlRect.right).toBeLessThanOrEqual(rect.right);
+      }
+      if (viewportWidth === 360) controls.forEach(expectHitTarget);
+      if (viewportWidth <= 500) {
+        expect(rect.height).toBe(56);
+        expect([undo, redo].map((control) => control.getBoundingClientRect().width)).toEqual([40, 40]);
+        expect([undo, redo, draw, erase, width].map((control) => control.getBoundingClientRect().height)).toEqual([40, 40, 40, 40, 40]);
+        expect([draw, erase].map((control) => control.getBoundingClientRect().width)).toEqual([52, 52]);
+      }
+
       const geometry = [rect.left, rect.top, rect.width, rect.height];
-      for (const selector of ['[aria-label="撤销"]', '[aria-label="重做"]', '[aria-label="绘图模式切换"]', 'button[role="slider"][aria-label="Width"]']) {
+      for (const selector of ['[aria-label="撤销"]', '[aria-label="重做"]', '[aria-label="绘图模式切换"]', 'button[aria-label="画笔"]', 'button[aria-label="橡皮擦"]', 'button[role="slider"][aria-label="Width"]']) {
         const controlRect = toolbar.querySelector(selector)!.getBoundingClientRect();
         geometry.push(controlRect.left, controlRect.top, controlRect.width, controlRect.height);
       }
