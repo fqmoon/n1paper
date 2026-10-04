@@ -5,11 +5,19 @@ import type { Layer } from './layer.js';
 import type { ManagedLayer } from './layer-manager.js';
 import type { WebGPURenderer } from './webgpu-renderer.js';
 
+/** Borrowed output; a null texture is a successfully rendered transparent frame. */
+export interface PaperFrameOutput {
+  readonly texture: GPUTexture | null;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Encodes the visible accumulation of ordered managed Layers; owns no Layer resources. */
 export class LayerCompositor {
   private contentDirtyFrom: number | null = 0;
   private animationDirtyFrom: number | null = null;
   private dynamicLayerCount = 0;
+  private output: PaperFrameOutput | null = null;
 
   constructor(
     private readonly getEntries: () => readonly ManagedLayer<Layer>[],
@@ -17,6 +25,15 @@ export class LayerCompositor {
   ) {}
 
   get animatedLayerCount(): number { return this.dynamicLayerCount; }
+
+  getOutput(): PaperFrameOutput | null {
+    if (this.output?.texture && !this.getEntries().some(({ layer }) => layer.persistTex === this.output?.texture)) {
+      this.output = null;
+    }
+    return this.output;
+  }
+
+  invalidateOutput(): void { this.output = null; }
 
   invalidateFrom(index: number): void {
     this.contentDirtyFrom = this.contentDirtyFrom === null ? index : Math.min(this.contentDirtyFrom, index);
@@ -33,17 +50,18 @@ export class LayerCompositor {
     });
   }
 
-  render(time: readonly [low: number, high: number]): void {
+  render(time: readonly [low: number, high: number]): 'skipped' | 'rendered' | 'incomplete' {
     const renderer = this.getRenderer();
-    if (!renderer) return;
+    if (!renderer) return 'skipped';
     const entries = this.getEntries();
     const renderFrom = this.contentDirtyFrom === null
       ? this.animationDirtyFrom
       : this.animationDirtyFrom === null
         ? this.contentDirtyFrom
         : Math.min(this.contentDirtyFrom, this.animationDirtyFrom);
-    if (renderFrom === null) return;
+    if (renderFrom === null) return 'skipped';
 
+    this.invalidateOutput();
     renderer.beginFrame(time);
     let finalTexture: GPUTexture | null = null;
     let completed = false;
@@ -73,6 +91,9 @@ export class LayerCompositor {
       // null ends an incomplete frame without presenting a partial accumulation.
       renderer.endFrame(finalTexture);
     }
-    if (completed) this.contentDirtyFrom = null;
+    if (!completed) return 'incomplete';
+    this.contentDirtyFrom = null;
+    this.output = { texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height };
+    return 'rendered';
   }
 }

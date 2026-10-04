@@ -832,6 +832,8 @@ export function App({
         />
       )}
       {paperLoadState === 'ready' && !deviceLost && <TemplateLibraryView
+        resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
+        wasmUrl={wasmUrl}
         open={templateLibraryOpen}
         onOpenChange={(open) => {
           if (!open) closeTemplateLibrary();

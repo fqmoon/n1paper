@@ -34,6 +34,7 @@ export class WebGPURenderer {
     private state: 'new' | 'ready' | 'destroyed' = 'new';
     private deviceLost = false;
     private destroying = false;
+    private readonly captures = new Set<(error: Error) => void>();
     private readonly onDeviceLost?: (info: DeviceLostInfo) => void;
 
     constructor(canvas: HTMLCanvasElement, onDeviceLost?: (info: DeviceLostInfo) => void) {
@@ -134,6 +135,7 @@ export class WebGPURenderer {
             void acquiredDevice.lost.then((info) => {
                 if (this.destroying || this.state === 'destroyed' || this.deviceLost) return;
                 this.deviceLost = true;
+                this.cancelCaptures(new Error('WebGPU device has been lost'));
                 try {
                     this.onDeviceLost?.({ reason: info.reason, message: info.message });
                 } catch (error) {
@@ -411,6 +413,7 @@ export class WebGPURenderer {
     destroy(): void {
         if (this.state === 'destroyed') return;
         this.destroying = true;
+        this.cancelCaptures(new Error('WebGPURenderer has been destroyed'));
 
         const wasReady = this.state === 'ready';
         let destroyError: unknown;
@@ -458,6 +461,83 @@ export class WebGPURenderer {
         console.log(`set uniform resolution=${width},${height}`);
         const resolution = new Float32Array([width, height]);
         this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution);
+    }
+
+    private cancelCaptures(error: Error): void {
+        for (const cancel of [...this.captures]) cancel(error);
+    }
+
+    /** Copies a borrowed, already submitted output before asynchronous readback. */
+    captureImage(texture: GPUTexture | null, width: number, height: number): Promise<ImageBitmap> {
+        return new Promise((resolve, reject) => {
+            let buffer: GPUBuffer | null = null;
+            let settled = false;
+            const finish = (error?: unknown, bitmap?: ImageBitmap): void => {
+                if (settled) { bitmap?.close(); return; }
+                settled = true;
+                this.captures.delete(cancel);
+                buffer?.destroy();
+                buffer = null;
+                if (bitmap) resolve(bitmap);
+                else reject(error);
+            };
+            const cancel = (error: Error): void => finish(error);
+            try {
+                this._assertReady();
+                if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+                    throw new Error('No valid frame dimensions are available');
+                }
+                this.captures.add(cancel);
+                const pixels = new Uint8ClampedArray(width * height * 4);
+                let readback: Promise<void> = Promise.resolve();
+                if (texture) {
+                    if (texture.format !== 'rgba8unorm' && texture.format !== 'bgra8unorm') {
+                        throw new Error(`Unsupported frame format: ${texture.format}`);
+                    }
+                    const bytesPerRow = Math.ceil(width * 4 / 256) * 256;
+                    buffer = this.device.createBuffer({
+                        size: bytesPerRow * height,
+                        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+                    });
+                    const readBuffer = buffer;
+                    this.device.pushErrorScope('validation');
+                    let validation: Promise<GPUError | null>;
+                    try {
+                        const encoder = this.device.createCommandEncoder();
+                        encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, { width, height });
+                        this.device.queue.submit([encoder.finish()]);
+                    } finally {
+                        validation = this.device.popErrorScope();
+                        // Consume the scope even if command encoding throws.
+                        void validation.catch(() => undefined);
+                    }
+                    // Both operations start now; no shared texture is read after an await.
+                    readback = Promise.all([readBuffer.mapAsync(GPUMapMode.READ), validation]).then(([, error]) => {
+                        if (settled) return;
+                        if (error) throw new Error(error.message);
+                        const mapped = new Uint8Array(readBuffer.getMappedRange());
+                        const bgra = texture.format === 'bgra8unorm';
+                        for (let y = 0; y < height; y += 1) {
+                            for (let x = 0; x < width; x += 1) {
+                                const source = y * bytesPerRow + x * 4;
+                                const target = (y * width + x) * 4;
+                                const alpha = mapped[source + 3];
+                                pixels[target] = alpha ? mapped[source + (bgra ? 2 : 0)] * 255 / alpha : 0;
+                                pixels[target + 1] = alpha ? mapped[source + 1] * 255 / alpha : 0;
+                                pixels[target + 2] = alpha ? mapped[source + (bgra ? 0 : 2)] * 255 / alpha : 0;
+                                pixels[target + 3] = alpha;
+                            }
+                        }
+                        readBuffer.unmap();
+                    });
+                }
+                void readback.then(async () => {
+                    if (settled) return;
+                    const bitmap = await createImageBitmap(new ImageData(pixels, width, height));
+                    finish(undefined, bitmap);
+                }).catch((error) => finish(error));
+            } catch (error) { finish(error); }
+        });
     }
 
     beginFrame(time: readonly [low: number, high: number] = [0, 0], clear = false): void {

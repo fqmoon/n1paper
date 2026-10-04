@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 import styles from './template-library.module.css';
+import { TemplatePreviewController, previewPaperFactory, type TemplatePreview, type PreviewSize } from './preview-controller';
 
 export type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 
@@ -180,6 +181,44 @@ export interface ShaderTemplateLibraryProps {
   onDeleteTemplate?(uuid: string): void | Promise<void>;
   onError?(error: unknown): void;
   className?: string;
+  /** Uses the same CSS-to-render-pixel scale as the main Paper canvas. */
+  resolutionScale?: number;
+  previews?: TemplatePreviewController;
+  onPreviewSize?(size: PreviewSize): void;
+}
+
+function PreviewImage({ preview, onSize, resolutionScale }: { preview?: TemplatePreview; onSize?: (size: PreviewSize) => void; resolutionScale: number }) {
+  const area = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = area.current;
+    if (!element || !onSize) return;
+    const measure = () => {
+      const { width, height } = element.getBoundingClientRect();
+      if (width > 0 && height > 0) onSize({
+        width: Math.max(1, Math.round(width * resolutionScale)),
+        height: Math.max(1, Math.round(height * resolutionScale)),
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [onSize, resolutionScale]);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const bitmap = preview?.bitmap;
+    element.width = bitmap?.width ?? 1;
+    element.height = bitmap?.height ?? 1;
+    if (bitmap) element.getContext('2d')?.drawImage(bitmap, 0, 0);
+  }, [preview?.bitmap]);
+  return (
+    <span ref={area} className={styles.preview} aria-hidden="true">
+      <canvas ref={canvas} className={styles.previewImage} />
+      {!preview?.bitmap && <span className={styles.previewStatus}>{preview?.status === 'error' ? '预览不可用' : preview ? '生成中…' : ''}</span>}
+    </span>
+  );
 }
 
 export function ShaderTemplateLibrary({
@@ -190,6 +229,9 @@ export function ShaderTemplateLibrary({
   onDeleteTemplate,
   onError,
   className,
+  previews,
+  onPreviewSize,
+  resolutionScale = 1,
 }: ShaderTemplateLibraryProps) {
   const [nameDialog, setNameDialog] = useState<{ uuid: string } | null>(null);
   const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
@@ -258,8 +300,9 @@ export function ShaderTemplateLibrary({
       {fallbackWarning && <p className={styles.fallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
       {templates.length > 0 ? (
         <div className={styles.grid} data-slot="shader-template-grid" aria-label="Shader 模板列表">
-          {templates.map((template) => {
+          {templates.map((template, index) => {
             const warning = resolveWarning(templateWarning, template);
+            const preview = previews?.get(template);
             return (
               <DropdownMenu key={template.uuid}>
                 <DropdownMenuTrigger
@@ -268,12 +311,13 @@ export function ShaderTemplateLibrary({
                   aria-label={`${template.name} 的菜单`}
                   disabled={busyAction !== null}
                 >
-                  <span className={styles.preview} aria-hidden="true" />
-                  <span className={styles.cardName} title={template.name}>{template.name}</span>
+                  <PreviewImage preview={preview} resolutionScale={resolutionScale} onSize={index === 0 ? onPreviewSize : undefined} />
+                  <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent aria-label={`${template.name} 操作`}>
                   <p className={styles.menuMeta}>Shader API {template.shaderApiVersion}</p>
                   {warning && <p className={styles.menuWarning} role="status">{warning}</p>}
+                  {preview?.warning && <p className={styles.menuWarning} role="status">{preview.warning}</p>}
                   <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
                     应用
                   </DropdownMenuItem>
@@ -321,14 +365,33 @@ export function ShaderTemplateLibrary({
 export interface ShaderTemplateLibraryDialogProps extends ShaderTemplateLibraryProps {
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Enables an independent preview session using the App's existing WASM asset. */
+  wasmUrl?: string;
 }
 
 /** A viewport Portal for the App-owned library, including its page-level close affordance. */
 export function ShaderTemplateLibraryDialog({
   open,
   onOpenChange,
+  wasmUrl,
   ...libraryProps
 }: ShaderTemplateLibraryDialogProps) {
+  const [previews, setPreviews] = useState<TemplatePreviewController | undefined>();
+  const [, updatePreview] = useState(0);
+  const [previewSize, setPreviewSize] = useState<PreviewSize>();
+  const measurePreview = useCallback((size: PreviewSize) => {
+    setPreviewSize((previous) => previous?.width === size.width && previous.height === size.height ? previous : size);
+  }, []);
+  useLayoutEffect(() => {
+    if (!open || !wasmUrl || !previewSize || libraryProps.templates.length === 0) { setPreviews(undefined); return; }
+    let active = true;
+    const session = new TemplatePreviewController(previewPaperFactory(wasmUrl), previewSize, () => {
+      if (active) updatePreview((value) => value + 1);
+    });
+    setPreviews(session);
+    return () => { active = false; session.dispose(); };
+  }, [open, wasmUrl, previewSize, libraryProps.templates.length === 0]);
+  useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogContent open={open} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="Shader 模板库">
@@ -339,7 +402,7 @@ export function ShaderTemplateLibraryDialog({
           </button>
         </header>
         <div className={styles.libraryBody}>
-          <ShaderTemplateLibrary {...libraryProps} />
+          <ShaderTemplateLibrary {...libraryProps} previews={previews} onPreviewSize={open ? measurePreview : undefined} />
         </div>
       </DialogContent>
     </DialogPrimitive.Root>

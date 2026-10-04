@@ -280,3 +280,82 @@ test('destroy releases ready renderer resources even when a tracked resource fai
   expect(device.destroy).toHaveBeenCalledTimes(1);
   expect(() => renderer.beginFrame()).toThrow('has been destroyed');
 });
+
+test.each(['destroy', 'loss'])('readback 中的 %s 立即 reject 并销毁 buffer', async (action) => {
+  const renderer = createRenderer();
+  await renderer.init();
+  vi.stubGlobal('GPUMapMode', { READ: 1 });
+  const readBuffer = { mapAsync: vi.fn(() => new Promise(() => {})), destroy: vi.fn() };
+  device.createBuffer.mockReturnValueOnce(readBuffer);
+  device.pushErrorScope = vi.fn();
+  device.popErrorScope = vi.fn(async () => null);
+  encoder.copyTextureToBuffer = vi.fn();
+  const capture = renderer.captureImage({ format: 'rgba8unorm' }, 73, 41);
+  expect(encoder.copyTextureToBuffer).toHaveBeenCalledOnce();
+  if (action === 'destroy') renderer.destroy();
+  else {
+    resolveDeviceLost({ reason: 'unknown', message: 'lost' });
+    await Promise.resolve();
+  }
+  await expect(capture).rejects.toThrow(action === 'destroy' ? 'destroyed' : 'lost');
+  expect(readBuffer.destroy).toHaveBeenCalledOnce();
+  renderer.destroy();
+});
+
+test('destroy 后迟到生成的 bitmap 关闭，不 resolve 给调用方', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  let resolveBitmap;
+  const bitmap = { close: vi.fn() };
+  vi.stubGlobal('createImageBitmap', vi.fn(() => new Promise((resolve) => { resolveBitmap = resolve; })));
+  const capture = renderer.captureImage(null, 5, 3);
+  await Promise.resolve();
+  expect(createImageBitmap).toHaveBeenCalledOnce();
+  renderer.destroy();
+  await expect(capture).rejects.toThrow('destroyed');
+  resolveBitmap(bitmap);
+  await Promise.resolve();
+  expect(bitmap.close).toHaveBeenCalledOnce();
+});
+
+test('readback map 失败释放 buffer，不生成 bitmap', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  vi.stubGlobal('GPUMapMode', { READ: 1 });
+  const readBuffer = { mapAsync: vi.fn(async () => { throw new Error('map failed'); }), destroy: vi.fn() };
+  device.createBuffer.mockReturnValueOnce(readBuffer);
+  device.pushErrorScope = vi.fn();
+  device.popErrorScope = vi.fn(async () => null);
+  encoder.copyTextureToBuffer = vi.fn();
+  await expect(renderer.captureImage({ format: 'bgra8unorm' }, 73, 41)).rejects.toThrow('map failed');
+  expect(readBuffer.destroy).toHaveBeenCalledOnce();
+  renderer.destroy();
+});
+
+test.each(['rgba8unorm', 'bgra8unorm'])('%s readback 解行对齐并还原预乘 alpha，透明像素归零', async (format) => {
+  const renderer = createRenderer();
+  await renderer.init();
+  vi.stubGlobal('GPUMapMode', { READ: 1 });
+  const padded = new Uint8Array(512);
+  padded.set(format === 'rgba8unorm' ? [64, 32, 16, 128] : [16, 32, 64, 128]);
+  padded.set([99, 88, 77, 0], 4);
+  padded.set([255, 255, 255, 255], 256);
+  const readBuffer = {
+    mapAsync: vi.fn(async () => undefined),
+    getMappedRange: () => padded.buffer,
+    unmap: vi.fn(), destroy: vi.fn(),
+  };
+  device.createBuffer.mockReturnValueOnce(readBuffer);
+  device.pushErrorScope = vi.fn();
+  device.popErrorScope = vi.fn(async () => null);
+  encoder.copyTextureToBuffer = vi.fn();
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close: vi.fn() })));
+  const image = await renderer.captureImage({ format }, 2, 2);
+  const data = createImageBitmap.mock.calls[0][0];
+  expect([data.width, data.height]).toEqual([2, 2]);
+  expect(Array.from(data.data)).toEqual([128, 64, 32, 128, 0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]);
+  expect(readBuffer.unmap).toHaveBeenCalledOnce();
+  expect(readBuffer.destroy).toHaveBeenCalledOnce();
+  image.close();
+  renderer.destroy();
+});

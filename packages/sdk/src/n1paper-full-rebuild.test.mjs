@@ -15,6 +15,7 @@ let renderer;
 
 beforeEach(() => {
   renderer = {
+    canvas: { width: 480, height: 300 },
     beginFrame: vi.fn(),
     getBaseTexture: vi.fn(() => baseTexture),
     clearCanvasTransparent: vi.fn(),
@@ -333,4 +334,36 @@ test('Layer 重建失败时停止后续 Layer，并以 null 结束帧而不 pres
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers[2].fullCalls).toEqual([[layers[1].persistTex, 2]]);
   expect(paper._compositor.contentDirtyFrom).toBeNull();
+});
+
+test('成功事件在输出记录建立后发出，失败使旧输出失效并通知', async () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'top']);
+  const outputs = [];
+  const errors = [];
+  paper.addEventListener('frame', () => outputs.push(paper._compositor.getOutput()));
+  paper.addEventListener('rendererror', (event) => errors.push(event.error));
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  expect(outputs).toEqual([{ texture: layers[1].persistTex, width: 480, height: 300 }]);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  expect(outputs).toHaveLength(1);
+  paper.invalidateFrom(0);
+  layers[1].fullRebuildSucceeds = false;
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(paper._compositor.getOutput()).toBeNull();
+  expect(errors).toHaveLength(1);
+  await expect(paper.captureImage()).rejects.toThrow('No valid rendered');
+});
+
+test('提交异常不发成功事件，通知失败且保留 dirty', () => {
+  const { paper } = paperWithLayers(['top']);
+  const frame = vi.fn();
+  const failed = vi.fn();
+  paper.addEventListener('frame', frame);
+  paper.addEventListener('rendererror', failed);
+  renderer.endFrame.mockImplementationOnce(() => { throw new Error('submit failed'); });
+  expect(() => paper._renderOnce(100, RenderFrameReason.Ordinary)).toThrow('submit failed');
+  expect(frame).not.toHaveBeenCalled();
+  expect(failed.mock.calls[0][0].error.message).toBe('submit failed');
+  expect(paper._compositor.getOutput()).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
 });

@@ -1226,6 +1226,7 @@ test('Ordinary、continuous 和 mixed frame 都逐层全量重建并 present 最
     layers[1].animationEnabled = false;
     const baseTexture = {};
     const renderer = {
+      canvas: paper.canvas,
       beginFrame: vi.fn(),
       getBaseTexture: vi.fn(() => baseTexture),
       endFrame: vi.fn(),
@@ -2077,6 +2078,7 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.renderer = {
+    canvas: paper.canvas,
     beginFrame: vi.fn(),
     getBaseTexture: vi.fn(() => ({})),
     clearCanvasTransparent: vi.fn(),
@@ -2119,6 +2121,7 @@ test('禁用 Layer 的公开 SDK 颜色编辑仍重建其后的可见 Layer', as
   const middleHandle = paper.layers.items[1];
   const [bottom, middle, top] = paper._layerManager.layers;
   paper.renderer = {
+    canvas: paper.canvas,
     beginFrame: vi.fn(),
     getBaseTexture: vi.fn(() => ({})),
     clearCanvasTransparent: vi.fn(),

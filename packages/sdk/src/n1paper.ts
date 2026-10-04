@@ -123,9 +123,11 @@ export interface N1PaperDeviceLostInfo {
   readonly message: string;
 }
 
-export type PaperEventType = 'contentchange' | 'viewchange' | 'devicelost';
+export type PaperEventType = 'contentchange' | 'viewchange' | 'devicelost' | 'frame' | 'rendererror';
 export type PaperEvent =
   | { type: 'contentchange' | 'viewchange'; source: string }
+  | { type: 'frame'; source: 'renderer' }
+  | { type: 'rendererror'; source: 'renderer'; error: unknown }
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
 import { RenderScheduler } from './render-scheduler.js';
@@ -280,18 +282,23 @@ export class N1Paper {
   private _handleDeviceLost(info: N1PaperDeviceLostInfo): void {
     if (this.destroyed || this._deviceLostInfo) return;
     this._renderScheduler.stop();
+    this._compositor.invalidateOutput();
     this._deviceLostInfo = { reason: info.reason, message: info.message };
     this._syncContinuousRenderSource();
     this._dispatchEvent('devicelost', this._deviceLostInfo);
   }
 
-  _dispatchEvent(type: Exclude<PaperEventType, 'devicelost'>, source: string): void;
+  _dispatchEvent(type: 'contentchange' | 'viewchange', source: string): void;
   _dispatchEvent(type: 'devicelost', info: N1PaperDeviceLostInfo): void;
   _dispatchEvent(type: PaperEventType, value: string | N1PaperDeviceLostInfo): void {
     const event = type === 'devicelost'
       ? this._createDeviceLostEvent(value as N1PaperDeviceLostInfo)
       : { type, source: value as string } as PaperEvent;
-    for (const listener of [...(this._eventListeners.get(type) ?? [])]) {
+    this._notifyListeners(event);
+  }
+
+  private _notifyListeners(event: PaperEvent): void {
+    for (const listener of [...(this._eventListeners.get(event.type) ?? [])]) {
       this._notifyEvent(listener, event);
     }
   }
@@ -419,6 +426,7 @@ export class N1Paper {
     nextManager.layers.forEach((layer) => layer.resize(width, height));
     this._assertReplacement(replacement);
     const previousManager = this._layerManager;
+    this._compositor.invalidateOutput();
     this._layerManager = nextManager;
     replacement.releaseCandidates = null; // Ownership has moved to the Paper.
     for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
@@ -792,6 +800,7 @@ export class N1Paper {
     // ResizeObserver can report a transient collapsed layout while surrounding UI changes.
     if (!(width > 0 && height > 0)) return;
     if (!this.renderer) throw new Error('N1Paper has not been initialized');
+    this._compositor.invalidateOutput();
     this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.invalidateFrom(0); this.requestRender();
   }
 
@@ -900,14 +909,43 @@ export class N1Paper {
     if (this.destroyed || this._deviceLostInfo) return;
     this._renderScheduler.requestFrame();
   }
+  /**
+   * Copies the last valid, submitted viewport without rendering or waiting for a
+   * new frame. Dirty editor state can therefore still yield the previous image.
+   * Resolves to an independently owned bitmap; the caller must close() it.
+   * Rejects when no output is available, during replacement, or after device loss
+   * or destruction. The GPU copy is submitted before this method returns.
+   */
+  captureImage(): Promise<ImageBitmap> {
+    try {
+      this._assertReady();
+      this._assertNoReplacement();
+      if (this._deviceLostInfo) throw new Error('WebGPU device has been lost');
+      const output = this._compositor.getOutput();
+      if (!output) throw new Error('No valid rendered Paper frame is available');
+      return this.renderer!.captureImage(output.texture, output.width, output.height);
+    } catch (error) { return Promise.reject(error); }
+  }
   _renderOnce(rafTimestamp: number, _reason: RenderFrameReason) {
-    if (this.destroyed || this._deviceLostInfo || !this.renderer) return;
+    if (this.destroyed || this._deviceLostInfo || !this.renderer || this._replacement) return;
     const timestampUs = Math.round((performance.timeOrigin + rafTimestamp) * 1000);
     const time: [low: number, high: number] = [
       timestampUs >>> 0,
       Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
     ];
-    this._compositor.render(time);
+    try {
+      const result = this._compositor.render(time);
+      if (result === 'incomplete') {
+        this._notifyListeners({ type: 'rendererror', source: 'renderer', error: new Error('Paper frame composition did not complete') });
+      }
+      if (result === 'rendered') {
+        this._notifyListeners({ type: 'frame', source: 'renderer' });
+      }
+    } catch (error) {
+      this._compositor.invalidateOutput();
+      this._notifyListeners({ type: 'rendererror', source: 'renderer', error });
+      throw error;
+    }
   }
   private _requireViewer(): Viewer { return this._activeRuntimeLayer().viewer; }
 
@@ -936,6 +974,7 @@ export class N1Paper {
     try { if (this.isStrokeActive) this.cancelStroke(); }
     finally {
       this.destroyed = true;
+      this._compositor.invalidateOutput();
       this._renderScheduler.stop();
       this._continuousRenderSource?.release();
       this._continuousRenderSource = null;

@@ -25,6 +25,7 @@ afterEach(() => {
   root = undefined;
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function renderLibrary(overrides: Partial<React.ComponentProps<typeof ShaderTemplateLibrary>> = {}) {
@@ -279,7 +280,7 @@ test('fits long-name cards, card menus, and the template name dialog at 360px', 
     const libraryBody = libraryRoot.parentElement as HTMLElement;
     const grid = library.querySelector<HTMLElement>('[data-slot="shader-template-grid"]')!;
     const longCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="long-user-template"]')!;
-    const cardName = longCard.querySelector<HTMLElement>('span:last-child')!;
+    const cardName = longCard.querySelector<HTMLElement>('[data-slot="template-name"]')!;
 
     expectInViewport(library);
     expectContained(libraryHeader, library);
@@ -364,4 +365,90 @@ test('provides a name-only save dialog with the default selected', async () => {
     await Promise.resolve();
   });
   expect(onCreateTemplate).toHaveBeenCalledWith('New template');
+});
+
+test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开创建新会话', async () => {
+  vi.stubGlobal('devicePixelRatio', 2);
+  const { N1Paper, DEFAULT_WGSL_SOURCE } = await import('n1paper');
+  const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
+  const create = vi.spyOn(N1Paper, 'create');
+  const previewTemplates: ShaderTemplate[] = [
+    { ...templates[0], shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0, 0.0, 0.0, 1.0); }' },
+    { ...templates[1], shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }' },
+    { ...templates[0], uuid: 'strokes', name: '笔迹', shaderApiVersion: 7, shaderSource: DEFAULT_WGSL_SOURCE },
+  ];
+  const container = document.createElement('div');
+  document.body.append(container);
+  const render = (open: boolean) => act(() => {
+    root ??= createRoot(container);
+    root.render(<OverlayStackProvider><ShaderTemplateLibraryDialog open={open} onOpenChange={() => {}} templates={previewTemplates} wasmUrl={wasmUrl} resolutionScale={1.25} onApply={() => {}} /></OverlayStackProvider>);
+  });
+  const started = performance.now();
+  render(true);
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  const paper = await create.mock.results[0].value;
+  const destroy = vi.spyOn(paper, 'destroy');
+  const configure = vi.spyOn(paper.renderer!.context, 'configure');
+  const color = (uuid: string) => {
+    const canvas = document.querySelector<HTMLCanvasElement>(`[data-template-uuid="${uuid}"] canvas`)!;
+    return Array.from(canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data);
+  };
+  await vi.waitFor(() => {
+    expect(color('system-1')).toEqual([255, 0, 0, 255]);
+    expect(color('user-1')).toEqual([0, 0, 255, 255]);
+    const strokes = document.querySelector<HTMLCanvasElement>('[data-template-uuid="strokes"] canvas')!;
+    const image = strokes.getContext('2d')!.getImageData(0, 0, strokes.width, strokes.height).data;
+    expect(image.filter((value, index) => index % 4 === 3 && value > 0).length).toBeGreaterThan(200);
+  });
+  console.info(`Static preview generation: ${Math.round(performance.now() - started)}ms (3 templates, ${paper.canvas.width}×${paper.canvas.height})`);
+  expect(create).toHaveBeenCalledOnce();
+  expect(configure).not.toHaveBeenCalled();
+  const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-template-uuid="strokes"] canvas')!;
+  const area = previewCanvas.parentElement!.getBoundingClientRect();
+  expect(paper.canvas.width).toBe(Math.round(area.width * 1.25));
+  expect(paper.canvas.height).toBe(Math.round(area.height * 1.25));
+  expect(previewCanvas.width).toBe(paper.canvas.width);
+  expect(previewCanvas.height).toBe(paper.canvas.height);
+  render(false);
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(paper.canvas.isConnected).toBe(false);
+  render(true);
+  await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  const second = await create.mock.results[1].value;
+  expect(second).not.toBe(paper);
+  const destroySecond = vi.spyOn(second, 'destroy');
+  act(() => root!.unmount());
+  root = undefined;
+  expect(destroySecond).toHaveBeenCalledOnce();
+});
+
+
+test('预览尺寸跟随实际布局与宿主设置倍率，bitmap 的尺寸不影响卡片布局', async () => {
+  vi.stubGlobal('devicePixelRatio', 2);
+  const onPreviewSize = vi.fn();
+  let resolutionScale = 1;
+  renderLibrary({ onPreviewSize, resolutionScale });
+  const area = document.querySelector<HTMLCanvasElement>('[data-template-uuid="system-1"] canvas')!.parentElement!;
+  const expectedSize = () => {
+    const { width, height } = area.getBoundingClientRect();
+    return { width: Math.round(width * resolutionScale), height: Math.round(height * resolutionScale) };
+  };
+  expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
+  const original = area.getBoundingClientRect();
+  const canvas = area.querySelector('canvas')!;
+  canvas.width = 1000;
+  canvas.height = 1000;
+  expect(area.getBoundingClientRect().width).toBe(original.width);
+  expect(area.getBoundingClientRect().height).toBe(original.height);
+  resolutionScale = 1.5;
+  act(() => root!.render(<OverlayStackProvider><ShaderTemplateLibrary templates={templates} onApply={() => {}} onPreviewSize={onPreviewSize} resolutionScale={resolutionScale} /></OverlayStackProvider>));
+  expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
+  const previousFontSize = document.documentElement.style.fontSize;
+  try {
+    document.documentElement.style.fontSize = '20px';
+    await vi.waitFor(() => {
+      expect(area.getBoundingClientRect().width).toBeGreaterThan(original.width);
+      expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
+    });
+  } finally { document.documentElement.style.fontSize = previousFontSize; }
 });
