@@ -44,6 +44,10 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof ShaderTemp
   return { container, values };
 }
 
+function menuItem(label: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === label)!;
+}
+
 function expectContained(child: HTMLElement, parent: HTMLElement) {
   const childRect = child.getBoundingClientRect();
   const parentRect = parent.getBoundingClientRect();
@@ -110,7 +114,7 @@ test('keeps nested delete confirmation above the library and physically interact
   });
 
   act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '删除')?.click());
+  act(() => menuItem('删除').click());
 
   const libraryPopup = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
   const confirmation = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
@@ -142,16 +146,20 @@ test('shows only fixed preview placeholders and names in the first-level grid', 
   expect(cards[0].querySelector('[aria-hidden="true"]')).not.toBeNull();
 });
 
-test('enters detail without applying, and protects system templates', () => {
+test('opens a card menu without applying or leaving the grid, and protects system templates', () => {
   const { container, values } = renderLibrary();
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')?.click());
 
-  const detail = container.querySelector('[data-slot="shader-template-detail"]')!;
-  expect(detail.textContent).toContain('System template');
-  expect(detail.querySelector('[aria-label="Shader 预览占位"]')).not.toBeNull();
-  expect(detail.textContent).not.toContain('system source');
-  expect(detail.querySelector('button:nth-of-type(2)')?.textContent).not.toBe('重命名');
-  expect(detail.textContent).not.toContain('删除');
+  const menu = document.querySelector('[role="menu"]')!;
+  expect(menu.getAttribute('aria-label')).toBe('System template 操作');
+  expect(menu.textContent).toContain('Shader API 3');
+  expect(menuItem('应用')).toBeDefined();
+  expect(menu.textContent).not.toContain('system source');
+  expect(menu.textContent).not.toContain('重命名');
+  expect(menu.textContent).not.toContain('删除');
+  expect(container.querySelector('[data-slot="shader-template-grid"]')).not.toBeNull();
+  expect(container.querySelector('[data-slot="shader-template-detail"]')).toBeNull();
+  expect(container.textContent).not.toContain('返回模板');
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
@@ -159,9 +167,9 @@ test('shows a template warning without disabling application', async () => {
   const { container, values } = renderLibrary({ templateWarning: '模板版本不兼容，可能存在风险。' });
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
 
-  const apply = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
-  expect(apply.disabled).toBe(false);
-  expect(container.textContent).toContain('模板版本不兼容，可能存在风险。');
+  const apply = menuItem('应用');
+  expect(apply.hasAttribute('data-disabled')).toBe(false);
+  expect(document.querySelector('[role="menu"]')!.textContent).toContain('模板版本不兼容，可能存在风险。');
   await act(async () => { apply.click(); await Promise.resolve(); });
   expect(values.onApply).toHaveBeenCalledWith(templates[1]);
 });
@@ -172,7 +180,7 @@ test('reports that a template was applied through the default pipeline', async (
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')?.click());
 
   await act(async () => {
-    Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')?.click();
+    menuItem('应用').click();
     await Promise.resolve();
   });
 
@@ -186,19 +194,38 @@ test('clears the fallback notice after a successful template application', async
     .mockResolvedValueOnce({ usingFallbackPipeline: false });
   const { container } = renderLibrary({ onApply });
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')?.click());
-  const apply = () => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
+  const apply = () => menuItem('应用');
 
   await act(async () => { apply().click(); await Promise.resolve(); });
   expect(container.textContent).toContain('目标 Layer 的 Shader 编译失败');
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')?.click());
   await act(async () => { apply().click(); await Promise.resolve(); });
   expect(container.textContent).not.toContain('目标 Layer 的 Shader 编译失败');
+});
+
+test('keeps the grid usable after an application failure', async () => {
+  const error = new Error('应用失败');
+  const onApply = vi.fn().mockRejectedValueOnce(error).mockResolvedValueOnce(undefined);
+  const onError = vi.fn();
+  const { container } = renderLibrary({ onApply, onError });
+  const card = container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!;
+  act(() => card.click());
+  await act(async () => { menuItem('应用').click(); await Promise.resolve(); });
+
+  expect(container.querySelector('[role="alert"]')!.textContent).toBe('应用失败');
+  expect(onError).toHaveBeenCalledWith(error);
+  expect(card.disabled).toBe(false);
+  act(() => card.click());
+  await act(async () => { menuItem('应用').click(); await Promise.resolve(); });
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(onApply).toHaveBeenCalledTimes(2);
 });
 
 test('confirms user-template deletion and leaves cancel side-effect free', async () => {
   const onDeleteTemplate = vi.fn();
   const { container } = renderLibrary({ onDeleteTemplate });
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
-  act(() => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '删除')?.click());
+  act(() => menuItem('删除').click());
 
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')!;
@@ -207,7 +234,8 @@ test('confirms user-template deletion and leaves cancel side-effect free', async
   act(() => Array.from(dialog.querySelectorAll('button')).find((button) => button.textContent === '取消')?.click());
   expect(onDeleteTemplate).not.toHaveBeenCalled();
 
-  act(() => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '删除')?.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
+  act(() => menuItem('删除').click());
   const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find((button) => button.textContent === '删除')!;
   await act(async () => {
     confirm.click();
@@ -216,7 +244,7 @@ test('confirms user-template deletion and leaves cancel side-effect free', async
   expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
 });
 
-test('fits long-name cards, detail actions, and the template name dialog at 360px', async () => {
+test('fits long-name cards, card menus, and the template name dialog at 360px', async () => {
   await with360pxViewport(async () => {
     const longName = '超长模板名称'.repeat(16);
     const userTemplate: ShaderTemplate = {
@@ -267,21 +295,20 @@ test('fits long-name cards, detail actions, and the template name dialog at 360p
     expectCenterHit(longCard);
 
     act(() => longCard.click());
-    const detail = library.querySelector<HTMLElement>('[data-slot="shader-template-detail"]')!;
-    const detailName = detail.querySelector<HTMLElement>('h3')!;
-    const actions = detail.querySelector<HTMLElement>('div:last-child')!;
-    const apply = Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
-    const rename = Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!;
-    const remove = Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '删除')!;
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    const apply = menuItem('应用');
+    const rename = menuItem('重命名');
+    const remove = menuItem('删除');
 
-    expectContained(detail, libraryBody);
-    expectContained(detailName, detail);
-    expect(detailName.scrollWidth).toBeLessThanOrEqual(detailName.clientWidth);
-    expectContained(actions, detail);
-    for (const button of [apply, rename, remove]) {
-      expectContained(button, actions);
-      expectCenterHit(button);
-    }
+    await act(async () => { await vi.waitFor(() => {
+      expectInViewport(menu);
+      for (const item of [apply, rename, remove]) {
+        expectContained(item, menu);
+        expectCenterHit(item);
+      }
+    }); });
+    expect(library.querySelector('[data-slot="shader-template-grid"]')).not.toBeNull();
+    expect(library.querySelector('[data-slot="shader-template-detail"]')).toBeNull();
 
     act(() => rename.click());
     const nameDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;

@@ -3,10 +3,11 @@
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { DialogContent } from '@/components/dialog/Dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { ArrowLeft, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
@@ -190,38 +191,36 @@ export function ShaderTemplateLibrary({
   onError,
   className,
 }: ShaderTemplateLibraryProps) {
-  const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<{ uuid: string } | null>(null);
   const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<'apply' | 'delete' | null>(null);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const [detailFallbackWarning, setDetailFallbackWarning] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [fallbackWarning, setFallbackWarning] = useState(false);
   const busyRef = useRef(false);
+  const libraryRef = useRef<HTMLElement>(null);
 
-  const selectedTemplate = selectedUuid === null ? undefined : templates.find((template) => template.uuid === selectedUuid);
   const templateToDelete = deleteUuid === null ? undefined : templates.find((template) => template.uuid === deleteUuid);
   const templateToRename = nameDialog === null ? undefined : templates.find((template) => template.uuid === nameDialog.uuid);
 
   useEffect(() => {
-    if (selectedUuid !== null && !templates.some((template) => template.uuid === selectedUuid)) setSelectedUuid(null);
     if (deleteUuid !== null && !templates.some((template) => template.uuid === deleteUuid)) setDeleteUuid(null);
     if (nameDialog !== null && !templates.some((template) => template.uuid === nameDialog.uuid)) setNameDialog(null);
-  }, [deleteUuid, nameDialog, selectedUuid, templates]);
+  }, [deleteUuid, nameDialog, templates]);
 
   function reportError(caught: unknown) {
-    setDetailError(describeError(caught));
+    setActionError(describeError(caught));
     onError?.(caught);
   }
 
-  async function applySelected() {
-    if (!selectedTemplate || busyRef.current) return;
+  async function applyTemplate(template: ShaderTemplate) {
+    if (busyRef.current) return;
     busyRef.current = true;
     setBusyAction('apply');
-    setDetailError(null);
-    setDetailFallbackWarning(false);
+    setActionError(null);
+    setFallbackWarning(false);
     try {
-      const result = await onApply(selectedTemplate);
-      setDetailFallbackWarning(Boolean(result && result.usingFallbackPipeline));
+      const result = await onApply(template);
+      setFallbackWarning(Boolean(result && result.usingFallbackPipeline));
     } catch (caught) {
       reportError(caught);
     } finally {
@@ -237,7 +236,6 @@ export function ShaderTemplateLibrary({
     try {
       await onDeleteTemplate(templateToDelete.uuid);
       setDeleteUuid(null);
-      setSelectedUuid(null);
     } catch (caught) {
       reportError(caught);
     } finally {
@@ -246,79 +244,64 @@ export function ShaderTemplateLibrary({
     }
   }
 
-  function showDetail(template: ShaderTemplate) {
-    setDetailError(null);
-    setDetailFallbackWarning(false);
-    setSelectedUuid(template.uuid);
+  function focusCard(uuid: string) {
+    return libraryRef.current?.querySelector<HTMLButtonElement>(`[data-template-uuid="${CSS.escape(uuid)}"]`) ?? libraryRef.current;
   }
 
-  const selectedWarning = selectedTemplate ? resolveWarning(templateWarning, selectedTemplate) : undefined;
-
   return (
-    <section className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="Shader 模板库">
-      {selectedTemplate ? (
-        <>
-          <div className={styles.heading}>
-            <button className={styles.backButton} type="button" onClick={() => { setSelectedUuid(null); setDetailError(null); setDetailFallbackWarning(false); }}>
-              <ArrowLeft size={14} aria-hidden="true" /> 返回模板
-            </button>
-          </div>
-          <div className={styles.detail} data-slot="shader-template-detail" data-template-uuid={selectedTemplate.uuid}>
-            <div className={styles.detailPreview} aria-label="Shader 预览占位" />
-            <h3 className={styles.detailName}>{selectedTemplate.name}</h3>
-            <p className={styles.detailMeta}>Shader API {selectedTemplate.shaderApiVersion}</p>
-            {selectedWarning && <p className={styles.detailWarning} role="status">{selectedWarning}</p>}
-            {detailError && <p className={styles.detailError} role="alert">{detailError}</p>}
-            {detailFallbackWarning && <p className={styles.detailFallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
-            <div className={styles.actions}>
-              <button className={styles.action} type="button" onClick={() => void applySelected()} disabled={busyAction !== null}>
-                {busyAction === 'apply' ? '应用中…' : '应用'}
-              </button>
-              {selectedTemplate.source === 'user' && onRenameTemplate && (
-                <button className={styles.action} type="button" onClick={() => setNameDialog({ uuid: selectedTemplate.uuid })} disabled={busyAction !== null}>重命名</button>
-              )}
-              {selectedTemplate.source === 'user' && onDeleteTemplate && (
-                <button className={`${styles.action} ${styles.danger}`} type="button" onClick={() => setDeleteUuid(selectedTemplate.uuid)} disabled={busyAction !== null}>删除</button>
-              )}
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={styles.heading}>
-            <h2 className={styles.title}>Shader 模板</h2>
-          </div>
-          {templates.length > 0 ? (
-            <div className={styles.grid} data-slot="shader-template-grid" aria-label="Shader 模板列表">
-              {templates.map((template) => (
-                <button
+    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="Shader 模板库">
+      <div className={styles.heading}>
+        <h2 className={styles.title}>Shader 模板</h2>
+      </div>
+      {busyAction === 'apply' && <p className={styles.empty} role="status">应用中…</p>}
+      {actionError && <p className={styles.actionError} role="alert">{actionError}</p>}
+      {fallbackWarning && <p className={styles.fallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
+      {templates.length > 0 ? (
+        <div className={styles.grid} data-slot="shader-template-grid" aria-label="Shader 模板列表">
+          {templates.map((template) => {
+            const warning = resolveWarning(templateWarning, template);
+            return (
+              <DropdownMenu key={template.uuid}>
+                <DropdownMenuTrigger
                   className={styles.card}
-                  key={template.uuid}
-                  type="button"
                   data-template-uuid={template.uuid}
-                  aria-label={`查看模板 ${template.name}`}
-                  onClick={() => showDetail(template)}
+                  aria-label={`${template.name} 的菜单`}
+                  disabled={busyAction !== null}
                 >
                   <span className={styles.preview} aria-hidden="true" />
                   <span className={styles.cardName} title={template.name}>{template.name}</span>
-                </button>
-              ))}
-            </div>
-          ) : <p className={styles.empty}>暂无 Shader 模板。</p>}
-        </>
-      )}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent aria-label={`${template.name} 操作`}>
+                  <p className={styles.menuMeta}>Shader API {template.shaderApiVersion}</p>
+                  {warning && <p className={styles.menuWarning} role="status">{warning}</p>}
+                  <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
+                    应用
+                  </DropdownMenuItem>
+                  {template.source === 'user' && onRenameTemplate && (
+                    <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid })}>重命名</DropdownMenuItem>
+                  )}
+                  {template.source === 'user' && onDeleteTemplate && (
+                    <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteUuid(template.uuid)}>删除</DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          })}
+        </div>
+      ) : <p className={styles.empty}>暂无 Shader 模板。</p>}
 
       {templateToRename && onRenameTemplate && (
         <RenameTemplateDialog
           open
           defaultName={templateToRename.name}
+          finalFocus={() => focusCard(templateToRename.uuid)}
           onOpenChange={(open) => { if (!open) setNameDialog(null); }}
           onRenameTemplate={(name) => onRenameTemplate(templateToRename.uuid, name)}
           onError={onError}
         />
       )}
       <AlertDialog open={Boolean(templateToDelete)} onOpenChange={(open) => { if (!open && busyAction !== 'delete') setDeleteUuid(null); }}>
-        <AlertDialogContent>
+        <AlertDialogContent finalFocus={() => deleteUuid ? focusCard(deleteUuid) : libraryRef.current}>
           <AlertDialogHeader>
             <AlertDialogTitle>删除“{templateToDelete?.name}”？</AlertDialogTitle>
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>

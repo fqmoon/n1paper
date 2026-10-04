@@ -202,7 +202,8 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   const cardRect = templateCard.getBoundingClientRect();
   expect(document.elementFromPoint(cardRect.left + cardRect.width / 2, cardRect.top + cardRect.height / 2)?.closest('button')).toBe(templateCard);
   act(() => templateCard.click());
-  expect(library.querySelector('[data-slot="shader-template-detail"]')).not.toBeNull();
+  expect(library.querySelector('[data-slot="shader-template-grid"]')).not.toBeNull();
+  expect(document.querySelector('[role="menu"][aria-label="Template one 操作"]')).not.toBeNull();
 
   const closeButton = library.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 模板库"]')!;
   const closeRect = closeButton.getBoundingClientRect();

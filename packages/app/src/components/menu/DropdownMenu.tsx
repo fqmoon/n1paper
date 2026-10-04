@@ -5,6 +5,7 @@ import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import clsx from 'clsx';
 
 import styles from './DropdownMenu.module.css';
+import { useOverlayStackLayer } from '@/components/dialog/OverlayStack';
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -14,26 +15,36 @@ function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
-function DropdownMenuContent({
+type DropdownMenuContentProps = MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>;
+
+function DropdownMenuContent(props: DropdownMenuContentProps) {
+  return (
+    <MenuPrimitive.Portal>
+      <DropdownMenuPositionedContent {...props} />
+    </MenuPrimitive.Portal>
+  );
+}
+
+function DropdownMenuPositionedContent({
   align = 'start',
   alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
   className,
   ...props
-}: MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+}: DropdownMenuContentProps) {
+  const layer = useOverlayStackLayer(true);
   return (
-    <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner
-        className={styles.positioner}
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-      >
-        <MenuPrimitive.Popup data-slot="dropdown-menu-content" className={clsx(styles.popup, className)} {...props} />
-      </MenuPrimitive.Positioner>
-    </MenuPrimitive.Portal>
+    <MenuPrimitive.Positioner
+      className={styles.positioner}
+      style={layer ? { zIndex: layer.popup } : undefined}
+      align={align}
+      alignOffset={alignOffset}
+      side={side}
+      sideOffset={sideOffset}
+    >
+      <MenuPrimitive.Popup data-slot="dropdown-menu-content" className={clsx(styles.popup, className)} {...props} />
+    </MenuPrimitive.Positioner>
   );
 }
 

@@ -24,6 +24,7 @@
 .popup[data-open] { opacity: 1; transform: scale(1); }
 
 .item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   width: 100%;
