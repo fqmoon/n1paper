@@ -11,6 +11,62 @@
 
 当前 browser provider 是 `preview()`：Vitest/Vite 提供测试页面，浏览器访问该页面后在浏览器端执行 tests；它不会在 WSL 内启动 Playwright Chromium，也不提供 Playwright 的 Node-side `Page`、CDP 或截图自动化能力。项目不再直接依赖 `@vitest/browser` 或 `playwright`；`@vitest/browser` 仍会作为 preview provider 的传递依赖出现。
 
+## 2026-10-04 WSL2 WebGPU 实测结果
+
+测试环境：
+
+- Windows 主机 GPU：Intel Arc 130V。
+- WSL：Ubuntu 24.04。
+- WSL 图形栈使用 Mesa，`chrome://gpu` 可识别到 Mesa D3D12 / Intel Arc 130V。
+- Ubuntu 当前安装的 Vulkan ICD 包中没有 DZN/Dozen ICD，`/usr/share/vulkan/icd.d/` 可见 Intel、lavapipe、virtio、nouveau、radeon 等 ICD，但没有 `dzn_icd.json`。
+
+结论是：**Intel Arc 130V 硬件本身支持 Core WebGPU；当前限制来自 Ubuntu 24.04 WSL2 中的 Mesa/Vulkan 暴露链，而不是显卡能力。**
+
+在当前环境下，Dawn/Chromium 默认请求 Core WebGPU 时无法取得目标硬件 Core adapter，会落到 fallback/SwiftShader 或直接无法取得可用 adapter。显式请求 Compatibility profile 后，可以通过现有 WSL 图形栈取得非 fallback 硬件 adapter，并完成实际 GPU 计算与 readback。
+
+已验证的 Node/Dawn 测试方式：
+
+```bash
+GALLIUM_DRIVER=d3d12 WEBGPU_FEATURE_LEVEL=compatibility node test.mjs
+```
+
+测试程序显式调用：
+
+```js
+navigator.gpu.requestAdapter({
+  featureLevel: 'compatibility',
+})
+```
+
+该路径下：
+
+- 返回的 adapter 不是 fallback adapter；
+- GPU 计算正常执行；
+- readback 得到预期结果 `42`；
+- `chrome://gpu` 能识别 Mesa D3D12 / Intel Arc 130V。
+
+当前可工作的路径可概括为：
+
+```text
+Dawn / Chromium
+    ↓
+WebGPU Compatibility profile
+    ↓
+OpenGLES / ANGLE
+    ↓
+Mesa D3D12
+    ↓
+WSL2 GPU virtualization
+    ↓
+Intel Arc 130V
+```
+
+因此，当前 WSL2 browser tests 的限制应准确描述为：
+
+> **Ubuntu 24.04 当前 Mesa 图形栈下，项目在 WSL2 中只能可靠使用 WebGPU Compatibility profile，不能依赖 Core profile。**
+
+这不是「WSL2 完全不支持 WebGPU」，也不是「Intel Arc 130V 不支持 Core WebGPU」。如果后续 Ubuntu/Mesa 提供不同的 Vulkan/D3D12 暴露路径，或 Chromium/Dawn 对 WSL 后端的支持发生变化，需要重新验证该结论。
+
 ## 当前方案：Windows 浏览器打开 Preview 页面
 
 从仓库根目录运行 `npm test`，并在 Windows Chrome/Edge 中打开 Vitest 输出的 browser runner URL。也可以在自己的 shell 环境中将 `BROWSER` / `BROWSER_ARGS` 配置为调用 Windows 浏览器的命令，让 Vite 尝试自动打开 URL；仓库不设置或修改这些环境变量。
