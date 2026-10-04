@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
+.toolbar,
+.layerRail {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .toolbar {
   --history-button-width: 36px;
   --history-gap: 8px;
@@ -287,6 +294,9 @@
 }
 .layerButton.layerDisabled .layerIndex { color: #888; text-decoration: line-through; }
 .layerActionError {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
   position: absolute;
   top: 0;
   right: 100%;

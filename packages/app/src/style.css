@@ -46,6 +46,17 @@ body {
   font-family: Arial, sans-serif;
 }
 
+/* Keep operation controls from entering native selection or callout gestures, including Portals. */
+button,
+[data-slot='button'],
+[data-slot='dropdown-menu-trigger'],
+[data-slot='dropdown-menu-item'],
+.sidebar-header h2 {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
@@ -223,6 +234,9 @@ body {
   height: 100%;
   background: transparent;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #webgpu-canvas:focus { outline: none; }
