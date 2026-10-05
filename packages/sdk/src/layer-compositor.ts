@@ -10,6 +10,7 @@ export interface PaperFrameOutput {
   readonly texture: GPUTexture | null;
   readonly width: number;
   readonly height: number;
+  readonly timeUs: number;
 }
 
 /** Encodes the visible accumulation of ordered managed Layers; owns no Layer resources. */
@@ -93,7 +94,7 @@ export class LayerCompositor {
     }
     if (!completed) return 'incomplete';
     this.contentDirtyFrom = null;
-    this.output = { texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height };
+    this.output = { texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height, timeUs: time[1] * 0x1_0000_0000 + time[0] };
     return 'rendered';
   }
 }

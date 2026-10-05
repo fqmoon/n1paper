@@ -38,6 +38,16 @@ SDK 复用最后一个启用 Layer 的累计 texture，不创建额外常驻输�
 
 `frame` 事件在完整合成命令成功提交后同步发送，此时可直接取图。事件表示 `queue.submit()` 已成功调用，不表示 GPU 执行完成；取图 API 在内部处理异步 readback。
 
+`frame.timeUs` 为该次成功输出实际使用的 shader 微秒时间。默认时钟使用真实 epoch 时间；调用动画时间接口后可由 Host 指定位置。`paper.getAnimationTime()` 读取当前动画时钟，不代表画面已经输出；设置位置后，旧输出在新帧成功前仍可取图。调用方判断画面复用应记录对应 shader 与成功 `frame.timeUs`，并在输出失效时清除记录。
+
+`paper.setAnimationTime(timeUs)` 接收非负 safe integer microseconds（`0..Number.MAX_SAFE_INTEGER`），保持暂停或播放状态，使全部 Layer dirty 并请求普通帧，但不会使现存输出失效。非法位置同步拒绝，不改变时钟或输出。播放增量导致时间越界时，当前输出失效，通知 `rendererror` 并按同步渲染异常路径抛出，不发成功事件。
+
+`paper.pauseAnimation()` 返回 `void`，停止持续调度但保留配置帧率，将时钟冻结到最后成功输出位置；重复暂停不改变位置。没有有效输出或新设置的位置尚未成功输出时，冻结当前时钟位置。暂停可直接提交 `captureImage()`，无需等待额外输出。普通渲染请求也使用冻结时间。
+
+`paper.resumeAnimation()` 返回 `void`，不接收时间参数，从当前暂停位置继续，不补算暂停期间；已播放时重复恢复不重置锚点。恢复后的首个成功帧使用当前位置，再从该帧 RAF 时间推进，失败或跳过的输出不建立锚点。配置帧率为 `0` 时，显式恢复采用 `Infinity`（跟随显示器），否则沿用配置帧率。只有启用的动画 Layer 才会建立持续 source。
+
+停止持续调度与冻结 shader 时间仍是不同语义：`setAnimationFrameRate(0)` 只关闭持续帧，不能代替暂停。FPS 判断始终使用真实 RAF 时间。动画位置是 Paper 会话状态，不写入 PAPER 文件；文稿替换不隐式重置该状态。模板库继续保存每模板的会话位置与初始 epoch。
+
 无 dirty 而跳过渲染时不发送事件。shader 编译失败但已使用 fallback 完成合成，仍属于成功输出；调用方可通过 material 的 fallback/diagnostics 接口判断渲染状态。
 
 ```typescript

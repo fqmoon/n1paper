@@ -187,8 +187,12 @@ export interface ShaderTemplateLibraryProps {
   onPreviewSize?(size: PreviewSize): void;
 }
 
-function PreviewImage({ preview, onSize, resolutionScale }: { preview?: TemplatePreview; onSize?: (size: PreviewSize) => void; resolutionScale: number }) {
+function PreviewImage({ uuid, controller, preview, onSize, resolutionScale }: { uuid: string; controller?: TemplatePreviewController; preview?: TemplatePreview; onSize?: (size: PreviewSize) => void; resolutionScale: number }) {
   const area = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    controller?.setHost(uuid, area.current);
+    return () => controller?.setHost(uuid, null);
+  }, [controller, uuid]);
   useLayoutEffect(() => {
     const element = area.current;
     if (!element || !onSize) return;
@@ -310,8 +314,10 @@ export function ShaderTemplateLibrary({
                   data-template-uuid={template.uuid}
                   aria-label={`${template.name} 的菜单`}
                   disabled={busyAction !== null}
+                  onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
+                  onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
                 >
-                  <PreviewImage preview={preview} resolutionScale={resolutionScale} onSize={index === 0 ? onPreviewSize : undefined} />
+                  <PreviewImage uuid={template.uuid} controller={previews} preview={preview} resolutionScale={resolutionScale} onSize={index === 0 ? onPreviewSize : undefined} />
                   <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent aria-label={`${template.name} 操作`}>
@@ -380,17 +386,22 @@ export function ShaderTemplateLibraryDialog({
   const [, updatePreview] = useState(0);
   const [previewSize, setPreviewSize] = useState<PreviewSize>();
   const measurePreview = useCallback((size: PreviewSize) => {
-    setPreviewSize((previous) => previous?.width === size.width && previous.height === size.height ? previous : size);
+    // Keep one backing size and Paper for the entire opening, including layout changes.
+    setPreviewSize((previous) => previous ?? size);
   }, []);
   useLayoutEffect(() => {
-    if (!open || !wasmUrl || !previewSize || libraryProps.templates.length === 0) { setPreviews(undefined); return; }
+    if (!open || !wasmUrl || !previewSize) {
+      setPreviews(undefined);
+      if (!open) setPreviewSize(undefined);
+      return;
+    }
     let active = true;
     const session = new TemplatePreviewController(previewPaperFactory(wasmUrl), previewSize, () => {
       if (active) updatePreview((value) => value + 1);
     });
     setPreviews(session);
     return () => { active = false; session.dispose(); };
-  }, [open, wasmUrl, previewSize, libraryProps.templates.length === 0]);
+  }, [open, wasmUrl, previewSize]);
   useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>

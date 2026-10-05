@@ -126,7 +126,7 @@ export interface N1PaperDeviceLostInfo {
 export type PaperEventType = 'contentchange' | 'viewchange' | 'devicelost' | 'frame' | 'rendererror';
 export type PaperEvent =
   | { type: 'contentchange' | 'viewchange'; source: string }
-  | { type: 'frame'; source: 'renderer' }
+  | { type: 'frame'; source: 'renderer'; timeUs: number }
   | { type: 'rendererror'; source: 'renderer'; error: unknown }
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
@@ -179,6 +179,8 @@ export class N1Paper {
   private readonly _renderScheduler: RenderScheduler;
   private readonly _compositor: LayerCompositor;
   private _animationFrameRate = 0;
+  private _animationClock: { paused: true; timeUs: number }
+    | { paused: false; timeUs: number; startedAt: number | null } | null = null;
   private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeTool: ToolType | null;
   private readonly _newPaperOptions: NewPaperOptions;
@@ -351,6 +353,80 @@ export class N1Paper {
     this._syncContinuousRenderSource();
   }
 
+  /** Freeze shader time at the last successful frame without changing configured FPS. */
+  pauseAnimation(): void {
+    this._assertAnimationControl();
+    if (this._animationClock?.paused) return;
+    // A newly selected position must not be replaced by an older output.
+    const clock = this._animationClock;
+    const output = clock && !clock.paused && clock.startedAt === null
+      ? null : this._compositor.getOutput();
+    let timeUs = output?.timeUs;
+    if (timeUs === undefined) {
+      try { timeUs = this.getAnimationTime(); }
+      catch (error) {
+        // Overflow may have invalidated the output; pausing must still stop its RAF chain.
+        if (!clock) throw error;
+        timeUs = clock.timeUs;
+      }
+    }
+    this._animationClock = { paused: true, timeUs };
+    this._syncContinuousRenderSource();
+    this._compositor.invalidateFrom(0);
+    this.requestRender();
+  }
+
+  /** Continue from the current position; an unset/zero FPS selects display-rate. */
+  resumeAnimation(): void {
+    this._assertAnimationControl();
+    if (!this._animationClock || this._animationClock.paused) {
+      const timeUs = this.getAnimationTime();
+      this._animationClock = { paused: false, timeUs, startedAt: null };
+      this._compositor.invalidateFrom(0);
+      this.requestRender();
+    }
+    if (this._animationFrameRate === 0) this._animationFrameRate = Infinity;
+    this._syncContinuousRenderSource();
+  }
+
+  /** Set shader microseconds, preserving paused/playing state and valid old output. */
+  setAnimationTime(timeUs: number): void {
+    this._assertAnimationControl();
+    if (!Number.isSafeInteger(timeUs) || timeUs < 0) {
+      throw new RangeError('animation time must be non-negative safe integer microseconds');
+    }
+    this._animationClock = this._animationClock?.paused
+      ? { paused: true, timeUs }
+      : { paused: false, timeUs, startedAt: null };
+    this._compositor.invalidateFrom(0);
+    this.requestRender();
+  }
+
+  /** Current shader clock position; frame.timeUs identifies actual successful output. */
+  getAnimationTime(): number {
+    this._assertNotDestroyed();
+    return this._getAnimationTime(performance.now());
+  }
+
+  private _getAnimationTime(rafTimestamp: number): number {
+    const clock = this._animationClock;
+    const timeUs = clock === null
+      ? Math.round((performance.timeOrigin + rafTimestamp) * 1000)
+      : clock.paused || clock.startedAt === null
+        ? clock.timeUs
+        : clock.timeUs + Math.max(0, Math.round((rafTimestamp - clock.startedAt) * 1000));
+    if (!Number.isSafeInteger(timeUs) || timeUs < 0) {
+      throw new RangeError('animation time must be non-negative safe integer microseconds');
+    }
+    return timeUs;
+  }
+
+  private _assertAnimationControl(): void {
+    this._assertNotDestroyed();
+    this._assertNoReplacement();
+    if (this._deviceLostInfo) throw new Error('WebGPU device has been lost');
+  }
+
   private _createPaperLayer(id: LayerId, runtimeLayer: Layer = this._layerManager.entries.find((entry) => entry.id === id)!.layer): PaperLayer {
     const state = { valid: true };
     const Constructor = PaperLayer as unknown as new (
@@ -478,6 +554,7 @@ export class N1Paper {
   private _syncContinuousRenderSource(): void {
     const shouldRun = !this.destroyed
       && !this._deviceLostInfo
+      && !this._animationClock?.paused
       && this._animationFrameRate > 0
       && this._compositor.animatedLayerCount > 0;
     if (!shouldRun) {
@@ -927,18 +1004,20 @@ export class N1Paper {
   }
   _renderOnce(rafTimestamp: number, _reason: RenderFrameReason) {
     if (this.destroyed || this._deviceLostInfo || !this.renderer || this._replacement) return;
-    const timestampUs = Math.round((performance.timeOrigin + rafTimestamp) * 1000);
-    const time: [low: number, high: number] = [
-      timestampUs >>> 0,
-      Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
-    ];
     try {
+      const timestampUs = this._getAnimationTime(rafTimestamp);
+      const time: [low: number, high: number] = [
+        timestampUs >>> 0,
+        Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
+      ];
       const result = this._compositor.render(time);
       if (result === 'incomplete') {
         this._notifyListeners({ type: 'rendererror', source: 'renderer', error: new Error('Paper frame composition did not complete') });
       }
       if (result === 'rendered') {
-        this._notifyListeners({ type: 'frame', source: 'renderer' });
+        const clock = this._animationClock;
+        if (clock && !clock.paused && clock.startedAt === null) clock.startedAt = rafTimestamp;
+        this._notifyListeners({ type: 'frame', source: 'renderer', timeUs: timestampUs });
       }
     } catch (error) {
       this._compositor.invalidateOutput();

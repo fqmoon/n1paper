@@ -20,6 +20,7 @@ beforeEach(() => {
     getBaseTexture: vi.fn(() => baseTexture),
     clearCanvasTransparent: vi.fn(),
     endFrame: vi.fn(),
+    destroy: vi.fn(),
   };
 });
 
@@ -343,7 +344,7 @@ test('成功事件在输出记录建立后发出，失败使旧输出失效并�
   paper.addEventListener('frame', () => outputs.push(paper._compositor.getOutput()));
   paper.addEventListener('rendererror', (event) => errors.push(event.error));
   paper._renderOnce(100, RenderFrameReason.Ordinary);
-  expect(outputs).toEqual([{ texture: layers[1].persistTex, width: 480, height: 300 }]);
+  expect(outputs).toEqual([{ texture: layers[1].persistTex, width: 480, height: 300, timeUs: Math.round((performance.timeOrigin + 100) * 1000) }]);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(outputs).toHaveLength(1);
   paper.invalidateFrom(0);
@@ -366,4 +367,162 @@ test('提交异常不发成功事件，通知失败且保留 dirty', () => {
   expect(failed.mock.calls[0][0].error.message).toBe('submit failed');
   expect(paper._compositor.getOutput()).toBeNull();
   expect(paper._compositor.contentDirtyFrom).toBe(0);
+});
+
+test('默认 epoch 兼容，动画时钟与成功输出时间独立，定位保留旧输出', () => {
+  const { paper } = paperWithLayers(['top']);
+  const frames = [];
+  paper.addEventListener('frame', (event) => frames.push(event));
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  expect(frames.at(-1).timeUs).toBe(Math.round((performance.timeOrigin + 100) * 1000));
+  paper.pauseAnimation();
+  const output = paper._compositor.getOutput();
+  const frozen = 0x1_0000_0000 + 123;
+  paper.setAnimationTime(frozen);
+  expect(paper.getAnimationTime()).toBe(frozen);
+  expect(paper._compositor.getOutput()).toBe(output);
+  expect(output.timeUs).not.toBe(frozen);
+  paper._renderOnce(200, RenderFrameReason.Ordinary);
+  expect(renderer.beginFrame).toHaveBeenLastCalledWith([123, 1]);
+  expect(frames.at(-1).timeUs).toBe(frozen);
+  paper.invalidateFrom(0);
+  paper._renderOnce(10000, RenderFrameReason.Ordinary);
+  expect(frames.at(-1).timeUs).toBe(frozen);
+  paper.destroy();
+  expect(() => paper.getAnimationTime()).toThrow('destroyed');
+});
+
+test('pause/resume 保留 FPS、冻结实际帧，恢复不补算间隔且重复调用不重置', () => {
+  const { paper, layers } = paperWithLayers(['top']);
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    expect(paper.pauseAnimation()).toBeUndefined();
+    paper.setAnimationTime(123456);
+    layers[0].animationEnabled = true;
+    paper._syncDynamicLayerState();
+    paper.setAnimationFrameRate(30);
+    expect(paper._continuousRenderSource).toBeNull();
+    paper.resumeAnimation();
+    paper._renderOnce(100, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().timeUs).toBe(123456);
+    now.mockReturnValue(120);
+    expect(paper.getAnimationTime()).toBe(143456);
+    paper.resumeAnimation();
+    paper._renderOnce(134, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().timeUs).toBe(157456);
+    now.mockReturnValue(150);
+    const output = paper._compositor.getOutput();
+    const submits = renderer.endFrame.mock.calls.length;
+    expect(paper.pauseAnimation()).toBeUndefined();
+    expect(paper.getAnimationTime()).toBe(157456);
+    expect(paper._animationFrameRate).toBe(30);
+    expect(paper._continuousRenderSource).toBeNull();
+    expect(paper._compositor.getOutput()).toBe(output);
+    expect(renderer.endFrame).toHaveBeenCalledTimes(submits);
+    paper._renderOnce(10000, RenderFrameReason.Ordinary);
+    expect(paper._compositor.getOutput().timeUs).toBe(157456);
+    paper.pauseAnimation();
+    paper.resumeAnimation();
+    paper._renderOnce(20000, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().timeUs).toBe(157456);
+    paper._renderOnce(20034, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().timeUs).toBe(191456);
+    // Seeking while playing preserves playback; pausing before its output preserves the seek.
+    paper.setAnimationTime(42);
+    paper.pauseAnimation();
+    expect(paper.getAnimationTime()).toBe(42);
+  } finally { now.mockRestore(); paper.destroy(); }
+  expect(() => paper.pauseAnimation()).toThrow('destroyed');
+  expect(() => paper.resumeAnimation()).toThrow('destroyed');
+  expect(() => paper.setAnimationTime(0)).toThrow('destroyed');
+});
+
+test.each([-1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1, '42'])('非法动画位置 %s 同步拒绝，不改变时钟或有效输出', (value) => {
+  const { paper } = paperWithLayers(['top']);
+  paper.pauseAnimation();
+  paper.setAnimationTime(42);
+  paper._renderOnce(0, RenderFrameReason.Ordinary);
+  const output = paper._compositor.getOutput();
+  expect(() => paper.setAnimationTime(value)).toThrow('safe integer');
+  expect(paper.getAnimationTime()).toBe(42);
+  expect(paper._compositor.getOutput()).toBe(output);
+  paper.setAnimationTime(Number.MAX_SAFE_INTEGER);
+  paper._renderOnce(2, RenderFrameReason.Ordinary);
+  expect(paper._compositor.getOutput().timeUs).toBe(Number.MAX_SAFE_INTEGER);
+  paper.destroy();
+});
+
+test('播放时间溢出通知 rendererror，失败不能建立恢复锚点', () => {
+  const { paper } = paperWithLayers(['top']);
+  const failed = vi.fn();
+  paper.addEventListener('rendererror', failed);
+  try {
+    paper.pauseAnimation();
+    paper.setAnimationTime(Number.MAX_SAFE_INTEGER);
+    paper.resumeAnimation();
+    renderer.endFrame.mockImplementationOnce(() => { throw new Error('submit failed'); });
+    expect(() => paper._renderOnce(100, RenderFrameReason.Ordinary)).toThrow('submit failed');
+    expect(paper._animationClock.startedAt).toBeNull();
+    paper._renderOnce(200, RenderFrameReason.Ordinary);
+    expect(paper._compositor.getOutput().timeUs).toBe(Number.MAX_SAFE_INTEGER);
+    expect(() => paper._renderOnce(201, RenderFrameReason.Ordinary)).toThrow('safe integer');
+    expect(failed).toHaveBeenCalledTimes(2);
+    expect(paper._compositor.getOutput()).toBeNull();
+    paper.pauseAnimation();
+    expect(paper._continuousRenderSource).toBeNull();
+    expect(paper.getAnimationTime()).toBe(Number.MAX_SAFE_INTEGER);
+  } finally { paper.destroy(); }
+});
+
+test('动画时间不影响 scheduler 30 FPS 使用真实 RAF 时钟判断', () => {
+  const { paper, layers } = paperWithLayers(['top']);
+  let handle = 0;
+  const pending = new Map();
+  const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => { pending.set(++handle, callback); return handle; });
+  const cancel = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => pending.delete(id));
+  paper.requestRender = N1Paper.prototype.requestRender.bind(paper);
+  const tick = (timestamp) => {
+    const [id, callback] = pending.entries().next().value;
+    pending.delete(id);
+    callback(timestamp);
+  };
+  try {
+    paper.pauseAnimation();
+    paper.setAnimationTime(42);
+    layers[0].animationEnabled = true;
+    paper._syncDynamicLayerState();
+    paper.setAnimationFrameRate(30);
+    paper.resumeAnimation();
+    tick(0);
+    tick(16);
+    expect(renderer.beginFrame).toHaveBeenCalledTimes(1);
+    tick(34);
+    expect(renderer.beginFrame).toHaveBeenCalledTimes(2);
+    expect(paper._compositor.getOutput().timeUs).toBe(34042);
+    paper.pauseAnimation();
+    // A frozen ordinary request may remain; continuous source is released.
+    expect(paper._continuousRenderSource).toBeNull();
+    tick(100);
+    expect(paper._compositor.getOutput().timeUs).toBe(34042);
+    expect(pending.size).toBe(0);
+  } finally { paper.destroy(); raf.mockRestore(); cancel.mockRestore(); }
+});
+
+test('resume 默认跟随显示器，非动画 Layer 不创建持续 source，播放时定位保留状态', () => {
+  const { paper, layers } = paperWithLayers(['top']);
+  try {
+    paper.pauseAnimation();
+    paper.setAnimationTime(0);
+    paper.resumeAnimation();
+    expect(paper._animationFrameRate).toBe(Infinity);
+    expect(paper._continuousRenderSource).toBeNull();
+    layers[0].animationEnabled = true;
+    paper._syncDynamicLayerState();
+    paper._renderOnce(100, RenderFrameReason.Ordinary);
+    paper.setAnimationTime(500);
+    expect(paper._animationClock.paused).toBe(false);
+    expect(paper._continuousRenderSource).not.toBeNull();
+    paper._renderOnce(5000, RenderFrameReason.Ordinary);
+    expect(paper._compositor.getOutput().timeUs).toBe(500);
+  } finally { paper.destroy(); }
 });

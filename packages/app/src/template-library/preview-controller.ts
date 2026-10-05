@@ -5,7 +5,7 @@ import { N1Paper, type PaperEventListener } from 'n1paper';
 import type { ShaderTemplate } from './types';
 import { populatePreviewStrokes } from './preview-strokes';
 
-export type PreviewPaper = Pick<N1Paper, 'layers' | 'resize' | 'setAnimationFrameRate' | 'beginStroke' | 'addStrokePoint' | 'endStroke' | 'requestRender' | 'captureImage' | 'addEventListener' | 'removeEventListener' | 'destroy'>;
+export type PreviewPaper = Pick<N1Paper, 'layers' | 'resize' | 'setAnimationTime' | 'getAnimationTime' | 'resumeAnimation' | 'setAnimationFrameRate' | 'pauseAnimation' | 'beginStroke' | 'addStrokePoint' | 'endStroke' | 'requestRender' | 'captureImage' | 'addEventListener' | 'removeEventListener' | 'destroy'>;
 export interface PreviewSize { readonly width: number; readonly height: number; }
 
 export type PreviewPaperFactory = (canvas: HTMLCanvasElement) => Promise<PreviewPaper>;
@@ -15,6 +15,9 @@ export interface TemplatePreview {
   readonly shaderSource: string;
   readonly shaderApiVersion: number;
   status: 'pending' | 'loading' | 'ready' | 'error';
+  /** Session-only shader time; never stored in the template collection. */
+  timeUs: number;
+  fallback?: boolean;
   bitmap?: ImageBitmap;
   warning?: string;
 }
@@ -26,30 +29,41 @@ function describeError(error: unknown): string {
 /** Owns all GPU and bitmap resources for exactly one library opening. */
 export class TemplatePreviewController {
   private readonly entries = new Map<string, TemplatePreview>();
+  private readonly initialTimeUs = Math.round((performance.timeOrigin + performance.now()) * 1000);
+  private readonly canvas = document.createElement('canvas');
+  private readonly cardHosts = new Map<string, HTMLElement>();
+  private hovered: string | null = null;
+  private live: TemplatePreview | null = null;
+  private suspended = document.hidden;
   private readonly host = document.createElement('div');
   private readonly abort = new AbortController();
   private paper: PreviewPaper | null = null;
-  private renderedSource: string | null = null;
+  private lastOutput: { shaderSource: string; timeUs: number } | null = null;
   private running = false;
   private disposed = false;
   private failure: string | null = null;
 
   constructor(createPaper: PreviewPaperFactory, size: PreviewSize, private readonly changed: () => void) {
-    const canvas = document.createElement('canvas');
+    const canvas = this.canvas;
     canvas.width = size.width;
     canvas.height = size.height;
-    canvas.style.width = `${size.width}px`;
-    canvas.style.height = `${size.height}px`;
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
     this.host.setAttribute('aria-hidden', 'true');
-    this.host.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none';
+    this.host.style.cssText = `position:fixed;left:-10000px;top:0;width:${size.width}px;height:${size.height}px;visibility:hidden;pointer-events:none`;
     this.host.append(canvas);
     document.body.append(this.host);
+    window.addEventListener('blur', this.blur);
+    window.addEventListener('focus', this.focus);
+    document.addEventListener('visibilitychange', this.visibility);
     void Promise.resolve().then(() => createPaper(canvas)).then((paper) => {
       if (this.disposed) { paper.destroy(); return; }
       this.paper = paper;
       paper.addEventListener('devicelost', this.deviceLost);
       if (this.failure) return;
-      paper.setAnimationFrameRate(0);
+      paper.addEventListener('rendererror', this.renderError);
+      paper.addEventListener('frame', this.frame);
+      paper.setAnimationFrameRate(Infinity);
+      paper.pauseAnimation();
       paper.resize(size.width, size.height);
       populatePreviewStrokes(paper, size.width, size.height);
       void this.pump();
@@ -78,32 +92,122 @@ export class TemplatePreviewController {
         uuid: template.uuid,
         shaderSource: template.shaderSource,
         shaderApiVersion: template.shaderApiVersion,
+        timeUs: this.initialTimeUs,
         status: this.failure ? 'error' : 'pending',
         warning: this.failure ?? undefined,
       });
     }
+    this.stopIfLeaving();
     this.changed();
     void this.pump();
   }
 
-  /** Listen before requesting the dirty frame; capture synchronously in its callback. */
-  private captureNextFrame(paper: PreviewPaper, source: string): Promise<ImageBitmap> {
+  /** React owns the host; this controller alone moves the external GPU canvas. */
+  setHost(uuid: string, host: HTMLElement | null): void {
+    if (this.disposed) return;
+    if (host) this.cardHosts.set(uuid, host);
+    else {
+      const previous = this.cardHosts.get(uuid);
+      if (this.canvas.parentElement === previous) this.host.append(this.canvas);
+      this.cardHosts.delete(uuid);
+      this.leave(uuid);
+    }
+    void this.pump();
+  }
+
+  hover(uuid: string): void {
+    if (this.disposed) return;
+    this.hovered = uuid;
+    this.stopIfLeaving();
+    void this.pump();
+  }
+
+  leave(uuid: string): void {
+    if (this.hovered !== uuid) return;
+    this.hovered = null;
+    this.stopIfLeaving();
+    void this.pump();
+  }
+
+  private desired(): TemplatePreview | undefined {
+    if (this.suspended || !this.hovered || !this.cardHosts.get(this.hovered)?.isConnected) return;
+    const entry = this.entries.get(this.hovered);
+    return entry?.status !== 'error' && !entry?.fallback ? entry : undefined;
+  }
+
+  private stopIfLeaving(): void {
+    if (this.live && this.live !== this.desired()) this.paper?.pauseAnimation();
+  }
+
+  private readonly blur = () => { this.suspended = true; this.stopIfLeaving(); void this.pump(); };
+  private readonly focus = () => { this.suspended = document.hidden; void this.pump(); };
+  private readonly visibility = () => {
+    this.suspended = document.hidden || !document.hasFocus();
+    this.stopIfLeaving();
+    void this.pump();
+  };
+
+  private readonly frame: PaperEventListener = (event) => {
+    if (event.type === 'frame' && this.live) {
+      this.lastOutput = { shaderSource: this.live.shaderSource, timeUs: event.timeUs };
+    }
+  };
+
+  private readonly renderError: PaperEventListener = (event) => {
+    if (event.type !== 'rendererror') return;
+    this.lastOutput = null;
+    if (!this.live) return;
+    const entry = this.live;
+    this.live = null;
+    this.paper?.pauseAnimation();
+    this.host.append(this.canvas);
+    this.entryFailed(entry, event.error);
+    this.changed();
+    void this.pump();
+  };
+
+  private entryFailed(entry: TemplatePreview, error: unknown): void {
+    if (this.disposed || this.failure || this.entries.get(entry.uuid) !== entry) return;
+    entry.status = 'error';
+    entry.warning = `预览失败：${describeError(error)}`;
+  }
+
+  private async pause(paper: PreviewPaper): Promise<void> {
+    const entry = this.live!;
+    this.live = null;
+    try {
+      paper.pauseAnimation();
+      if (!this.lastOutput) throw new Error('没有有效的暂停帧');
+      entry.timeUs = paper.getAnimationTime();
+      // Submit readback before any shader switch; do not render an extra frame.
+      const bitmap = await paper.captureImage();
+      if (this.disposed || this.failure || this.entries.get(entry.uuid) !== entry) bitmap.close();
+      else { entry.bitmap?.close(); entry.bitmap = bitmap; }
+    } catch (error) { this.entryFailed(entry, error); }
+    finally {
+      this.host.append(this.canvas);
+      if (!this.disposed) this.changed();
+    }
+  }
+
+  /** Listen before requesting the dirty frame; submit readback in its callback. */
+  private nextFrame(paper: PreviewPaper, source: string, capture: boolean): Promise<ImageBitmap | undefined> {
     return new Promise((resolve, reject) => {
       const cleanup = () => {
         paper.removeEventListener('frame', frame);
         paper.removeEventListener('rendererror', error);
         this.abort.signal.removeEventListener('abort', cancel);
       };
-      const frame: PaperEventListener = () => {
+      const frame: PaperEventListener = (event) => {
+        if (event.type !== 'frame') return;
         cleanup();
-        this.renderedSource = source;
-        // Submit readback now, before another shader can replace this output.
-        try { resolve(paper.captureImage()); } catch (caught) { reject(caught); }
+        this.lastOutput = { shaderSource: source, timeUs: event.timeUs };
+        try { resolve(capture ? paper.captureImage() : undefined); } catch (caught) { reject(caught); }
       };
       const error: PaperEventListener = (event) => {
         if (event.type !== 'rendererror') return;
         cleanup();
-        this.renderedSource = null;
+        this.lastOutput = null;
         reject(event.error);
       };
       const cancel = () => { cleanup(); reject(new Error('预览会话已结束')); };
@@ -115,6 +219,18 @@ export class TemplatePreviewController {
     });
   }
 
+  private async output(paper: PreviewPaper, entry: TemplatePreview, capture: boolean): Promise<ImageBitmap | undefined> {
+    const material = paper.layers.active!.getBrushMaterial();
+    await material.setShaderSource(entry.shaderSource);
+    if (this.disposed || this.failure) return;
+    if (this.lastOutput?.shaderSource === entry.shaderSource && this.lastOutput.timeUs === entry.timeUs) {
+      return capture ? paper.captureImage() : undefined;
+    }
+    this.lastOutput = null;
+    paper.setAnimationTime(entry.timeUs);
+    return this.nextFrame(paper, entry.shaderSource, capture);
+  }
+
   private async pump(): Promise<void> {
     if (this.running || !this.paper || this.disposed || this.failure) return;
     this.running = true;
@@ -122,40 +238,43 @@ export class TemplatePreviewController {
     try {
       for (;;) {
         if (this.disposed || this.failure) return;
-        const entry = [...this.entries.values()].find((value) => value.status === 'pending');
+        const target = this.desired();
+        if (this.live) {
+          if (this.live === target) return;
+          await this.pause(paper);
+          continue;
+        }
+        if (this.suspended) return;
+        const entry = target ?? [...this.entries.values()].find((value) => value.status === 'pending');
         if (!entry) return;
-        entry.status = 'loading';
-        this.changed();
+        const capture = entry.status !== 'ready';
+        if (capture) { entry.status = 'loading'; this.changed(); }
         try {
-          const material = paper.layers.active!.getBrushMaterial();
-          const reuse = this.renderedSource === entry.shaderSource;
-          await material.setShaderSource(entry.shaderSource);
-          if (this.disposed || this.failure) return;
-          if (!reuse) this.renderedSource = null;
-          // Complete the output even if this entry was replaced while compiling:
-          // it becomes a reusable source for the next pending entry.
-          const bitmap = await (reuse ? paper.captureImage() : this.captureNextFrame(paper, entry.shaderSource));
+          const bitmap = await this.output(paper, entry, capture);
           if (this.disposed || this.failure || this.entries.get(entry.uuid) !== entry) {
-            bitmap.close();
+            bitmap?.close();
             continue;
           }
+          const material = paper.layers.active!.getBrushMaterial();
           const warnings: string[] = [];
           if (entry.shaderApiVersion !== material.getShaderApiVersion()) {
             warnings.push(`模板 Shader API ${entry.shaderApiVersion} 与当前 API ${material.getShaderApiVersion()} 不一致。`);
           }
-          if (material.isUsingFallbackPipeline()) {
+          entry.fallback = material.isUsingFallbackPipeline();
+          if (entry.fallback) {
             const diagnostics = material.getShaderCompilationDiagnostics().map((diagnostic) => diagnostic.message).join('\n');
             warnings.push(`预览 Shader 编译失败，使用默认渲染。${diagnostics ? `\n${diagnostics}` : ''}`);
           }
-          entry.bitmap = bitmap;
+          if (bitmap) { entry.bitmap?.close(); entry.bitmap = bitmap; }
           entry.warning = warnings.join('\n') || undefined;
           entry.status = 'ready';
-        } catch (error) {
-          if (!this.disposed && !this.failure && this.entries.get(entry.uuid) === entry) {
-            entry.status = 'error';
-            entry.warning = `预览失败：${describeError(error)}`;
+          // Recheck after compilation/readback: a transient Hover must never play.
+          if (entry === this.desired()) {
+            this.cardHosts.get(entry.uuid)!.append(this.canvas);
+            this.live = entry;
+            paper.resumeAnimation();
           }
-        }
+        } catch (error) { this.entryFailed(entry, error); }
         if (!this.disposed) this.changed();
       }
     } finally { this.running = false; }
@@ -176,10 +295,21 @@ export class TemplatePreviewController {
 
   private releasePaper(): void {
     this.abort.abort();
+    window.removeEventListener('blur', this.blur);
+    window.removeEventListener('focus', this.focus);
+    document.removeEventListener('visibilitychange', this.visibility);
+    this.live = null;
+    this.lastOutput = null;
+    this.cardHosts.clear();
+    this.host.append(this.canvas);
     const paper = this.paper;
     this.paper = null;
     try {
-      try { paper?.removeEventListener('devicelost', this.deviceLost); }
+      try {
+        paper?.removeEventListener('devicelost', this.deviceLost);
+        paper?.removeEventListener('rendererror', this.renderError);
+        paper?.removeEventListener('frame', this.frame);
+      }
       finally { paper?.destroy(); }
     } catch (error) {
       console.error('Failed to release preview Paper', error);

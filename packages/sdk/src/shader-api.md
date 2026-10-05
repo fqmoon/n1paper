@@ -46,6 +46,6 @@ CPU/WASM eraser 使用 Point 的 world-space 位置与最终半径作为 referen
 
 `n1_stroke_erased_at()` 返回渲染用的有效擦除时间：待擦除时返回当前 timeline position，否则返回正式 `erased_at`。因此已有生命周期过滤会自动隐藏擦除预览，取消清 flags 后恢复；正式历史仅在正常结束时提交。`n1_draw_bounds()` 在擦除预览期间保持手势前的正式整体边界，允许比当前可见内容偏大；提交后重新计算，单笔画几何边界不受影响。
 
-`n1_stroke_created_at()` / `n1_stroke_erased_at()` 与 `n1_timeline_position()` 用于判断可见性：`created <= position && position < erased`。`n1_resolution()` 为 render target 像素尺寸；`n1_time()` 是当前 render frame 的 Unix epoch microsecond，编码为低/高 `u32`；`n1_viewer()` 返回 world-space origin 和 zoom，world Y 正向映射到 view Y 负向。动画需要在 Shader 文件头声明 `// @n1paper animation on`，否则不会持续调度帧。
+`n1_stroke_created_at()` / `n1_stroke_erased_at()` 与 `n1_timeline_position()` 用于判断可见性：`created <= position && position < erased`。`n1_resolution()` 为 render target 像素尺寸；`n1_time()` 默认是当前 render frame 的 Unix epoch microsecond，编码为低/高 `u32`；Host 可通过 `paper.setAnimationTime()` 设置 shader 时间，通过 `paper.pauseAnimation()` / `paper.resumeAnimation()` 冻结或推进时间；`paper.getAnimationTime()` 读取动画时钟，`frame.timeUs` 表示成功输出时间；这些操作不会改变 shader ABI 或 scheduler 的 FPS 时钟；`n1_viewer()` 返回 world-space origin 和 zoom，world Y 正向映射到 view Y 负向。动画需要在 Shader 文件头声明 `// @n1paper animation on`，否则不会持续调度帧。
 
 `N1*` 和 `n1_*` 为保留命名空间；不要依赖 `n1_internal_*` 或自行声明 GPU binding。PNTS v4 每点按小端序保存三个 `f32`（x、y、radius），固定 12 bytes；旧 PNTS v3 文件目前按不兼容拒绝，未自动迁移。旧 Shader API v4 源码若访问移除字段会编译失败，而非自动恢复这些数据。

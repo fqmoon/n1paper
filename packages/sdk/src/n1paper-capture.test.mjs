@@ -133,3 +133,25 @@ test('replacement/destroy 拒绝取图，销毁会结束已提交但未完成的
   await expect(pending).rejects.toThrow('destroyed');
   await expect(paper.captureImage()).rejects.toThrow('destroyed');
 });
+
+test('真实 shader 时间冻结与恢复首帧像素一致，capture 保留申请时帧', async () => {
+  const shader = `// @n1paper animation on
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+  return vec4f(f32(n1_time().x % 256u) / 255.0, f32(n1_time().y % 256u) / 255.0, 0.0, 1.0);
+}`;
+  await create([{ shaderSource: shader }]);
+  const context = paper.renderer.context;
+  const configure = vi.spyOn(context, 'configure');
+  paper.pauseAnimation();
+  const timeUs = 0x1_0000_0000 + 127;
+  await nextFrame(() => paper.setAnimationTime(timeUs));
+  expect(paper.getAnimationTime()).toBe(timeUs);
+  const saved = capture();
+  // The independent readback must retain the original shader time.
+  await nextFrame(() => paper.setAnimationTime(timeUs + 100));
+  near(Array.from(pixels(await saved).slice(0, 4)), [127, 1, 0, 255]);
+  await nextFrame(() => paper.setAnimationTime(timeUs));
+  expect(Array.from(pixels(await capture()))).toEqual(Array.from(pixels(await saved)));
+  expect(paper.renderer.context).toBe(context);
+  expect(configure).not.toHaveBeenCalled();
+});

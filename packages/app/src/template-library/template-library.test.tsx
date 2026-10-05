@@ -6,6 +6,7 @@ import { act } from 'react';
 import { page } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { PaperEvent } from 'n1paper';
 
 import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
@@ -451,4 +452,101 @@ test('预览尺寸跟随实际布局与宿主设置倍率，bitmap 的尺寸不�
       expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
     });
   } finally { document.documentElement.style.fontSize = previousFontSize; }
+});
+
+test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 canvas/context，无逐帧 readback', async () => {
+  const { N1Paper } = await import('n1paper');
+  const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
+  const create = vi.spyOn(N1Paper, 'create');
+  const shader = `// @n1paper animation on
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+  return vec4f(f32(n1_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
+}`;
+  const container = document.createElement('div');
+  document.body.append(container);
+  const value = { ...templates[0], shaderApiVersion: 7, shaderSource: shader };
+  act(() => {
+    root = createRoot(container);
+    root.render(<OverlayStackProvider><ShaderTemplateLibraryDialog open onOpenChange={() => {}} templates={[value]} wasmUrl={wasmUrl} onApply={() => {}} /></OverlayStackProvider>);
+  });
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  const paper = await create.mock.results[0].value;
+  const context = paper.renderer!.context;
+  const configure = vi.spyOn(context, 'configure');
+  const readbackMs: number[] = [];
+  const captureImage = paper.captureImage.bind(paper);
+  const capture = vi.spyOn(paper, 'captureImage').mockImplementation(async () => {
+    const started = performance.now();
+    try { return await captureImage(); }
+    finally { readbackMs.push(performance.now() - started); }
+  });
+  const card = document.querySelector<HTMLElement>('[data-template-uuid="system-1"]')!;
+  const area = card.querySelector('canvas')!.parentElement!;
+  await vi.waitFor(() => expect(card.querySelector('canvas')!.width).toBe(paper.canvas.width));
+  let renderedTime: number | undefined;
+  paper.addEventListener('frame', (event: PaperEvent) => { if (event.type === 'frame') renderedTime = event.timeUs; });
+  const initial = paper.getAnimationTime();
+  const before = capture.mock.calls.length;
+  act(() => { card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' })); });
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  expect(paper.canvas.parentElement).not.toBe(area);
+  act(() => { card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); });
+  await vi.waitFor(() => expect(paper.canvas.parentElement).toBe(area));
+  await vi.waitFor(() => expect(renderedTime).toBeGreaterThan(initial + 100000));
+  expect(capture).toHaveBeenCalledTimes(before);
+  const started = performance.now();
+  act(() => { card.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' })); });
+  const pausedTime = paper.getAnimationTime();
+  await vi.waitFor(() => expect(paper.canvas.parentElement).not.toBe(area));
+  const pauseMs = performance.now() - started;
+  expect(capture).toHaveBeenCalledTimes(before + 1);
+  expect(paper.getAnimationTime()).toBe(pausedTime);
+  const bitmapCanvas = card.querySelector('canvas')!;
+  expect(bitmapCanvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[0]).toBeCloseTo((pausedTime! % 0x1_0000_0000) % 256, -1);
+  // A frozen ordinary request still uses the paused time.
+  const frozenFrame = new Promise<void>((resolve) => {
+    const frame = () => { paper.removeEventListener('frame', frame); resolve(); };
+    paper.addEventListener('frame', frame);
+    paper.requestRender();
+  });
+  const frameStarted = performance.now();
+  await frozenFrame;
+  console.info(`Hover pause readback: ${readbackMs[readbackMs.length - 1].toFixed(1)}ms; pause confirmation including test polling: ${pauseMs.toFixed(1)}ms; ordinary frame with preview paused: ${(performance.now() - frameStarted).toFixed(1)}ms`);
+  expect(paper.getAnimationTime()).toBe(pausedTime);
+  act(() => { card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); });
+  await vi.waitFor(() => expect(paper.canvas.parentElement).toBe(area));
+  expect(capture).toHaveBeenCalledTimes(before + 1);
+  expect(paper.renderer!.context).toBe(context);
+  expect(configure).not.toHaveBeenCalled();
+  expect(create).toHaveBeenCalledOnce();
+  const backingSize = [paper.canvas.width, paper.canvas.height];
+  const previousFontSize = document.documentElement.style.fontSize;
+  try {
+    const width = area.getBoundingClientRect().width;
+    document.documentElement.style.fontSize = '20px';
+    await vi.waitFor(() => expect(area.getBoundingClientRect().width).toBeGreaterThan(width));
+    // Allow the observer to deliver the new layout size.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    expect(create).toHaveBeenCalledOnce();
+    expect([paper.canvas.width, paper.canvas.height]).toEqual(backingSize);
+    expect(paper.canvas.parentElement).toBe(area);
+  } finally { document.documentElement.style.fontSize = previousFontSize; }
+
+  const mainCanvas = document.createElement('canvas');
+  mainCanvas.style.cssText = 'width:480px;height:300px';
+  document.body.append(mainCanvas);
+  const main = await N1Paper.create({ canvas: mainCanvas, wasmUrl });
+  try {
+    const mainStarted = performance.now();
+    await new Promise<void>((resolve) => {
+      const frame = () => { main.removeEventListener('frame', frame); resolve(); };
+      main.addEventListener('frame', frame);
+      main.beginStroke({ x: 0.25, y: 0.25, radius: 0.01 });
+      main.addStrokePoint({ x: 0.75, y: 0.75, radius: 0.01 });
+      main.endStroke();
+    });
+    console.info(`Main Paper stroke-to-frame while Hover plays: ${(performance.now() - mainStarted).toFixed(1)}ms`);
+  } finally { main.destroy(); mainCanvas.remove(); }
+  await act(async () => { card.click(); });
+  expect(document.querySelector('[role="menuitem"]')).not.toBeNull();
 });
