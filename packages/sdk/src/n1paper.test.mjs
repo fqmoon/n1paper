@@ -127,6 +127,7 @@ vi.mock('./layer.ts', () => ({
     strokeCancel() { return false; }
     eraseStrokes(_x, _y, _radius) { return false; }
     eraseEnd() { return false; }
+    eraseCancel() { return false; }
     resize(width, height) {
       if (!(width > 0 && height > 0)) throw new Error('Invalid texture size');
       this.persistTex.width = width;
@@ -254,6 +255,12 @@ function editor(count = 2) {
       const changed = this.eraseEndChanged ?? this.eraseChanged ?? false;
       this.eraseChanged = false;
       this.eraseEndChanged = undefined;
+      return changed;
+    },
+    eraseCancel() {
+      calls.push(['eraseCancel']);
+      const changed = this.eraseChanged ?? false;
+      this.eraseChanged = false;
       return changed;
     },
     _renderFullRebuild: () => true,
@@ -1065,37 +1072,34 @@ test('N1Paper draw 与 erase 的 begin/add 都拒绝非法样本且不部分转�
   }
 });
 
-test('N1Paper 取消 erase 恰好 flush 一次并保留已发生的擦除', () => {
+test('N1Paper 取消 erase 恢复预览、释放状态且不提交内容事件', () => {
   const { paper, calls } = editor();
   const events = [];
-  paper._compositor.contentDirtyFrom = null;
   paper.requestRender = vi.fn();
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper._layerManager.activeLayer.eraserChanged = true;
-
   paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
   paper.addStrokePoint({ x: 0.1, y: 0.1, radius: 0.006 });
+  paper._compositor.contentDirtyFrom = null;
   paper.cancelStroke();
-
   expect(calls).toEqual([
-    ['erase', 0, 0, 0.005], ['erase', 0.1, 0.1, 0.006], ['eraseEnd'],
+    ['erase', 0, 0, 0.005], ['erase', 0.1, 0.1, 0.006], ['eraseCancel'],
   ]);
-  expect(calls.filter(([type]) => type === 'eraseEnd')).toHaveLength(1);
-  expect(calls.some(([type]) => type === 'cancel')).toBe(false);
   expect(paper.isStrokeActive).toBe(false);
   expect(paper._compositor.contentDirtyFrom).toBe(0);
-  expect(events).toEqual([{ type: 'contentchange', source: 'stroke' }]);
+  expect(events).toEqual([]);
   expect(paper.requestRender).toHaveBeenCalledTimes(3);
 });
 
-test('N1Paper destroy 通过 cancelStroke flush 活动 erase', () => {
+test('N1Paper destroy 丢弃活动 erase，不提交内容事件', () => {
   const { paper, calls } = editor();
+  const contentchange = vi.fn();
+  paper.addEventListener('contentchange', contentchange);
+  paper._layerManager.activeLayer.eraserChanged = true;
   paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
-
   paper.destroy();
-
-  expect(calls).toEqual([['erase', 0, 0, 0.005], ['eraseEnd']]);
-  expect(calls.filter(([type]) => type === 'eraseEnd')).toHaveLength(1);
+  expect(calls).toEqual([['erase', 0, 0, 0.005], ['eraseCancel']]);
+  expect(contentchange).not.toHaveBeenCalled();
   expect(paper.isStrokeActive).toBe(false);
   expect(paper.destroyed).toBe(true);
 });
@@ -1119,9 +1123,9 @@ test('N1Paper begin 成功后才激活 tool，生命周期异常仍释放活动�
   expect(paper.isStrokeActive).toBe(false);
   layer.strokeEnd.mockRestore();
 
-  vi.spyOn(layer, 'eraseEnd').mockImplementation(() => { throw new Error('erase end failed'); });
+  vi.spyOn(layer, 'eraseCancel').mockImplementation(() => { throw new Error('erase cancel failed'); });
   paper.beginStroke({ x: 0, y: 0, radius: 0.005 }, 'erase');
-  expect(() => paper.cancelStroke()).toThrow('erase end failed');
+  expect(() => paper.cancelStroke()).toThrow('erase cancel failed');
   expect(paper.isStrokeActive).toBe(false);
 });
 

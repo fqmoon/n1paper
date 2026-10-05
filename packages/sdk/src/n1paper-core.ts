@@ -49,6 +49,8 @@ export interface N1PaperCoreExports {
   _sd_timeline_redo(context: number): void;
   _sd_erase_mark(context: number, x1: number, y1: number, x2: number, y2: number, radius: number): number;
   _sd_erase_flush(context: number): number;
+  _sd_erase_cancel(context: number): number;
+  _sd_get_erase_flags(context: number): number;
   _sd_stroke_measure_points(context: number, outputLength: number): number;
   _sd_stroke_measure_strokes(context: number, outputLength: number): number;
   _sd_stroke_encode(context: number, points: number, pointsLength: number, strokes: number, strokesLength: number): number;

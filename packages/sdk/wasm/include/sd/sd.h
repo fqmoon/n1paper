@@ -97,6 +97,8 @@ extern "C"
 
     SD_API bool sd_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
     SD_API bool sd_erase_flush(StrokeContext *ctx);
+    SD_API bool sd_erase_cancel(StrokeContext *ctx);
+    SD_API const uint8_t *sd_get_erase_flags(const StrokeContext *ctx);
 
     SD_API uint32_t sd_timeline_get_visible_pos(const StrokeContext *ctx);
     SD_API void sd_timeline_undo(StrokeContext *ctx);

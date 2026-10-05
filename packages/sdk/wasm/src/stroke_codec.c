@@ -48,7 +48,7 @@ static bool finite_point(const StrokePoint *p)
 
 static bool valid_ctx(const StrokeContext *ctx)
 {
-    return ctx && ctx->timeline.gesture_pos == 0 && ctx->timeline.pos <= ctx->timeline.end;
+    return ctx && !StrokeContext_has_pending_erase(ctx) && ctx->timeline.pos <= ctx->timeline.end;
 }
 
 static bool valid_lifecycle(const Stroke *s, uint32_t end)
@@ -59,7 +59,7 @@ static bool valid_lifecycle(const Stroke *s, uint32_t end)
 static int32_t validate_model(const StrokeContext *ctx)
 {
     if (!valid_ctx(ctx))
-        return ctx && ctx->timeline.gesture_pos ? SD_STROKE_CODEC_ACTIVE_GESTURE : SD_STROKE_CODEC_INVALID_DATA;
+        return StrokeContext_has_pending_erase(ctx) ? SD_STROKE_CODEC_ACTIVE_GESTURE : SD_STROKE_CODEC_INVALID_DATA;
     uint32_t pn = StrokeContext_get_point_count(ctx), sn = StrokeContext_get_stroke_count(ctx);
     uint64_t bytes = (uint64_t)pn * POINT_STRIDE + (uint64_t)sn * STROKE_STRIDE;
     if (bytes > MAX_BYTES)
@@ -154,7 +154,7 @@ int32_t stroke_codec_decode(StrokeContext *dst, uint32_t pos, uint32_t end, cons
 {
     if (!dst)
         return SD_STROKE_CODEC_INVALID_ARGUMENT;
-    if (dst->timeline.gesture_pos != 0)
+    if (StrokeContext_has_pending_erase(dst))
         return SD_STROKE_CODEC_ACTIVE_GESTURE;
     if (pos > end)
         return SD_STROKE_CODEC_INVALID_DATA;

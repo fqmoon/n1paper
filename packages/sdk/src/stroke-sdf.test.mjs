@@ -21,8 +21,8 @@ struct TestSample {
     second: vec2f,
     radii: vec2f,
 };
-@group(0) @binding(5) var<storage, read> test_samples: array<TestSample>;
-@group(0) @binding(6) var<storage, read_write> test_distances: array<f32>;
+@group(0) @binding(6) var<storage, read> test_samples: array<TestSample>;
+@group(0) @binding(7) var<storage, read_write> test_distances: array<f32>;
 @compute @workgroup_size(64)
 fn test_segment_distances(@builtin(global_invocation_id) id: vec3u) {
     if (id.x >= arrayLength(&test_samples)) { return; }
@@ -58,8 +58,8 @@ async function sampleDistances(samples) {
         const bindings = device.createBindGroup({
             layout: pipeline.getBindGroupLayout(0),
             entries: [
-                { binding: 5, resource: { buffer: input } },
-                { binding: 6, resource: { buffer: output } },
+                { binding: 6, resource: { buffer: input } },
+                { binding: 7, resource: { buffer: output } },
             ],
         });
         const encoder = device.createCommandEncoder();

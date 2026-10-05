@@ -7,7 +7,6 @@ void Timeline_init(Timeline *tl)
 {
     tl->pos = 0;
     tl->end = 0;
-    tl->gesture_pos = 0;
 }
 
 void Timeline_clear(Timeline *tl)
@@ -17,7 +16,7 @@ void Timeline_clear(Timeline *tl)
 
 uint32_t timeline_visible_pos(const Timeline *tl)
 {
-    return tl->gesture_pos ? tl->gesture_pos : tl->pos;
+    return tl->pos;
 }
 
 bool timeline_stroke_is_visible(const Timeline *tl, uint32_t created_at, uint32_t erased_at)

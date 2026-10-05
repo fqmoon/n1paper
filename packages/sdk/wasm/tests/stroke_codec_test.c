@@ -167,9 +167,10 @@ static void test_erase_after_undo_discards_redo_branch(void)
     assert(StrokeContext_timeline_can_redo(c));
 
     assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
-    assert(a->erased_at == 2);
-    assert(b->created_at == UINT32_MAX);
-    assert(c->timeline.pos == 1 && c->timeline.end == 1);
+    assert(a->erased_at == UINT32_MAX);
+    assert(b->created_at == 2);
+    assert(c->timeline.pos == 1 && c->timeline.end == 2);
+    assert(StrokeContext_timeline_can_redo(c));
     assert(StrokeContext_erase_flush(c));
 
     assert(c->timeline.pos == 2 && c->timeline.end == 2);
@@ -182,6 +183,48 @@ static void test_erase_after_undo_discards_redo_branch(void)
     StrokeContext_timeline_redo(c);
     assert(!timeline_stroke_is_visible(&c->timeline, a->created_at, a->erased_at));
     StrokeContext_delete(c);
+}
+
+static void test_erase_cancel_preserves_content_and_redo(void)
+{
+    for (int redo_erase = 0; redo_erase < 2; redo_erase++)
+    {
+        StrokeContext *c = history();
+        if (redo_erase)
+        {
+            assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
+            assert(StrokeContext_erase_flush(c));
+        }
+        StrokeContext_timeline_undo(c);
+        Stroke before[2];
+        memcpy(before, StrokeContext_get_strokes(c), sizeof(before));
+        uint32_t pos = c->timeline.pos, end = c->timeline.end;
+        vec2 bounds[2];
+        memcpy(bounds, c->aabb, sizeof(bounds));
+        assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
+        assert(!StrokeContext_erase_mark(c, 0, 0, 0, 0, 2));
+        assert(memcmp(before, StrokeContext_get_strokes(c), sizeof(before)) == 0);
+        assert(memcmp(bounds, c->aabb, sizeof(bounds)) == 0);
+        const uint8_t *flags = StrokeContext_get_erase_flags(c);
+        assert(flags[0] == 1);
+        assert(flags[2] == 0 && flags[3] == 0); // Upload padding is deterministic.
+        assert(utarray_len(&c->pending_erase_flags) == 4);
+        assert(c->timeline.pos == pos && c->timeline.end == end);
+        assert(StrokeContext_timeline_can_redo(c));
+        assert(StrokeContext_erase_cancel(c));
+        assert(!StrokeContext_erase_cancel(c));
+        assert(!StrokeContext_erase_flush(c));
+        assert(memcmp(before, StrokeContext_get_strokes(c), sizeof(before)) == 0);
+        assert(StrokeContext_get_erase_flags(c)[0] == 0);
+        uint32_t length;
+        assert(stroke_codec_measure_strokes(c, &length) == SD_STROKE_CODEC_OK);
+        StrokeContext_timeline_redo(c);
+        assert(c->timeline.pos == end);
+        assert(StrokeContext_erase_mark(c, 0, 0, 0, 0, 2) == !redo_erase);
+        StrokeContext_clear(c);
+        assert(!StrokeContext_has_pending_erase(c));
+        StrokeContext_delete(c);
+    }
 }
 
 static void test_empty_erase_after_undo_keeps_redo_branch(void)
@@ -366,6 +409,7 @@ int main(void)
     test_capacity_and_bad_point();
     test_erase_after_undo_discards_redo_branch();
     test_empty_erase_after_undo_keeps_redo_branch();
+    test_erase_cancel_preserves_content_and_redo();
     test_spatial_index_build_and_lifecycle();
     test_spatial_index_allocation_failure_falls_back();
     test_spatial_index_prefix_survives_append();

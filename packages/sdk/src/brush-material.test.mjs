@@ -93,6 +93,7 @@ vi.mock('./layer.ts', () => ({
     strokeCancel() { return false; }
     eraseStrokes(_x, _y, _radius) { return false; }
     eraseEnd() { return false; }
+    eraseCancel() { return false; }
     _isAnimationEnabled() { return false; }
     _renderFullRebuild() { return true; }
     resize() {}

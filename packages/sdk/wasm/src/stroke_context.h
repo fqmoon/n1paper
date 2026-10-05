@@ -17,6 +17,8 @@ typedef struct StrokeContext
     UT_array strokes;
     vec2 aabb[2];
     Timeline timeline;
+    /* Transient uint8 flags, padded to four bytes for direct GPU upload. */
+    UT_array pending_erase_flags;
     SpatialIndex spatial_index;
 } StrokeContext;
 
@@ -45,6 +47,9 @@ void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, f
 
 bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius);
 bool StrokeContext_erase_flush(StrokeContext *ctx);
+bool StrokeContext_erase_cancel(StrokeContext *ctx);
+bool StrokeContext_has_pending_erase(const StrokeContext *ctx);
+const uint8_t *StrokeContext_get_erase_flags(const StrokeContext *ctx);
 void StrokeContext_recompute_aabb(StrokeContext *ctx);
 void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_t old_max);
 

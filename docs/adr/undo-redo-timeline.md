@@ -23,7 +23,6 @@
 typedef struct Timeline {
     uint32_t pos;          // 当前已提交历史位置
     uint32_t end;          // 可 redo 的末端位置
-    uint32_t gesture_pos;  // 当前擦除手势的预占位置；0 表示无手势
 } Timeline;
 ```
 
@@ -49,7 +48,7 @@ created_at <= p && p < erased_at
 
 1. 每个图层拥有自己的 `StrokeContext` 和 Timeline；Undo/Redo 仅作用于当前活动图层。
 2. `StrokeContext_concat` 是绘制提交点：它在清理 redo 分支后，为新笔画设置 `created_at = pos + 1`，再推进 `pos` 与 `end`。
-3. 擦除分为两个阶段：`erase_mark` 在移动过程中使用 `gesture_pos = pos + 1` 标记 `erased_at`，提供即时预览；`erase_flush` 在手势结束时才提交为一个历史操作。因此一次连续擦除只占用一个 Undo 步骤。
+3. 擦除分为预览与提交两个阶段：`erase_mark` 在 `StrokeContext` 内的连续 `uint8_t` flags 中累计命中，不修改正式生命周期字段、`pos`、`end` 或 redo 分支。`erase_flush` 在有效手势正常结束时先清理 redo 分支，再为命中笔画设置 `erased_at = pos + 1`，推进历史一次；`erase_cancel` 只丢弃临时标记。因此一次连续擦除只占用一个 Undo 步骤，取消不产生历史操作。
 4. Undo/Redo 只移动 `pos`，随后由 C 重算可见笔画的 AABB。发生新绘制或已生效的擦除提交时，未来区间被清理，从而截断 redo 分支。
 5. JS 只负责调用语义化的 WASM API、同步 timeline 位置/AABB/笔画元数据到 GPU、请求渲染及维护按钮和快捷键状态；不得直接修改 timeline 位置或生命周期字段。
 6. WGSL 接收 `timeline_pos` uniform，并按同一生命周期谓词过滤笔画。绘制预览和分段上下文中的临时笔画显式标记为始终可见，避免被历史过滤隐藏。
@@ -66,7 +65,9 @@ created_at <= p && p < erased_at
 
 ### 3. 擦除过程中保持实时反馈
 
-`gesture_pos` 使擦除标记能立即影响 CPU 碰撞过滤、AABB 和 GPU 可见性，但不立即推进正式历史位置；手势完成后才成为一个可撤销操作。
+flags 用于跳过已经命中的笔画，也是本次手势命中状态的唯一来源。CPU/WASM 维护连续 `uint8_t` flags，尾部补零至 4 字节对齐；JS 在新增命中后完整上传 flags 到独立 GPU storage buffer。GPU 将四个字节打包为一个 `u32` 读取，内部 helper 逐字节解包，flags 不作为公开 Shader API。`n1_stroke_erased_at()` 对待擦除笔画返回当前 `pos`，其余返回正式值，因此已有生命周期过滤继续工作，也不会显示 redo 分支中的未来笔画。
+
+擦除采样期间不复制或重新上传正式 Stroke metadata，也不修改正式 AABB；整体绘制边界允许比临时可见内容偏大。取消仅清除并完整上传 flags，恢复画面，同时保留完整 redo 分支；有效提交后才上传正式 metadata、清除 GPU flags 并重算 AABB。不保存 index vector 或派生预览笔画数组，不改变 Stroke 布局或文件格式。
 
 ### 4. 让 GPU 承担可见性选择
 
@@ -90,6 +91,7 @@ GPU 端按 `timeline_pos` 与生命周期字段过滤，无需在每次 Undo/Red
 
 * Undo/Redo 为每图层独立历史，绘制一笔和一次有效擦除手势各撤销一次。
 * Undo/Redo 的核心状态变更为 O(1)，但每次移动位置都需要重算可见笔画的整体 AABB；这符合当前数据规模与正确性优先级。
-* 新操作发生在 Undo 之后时，C 会失效化未来分支中的生命周期字段；因此调用方必须完整上传 strokes 元数据，不能只上传新笔画或命中的笔画。
+* 新操作在 Undo 之后有效提交时，C 会失效化未来分支中的生命周期字段；因此调用方必须完整上传 strokes 元数据，不能只上传新笔画或命中的笔画。擦除采样及取消不清理未来分支。
+* Draw 与 Erase 取消均丢弃未提交预览，不发送内容变更事件；pointer cancel、双指切换、输入 reset 和销毁使用同一契约。
 * C/WASM 是历史数据和事务边界的唯一所有者；JS/App 保持渲染调度、GPU 同步、快捷键与 UI 状态职责。
-* 当前模型不支持把任意多个操作合并为一个历史项，也不适合暴露原始 `timeline.pos` 写接口。若未来需要通用批处理、事务取消或跨图层联合 Undo，必须先在 C 中引入显式 action/transaction 模型，再扩展公共 API。
+* 当前模型不支持把任意多个操作合并为一个历史项，也不适合暴露原始 `timeline.pos` 写接口。若未来需要通用批处理、任意组合操作的事务取消或跨图层联合 Undo，必须先在 C 中引入显式 action/transaction 模型，再扩展公共 API。

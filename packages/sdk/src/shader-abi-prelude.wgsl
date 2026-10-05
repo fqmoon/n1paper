@@ -78,6 +78,9 @@ struct N1InternalSpatialMetadata {
 @group(0) @binding(2) var<uniform> n1_internal_stroke_count: u32;
 @group(0) @binding(3) var<uniform> n1_internal_draw_bounds: vec4f;
 @group(0) @binding(4) var<uniform> n1_internal_timeline_position: u32;
+// Four uint8 flags per little-endian u32; Stroke metadata keeps its existing layout.
+@group(0) @binding(5) var<storage, read> n1_internal_stroke_flags: array<u32>;
+const n1_internal_stroke_flag_pending_erase: u32 = 1u;
 @group(1) @binding(0) var<uniform> n1_internal_scene: N1InternalSceneUniforms;
 @group(1) @binding(1) var<uniform> n1_internal_viewer: N1InternalViewer;
 @group(1) @binding(2) var<uniform> n1_internal_layer: N1InternalLayerUniforms;
@@ -124,7 +127,16 @@ fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds {
     return N1Bounds(value.bounds_min, value.bounds_max);
 }
 fn n1_stroke_created_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].created_at; }
-fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].erased_at; }
+fn n1_internal_stroke_flags_value(stroke: N1Stroke) -> u32 {
+    let word = n1_internal_stroke_flags[stroke.index / 4u];
+    return (word >> ((stroke.index % 4u) * 8u)) & 255u;
+}
+fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 {
+    if ((n1_internal_stroke_flags_value(stroke) & n1_internal_stroke_flag_pending_erase) != 0u) {
+        return n1_internal_timeline_position;
+    }
+    return n1_internal_strokes[stroke.index].erased_at;
+}
 fn n1_draw_bounds() -> N1Bounds { return N1Bounds(n1_internal_draw_bounds.xy, n1_internal_draw_bounds.zw); }
 fn n1_timeline_position() -> u32 { return n1_internal_timeline_position; }
 fn n1_resolution() -> vec2f { return n1_internal_scene.resolution; }

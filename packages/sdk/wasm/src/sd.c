@@ -203,6 +203,16 @@ SD_API bool sd_erase_flush(StrokeContext *ctx)
     return StrokeContext_erase_flush(ctx);
 }
 
+SD_API bool sd_erase_cancel(StrokeContext *ctx)
+{
+    return StrokeContext_erase_cancel(ctx);
+}
+
+SD_API const uint8_t *sd_get_erase_flags(const StrokeContext *ctx)
+{
+    return StrokeContext_get_erase_flags(ctx);
+}
+
 SD_API uint32_t sd_timeline_get_visible_pos(const StrokeContext *ctx)
 {
     return StrokeContext_timeline_get_visible_pos(ctx);

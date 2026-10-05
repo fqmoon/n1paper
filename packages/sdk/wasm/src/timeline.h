@@ -8,7 +8,6 @@
 typedef struct Timeline {
     uint32_t pos;          // undo/redo 当前位置
     uint32_t end;          // 已提交的最大位置
-    uint32_t gesture_pos;  // 已实际命中的擦除手势位置, 0 = 尚无有效擦除
 } Timeline;
 
 void Timeline_init(Timeline *tl);

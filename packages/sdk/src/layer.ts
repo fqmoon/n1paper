@@ -688,47 +688,36 @@ export class Layer {
 
         this._lastEraserPoint = { x: worldX, y: worldY };
 
-        if (erased) {
-            this._syncTimelinePos();
-            // Full GPU buffer update with modified stroke erased_at
-            const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
-
-            if (strokeCount > 0) {
-                const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
-                const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
-
-                const strokeAABB = exports.sd_get_aabb(this._wasmCtx);
-                const aabbView = new Float32Array(exports.HEAPU8.buffer, strokeAABB, 4);
-
-                this.renderContext.getStrokesGpuObj().writeAllStrokes(strokesData, strokeCount);
-                this.renderContext.getStrokesGpuObj().writeAabb(aabbView);
-            } else {
-                this.renderContext.getStrokesGpuObj().clear();
-            }
-        }
+        if (erased) this._writeEraseFlags();
         return erased;
     }
 
-    /** Flushes all marks as one history operation and resets the erase segment. */
-    eraseEnd() {
-        this._assertAlive();
-        const before = this._getTimelinePosition();
-        this._lastEraserPoint = null;
+    private _writeEraseFlags(): void {
         const exports = this.wasmModule.instance.exports;
-        if (exports.sd_erase_flush(this._wasmCtx)) {
-            // 提交后同步完整笔画数据与边界；旧 redo 分支已在首次命中时清理。
-            const strokeCount = exports.sd_get_stroke_count(this._wasmCtx);
-            if (strokeCount > 0) {
-                const strokesPtr = exports.sd_get_strokes(this._wasmCtx);
-                const strokesData = new Uint8Array(exports.HEAPU8.buffer, strokesPtr, strokeCount * this._sizeofStroke);
-                const aabbPtr = exports.sd_get_aabb(this._wasmCtx);
-                const aabbView = new Float32Array(exports.HEAPU8.buffer, aabbPtr, 4);
-                this.renderContext.getStrokesGpuObj().writeAllStrokes(strokesData, strokeCount);
-                this.renderContext.getStrokesGpuObj().writeAabb(aabbView);
-            }
-            this._syncTimelinePos();
-        }
-        return this._getTimelinePosition() !== before;
+        const count = exports.sd_get_stroke_count(this._wasmCtx);
+        const pointer = exports.sd_get_erase_flags(this._wasmCtx);
+        const byteLength = Math.ceil(count / 4) * 4;
+        this.renderContext.getStrokesGpuObj().writeEraseFlags(pointer && byteLength
+            ? new Uint8Array(exports.HEAPU8.buffer, pointer, byteLength)
+            : new Uint8Array(Math.max(4, byteLength)));
+    }
+
+    /** Commits pending marks as one history operation and resets the erase segment. */
+    eraseEnd(): boolean {
+        this._assertAlive();
+        this._lastEraserPoint = null;
+        const changed = Boolean(this.wasmModule.instance.exports.sd_erase_flush(this._wasmCtx));
+        if (changed) this._writeHistoryStrokesAndBounds();
+        return changed;
+    }
+
+    /** Discards the preview without modifying committed content or Undo/Redo. */
+    eraseCancel(): boolean {
+        this._assertAlive();
+        this._lastEraserPoint = null;
+        const changed = Boolean(this.wasmModule.instance.exports.sd_erase_cancel(this._wasmCtx));
+        if (changed) this._writeEraseFlags();
+        return changed;
     }
 
     /** Commits any in-progress gesture and reports whether history changed. */

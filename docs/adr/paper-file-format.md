@@ -70,7 +70,7 @@ APP JSON 的图层清单示例（仅示范三层，图层数量不受此示例�
 
 `id` 是图层在该 PAPER 文档中的稳定身份，`enabled` 是持久化的合成开关，`containerIndex` 是包含描述块的直接物理 payload 索引；描述块固定为 0，因此图层容器从 1 开始，而非文件字节偏移。读取方必须验证每个 ID 和索引唯一、enabled 类型有效、索引存在且不指向描述块，并且 `layers` 数组与实际直接子图层容器 payload 集合一一对应。
 
-图层 JSON 必须包含顶层 `timeline` 对象，其中 `pos` 和 `end` 为 `u32` 且 `pos <= end`；未知属性忽略，`gesture_pos` 不写入文件。
+图层 JSON 必须包含顶层 `timeline` 对象，其中 `pos` 和 `end` 为 `u32` 且 `pos <= end`；未知属性忽略，擦除临时 flags 不写入文件。
 
 图层 JSON 的 `points`、`strokes` 描述必须分别声明物理 payload 的 `chunk` 索引和正整数数据 `version`。版本 0 无效。当前 PNTS 为 v4，STRK 为 v1；读取方分别要求对应的精确版本，其他版本报告不兼容。两类记录均使用小端序；PNTS v4 每点按 IEEE 754 `f32` 保存 x、y 和最终 world-space radius，为 12 字节记录；STRK v1 为 16 字节权威状态记录。这些布局由 Stroke codec 校验。旧 PNTS v3 包含额外原始输入字段，当前不提供自动迁移，导入时报告版本不兼容；旧 Shader API v4 源码若访问已移除字段也需要手动迁移。
 

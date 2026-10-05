@@ -44,6 +44,8 @@ CPU/WASM eraser 使用 Point 的 world-space 位置与最终半径作为 referen
 
 `n1_stroke_count()` 返回当前 draw 可访问的 Stroke 数量，每个 Stroke 有连续的 Point range；index 不代表 GPU 地址。当前 Layer 级 full-rebuild 路径下，该 draw 在静态时包含 history，绘制时包含 history 与 active stroke（仍由生命周期字段决定哪些 Stroke 有效）。`n1_stroke_bounds()`、`n1_draw_bounds()` 是 Host 按 Point 半径计算的参考 bounds；Layer 的 render bounds 静态时取 history AABB，绘制时取 history AABB ∪ active stroke AABB。每个 Layer 都由 fullscreen stage 输出完整累计图像；默认 Stroke Shader 只在参考 bounds 外扩两个像素的区域内评估 BVH/SDF，以保留 gradient `fwidth(min_distance)` 的 derivative guard；在参考 bounds 外扩一个像素的可见范围之外，计算 derivative 后透传 previous image。实现依据见 [fragment bounds 内的 gradient AA](../../../docs/adr/gradient-aa-with-fragment-bounds.md)。自定义 Shader 可自行决定如何使用 bounds；Host 不裁剪 fragment，因此 bounds 外的 image-space 效果可以输出。局部效果若超出 Stroke 几何边界，需由 Shader 自行处理计算范围；自动推导范围的 material `influence` 尚未实现。渲染架构决策见 [完整 Layer 输入与 full-rebuild](../../../docs/adr/full-layer-rebuild.md)。
 
+`n1_stroke_erased_at()` 返回渲染用的有效擦除时间：待擦除时返回当前 timeline position，否则返回正式 `erased_at`。因此已有生命周期过滤会自动隐藏擦除预览，取消清 flags 后恢复；正式历史仅在正常结束时提交。`n1_draw_bounds()` 在擦除预览期间保持手势前的正式整体边界，允许比当前可见内容偏大；提交后重新计算，单笔画几何边界不受影响。
+
 `n1_stroke_created_at()` / `n1_stroke_erased_at()` 与 `n1_timeline_position()` 用于判断可见性：`created <= position && position < erased`。`n1_resolution()` 为 render target 像素尺寸；`n1_time()` 是当前 render frame 的 Unix epoch microsecond，编码为低/高 `u32`；`n1_viewer()` 返回 world-space origin 和 zoom，world Y 正向映射到 view Y 负向。动画需要在 Shader 文件头声明 `// @n1paper animation on`，否则不会持续调度帧。
 
 `N1*` 和 `n1_*` 为保留命名空间；不要依赖 `n1_internal_*` 或自行声明 GPU binding。PNTS v4 每点按小端序保存三个 `f32`（x、y、radius），固定 12 bytes；旧 PNTS v3 文件目前按不兼容拒绝，未自动迁移。旧 Shader API v4 源码若访问移除字段会编译失败，而非自动恢复这些数据。

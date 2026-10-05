@@ -657,7 +657,7 @@ export class N1Paper {
     this._inputStroke('strokeDrawing', sample, this._activeTool);
   }
 
-  /** Commits the active Draw or Erase gesture as one history operation. */
+  /** Commits the active Draw or Erase gesture; an effective commit replaces the Redo branch. */
   endStroke() {
     const type = this._activeTool;
     if (type === null) throw new Error('No active stroke');
@@ -671,19 +671,18 @@ export class N1Paper {
   }
 
   /**
-   * Discards a Draw preview, but flushes already-applied Erase marks as history.
-   * Erase cancellation is not rollback; see docs/hardening/stroke-cancel-semantics.md.
+   * Discards the active Draw or Erase preview without modifying content or Undo/Redo.
+   * Restores the displayed content without emitting a contentchange event.
    */
   cancelStroke() {
     const type = this._activeTool;
     if (type === null) throw new Error('No active stroke');
     const layer = this._activeRuntimeLayer();
     let changed;
-    try { changed = type === 'draw' ? layer.strokeCancel() : layer.eraseEnd(); }
+    try { changed = type === 'draw' ? layer.strokeCancel() : layer.eraseCancel(); }
     finally { this._activeTool = null; }
     if (type === 'draw' || changed) this._invalidateLayer(layer);
     this.requestRender();
-    if (changed) this._dispatchEvent('contentchange', 'stroke');
   }
 
   private _inputStroke(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample, type: ToolType): void {

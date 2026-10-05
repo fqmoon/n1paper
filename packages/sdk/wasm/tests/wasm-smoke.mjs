@@ -40,9 +40,13 @@ const strokeTimeline = (ctx, index) => {
     return { createdAt: view.getUint32(size - 8, true), erasedAt: view.getUint32(size - 4, true) };
 };
 const isStrokeVisible = (ctx, index) => {
-    const { createdAt, erasedAt } = strokeTimeline(ctx, index);
+    const size = e.sd_sizeof_stroke();
+    const view = new DataView(u8().buffer, e.sd_get_stroke_at(ctx, index), size);
+    const createdAt = view.getUint32(size - 8, true);
+    const erasedAt = view.getUint32(size - 4, true);
     const pos = e.sd_timeline_get_visible_pos(ctx);
-    return createdAt <= pos && erasedAt > pos;
+    const flags = e.sd_get_erase_flags(ctx);
+    return createdAt <= pos && erasedAt > pos && (!flags || !u8()[flags + index]);
 };
 const addEraseStroke = (ctx, x) => {
     e.sd_clear_strokecontext(drawing);
@@ -111,11 +115,11 @@ if (!e.sd_erase_mark(multiStrokeErase, -1, 0, 1, 0, 0.1)
     throw new Error('WASM multi-segment erase missed a stroke');
 }
 if (e.sd_timeline_get_pos(multiStrokeErase) !== 2 || e.sd_timeline_get_end(multiStrokeErase) !== 2
-    || e.sd_timeline_get_visible_pos(multiStrokeErase) !== 3
-    || ![0, 1].every((i) => strokeTimeline(multiStrokeErase, i).erasedAt === 3)) {
+    || e.sd_timeline_get_visible_pos(multiStrokeErase) !== 2
+    || ![0, 1].every((i) => strokeTimeline(multiStrokeErase, i).erasedAt === 0xFFFFFFFF && !isStrokeVisible(multiStrokeErase, i))) {
     throw new Error('WASM erase gesture did not mark both strokes at one timeline position');
 }
-// SDK eraser cancel also routes through this flush; that route is covered by SDK tests.
+// Only normal gesture end flushes pending marks into history.
 if (!e.sd_erase_flush(multiStrokeErase)
     || e.sd_timeline_get_pos(multiStrokeErase) !== 3 || e.sd_timeline_get_end(multiStrokeErase) !== 3
     || e.sd_erase_flush(multiStrokeErase)
@@ -167,8 +171,8 @@ if (!e.sd_erase_mark(eraseUndoPartial, -1, 0, 11, 0, 0.1) || !e.sd_erase_flush(e
 e.sd_timeline_undo(eraseUndoPartial);
 if (!e.sd_erase_mark(eraseUndoPartial, -1, 0, 1, 0, 0.1)
     || isStrokeVisible(eraseUndoPartial, 0) || !isStrokeVisible(eraseUndoPartial, 1)
-    || strokeTimeline(eraseUndoPartial, 1).erasedAt !== 0xFFFFFFFF
-    || e.sd_timeline_can_redo(eraseUndoPartial)
+    || strokeTimeline(eraseUndoPartial, 1).erasedAt !== 3
+    || !e.sd_timeline_can_redo(eraseUndoPartial)
     || !e.sd_erase_flush(eraseUndoPartial)
     || e.sd_erase_flush(eraseUndoPartial)
     || e.sd_timeline_get_pos(eraseUndoPartial) !== 3
@@ -205,6 +209,32 @@ if (e.sd_erase_mark(delayedErase, 20, 0, 21, 0, 0.1)
     throw new Error('WASM delayed multi-hit erase did not commit exactly one operation');
 }
 
+// Cancellation preserves both a future Draw and a future Erase branch through the C ABI.
+for (const redoErase of [false, true]) {
+    const ctx = newEraseFixture();
+    if (redoErase) {
+        e.sd_erase_mark(ctx, -1, 0, 11, 0, 0.1);
+        e.sd_erase_flush(ctx);
+    }
+    e.sd_timeline_undo(ctx);
+    const pos = e.sd_timeline_get_pos(ctx);
+    const end = e.sd_timeline_get_end(ctx);
+    const length = e.sd_get_stroke_count(ctx) * e.sd_sizeof_stroke();
+    const before = u8().slice(e.sd_get_strokes(ctx), e.sd_get_strokes(ctx) + length);
+    if (!e.sd_erase_mark(ctx, -1, 0, 1, 0, 0.1) || isStrokeVisible(ctx, 0)
+        || !e.sd_timeline_can_redo(ctx) || e.sd_timeline_get_visible_pos(ctx) !== pos
+        || !e.sd_erase_cancel(ctx) || !isStrokeVisible(ctx, 0)
+        || e.sd_erase_cancel(ctx) || e.sd_erase_flush(ctx)
+        || e.sd_timeline_get_pos(ctx) !== pos || e.sd_timeline_get_end(ctx) !== end
+        || !before.every((byte, i) => byte === u8()[e.sd_get_strokes(ctx) + i])) {
+        throw new Error('WASM erase cancellation changed committed content or redo');
+    }
+    e.sd_timeline_redo(ctx);
+    if (e.sd_timeline_get_pos(ctx) !== end || isStrokeVisible(ctx, 0) === redoErase) {
+        throw new Error('WASM cancellation damaged redo behavior');
+    }
+}
+
 const emptyErase = newEraseFixture();
 e.sd_timeline_undo(emptyErase);
 if (e.sd_erase_mark(emptyErase, 20, 0, 21, 0, 0.1) || e.sd_erase_flush(emptyErase)
@@ -221,9 +251,12 @@ if (!e.sd_timeline_can_redo(branchErase)
     || !e.sd_erase_mark(branchErase, -1, 0, 1, 0, 0.1)) {
     throw new Error('WASM effective erase after undo setup failed');
 }
-if (strokeTimeline(branchErase, 0).erasedAt !== 2
-    || strokeTimeline(branchErase, 1).createdAt !== 0xFFFFFFFF
+if (strokeTimeline(branchErase, 0).erasedAt !== 0xFFFFFFFF
+    || strokeTimeline(branchErase, 1).createdAt !== 2
+    || !e.sd_timeline_can_redo(branchErase)
     || !e.sd_erase_flush(branchErase)
+    || strokeTimeline(branchErase, 0).erasedAt !== 2
+    || strokeTimeline(branchErase, 1).createdAt !== 0xFFFFFFFF
     || e.sd_timeline_get_pos(branchErase) !== 2 || e.sd_timeline_get_end(branchErase) !== 2
     || e.sd_timeline_can_redo(branchErase)) {
     throw new Error('WASM effective erase after undo retained the old redo branch');

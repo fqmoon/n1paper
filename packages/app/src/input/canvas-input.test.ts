@@ -363,10 +363,12 @@ test('tool changes affect the next stroke, not the active stroke', () => {
   expect(paper.cancelStroke).not.toHaveBeenCalled();
 });
 
-test('cancels drawing on pointer cancellation and window blur', () => {
+test.each(['draw', 'erase'] as const)('cancels %s on pointer cancellation and window blur', (tool) => {
+  activeTool = tool;
   canvas.dispatchEvent(event('pointerdown'));
   canvas.dispatchEvent(event('pointercancel', { offsetX: 40 }));
   expect(paper.cancelStroke).toHaveBeenCalledOnce();
+  expect(paper.endStroke).not.toHaveBeenCalled();
   expect(paper.addStrokePoint).not.toHaveBeenCalled();
 
   canvas.dispatchEvent(event('pointerdown', { pointerId: 2 }));

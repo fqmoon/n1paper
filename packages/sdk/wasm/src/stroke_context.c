@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
+
+static const UT_icd erase_flag_icd = {sizeof(uint8_t), NULL, NULL, NULL};
 
 #define DEFAULT_STROKE_CNT (1000)
 #define DEFAULT_STROKE_POINT_CNT (1000 * 10)
@@ -36,6 +39,7 @@ void StrokeContext_init(StrokeContext *ctx)
     utarray_reserve(&ctx->strokes, DEFAULT_STROKE_CNT);
 
     Timeline_init(&ctx->timeline);
+    utarray_init(&ctx->pending_erase_flags, &erase_flag_icd);
     SpatialIndex_init(&ctx->spatial_index);
 
     glm_aabb2d_invalidate(ctx->aabb);
@@ -48,6 +52,7 @@ void StrokeContext_deinit(StrokeContext *ctx)
 
     utarray_done(&ctx->points);
     utarray_done(&ctx->strokes);
+    utarray_done(&ctx->pending_erase_flags);
     SpatialIndex_deinit(&ctx->spatial_index);
     glm_aabb2d_invalidate(ctx->aabb);
 }
@@ -68,6 +73,7 @@ void StrokeContext_clear(StrokeContext *ctx)
 
     utarray_clear(&ctx->points);
     utarray_clear(&ctx->strokes);
+    utarray_clear(&ctx->pending_erase_flags);
     SpatialIndex_clear(&ctx->spatial_index);
     Timeline_clear(&ctx->timeline);
     glm_aabb2d_invalidate(ctx->aabb);
@@ -228,82 +234,68 @@ void StrokeContext_clean_stale_range(StrokeContext *ctx, uint32_t old_c, uint32_
     }
 }
 
+bool StrokeContext_has_pending_erase(const StrokeContext *ctx)
+{
+    if (!ctx) return false;
+    for (uint32_t i = 0; i < utarray_len(&ctx->pending_erase_flags); i++)
+        if (*(uint8_t *)utarray_eltptr(&ctx->pending_erase_flags, i)) return true;
+    return false;
+}
+
+const uint8_t *StrokeContext_get_erase_flags(const StrokeContext *ctx)
+{
+    return utarray_front(&ctx->pending_erase_flags);
+}
+
 bool StrokeContext_erase_mark(StrokeContext *ctx, float x1, float y1, float x2, float y2, float radius)
 {
-    if (!ctx)
-        return false;
-
-    Timeline *tl = &ctx->timeline;
-    bool erased_any = false;
-    uint32_t stroke_count = utarray_len(&ctx->strokes);
-
-    for (uint32_t i = 0; i < stroke_count; i++)
+    if (!ctx) return false;
+    uint32_t count = utarray_len(&ctx->strokes);
+    /* Allocate before changing flags; new slots are zero-initialized. */
+    utarray_resize(&ctx->pending_erase_flags, (count + 3u) & ~3u);
+    bool changed = false;
+    for (uint32_t i = 0; i < count; i++)
     {
-        Stroke *stroke = (Stroke *)utarray_eltptr(&ctx->strokes, i);
-
-        if (timeline_stroke_is_stale(tl, stroke->created_at))
+        uint8_t *flag = utarray_eltptr(&ctx->pending_erase_flags, i);
+        Stroke *stroke = utarray_eltptr(&ctx->strokes, i);
+        if (*flag || !timeline_stroke_is_visible(&ctx->timeline, stroke->created_at, stroke->erased_at))
             continue;
-        if (!timeline_stroke_is_visible(tl, stroke->created_at, stroke->erased_at))
-            continue;
-        if (check_stroke_segment_collision(ctx, stroke, tl, x1, y1, x2, y2, radius))
+        if (check_stroke_segment_collision(ctx, stroke, &ctx->timeline, x1, y1, x2, y2, radius))
         {
-            if (tl->gesture_pos == 0)
-            {
-                if (tl->pos < tl->end)
-                    StrokeContext_clean_stale_range(ctx, tl->pos, tl->end);
-                // 首次实际命中后才启用新位置，先清旧分支再写新标记。
-                tl->end = tl->pos;
-                tl->gesture_pos = tl->pos + 1;
-            }
-            stroke->erased_at = tl->gesture_pos;
-            erased_any = true;
+            *flag = 1;
+            changed = true;
         }
     }
+    return changed;
+}
 
-    if (erased_any)
-    {
-        glm_aabb2d_invalidate(ctx->aabb);
-        for (uint32_t i = 0; i < stroke_count; i++)
-        {
-            Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
-            if (timeline_stroke_is_stale(tl, s->created_at))
-                continue;
-            if (timeline_stroke_is_visible(tl, s->created_at, s->erased_at))
-                glm_aabb2d_merge(ctx->aabb, s->aabb, ctx->aabb);
-        }
-    }
-
-    return erased_any;
+bool StrokeContext_erase_cancel(StrokeContext *ctx)
+{
+    if (!ctx) return false;
+    bool changed = StrokeContext_has_pending_erase(ctx);
+    if (utarray_len(&ctx->pending_erase_flags))
+        memset(ctx->pending_erase_flags.d, 0, utarray_len(&ctx->pending_erase_flags));
+    return changed;
 }
 
 bool StrokeContext_erase_flush(StrokeContext *ctx)
 {
-    if (!ctx || ctx->timeline.gesture_pos == 0)
-        return false;
-
-    uint32_t gp = ctx->timeline.gesture_pos;
-
-    bool any_marked = false;
-    uint32_t count = utarray_len(&ctx->strokes);
-    for (uint32_t i = 0; i < count; i++)
+    if (!StrokeContext_has_pending_erase(ctx))
     {
-        Stroke *s = (Stroke *)utarray_eltptr(&ctx->strokes, i);
-        if (s->erased_at == gp)
-        {
-            any_marked = true;
-            break;
-        }
-    }
-
-    if (!any_marked)
-    {
-        ctx->timeline.gesture_pos = 0;
+        StrokeContext_erase_cancel(ctx);
         return false;
     }
-
-    ctx->timeline.pos = gp;
-    ctx->timeline.end = gp;
-    ctx->timeline.gesture_pos = 0;
+    Timeline *tl = &ctx->timeline;
+    if (tl->pos < tl->end) StrokeContext_clean_stale_range(ctx, tl->pos, tl->end);
+    uint32_t next = tl->pos + 1;
+    for (uint32_t i = 0; i < utarray_len(&ctx->pending_erase_flags); i++)
+    {
+        if (*(uint8_t *)utarray_eltptr(&ctx->pending_erase_flags, i))
+            StrokeContext_get_stroke_at(ctx, i)->erased_at = next;
+    }
+    tl->pos = next;
+    tl->end = next;
+    memset(ctx->pending_erase_flags.d, 0, utarray_len(&ctx->pending_erase_flags));
     StrokeContext_recompute_aabb(ctx);
     return true;
 }

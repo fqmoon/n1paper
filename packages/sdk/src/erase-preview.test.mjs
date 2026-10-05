@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { beforeAll, expect, test, vi } from 'vitest';
+import createWasmModule from '../wasm/build/debug/n1paper-core.js';
+import wasmUrl from '../wasm/build/debug/n1paper-core.wasm?url';
+import { Layer } from './layer.ts';
+import { WebGPURenderer } from './webgpu-renderer.ts';
+import { readTexture } from './test-support/render-harness.mjs';
+
+let wasmModule;
+beforeAll(async () => {
+    const core = await createWasmModule({ locateFile: () => wasmUrl });
+    const exports = new Proxy(core, {
+        get(target, property) { return target[`_${property}`] ?? target[property]; },
+    });
+    wasmModule = { instance: { exports } };
+});
+
+const CUSTOM_SHADER = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    for (var i = 0u; i < n1_stroke_count(); i++) {
+        let stroke = n1_stroke(i);
+        let time = n1_timeline_position();
+        if (n1_stroke_created_at(stroke) <= time && n1_stroke_erased_at(stroke) > time) {
+            return vec4f(0.0, 0.0, 0.0, 1.0);
+        }
+    }
+    return n1_previous_color(position.xy);
+}`;
+
+// Exercise the actual WASM flags, Layer uploads, both default SDF paths and a stored Material.
+test.each([
+    ['linear', false, false], ['BVH', true, false], ['custom Material', true, true],
+])('Erase preview/cancel restores real GPU pixels and redo (%s)', async (_name, indexed, custom) => {
+    const canvas = document.createElement('canvas');
+    const renderer = new WebGPURenderer(canvas);
+    await renderer.init();
+    renderer.resize(64, 64);
+    const layer = new Layer(renderer, renderer.device, renderer.context, wasmModule);
+    const e = wasmModule.instance.exports;
+    const ctx = layer._wasmCtx;
+    const draw = (x) => { layer.strokeStart(x, -0.5, 0.08); layer.strokeEnd(); };
+    const pixels = async () => {
+        renderer.beginFrame();
+        expect(layer._renderFullRebuild()).toBe(true);
+        renderer.endFrame();
+        return readTexture(renderer.device, layer.persistTex, 64, 64);
+    };
+    try {
+        if (custom) await layer.getBrushMaterial().setShaderSource(CUSTOM_SHADER);
+        draw(0.5);
+        draw(0.8);
+        layer.undo(); // Keep a future Draw in redo while previewing an erase.
+        if (indexed) {
+            expect(e.sd_spatial_rebuild(ctx)).toBe(1);
+            layer._syncSpatialIndex();
+        }
+        const before = await pixels();
+        const history = new Uint8Array(e.HEAPU8.buffer, e.sd_get_strokes(ctx), 64).slice();
+        expect(before.some((byte, i) => i % 4 === 3 && byte > 0)).toBe(true);
+        const gpu = layer.renderContext.getStrokesGpuObj();
+        const metadataUpload = vi.spyOn(gpu, 'writeAllStrokes');
+        const boundsUpload = vi.spyOn(gpu, 'writeAabb');
+        const flagsUpload = vi.spyOn(gpu, 'writeEraseFlags');
+        expect(layer.eraseStrokes(0.5, -0.5, 0.1)).toBe(true);
+        expect(layer.eraseStrokes(0.5, -0.5, 0.1)).toBe(false);
+        expect(e.sd_timeline_get_pos(ctx)).toBe(1);
+        expect(e.sd_timeline_get_end(ctx)).toBe(2);
+        expect(new Uint8Array(e.HEAPU8.buffer, e.sd_get_strokes(ctx), 64)).toEqual(history);
+        const preview = await pixels();
+        expect(preview.filter((_byte, i) => i % 4 === 3).every((alpha) => alpha === 0)).toBe(true);
+        expect(layer.eraseCancel()).toBe(true);
+        expect(layer._lastEraserPoint).toBeNull();
+        expect(await pixels()).toEqual(before);
+        expect(metadataUpload).not.toHaveBeenCalled();
+        expect(boundsUpload).not.toHaveBeenCalled();
+        expect(flagsUpload).toHaveBeenCalledTimes(2); // One complete preview upload and one cancel.
+        expect(e.sd_timeline_can_redo(ctx)).toBe(1);
+        expect(layer.redo()).toBe(true);
+        expect(layer.undo()).toBe(true);
+        // A fresh empty gesture must not connect to the cancelled segment.
+        expect(layer.eraseStrokes(0.9, -0.9, 0.01)).toBe(false);
+        expect(layer.eraseCancel()).toBe(false);
+        expect(e.sd_timeline_can_redo(ctx)).toBe(1);
+        expect(layer.eraseStrokes(0.5, -0.5, 0.1)).toBe(true);
+        expect(layer.eraseEnd()).toBe(true);
+        expect(layer.eraseEnd()).toBe(false);
+        expect(e.sd_timeline_can_redo(ctx)).toBe(0);
+        expect(await pixels()).toEqual(preview);
+        expect(layer.undo()).toBe(true);
+        expect(await pixels()).toEqual(before);
+    } finally {
+        layer.destroy();
+        renderer.destroy();
+    }
+});
+
+// Observe effective visibility across byte and u32 boundaries through the public lifecycle API.
+test('packed uint8 flags survive full uploads, buffer growth, and clearing', async () => {
+    const canvas = document.createElement('canvas');
+    const renderer = new WebGPURenderer(canvas);
+    await renderer.init();
+    renderer.resize(72, 1);
+    const layer = new Layer(renderer, renderer.device, renderer.context, wasmModule);
+    try {
+        for (let i = 0; i < 9; i++) {
+            layer.strokeStart(i / 10, 0, 0.01);
+            layer.strokeEnd();
+        }
+        await layer.getBrushMaterial().setShaderSource(`
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let stroke = n1_stroke(u32(position.x) / 8u);
+    let value = select(0.0, 1.0, n1_stroke_erased_at(stroke) <= n1_timeline_position());
+    return vec4f(value, value, value, 1.0);
+}`);
+        const gpu = layer.renderContext.getStrokesGpuObj();
+        const read = async () => {
+            renderer.beginFrame();
+            layer._renderFullRebuild();
+            renderer.endFrame();
+            return readTexture(renderer.device, layer.persistTex, 72, 1);
+        };
+        const flags = new Uint8Array([1, 0, 2, 1, 1, 128, 0, 1, 1, 0, 0, 0]);
+        gpu.writeEraseFlags(flags);
+        const pixels = await read();
+        for (let i = 0; i < 9; i++) {
+            expect(pixels[i * 8 * 4]).toBe((flags[i] & 1) ? 255 : 0);
+        }
+        // Force storage-buffer replacement and verify that the bind group follows it.
+        const expanded = new Uint8Array(1028);
+        expanded.set(flags);
+        gpu.writeEraseFlags(expanded);
+        expect(await read()).toEqual(pixels);
+        gpu.writeEraseFlags(new Uint8Array(12));
+        const cleared = await read();
+        expect(cleared.filter((_value, i) => i % 4 !== 3).every((value) => value === 0)).toBe(true);
+    } finally {
+        layer.destroy();
+        renderer.destroy();
+    }
+});
