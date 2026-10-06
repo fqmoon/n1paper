@@ -3,15 +3,19 @@
 
 # Pointer Events 采样与速度异常调查记录
 
+## 状态
+
+调查已完成。`2189101` 已引入短窗口速度估计，`141d55b` 已加入本地持久化的粗细平滑强度设置；当前速度语义、持久化边界与稳定化限制统一见 [动态笔触粗细设计](../adr/stroke-thick.md)。本文保留修复前的实验记录，作为必须处理异常时间值、保留 MOVE/coalesced 原始样本及不改用 `pointerrawupdate` 的依据。
+
 ## 目的
 
 调查鼠标/触摸板绘制中偶发的极细短线段，验证它是否由 `pointermove` 的 coalescing 引起，以及切换业务输入到 `pointerrawupdate` 是否能够消除问题。
 
-每个 Point 的输入速度为相对前一点的 viewport 位移除以经过时间，单位为 `viewport-width / second`。默认宽度随该逐段速度直接减小，速度达到 `7` 后收敛到最细宽度因子 `0.3`。因此，非零位移配合异常短的 timestamp 间隔，会直接生成一小段最细线。
+调查时，每个 Point 的输入速度为相对前一点的 viewport 位移除以经过时间，单位为 `viewport-width / second`。当时默认宽度随该逐段速度直接减小，速度达到 `7` 后收敛到最细宽度因子 `0.3`。因此，非零位移配合异常短的 timestamp 间隔，会直接生成一小段最细线。
 
 ## 实验方式
 
-现有业务路径保持不变：监听 `pointermove`，并按原始顺序展开 `getCoalescedEvents()` 的全部 Point。
+实验期间业务路径保持不变：监听 `pointermove`，并按原始顺序展开 `getCoalescedEvents()` 的全部 Point。
 
 额外监听 `pointerrawupdate`，但只记录诊断数据；它不修改业务 Pointer 状态，也不向 Stroke 写入 Point。两条诊断流都以独立的前一点计算速度，并共享 `pointerdown` 与 `pointerup` 边界点，便于比较。
 
@@ -24,7 +28,13 @@
 
 频率只计 move/raw 回调，排除 `pointerdown` 与 `pointerup`。
 
+另有仅使用普通 `pointermove` 的观测：不调用 `getCoalescedEvents()`，也不使用 `pointerrawupdate`，直接以外层事件的位置和 timestamp 计算逐段速度。
+
 ## 观测结果
+
+### 普通 `pointermove` 也出现异常时间值
+
+仅使用普通 `pointermove` 时，也观察到异常时间值导致的速度异常。这说明异常并不以展开 coalesced sample 或使用 raw 事件为前提；关闭 coalesced 或不使用 raw，仍需处理输入时间异常。本项观测未记录可补充到下表的具体间隔数值，不与 raw/coalesced 对比实验的数值混用。
 
 ### 原始与 coalesced 序列通常相同
 
@@ -83,15 +93,8 @@ average Points per batch:    1
 
 ## 结论
 
-1. 当前观测不能支持“`pointermove` coalescing 是速度异常根因”的判断。极短 timestamp 间隔可直接出现在 `pointerrawupdate` 流中。
+1. 异常时间值的处理是输入速度计算的必要要求。普通 `pointermove`、展开后的 coalesced 流与 `pointerrawupdate` 均已观察到时间异常；不能依赖关闭 coalesced 或切换事件接口来消除问题，也不能将原始逐段时间差直接视为可靠的瞬时速度依据。
 2. `pointerrawupdate` 不保证比展开后的 `pointermove` 更高频；在多数已测 Stroke 中两者 Point 集合及回调频率相同。
 3. raw 与 coalesced 偶尔会有不同的 Point 集合。改用 raw 会非确定性地改变路径采样，不能作为宽度稳定化方案。
-4. 异常的具体来源仍无法仅凭页面事件区分为硬件、OS 输入链路或浏览器输入后端；但它已在页面可见的 raw 层存在。
-5. 应保留原始位置、顺序与 timestamp，并单独定义用于宽度的稳定速度语义，而不是通过丢弃 Point 或替换事件接口解决。
-
-## 后续约束
-
-- 继续保留 `pointermove + getCoalescedEvents()` 的业务路径，确保路径保真。
-- 不得为平滑宽度而在 DOM 输入层丢弃、插值或重排原始 MOVE/coalesced sample；UP 的结束边界遵循上述新 ADR。
-- 速度/宽度稳定化需要独立定义，并明确稳定值是否替代持久化 `viewportSpeed`，以及 Material 是否可读取原始速度。
-- 若保留 raw 诊断日志，应将它视为临时观测工具，而非第二条业务输入通道。
+4. 当前观测不能支持“`pointermove` coalescing 是速度异常根因”的判断。异常的具体来源仍无法仅凭页面事件区分为硬件、OS 输入链路或浏览器输入后端。
+5. 应保留原始位置、顺序与 timestamp，在用于宽度的速度估计中处理异常时间，而不是通过丢弃 Point 或替换事件接口解决。当前短窗口估计用于稀释 timestamp jitter，并对非正时间差及非有限 timestamp 定义恢复行为；这些是已落实的处理方式，具体限制及强度 0 关闭平滑的语义见上述 ADR。
