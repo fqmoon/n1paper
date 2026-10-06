@@ -9,7 +9,7 @@ function makePaper() {
   const firstMaterial = {
     getShaderApiVersion: vi.fn(() => 8 as const),
     getShaderSource: vi.fn(() => 'material shader'),
-    setShaderSource: vi.fn(async () => undefined),
+    setShaderSource: vi.fn(async (): Promise<void> => undefined),
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: vi.fn(() => []),
   };
@@ -23,8 +23,9 @@ function makePaper() {
 }
 
 function makeEditor(target: { paperId: string; layerId: string }, dirty = false) {
+  const snapshot = { target };
   const session = {
-    getSnapshot: vi.fn(() => ({ target })),
+    getSnapshot: vi.fn(() => snapshot),
     isDirty: vi.fn(() => dirty),
     reset: vi.fn(),
   };
@@ -141,5 +142,56 @@ test('does not reset if the Editor target changes during application', async () 
   await applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 8 }, editor);
 
   expect(firstMaterial.getShaderSource).toHaveBeenCalledOnce();
+  expect(editor.session.reset).not.toHaveBeenCalled();
+});
+
+
+test.each(['layer', 'session', 'draft', 'paper'])('cancels an overwrite if %s changes while confirmation is pending', async (change) => {
+  const { firstMaterial, paper } = makePaper();
+  const target = { paperId: 'paper-1', layerId: 'layer-1' };
+  let snapshot = { target, draft: 'draft', committedSource: 'source' };
+  let resolve!: (confirmed: boolean) => void;
+  const editor = {
+    session: { getSnapshot: () => snapshot, isDirty: () => true, reset: vi.fn() }, target,
+    confirmOverwrite: () => new Promise<boolean>((done) => { resolve = done; }),
+    isCurrent: () => change !== 'paper',
+  };
+  const applying = applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 8 }, editor);
+  expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
+  if (change === 'layer') paper.layers.active = { getBrushMaterial: () => firstMaterial };
+  if (change === 'session') snapshot = { ...snapshot, target: { ...target } };
+  if (change === 'draft') snapshot = { ...snapshot, draft: 'new draft' };
+  resolve(true);
+  await expect(applying).resolves.toBe(false);
+  expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
+  expect(editor.session.reset).not.toHaveBeenCalled();
+});
+
+test('awaits confirmation and applies the selected template snapshot', async () => {
+  const { firstMaterial, paper } = makePaper();
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'layer-1' }, true);
+  let resolve!: (confirmed: boolean) => void;
+  const template = { shaderSource: 'selected', shaderApiVersion: 8 };
+  const applying = applyShaderTemplateWithEditor(paper, template, {
+    ...editor, confirmOverwrite: () => new Promise<boolean>((done) => { resolve = done; }),
+  });
+  expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
+  template.shaderSource = 'changed';
+  resolve(true);
+  await expect(applying).resolves.toBe(true);
+  expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('selected');
+  expect(editor.session.reset).toHaveBeenCalledOnce();
+});
+
+test('does not synchronize an Editor reopened on the same target during writing', async () => {
+  const { firstMaterial, paper } = makePaper();
+  let finish!: () => void;
+  firstMaterial.setShaderSource.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const editor = makeEditor({ paperId: 'paper-1', layerId: 'layer-1' });
+  const applying = applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 8 }, editor);
+  editor.session.getSnapshot.mockReturnValue({ target: { ...editor.target } });
+  finish();
+  await expect(applying).resolves.toBe(true);
+  expect(firstMaterial.setShaderSource).toHaveBeenCalledOnce();
   expect(editor.session.reset).not.toHaveBeenCalled();
 });

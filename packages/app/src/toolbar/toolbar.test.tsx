@@ -570,6 +570,8 @@ test.each(['draw', 'erase'] as const)('offers Clear Layer only in the Layer Popo
   expect(clearButton).not.toBeNull();
 
   act(() => clearButton.click());
+  expect(callbacks.onClearLayer).not.toHaveBeenCalled();
+  act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-slot="alert-dialog-action"]')!.click());
   expect(callbacks.onBeforeLayerMutation).toHaveBeenCalledOnce();
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
   expect(callbacks.onBeforeLayerMutation.mock.invocationCallOrder[0]).toBeLessThan(callbacks.onClearLayer.mock.invocationCallOrder[0]);

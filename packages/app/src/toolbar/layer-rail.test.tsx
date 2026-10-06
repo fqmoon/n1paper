@@ -7,6 +7,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../style.css';
 
+import { OverlayStackProvider } from '../components/dialog/OverlayStack';
+
 import { LayerRail, type LayerStripLayer, type LayerStripPaper } from './layer-rail';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,7 +56,7 @@ function createPaper(count = 2): FakePaper {
 
 function ControlledLayerRail({ paper, beforeMutation, onClearLayer }: { paper: LayerStripPaper; beforeMutation?: () => void; onClearLayer?: () => void }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
-  return <LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} onClearLayer={onClearLayer} />;
+  return <OverlayStackProvider><LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} onClearLayer={onClearLayer} /></OverlayStackProvider>;
 }
 
 function createLayerRail(paper = createPaper(), beforeMutation?: () => void, options: { parent?: HTMLElement; onClearLayer?: () => void } = {}) {
@@ -254,23 +256,23 @@ test('switching layers preserves button nodes and the original anchor throughout
 });
 
 test('deleting a layer immediately unmounts both popovers before the removed anchor can be positioned', () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   const { strip, paper } = createLayerRail(createPaper(2));
   act(() => layerButtons(strip)[0].click());
   openColorPopover();
   expect(colorPopover()).not.toBeNull();
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  acceptLayerConfirmation();
   expect(paper.layers.active.id).toBe('layer-2');
   expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
   expect(document.querySelector('[data-slot="layer-color-popover"]')).toBeNull();
 });
 
 test('a failed layer deletion preserves the open panel and reports the error', () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   const { strip, paper } = createLayerRail(createPaper(2));
   vi.spyOn(paper.layers, 'remove').mockImplementation(() => { throw new Error('Remove failed'); });
   act(() => layerButtons(strip)[0].click());
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  acceptLayerConfirmation();
   expect(paper.layers.items).toHaveLength(2);
   expect(openPopover()).not.toBeNull();
   expect(openPopover()?.querySelector('[role="alert"]')?.textContent).toBe('Remove failed');
@@ -621,7 +623,6 @@ test('active and disabled visual state is preserved', () => {
 });
 
 test('adds and deletes through the SDK, following activation and fallback', () => {
-  const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
   const paper = createPaper(3);
   const { strip } = createLayerRail(paper);
   act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
@@ -631,21 +632,21 @@ test('adds and deletes through the SDK, following activation and fallback', () =
   expect(openPopover()).toBeNull();
   act(() => layerButtons(strip).find((button) => button.textContent === '2')!.click());
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 2"]')!.click());
+  acceptLayerConfirmation();
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-3', 'layer-4']);
   expect(paper.layers.active.id).toBe('layer-3');
-  expect(confirmation).toHaveBeenCalledWith('确定删除当前图层？此操作不可撤销！');
   expect(openPopover()).toBeNull();
 });
 
 test('cancelling layer deletion preserves the layer and open popover without starting a mutation', () => {
-  const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const beforeMutation = vi.fn();
   const paper = createPaper(2);
   const remove = vi.spyOn(paper.layers, 'remove');
   const { strip } = createLayerRail(paper, beforeMutation);
   act(() => layerButtons(strip)[0].click());
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  expect(confirmation).toHaveBeenCalledWith('确定删除当前图层？此操作不可撤销！');
+  expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
   expect(remove).not.toHaveBeenCalled();
   expect(beforeMutation).not.toHaveBeenCalled();
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2']);
@@ -729,5 +730,55 @@ test('rail pointer, long press and arrow keys no longer reorder layers', () => {
   expect(move).not.toHaveBeenCalled();
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', 'layer-3']);
   act(() => button.click());
+  expect(openPopover()).not.toBeNull();
+});
+
+function acceptLayerConfirmation() {
+  act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-slot="alert-dialog-action"]')!.click());
+}
+
+test('clear confirmation cancels without a mutation and confirms exactly once', () => {
+  const clear = vi.fn();
+  const beforeMutation = vi.fn();
+  const { strip } = createLayerRail(createPaper(2), beforeMutation, { onClearLayer: clear });
+  act(() => layerButtons(strip)[0].click());
+  const requestClear = () => act(() => Array.from(openPopover()!.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '清空图层')!.click());
+  requestClear();
+  expect(clear).not.toHaveBeenCalled();
+  expect(beforeMutation).not.toHaveBeenCalled();
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
+  expect(clear).not.toHaveBeenCalled();
+  expect(beforeMutation).not.toHaveBeenCalled();
+  expect(openPopover()).not.toBeNull();
+  requestClear();
+  acceptLayerConfirmation();
+  expect(clear).toHaveBeenCalledOnce();
+  expect(beforeMutation).toHaveBeenCalledOnce();
+});
+
+test('invalidates a layer confirmation when activation changes', () => {
+  const { strip, paper } = createLayerRail();
+  act(() => layerButtons(strip)[0].click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  const remove = vi.spyOn(paper.layers, 'remove');
+  act(() => paper.layers.activate(paper.layers.items[1]));
+  expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+test('layer confirmation has an interactive paired backdrop and restores focus after Escape', async () => {
+  const { strip, paper } = createLayerRail();
+  const trigger = layerButtons(strip)[0];
+  act(() => trigger.click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  const cancel = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!;
+  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')!;
+  expect(Number(getComputedStyle(backdrop).zIndex)).toBe(Number(getComputedStyle(dialog).zIndex) - 1);
+  expectHitTarget(cancel);
+  act(() => cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(paper.layers.items).toHaveLength(2);
   expect(openPopover()).not.toBeNull();
 });

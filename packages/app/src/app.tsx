@@ -11,6 +11,7 @@ import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
 import type { PaperCanvasController } from './components/paper-canvas';
 import { DrawingSurface } from './components/drawing-surface';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { OverlayStackProvider } from './components/dialog/OverlayStack';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
@@ -108,7 +109,9 @@ function getShaderVersionWarnings(
 export interface ShaderTemplateEditorCoordinator {
   session: ShaderTemplateEditorSession;
   target: ShaderTarget | null;
-  confirmOverwrite(): boolean;
+  confirmOverwrite(): boolean | Promise<boolean>;
+  isCurrent?(): boolean;
+  beforeApply?(): void;
 }
 
 export interface AppTemplateStore {
@@ -175,13 +178,21 @@ export async function applyShaderTemplateWithEditor(
   template: Pick<StoredShaderTemplate, 'shaderSource' | 'shaderApiVersion'>,
   editor: ShaderTemplateEditorCoordinator,
 ): Promise<boolean> {
-  const editorTarget = editor.session.getSnapshot().target;
-  const targetMatches = hasSameShaderTarget(editorTarget, editor.target);
-  if (targetMatches && editor.session.isDirty() && !editor.confirmOverwrite()) return false;
+  const snapshot = editor.session.getSnapshot();
+  const activeLayer = paper.layers.active;
+  const templateSnapshot = { shaderSource: template.shaderSource, shaderApiVersion: template.shaderApiVersion };
+  const targetMatches = hasSameShaderTarget(snapshot.target, editor.target);
+  // Session snapshots are stable until a draft, commit, or session lifetime changes.
+  const sessionUnchanged = () => editor.session.getSnapshot() === snapshot;
+  if (targetMatches && editor.session.isDirty()) {
+    if (!await editor.confirmOverwrite()) return false;
+    if (paper.layers.active !== activeLayer || !sessionUnchanged() || editor.isCurrent?.() === false) return false;
+  }
 
-  const material = await writeShaderTemplateToActiveLayer(paper, template);
+  editor.beforeApply?.();
+  const material = await writeShaderTemplateToActiveLayer(paper, templateSnapshot);
   const appliedSource = material.getShaderSource();
-  if (targetMatches && hasSameShaderTarget(editor.session.getSnapshot().target, editor.target)) {
+  if (targetMatches && sessionUnchanged() && editor.isCurrent?.() !== false) {
     editor.session.reset(appliedSource);
   }
   return true;
@@ -351,6 +362,42 @@ export function App({
 
   const shaderEditor = useShaderEditorSession({ onApply: applyShaderSource });
   const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
+  const [shaderConfirmation, setShaderConfirmation] = useState<{
+    kind: 'overwrite' | 'discard';
+    snapshot: ReturnType<typeof shaderSession.getSnapshot>;
+    binding: ShaderEditBinding | null;
+    resolve?: (confirmed: boolean) => void;
+  } | null>(null);
+
+  const shaderConfirmationFocusRef = useRef<HTMLElement | null>(null);
+
+  const shaderConfirmationIsCurrent = () => shaderConfirmation !== null
+    && shaderConfirmation.snapshot === shaderSession.getSnapshot()
+    && shaderConfirmation.binding === shaderBindingRef.current
+    && shaderConfirmation.binding?.paper === paperRef.current
+    && shaderConfirmation.snapshot.target?.paperId === workspaceSession?.currentPaper.currentPaperId
+    && isPaperReady()
+    && (shaderConfirmation.kind !== 'overwrite' || (templateLibraryOpen
+      && paperRef.current?.layers.active.id === shaderConfirmation.snapshot.target?.layerId));
+
+  useEffect(() => () => { shaderConfirmation?.resolve?.(false); }, [shaderConfirmation]);
+  useEffect(() => {
+    if (shaderConfirmation && !shaderConfirmationIsCurrent()) {
+      shaderConfirmation.resolve?.(false);
+      setShaderConfirmation(null);
+    }
+  });
+
+  const finishShaderConfirmation = (confirmed: boolean) => {
+    if (!shaderConfirmation) return;
+    const current = shaderConfirmationIsCurrent();
+    shaderConfirmation.resolve?.(confirmed && current);
+    setShaderConfirmation(null);
+    if (confirmed && current && shaderConfirmation.kind === 'discard') {
+      shaderSession.discard();
+      shaderBindingRef.current = null;
+    }
+  };
 
   const applyTemplate = async (template: LibraryShaderTemplate): Promise<ShaderTemplateApplyResult> => {
     if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
@@ -363,15 +410,18 @@ export function App({
     const activeTarget = activeLayer && paperId != null
       ? { paperId, layerId: activeLayer.id }
       : null;
-    const resettableShaderSession = shaderSession as typeof shaderSession & {
-      reset(source: string): void;
-    };
     try {
-      inputRef.current?.endActiveStroke();
       const applied = await applyShaderTemplateWithEditor(currentPaper, template, {
-        session: resettableShaderSession,
+        session: shaderSession,
+        beforeApply: () => inputRef.current?.endActiveStroke(),
         target: activeTarget,
-        confirmOverwrite: () => confirm('当前 Shader Editor 有未应用的更改，确定覆盖吗？'),
+        confirmOverwrite: () => new Promise<boolean>((resolve) => {
+          shaderConfirmationFocusRef.current = document.querySelector<HTMLElement>(`[data-template-uuid="${CSS.escape(template.uuid)}"]`);
+          setShaderConfirmation({ kind: 'overwrite', snapshot: shaderSession.getSnapshot(), binding: shaderBindingRef.current, resolve });
+        }),
+        isCurrent: () => isPaperReady() && paperRef.current === currentPaper
+          && workspaceSession?.currentPaper.currentPaperId === paperId
+          && currentPaper.layers.active === activeLayer && activeLayer.getBrushMaterial() === activeMaterial,
       });
       return { usingFallbackPipeline: applied && activeMaterial.isUsingFallbackPipeline() };
     } catch (caught) {
@@ -476,7 +526,12 @@ export function App({
     // Keep the editor mounted while its sibling save dialog is active. Both
     // dialogs listen for Escape independently, so the editor must reject the
     // same dismissal event that closes the save dialog.
-    if (saveTemplateDialogOpen) return false;
+    if (saveTemplateDialogOpen || templateLibraryOpen || shaderConfirmation) return false;
+    if (shaderSession.isDirty()) {
+      shaderConfirmationFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setShaderConfirmation({ kind: 'discard', snapshot: shaderSession.getSnapshot(), binding: shaderBindingRef.current });
+      return false;
+    }
     const closed = shaderSession.requestClose();
     if (closed) shaderBindingRef.current = null;
     return closed;
@@ -778,9 +833,7 @@ export function App({
               popoverOpen={layerPopoverOpen}
               onPopoverOpenChange={setLayerPopoverOpen}
               onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
-              onClearLayer={() => {
-                if (confirm('确定清空当前图层的全部笔画？此操作不可撤销！')) paper.clearLayer();
-              }}
+              onClearLayer={() => { paper.clearLayer(); }}
               onEditShader={openShaderWindow}
               onOpenTemplateLibrary={openTemplateLibrary}
             />}
@@ -871,6 +924,18 @@ export function App({
           onError={reportTemplateError}
         />
       )}
+      <AlertDialog open={shaderConfirmation !== null} onOpenChange={(open) => { if (!open) finishShaderConfirmation(false); }}>
+        <AlertDialogContent finalFocus={() => shaderConfirmationFocusRef.current?.isConnected ? shaderConfirmationFocusRef.current : document.querySelector<HTMLElement>('[aria-pressed="true"][aria-label^="图层 "]')}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{shaderConfirmation?.kind === 'overwrite' ? '覆盖未应用的 Shader 更改？' : '丢弃未应用的 Shader 更改？'}</AlertDialogTitle>
+            <AlertDialogDescription>{shaderConfirmation?.kind === 'overwrite' ? '应用模板将覆盖当前 Shader Editor 的未应用更改。' : '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。'}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => finishShaderConfirmation(true)}>{shaderConfirmation?.kind === 'overwrite' ? '覆盖' : '丢弃'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="workspace-loading" role="status" aria-live="polite" hidden={!loading}>
         <span className="workspace-loading-spinner" aria-hidden="true"></span>
         <span>正在处理 Paper…</span>

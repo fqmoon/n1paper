@@ -29,6 +29,7 @@ export function createShaderTemplateSnapshot(shaderSource: string, shaderApiVers
 export interface ShaderEditorSessionOptions {
   onApply?(source: string, target: ShaderTarget): void | Promise<void>;
   onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
+  /** Synchronous host policy; dirty closes are rejected when no policy is supplied. */
   confirmDiscard?(message: string): boolean;
 }
 
@@ -83,7 +84,7 @@ export class ShaderEditorSession {
   }
 
   private confirmDiscard() {
-    return this.options.confirmDiscard?.('WGSL 草稿尚未应用，确定丢弃并继续吗？') ?? window.confirm('WGSL 草稿尚未应用，确定丢弃并继续吗？');
+    return this.options.confirmDiscard?.('WGSL 草稿尚未应用，确定丢弃并继续吗？') ?? false;
   }
 
   /** Close the window without prompting, for invalidated external sessions. */

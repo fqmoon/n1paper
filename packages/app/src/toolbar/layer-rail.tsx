@@ -7,6 +7,8 @@ import { Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
+
 import { LayerPopover } from './layer-popover';
 import styles from './toolbar.module.css';
 
@@ -61,6 +63,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
   const duplicateRef = useRef(false);
   const [duplicating, setDuplicating] = useState(false);
   const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState<{ action: 'delete' | 'clear'; paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
 
   const subscribe = useCallback((onStoreChange: () => void) => {
     paper.addEventListener('contentchange', onStoreChange);
@@ -113,13 +116,26 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     });
   };
 
-  const deleteActiveLayer = () => {
-    if (layers.length <= 1) return;
-    if (!confirm('确定删除当前图层？此操作不可撤销！')) return;
+  useEffect(() => {
+    if (confirmation && (confirmation.paper !== paper || confirmation.layer !== activeLayer || !layers.includes(confirmation.layer))) {
+      setConfirmation(null);
+    }
+  }, [confirmation, paper, activeLayer, layers]);
+
+  const confirmLayerAction = () => {
+    if (!confirmation) return;
+    setConfirmation(null);
+    if (confirmation.paper !== paper || paper.layers.active !== confirmation.layer
+      || !paper.layers.items.includes(confirmation.layer) || duplicateRef.current) return;
+    if (confirmation.action === 'clear') {
+      if (onClearLayer) runMutation(onClearLayer);
+      return;
+    }
+    if (paper.layers.items.length <= 1) return;
     runMutation(() => {
       // Commit the closed state before forcing unmount; finish both before the next paint.
       flushSync(() => {
-        paper.layers.remove(activeLayer);
+        paper.layers.remove(confirmation.layer);
         onPopoverOpenChange(false);
       });
       flushSync(() => popoverActionsRef.current?.unmount());
@@ -168,9 +184,13 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
       onColorChange={(color) => runMutation(() => activeLayer.setColor(hexToU32RGBA(color)))}
       onToggleEnabled={() => runMutation(() => activeLayer.setEnabled(!activeLayer.enabled))}
       onDuplicate={() => { void duplicateActiveLayer(); }}
-      onDelete={deleteActiveLayer}
-      onClearLayer={onClearLayer ? () => { runMutation(onClearLayer); } : undefined}
-      onOpenChange={onPopoverOpenChange}
+      onDelete={() => { if (layers.length > 1 && !duplicateRef.current) setConfirmation({ action: 'delete', paper, layer: activeLayer }); }}
+      onClearLayer={onClearLayer ? () => { if (!duplicateRef.current) setConfirmation({ action: 'clear', paper, layer: activeLayer }); } : undefined}
+      onOpenChange={(open) => {
+        // Focus moves into the confirmation without dismissing its originating panel.
+        if (!open && confirmation) return;
+        onPopoverOpenChange(open);
+      }}
       onEditShader={onEditShader}
       onOpenTemplateLibrary={onOpenTemplateLibrary}
     >
@@ -220,6 +240,18 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
         </div>
         {error && !popoverOpen && <span className={styles.layerActionError} role="alert">{error}</span>}
       </div>
+      <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
+        <AlertDialogContent finalFocus={() => activeButtonRef.current}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmation?.action === 'delete' ? '删除当前图层？' : '清空当前图层？'}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmation?.action === 'delete' ? '此操作不可撤销！' : '将清空当前图层的全部笔画，此操作不可撤销！'}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirmLayerAction}>{confirmation?.action === 'delete' ? '删除' : '清空'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </LayerPopover>
   );
 }

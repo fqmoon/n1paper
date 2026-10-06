@@ -966,3 +966,79 @@ test('creates from the captured draft and closes only the save-as dialog', async
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
   expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
 });
+
+
+test('dirty Shader close asks in-app, cancels without losing draft, and confirms discard', async () => {
+  const nativeConfirm = vi.spyOn(window, 'confirm');
+  await renderReadyApp(makeStore());
+  changeEditorDraft('unapplied draft');
+  const close = document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
+  act(() => { close.focus(); close.click(); });
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+  expect(dialog.textContent).toContain('丢弃');
+  expect(Number(getComputedStyle(dialog).zIndex)).toBeGreaterThan(Number(getComputedStyle(editor).zIndex));
+  const cancel = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!;
+  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  await act(async () => {
+    cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('unapplied draft');
+  expect(editor.isConnected).toBe(true);
+  await vi.waitFor(() => expect(document.activeElement).toBe(close));
+  act(() => close.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!.click());
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull();
+  expect(nativeConfirm).not.toHaveBeenCalled();
+});
+
+test('invalidates a pending discard when the Shader draft changes', async () => {
+  await renderReadyApp(makeStore());
+  changeEditorDraft('first draft');
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+  changeEditorDraft('new draft');
+  await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('new draft');
+});
+
+
+test('template overwrite confirmation stays above the library, cancels, and applies on confirmation', async () => {
+  const store = makeStore();
+  const template = { uuid: 'overwrite-template', name: '覆盖模板', shaderSource: 'selected shader', shaderApiVersion: 8, source: 'user' as const };
+  store.listTemplates.mockReturnValue([template] as never);
+  store.initialize.mockResolvedValue([template] as never);
+  await renderReadyApp(store);
+  changeEditorDraft('unapplied draft');
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  const requestApply = async () => {
+    act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="overwrite-template"]')!.click());
+    await act(async () => {
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === '应用')!.click();
+      await Promise.resolve();
+    });
+  };
+  await requestApply();
+  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  expect(Number(getComputedStyle(dialog).zIndex)).toBeGreaterThan(Number(getComputedStyle(library).zIndex));
+  const cancel = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!;
+  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  const rect = cancel.getBoundingClientRect();
+  expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)).toBe(cancel);
+  await act(async () => {
+    cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await Promise.resolve();
+  });
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('unapplied draft');
+  expect(library.isConnected).toBe(true);
+  await vi.waitFor(() => expect(library.contains(document.activeElement)).toBe(true));
+  await requestApply();
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-slot="alert-dialog-action"]')!.click();
+    await Promise.resolve();
+  });
+  expect(mocks.material.setShaderSource).toHaveBeenCalledWith('selected shader');
+});

@@ -177,3 +177,14 @@ test('preserves the draft and baseline and exposes an asynchronous apply failure
   expect(session.getSnapshot()).toMatchObject({ draft: 'edited', committedSource: 'source' });
   expect(session.hasUnsavedChanges).toBe(true);
 });
+
+
+test('keeps a dirty session open without an injected discard policy', () => {
+  const nativeConfirm = vi.spyOn(window, 'confirm');
+  const session = new ShaderEditorSession({});
+  session.open(target, 'source');
+  session.changeDraft('draft');
+  expect(session.requestClose()).toBe(false);
+  expect(session.getSnapshot().draft).toBe('draft');
+  expect(nativeConfirm).not.toHaveBeenCalled();
+});
