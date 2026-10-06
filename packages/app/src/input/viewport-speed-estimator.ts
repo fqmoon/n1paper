@@ -27,7 +27,7 @@ export class ViewportSpeedEstimator {
 
   push(point: SpeedPoint): number {
     const current = { x: point.x, y: point.y, timestampUs: point.timestampUs };
-    const previous = this._points.at(-1);
+    const previous = this._points[this._points.length - 1];
     if (!Number.isFinite(current.timestampUs)) {
       this._points = [];
       if (this._windowUs === 0) this._speed = 0;

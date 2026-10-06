@@ -11,7 +11,6 @@ const first = {
   y: -0.1,
   pressure: -1,
   timestampUs: 1_000,
-  viewportSpeed: 0,
 };
 const second = { ...first, id: 2, x: 0.2 };
 
@@ -52,10 +51,10 @@ test('draw and erase share a stroke lifecycle while pan does not start a stroke'
 });
 
 test('locks the width for a stroke and calculates pressure/window-speed radius per sample', () => {
-  machine.pointerDown([{ ...first, pressure: 0, viewportSpeed: 100 }], 'draw');
+  machine.pointerDown([{ ...first, pressure: 0 }], 'draw');
   paper.activeBrush = { baseWidth: 0.05 };
-  machine.pointerMove([first], { ...first, x: 0.116, timestampUs: 9_000, pressure: 1, viewportSpeed: 100 });
-  machine.pointerMove([first], { ...first, x: 1.7, timestampUs: 17_000, pressure: -1, viewportSpeed: 0 });
+  machine.pointerMove([first], { ...first, x: 0.116, timestampUs: 9_000, pressure: 1 });
+  machine.pointerMove([first], { ...first, x: 1.7, timestampUs: 17_000, pressure: -1 });
   machine.pointerEnd([], 'up');
 
   expect(paper.beginStroke).toHaveBeenCalledWith({ x: first.x, y: first.y, radius: 0.004 }, 'draw');
@@ -71,12 +70,12 @@ test('erase uses the configured width without a Brush or pressure/speed effects'
   paper.activeBrush = null;
   machine.pointerDown([{ ...first, pressure: 0 }], 'erase');
   paper.activeBrush = { baseWidth: 0.1 };
-  machine.pointerMove([first], { ...first, viewportSpeed: 7, pressure: 0 });
-  machine.pointerMove([first], { ...first, viewportSpeed: 100, pressure: 1 });
+  machine.pointerMove([first], { ...first, x: 0.116, timestampUs: 9_000, pressure: 0 });
+  machine.pointerMove([first], { ...first, x: 1.7, timestampUs: 17_000, pressure: 1 });
   expect(paper.beginStroke).toHaveBeenCalledWith({ x: first.x, y: first.y, radius: 0.003 }, 'erase');
   expect(paper.addStrokePoint.mock.calls).toEqual([
-    [{ x: first.x, y: first.y, radius: 0.003 }],
-    [{ x: first.x, y: first.y, radius: 0.003 }],
+    [{ x: 0.116, y: first.y, radius: 0.003 }],
+    [{ x: 1.7, y: first.y, radius: 0.003 }],
   ]);
 });
 
@@ -93,7 +92,7 @@ test('erase never reads the active Layer Brush', () => {
 test('eraser width changes apply to the next gesture and stay locked for the current one', () => {
   machine.pointerDown([first], 'erase');
   eraserWidth = 0.007;
-  machine.pointerMove([first], { ...first, pressure: 0, viewportSpeed: 100 });
+  machine.pointerMove([first], { ...first, pressure: 0 });
   machine.pointerEnd([], 'up');
   machine.pointerDown([first], 'erase');
 
@@ -164,7 +163,7 @@ test.each(['up', 'cancel', 'second-pointer', 'disabled-layer', 'reset', 'active-
     } else if (exit === 'reset') machine.reset();
     else machine.endActiveStroke();
 
-    const next = { ...first, x: 10, timestampUs: 0, viewportSpeed: 100 };
+    const next = { ...first, x: 10, timestampUs: 0 };
     machine.pointerDown([next], 'draw');
     expect(paper.beginStroke).toHaveBeenLastCalledWith({ x: 10, y: first.y, radius: 0.01 }, 'draw');
     machine.pointerMove([next], { ...next, x: 10.008, timestampUs: 8_000 });

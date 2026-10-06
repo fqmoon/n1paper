@@ -37,11 +37,11 @@ App 为每笔 draw 独立维护估计器。窗口按时间定义。App 设置的
 
 窗口用于稀释 timestamp jitter，不承诺消除所有宽度变化：起笔或重建时间基准后的历史不足时，极短首段仍可能产生高速度；异常长间隔也仍参与真实 elapsed。原始位置、timestamp、sample 数量与顺序不因此改变，position stabilization 是独立问题。
 
-`InputPoint.viewportSpeed` 暂保留输入适配层的逐段速度接口；drawing radius 的权威速度来源是上述 stroke-local estimator。pan、双指手势及 eraser 固定半径不使用该窗口估计。
+`InputPoint` 仅携带原始位置、pressure、pointer timestamp 等输入数据，不携带派生速度；输入适配层不再计算逐段速度。drawing radius 的唯一速度来源是 `ViewportSpeedEstimator`，包括强度 0 时的相邻样本瞬时速度。pan、双指手势及 eraser 固定半径不使用该估计器。
 
 ### 2. 数据流、默认半径与 Shader ABI
 
-用于速度计算的 pointer timestamp 仅存在于 App 输入层（不等于 SDK 的 Stroke 时间或 Shader 的 render time）。App 在采样时根据位置、pointer timestamp 与当时的 viewport 计算 `viewportSpeed`，并读取 SDK 按 Layer 持有的 Brush `baseWidth`，在传入 SDK 前计算最终 world-space `radius`：
+用于速度计算的 pointer timestamp 仅存在于 App 输入层（不等于 SDK 的 Stroke 时间或 Shader 的 render time）。App 输入适配层按当时的 viewport 归一化位置并保留 pointer timestamp；drawing 交互通过 stroke-local `ViewportSpeedEstimator` 计算 `viewportSpeed`，并读取 SDK 按 Layer 持有的 Brush `baseWidth`，在传入 SDK 前计算最终 world-space `radius`：
 
 ```text
 pressureFactor = pressure == -1 ? 1 : 0.4 + 0.6 × pressure

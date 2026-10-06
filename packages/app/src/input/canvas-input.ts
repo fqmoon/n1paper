@@ -4,7 +4,7 @@
 import type { ToolType } from 'n1paper';
 
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
-import { viewportSpeed, type InputPoint } from './gesture';
+import type { InputPoint } from './gesture';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
@@ -74,21 +74,19 @@ export class CanvasInput {
     windowTarget.addEventListener('blur', this._listeners.blur);
   }
 
-  _pointFromEvent(event: PointerEvent | WheelEvent, previous: InputPoint | null = null): InputPoint {
+  _pointFromEvent(event: PointerEvent | WheelEvent): InputPoint {
     const pointerEvent = event as PointerEvent;
     const rect = this._canvas.getBoundingClientRect();
     const offsetX = Number.isFinite(event.offsetX) ? event.offsetX : event.clientX - rect.left;
     const offsetY = Number.isFinite(event.offsetY) ? event.offsetY : event.clientY - rect.top;
-    const point = {
+    return {
       id: pointerEvent.pointerId,
       type: event.type,
       x: offsetX / rect.width,
       y: -offsetY / rect.width,
       pressure: pointerEvent.pointerType === 'mouse' || pointerEvent.pressure == null ? -1 : pointerEvent.pressure,
       timestampUs: Math.round((performance.timeOrigin + event.timeStamp) * 1000),
-      viewportSpeed: 0,
     };
-    return { ...point, viewportSpeed: viewportSpeed(previous, point) };
   }
 
   _getPoints(): InputPoint[] { return [...this._pointers.values()]; }
@@ -122,7 +120,7 @@ export class CanvasInput {
     try {
       const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
       for (const sample of samples) {
-        const point = this._pointFromEvent(sample, this._pointers.get(event.pointerId) ?? null);
+        const point = this._pointFromEvent(sample);
         this._pointers.set(point.id, point);
         this._machine.pointerMove(this._getPoints(), point);
       }
