@@ -146,7 +146,7 @@ function createScene(paths, indexedCount = paths.length) {
     }
     return index;
   };
-  const topRoot = buildStrokeNode(topItems);
+  const topRoot = topItems.length > 0 ? buildStrokeNode(topItems) : INVALID_NODE;
   const heap = new Uint8Array(65536); let cursor = 64;
   const place = (data) => { const pointer = cursor; heap.set(data, pointer); cursor += (data.length + 3) & ~3; return pointer; };
   const nodeData = (nodes) => { const bytes = new Uint8Array(nodes.length * 48); nodes.forEach((node, index) => { const view = new DataView(bytes.buffer, index * 48, 48); view.setFloat32(0, node.minX, true); view.setFloat32(4, node.minY, true); view.setFloat32(8, node.maxX, true); view.setFloat32(12, node.maxY, true); view.setFloat32(16, node.radius, true); view.setUint32(20, node.left, true); view.setUint32(24, node.right, true); view.setUint32(28, node.begin, true); view.setUint32(32, node.count, true); }); return bytes; };
@@ -484,4 +484,49 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   texture.destroy();
   expect(error ? error.message : null).toBeNull();
   spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy();
+});
+
+
+test('同一 SpatialGpuObject 增长、缩短、清空及 fallback 恢复后与线性渲染一致', async () => {
+  const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
+  const renderer = new WebGPURenderer(canvas);
+  await renderer.init(); renderer.resize(WIDTH, HEIGHT);
+  const device = renderer.device;
+  const raw = new StrokesGpuObject(device, 24, 32);
+  const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
+  const view = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const color = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
+  device.queue.writeBuffer(color, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, color);
+  const small = [{ points: [[0.2, -0.3, 0.03], [0.8, -0.3, 0.03]] }];
+  const large = Array.from({ length: 9 }, (_, index) => ({
+    points: Array.from({ length: 8 }, (_, point) => [0.15 + point * 0.1, -0.1 - index * 0.1, 0.025]),
+  }));
+  const steps = [
+    { paths: small }, { paths: large }, { paths: small }, { paths: [] },
+    { paths: small, unavailable: true }, { paths: small },
+    { paths: large, indexedCount: 4 },
+  ];
+  try {
+    for (const [index, step] of steps.entries()) {
+      const scene = createScene(step.paths, step.indexedCount ?? step.paths.length);
+      scene.exports.sd_spatial_get_generation = () => index + 1;
+      if (step.unavailable) scene.exports.sd_spatial_is_available = () => 0;
+      raw.writePointRange(scene.pointData, 0);
+      raw.writeAllStrokes(scene.strokes, step.paths.length);
+      raw.writeAabb(new Float32Array([0, -1, 1, 0]));
+      spatial.setUseBvhForDebug(true);
+      spatial.sync(scene.exports, 1);
+      spatial.setQueryStrokeCount(scene.exports, 1);
+      const bvh = await pixels(renderer, raw, spatial, uniforms);
+      spatial.setUseBvhForDebug(false);
+      const brute = await pixels(renderer, raw, spatial, uniforms);
+      expect(bvh, `sync step ${index}`).toEqual(brute);
+      if (step.paths.length) expect(visiblePixelCount(bvh)).toBeGreaterThan(0);
+      else expect(visiblePixelCount(bvh)).toBe(0);
+    }
+  } finally {
+    spatial.destroy(); raw.destroy(); view.destroy(); color.destroy(); renderer.destroy();
+  }
 });

@@ -61,14 +61,14 @@ export class SpatialGpuObject {
         const available = Boolean(exports.sd_spatial_is_available(context));
         if (generation === this._generation && available === this._available) return;
 
-        this._replaceStorage('_segments', readWasmData(exports, exports.sd_spatial_get_segments(context), exports.sd_spatial_get_segment_count(context) * exports.sd_sizeof_spatial_segment()));
-        this._replaceStorage('_strokeNodes', readWasmData(exports, exports.sd_spatial_get_stroke_bvh_nodes(context), exports.sd_spatial_get_stroke_bvh_node_count(context) * exports.sd_sizeof_spatial_bvh_node()));
-        this._replaceStorage('_segmentNodes', readWasmData(exports, exports.sd_spatial_get_segment_bvh_nodes(context), exports.sd_spatial_get_segment_bvh_node_count(context) * exports.sd_sizeof_spatial_bvh_node()));
-        this._replaceStorage('_strokeLeafIndices', readWasmData(exports, exports.sd_spatial_get_stroke_leaf_indices(context), exports.sd_spatial_get_stroke_leaf_index_count(context) * 4));
-        this._replaceStorage('_strokeSegmentRoots', readWasmData(exports, exports.sd_spatial_get_stroke_segment_roots(context), exports.sd_spatial_get_stroke_segment_root_count(context) * 4));
+        let replaced = this._uploadStorage('_segments', readWasmData(exports, exports.sd_spatial_get_segments(context), exports.sd_spatial_get_segment_count(context) * exports.sd_sizeof_spatial_segment()));
+        replaced = this._uploadStorage('_strokeNodes', readWasmData(exports, exports.sd_spatial_get_stroke_bvh_nodes(context), exports.sd_spatial_get_stroke_bvh_node_count(context) * exports.sd_sizeof_spatial_bvh_node())) || replaced;
+        replaced = this._uploadStorage('_segmentNodes', readWasmData(exports, exports.sd_spatial_get_segment_bvh_nodes(context), exports.sd_spatial_get_segment_bvh_node_count(context) * exports.sd_sizeof_spatial_bvh_node())) || replaced;
+        replaced = this._uploadStorage('_strokeLeafIndices', readWasmData(exports, exports.sd_spatial_get_stroke_leaf_indices(context), exports.sd_spatial_get_stroke_leaf_index_count(context) * 4)) || replaced;
+        replaced = this._uploadStorage('_strokeSegmentRoots', readWasmData(exports, exports.sd_spatial_get_stroke_segment_roots(context), exports.sd_spatial_get_stroke_segment_root_count(context) * 4)) || replaced;
         this._generation = generation;
         this._available = available;
-        this._recreateBindGroup();
+        if (replaced) this._recreateBindGroup();
     }
 
     setQueryStrokeCount(exports: N1PaperRuntimeExports, historyContext: number): void {
@@ -108,10 +108,16 @@ export class SpatialGpuObject {
         return buffer;
     }
 
-    private _replaceStorage(name: '_segments' | '_strokeNodes' | '_segmentNodes' | '_strokeLeafIndices' | '_strokeSegmentRoots', data: Uint8Array): void {
+    private _uploadStorage(name: '_segments' | '_strokeNodes' | '_segmentNodes' | '_strokeLeafIndices' | '_strokeSegmentRoots', data: Uint8Array): boolean {
         const previous = this[name];
+        if (data.byteLength <= previous.size) {
+            // Only the current index is reachable; retained tail bytes need no clearing.
+            if (data.byteLength > 0) this._device.queue.writeBuffer(previous, 0, data as GPUAllowSharedBufferSource);
+            return false;
+        }
         this[name] = this._createStorageBuffer(data, STORAGE_MIN_SIZE[name]);
         previous.destroy();
+        return true;
     }
 
     private _createBindGroup(): GPUBindGroup {
