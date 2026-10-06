@@ -27,7 +27,7 @@ function nextFrame(action = () => paper.requestRender()) {
       paper.removeEventListener('frame', frame);
       paper.removeEventListener('rendererror', error);
     };
-    const frame = () => { cleanup(); resolve(); };
+    const frame = (event) => { cleanup(); resolve(event); };
     const error = (event) => { cleanup(); reject(event.error); };
     paper.addEventListener('frame', frame);
     paper.addEventListener('rendererror', error);
@@ -134,10 +134,10 @@ test('replacement/destroy 拒绝取图，销毁会结束已提交但未完成的
   await expect(paper.captureImage()).rejects.toThrow('destroyed');
 });
 
-test('真实 shader 时间冻结与恢复首帧像素一致，capture 保留申请时帧', async () => {
+test('动画时间冻结与恢复首帧像素一致，capture 保留申请时帧', async () => {
   const shader = `// @n1paper animation on
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
-  return vec4f(f32(n1_time().x % 256u) / 255.0, f32(n1_time().y % 256u) / 255.0, 0.0, 1.0);
+  return vec4f(f32(n1_animation_time().x % 256u) / 255.0, f32(n1_animation_time().y % 256u) / 255.0, 0.0, 1.0);
 }`;
   await create([{ shaderSource: shader }]);
   const context = paper.renderer.context;
@@ -154,4 +154,48 @@ test('真实 shader 时间冻结与恢复首帧像素一致，capture 保留申�
   expect(Array.from(pixels(await capture()))).toEqual(Array.from(pixels(await saved)));
   expect(paper.renderer.context).toBe(context);
   expect(configure).not.toHaveBeenCalled();
+});
+
+
+test('GPU 独立读取真实时间与动画时间，暂停与 seek 不控制系统时钟', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1700000000123);
+  const shader = `// @n1paper animation on
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+  let real = n1_real_time();
+  let animation = n1_animation_time();
+  return vec4f(f32(real.x % 256u), f32(real.y % 256u), f32(animation.x % 256u), 255.0) / 255.0;
+}`;
+  await create([{ shaderSource: shader }]);
+  paper.animation.pause();
+  await nextFrame(() => paper.animation.setTime(127));
+  const real = 1700000000123000;
+  near(Array.from(pixels(await capture()).slice(0, 4)), [real % 256, Math.floor(real / 0x1_0000_0000) % 256, 127, 255]);
+  now.mockReturnValue(1700000000999);
+  const frame = await nextFrame();
+  expect(frame.realTimeUs).toBe(1700000000999000);
+  expect(frame.animationTimeUs).toBe(127);
+  const nextReal = frame.realTimeUs;
+  near(Array.from(pixels(await capture()).slice(0, 4)), [nextReal % 256, Math.floor(nextReal / 0x1_0000_0000) % 256, 127, 255]);
+});
+
+test('load 与 newPaper 成功首帧动画归零，保留暂停和 FPS 配置', async () => {
+  const shader = `// @n1paper animation on
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+  return vec4f(f32(n1_animation_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
+}`;
+  await create([{ shaderSource: shader }]);
+  paper.animation.pause();
+  paper.animation.setFrameRate(30);
+  const bytes = paper.exportPaperFile();
+  for (const replace of [() => paper.importPaperFile(bytes), () => paper.newPaper({ layers: [{ shaderSource: shader }] })]) {
+    await nextFrame(() => paper.animation.setTime(127));
+    await replace();
+    const first = await nextFrame();
+    expect(first.animationTimeUs).toBe(0);
+    expect(paper.animation.getTime()).toBe(0);
+    expect(paper._animationFrameRate).toBe(30);
+    const later = await nextFrame();
+    expect(later.animationTimeUs).toBe(0);
+    near(Array.from(pixels(await capture()).slice(0, 4)), [0, 0, 0, 255]);
+  }
 });

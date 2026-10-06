@@ -106,12 +106,13 @@ test('shows the Shader API documentation in a help panel', () => {
   act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
 
   expect(help.hidden).toBe(false);
-  expect(help.textContent).toContain('Shader API v7');
+  expect(help.textContent).toContain('Shader API v8');
   expect(help.textContent).toContain('内部 fullscreen vertex stage');
   expect(help.textContent).toContain('完整累计颜色');
   expect(help.textContent).toContain('n1_previous_color(pixel_position: vec2f)');
   expect(help.textContent).toContain('n1_sample_previous(uv: vec2f)');
-  expect(help.textContent).toContain('仍按当前 v7 尝试编译');
+  expect(help.textContent).toContain('n1_real_time()');
+  expect(help.textContent).toContain('n1_animation_time()');
 });
 
 test('rejects outside presses with visual feedback instead of requesting a close', () => {

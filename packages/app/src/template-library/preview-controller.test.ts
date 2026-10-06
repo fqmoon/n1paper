@@ -17,7 +17,7 @@ function deferred<T>() {
 }
 
 function template(uuid: string, shaderSource = uuid): ShaderTemplate {
-  return { uuid, name: uuid, shaderSource, shaderApiVersion: 7, source: 'user' };
+  return { uuid, name: uuid, shaderSource, shaderApiVersion: 8, source: 'user' };
 }
 
 function mockPaper() {
@@ -28,12 +28,12 @@ function mockPaper() {
   let renderedTime: number | null = null;
   const images: ImageBitmap[] = [];
   const emit = (event: PaperEvent) => {
-    if (event.type === 'frame') renderedTime = event.timeUs;
+    if (event.type === 'frame') renderedTime = event.animationTimeUs;
     if (event.type === 'rendererror') renderedTime = null;
     for (const listener of [...(listeners.get(event.type) ?? [])]) void listener(event); };
   const material = {
     setShaderSource: vi.fn(async (next: string) => { if (source !== next) dirty = true; source = next; }),
-    getShaderApiVersion: () => 7,
+    getShaderApiVersion: () => 8,
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: () => [{ message: 'invalid WGSL', line: null, column: null }],
   };
@@ -60,7 +60,7 @@ function mockPaper() {
     requestRender: vi.fn(() => queueMicrotask(() => {
       if (!dirty) return;
       dirty = false;
-      emit({ type: 'frame', source: 'renderer', timeUs: animationTime });
+      emit({ type: 'frame', source: 'renderer', realTimeUs: Date.now() * 1000, animationTimeUs: animationTime });
     })),
   } as unknown as PreviewPaper;
   paper.animation.pause = vi.fn(() => {
@@ -252,13 +252,14 @@ test('A → B → A 各自保存实际输出时间，播放不逐帧 capture，c
   controller.sync([a, b]);
   await ready(controller, b);
   const initial = controller.get(a)!.timeUs;
+  expect(initial).toBe(0);
   const hostA = attach(controller, 'a');
   const hostB = attach(controller, 'b');
   controller.hover('a');
   await playing(mock, hostA);
   const canvas = hostA.querySelector('canvas');
   const count = mock.captureImage.mock.calls.length;
-  for (let frame = 1; frame <= 20; frame++) mock.emit({ type: 'frame', source: 'renderer', timeUs: initial + frame * 1000 });
+  for (let frame = 1; frame <= 20; frame++) mock.emit({ type: 'frame', source: 'renderer', realTimeUs: Date.now() * 1000, animationTimeUs: initial + frame * 1000 });
   expect(mock.captureImage).toHaveBeenCalledTimes(count);
   controller.hover('b');
   expect(mock.paper.animation.pause).toHaveBeenCalled();
@@ -266,7 +267,7 @@ test('A → B → A 各自保存实际输出时间，播放不逐帧 capture，c
   expect(hostB.querySelector('canvas')).toBe(canvas);
   expect(controller.get(a)!.timeUs).toBe(initial + 20000);
   expect(mock.captureImage).toHaveBeenCalledTimes(count + 1);
-  mock.emit({ type: 'frame', source: 'renderer', timeUs: initial + 7000 });
+  mock.emit({ type: 'frame', source: 'renderer', realTimeUs: Date.now() * 1000, animationTimeUs: initial + 7000 });
   controller.hover('a');
   await playing(mock, hostA);
   expect(controller.get(b)!.timeUs).toBe(initial + 7000);
@@ -335,7 +336,7 @@ test('失焦暂停，恢复不补算；rename 保留位置，更新重置，host
   controller.hover('a');
   await playing(mock, host);
   const pausedTime = controller.get(a)!.timeUs + 54321;
-  mock.emit({ type: 'frame', source: 'renderer', timeUs: pausedTime });
+  mock.emit({ type: 'frame', source: 'renderer', realTimeUs: Date.now() * 1000, animationTimeUs: pausedTime });
   window.dispatchEvent(new Event('blur'));
   await vi.waitFor(() => expect(host.querySelector('canvas')).toBeNull());
   expect(controller.get(a)!.timeUs).toBe(pausedTime);

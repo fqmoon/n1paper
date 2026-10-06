@@ -38,15 +38,15 @@ SDK 复用最后一个启用 Layer 的累计 texture，不创建额外常驻输�
 
 `frame` 事件在完整合成命令成功提交后同步发送，此时可直接取图。事件表示 `queue.submit()` 已成功调用，不表示 GPU 执行完成；取图 API 在内部处理异步 readback。
 
-`frame.timeUs` 为该次成功输出实际使用的 shader 微秒时间。默认时钟使用真实 epoch 时间；调用动画时间接口后可由 Host 指定位置。`paper.animation.getTime()` 读取当前动画时钟，不代表画面已经输出；设置位置后，旧输出在新帧成功前仍可取图。调用方判断画面复用应记录对应 shader 与成功 `frame.timeUs`，并在输出失效时清除记录。
+`frame.animationTimeUs` 与 `frame.realTimeUs` 为该次成功输出实际使用的动画微秒时间和真实 epoch 微秒时间。真实时间每次渲染独立读取系统时钟，不受 Host 控制；动画时间从 `0` 开始，只在实际播放条件满足时推进。`paper.animation.getTime()` 读取当前动画位置，不代表画面已经输出；设置位置后，旧输出在新帧成功前仍可取图。已有有效输出可直接取图；源码和动画位置相同不保证再次渲染相同，因为 Shader 可能读取真实时间。输出失效时必须清除复用记录。
 
-`paper.animation.setTime(timeUs)` 接收非负 safe integer microseconds（`0..Number.MAX_SAFE_INTEGER`），保持暂停或播放状态，使全部 Layer dirty 并请求普通帧，但不会使现存输出失效。非法位置同步拒绝，不改变时钟或输出。播放增量导致时间越界时，当前输出失效，通知 `rendererror` 并按同步渲染异常路径抛出，不发成功事件。
+`paper.animation.setTime(timeUs)` 接收非负 safe integer microseconds（`0..Number.MAX_SAFE_INTEGER`），仅设置动画位置，保持显式暂停状态，使全部 Layer dirty 并请求普通帧，但不会使现存输出失效。非法位置同步拒绝，不改变时钟或输出。播放增量导致时间越界时，当前输出失效，通知 `rendererror` 并按同步渲染异常路径抛出，不发成功事件。
 
 `paper.animation.pause()` 返回 `void`，停止持续调度但保留配置帧率，将时钟冻结到最后成功输出位置；重复暂停不改变位置。没有有效输出或新设置的位置尚未成功输出时，冻结当前时钟位置。暂停不使 Layer 缓存失效，也不请求额外渲染；已有普通渲染请求保留，并使用冻结时间。暂停可直接提交 `captureImage()`，无需等待额外输出。
 
-`paper.animation.resume()` 返回 `void`，不接收时间参数，从当前暂停位置继续，不补算暂停期间；已播放时重复恢复不重置锚点。恢复后的首个成功帧使用当前位置，再从该帧 RAF 时间推进，失败或跳过的输出不建立锚点。配置帧率为 `0` 时，显式恢复采用 `Infinity`（跟随显示器），否则沿用配置帧率。只有启用的动画 Layer 才会建立持续 source。
+`paper.animation.resume()` 返回 `void`，不接收时间参数，从当前暂停位置继续，不补算暂停期间；已播放时重复恢复不重置锚点。恢复后的首个成功帧使用当前位置，再从该帧 RAF 时间推进，失败或跳过的输出不建立锚点。恢复始终保留配置帧率。只有未显式暂停、配置 FPS 大于 `0`、存在启用的动画 Layer、页面可见且 Paper 可正常渲染时才会建立持续 source 并推进动画位置。自动条件失效时冻结，恢复条件不撤销显式暂停。
 
-停止持续调度与冻结 shader 时间仍是不同语义：`paper.animation.setFrameRate(0)` 只关闭持续帧，不能代替暂停。FPS 判断始终使用真实 RAF 时间。动画位置是 Paper 会话状态，不写入 PAPER 文件；文稿替换不隐式重置该状态。模板库继续保存每模板的会话位置与初始 epoch。
+`paper.animation.setFrameRate(0)` 关闭持续帧并自动冻结动画位置；显式暂停状态独立保存，重新设置正 FPS 不会撤销它。FPS 判断始终使用 RAF 时间。动画位置不写入 PAPER 文件；创建、新建与文稿替换成功提交时归零，加载期间不推进，加载失败保留旧位置。App 若在 SDK 提交后因存储失败回滚文稿，在已有临时快照中保存并恢复旧动画位置。模板库每模板从 `0` 开始并保存同次打开会话的独立播放位置。重命名保留播放位置；模板内容更新或重新打开模板库时归零。
 
 无 dirty 而跳过渲染时不发送事件。shader 编译失败但已使用 fallback 完成合成，仍属于成功输出；调用方可通过 material 的 fallback/diagnostics 接口判断渲染状态。
 

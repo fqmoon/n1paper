@@ -14,6 +14,7 @@ import type { CurrentPaperSession } from './current-paper-session';
 import type { PaperWorkspace } from './paper-workspace';
 
 interface EditablePaper {
+  readonly animation: { getTime(): number; setTime(timeUs: number): void };
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   /** May resolve asynchronously after installing a fresh Paper background. */
@@ -37,6 +38,7 @@ interface UsePaperWorkspaceOptions {
 type PaperSnapshot = {
   id: string;
   bytes: Uint8Array;
+  animationTimeUs: number;
 };
 
 async function createWorkspaceArchiveFromStorage(): Promise<Blob> {
@@ -71,7 +73,7 @@ export function usePaperWorkspace({
   const snapshotCurrentPaper = (): PaperSnapshot | null => {
     const id = currentPaper.currentPaperId;
     if (paperLoadState !== 'ready' || id === null) return null;
-    return { id, bytes: paper.exportPaperFile() };
+    return { id, bytes: paper.exportPaperFile(), animationTimeUs: paper.animation.getTime() };
   };
 
   const markCurrentPaperUnavailable = async () => {
@@ -89,6 +91,7 @@ export function usePaperWorkspace({
     if (runtimeChanged) {
       try {
         await paper.importPaperFile(snapshot.bytes);
+        paper.animation.setTime(snapshot.animationTimeUs);
       } catch (rollbackError) {
         await markCurrentPaperUnavailable();
         console.error('Failed to restore previous Paper', rollbackError);

@@ -20,6 +20,6 @@ fallback distance 仅用于 evaluation bounds 之外；derivative guard 使它�
 
 ## Consequences
 
-恢复默认笔画的 gradient AA，并保留局部 BVH/SDF 优化；全屏 fragment 增加少量范围判断与 derivative 工作。参考 bounds 仍是 Shader 可选择使用的优化信息，而非自定义 Shader 的能力边界；不改变 Shader API v6 或 pipeline 架构。
+恢复默认笔画的 gradient AA，并保留局部 BVH/SDF 优化；全屏 fragment 增加少量范围判断与 derivative 工作。参考 bounds 仍是 Shader 可选择使用的优化信息，而非自定义 Shader 的能力边界；不改变 Shader API 或 pipeline 架构。
 
-App 不再随附独立的“呼吸”系统模板；已保存 Paper 中的 Shader 源码仍按现有 v6 兼容规则加载。本决策不定义 material influence 或 dirty suffix。
+App 不再随附独立的“呼吸”系统模板；已保存 Paper 中的 Shader 源码仍按现有兼容规则加载。本决策不定义 material influence 或 dirty suffix。

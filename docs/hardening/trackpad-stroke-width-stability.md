@@ -29,7 +29,7 @@ SDK Point { x, y, radius }
 
 - 展开 coalesced event 时保留全部原始 sample，按原始顺序逐点处理；不能为缓解抖动而丢弃、插值或重排 sample。
 - `pointerup` endpoint 的补齐语义保持不变，包括其与最后一个 move sample 的关系。
-- SDK 仅接收 `{x, y, radius}`；不在此待办中修改 Point / PNTS v4 / Shader API v5、WASM API 或双指手势处理。
+- SDK 仅接收 `{x, y, radius}`；不在此待办中修改 Point / PNTS v4 / Shader API、WASM API 或双指手势处理。
 - App 对速度的规范化不是 trackpad 稳定性保证；后续滤波属于 App/input 层问题。
 
 ## 后续方向

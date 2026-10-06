@@ -42,15 +42,15 @@ radius = baseWidth × pressureFactor × speedFactor
 
 缺失 pressure 以 `-1` 表示；实际 pressure 必须是有限 `[0, 1]` 值，App 在计算半径时拒绝非法值。速度规范化规则为：NaN、`-Infinity` 和负值映射为 `0`，`+Infinity` 和大于 `7` 的值映射为 `7`。这是 App 的计算规则，SDK 不再根据 pressure 或速度重算半径。
 
-SDK 的 Point 仅包含 `x`、`y`、`radius`。pressure、viewportSpeed、tilt、orientation、timestamp 与 color 均不存入 Point，Shader API v7 也不能读取这些 Point 输入属性；Layer 独立持有 color 与 Material。默认 Material 的单点半径直接取 Point `radius`；Segment 使用 Exact Uneven Capsule。
+SDK 的 Point 仅包含 `x`、`y`、`radius`。pressure、viewportSpeed、tilt、orientation、timestamp 与 color 均不存入 Point，Shader API 也不能读取这些 Point 输入属性；Layer 独立持有 color 与 Material。默认 Material 的单点半径直接取 Point `radius`；Segment 使用 Exact Uneven Capsule。
 
 ### 3. Segment 几何与擦除参考
 
-当前内置默认 Shader 使用 Exact Uneven Capsule SDF：圆心沿相邻 Point 的连线移动，半径在两端值之间线性变化，形成圆盘扫掠。CPU/WASM 橡皮擦的多 Point 命中检测与该 reference geometry 一致，包括短 Segment 和包含关系的退化规则；命中后仍擦除整条 Stroke，不切割笔画。几何定义及 AA、旧 PAPER、自定义 Shader 的边界统一见 [Shader API v7](../../packages/sdk/src/shader-api.md)。
+当前内置默认 Shader 使用 Exact Uneven Capsule SDF：圆心沿相邻 Point 的连线移动，半径在两端值之间线性变化，形成圆盘扫掠。CPU/WASM 橡皮擦的多 Point 命中检测与该 reference geometry 一致，包括短 Segment 和包含关系的退化规则；命中后仍擦除整条 Stroke，不切割笔画。几何定义及 AA、旧 PAPER、自定义 Shader 的边界统一见 [Shader API](../../packages/sdk/src/shader-api.md)。
 
 此几何更新不改变本决策的速度单位、采样时确定半径或原始输入样本保留规则，也不自动替换旧 PAPER 保存的 Shader 源码。
 
-当前 PNTS v4 每点保存三个 `f32`（12 bytes），旧 PNTS v3 不自动迁移；现役 Shader API 为 v7。旧 Shader 若访问已移除的 Point 属性，需自行迁移。
+当前 PNTS v4 每点保存三个 `f32`（12 bytes），旧 PNTS v3 不自动迁移。旧 Shader 若访问已移除的 Point 属性，需自行迁移。
 
 ### 4. 输入样本边界
 
@@ -80,5 +80,5 @@ App 在采样时确定 `radius` 并写入 Point；重放、导入及 Shader 复�
 - **多端体验一致**：速度以 viewport width 为参照，避免依赖 DPI 换算和不可靠的物理尺寸。
 - **重放语义稳定**：默认 Material 与自定义 Shader 使用保存的 Point `radius`；重放时不会按当前 viewer zoom 重新解释输入速度。
 - **默认响应明确**：App 计算半径时使用 `max(0.3, 1 - normalizedSpeed × 0.1)`，速度规范化到 `[0, 7]`。
-- **接口边界明确**：PNTS v4 与 Shader API v7 仅向 Point 暴露位置和最终半径；旧格式、旧 Shader 按各自兼容规则处理，不提供已移除字段的自动恢复。
+- **接口边界明确**：PNTS v4 与 Shader API 仅向 Point 暴露位置和最终半径；旧格式、旧 Shader 按各自兼容规则处理，不提供已移除字段的自动恢复。
 - **稳定性问题仍需单独处理**：视口相对速度不等于速度滤波，也不承诺单凭该单位消除 trackpad 的宽度抖动。速度滤波属于独立的后续行为定义。

@@ -14,7 +14,7 @@
 `coverage = clamp(0.5 - min_distance / (2 * aa_width), 0, 1)`，其中
 `pixel_size = 1 / (resolution.x * viewer.zoom)`。实现背景与导数保护见
 [fragment bounds 内的 gradient AA](gradient-aa-with-fragment-bounds.md)，对外行为见
-[Shader API v7](../../packages/sdk/src/shader-api.md)。
+[Shader API](../../packages/sdk/src/shader-api.md)。
 
 这个公式等价于对**一条边界（半平面）**做 1px 宽的盒滤波。设某像素中心到笔画中心线的距离为
 `|d|`，笔画屏幕半宽为 `r`（单位像素），则：

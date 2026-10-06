@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 7 as const;
+export const SHADER_API_VERSION = 8 as const;
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
 export interface ShaderCompilationDiagnostic {

@@ -730,6 +730,7 @@ export function App({
   // adapter describes the App-owned Layers before the caller exports the fresh
   // Paper to storage.
   const editablePaper = useMemo(() => (paper ? {
+    animation: paper.animation,
     exportPaperFile: () => paper.exportPaperFile(),
     importPaperFile: (bytes: Uint8Array) => paper.importPaperFile(bytes),
     newPaper: () => paper.newPaper(newPaperOptions()),

@@ -25,6 +25,7 @@ interface MediaQueryListLike {
 }
 
 interface EditablePaper {
+  readonly animation: { getTime(): number; setTime(timeUs: number): void };
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   /** May resolve asynchronously after installing a fresh Paper background. */

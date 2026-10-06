@@ -5,7 +5,7 @@
 
 ## 当前行为与优化动机
 
-模板库共用一个 Preview Paper 和 live canvas。Hover 离开时，controller 停止持续调度，保存最近成功输出的 shader 时间，冻结时间源并调用 `captureImage()`。当前串行处理通道会等待 bitmap 返回，再切换下一个模板的 shader。因此，A 的暂停 readback 耗时会进入 B 的启动等待时间。
+模板库共用一个 Preview Paper 和 live canvas。Hover 离开时，controller 停止持续调度，保存最近成功输出的 动画时间，冻结动画时间并调用 `captureImage()`。当前串行处理通道会等待 bitmap 返回，再切换下一个模板的 shader。因此，A 的暂停 readback 耗时会进入 B 的启动等待时间。
 
 当前没有实测证据说明该等待不可接受。本项记录为待优化方向，不阻塞当前实现；若代表性设备上快速切换的等待影响浏览体验，再评估实施。
 
@@ -30,7 +30,7 @@ SDK 的 `captureImage()` 已将申请时输出复制到独立资源。按[帧通
 
 ## 额外工作与成本
 
-- 分开暂停提交与截图完成：保存实际输出时间、冻结时间源并提交复制后，允许 controller 处理最新 Hover 目标。
+- 分开暂停提交与截图完成：保存实际输出时间、冻结动画时间并提交复制后，允许 controller 处理最新 Hover 目标。
 - 判断异步截图是否仍有效：快速 A → B → A 时，A 的旧截图不能覆盖更新的截图；应以请求身份或版本判断归属，失效 bitmap 及时关闭。
 - 覆盖模板删除、源码更新、device loss 与会话关闭：迟到结果不得更新已失效 entry，也不得泄漏 bitmap 或 readback 资源。
 - 隔离截图失败：A 的 readback 失败应按其快照状态处理，不中断已开始播放的 B。

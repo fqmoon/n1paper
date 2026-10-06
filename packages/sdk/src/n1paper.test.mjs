@@ -171,7 +171,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 7,
+      shaderApiVersion: 8,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),
@@ -325,7 +325,7 @@ for (const kind of ['new', 'import']) {
       operation.release();
       await operation.pending;
       expect(paper.animation).toBe(animation);
-      expect(animation.getTime()).toBe(123456);
+      expect(animation.getTime()).toBe(0);
       expect(paper._layerManager.layers.every((layer) => layer.persistTex.width === width && layer.persistTex.height === height)).toBe(true);
       expect(events.map((event) => event.source)).toEqual(kind === 'new' ? ['new', 'new'] : ['load', 'load']);
       expect(paper.layers.active).toBe(paper.layers.items[1]);
@@ -337,6 +337,8 @@ for (const kind of ['new', 'import']) {
 
   test(`${kind} 提交前 resize 失败时保留旧集合、handles、事件和编辑能力`, async () => {
     const paper = importEditor();
+    paper.animation.setTime(987654);
+    paper.requestRender.mockClear();
     const handles = paper.layers.items;
     const previousManager = paper._layerManager;
     const events = [];
@@ -347,6 +349,7 @@ for (const kind of ['new', 'import']) {
     vi.spyOn(runtime.createdLayers[operation.before], 'resize').mockImplementationOnce(() => { throw new Error('candidate resize failed'); });
     operation.release();
     await expect(operation.pending).rejects.toThrow('candidate resize failed');
+    expect(paper.animation.getTime()).toBe(987654);
     expect(paper._layerManager).toBe(previousManager);
     expect(paper.layers.items).toEqual(handles);
     expect(previousManager.layers.every((layer) => !layer.cleaned)).toBe(true);
@@ -1176,7 +1179,7 @@ test('N1Paper importPaperFile 使用 async Promise contract', async () => {
 test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', async () => {
   const paper = importEditor();
   runtime.layerImportWarnings = [
-    { fileShaderApiVersion: 2, materialShaderApiVersion: 7 },
+    { fileShaderApiVersion: 2, materialShaderApiVersion: 8 },
   ];
 
   const result = await paper.importPaperFile(encodePaperFile({ layers: [
@@ -1187,7 +1190,7 @@ test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', asyn
   expect(result.shaderVersionWarnings).toEqual([{
     layerId: 'bottom',
     fileShaderApiVersion: 2,
-    materialShaderApiVersion: 7,
+    materialShaderApiVersion: 8,
   }]);
   expect(Object.isFrozen(result)).toBe(true);
   expect(Object.isFrozen(result.shaderVersionWarnings)).toBe(true);
@@ -1760,7 +1763,7 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
     timeline: { pos: 1, end: 2 },
     color: 0x123456ff,
     brush: { version: 2, baseWidth: 0.02 },
-    brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
+    brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: 8, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
     pointsData: new Uint8Array(12),
     strokesData: new Uint8Array(16),
   });

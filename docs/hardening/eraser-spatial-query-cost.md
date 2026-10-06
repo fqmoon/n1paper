@@ -5,7 +5,7 @@
 
 ## 状态与范围
 
-记录为后续性能 hardening，尚未接入 BVH。连续笔画 Segment 的几何漏判已修复；当前 CPU/WASM eraser 的多 Point 判定与内置默认 Shader 的 Exact Uneven Capsule reference geometry 一致，具体契约见 [Shader API v7](../../packages/sdk/src/shader-api.md)。未使用 BVH 是潜在性能瓶颈，不是已确认的正确性缺陷或交互性能问题。
+记录为后续性能 hardening，尚未接入 BVH。连续笔画 Segment 的几何漏判已修复；当前 CPU/WASM eraser 的多 Point 判定与内置默认 Shader 的 Exact Uneven Capsule reference geometry 一致，具体契约见 [Shader API](../../packages/sdk/src/shader-api.md)。未使用 BVH 是潜在性能瓶颈，不是已确认的正确性缺陷或交互性能问题。
 
 本记录关注擦除候选筛选与几何查询成本，不预先要求使用某一种空间索引，也不改变擦除整条 Stroke、固定 world-space 半径、timeline、Undo/Redo 或手势生命周期语义。
 

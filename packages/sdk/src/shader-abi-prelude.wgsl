@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader API v7 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v8 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -26,7 +26,8 @@ struct N1Viewer {
 
 struct N1InternalSceneUniforms {
     resolution: vec2f,
-    time: vec2<u32>,
+    real_time: vec2<u32>,
+    animation_time: vec2<u32>,
 };
 
 struct N1InternalViewer {
@@ -151,7 +152,8 @@ fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 {
 fn n1_draw_bounds() -> N1Bounds { return N1Bounds(n1_internal_draw_bounds.xy, n1_internal_draw_bounds.zw); }
 fn n1_timeline_position() -> u32 { return n1_internal_timeline_position; }
 fn n1_resolution() -> vec2f { return n1_internal_scene.resolution; }
-fn n1_time() -> vec2<u32> { return n1_internal_scene.time; }
+fn n1_real_time() -> vec2<u32> { return n1_internal_scene.real_time; }
+fn n1_animation_time() -> vec2<u32> { return n1_internal_scene.animation_time; }
 fn n1_viewer() -> N1Viewer {
     return N1Viewer(n1_internal_viewer.x, n1_internal_viewer.y, n1_internal_viewer.zoom);
 }

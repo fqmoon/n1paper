@@ -44,13 +44,12 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `;
 
-// Simulates an older Paper carrying its own v6 animated shader source rather
-// than referring to a currently shipped system template.
+// Exercises stale API metadata with source that still compiles against the current ABI.
 const STORED_ANIMATED_SHADER = `// @n1paper animation on
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let previous = n1_previous_color(position.xy);
-    let opacity = 0.65 + 0.35 * sin(f32(n1_time().x % 3000000u) * 0.0000020943951);
+    let opacity = 0.65 + 0.35 * sin(n1_resolution().x);
     return vec4f(previous.rgb * opacity, previous.a);
 }`;
 
@@ -685,7 +684,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).points).toEqual({ chunk: 1, version: 4 });
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).brush).toEqual({ version: 2, baseWidth: 0.025 });
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 8, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -816,7 +815,7 @@ test('Layer 文件没有 Brush 时导入默认 Brush', async () => {
         view: { left: 0, top: 0, zoom: 1 },
         timeline: { pos: 0, end: 0 },
         brushMaterial: {
-            type: 'wgsl', version: 3, shaderApiVersion: 7, shaderSource: '@fragment fn main() {}',
+            type: 'wgsl', version: 3, shaderApiVersion: 8, shaderSource: '@fragment fn main() {}',
         },
         pointsData: new Uint8Array(),
         strokesData: new Uint8Array(),
@@ -834,7 +833,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 7,
+            shaderApiVersion: 8,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),
@@ -905,7 +904,7 @@ test('Layer color uniform upload failure leaves imported state uncommitted', asy
     }
 });
 
-test('旧 Shader API 文件按 v7 编译成功并保留版本 warning', async () => {
+test('旧 Shader API 文件按 v8 编译成功并保留版本 warning', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     await source.getBrushMaterial().setShaderSource(STORED_ANIMATED_SHADER);
     const container = decodeContainer(source.exportLayerFile());
@@ -919,23 +918,46 @@ test('旧 Shader API 文件按 v7 编译成功并保留版本 warning', async ()
     try {
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 7 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 8 },
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
         expect(pipelineFactory).toHaveBeenCalledOnce();
         expect(pipelineFactory.mock.calls[0][0]).toBe(descriptor.brushMaterial.shaderSource);
-        expect(pipelineFactory.mock.calls[0][1]).toBe(7);
-        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(7);
+        expect(pipelineFactory.mock.calls[0][1]).toBe(8);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(8);
         expect(target.getBrushMaterial().getShaderSource()).toBe(STORED_ANIMATED_SHADER);
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         expect(target._strokePipeline).not.toBe(realRenderer.sdfPipeline);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(7);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(8);
     } finally {
         pipelineFactory.mockRestore();
         source.destroy();
         target.destroy();
     }
+});
+
+test('旧 n1_time 不提供 alias，旧版本仍尝试编译并保留源码与 fallback', async () => {
+    const shader = `// @n1paper animation on
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+    return vec4f(f32(n1_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
+}`;
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await source.getBrushMaterial().setShaderSource(shader);
+    const container = decodeContainer(source.exportLayerFile());
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    descriptor.brushMaterial.shaderApiVersion = 7;
+    const file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+    const target = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result.shaderVersionWarning).toEqual({ fileShaderApiVersion: 7, materialShaderApiVersion: 8 });
+        const material = target.getBrushMaterial();
+        expect(material.getShaderSource()).toBe(shader);
+        expect(material.isUsingFallbackPipeline()).toBe(true);
+        expect(material.getShaderCompilationDiagnostics().some(({ message }) => message.includes('n1_time'))).toBe(true);
+        expect(target._isAnimationEnabled()).toBe(false);
+    } finally { source.destroy(); target.destroy(); }
 });
 
 test('旧 Shader API 文件编译失败时保留源码、fallback 并保留 warning', async () => {
@@ -952,7 +974,7 @@ test('旧 Shader API 文件编译失败时保留源码、fallback 并保留 warn
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
     try {
         await expect(target.importLayerFile(file)).resolves.toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 7 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 8 },
         });
         expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);

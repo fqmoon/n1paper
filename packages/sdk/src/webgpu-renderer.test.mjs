@@ -181,15 +181,15 @@ test('binds each Layer color buffer at group 1 binding 2', async () => {
   renderer.destroy();
 });
 
-test('writes render time at the Scene Uniform 8-byte offset when beginning a frame', async () => {
+test('writes independent real and animation times at the Scene Uniform 8-byte offset', async () => {
   const renderer = createRenderer();
   await renderer.init();
 
-  renderer.beginFrame([0x89abcdef, 0x01234567]);
+  renderer.beginFrame([0x89abcdef, 0x01234567], [127, 1]);
   const write = device.queue.writeBuffer.mock.calls.at(-1);
   expect(write[0]).toBe(renderer._sceneUniBuf);
   expect(write[1]).toBe(8);
-  expect([...write[2]]).toEqual([0x89abcdef, 0x01234567]);
+  expect([...write[2]]).toEqual([0x89abcdef, 0x01234567, 127, 1]);
   renderer.endFrame();
   renderer.destroy();
 });

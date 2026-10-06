@@ -12,7 +12,7 @@ const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
     version: 3,
-    shaderApiVersion: 7,
+    shaderApiVersion: 8,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
 const brush = {

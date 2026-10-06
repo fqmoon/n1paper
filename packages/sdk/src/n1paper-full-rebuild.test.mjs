@@ -344,7 +344,7 @@ test('成功事件在输出记录建立后发出，失败使旧输出失效并�
   paper.addEventListener('frame', () => outputs.push(paper._compositor.getOutput()));
   paper.addEventListener('rendererror', (event) => errors.push(event.error));
   paper._renderOnce(100, RenderFrameReason.Ordinary);
-  expect(outputs).toEqual([{ texture: layers[1].persistTex, width: 480, height: 300, timeUs: Math.round((performance.timeOrigin + 100) * 1000) }]);
+  expect(outputs).toEqual([{ texture: layers[1].persistTex, width: 480, height: 300, realTimeUs: expect.any(Number), animationTimeUs: 0 }]);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(outputs).toHaveLength(1);
   paper.invalidateFrom(0);
@@ -369,27 +369,97 @@ test('提交异常不发成功事件，通知失败且保留 dirty', () => {
   expect(paper._compositor.contentDirtyFrom).toBe(0);
 });
 
-test('默认 epoch 兼容，动画时钟与成功输出时间独立，定位保留旧输出', () => {
+test('真实时间与零起点动画独立，定位保留旧输出', () => {
   const { paper } = paperWithLayers(['top']);
+  const realNow = vi.spyOn(Date, 'now').mockReturnValue(1700000000123);
   const frames = [];
   paper.addEventListener('frame', (event) => frames.push(event));
   paper._renderOnce(100, RenderFrameReason.Ordinary);
-  expect(frames.at(-1).timeUs).toBe(Math.round((performance.timeOrigin + 100) * 1000));
+  expect(frames.at(-1).animationTimeUs).toBe(0);
+  expect(frames.at(-1).realTimeUs).toBe(1700000000123000);
   paper.animation.pause();
   const output = paper._compositor.getOutput();
   const frozen = 0x1_0000_0000 + 123;
   paper.animation.setTime(frozen);
   expect(paper.animation.getTime()).toBe(frozen);
   expect(paper._compositor.getOutput()).toBe(output);
-  expect(output.timeUs).not.toBe(frozen);
+  expect(output.animationTimeUs).not.toBe(frozen);
   paper._renderOnce(200, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame).toHaveBeenLastCalledWith([123, 1]);
-  expect(frames.at(-1).timeUs).toBe(frozen);
+  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1]);
+  expect(frames.at(-1).animationTimeUs).toBe(frozen);
   paper.invalidateFrom(0);
+  realNow.mockReturnValue(1700000000999);
   paper._renderOnce(10000, RenderFrameReason.Ordinary);
-  expect(frames.at(-1).timeUs).toBe(frozen);
+  expect(frames.at(-1).animationTimeUs).toBe(frozen);
+  expect(frames.at(-1).realTimeUs).toBe(1700000000999000);
+  realNow.mockRestore();
   paper.destroy();
   expect(() => paper.animation.getTime()).toThrow('destroyed');
+});
+
+test('关闭 FPS 或最后可见动画 Layer 冻结，重新启用首帧续播而非补算', () => {
+  const { paper, layers } = paperWithLayers(['top']);
+  try {
+    layers[0].animationEnabled = true;
+    paper._syncDynamicLayerState();
+    paper.animation.setFrameRate(30);
+    paper._renderOnce(100, RenderFrameReason.Continuous);
+    paper._renderOnce(134, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34000);
+    paper.animation.setFrameRate(0);
+    expect(paper.animation.getTime()).toBe(34000);
+    paper._renderOnce(10000, RenderFrameReason.Ordinary);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34000);
+    paper.animation.resume();
+    expect(paper._continuousRenderSource).toBeNull();
+    paper.animation.setFrameRate(30);
+    paper._renderOnce(20000, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34000);
+    paper._renderOnce(20034, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(68000);
+    paper.layers.active.setEnabled(false);
+    expect(paper.animation.getTime()).toBe(68000);
+    paper.layers.active.setEnabled(true);
+    paper._renderOnce(30000, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(68000);
+    paper._renderOnce(30034, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(102000);
+  } finally { paper.destroy(); }
+});
+
+test('页面隐藏冻结并续播，自动恢复不撤销显式暂停，destroy 移除监听', () => {
+  const { paper, layers } = paperWithLayers(['top']);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const remove = vi.spyOn(document, 'removeEventListener');
+  try {
+    layers[0].animationEnabled = true;
+    paper._syncDynamicLayerState();
+    paper.animation.setFrameRate(Infinity);
+    paper._renderOnce(100, RenderFrameReason.Continuous);
+    paper._renderOnce(134, RenderFrameReason.Continuous);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(paper.animation.getTime()).toBe(34000);
+    expect(paper._continuousRenderSource).toBeNull();
+    paper._renderOnce(10000, RenderFrameReason.Ordinary);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34000);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    paper._renderOnce(20000, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34000);
+    paper._renderOnce(20034, RenderFrameReason.Continuous);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(68000);
+    paper.animation.pause();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    paper.animation.setFrameRate(30);
+    expect(paper._continuousRenderSource).toBeNull();
+    expect(paper.animation.getTime()).toBe(68000);
+    paper.destroy();
+    expect(remove).toHaveBeenCalledWith('visibilitychange', paper._visibilityChanged);
+  } finally { paper.destroy(); hidden.mockRestore(); remove.mockRestore(); }
 });
 
 test('pause/resume 保留 FPS、冻结实际帧，恢复不补算间隔且重复调用不重置', () => {
@@ -404,12 +474,12 @@ test('pause/resume 保留 FPS、冻结实际帧，恢复不补算间隔且重复
     expect(paper._continuousRenderSource).toBeNull();
     paper.animation.resume();
     paper._renderOnce(100, RenderFrameReason.Continuous);
-    expect(paper._compositor.getOutput().timeUs).toBe(123456);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(123456);
     now.mockReturnValue(120);
     expect(paper.animation.getTime()).toBe(143456);
     paper.animation.resume();
     paper._renderOnce(134, RenderFrameReason.Continuous);
-    expect(paper._compositor.getOutput().timeUs).toBe(157456);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(157456);
     now.mockReturnValue(150);
     const output = paper._compositor.getOutput();
     const submits = renderer.endFrame.mock.calls.length;
@@ -423,13 +493,13 @@ test('pause/resume 保留 FPS、冻结实际帧，恢复不补算间隔且重复
     expect(paper.requestRender).toHaveBeenCalledTimes(requests);
     expect(renderer.endFrame).toHaveBeenCalledTimes(submits);
     paper._renderOnce(10000, RenderFrameReason.Ordinary);
-    expect(paper._compositor.getOutput().timeUs).toBe(157456);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(157456);
     paper.animation.pause();
     paper.animation.resume();
     paper._renderOnce(20000, RenderFrameReason.Continuous);
-    expect(paper._compositor.getOutput().timeUs).toBe(157456);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(157456);
     paper._renderOnce(20034, RenderFrameReason.Continuous);
-    expect(paper._compositor.getOutput().timeUs).toBe(191456);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(191456);
     // Seeking while playing preserves playback; pausing before its output preserves the seek.
     paper.animation.setTime(42);
     paper.animation.pause();
@@ -451,23 +521,26 @@ test.each([-1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1, '42'])('非法�
   expect(paper._compositor.getOutput()).toBe(output);
   paper.animation.setTime(Number.MAX_SAFE_INTEGER);
   paper._renderOnce(2, RenderFrameReason.Ordinary);
-  expect(paper._compositor.getOutput().timeUs).toBe(Number.MAX_SAFE_INTEGER);
+  expect(paper._compositor.getOutput().animationTimeUs).toBe(Number.MAX_SAFE_INTEGER);
   paper.destroy();
 });
 
 test('播放时间溢出通知 rendererror，失败不能建立恢复锚点', () => {
-  const { paper } = paperWithLayers(['top']);
+  const { paper, layers } = paperWithLayers(['top']);
   const failed = vi.fn();
   paper.addEventListener('rendererror', failed);
   try {
     paper.animation.pause();
     paper.animation.setTime(Number.MAX_SAFE_INTEGER);
+    layers[0].animationEnabled = true;
+    paper._syncDynamicLayerState();
+    paper.animation.setFrameRate(Infinity);
     paper.animation.resume();
     renderer.endFrame.mockImplementationOnce(() => { throw new Error('submit failed'); });
     expect(() => paper._renderOnce(100, RenderFrameReason.Ordinary)).toThrow('submit failed');
     expect(paper._animationClock.startedAt).toBeNull();
     paper._renderOnce(200, RenderFrameReason.Ordinary);
-    expect(paper._compositor.getOutput().timeUs).toBe(Number.MAX_SAFE_INTEGER);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(Number.MAX_SAFE_INTEGER);
     expect(() => paper._renderOnce(201, RenderFrameReason.Ordinary)).toThrow('safe integer');
     expect(failed).toHaveBeenCalledTimes(2);
     expect(paper._compositor.getOutput()).toBeNull();
@@ -501,7 +574,7 @@ test('动画时间不影响 scheduler 30 FPS 使用真实 RAF 时钟判断', () 
     expect(renderer.beginFrame).toHaveBeenCalledTimes(1);
     tick(34);
     expect(renderer.beginFrame).toHaveBeenCalledTimes(2);
-    expect(paper._compositor.getOutput().timeUs).toBe(34042);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34042);
     const output = paper._compositor.getOutput();
     paper.animation.pause();
     expect(paper._continuousRenderSource).toBeNull();
@@ -516,19 +589,20 @@ test('动画时间不影响 scheduler 30 FPS 使用真实 RAF 时钟判断', () 
     paper.animation.pause();
     expect(pending.size).toBe(1);
     tick(100);
-    expect(paper._compositor.getOutput().timeUs).toBe(34042);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(34042);
     expect(renderer.beginFrame).toHaveBeenCalledTimes(3);
     expect(pending.size).toBe(0);
   } finally { paper.destroy(); raf.mockRestore(); cancel.mockRestore(); }
 });
 
-test('resume 默认跟随显示器，非动画 Layer 不创建持续 source，播放时定位保留状态', () => {
+test('resume 保留零 FPS，非动画 Layer 不创建持续 source，播放时定位保留状态', () => {
   const { paper, layers } = paperWithLayers(['top']);
   try {
     paper.animation.pause();
     paper.animation.setTime(0);
     paper.animation.resume();
-    expect(paper._animationFrameRate).toBe(Infinity);
+    expect(paper._animationFrameRate).toBe(0);
+    paper.animation.setFrameRate(Infinity);
     expect(paper._continuousRenderSource).toBeNull();
     layers[0].animationEnabled = true;
     paper._syncDynamicLayerState();
@@ -537,6 +611,6 @@ test('resume 默认跟随显示器，非动画 Layer 不创建持续 source，�
     expect(paper._animationClock.paused).toBe(false);
     expect(paper._continuousRenderSource).not.toBeNull();
     paper._renderOnce(5000, RenderFrameReason.Ordinary);
-    expect(paper._compositor.getOutput().timeUs).toBe(500);
+    expect(paper._compositor.getOutput().animationTimeUs).toBe(500);
   } finally { paper.destroy(); }
 });

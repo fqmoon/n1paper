@@ -127,7 +127,7 @@ export interface N1PaperDeviceLostInfo {
 export type PaperEventType = 'contentchange' | 'viewchange' | 'devicelost' | 'frame' | 'rendererror';
 export type PaperEvent =
   | { type: 'contentchange' | 'viewchange'; source: string }
-  | { type: 'frame'; source: 'renderer'; timeUs: number }
+  | { type: 'frame'; source: 'renderer'; realTimeUs: number; animationTimeUs: number }
   | { type: 'rendererror'; source: 'renderer'; error: unknown }
   | { type: 'devicelost'; source: 'device'; reason: GPUDeviceLostReason; message: string };
 export type PaperEventListener = (event: PaperEvent) => void | Promise<void>;
@@ -181,8 +181,9 @@ export class N1Paper {
   private readonly _renderScheduler: RenderScheduler;
   private readonly _compositor: LayerCompositor;
   private _animationFrameRate = 0;
-  private _animationClock: { paused: true; timeUs: number }
-    | { paused: false; timeUs: number; startedAt: number | null } | null = null;
+  private _animationClock: { paused: boolean; timeUs: number; startedAt: number | null }
+    = { paused: false, timeUs: 0, startedAt: null };
+  private readonly _document: Document | null;
   private _continuousRenderSource: ContinuousRenderSource | null = null;
   private _activeTool: ToolType | null;
   private readonly _newPaperOptions: NewPaperOptions;
@@ -231,6 +232,8 @@ export class N1Paper {
     this._compositor = new LayerCompositor(() => this._layerManager.entries, () => this.renderer);
     this._activeTool = null;
     this.destroyed = false;
+    this._document = canvas.ownerDocument ?? (typeof document === 'undefined' ? null : document);
+    this._document?.addEventListener('visibilitychange', this._visibilityChanged);
   }
 
   async init() {
@@ -362,37 +365,37 @@ export class N1Paper {
     this._syncContinuousRenderSource();
   }
 
-  /** Freeze shader time and stop animation without invalidating or requesting a frame. */
+  /** Freeze animation at the last successful output; real time is independent. */
   private _pauseAnimation(): void {
     this._assertAnimationControl();
-    if (this._animationClock?.paused) return;
-    // A newly selected position must not be replaced by an older output.
-    const clock = this._animationClock;
-    const output = clock && !clock.paused && clock.startedAt === null
-      ? null : this._compositor.getOutput();
-    let timeUs = output?.timeUs;
-    if (timeUs === undefined) {
-      try { timeUs = this._readAnimationTime(); }
-      catch (error) {
-        // Overflow may have invalidated the output; pausing must still stop its RAF chain.
-        if (!clock) throw error;
-        timeUs = clock.timeUs;
-      }
-    }
-    this._animationClock = { paused: true, timeUs };
+    if (this._animationClock.paused) return;
+    this._freezeAnimationTime();
+    this._animationClock.paused = true;
     this._syncContinuousRenderSource();
   }
 
-  /** Continue from the current position; an unset/zero FPS selects display-rate. */
+  /** A null anchor also protects a newly selected, not-yet-rendered position. */
+  private _freezeAnimationTime(): void {
+    const clock = this._animationClock;
+    if (clock.startedAt !== null) {
+      const output = this._compositor.getOutput();
+      if (output) clock.timeUs = output.animationTimeUs;
+      else {
+        try { clock.timeUs = this._getAnimationTime(performance.now()); }
+        catch { /* An overflowing clock must still be able to stop. */ }
+      }
+      clock.startedAt = null;
+    }
+  }
+
+  /** Allow playback when FPS, visible animated Layers and page visibility permit it. */
   private _resumeAnimation(): void {
     this._assertAnimationControl();
-    if (!this._animationClock || this._animationClock.paused) {
-      const timeUs = this._readAnimationTime();
-      this._animationClock = { paused: false, timeUs, startedAt: null };
+    if (this._animationClock.paused) {
+      this._animationClock.paused = false;
       this._compositor.invalidateFrom(0);
       this.requestRender();
     }
-    if (this._animationFrameRate === 0) this._animationFrameRate = Infinity;
     this._syncContinuousRenderSource();
   }
 
@@ -402,14 +405,12 @@ export class N1Paper {
     if (!Number.isSafeInteger(timeUs) || timeUs < 0) {
       throw new RangeError('animation time must be non-negative safe integer microseconds');
     }
-    this._animationClock = this._animationClock?.paused
-      ? { paused: true, timeUs }
-      : { paused: false, timeUs, startedAt: null };
+    this._animationClock = { paused: this._animationClock.paused, timeUs, startedAt: null };
     this._compositor.invalidateFrom(0);
     this.requestRender();
   }
 
-  /** Current shader clock position; frame.timeUs identifies actual successful output. */
+  /** Current animation position; frame.animationTimeUs identifies successful output. */
   private _readAnimationTime(): number {
     this._assertNotDestroyed();
     return this._getAnimationTime(performance.now());
@@ -417,11 +418,9 @@ export class N1Paper {
 
   private _getAnimationTime(rafTimestamp: number): number {
     const clock = this._animationClock;
-    const timeUs = clock === null
-      ? Math.round((performance.timeOrigin + rafTimestamp) * 1000)
-      : clock.paused || clock.startedAt === null
-        ? clock.timeUs
-        : clock.timeUs + Math.max(0, Math.round((rafTimestamp - clock.startedAt) * 1000));
+    const timeUs = clock.startedAt === null
+      ? clock.timeUs
+      : clock.timeUs + Math.max(0, Math.round((rafTimestamp - clock.startedAt) * 1000));
     if (!Number.isSafeInteger(timeUs) || timeUs < 0) {
       throw new RangeError('animation time must be non-negative safe integer microseconds');
     }
@@ -482,6 +481,7 @@ export class N1Paper {
     this._assertNoReplacement();
     const replacement = { releaseCandidates };
     this._replacement = replacement;
+    this._syncContinuousRenderSource();
     return replacement;
   }
 
@@ -498,7 +498,10 @@ export class N1Paper {
     } catch (error) {
       console.error('Failed to release Paper candidates', error);
     } finally {
-      if (this._replacement === replacement) this._replacement = null;
+      if (this._replacement === replacement) {
+        this._replacement = null;
+        this._syncContinuousRenderSource();
+      }
     }
   }
 
@@ -509,6 +512,7 @@ export class N1Paper {
     nextManager.layers.forEach((layer) => layer.resize(width, height));
     this._assertReplacement(replacement);
     const previousManager = this._layerManager;
+    this._animationClock = { paused: this._animationClock.paused, timeUs: 0, startedAt: null };
     this._compositor.invalidateOutput();
     this._layerManager = nextManager;
     replacement.releaseCandidates = null; // Ownership has moved to the Paper.
@@ -558,13 +562,21 @@ export class N1Paper {
     if (index !== -1) this.invalidateFrom(index);
   }
 
-  private _syncContinuousRenderSource(): void {
-    const shouldRun = !this.destroyed
+  private _canPlayAnimation(): boolean {
+    return !this.destroyed
       && !this._deviceLostInfo
-      && !this._animationClock?.paused
+      && !this._replacement
+      && !this._document?.hidden
+      && !this._animationClock.paused
       && this._animationFrameRate > 0
       && this._compositor.animatedLayerCount > 0;
-    if (!shouldRun) {
+  }
+
+  private readonly _visibilityChanged = (): void => { this._syncContinuousRenderSource(); };
+
+  private _syncContinuousRenderSource(): void {
+    if (!this._canPlayAnimation()) {
+      this._freezeAnimationTime();
       this._continuousRenderSource?.release();
       this._continuousRenderSource = null;
       return;
@@ -1012,19 +1024,18 @@ export class N1Paper {
   _renderOnce(rafTimestamp: number, _reason: RenderFrameReason) {
     if (this.destroyed || this._deviceLostInfo || !this.renderer || this._replacement) return;
     try {
-      const timestampUs = this._getAnimationTime(rafTimestamp);
-      const time: [low: number, high: number] = [
-        timestampUs >>> 0,
-        Math.floor(timestampUs / 0x1_0000_0000) >>> 0,
-      ];
-      const result = this._compositor.render(time);
+      this._syncContinuousRenderSource();
+      const realTimeUs = Date.now() * 1000;
+      const animationTimeUs = this._getAnimationTime(rafTimestamp);
+      const encodeTime = (timeUs: number): [number, number] => [timeUs >>> 0, Math.floor(timeUs / 0x1_0000_0000) >>> 0];
+      const result = this._compositor.render(encodeTime(realTimeUs), encodeTime(animationTimeUs));
       if (result === 'incomplete') {
         this._notifyListeners({ type: 'rendererror', source: 'renderer', error: new Error('Paper frame composition did not complete') });
       }
       if (result === 'rendered') {
         const clock = this._animationClock;
-        if (clock && !clock.paused && clock.startedAt === null) clock.startedAt = rafTimestamp;
-        this._notifyListeners({ type: 'frame', source: 'renderer', timeUs: timestampUs });
+        if (this._canPlayAnimation() && clock.startedAt === null) clock.startedAt = rafTimestamp;
+        this._notifyListeners({ type: 'frame', source: 'renderer', realTimeUs, animationTimeUs });
       }
     } catch (error) {
       this._compositor.invalidateOutput();
@@ -1059,6 +1070,7 @@ export class N1Paper {
     try { if (this.isStrokeActive) this.cancelStroke(); }
     finally {
       this.destroyed = true;
+      this._document?.removeEventListener('visibilitychange', this._visibilityChanged);
       this._compositor.invalidateOutput();
       this._renderScheduler.stop();
       this._continuousRenderSource?.release();

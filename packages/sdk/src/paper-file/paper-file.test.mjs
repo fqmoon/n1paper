@@ -9,7 +9,7 @@ import { decodePaperFile, encodePaperFile } from './paper-file.ts';
 const material = {
     type: 'wgsl',
     version: 3,
-    shaderApiVersion: 7,
+    shaderApiVersion: 8,
     shaderSource: '@vertex fn vertex() {}',
 };
 

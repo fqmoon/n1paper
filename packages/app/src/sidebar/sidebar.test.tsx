@@ -73,7 +73,7 @@ function createSidebar({ narrow = false, storage = createStorage(), onOpenSettin
       canvas={document.querySelector('#canvas')!}
       mediaQueryList={mediaQueryList}
       storage={storage}
-      paper={{ exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {} }}
+      paper={{ animation: { getTime: () => 0, setTime: () => {} }, exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {} }}
       workspace={workspace}
       autosave={autosave}
       currentPaper={currentPaper}
@@ -349,7 +349,7 @@ test('loads and operates on Papers through the Sidebar', async () => {
     </div>
   `;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
-  const paper = { exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {}, isStrokeActive: false };
+  const paper = { animation: { getTime: () => 0, setTime: () => {} }, exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {}, isStrokeActive: false };
   const currentPaper = new CurrentPaperSession({ paper, persistence: workspace });
   currentPaper.bind('one');
   const flush = vi.spyOn(autosave, 'flush');

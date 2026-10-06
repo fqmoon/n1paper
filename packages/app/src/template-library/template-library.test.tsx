@@ -374,9 +374,9 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
   const create = vi.spyOn(N1Paper, 'create');
   const previewTemplates: ShaderTemplate[] = [
-    { ...templates[0], shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0, 0.0, 0.0, 1.0); }' },
-    { ...templates[1], shaderApiVersion: 7, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }' },
-    { ...templates[0], uuid: 'strokes', name: '笔迹', shaderApiVersion: 7, shaderSource: DEFAULT_WGSL_SOURCE },
+    { ...templates[0], shaderApiVersion: 8, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0, 0.0, 0.0, 1.0); }' },
+    { ...templates[1], shaderApiVersion: 8, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }' },
+    { ...templates[0], uuid: 'strokes', name: '笔迹', shaderApiVersion: 8, shaderSource: DEFAULT_WGSL_SOURCE },
   ];
   const container = document.createElement('div');
   document.body.append(container);
@@ -460,11 +460,11 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   const create = vi.spyOn(N1Paper, 'create');
   const shader = `// @n1paper animation on
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
-  return vec4f(f32(n1_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
+  return vec4f(f32(n1_animation_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
 }`;
   const container = document.createElement('div');
   document.body.append(container);
-  const value = { ...templates[0], shaderApiVersion: 7, shaderSource: shader };
+  const value = { ...templates[0], shaderApiVersion: 8, shaderSource: shader };
   act(() => {
     root = createRoot(container);
     root.render(<OverlayStackProvider><ShaderTemplateLibraryDialog open onOpenChange={() => {}} templates={[value]} wasmUrl={wasmUrl} onApply={() => {}} /></OverlayStackProvider>);
@@ -484,7 +484,7 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   const area = card.querySelector('canvas')!.parentElement!;
   await vi.waitFor(() => expect(card.querySelector('canvas')!.width).toBe(paper.canvas.width));
   let renderedTime: number | undefined;
-  paper.addEventListener('frame', (event: PaperEvent) => { if (event.type === 'frame') renderedTime = event.timeUs; });
+  paper.addEventListener('frame', (event: PaperEvent) => { if (event.type === 'frame') renderedTime = event.animationTimeUs; });
   const initial = paper.animation.getTime();
   const before = capture.mock.calls.length;
   act(() => { card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' })); });

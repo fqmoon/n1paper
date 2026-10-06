@@ -24,6 +24,7 @@ function deferred<T>() {
 let reactRoot: Root | undefined;
 
 function renderHook(workspace: PaperWorkspace, paper: {
+  animation?: { getTime(): number; setTime(timeUs: number): void };
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   newPaper?(): void | Promise<void>;
@@ -44,7 +45,7 @@ function renderHook(workspace: PaperWorkspace, paper: {
       currentPaper,
       onPaperLoaded,
       onPaperLoadFailed,
-      paper: { ...paper, newPaper: paper.newPaper ?? (() => {}) },
+      paper: { ...paper, animation: paper.animation ?? { getTime: () => 0, setTime: () => {} }, newPaper: paper.newPaper ?? (() => {}) },
       autosave,
       paperLoadState,
       onWorkspaceOperation: runWorkspaceOperation ?? ((operation) => operation().catch(() => {})),
@@ -292,6 +293,8 @@ test('waits for described new Paper initialization before exporting it for persi
 test('rolls back the previous Paper when persistence fails after async new Paper succeeds', async () => {
   let currentPaperId = 'one';
   let runtimeBytes = new Uint8Array([9]);
+  let animationTime = 765432;
+  const setTime = vi.fn((timeUs: number) => { animationTime = timeUs; });
   const initialization = deferred<void>();
   const initializationStarted = deferred<void>();
   const operationFinished = deferred<void>();
@@ -309,9 +312,11 @@ test('rolls back the previous Paper when persistence fails after async new Paper
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const imported = vi.fn(async (bytes: Uint8Array) => {
     runtimeBytes = new Uint8Array(bytes);
+    animationTime = 0;
     return emptyPaperImportResult();
   });
   const hook = renderHook(workspace, {
+    animation: { getTime: () => animationTime, setTime },
     exportPaperFile: exported,
     importPaperFile: imported,
     newPaper,
@@ -331,6 +336,7 @@ test('rolls back the previous Paper when persistence fails after async new Paper
   expect(createPaper).not.toHaveBeenCalled();
 
   runtimeBytes = new Uint8Array([4]);
+  animationTime = 0;
   initialization.resolve(undefined);
   await act(async () => { await operationFinished.promise; });
 
@@ -338,6 +344,8 @@ test('rolls back the previous Paper when persistence fails after async new Paper
   expect(imported).toHaveBeenCalledOnce();
   expect(imported).toHaveBeenCalledWith(new Uint8Array([9]));
   expect(runtimeBytes).toEqual(new Uint8Array([9]));
+  expect(setTime).toHaveBeenCalledWith(765432);
+  expect(animationTime).toBe(765432);
   expect(currentPaperId).toBe('one');
   expect(hook.currentPaper.state).toBe('bound');
   expect(hook.currentPaper.currentPaperId).toBe('one');

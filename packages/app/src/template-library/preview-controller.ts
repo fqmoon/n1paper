@@ -15,7 +15,7 @@ export interface TemplatePreview {
   readonly shaderSource: string;
   readonly shaderApiVersion: number;
   status: 'pending' | 'loading' | 'ready' | 'error';
-  /** Session-only shader time; never stored in the template collection. */
+  /** Session-only animation time; never stored in the template collection. */
   timeUs: number;
   fallback?: boolean;
   bitmap?: ImageBitmap;
@@ -29,7 +29,6 @@ function describeError(error: unknown): string {
 /** Owns all GPU and bitmap resources for exactly one library opening. */
 export class TemplatePreviewController {
   private readonly entries = new Map<string, TemplatePreview>();
-  private readonly initialTimeUs = Math.round((performance.timeOrigin + performance.now()) * 1000);
   private readonly canvas = document.createElement('canvas');
   private readonly cardHosts = new Map<string, HTMLElement>();
   private hovered: string | null = null;
@@ -92,7 +91,7 @@ export class TemplatePreviewController {
         uuid: template.uuid,
         shaderSource: template.shaderSource,
         shaderApiVersion: template.shaderApiVersion,
-        timeUs: this.initialTimeUs,
+        timeUs: 0,
         status: this.failure ? 'error' : 'pending',
         warning: this.failure ?? undefined,
       });
@@ -149,7 +148,7 @@ export class TemplatePreviewController {
 
   private readonly frame: PaperEventListener = (event) => {
     if (event.type === 'frame' && this.live) {
-      this.lastOutput = { shaderSource: this.live.shaderSource, timeUs: event.timeUs };
+      this.lastOutput = { shaderSource: this.live.shaderSource, timeUs: event.animationTimeUs };
     }
   };
 
@@ -201,7 +200,7 @@ export class TemplatePreviewController {
       const frame: PaperEventListener = (event) => {
         if (event.type !== 'frame') return;
         cleanup();
-        this.lastOutput = { shaderSource: source, timeUs: event.timeUs };
+        this.lastOutput = { shaderSource: source, timeUs: event.animationTimeUs };
         try { resolve(capture ? paper.captureImage() : undefined); } catch (caught) { reject(caught); }
       };
       const error: PaperEventListener = (event) => {

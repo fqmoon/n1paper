@@ -10,7 +10,8 @@ export interface PaperFrameOutput {
   readonly texture: GPUTexture | null;
   readonly width: number;
   readonly height: number;
-  readonly timeUs: number;
+  readonly realTimeUs: number;
+  readonly animationTimeUs: number;
 }
 
 /** Encodes the visible accumulation of ordered managed Layers; owns no Layer resources. */
@@ -51,7 +52,7 @@ export class LayerCompositor {
     });
   }
 
-  render(time: readonly [low: number, high: number]): 'skipped' | 'rendered' | 'incomplete' {
+  render(realTime: readonly [low: number, high: number], animationTime: readonly [low: number, high: number]): 'skipped' | 'rendered' | 'incomplete' {
     const renderer = this.getRenderer();
     if (!renderer) return 'skipped';
     const entries = this.getEntries();
@@ -63,7 +64,7 @@ export class LayerCompositor {
     if (renderFrom === null) return 'skipped';
 
     this.invalidateOutput();
-    renderer.beginFrame(time);
+    renderer.beginFrame(realTime, animationTime);
     let finalTexture: GPUTexture | null = null;
     let completed = false;
     try {
@@ -94,7 +95,11 @@ export class LayerCompositor {
     }
     if (!completed) return 'incomplete';
     this.contentDirtyFrom = null;
-    this.output = { texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height, timeUs: time[1] * 0x1_0000_0000 + time[0] };
+    this.output = {
+      texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height,
+      realTimeUs: realTime[1] * 0x1_0000_0000 + realTime[0],
+      animationTimeUs: animationTime[1] * 0x1_0000_0000 + animationTime[0],
+    };
     return 'rendered';
   }
 }
