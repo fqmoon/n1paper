@@ -271,27 +271,7 @@
 }
 
 .layerItem { position: relative; display: flex; flex: none; align-items: center; }
-.layerItem[data-drop='before']::before,
-.layerItem[data-drop='after']::after {
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  height: 3px;
-  border-radius: 3px;
-  background: #6f7fc7;
-  content: '';
-}
-.layerItem[data-drop='before']::before { top: -5px; }
-.layerItem[data-drop='after']::after { bottom: -5px; }
 .layerRail button.layerButton { touch-action: pan-y; -webkit-touch-callout: none; }
-.layerRail button.layerDragging,
-.layerRail button.layerDragging:hover {
-  position: relative;
-  z-index: 1;
-  transform: scale(1.06);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
-  cursor: grabbing;
-}
 .layerButton.layerDisabled .layerIndex { color: #888; text-decoration: line-through; }
 .layerActionError {
   -webkit-user-select: text;
@@ -438,9 +418,6 @@
   box-shadow: inset 0 0 0 1px #6f7fc7;
   color: #111111;
 }
-
-.layerRail button.layerActive.layerDragging,
-.layerRail button.layerActive.layerDragging:hover { box-shadow: inset 0 0 0 1px #6f7fc7, 0 4px 12px rgba(0, 0, 0, 0.24); }
 
 .iconButton {
   justify-content: center;

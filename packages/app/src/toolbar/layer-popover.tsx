@@ -15,6 +15,10 @@ interface LayerPopoverProps {
   open: boolean;
   triggerId: string | null;
   canDelete: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMoveUp(): void;
+  onMoveDown(): void;
   enabled: boolean;
   pending: boolean;
   error: string;
@@ -36,6 +40,10 @@ export function LayerPopover({
   open,
   triggerId,
   canDelete,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   enabled,
   pending,
   error,
@@ -124,6 +132,12 @@ export function LayerPopover({
             </button>
             <button className={styles.layerPopoverAction} type="button" aria-label="Duplicate Layer" disabled={pending} onClick={onDuplicate}>
               {pending ? 'Duplicating…' : 'Duplicate Layer'}
+            </button>
+            <button className={styles.layerPopoverAction} type="button" disabled={pending || !canMoveUp} onClick={onMoveUp}>
+              上移一层
+            </button>
+            <button className={styles.layerPopoverAction} type="button" disabled={pending || !canMoveDown} onClick={onMoveDown}>
+              下移一层
             </button>
             {error && <div className={styles.layerPopoverError} role="alert">{error}</div>}
             <div className={styles.layerPopoverDivider} />
