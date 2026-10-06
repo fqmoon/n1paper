@@ -212,10 +212,6 @@ export class WebGPURenderer {
                 visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'read-only-storage' }
             }, {
-                binding: 2,
-                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
-                buffer: { type: 'uniform' }
-            }, {
                 binding: 3,
                 visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'uniform' }

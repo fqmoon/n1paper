@@ -83,9 +83,9 @@ function setSinglePointStroke(harness, x, y, radius) {
     view.setFloat32(16, x + radius, true);
     view.setFloat32(20, y + radius, true);
     view.setUint32(28, 0xFFFFFFFF, true); // not erased
-    device.queue.writeBuffer(strokeBuffers[1], 0, stroke);
-    device.queue.writeBuffer(strokeBuffers[2], 0, new Uint32Array([1]));
-    device.queue.writeBuffer(strokeBuffers[3], 0, new Float32Array([x - radius, y - radius, x + radius, y + radius]));
+    device.queue.writeBuffer(strokeBuffers[1], 0, new Uint32Array([1, 0]));
+    device.queue.writeBuffer(strokeBuffers[1], 8, stroke);
+    device.queue.writeBuffer(strokeBuffers[2], 0, new Float32Array([x - radius, y - radius, x + radius, y + radius]));
     device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([0, 0, 0, 1]));
 }
 

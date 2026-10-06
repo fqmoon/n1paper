@@ -15,8 +15,8 @@ export async function createHarness() {
     // which these custom fragment shaders intentionally do not read.
     const strokeBuffers = [
         device.createBuffer({ size: 12, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
-        device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
-        device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        // Count, alignment padding, and one Stroke.
+        device.createBuffer({ size: 40, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
         device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
         device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
     ];
@@ -24,7 +24,10 @@ export async function createHarness() {
     strokeBuffers.push(device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
     const strokeBindGroup = device.createBindGroup({
         layout: renderer.getStrokeLayout(),
-        entries: strokeBuffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
+        entries: strokeBuffers.map((buffer, index) => ({
+            binding: [0, 1, 3, 4, 5][index],
+            resource: { buffer },
+        })),
     });
     const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
     const viewBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

@@ -9,7 +9,6 @@ export class StrokesGpuObject {
     private _layout: GPUBindGroupLayout | null;
     private _pointsBuffer: GPUBuffer | null;
     private _strokesBuffer: GPUBuffer | null;
-    private _strokeCntBuffer: GPUBuffer | null;
     private _strokeAabbBuffer: GPUBuffer | null;
     private _eraseFlagsBuffer: GPUBuffer | null;
     private _timelinePosBuf: GPUBuffer | null;
@@ -30,7 +29,6 @@ export class StrokesGpuObject {
         this._layout = null;
         this._pointsBuffer = null;
         this._strokesBuffer = null;
-        this._strokeCntBuffer = null;
         this._strokeAabbBuffer = null;
         this._eraseFlagsBuffer = null;
         this._timelinePosBuf = null;
@@ -47,10 +45,6 @@ export class StrokesGpuObject {
                     visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "read-only-storage" }
                 }, {
-                    binding: 2,
-                    visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
-                    buffer: { type: "uniform" }
-                }, {
                     binding: 3,
                     visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                     buffer: { type: "uniform" }
@@ -65,10 +59,6 @@ export class StrokesGpuObject {
                 }]
             });
 
-            this._strokeCntBuffer = this._device.createBuffer({
-                size: 4,
-                usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-            });
             this._strokeAabbBuffer = this._device.createBuffer({
                 size: 16,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -82,7 +72,7 @@ export class StrokesGpuObject {
             this.writeEraseFlags(new Uint8Array(4), 0);
             const points = new Uint8Array(this._pointIncStep);
             points.fill(0);
-            const strokes = new Uint8Array(this._strokeIncStep);
+            const strokes = new Uint8Array(4);
             strokes.fill(0);
             this.writePointRange(points, 0);
             this.writeAllStrokes(strokes, 0);
@@ -94,7 +84,7 @@ export class StrokesGpuObject {
     }
 
     _recreateBindGroup(): void {
-        if (!this._layout || !this._pointsBuffer || !this._strokesBuffer || !this._strokeCntBuffer || !this._strokeAabbBuffer || !this._timelinePosBuf || !this._eraseFlagsBuffer) {
+        if (!this._layout || !this._pointsBuffer || !this._strokesBuffer || !this._strokeAabbBuffer || !this._timelinePosBuf || !this._eraseFlagsBuffer) {
             throw new Error('Cannot create a bind group before GPU resources are initialized');
         }
         this._bindGroup = this._device.createBindGroup({
@@ -105,9 +95,6 @@ export class StrokesGpuObject {
             }, {
                 binding: 1,
                 resource: { buffer: this._strokesBuffer }
-            }, {
-                binding: 2,
-                resource: { buffer: this._strokeCntBuffer }
             }, {
                 binding: 3,
                 resource: { buffer: this._strokeAabbBuffer }
@@ -136,20 +123,31 @@ export class StrokesGpuObject {
         if (recreated && this._strokesBuffer) this._recreateBindGroup();
     }
 
-    /** Replace the complete stroke table at byte offset zero, preserving erase preview. */
+    /** Upload a count header and the complete stroke table, preserving erase preview. */
     writeAllStrokes(strokesData: Uint8Array, strokeCount: number): void {
-        assert(strokesData, "strokesData is null");
-        assert(strokeCount >= 0, "strokeCount wrong");
+        if (!Number.isInteger(strokeCount) || strokeCount < 0 || strokeCount > 0xffffffff
+            || strokeCount * 32 > strokesData.byteLength) {
+            throw new RangeError('Stroke count must fit within the strokes payload');
+        }
+        if (strokesData.byteLength % 4 !== 0) {
+            throw new RangeError('Strokes payload must be padded to a multiple of four bytes');
+        }
+        if (strokeCount === 0 && this._strokesBuffer) {
+            this._device.queue.writeBuffer(this._strokesBuffer, 0, new Uint32Array([0]));
+            return;
+        }
+        // Stroke alignment is 8; even an empty runtime array needs one 32-byte item.
+        const data = new Uint8Array(Math.max(40, 8 + strokesData.byteLength));
+        new DataView(data.buffer).setUint32(0, strokeCount, true);
+        data.set(strokesData, 8);
         const { buffer, recreated } = uploadGpuData({
             device: this._device,
             buffer: this._strokesBuffer,
             bufferOffset: 0,
-            data: strokesData,
+            data,
             incStep: this._strokeIncStep,
         });
         this._strokesBuffer = buffer;
-        if (!this._strokeCntBuffer) throw new Error('Stroke count buffer has been destroyed');
-        this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
         if (recreated && this._pointsBuffer) this._recreateBindGroup();
     }
 
@@ -218,10 +216,6 @@ export class StrokesGpuObject {
         if (this._strokesBuffer) {
             this._strokesBuffer.destroy();
             this._strokesBuffer = null;
-        }
-        if (this._strokeCntBuffer) {
-            this._strokeCntBuffer.destroy();
-            this._strokeCntBuffer = null;
         }
         if (this._strokeAabbBuffer) {
             this._strokeAabbBuffer.destroy();

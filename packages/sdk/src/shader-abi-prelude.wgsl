@@ -74,8 +74,12 @@ struct N1InternalSpatialMetadata {
 };
 
 @group(0) @binding(0) var<storage, read> n1_internal_points: array<N1InternalStrokePoint>;
-@group(0) @binding(1) var<storage, read> n1_internal_strokes: array<N1InternalStroke>;
-@group(0) @binding(2) var<uniform> n1_internal_stroke_count: u32;
+// Stroke alignment inserts four bytes of padding between count and items.
+struct N1InternalStrokeTable {
+    count: u32,
+    items: array<N1InternalStroke>,
+};
+@group(0) @binding(1) var<storage, read> n1_internal_strokes: N1InternalStrokeTable;
 @group(0) @binding(3) var<uniform> n1_internal_draw_bounds: vec4f;
 @group(0) @binding(4) var<uniform> n1_internal_timeline_position: u32;
 // Effective stroke count followed by four uint8 flags per little-endian u32.
@@ -122,15 +126,15 @@ fn n1_point(index: u32) -> N1Point {
     let point = n1_internal_points[index];
     return N1Point(vec2f(point.x, point.y), point.radius);
 }
-fn n1_stroke_count() -> u32 { return n1_internal_stroke_count; }
+fn n1_stroke_count() -> u32 { return n1_internal_strokes.count; }
 fn n1_stroke(index: u32) -> N1Stroke { return N1Stroke(index); }
-fn n1_stroke_point_begin(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].point_index; }
-fn n1_stroke_point_count(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].point_count; }
+fn n1_stroke_point_begin(stroke: N1Stroke) -> u32 { return n1_internal_strokes.items[stroke.index].point_index; }
+fn n1_stroke_point_count(stroke: N1Stroke) -> u32 { return n1_internal_strokes.items[stroke.index].point_count; }
 fn n1_stroke_bounds(stroke: N1Stroke) -> N1Bounds {
-    let value = n1_internal_strokes[stroke.index];
+    let value = n1_internal_strokes.items[stroke.index];
     return N1Bounds(value.bounds_min, value.bounds_max);
 }
-fn n1_stroke_created_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes[stroke.index].created_at; }
+fn n1_stroke_created_at(stroke: N1Stroke) -> u32 { return n1_internal_strokes.items[stroke.index].created_at; }
 fn n1_internal_stroke_flags_value(stroke: N1Stroke) -> u32 {
     if (stroke.index >= n1_internal_stroke_flags.count) { return 0u; }
     let word_index = stroke.index / 4u;
@@ -142,7 +146,7 @@ fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 {
     if ((n1_internal_stroke_flags_value(stroke) & n1_internal_stroke_flag_pending_erase) != 0u) {
         return n1_internal_timeline_position;
     }
-    return n1_internal_strokes[stroke.index].erased_at;
+    return n1_internal_strokes.items[stroke.index].erased_at;
 }
 fn n1_draw_bounds() -> N1Bounds { return N1Bounds(n1_internal_draw_bounds.xy, n1_internal_draw_bounds.zw); }
 fn n1_timeline_position() -> u32 { return n1_internal_timeline_position; }
