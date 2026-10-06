@@ -7,6 +7,7 @@
     "scripts": {
         "dev": "npm run build:debug --workspace=n1paper && npm run dev --workspace=n1paper-app",
         "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-app",
+        "pretest": "npm run build:debug --workspace=n1paper",
         "test": "vitest run"
     },
     "author": "fqmoon",
