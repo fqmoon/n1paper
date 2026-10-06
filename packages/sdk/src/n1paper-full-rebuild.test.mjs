@@ -413,11 +413,14 @@ test('pause/resume 保留 FPS、冻结实际帧，恢复不补算间隔且重复
     now.mockReturnValue(150);
     const output = paper._compositor.getOutput();
     const submits = renderer.endFrame.mock.calls.length;
+    const requests = paper.requestRender.mock.calls.length;
     expect(paper.pauseAnimation()).toBeUndefined();
     expect(paper.getAnimationTime()).toBe(157456);
     expect(paper._animationFrameRate).toBe(30);
     expect(paper._continuousRenderSource).toBeNull();
     expect(paper._compositor.getOutput()).toBe(output);
+    expect(paper._compositor.contentDirtyFrom).toBeNull();
+    expect(paper.requestRender).toHaveBeenCalledTimes(requests);
     expect(renderer.endFrame).toHaveBeenCalledTimes(submits);
     paper._renderOnce(10000, RenderFrameReason.Ordinary);
     expect(paper._compositor.getOutput().timeUs).toBe(157456);
@@ -499,11 +502,22 @@ test('动画时间不影响 scheduler 30 FPS 使用真实 RAF 时钟判断', () 
     tick(34);
     expect(renderer.beginFrame).toHaveBeenCalledTimes(2);
     expect(paper._compositor.getOutput().timeUs).toBe(34042);
+    const output = paper._compositor.getOutput();
     paper.pauseAnimation();
-    // A frozen ordinary request may remain; continuous source is released.
     expect(paper._continuousRenderSource).toBeNull();
+    expect(pending.size).toBe(0);
+    expect(paper._compositor.getOutput()).toBe(output);
+    expect(renderer.beginFrame).toHaveBeenCalledTimes(2);
+
+    // Pausing preserves ordinary work already requested by an edit.
+    paper.resumeAnimation();
+    paper.invalidateFrom(0);
+    paper.requestRender();
+    paper.pauseAnimation();
+    expect(pending.size).toBe(1);
     tick(100);
     expect(paper._compositor.getOutput().timeUs).toBe(34042);
+    expect(renderer.beginFrame).toHaveBeenCalledTimes(3);
     expect(pending.size).toBe(0);
   } finally { paper.destroy(); raf.mockRestore(); cancel.mockRestore(); }
 });

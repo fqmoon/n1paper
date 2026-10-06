@@ -353,7 +353,7 @@ export class N1Paper {
     this._syncContinuousRenderSource();
   }
 
-  /** Freeze shader time at the last successful frame without changing configured FPS. */
+  /** Freeze shader time and stop animation without invalidating or requesting a frame. */
   pauseAnimation(): void {
     this._assertAnimationControl();
     if (this._animationClock?.paused) return;
@@ -372,8 +372,6 @@ export class N1Paper {
     }
     this._animationClock = { paused: true, timeUs };
     this._syncContinuousRenderSource();
-    this._compositor.invalidateFrom(0);
-    this.requestRender();
   }
 
   /** Continue from the current position; an unset/zero FPS selects display-rate. */
