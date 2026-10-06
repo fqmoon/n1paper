@@ -4,19 +4,20 @@
 import type { ToolType } from 'n1paper';
 
 import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './gesture';
+import { ViewportSpeedEstimator } from './viewport-speed-estimator';
 
 const PINCH_EPSILON = 1e-6;
 interface StrokePoint { x: number; y: number; radius: number }
 interface StrokeBrush { baseWidth: number }
 
 /** The default geometry's world-space radius, computed before passing a Point to the SDK. */
-function strokeRadius(baseWidth: number, point: InputPoint): number {
+function strokeRadius(baseWidth: number, point: InputPoint, viewportSpeed: number): number {
   if (!Number.isFinite(point.pressure) || (point.pressure !== -1 && (point.pressure < 0 || point.pressure > 1))) {
     throw new TypeError('Stroke pressure must be -1 (missing) or a finite number in [0, 1]');
   }
   const pressureFactor = point.pressure === -1 ? 1 : 0.4 + 0.6 * point.pressure;
-  const speed = Number.isNaN(point.viewportSpeed) || point.viewportSpeed < 0
-    ? 0 : Math.min(point.viewportSpeed, 7);
+  const speed = Number.isNaN(viewportSpeed) || viewportSpeed < 0
+    ? 0 : Math.min(viewportSpeed, 7);
   return baseWidth * pressureFactor * Math.max(0.3, 1 - speed * 0.1);
 }
 
@@ -47,6 +48,7 @@ export class InteractionMachine {
   private readonly _paper: InputPaper;
   private readonly _setCursor: (cursor: string) => void;
   private readonly _getEraserWidth: () => number;
+  private readonly _speedEstimator = new ViewportSpeedEstimator();
   private _strokeBaseWidth: number | null;
   private _erasing: boolean;
   private _state: InteractionState;
@@ -87,6 +89,7 @@ export class InteractionMachine {
           if (!brush) throw new Error('Set a Brush before drawing');
           baseWidth = brush.baseWidth;
         }
+        this._speedEstimator.reset();
         const start = this._strokePoint(points[0], baseWidth, erasing);
         this._paper.beginStroke(start, intent);
         this._strokeBaseWidth = baseWidth;
@@ -107,6 +110,7 @@ export class InteractionMachine {
       if (!this._canDraw()) {
         this._paper.cancelStroke();
         this._state = 'blocked-draw';
+        this._speedEstimator.reset();
         this._strokeBaseWidth = null;
         this._erasing = false;
         this._updateCursor();
@@ -178,10 +182,15 @@ export class InteractionMachine {
   }
 
   private _strokePoint(point: InputPoint, baseWidth: number | null, erasing: boolean): StrokePoint {
-    return { x: point.x, y: point.y, radius: erasing ? baseWidth! : strokeRadius(baseWidth!, point) };
+    return {
+      x: point.x,
+      y: point.y,
+      radius: erasing ? baseWidth! : strokeRadius(baseWidth!, point, this._speedEstimator.push(point)),
+    };
   }
 
   _enterNone() {
+    this._speedEstimator.reset();
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -190,6 +199,7 @@ export class InteractionMachine {
   }
 
   _enterOnePointerDrag(point: InputPoint) {
+    this._speedEstimator.reset();
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'dragging-one';
@@ -198,6 +208,7 @@ export class InteractionMachine {
   }
 
   _enterTwoPointerDrag(points: InputPoint[]) {
+    this._speedEstimator.reset();
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'dragging-two';

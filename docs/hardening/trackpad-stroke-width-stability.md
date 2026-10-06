@@ -11,33 +11,34 @@
 
 触摸板通常作为 `pointerType === 'mouse'` 输入。App 将其 pressure 标记为缺失值 `-1`，对应的 pressure 因子为 `1`。App 输入层处理每个样本：
 
-```text
-CanvasInput：timestamp + position + pressure
-    ↓
-viewportSpeed（相对前一个输入样本）
-    ↓
-App 根据 Brush baseWidth、pressure、viewportSpeed 计算 radius
-    ↓
-SDK Point { x, y, radius }
+```mermaid
+flowchart TD
+    A[CanvasInput: timestamp + position + pressure] --> B[Stroke-local short-window velocity estimate]
+    B --> C[Brush baseWidth + pressure + estimated speed → radius]
+    C --> D[SDK Point: x, y, radius]
 ```
 
-`viewportSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）`，单位为 `viewport-width / second`；`viewportSpeed = 1` 表示每秒移动一个 viewport width。首个样本或 timestamp delta 非正时，App 返回 `0`。App 将速度按现有规则规范化到 `[0, 7]`（NaN、`-Infinity` 和负值变为 `0`，`+Infinity` 和大于 `7` 的值变为 `7`），以 `max(0.3, 1 - normalizedSpeed × 0.1)` 作为速度因子，并与 pressure 因子和 `baseWidth` 相乘得到最终 world-space `radius`。这只是速度响应，不是速度滤波。
+绘制速度已从 **per-sample instantaneous velocity** 改为 **short-window velocity estimate**。窗口为 20ms，按时间而不是固定 point count 保留历史；额外保留窗口起点前紧邻的一个样本，恰好位于 cutoff 的样本则直接作为起点。速度等于这段历史的累计 segment distance / 实际 elapsed，保留边界前驱时实际覆盖时间可能超过 20ms。x/y 已按 viewport width 归一化，输出单位仍是 `viewport-width / second`。曲线路径使用累计路径长度，不使用首尾弦长。
 
-输入层的 timestamp、pressure 和 `viewportSpeed` 不随 Point 持久化；Shader 无法读取它们，只能读取已保存的半径。展开 coalesced samples 后，原始位置与时间间隔的波动仍参与逐点速度和半径计算，因此最终可能表现为 radius 抖动。改用 viewport-relative 单位本身并不会滤除抖动。
+首点速度为 `0`；非正 timestamp delta 沿用上次有限速度（没有则为 `0`），并只重建估计器的时间基准。非有限 timestamp 清空估计历史并沿用上次有限速度，后续首个有效样本重新以 `0` 播种。stroke end/cancel 及其他退出绘制的路径清空历史，下一笔不继承上一笔估计。
+
+App 将估计速度按原有规则规范化到 `[0, 7]`（NaN、`-Infinity` 和负值变为 `0`，`+Infinity` 和大于 `7` 的值变为 `7`），以 `max(0.3, 1 - normalizedSpeed × 0.1)` 作为速度因子，并与 pressure 因子和 `baseWidth` 相乘得到最终 world-space `radius`。pressure 和半径响应公式不变；输入适配层的 `InputPoint.viewportSpeed` 仍保留逐段接口，但不再决定 drawing radius。
+
+这是针对 **timestamp jitter** 的稳定化，不是 position stabilization。单个极短 interval 不再单独决定有历史覆盖时的估计速度，但窗口只会稀释异常，不保证完全恢复正常速度；起笔或时间基准重建后的历史不足、异常长间隔仍可能造成变化。raw sample 的位置、顺序、timestamp 和数量均不被修改。输入层 timestamp、pressure 和速度不随 Point 持久化，Shader 只能读取已保存的半径。
 
 ## 边界
 
 - 展开 coalesced event 时保留全部原始 sample，按原始顺序逐点处理；不能为缓解抖动而丢弃、插值或重排 sample。
 - `pointerup` 边界遵循 [pointerup 只结束 Stroke，不补绘制点](../adr/0001-pointerup-stroke-end.md)：不再追加 endpoint。App 输入实现已更新；MOVE 原始 sample 保留约束继续适用。
 - SDK 仅接收 `{x, y, radius}`；不在此待办中修改 Point / PNTS v4 / Shader API、WASM API 或双指手势处理。
-- App 对速度的规范化不是 trackpad 稳定性保证；后续滤波属于 App/input 层问题。
+- App 对速度的规范化与短窗口估计都不是所有 trackpad 笔迹平滑的保证；position jitter 尚未处理，后续 position stabilization 是独立的 App/input 层问题。
 
 ## 后续方向
 
-单独设计笔画稳定性方案，并先区分以下现象：
+timestamp jitter 的短窗口速度稳定化已落实；其他稳定性问题继续按以下现象独立调查：
 
 - 中心线抖动：位置采样噪声，需要评估路径平滑或滤波。
-- 粗细抖动：`viewportSpeed` 估计或宽度响应过于敏感，需要独立评估 App 输入速度／半径平滑；方案不能以丢弃、插值或重排原始 coalesced samples 为代价。
+- 粗细抖动：若短窗口后仍存在，应区分历史不足、持续 timestamp 偏差、位置噪声导致的路径长度变化及压力变化，再评估输入速度／半径响应；不能以丢弃、插值或重排原始 coalesced samples 为代价。
 - 仅收笔末端异常：UP 不补点决策已落实；若末端异常仍出现，再调查最后几个 MOVE sample 的速度及压力，不恢复 UP 补点。
 
-方案应保留 pen pressure 的表达能力，并为 mouse/trackpad 与 pen 输入分别定义可验证的行为和回归测试。测试还应覆盖首点、非正 timestamp delta、coalesced sample 顺序及导入后仅复用已保存的 Point `radius`，而不是复算或让 Shader 读取原始速度。
+当前回归测试覆盖匀速与不同采样率、短／长 timestamp interval、非正时间差及恢复、stroke reset、曲线路径和窗口边界；输入集成覆盖 mouse/trackpad、pen、touch 的普通及 coalesced MOVE，验证 Point 数量、顺序、x/y 与 pressure 语义不变。测试同时保留历史不足的极短首段限制，不把冷启动行为误写成稳定性保证。导入仍仅复用已保存的 Point `radius`，不复算或让 Shader 读取原始速度。

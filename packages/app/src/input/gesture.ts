@@ -8,6 +8,7 @@ export interface InputPoint {
   y: number;
   pressure: number;
   timestampUs: number;
+  /** Input adapter segment speed; drawing radius uses its own stroke-local window estimate. */
   viewportSpeed: number;
 }
 

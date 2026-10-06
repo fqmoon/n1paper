@@ -116,30 +116,59 @@ test('uses missing pressure as a full-width sample and timestamp only for veloci
 test('consumes coalesced drawing samples in order', () => {
   canvas.dispatchEvent(event('pointerdown', { offsetX: 10, offsetY: 20 }));
   const samples = [
-    event('pointermove', { offsetX: 20, offsetY: 30, pressure: 0.2, timeStamp: 101 }),
-    event('pointermove', { offsetX: 40, offsetY: 50, pressure: 0.4, timeStamp: 102 }),
-    event('pointermove', { offsetX: 60, offsetY: 70, pressure: 0.6, timeStamp: 103 }),
+    event('pointermove', { offsetX: 10.2, offsetY: 20.2, pressure: 0.2, timeStamp: 108 }),
+    event('pointermove', { offsetX: 10.6, offsetY: 20.6, pressure: 0.4, timeStamp: 116 }),
+    event('pointermove', { offsetX: 11, offsetY: 21, pressure: 0.6, timeStamp: 124 }),
   ];
   canvas.dispatchEvent(event('pointermove', {
     offsetX: 80,
     getCoalescedEvents: () => samples,
   }));
-  canvas.dispatchEvent(event('pointerup', { offsetX: 90, pressure: 0, timeStamp: 104 }));
+  canvas.dispatchEvent(event('pointerup', { offsetX: 90, pressure: 0, timeStamp: 132 }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
   expect(paper.endStroke).toHaveBeenCalledOnce();
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
-    x: 0.1, y: -0.15,
-    radius: radius(0.2, Math.hypot(0.1 - 0.05, -0.15 - -0.1) * 1000),
+  const expected = [
+    { x: 10.2 / 200, y: -20.2 / 200, pressure: 0.2, speed: Math.hypot(0.001, 0.001) / 0.008 },
+    { x: 10.6 / 200, y: -20.6 / 200, pressure: 0.4, speed: Math.hypot(0.003, 0.003) / 0.016 },
+    { x: 11 / 200, y: -21 / 200, pressure: 0.6, speed: Math.hypot(0.005, 0.005) / 0.024 },
+  ];
+  expected.forEach(({ x, y, pressure, speed }, i) => {
+    const point = paper.addStrokePoint.mock.calls[i][0];
+    expect(point).toMatchObject({ x, y });
+    expect(Object.keys(point).sort()).toEqual(['radius', 'x', 'y']);
+    expect(point.radius).toBeCloseTo(radius(pressure, speed));
   });
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, {
-    x: 0.2, y: -0.25,
-    radius: radius(0.4, Math.hypot(0.2 - 0.1, -0.25 - -0.15) * 1000),
-  });
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(3, {
-    x: 0.3, y: -0.35,
-    radius: radius(0.6, Math.hypot(0.3 - 0.2, -0.35 - -0.25) * 1000),
-  });
+});
+
+test.each(['mouse', 'pen', 'touch'])('stabilizes timestamp jitter for %s without changing samples', (pointerType) => {
+  for (const coalesced of [false, true]) {
+    for (const interval of [0.2, 15]) {
+      paper.beginStroke.mockClear();
+      paper.addStrokePoint.mockClear();
+      const times = [100, 108, 116, 124, 124 + interval, 132 + interval];
+      canvas.dispatchEvent(event('pointerdown', { pointerType, timeStamp: times[0] }));
+      const samples = times.slice(1).map((timeStamp, i) => event('pointermove', {
+        pointerType, timeStamp, offsetX: 20 + (i + 1) * 1.6,
+      }));
+      if (coalesced) canvas.dispatchEvent(event('pointermove', { getCoalescedEvents: () => samples }));
+      else for (const sample of samples) canvas.dispatchEvent(sample);
+      canvas.dispatchEvent(event('pointerup', { pointerType, offsetX: 100, timeStamp: 200 }));
+
+      expect(paper.beginStroke).toHaveBeenCalledOnce();
+      expect(paper.addStrokePoint).toHaveBeenCalledTimes(samples.length);
+      const pressure = pointerType === 'mouse' ? -1 : 0.4;
+      const speed = interval === 0.2 ? 0.032 / 0.0242 : 0.016 / 0.023;
+      samples.forEach((sample, i) => {
+        const point = paper.addStrokePoint.mock.calls[i][0];
+        expect(point).toMatchObject({ x: (20 + (i + 1) * 1.6) / 200, y: -0.15 });
+        expect(Object.keys(point).sort()).toEqual(['radius', 'x', 'y']);
+        expect(point.radius).toBeCloseTo(radius(pressure, i < 3 ? 1 : speed));
+        expect(Math.abs(point.radius / radius(pressure, 1) - 1)).toBeLessThan(0.05);
+        expect(sample.timeStamp).toBe(times[i + 1]);
+      });
+    }
+  }
 });
 
 test('falls back to the dispatched event when coalesced samples are empty', () => {

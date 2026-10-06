@@ -21,13 +21,23 @@
 
 继续使用**视口相对速度**，而不是 `mm/s` 或其他物理速度单位。App 输入层的 `viewportSpeed` 定义为：
 
+drawing stroke 的 brush radius 使用 **short-window velocity estimate**，替代相邻样本的 **per-sample instantaneous velocity**：
+
 ```text
-viewportSpeed = viewport 位移 / viewport 宽度 / 经过时间（秒）
+distance = Σ hypot(Pi.x - Pi-1.x, Pi.y - Pi-1.y)
+elapsedUs = Pn.timestampUs - Pk.timestampUs
+viewportSpeed = distance / elapsedUs × 1_000_000
 ```
 
-其单位是 `viewport-width / second`。因此，`viewportSpeed = 1` 表示该点相对前一点的入段位移，在一秒内相当于一个 viewport width。
+输入的 x/y 已按 viewport width 归一化，因此无需再次除以宽度。单位仍是 `viewport-width / second`；`viewportSpeed = 1` 表示窗口内平均每秒走过一个 viewport width 的路径长度。使用累计 segment distance，而不是首尾直线距离，也不是整条 Stroke 的平均速度。
 
-`viewportSpeed` 是相对前一个输入样本的入段速度，而不是整条 Stroke 的平均速度。首个样本以及 timestamp delta 非正时，App 使用有限的速度 fallback；当前实现为 `0`。
+App 为每笔 draw 独立维护估计器。窗口按时间定义，当前为 20ms：保留窗口内样本及紧邻窗口起点的一个前驱；若恰有 cutoff 样本，直接以该样本为起点。不插值边界，因此实际覆盖时间可能超过 20ms；低采样率时仍可使用跨越窗口边界的实际 segment。
+
+首点速度为 `0`。遇到非正 timestamp delta 时，沿用上一次有限估计（没有则为 `0`），同时仅将估计器历史重建到当前样本；不修改 raw timestamp。非有限 timestamp 清空估计历史并沿用上次有限估计，后续首个有效样本重新以 `0` 播种。所有估计输出均有限。stroke 结束、取消或转为其他交互状态时清空估计器。
+
+窗口用于稀释 timestamp jitter，不承诺消除所有宽度变化：起笔或重建时间基准后的历史不足时，极短首段仍可能产生高速度；异常长间隔也仍参与真实 elapsed。原始位置、timestamp、sample 数量与顺序不因此改变，position stabilization 是独立问题。
+
+`InputPoint.viewportSpeed` 暂保留输入适配层的逐段速度接口；drawing radius 的权威速度来源是上述 stroke-local estimator。pan、双指手势及 eraser 固定半径不使用该窗口估计。
 
 ### 2. 数据流、默认半径与 Shader ABI
 
@@ -81,4 +91,4 @@ App 在采样时确定 `radius` 并写入 Point；重放、导入及 Shader 复�
 - **重放语义稳定**：默认 Material 与自定义 Shader 使用保存的 Point `radius`；重放时不会按当前 viewer zoom 重新解释输入速度。
 - **默认响应明确**：App 计算半径时使用 `max(0.3, 1 - normalizedSpeed × 0.1)`，速度规范化到 `[0, 7]`。
 - **接口边界明确**：PNTS v4 与 Shader API 仅向 Point 暴露位置和最终半径；旧格式、旧 Shader 按各自兼容规则处理，不提供已移除字段的自动恢复。
-- **稳定性问题仍需单独处理**：视口相对速度不等于速度滤波，也不承诺单凭该单位消除 trackpad 的宽度抖动。速度滤波属于独立的后续行为定义。
+- **稳定化边界明确**：20ms 路径速度窗口用于缓和 timestamp jitter 的逐点导数放大，不承诺所有笔迹平滑；冷启动历史不足、position jitter 及其他宽度问题仍需独立评估。

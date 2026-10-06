@@ -51,16 +51,19 @@ test('draw and erase share a stroke lifecycle while pan does not start a stroke'
   expect(paper.pan.mock.calls[0][1]).toBe(0);
 });
 
-test('locks the width for a stroke and calculates pressure/speed radius per sample', () => {
-  machine.pointerDown([{ ...first, pressure: 0 }], 'draw');
+test('locks the width for a stroke and calculates pressure/window-speed radius per sample', () => {
+  machine.pointerDown([{ ...first, pressure: 0, viewportSpeed: 100 }], 'draw');
   paper.activeBrush = { baseWidth: 0.05 };
-  machine.pointerMove([first], { ...first, pressure: 1, viewportSpeed: 2 });
-  machine.pointerMove([first], { ...first, pressure: -1, viewportSpeed: 100 });
+  machine.pointerMove([first], { ...first, x: 0.116, timestampUs: 9_000, pressure: 1, viewportSpeed: 100 });
+  machine.pointerMove([first], { ...first, x: 1.7, timestampUs: 17_000, pressure: -1, viewportSpeed: 0 });
   machine.pointerEnd([], 'up');
 
   expect(paper.beginStroke).toHaveBeenCalledWith({ x: first.x, y: first.y, radius: 0.004 }, 'draw');
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, { x: first.x, y: first.y, radius: 0.008 });
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, { x: first.x, y: first.y, radius: 0.003 });
+  const [normal, fast] = paper.addStrokePoint.mock.calls.map(([point]: any[]) => point);
+  expect(normal).toMatchObject({ x: 0.116, y: first.y });
+  expect(normal.radius).toBeCloseTo(0.008);
+  expect(fast).toMatchObject({ x: 1.7, y: first.y });
+  expect(fast.radius).toBeCloseTo(0.003);
   expect(paper.activeBrush.baseWidth).toBe(0.05);
 });
 
@@ -142,4 +145,43 @@ test('reset cancels an active stroke', () => {
   machine.reset();
 
   expect(paper.cancelStroke).toHaveBeenCalledOnce();
+});
+
+test.each(['up', 'cancel', 'second-pointer', 'disabled-layer', 'reset', 'active-end'])(
+  '%s clears drawing speed history before a new stroke', (exit) => {
+    machine.pointerDown([first], 'draw');
+    machine.pointerMove([first], { ...first, x: 0.116, timestampUs: 9_000 });
+    if (exit === 'up' || exit === 'cancel') machine.pointerEnd([], exit);
+    else if (exit === 'second-pointer') {
+      machine.pointerDown([first, second], 'draw');
+      machine.pointerEnd([first], 'up');
+      machine.pointerEnd([], 'up');
+    } else if (exit === 'disabled-layer') {
+      paper.layers.active.enabled = false;
+      machine.pointerMove([first], { ...first, x: 0.132, timestampUs: 17_000 });
+      machine.pointerEnd([], 'up');
+      paper.layers.active.enabled = true;
+    } else if (exit === 'reset') machine.reset();
+    else machine.endActiveStroke();
+
+    const next = { ...first, x: 10, timestampUs: 0, viewportSpeed: 100 };
+    machine.pointerDown([next], 'draw');
+    expect(paper.beginStroke).toHaveBeenLastCalledWith({ x: 10, y: first.y, radius: 0.01 }, 'draw');
+    machine.pointerMove([next], { ...next, x: 10.008, timestampUs: 8_000 });
+    const point = paper.addStrokePoint.mock.calls.at(-1)[0];
+    expect(point).toMatchObject({ x: 10.008, y: first.y });
+    expect(point.radius).toBeCloseTo(0.009);
+  },
+);
+
+test('an invalid timestamp retains the last finite radius response and then recovers', () => {
+  machine.pointerDown([first], 'draw');
+  for (const point of [
+    { ...first, x: 0.108, timestampUs: 9_000 },
+    { ...first, x: 0.116, timestampUs: 9_000 },
+    { ...first, x: 0.124, timestampUs: 8_000 },
+    { ...first, x: 0.132, timestampUs: 16_000 },
+  ]) machine.pointerMove([point], point);
+  expect(paper.addStrokePoint).toHaveBeenCalledTimes(4);
+  for (const [point] of paper.addStrokePoint.mock.calls) expect(point.radius).toBeCloseTo(0.009);
 });
