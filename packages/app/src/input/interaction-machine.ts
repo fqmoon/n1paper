@@ -4,7 +4,7 @@
 import type { ToolType } from 'n1paper';
 
 import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './gesture';
-import { ViewportSpeedEstimator } from './viewport-speed-estimator';
+import { DEFAULT_SPEED_WINDOW_MS, ViewportSpeedEstimator } from './viewport-speed-estimator';
 
 const PINCH_EPSILON = 1e-6;
 interface StrokePoint { x: number; y: number; radius: number }
@@ -49,6 +49,7 @@ export class InteractionMachine {
   private readonly _setCursor: (cursor: string) => void;
   private readonly _getEraserWidth: () => number;
   private readonly _speedEstimator = new ViewportSpeedEstimator();
+  private readonly _getSpeedWindowMs: () => number;
   private _strokeBaseWidth: number | null;
   private _erasing: boolean;
   private _state: InteractionState;
@@ -56,15 +57,18 @@ export class InteractionMachine {
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
 
-  constructor({ paper, setCursor, getEraserWidth }: {
+  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs = () => DEFAULT_SPEED_WINDOW_MS }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
     /** Final world-space eraser radius, sampled at gesture start. */
     getEraserWidth: () => number;
+    /** Sampled once at the start of each draw stroke. */
+    getSpeedWindowMs?: () => number;
   }) {
     this._paper = paper;
     this._setCursor = setCursor;
     this._getEraserWidth = getEraserWidth;
+    this._getSpeedWindowMs = getSpeedWindowMs;
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -89,7 +93,7 @@ export class InteractionMachine {
           if (!brush) throw new Error('Set a Brush before drawing');
           baseWidth = brush.baseWidth;
         }
-        this._speedEstimator.reset();
+        this._speedEstimator.reset(erasing ? DEFAULT_SPEED_WINDOW_MS : this._getSpeedWindowMs());
         const start = this._strokePoint(points[0], baseWidth, erasing);
         this._paper.beginStroke(start, intent);
         this._strokeBaseWidth = baseWidth;

@@ -171,6 +171,32 @@ test.each(['mouse', 'pen', 'touch'])('stabilizes timestamp jitter for %s without
   }
 });
 
+test.each([0, 100])('locks the current window and applies %sms on the next stroke', (nextWindowMs) => {
+  input.destroy();
+  let windowMs = 20;
+  const getSpeedWindowMs = vi.fn(() => windowMs);
+  input = new CanvasInput({ canvas, paper, getActiveTool: () => 'draw', getEraserWidth: () => eraserWidth, getSpeedWindowMs });
+  const draw = () => {
+    canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', timeStamp: 100 }));
+    [0.008, 0.016, 0.04, 0.064].forEach((x, i) => {
+      if (i === 2) windowMs = nextWindowMs;
+      canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', offsetX: 20 + x * 200, timeStamp: 108 + i * 8 }));
+    });
+    canvas.dispatchEvent(event('pointerup'));
+    return paper.addStrokePoint.mock.calls.at(-1)[0];
+  };
+  const current = draw();
+  expect(current.radius).toBeCloseTo(radius(-1, 7 / 3)); // The 20ms window stays locked.
+  expect(getSpeedWindowMs).toHaveBeenCalledOnce();
+  const next = draw();
+  expect(next.radius).toBeCloseTo(radius(-1, nextWindowMs === 0 ? 3 : 2));
+  expect(next.radius).not.toBeCloseTo(current.radius, 6);
+  expect(next.x).toBe(current.x);
+  expect(next.y).toBe(current.y);
+  expect(getSpeedWindowMs).toHaveBeenCalledTimes(2);
+  expect(paper.addStrokePoint).toHaveBeenCalledTimes(8);
+});
+
 test('falls back to the dispatched event when coalesced samples are empty', () => {
   canvas.dispatchEvent(event('pointerdown'));
   canvas.dispatchEvent(event('pointermove', {

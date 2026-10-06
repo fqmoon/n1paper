@@ -1,6 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { DEFAULT_SPEED_SMOOTHING_STRENGTH, isSpeedSmoothingStrength } from '../input/speed-smoothing';
+
+export const SPEED_SMOOTHING_STORAGE_KEY = 'n1paper.app.speed-smoothing-strength';
+
+export function loadSpeedSmoothingStrength(storage: AppSettingsStorage | null = getDefaultStorage()): number {
+  if (!storage) return DEFAULT_SPEED_SMOOTHING_STRENGTH;
+  try {
+    const value = storage.getItem(SPEED_SMOOTHING_STORAGE_KEY);
+    const strength = Number(value);
+    return isSpeedSmoothingStrength(strength) && String(strength) === value ? strength : DEFAULT_SPEED_SMOOTHING_STRENGTH;
+  } catch {
+    return DEFAULT_SPEED_SMOOTHING_STRENGTH;
+  }
+}
+
+export function saveSpeedSmoothingStrength(strength: number, storage: AppSettingsStorage | null = getDefaultStorage()): void {
+  if (!storage || !isSpeedSmoothingStrength(strength)) return;
+  try {
+    storage.setItem(SPEED_SMOOTHING_STORAGE_KEY, String(strength));
+  } catch {
+    // A preference storage failure must not break App interaction.
+  }
+}
+
 export type AnimationFrameRateSetting = 'off' | '15' | '30' | '60' | 'display';
 export type RenderResolutionSetting = 'auto' | '50' | '60' | '70' | '80' | '90' | '100';
 

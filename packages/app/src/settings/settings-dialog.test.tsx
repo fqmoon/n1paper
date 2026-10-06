@@ -12,11 +12,12 @@ import { SettingsDialog } from './settings-dialog';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test('fits setting selects and the close control inside a 360px dialog', async () => {
+test('fits controls and supports hover/click help inside a 360px dialog', async () => {
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
+  const onStrengthChange = vi.fn();
 
   try {
     await page.viewport(360, 800);
@@ -29,6 +30,8 @@ test('fits setting selects and the close control inside a 360px dialog', async (
           onValueChange={vi.fn()}
           renderResolution="auto"
           onRenderResolutionChange={vi.fn()}
+          speedSmoothingStrength={20}
+          onSpeedSmoothingStrengthChange={onStrengthChange}
           devicePixelRatio={2}
           onOpenChange={vi.fn()}
         />
@@ -42,8 +45,29 @@ test('fits setting selects and the close control inside a 360px dialog', async (
     expect(bounds.top).toBeGreaterThanOrEqual(0);
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
-    const controls = dialog.querySelectorAll<HTMLElement>('select, button');
-    expect(controls).toHaveLength(3);
+    const controls = dialog.querySelectorAll<HTMLElement>('select, button, input[type="range"]');
+    expect(controls).toHaveLength(5);
+    expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
+    const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength')!;
+    expect(slider.labels?.[0].textContent).toBe('粗细平滑强度');
+    expect(dialog.querySelector('[aria-label="粗细平滑强度说明"][role="dialog"]')).toBeNull();
+    expect(dialog.textContent).not.toContain('对运笔速度变化的响应也越慢');
+    expect(slider.value).toBe('20');
+    expect([slider.min, slider.max, slider.step]).toEqual(['0', '100', '10']);
+    expect(Array.from(slider.list!.options).map((option) => Number(option.value))).toEqual(
+      Array.from({ length: 11 }, (_, i) => i * 10),
+    );
+    const ticks = dialog.querySelectorAll<HTMLElement>('[aria-hidden="true"] span');
+    expect(Array.from(ticks).map((tick) => tick.textContent)).toEqual(
+      Array.from({ length: 11 }, (_, i) => String(i * 10)),
+    );
+    for (const tick of ticks) {
+      const rect = tick.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(rect.right).toBeLessThanOrEqual(bounds.right);
+    }
+    expect(dialog.textContent).not.toContain('ms');
+    expect(dialog.textContent).not.toContain('估计窗口');
     for (const control of controls) {
       const rect = control.getBoundingClientRect();
       expect(rect.width).toBeGreaterThan(0);
@@ -52,6 +76,53 @@ test('fits setting selects and the close control inside a 360px dialog', async (
       expect(rect.right).toBeLessThanOrEqual(bounds.right);
       expect(control.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true);
     }
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, '0');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onStrengthChange).toHaveBeenLastCalledWith(0);
+
+    const help = dialog.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
+    const popup = () => dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="粗细平滑强度说明"]');
+    const helpBounds = help.getBoundingClientRect();
+    const assertDialogUnchanged = () => {
+      const current = dialog.getBoundingClientRect();
+      expect(current.width).toBe(bounds.width);
+      expect(current.height).toBe(bounds.height);
+      expect(current.top).toBe(bounds.top);
+      expect(current.left).toBe(bounds.left);
+    };
+    act(() => {
+      help.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }));
+      const position = { clientX: helpBounds.left + helpBounds.width / 2, clientY: helpBounds.top + helpBounds.height / 2 };
+      help.dispatchEvent(new MouseEvent('mouseenter', position));
+      // Base UI starts its hover rest-delay from mouse movement, not entry alone.
+      help.dispatchEvent(new MouseEvent('mousemove', { ...position, bubbles: true }));
+    });
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+    assertDialogUnchanged();
+    expect(popup()?.textContent).toContain('下一笔生效，不平滑笔迹位置');
+    const popupBounds = popup()!.getBoundingClientRect();
+    expect(popupBounds.left).toBeGreaterThanOrEqual(0);
+    expect(popupBounds.right).toBeLessThanOrEqual(360);
+    expect(popupBounds.top).toBeGreaterThanOrEqual(0);
+    expect(popupBounds.bottom).toBeLessThanOrEqual(800);
+    expect(popup()!.contains(document.elementFromPoint(
+      popupBounds.left + popupBounds.width / 2, popupBounds.top + popupBounds.height / 2,
+    ))).toBe(true);
+    act(() => {
+      help.dispatchEvent(new MouseEvent('mouseleave', { clientX: 0, clientY: 0, relatedTarget: document.body }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, clientY: 0, bubbles: true }));
+    });
+    await vi.waitFor(() => expect(popup()).toBeNull());
+    assertDialogUnchanged();
+    act(() => help.click());
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+    assertDialogUnchanged();
+    act(() => popup()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await vi.waitFor(() => expect(popup()).toBeNull());
+    assertDialogUnchanged();
+    expect(dialog.isConnected).toBe(true);
   } finally {
     act(() => root.unmount());
     container.remove();

@@ -2,10 +2,13 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { X } from 'lucide-react';
+import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { CircleHelp, X } from 'lucide-react';
+import { useRef } from 'react';
 
 import { DialogContent } from '@/components/dialog/Dialog';
 
+import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import type { AnimationFrameRateSetting, RenderResolutionSetting } from './app-settings';
 import styles from './settings-dialog.module.css';
 
@@ -15,6 +18,8 @@ export interface SettingsDialogProps {
   onValueChange(value: AnimationFrameRateSetting): void;
   renderResolution: RenderResolutionSetting;
   onRenderResolutionChange(value: RenderResolutionSetting): void;
+  speedSmoothingStrength: number;
+  onSpeedSmoothingStrengthChange(value: number): void;
   devicePixelRatio: number;
   onOpenChange(open: boolean): void;
 }
@@ -29,11 +34,13 @@ const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: stri
 
 const renderResolutionOptions: readonly RenderResolutionSetting[] = ['50', '60', '70', '80', '90', '100'];
 
-export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(100 / devicePixelRatio);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        ref={dialogRef}
         open={open}
         backdropClassName={styles.backdrop}
         className={styles.popup}
@@ -71,6 +78,58 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
+          </div>
+        </section>
+        <section className={styles.section} aria-labelledby="settings-input-heading">
+          <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
+          <div className={styles.field}>
+            <div className={styles.sliderHeader}>
+              <div className={styles.labelWithHelp}>
+                <label htmlFor="speed-smoothing-strength">粗细平滑强度</label>
+                <PopoverPrimitive.Root>
+                  <PopoverPrimitive.Trigger
+                    className={styles.helpButton}
+                    aria-label="粗细平滑强度说明"
+                    openOnHover
+                    closeDelay={150}
+                  >
+                    <CircleHelp size={16} aria-hidden="true" />
+                  </PopoverPrimitive.Trigger>
+                  <PopoverPrimitive.Portal container={dialogRef} className={styles.helpPortal}>
+                    <PopoverPrimitive.Positioner className={styles.helpPositioner} side="top" sideOffset={8}>
+                      <PopoverPrimitive.Popup className={styles.helpPopup} aria-label="粗细平滑强度说明">
+                        <PopoverPrimitive.Description className={styles.description}>
+                          强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 {DEFAULT_SPEED_SMOOTHING_STRENGTH}。下一笔生效，不平滑笔迹位置。
+                        </PopoverPrimitive.Description>
+                      </PopoverPrimitive.Popup>
+                    </PopoverPrimitive.Positioner>
+                  </PopoverPrimitive.Portal>
+                </PopoverPrimitive.Root>
+              </div>
+              <output htmlFor="speed-smoothing-strength">{speedSmoothingStrength === 0 ? '0（关闭）' : speedSmoothingStrength}</output>
+            </div>
+            <input
+              id="speed-smoothing-strength"
+              className={styles.slider}
+              type="range"
+              min={0}
+              max={MAX_SPEED_SMOOTHING_STRENGTH}
+              step={SPEED_SMOOTHING_STEP}
+              value={speedSmoothingStrength}
+              list="speed-smoothing-ticks"
+              aria-valuetext={speedSmoothingStrength === 0 ? '关闭粗细平滑' : String(speedSmoothingStrength)}
+              onChange={(event) => onSpeedSmoothingStrengthChange(Number(event.currentTarget.value))}
+            />
+            <datalist id="speed-smoothing-ticks">
+              {Array.from({ length: MAX_SPEED_SMOOTHING_STRENGTH / SPEED_SMOOTHING_STEP + 1 }, (_, i) => i * SPEED_SMOOTHING_STEP).map((strength) => (
+                <option key={strength} value={strength} />
+              ))}
+            </datalist>
+            <div className={styles.ticks} aria-hidden="true">
+              {Array.from({ length: MAX_SPEED_SMOOTHING_STRENGTH / SPEED_SMOOTHING_STEP + 1 }, (_, i) => i * SPEED_SMOOTHING_STEP).map((strength) => (
+                <span key={strength}>{strength}</span>
+              ))}
+            </div>
           </div>
         </section>
       </DialogContent>

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   inputs: [] as {
     getActiveTool(): ToolType;
     getEraserWidth(): number;
+    getSpeedWindowMs(): number;
     endActiveStroke: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
   }[],
@@ -23,8 +24,8 @@ vi.mock('../input/canvas-input', () => ({
   CanvasInput: class {
     endActiveStroke = vi.fn();
     destroy = vi.fn();
-    constructor({ getActiveTool, getEraserWidth }: { getActiveTool(): ToolType; getEraserWidth(): number }) {
-      mocks.inputs.push({ getActiveTool, getEraserWidth, endActiveStroke: this.endActiveStroke, destroy: this.destroy });
+    constructor({ getActiveTool, getEraserWidth, getSpeedWindowMs }: { getActiveTool(): ToolType; getEraserWidth(): number; getSpeedWindowMs(): number }) {
+      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, endActiveStroke: this.endActiveStroke, destroy: this.destroy });
     }
   },
 }));
@@ -126,7 +127,7 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  const render = (activeTool: ToolType, available = true, eraserWidth = 3) => (
+  const render = (activeTool: ToolType, available = true, eraserWidth = 3, speedWindowMs = 20) => (
     <PaperCanvas
       ref={controller}
       paper={available ? paper : undefined}
@@ -134,6 +135,7 @@ test('reads the latest tool without rebuilding input, and preserves it across in
       onCanvasReady={() => {}}
       activeTool={activeTool}
       eraserWidth={eraserWidth}
+      speedWindowMs={speedWindowMs}
     />
   );
 
@@ -141,9 +143,11 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   const initialInput = mocks.inputs[0];
   expect(initialInput.getActiveTool()).toBe('draw');
   expect(initialInput.getEraserWidth()).toBe(0.003);
-  act(() => root!.render(render('erase', true, 12)));
+  expect(initialInput.getSpeedWindowMs()).toBe(20);
+  act(() => root!.render(render('erase', true, 12, 30)));
   expect(initialInput.getActiveTool()).toBe('erase');
   expect(initialInput.getEraserWidth()).toBe(0.012);
+  expect(initialInput.getSpeedWindowMs()).toBe(30);
   expect(mocks.inputs).toHaveLength(1);
   expect(initialInput.destroy).not.toHaveBeenCalled();
   expect(initialInput.endActiveStroke).not.toHaveBeenCalled();
@@ -153,6 +157,7 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   act(() => root!.render(render('erase')));
   expect(mocks.inputs).toHaveLength(2);
   expect(mocks.inputs[1].getActiveTool()).toBe('erase');
+  expect(mocks.inputs[1].getSpeedWindowMs()).toBe(20);
   act(() => controller.current!.endActiveStroke());
   expect(mocks.inputs[1].endActiveStroke).toHaveBeenCalledOnce();
 

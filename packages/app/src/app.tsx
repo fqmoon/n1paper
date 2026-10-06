@@ -26,8 +26,9 @@ import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-ed
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
 import { SaveAsTemplateDialog, ShaderTemplateLibraryDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from './template-library';
-import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadRenderResolutionSetting, renderResolutionScale, saveAnimationFrameRateSetting, saveRenderResolutionSetting, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
+import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadRenderResolutionSetting, loadSpeedSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveRenderResolutionSetting, saveSpeedSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialog } from './settings/settings-dialog';
+import { speedSmoothingWindowMs } from './input/speed-smoothing';
 
 function currentDevicePixelRatio(): number {
   const ratio = window.devicePixelRatio;
@@ -213,6 +214,7 @@ export function App({
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [animationFrameRateSetting, setAnimationFrameRateSetting] = useState<AnimationFrameRateSetting>(() => loadAnimationFrameRateSetting());
   const [renderResolutionSetting, setRenderResolutionSetting] = useState<RenderResolutionSetting>(() => loadRenderResolutionSetting());
+  const [speedSmoothingStrength, setSpeedSmoothingStrength] = useState(() => loadSpeedSmoothingStrength());
   const [devicePixelRatio, setDevicePixelRatio] = useState(currentDevicePixelRatio);
   const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
   const [saveTemplateDefaultName, setSaveTemplateDefaultName] = useState('');
@@ -565,6 +567,11 @@ export function App({
     saveRenderResolutionSetting(nextSetting);
   };
 
+  const updateSpeedSmoothingStrength = (strength: number) => {
+    setSpeedSmoothingStrength(strength);
+    saveSpeedSmoothingStrength(strength);
+  };
+
   const runWorkspaceOperation = async (operation: () => Promise<void>) => {
     if (deviceLostRef.current || workspaceBusyRef.current) return;
     workspaceBusyRef.current = true;
@@ -826,6 +833,7 @@ export function App({
               onCanvasReady={setCanvas}
               paper={paperLoadState === 'ready' && !deviceLost ? paper ?? undefined : undefined}
               resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
+              speedWindowMs={speedSmoothingWindowMs(speedSmoothingStrength)}
               canInteract={isPaperReady}
             />
             {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
@@ -881,6 +889,8 @@ export function App({
           onValueChange={updateAnimationFrameRateSetting}
           renderResolution={renderResolutionSetting}
           onRenderResolutionChange={updateRenderResolutionSetting}
+          speedSmoothingStrength={speedSmoothingStrength}
+          onSpeedSmoothingStrengthChange={updateSpeedSmoothingStrength}
           devicePixelRatio={devicePixelRatio}
           onOpenChange={setSettingsDialogOpen}
         />

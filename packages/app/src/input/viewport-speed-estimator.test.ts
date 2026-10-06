@@ -103,6 +103,40 @@ test('does not mutate samples and never returns NaN or Infinity', () => {
   expect(first).toEqual(sample(0, 0));
 });
 
+test.each([[0, 3], [10, 3], [15, 3], [20, 7 / 3], [25, 2], [30, 2], [100, 2]])('uses the configured %sms window', (windowMs, expected) => {
+  const estimator = new ViewportSpeedEstimator();
+  estimator.reset(windowMs);
+  [0, 0.008, 0.016, 0.04, 0.064].forEach((x, i) => {
+    const speed = estimator.push(sample(x, i * 8));
+    if (i === 4) expect(speed).toBeCloseTo(expected);
+  });
+});
+
+test.each([-10, 101, 20.5, NaN, Infinity])('invalid window %s falls back to 20ms', (windowMs) => {
+  const estimator = new ViewportSpeedEstimator();
+  estimator.reset(windowMs);
+  estimator.push(sample(0, 0));
+  estimator.push(sample(0.008, 8));
+  estimator.push(sample(0.016, 16));
+  estimator.push(sample(0.04, 24));
+  expect(estimator.push(sample(0.064, 32))).toBeCloseTo(7 / 3);
+});
+
+test('zero window disables smoothing and retains the original adjacent-sample velocity semantics', () => {
+  const estimator = new ViewportSpeedEstimator();
+  estimator.reset(0);
+  expect(estimator.push(sample(0, 0))).toBe(0);
+  expect(estimator.push(sample(0.008, 8))).toBeCloseTo(1);
+  expect(estimator.push(sample(0.016, 8.2))).toBeCloseTo(40);
+  expect(estimator.push(sample(0.024, 16.2))).toBeCloseTo(1);
+  expect(estimator.push(sample(0.032, 16.2))).toBe(0);
+  expect(estimator.push(sample(0.04, 15.2))).toBe(0);
+  expect(estimator.push(sample(0.048, 23.2))).toBeCloseTo(1);
+  expect(estimator.push(sample(0.056, Infinity))).toBe(0);
+  estimator.reset(20);
+  expect(estimator.push(sample(10, 0))).toBe(0);
+});
+
 test('a short first interval has no history to dilute it', () => {
   const estimator = new ViewportSpeedEstimator();
   estimator.push(sample(0, 0));

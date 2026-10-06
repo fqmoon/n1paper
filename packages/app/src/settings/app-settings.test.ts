@@ -14,6 +14,9 @@ import {
   animationFrameRateSettingToFrameRate,
   loadAnimationFrameRateSetting,
   saveAnimationFrameRateSetting,
+  SPEED_SMOOTHING_STORAGE_KEY,
+  loadSpeedSmoothingStrength,
+  saveSpeedSmoothingStrength,
   type AppSettingsStorage,
 } from './app-settings';
 
@@ -101,5 +104,31 @@ describe('render resolution app setting', () => {
     expect(loadRenderResolutionSetting(null)).toBe('auto');
     expect(loadRenderResolutionSetting({ getItem: () => { throw new Error('denied'); }, setItem: () => {} })).toBe('auto');
     expect(() => saveRenderResolutionSetting('70', { getItem: () => null, setItem: () => { throw new Error('denied'); } })).not.toThrow();
+  });
+});
+
+describe('input speed-smoothing strength setting', () => {
+  test.each(Array.from({ length: 11 }, (_, i) => i * 10))('persists strength %s', (value) => {
+    const storage = createStorage();
+    saveSpeedSmoothingStrength(value, storage);
+    expect(storage.setItem).toHaveBeenCalledWith(SPEED_SMOOTHING_STORAGE_KEY, String(value));
+    expect(loadSpeedSmoothingStrength(storage)).toBe(value);
+  });
+
+  test.each([null, '', '-10', '110', '15', '20.5', 'NaN', 'Infinity', ' 20', '0x14'])('defaults to strength 20 for invalid %s', (value) => {
+    expect(loadSpeedSmoothingStrength(createStorage(value))).toBe(20);
+  });
+
+  test.each([-10, 110, 15, 20.5, NaN, Infinity])('does not persist invalid %s', (value) => {
+    const storage = createStorage();
+    saveSpeedSmoothingStrength(value, storage);
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
+  test('tolerates unavailable storage', () => {
+    expect(loadSpeedSmoothingStrength(null)).toBe(20);
+    const storage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+    expect(loadSpeedSmoothingStrength(storage)).toBe(20);
+    expect(() => saveSpeedSmoothingStrength(30, storage)).not.toThrow();
   });
 });

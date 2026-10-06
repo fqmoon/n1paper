@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } f
 import type { ToolType } from 'n1paper';
 
 import { CanvasInput } from '../input/canvas-input';
+import { DEFAULT_SPEED_WINDOW_MS } from '../input/viewport-speed-estimator';
 
 export interface PaperCanvasController {
   endActiveStroke(): void;
@@ -17,18 +18,21 @@ interface PaperCanvasProps {
   resolutionScale: number;
   activeTool: ToolType;
   eraserWidth: number;
+  speedWindowMs?: number;
 }
 
-export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth }, ref) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, speedWindowMs = DEFAULT_SPEED_WINDOW_MS }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<CanvasInput | null>(null);
   const activeToolRef = useRef(activeTool);
   const eraserWidthRef = useRef(eraserWidth);
+  const speedWindowMsRef = useRef(speedWindowMs);
 
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
     eraserWidthRef.current = eraserWidth;
-  }, [activeTool, eraserWidth]);
+    speedWindowMsRef.current = speedWindowMs;
+  }, [activeTool, eraserWidth, speedWindowMs]);
 
   useImperativeHandle(ref, () => ({
     endActiveStroke: () => inputRef.current?.endActiveStroke(),
@@ -46,6 +50,7 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
       canvas, paper,
       getActiveTool: () => activeToolRef.current,
       getEraserWidth: () => eraserWidthRef.current / 1000,
+      getSpeedWindowMs: () => speedWindowMsRef.current,
     });
     inputRef.current = input;
     return () => {

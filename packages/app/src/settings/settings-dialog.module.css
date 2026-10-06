@@ -58,6 +58,22 @@
 
 .section { display: grid; gap: 0.8rem; }
 .sectionTitle { margin: 0; font-size: 0.85rem; font-weight: 650; }
+.description { margin: 0; color: var(--text-secondary); font-size: 0.75rem; line-height: 1.5; }
+.sliderHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.labelWithHelp { display: flex; align-items: center; gap: 0.35rem; }
+.helpButton { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.helpButton:hover { background: var(--control-quiet-bg); color: var(--text-primary); }
+.helpButton:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+/* The portal wrapper must not create an extra grid row in the settings dialog. */
+.helpPortal { position: absolute; }
+.helpPositioner { z-index: 1; }
+.helpPopup { width: min(17rem, calc(100vw - 2rem)); padding: 0.75rem; box-sizing: border-box; border: 1px solid var(--surface-border); border-radius: var(--radius-control); background: var(--surface-bg-solid); color: var(--text-primary); box-shadow: 0 0.5rem 1.5rem rgb(24 31 45 / 20%); outline: none; }
+.sliderHeader output { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.slider { display: block; width: 100%; min-width: 0; min-height: 1.5rem; margin: 0; accent-color: var(--control-focus); }
+.slider:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.ticks { display: flex; justify-content: space-between; color: var(--text-secondary); font-size: 0.65rem; font-variant-numeric: tabular-nums; }
+.ticks span { display: grid; justify-items: center; gap: 0.2rem; }
+.ticks span::before { content: ''; height: 0.25rem; border-left: 1px solid var(--surface-border); }
 .field { display: grid; gap: 0.4rem; }
 .field label { color: var(--text-secondary); font-size: 0.8rem; }
 .field select {
