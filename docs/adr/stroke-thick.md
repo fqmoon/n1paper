@@ -54,7 +54,7 @@ SDK 的 Point 仅包含 `x`、`y`、`radius`。pressure、viewportSpeed、tilt�
 
 ### 4. 输入样本边界
 
-展开 `getCoalescedEvents()` 时，所有原始 coalesced sample 都必须保留，并按照原始顺序进入 Point 序列；不得为了速度或宽度稳定性而丢弃、插值或重排原始 sample。`pointerup` endpoint 的补齐语义保持不变。
+展开 `getCoalescedEvents()` 时，所有原始 coalesced sample 都必须保留，并按照原始顺序进入 Point 序列；不得为了速度或宽度稳定性而丢弃、插值或重排原始 sample。原先保持 `pointerup` endpoint 补齐语义的约定已由 [pointerup 只结束 Stroke，不补绘制点](0001-pointerup-stroke-end.md) 取代；该决策已批准，App 输入实现已更新。
 
 ## 决策依据
 

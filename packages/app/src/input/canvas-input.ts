@@ -15,7 +15,6 @@ export class CanvasInput {
   private readonly _pointers: Map<number, InputPoint>;
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
-  private _drawingPointerId: number | null;
   private readonly _listeners: {
     pointerdown: (event: PointerEvent) => void;
     pointermove: (event: PointerEvent) => void;
@@ -50,7 +49,6 @@ export class CanvasInput {
     this._pointers = new Map();
     this._getActiveTool = getActiveTool;
     this._machine = new InteractionMachine({ paper, getEraserWidth, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
-    this._drawingPointerId = null;
 
     this._listeners = {
       pointerdown: (event) => this._onPointerDown(event),
@@ -109,8 +107,6 @@ export class CanvasInput {
     this._pointers.set(point.id, point);
     try {
       this._canvas.setPointerCapture?.(point.id);
-      if (this._pointers.size === 1 && intent !== 'pan') this._drawingPointerId = point.id;
-      else this._drawingPointerId = null;
       this._machine.pointerDown(this._getPoints(), intent);
     } catch (error) {
       this._reset();
@@ -141,13 +137,7 @@ export class CanvasInput {
   _onPointerEnd(event: PointerEvent, reason: 'up' | 'cancel') {
     if (!this._pointers.has(event.pointerId)) return;
     try {
-      if (reason === 'up' && this._drawingPointerId === event.pointerId) {
-        const point = this._pointFromEvent(event, this._pointers.get(event.pointerId) ?? null);
-        this._pointers.set(point.id, point);
-        this._machine.pointerMove(this._getPoints(), point);
-      }
       this._pointers.delete(event.pointerId);
-      if (this._drawingPointerId === event.pointerId) this._drawingPointerId = null;
       if (this._canvas.hasPointerCapture?.(event.pointerId)) this._canvas.releasePointerCapture(event.pointerId);
       this._machine.pointerEnd(this._getPoints(), reason);
     } catch (error) {
@@ -182,7 +172,6 @@ export class CanvasInput {
     try {
       this._machine.endActiveStroke();
     } finally {
-      this._drawingPointerId = null;
       for (const id of this._pointers.keys()) {
         if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
       }
@@ -195,7 +184,6 @@ export class CanvasInput {
       if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
     }
     this._pointers.clear();
-    this._drawingPointerId = null;
     this._machine.reset();
   }
 

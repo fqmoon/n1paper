@@ -28,7 +28,7 @@ SDK Point { x, y, radius }
 ## 边界
 
 - 展开 coalesced event 时保留全部原始 sample，按原始顺序逐点处理；不能为缓解抖动而丢弃、插值或重排 sample。
-- `pointerup` endpoint 的补齐语义保持不变，包括其与最后一个 move sample 的关系。
+- `pointerup` 边界遵循 [pointerup 只结束 Stroke，不补绘制点](../adr/0001-pointerup-stroke-end.md)：不再追加 endpoint。App 输入实现已更新；MOVE 原始 sample 保留约束继续适用。
 - SDK 仅接收 `{x, y, radius}`；不在此待办中修改 Point / PNTS v4 / Shader API、WASM API 或双指手势处理。
 - App 对速度的规范化不是 trackpad 稳定性保证；后续滤波属于 App/input 层问题。
 
@@ -38,6 +38,6 @@ SDK Point { x, y, radius }
 
 - 中心线抖动：位置采样噪声，需要评估路径平滑或滤波。
 - 粗细抖动：`viewportSpeed` 估计或宽度响应过于敏感，需要独立评估 App 输入速度／半径平滑；方案不能以丢弃、插值或重排原始 coalesced samples 为代价。
-- 仅收笔末端异常：检查 `pointerup` endpoint 与最后一个 move sample 的重合及属性差异，同时保持既有 endpoint 语义。
+- 仅收笔末端异常：UP 不补点决策已落实；若末端异常仍出现，再调查最后几个 MOVE sample 的速度及压力，不恢复 UP 补点。
 
 方案应保留 pen pressure 的表达能力，并为 mouse/trackpad 与 pen 输入分别定义可验证的行为和回归测试。测试还应覆盖首点、非正 timestamp delta、coalesced sample 顺序及导入后仅复用已保存的 Point `radius`，而不是复算或让 Shader 读取原始速度。

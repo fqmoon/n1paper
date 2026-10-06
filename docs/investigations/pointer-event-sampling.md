@@ -75,7 +75,9 @@ average Points per batch:    1
 
 ### `pointerup` 的零位移 endpoint
 
-`pointerup` 会无条件补入最终位置，避免最后一次 move 未抵达实际抬笔位置时缺少尾段。若最后 move 已与抬笔坐标相同，则该 Point 的位移为零、速度为零，日志会显示很大的宽度跳变。
+调查时的实现在 `pointerup` 无条件补入最终位置，避免最后一次 move 未抵达实际抬笔位置时缺少尾段。若最后 move 已与抬笔坐标相同，则该 Point 的位移为零、速度为零，日志会显示很大的宽度跳变。
+
+后续已批准并实现 [pointerup 只结束 Stroke，不补绘制点](../adr/0001-pointerup-stroke-end.md)。该决定改变释放边界，不改变本调查关于 MOVE/coalesced 原始样本的观测和保留约束。
 
 这种零长度 endpoint 不是中段极细线的根因；分析输入速度异常时必须与有位移的 Point 区分。频率统计已排除该 endpoint。
 
@@ -90,6 +92,6 @@ average Points per batch:    1
 ## 后续约束
 
 - 继续保留 `pointermove + getCoalescedEvents()` 的业务路径，确保路径保真。
-- 不得为平滑宽度而在 DOM 输入层丢弃、插值或重排原始 Point。
+- 不得为平滑宽度而在 DOM 输入层丢弃、插值或重排原始 MOVE/coalesced sample；UP 的结束边界遵循上述新 ADR。
 - 速度/宽度稳定化需要独立定义，并明确稳定值是否替代持久化 `viewportSpeed`，以及 Material 是否可读取原始速度。
 - 若保留 raw 诊断日志，应将它视为临时观测工具，而非第二条业务输入通道。

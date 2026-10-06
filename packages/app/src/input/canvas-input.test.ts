@@ -94,6 +94,7 @@ test('draws one-pointer strokes with final radii and no input metadata sent to S
   canvas.dispatchEvent(event('pointerup', { offsetX: 40, offsetY: 10, timeStamp: 120 }));
 
   expect(paper.beginStroke).toHaveBeenCalledWith({ x: 0.1, y: -0.15, radius: radius(0.4, 0) }, 'draw');
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
     x: 0.2, y: -0.05,
     radius: radius(0.4, Math.hypot(0.2 - 0.1, -0.05 - -0.15) / (110 - 100) * 1000),
@@ -123,8 +124,10 @@ test('consumes coalesced drawing samples in order', () => {
     offsetX: 80,
     getCoalescedEvents: () => samples,
   }));
+  canvas.dispatchEvent(event('pointerup', { offsetX: 90, pressure: 0, timeStamp: 104 }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
+  expect(paper.endStroke).toHaveBeenCalledOnce();
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
     x: 0.1, y: -0.15,
     radius: radius(0.2, Math.hypot(0.1 - 0.05, -0.15 - -0.1) * 1000),
@@ -166,18 +169,43 @@ test('uses a finite zero speed for the first sample and non-positive time deltas
   expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, { x: 0.3, y: -0.15, radius: radius(0.4, 0) });
 });
 
-test('adds the pointerup position before ending a stroke', () => {
-  canvas.dispatchEvent(event('pointerdown', { offsetX: 20 }));
-  canvas.dispatchEvent(event('pointermove', { offsetX: 40, timeStamp: 101 }));
-  canvas.dispatchEvent(event('pointerup', { offsetX: 60, timeStamp: 102 }));
+test.each(['mouse', 'pen', 'touch'])('ends a %s stroke at the last move without adding the pointerup position', (pointerType) => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType, offsetX: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType, offsetX: 40, timeStamp: 101 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType, offsetX: 60, pressure: 0, timeStamp: 102 }));
 
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(1, {
-    x: 0.2, y: -0.15, radius: radius(0.4, 100),
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).toHaveBeenCalledWith({
+    x: 0.2, y: -0.15, radius: radius(pointerType === 'mouse' ? -1 : 0.4, 100),
   });
-  expect(paper.addStrokePoint).toHaveBeenNthCalledWith(2, {
-    x: 0.3, y: -0.15, radius: radius(0.4, 100),
-  });
-  expect(paper.addStrokePoint.mock.invocationCallOrder[1]).toBeLessThan(paper.endStroke.mock.invocationCallOrder[0]);
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint.mock.invocationCallOrder[0]).toBeLessThan(paper.endStroke.mock.invocationCallOrder[0]);
+  expect(captured.size).toBe(0);
+  canvas.dispatchEvent(event('pointermove', { pointerType, offsetX: 80, timeStamp: 103 }));
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+});
+
+test.each(['mouse', 'pen', 'touch'])('%s release at the last move does not enlarge the stroke tail', (pointerType) => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType }));
+  canvas.dispatchEvent(event('pointermove', { pointerType, offsetX: 40, timeStamp: 101 }));
+  const tail = paper.addStrokePoint.mock.calls[0][0];
+  canvas.dispatchEvent(event('pointerup', { pointerType, offsetX: 40, pressure: 0, timeStamp: 120 }));
+
+  expect(paper.addStrokePoint.mock.calls).toEqual([[tail]]);
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+});
+
+test.each(['draw', 'erase'] as const)('%s without movement keeps only the down point even when release has a different position', (tool) => {
+  activeTool = tool;
+  canvas.dispatchEvent(event('pointerdown'));
+  canvas.dispatchEvent(event('pointerup', { offsetX: 60, pressure: 0, timeStamp: 120 }));
+
+  expect(paper.beginStroke).toHaveBeenCalledWith({
+    x: 0.1, y: -0.15, radius: tool === 'draw' ? radius(0.4, 0) : eraserWidth,
+  }, tool);
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+  expect(captured.size).toBe(0);
 });
 
 test('ends an active stroke and resets pointer input for a forced operation', () => {
@@ -255,7 +283,7 @@ test('maps mouse buttons to drawing, temporary erasing, and panning', () => {
   canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', button: 0, offsetX: 40 }));
   canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse', button: 0 }));
   expect(paper.beginStroke).toHaveBeenLastCalledWith({ x: 0.1, y: -0.15, radius: 0.01 }, 'draw');
-  expect(paper.addStrokePoint).toHaveBeenCalledTimes(2);
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
   expect(paper.endStroke).toHaveBeenCalledOnce();
 
   eraserWidth = 0.007;
@@ -304,7 +332,6 @@ test.each(['mouse', 'pen', 'touch'])('%s uses the current tool for each new stro
   expect(paper.addStrokePoint.mock.calls).toEqual([
     [{ x: 0.2, y: -0.15, radius: 0.003 }],
     [{ x: 0.3, y: -0.15, radius: 0.003 }],
-    [{ x: 0.4, y: -0.15, radius: 0.003 }],
   ]);
 
   activeTool = 'draw';
