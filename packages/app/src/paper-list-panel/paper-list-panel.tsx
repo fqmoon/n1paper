@@ -33,6 +33,7 @@ export interface PaperListPanelProps {
   onImport: (file: File) => void;
   onClearWorkspace: () => void;
   onRename: (id: string, name: string) => void;
+  onDuplicate: (id: string) => void;
   onMoveToTop: (id: string) => void;
   onExport: (id: string, name: string) => void;
   onExportWorkspace: () => Promise<void>;
@@ -49,6 +50,7 @@ export function PaperListPanel({
   onImport,
   onClearWorkspace,
   onRename,
+  onDuplicate,
   onMoveToTop,
   onExport,
   onExportWorkspace,
@@ -94,6 +96,10 @@ export function PaperListPanel({
               onRename(paper.id, name);
             }}
             onMoveToTop={() => onMoveToTop(paper.id)}
+            onDuplicate={() => {
+              setOpenMenuId(null);
+              onDuplicate(paper.id);
+            }}
             onExport={() => onExport(paper.id, paper.name)}
             onDelete={() => {
               setOpenMenuId(null);

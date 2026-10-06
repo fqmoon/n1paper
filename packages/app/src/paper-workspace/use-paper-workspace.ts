@@ -183,6 +183,31 @@ export function usePaperWorkspace({
     });
   };
 
+  const duplicatePaper = (id: string) => {
+    if (paperLoadState !== 'ready') return;
+    onWorkspaceOperation(async () => {
+      await autosave.flush();
+      const source = (await workspace.listPapers()).find((entry) => entry.id === id);
+      if (!source) throw new Error(`Paper not found: ${id}`);
+      const bytes = await workspace.loadPaper(id);
+      const previous = snapshotCurrentPaper();
+      currentPaper.beginTransition();
+      let runtimeChanged = false;
+      let importResult: PaperImportResult = { shaderVersionWarnings: [] };
+      try {
+        runtimeChanged = true;
+        importResult = await paper.importPaperFile(bytes);
+        const metadata = await workspace.createPaper(bytes.slice(), { name: `${source.name} 副本` });
+        currentPaper.bind(metadata.id);
+      } catch (caught) {
+        await restorePreviousPaper(previous, runtimeChanged);
+        throw caught;
+      }
+      onPaperLoaded?.(importResult);
+      await refreshPaperList();
+    });
+  };
+
   const renamePaper = (id: string, name: string) => {
     if (paperLoadState !== 'ready') return;
     onWorkspaceOperation(async () => {
@@ -291,6 +316,7 @@ export function usePaperWorkspace({
     selectPaper,
     createPaper,
     importPaper,
+    duplicatePaper,
     renamePaper,
     movePaperToTop,
     exportPaper,

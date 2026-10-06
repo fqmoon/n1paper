@@ -21,6 +21,7 @@ interface PaperListItemProps {
   onEdit: () => void;
   onEditCancel: () => void;
   onRename: (name: string) => void;
+  onDuplicate: () => void;
   onMoveToTop: () => void;
   onExport: () => void;
   onDelete: () => void;
@@ -38,6 +39,7 @@ export function PaperListItem({
   onEdit,
   onEditCancel,
   onRename,
+  onDuplicate,
   onMoveToTop,
   onExport,
   onDelete,
@@ -99,6 +101,7 @@ export function PaperListItem({
         open={menuOpen}
         onOpenChange={onMenuOpenChange}
         onRename={onEdit}
+        onDuplicate={onDuplicate}
         onMoveToTop={onMoveToTop}
         onExport={onExport}
         onDelete={onDelete}

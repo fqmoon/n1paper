@@ -49,6 +49,7 @@ function createList(inSidebar = false) {
   const onImport = vi.fn();
   const onClearWorkspace = vi.fn();
   const onRename = vi.fn();
+  const onDuplicate = vi.fn();
   const onMoveToTop = vi.fn();
   const onExport = vi.fn();
   const onExportWorkspace = vi.fn(async () => {});
@@ -66,6 +67,7 @@ function createList(inSidebar = false) {
           onImport={onImport}
           onClearWorkspace={onClearWorkspace}
           onRename={onRename}
+          onDuplicate={onDuplicate}
           onMoveToTop={onMoveToTop}
           onExport={onExport}
           onExportWorkspace={onExportWorkspace}
@@ -74,7 +76,7 @@ function createList(inSidebar = false) {
       </OverlayStackProvider>,
     );
   };
-  return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onMoveToTop, onExport, onExportWorkspace, onDelete };
+  return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onDuplicate, onMoveToTop, onExport, onExportWorkspace, onDelete };
 }
 
 function expectWithinViewport(element: HTMLElement) {
@@ -412,4 +414,22 @@ test('keeps the Workspace menu and clear confirmation usable in the 360px sideba
   const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '清空工作区')!;
   const cancel = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '取消')!;
   [input, confirm, cancel].forEach(expectHitTarget);
+});
+
+
+test('duplicates the Paper represented by its menu and closes the menu', () => {
+  const { root, onDuplicate, onSelect } = createList();
+  act(() => renderList?.([
+    { id: 'one', name: 'One' },
+    { id: 'two', name: 'Two' },
+  ], 'one'));
+  const menuButtons = root.querySelectorAll<HTMLButtonElement>('[aria-label$="的菜单"]');
+  act(() => menuButtons[1].click());
+  const duplicateButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((button) => button.textContent === '创建副本');
+  expect(duplicateButton).toBeDefined();
+  act(() => duplicateButton!.click());
+  expect(onDuplicate).toHaveBeenCalledWith('two');
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(menuButtons[1].getAttribute('aria-expanded')).toBe('false');
 });

@@ -420,6 +420,7 @@ test('loading state rejects every workspace operation', async () => {
     hook.result.importPaper({ name: 'paper.n1paper', arrayBuffer: async () => new ArrayBuffer(0) } as File);
     hook.result.renamePaper('one', 'Renamed');
     hook.result.movePaperToTop('one');
+    hook.result.duplicatePaper('one');
     hook.result.exportPaper('one', 'One');
     hook.result.deletePaper('one');
     hook.result.clearWorkspace();
@@ -555,6 +556,7 @@ test('failed state rejects non-recovery Workspace operations', async () => {
     hook.result.importPaper({ name: 'paper.n1paper', arrayBuffer: async () => new ArrayBuffer(0) } as File);
     hook.result.renamePaper('broken', 'Renamed');
     hook.result.movePaperToTop('broken');
+    hook.result.duplicatePaper('broken');
     hook.result.exportPaper('broken', 'Broken');
     hook.result.exportWorkspace();
     hook.result.deletePaper('broken');
@@ -1166,4 +1168,124 @@ test('notifies App and discards autosave when clear cannot create its replacemen
   expect(discardPending).toHaveBeenCalledTimes(2);
   expect(waitForIdle).toHaveBeenCalledTimes(2);
   expect(hook.currentPaper.state).toBe('unbound');
+});
+
+
+test.each(['one', 'two'])('duplicates %s after saving and binds the independent copy', async (sourceId) => {
+  let currentId = 'one';
+  let runtimeBytes = new Uint8Array([9]);
+  const papers = [
+    { id: 'one', name: 'One', bytes: new Uint8Array([1]) },
+    { id: 'two', name: 'Two', bytes: new Uint8Array([2]) },
+  ];
+  const barrier = deferred<void>();
+  const createStarted = deferred<void>();
+  const savePaper = vi.fn(async (id: string, bytes: Uint8Array) => {
+    papers.find((entry) => entry.id === id)!.bytes = bytes.slice();
+  });
+  const workspace = {
+    getCurrentPaperId: () => currentId,
+    listPapers: async () => papers.map(({ id, name }) => ({ id, name })),
+    loadPaper: vi.fn(async (id: string) => papers.find((entry) => entry.id === id)!.bytes.slice()),
+    savePaper,
+    createPaper: vi.fn(async (bytes: Uint8Array, options: { name: string }) => {
+      createStarted.resolve();
+      await barrier.promise;
+      papers.unshift({ id: 'copy', name: options.name, bytes: bytes.slice() });
+      currentId = 'copy';
+      return { id: 'copy', name: options.name };
+    }),
+  } as unknown as PaperWorkspace;
+  const loaded = vi.fn();
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = bytes.slice();
+    return emptyPaperImportResult();
+  });
+  const autosave = new AutosaveScheduler({
+    saveCurrentPaper: async () => { await savePaper('one', runtimeBytes); },
+    showError: () => {},
+  });
+  let operation!: Promise<void>;
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => runtimeBytes.slice(),
+    importPaperFile: imported,
+  }, autosave, undefined, loaded, 'ready', (next) => { operation = next(); });
+  await act(async () => { await Promise.resolve(); });
+  autosave.requestAutoSave();
+  act(() => hook.result.duplicatePaper(sourceId));
+  await act(async () => { await createStarted.promise; });
+
+  expect(papers[0].bytes).toEqual(new Uint8Array([9]));
+  const expectedBytes = new Uint8Array([sourceId === 'one' ? 9 : 2]);
+  expect(workspace.createPaper).toHaveBeenCalledWith(expectedBytes, {
+    name: `${sourceId === 'one' ? 'One' : 'Two'} 副本`,
+  });
+  expect(savePaper.mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(workspace.loadPaper).mock.invocationCallOrder[0],
+  );
+  await expect(hook.currentPaper.saveCurrentPaper()).resolves.toBe('deferred');
+  expect(savePaper).toHaveBeenCalledOnce();
+
+  await act(async () => { barrier.resolve(); await operation; });
+  expect(hook.result.currentPaperId).toBe('copy');
+  expect(currentId).toBe('copy');
+  expect(hook.result.papers[0].id).toBe('copy');
+  expect(runtimeBytes).toEqual(expectedBytes);
+  expect(loaded).toHaveBeenCalledWith(emptyPaperImportResult());
+  runtimeBytes[0] = 7;
+  await hook.currentPaper.saveCurrentPaper();
+  expect(papers.find((entry) => entry.id === sourceId)!.bytes).toEqual(expectedBytes);
+  expect(papers[0].bytes).toEqual(new Uint8Array([7]));
+});
+
+test.each(['save', 'load', 'import', 'create', 'rollback'])('duplicate handles %s failure without binding a copy', async (failure) => {
+  let runtimeBytes = new Uint8Array([9]);
+  let animationTime = 123;
+  const workspace = {
+    getCurrentPaperId: () => 'one',
+    listPapers: async () => [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
+    loadPaper: vi.fn(async () => {
+      if (failure === 'load') throw new Error('load failed');
+      return new Uint8Array([2]);
+    }),
+    createPaper: vi.fn(async () => { throw new Error('create failed'); }),
+  } as unknown as PaperWorkspace;
+  const imported = vi.fn(async (bytes: Uint8Array) => {
+    runtimeBytes = bytes.slice();
+    animationTime = 0;
+    if (failure === 'import' && bytes[0] === 2) throw new Error('import failed');
+    if (failure === 'rollback' && bytes[0] === 9) throw new Error('rollback failed');
+    return emptyPaperImportResult();
+  });
+  const autosave = new AutosaveScheduler({
+    saveCurrentPaper: async () => { throw new Error('save failed'); },
+    showError: () => {},
+  });
+  const loadFailed = vi.fn();
+  const loaded = vi.fn();
+  let operation!: Promise<void>;
+  const hook = renderHook(workspace, {
+    exportPaperFile: () => runtimeBytes.slice(),
+    importPaperFile: imported,
+    animation: { getTime: () => animationTime, setTime: (time) => { animationTime = time; } },
+  }, autosave, undefined, loaded, 'ready', (next) => { operation = next(); }, loadFailed);
+  await act(async () => { await Promise.resolve(); });
+  if (failure === 'save') autosave.requestAutoSave();
+  act(() => hook.result.duplicatePaper('two'));
+  await act(async () => {
+    await expect(operation).rejects.toThrow(`${failure === 'rollback' ? 'create' : failure} failed`);
+  });
+  expect(hook.result.currentPaperId).toBe(failure === 'rollback' ? null : 'one');
+  expect(loaded).not.toHaveBeenCalled();
+  if (failure === 'rollback') {
+    expect(loadFailed).toHaveBeenCalledOnce();
+    expect(hook.currentPaper.state).toBe('unbound');
+  } else {
+    expect(runtimeBytes).toEqual(new Uint8Array([9]));
+    expect(animationTime).toBe(123);
+    expect(loadFailed).not.toHaveBeenCalled();
+  }
+  if (failure === 'save' || failure === 'load' || failure === 'import') {
+    expect(workspace.createPaper).not.toHaveBeenCalled();
+  }
 });

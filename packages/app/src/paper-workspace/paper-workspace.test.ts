@@ -217,3 +217,32 @@ test('clear replaces a single Paper with a new blank Paper', async () => {
     expect(workspace.getCurrentPaperId()).toBe('blank');
     await expect(workspace.loadPaper('blank')).resolves.toEqual(new Uint8Array());
 });
+
+
+test('creating a copy preserves source data and persists an independent selected Paper', async () => {
+    const workspace = createWorkspace(['source', 'copy'], [1, 2, 3]);
+    await workspace.createPaper(new Uint8Array([1, 2, 3]), { name: 'Source' });
+    await workspace.createPaper(await workspace.loadPaper('source'), { name: 'Source 副本' });
+    const reloaded = createWorkspace([], []);
+    await expect(reloaded.initialize()).resolves.toBe('copy');
+    expect((await reloaded.listPapers()).map(({ id }) => id)).toEqual(['copy', 'source']);
+    expect((await reloaded.listPapers())[0]).toMatchObject({
+        name: 'Source 副本', createdAt: 2, updatedAt: 2, sortAt: 2,
+    });
+    await workspace.savePaper('copy', new Uint8Array([9]));
+    await expect(reloaded.loadPaper('source')).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    await expect(reloaded.loadPaper('copy')).resolves.toEqual(new Uint8Array([9]));
+});
+
+test('failed copy transaction leaves no metadata and preserves selection', async () => {
+    const workspace = createWorkspace(['source', 'copy'], [1, 2]);
+    await workspace.createPaper(new Uint8Array([1]), { name: 'Source' });
+    // Force the data insertion to fail after the new metadata insertion succeeds.
+    await storage.writeWorkspace((database) => database.addPaperData('copy', new Uint8Array([7])));
+    await expect(workspace.createPaper(await workspace.loadPaper('source'), { name: 'Source 副本' })).rejects.toThrow();
+    expect(workspace.getCurrentPaperId()).toBe('source');
+    await expect(storage.readWorkspace((database) => database.getPaperMetadata('copy'))).resolves.toBeNull();
+    await expect(storage.readWorkspace((database) => database.getWorkspaceMetadata())).resolves.toEqual({ currentPaperId: 'source' });
+    await expect(workspace.loadPaper('source')).resolves.toEqual(new Uint8Array([1]));
+    await expect(workspace.loadPaper('copy')).resolves.toEqual(new Uint8Array([7]));
+});
