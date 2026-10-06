@@ -801,6 +801,12 @@ export class N1Paper {
   redo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.redo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
   clearLayer() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.clear(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
+  /** Whether the active Layer's committed history contains an Undo step, regardless of an active gesture. */
+  get canUndo(): boolean { return this._activeRuntimeLayer().canUndo; }
+
+  /** Whether the active Layer's committed history contains a Redo step, regardless of an active gesture. */
+  get canRedo(): boolean { return this._activeRuntimeLayer().canRedo; }
+
   get viewLinked(): boolean { return this._viewLinked; }
 
   setViewLinked(linked: boolean): void {

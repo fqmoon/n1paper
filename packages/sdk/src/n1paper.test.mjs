@@ -2238,6 +2238,26 @@ test('输入只为画笔预览和有效擦除请求渲染', () => {
   paper.endStroke();
 });
 
+test('canUndo / canRedo 查询活动层已提交历史，不受进行中的笔画影响', () => {
+  const { paper } = editor(2);
+  const [first, second] = paper._layerManager.entries.map(({ layer }) => layer);
+  Object.assign(first, { canUndo: true, canRedo: false });
+  Object.assign(second, { canUndo: false, canRedo: true });
+  expect(paper.canUndo).toBe(true);
+  expect(paper.canRedo).toBe(false);
+  paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
+  expect(paper.canUndo).toBe(true);
+  expect(paper.canRedo).toBe(false);
+  paper.cancelStroke();
+  paper.layers.activate(paper.layers.items[1]);
+  expect(paper.canUndo).toBe(false);
+  expect(paper.canRedo).toBe(true);
+  second.canUndo = true;
+  second.canRedo = false;
+  expect(paper.canUndo).toBe(true);
+  expect(paper.canRedo).toBe(false);
+});
+
 test('timeline 的 undo / redo / clear 仅在有效变化时失效活动层', () => {
   const { paper } = editor(3);
   paper.layers.activate(paper.layers.items[2]);

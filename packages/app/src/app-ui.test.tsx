@@ -54,6 +54,8 @@ const mocks = vi.hoisted(() => {
     animation: { setFrameRate: vi.fn() },
     requestRender: vi.fn(),
     resize: vi.fn(),
+    canUndo: false,
+    canRedo: false,
     undo: vi.fn(),
     redo: vi.fn(),
     clearLayer: vi.fn(),

@@ -276,11 +276,21 @@ export class Layer {
         return this.wasmModule.instance.exports.sd_timeline_get_pos(this._wasmCtx);
     }
 
+    get canUndo(): boolean {
+        this._assertAlive();
+        return Boolean(this.wasmModule.instance.exports.sd_timeline_can_undo(this._wasmCtx));
+    }
+
+    get canRedo(): boolean {
+        this._assertAlive();
+        return Boolean(this.wasmModule.instance.exports.sd_timeline_can_redo(this._wasmCtx));
+    }
+
     undo() {
         this._assertAlive();
         const exports = this.wasmModule.instance.exports;
         const before = this._getTimelinePosition();
-        if (!exports.sd_timeline_can_undo(this._wasmCtx)) return false;
+        if (!this.canUndo) return false;
         exports.sd_timeline_undo(this._wasmCtx);
 
         this._syncTimelinePos();
@@ -293,7 +303,7 @@ export class Layer {
         this._assertAlive();
         const exports = this.wasmModule.instance.exports;
         const before = this._getTimelinePosition();
-        if (!exports.sd_timeline_can_redo(this._wasmCtx)) return false;
+        if (!this.canRedo) return false;
         exports.sd_timeline_redo(this._wasmCtx);
 
         this._syncTimelinePos();

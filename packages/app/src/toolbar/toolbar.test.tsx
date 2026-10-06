@@ -20,6 +20,8 @@ function createFakeLayer(id: string, color: number) {
     id,
     color,
     enabled: true,
+    canUndo: false,
+    canRedo: false,
     setEnabled(enabled: boolean) { this.enabled = enabled; emitPaperEvent('contentchange'); },
     getColor() { return this.color; },
     setColor(nextColor: number) { this.color = nextColor; emitPaperEvent('contentchange'); },
@@ -49,6 +51,8 @@ const paper = {
       emitPaperEvent('viewchange');
     },
   },
+  get canUndo() { return activeLayer.canUndo; },
+  get canRedo() { return activeLayer.canRedo; },
   get activeBrush() { return brushByLayer.get(activeLayer.id)!; },
   setBrush: (brush: Brush) => {
     brushByLayer.set(activeLayer.id, brush);
@@ -182,6 +186,7 @@ afterEach(async () => {
   reactRoot = undefined;
   activeLayer = fakeLayers[0];
   viewLinked = true;
+  for (const layer of fakeLayers) { layer.canUndo = false; layer.canRedo = false; }
   fakeLayers[0].color = hexToU32RGBA('#000000');
   fakeLayers[1].color = hexToU32RGBA('#00ff00');
   brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005 }));
@@ -618,7 +623,47 @@ test('eraser width is independent from Brush width and is retained when switchin
   expect(paper.activeBrush.baseWidth).toBe(0.005);
 });
 
+test('history controls follow committed history and active Layer notifications', () => {
+  const callbacks = createToolbar();
+  const undo = document.querySelector<HTMLButtonElement>('button[aria-label="撤销"]')!;
+  const redo = document.querySelector<HTMLButtonElement>('button[aria-label="重做"]')!;
+  const expectHistory = (canUndo: boolean, canRedo: boolean) => {
+    expect(undo.disabled).toBe(!canUndo);
+    expect(redo.disabled).toBe(!canRedo);
+  };
+  const updateHistory = (canUndo: boolean, canRedo: boolean) => act(() => {
+    activeLayer.canUndo = canUndo;
+    activeLayer.canRedo = canRedo;
+    emitPaperEvent('contentchange');
+  });
+
+  expectHistory(false, false);
+  act(() => { undo.click(); redo.click(); });
+  expect(callbacks.onUndo).not.toHaveBeenCalled();
+  expect(callbacks.onRedo).not.toHaveBeenCalled();
+
+  updateHistory(true, false); // Committed Stroke.
+  expectHistory(true, false);
+  updateHistory(true, true); // Undo with older history remaining.
+  expectHistory(true, true);
+  updateHistory(false, true); // Undo reaches the beginning.
+  expectHistory(false, true);
+  updateHistory(true, false); // Redo reaches the end, or a new Stroke replaces Redo.
+  expectHistory(true, false);
+
+  act(() => paper.layers.activate(fakeLayers[1]));
+  expectHistory(false, false);
+  act(() => paper.layers.activate(fakeLayers[0]));
+  expectHistory(true, false);
+  updateHistory(false, false); // Clear or replacement with empty history.
+  expectHistory(false, false);
+  updateHistory(false, true); // Loaded history can contain only Redo.
+  expectHistory(false, true);
+});
+
 test('forwards undo and redo commands without rendering export', () => {
+  activeLayer.canUndo = true;
+  activeLayer.canRedo = true;
   const callbacks = createToolbar();
 
   act(() => document.querySelector<HTMLButtonElement>('button:not([aria-pressed])[aria-label="撤销"]')!.click());

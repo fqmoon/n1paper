@@ -15,6 +15,8 @@ import { WidthControl } from './width-control';
  */
 export interface ToolbarPaper extends LayerStripPaper {
   readonly activeBrush: Brush | null;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
   setBrush(brush: Brush): void;
 }
 
@@ -40,7 +42,7 @@ function activeLayerBrushWidth(paper: ToolbarPaper): number {
   return Number((activeLayerBrush(paper).baseWidth * 1000).toPrecision(12));
 }
 
-function useActiveLayerBrushWidth(paper: ToolbarPaper): number {
+function useToolbarSnapshot(paper: ToolbarPaper): void {
   const subscribe = useCallback((onStoreChange: () => void) => {
     paper.addEventListener('contentchange', onStoreChange);
     paper.addEventListener('viewchange', onStoreChange);
@@ -52,12 +54,10 @@ function useActiveLayerBrushWidth(paper: ToolbarPaper): number {
 
   const getSnapshot = useCallback(() => {
     const brush = activeLayerBrush(paper);
-    return `${paper.layers.active.id}:${brush.baseWidth}`;
+    return `${paper.layers.active.id}:${brush.baseWidth}:${paper.canUndo}:${paper.canRedo}`;
   }, [paper]);
 
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-
-  return activeLayerBrushWidth(paper);
 }
 
 export function Toolbar({
@@ -71,16 +71,17 @@ export function Toolbar({
   onSelectTool,
   onUndo,
 }: ToolbarProps) {
-  const brushWidth = useActiveLayerBrushWidth(paper);
+  useToolbarSnapshot(paper);
+  const brushWidth = activeLayerBrushWidth(paper);
   const activeLayerId = paper.layers.active.id;
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
       <div className={styles.historyGroup}>
-        <button className={styles.iconButton} type="button" aria-label="撤销" onClick={onUndo}>
+        <button className={styles.iconButton} type="button" aria-label="撤销" disabled={!paper.canUndo} onClick={onUndo}>
           <Undo2 size={20} strokeWidth={2.25} aria-hidden="true" />
         </button>
-        <button className={styles.iconButton} type="button" aria-label="重做" onClick={onRedo}>
+        <button className={styles.iconButton} type="button" aria-label="重做" disabled={!paper.canRedo} onClick={onRedo}>
           <Redo2 size={20} strokeWidth={2.25} aria-hidden="true" />
         </button>
       </div>

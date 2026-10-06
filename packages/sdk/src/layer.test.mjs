@@ -636,15 +636,23 @@ test('Layer undo/redo 报告历史位置是否真实变化', () => {
     let position = 2;
     exports.sd_timeline_get_pos = () => position;
     exports.sd_timeline_get_visible_pos = () => position;
-    exports.sd_timeline_can_undo = () => true;
-    exports.sd_timeline_can_redo = () => true;
+    exports.sd_timeline_can_undo = () => position > 1;
+    exports.sd_timeline_can_redo = () => position < 2;
     exports.sd_timeline_undo = () => { position = 1; };
     exports.sd_timeline_redo = () => { position = 2; };
     try {
         expect(layer._renderFullRebuild()).toBe(true);
+        expect(layer.canUndo).toBe(true);
+        expect(layer.canRedo).toBe(false);
         expect(layer.undo()).toBe(true);
+        expect(layer.canUndo).toBe(false);
+        expect(layer.canRedo).toBe(true);
+        expect(layer.undo()).toBe(false);
         expect(layer._renderFullRebuild()).toBe(true);
         expect(layer.redo()).toBe(true);
+        expect(layer.canUndo).toBe(true);
+        expect(layer.canRedo).toBe(false);
+        expect(layer.redo()).toBe(false);
     } finally {
         exports.sd_timeline_get_pos = originals.getPos;
         exports.sd_timeline_get_visible_pos = originals.getVisiblePos;
