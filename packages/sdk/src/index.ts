@@ -18,6 +18,7 @@ export type {
 } from './n1paper.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';
+export { PaperAnimation } from './paper-animation.js';
 export { Brush } from './brush.js';
 export { hexToU32RGBA } from './color.js';
 export {

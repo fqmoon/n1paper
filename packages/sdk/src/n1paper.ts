@@ -8,6 +8,7 @@ import type { LayerImportResult } from './layer.js';
 import { LayerManager } from './layer-manager.js';
 import { LayerCompositor } from './layer-compositor.js';
 import { PaperLayers } from './paper-layers.js';
+import { PaperAnimation } from './paper-animation.js';
 import { PaperLayer } from './paper-layer.js';
 import { createLayerId } from './layer-id.js';
 import type { LayerId } from './layer-id.js';
@@ -174,6 +175,7 @@ export class N1Paper {
   private _paperLayers: Map<LayerId, PaperLayer>;
   private _paperLayerStates: Map<LayerId, { valid: boolean }>;
   readonly layers: PaperLayers;
+  readonly animation: PaperAnimation;
   private _eventListeners: Map<PaperEventType, Set<PaperEventListener>>;
   private _deviceLostInfo: N1PaperDeviceLostInfo | null;
   private readonly _renderScheduler: RenderScheduler;
@@ -215,6 +217,13 @@ export class N1Paper {
       remove: (layer) => this._removeLayer(layer),
       move: (layer, index) => this._moveLayer(layer, index),
       activate: (layer) => this._activateLayer(layer),
+    });
+    this.animation = new PaperAnimation({
+      setFrameRate: (frameRate) => this._setAnimationFrameRate(frameRate),
+      pause: () => this._pauseAnimation(),
+      resume: () => this._resumeAnimation(),
+      setTime: (timeUs) => this._setAnimationTime(timeUs),
+      getTime: () => this._readAnimationTime(),
     });
     this._eventListeners = new Map();
     this._deviceLostInfo = null;
@@ -345,7 +354,7 @@ export class N1Paper {
   get isStrokeActive() { return this._activeTool !== null; }
 
   /** Configure the Paper's single animation continuous-render source. */
-  setAnimationFrameRate(frameRate: number): void {
+  private _setAnimationFrameRate(frameRate: number): void {
     if (typeof frameRate !== 'number' || Number.isNaN(frameRate) || frameRate < 0) {
       throw new RangeError('animation frameRate must be a non-negative number or Infinity');
     }
@@ -354,7 +363,7 @@ export class N1Paper {
   }
 
   /** Freeze shader time and stop animation without invalidating or requesting a frame. */
-  pauseAnimation(): void {
+  private _pauseAnimation(): void {
     this._assertAnimationControl();
     if (this._animationClock?.paused) return;
     // A newly selected position must not be replaced by an older output.
@@ -363,7 +372,7 @@ export class N1Paper {
       ? null : this._compositor.getOutput();
     let timeUs = output?.timeUs;
     if (timeUs === undefined) {
-      try { timeUs = this.getAnimationTime(); }
+      try { timeUs = this._readAnimationTime(); }
       catch (error) {
         // Overflow may have invalidated the output; pausing must still stop its RAF chain.
         if (!clock) throw error;
@@ -375,10 +384,10 @@ export class N1Paper {
   }
 
   /** Continue from the current position; an unset/zero FPS selects display-rate. */
-  resumeAnimation(): void {
+  private _resumeAnimation(): void {
     this._assertAnimationControl();
     if (!this._animationClock || this._animationClock.paused) {
-      const timeUs = this.getAnimationTime();
+      const timeUs = this._readAnimationTime();
       this._animationClock = { paused: false, timeUs, startedAt: null };
       this._compositor.invalidateFrom(0);
       this.requestRender();
@@ -388,7 +397,7 @@ export class N1Paper {
   }
 
   /** Set shader microseconds, preserving paused/playing state and valid old output. */
-  setAnimationTime(timeUs: number): void {
+  private _setAnimationTime(timeUs: number): void {
     this._assertAnimationControl();
     if (!Number.isSafeInteger(timeUs) || timeUs < 0) {
       throw new RangeError('animation time must be non-negative safe integer microseconds');
@@ -401,7 +410,7 @@ export class N1Paper {
   }
 
   /** Current shader clock position; frame.timeUs identifies actual successful output. */
-  getAnimationTime(): number {
+  private _readAnimationTime(): number {
     this._assertNotDestroyed();
     return this._getAnimationTime(performance.now());
   }

@@ -304,6 +304,10 @@ for (const kind of ['new', 'import']) {
     for (const [width, height] of [[128, 96], [32, 24]]) {
       const paper = importEditor();
       const original = paper.layers.items;
+      const animation = paper.animation;
+      animation.pause();
+      animation.setTime(123456);
+      paper.requestRender.mockClear();
       paper._compositor.contentDirtyFrom = null;
       const events = [];
       paper.addEventListener('contentchange', (event) => events.push(event));
@@ -320,6 +324,8 @@ for (const kind of ['new', 'import']) {
       expect(events).toEqual([]);
       operation.release();
       await operation.pending;
+      expect(paper.animation).toBe(animation);
+      expect(animation.getTime()).toBe(123456);
       expect(paper._layerManager.layers.every((layer) => layer.persistTex.width === width && layer.persistTex.height === height)).toBe(true);
       expect(events.map((event) => event.source)).toEqual(kind === 'new' ? ['new', 'new'] : ['load', 'load']);
       expect(paper.layers.active).toBe(paper.layers.items[1]);
@@ -379,7 +385,7 @@ for (const kind of ['new', 'import']) {
     expect(bottom.getColor()).toBe(0x000000ff);
     expect(paper.isStrokeActive).toBe(false);
     expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
-    expect(() => paper.setAnimationFrameRate(30)).not.toThrow();
+    expect(() => paper.animation.setFrameRate(30)).not.toThrow();
     expect(() => paper.resize(96, 80)).not.toThrow();
     operation.release();
     await operation.pending;
@@ -433,7 +439,7 @@ test('描述式新建后续层构建失败，不提前改变事件、dirty 或�
   paper.addEventListener('contentchange', (event) => events.push(event));
   paper.addEventListener('viewchange', (event) => events.push(event));
   const scheduler = vi.spyOn(paper._renderScheduler, 'createContinuousSource');
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   runtime.shaderSourceErrorAt = runtime.shaderSourceCalls + 2;
   await expect(paper.newPaper({ layers: [
     { shaderSource: 'animated grid shader', color: 0x6b859eff }, { shaderSource: 'failing shader' },
@@ -553,10 +559,11 @@ test('N1Paper 要求 canvas 和非空 wasmUrl', () => {
   expect(() => new N1Paper({ canvas: {}, wasmUrl: new URL('https://example.com/n1paper-core.wasm') })).toThrow('N1Paper.create requires wasmUrl');
 });
 
-test('N1Paper 不公开已移除的图层 API', () => {
+test('N1Paper 不公开已移除的图层与动画 API', () => {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
 
-  for (const property of ['activeLayerIndex', 'addLayer', 'removeLayer', 'moveLayer', 'setActiveLayerId', 'setActiveLayer']) {
+  for (const property of ['activeLayerIndex', 'addLayer', 'removeLayer', 'moveLayer', 'setActiveLayerId', 'setActiveLayer',
+    'setAnimationFrameRate', 'pauseAnimation', 'resumeAnimation', 'setAnimationTime', 'getAnimationTime']) {
     expect(property in paper).toBe(false);
   }
 });
@@ -566,11 +573,11 @@ test('N1Paper animation frame rate 校验并默认关闭', () => {
 
   expect(paper._animationFrameRate).toBe(0);
   for (const value of [null, undefined, '30', NaN, -1, -Infinity]) {
-    expect(() => paper.setAnimationFrameRate(value)).toThrow(RangeError);
+    expect(() => paper.animation.setFrameRate(value)).toThrow(RangeError);
   }
-  expect(() => paper.setAnimationFrameRate(0)).not.toThrow();
-  expect(() => paper.setAnimationFrameRate(30)).not.toThrow();
-  expect(() => paper.setAnimationFrameRate(Infinity)).not.toThrow();
+  expect(() => paper.animation.setFrameRate(0)).not.toThrow();
+  expect(() => paper.animation.setFrameRate(30)).not.toThrow();
+  expect(() => paper.animation.setFrameRate(Infinity)).not.toThrow();
 });
 
 test('N1Paper 只为 dynamic Layer 创建唯一 source，并映射 Infinity 到 display-rate sentinel', () => {
@@ -578,7 +585,7 @@ test('N1Paper 只为 dynamic Layer 创建唯一 source，并映射 Infinity 到 
   const source = fakeContinuousSource();
   const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
 
-  paper.setAnimationFrameRate(24);
+  paper.animation.setFrameRate(24);
   expect(createSource).not.toHaveBeenCalled();
 
   paper._layerManager.layers[0].animationEnabled = true;
@@ -587,9 +594,9 @@ test('N1Paper 只为 dynamic Layer 创建唯一 source，并映射 Infinity 到 
   expect(createSource).toHaveBeenCalledWith({ frameRate: 24 });
   expect(paper._continuousRenderSource).toBe(source);
 
-  paper.setAnimationFrameRate(60);
+  paper.animation.setFrameRate(60);
   expect(source.setFrameRate).toHaveBeenLastCalledWith(60);
-  paper.setAnimationFrameRate(Infinity);
+  paper.animation.setFrameRate(Infinity);
   expect(source.setFrameRate).toHaveBeenLastCalledWith(0);
 });
 
@@ -600,7 +607,7 @@ test('禁用 dynamic Layer 停止 continuous source，重新启用后恢复且�
   const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
   paper._layerManager.layers[1].animationEnabled = true;
   paper._syncDynamicLayerState();
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   expect(createSource).toHaveBeenCalledOnce();
 
   top.setEnabled(false);
@@ -657,7 +664,7 @@ test('N1Paper 最后一个 dynamic Layer 消失时释放 source', () => {
   vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
   paper._layerManager.layers.forEach((layer) => { layer.animationEnabled = true; });
   paper._syncDynamicLayerState();
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
 
   paper.layers.remove(paper.layers.items[0]);
   expect(source.release).not.toHaveBeenCalled();
@@ -834,14 +841,14 @@ test('N1Paper device loss 后释放 source 且绝不重建', async () => {
   const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
   paper._layerManager.layers[0].animationEnabled = true;
   paper._syncDynamicLayerState();
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   expect(createSource).toHaveBeenCalledOnce();
 
   runtime.rendererDeviceLost({ reason: 'unknown', message: 'GPU reset by the driver' });
   expect(source.release).toHaveBeenCalledOnce();
   expect(paper._continuousRenderSource).toBeNull();
 
-  paper.setAnimationFrameRate(60);
+  paper.animation.setFrameRate(60);
   paper._syncDynamicLayerState();
   expect(createSource).toHaveBeenCalledOnce();
 });
@@ -852,12 +859,12 @@ test('N1Paper destroy 释放 source 且后续配置不重建', () => {
   const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
   paper._layerManager.layers[0].animationEnabled = true;
   paper._syncDynamicLayerState();
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   paper.destroy();
 
   expect(source.release).toHaveBeenCalledOnce();
   expect(paper._continuousRenderSource).toBeNull();
-  paper.setAnimationFrameRate(60);
+  paper.animation.setFrameRate(60);
   expect(createSource).toHaveBeenCalledOnce();
 });
 
@@ -1204,7 +1211,7 @@ test('N1Paper 不把导入候选 Layer 提前计入当前动态 Layer 汇总或 
   const paper = importEditor();
   const source = fakeContinuousSource();
   const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   let releaseImport;
   runtime.animationLayerImportCalls = [1];
   runtime.layerImportGate = new Promise((resolve) => { releaseImport = resolve; });
@@ -1412,7 +1419,7 @@ test('PAPER enabled 经导出与候选导入恢复，失败导入保持旧 handl
   vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
   paper._layerManager.layers[0].animationEnabled = true;
   paper._syncDynamicLayerState();
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   expect(paper._compositor.animatedLayerCount).toBe(0);
   const events = [];
   paper.addEventListener('contentchange', (event) => events.push(event));
@@ -1872,7 +1879,7 @@ test('duplicate 保留导入的动画与 shader fallback 行为，只在提交�
   expect(source.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
   expect(paper._compositor.animatedLayerCount).toBe(1);
   const scheduler = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(fakeContinuousSource());
-  paper.setAnimationFrameRate(30);
+  paper.animation.setFrameRate(30);
   expect(scheduler).toHaveBeenCalledOnce();
   runtime.fallbackLayerImportCalls.push(runtime.layerImportCalls + 1);
   runtime.animationLayerImportCalls.push(runtime.layerImportCalls + 1);

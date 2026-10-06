@@ -11,7 +11,7 @@ SDK 的 `n1_time()` 默认使用真实 Unix epoch 微秒时间。该时间策略
 
 浏览器在页面隐藏期间可能暂停或降低 RAF 调度频率，但默认时间源仍包含离开期间经过的时间。恢复后的第一帧会使用新的真实时间，因此按时间计算的动画可能直接跳到较后的相位。
 
-停止渲染与暂停动画时间是两个操作：仅调用 `setAnimationFrameRate(0)` 不会冻结 shader 时间，再次启用调度也不会自动从最后输出位置续播。
+停止渲染与暂停动画时间是两个操作：仅调用 `paper.animation.setFrameRate(0)` 不会冻结 shader 时间，再次启用调度也不会自动从最后输出位置续播。
 
 模板库目前通过 SDK 动画时钟接口处理了同次打开期间的续播：Hover 离开、页面隐藏或窗口失焦时保存最近成功输出时间并冻结；恢复后从保存时间加上本次播放经过时间，不补算离开期间。此问题针对 SDK 默认时间源及其他使用该时间源的 Host，不表示模板库仍存在同一跳变。
 
@@ -25,11 +25,11 @@ SDK 的 `n1_time()` 默认使用真实 Unix epoch 微秒时间。该时间策略
 
 需要区分两种合理用途：依赖真实时刻的 shader，以及要求确定起点、暂停后连续播放的动画。后续应明确默认策略与 Host 的职责，不能直接把所有 shader 的真实时间改为播放时间。
 
-针对恢复跳变，候选方向是继续保留真实 epoch 默认值，由 Host 调用 `pauseAnimation()` / `resumeAnimation()` 实现暂停与续播；若多个使用场景需要同样逻辑，再评估可复用的播放时间管理。是否调整 SDK 默认行为需另行评估兼容性，本项不作该决定。
+针对恢复跳变，候选方向是继续保留真实 epoch 默认值，由 Host 调用 `paper.animation.pause()` / `paper.animation.resume()` 实现暂停与续播；若多个使用场景需要同样逻辑，再评估可复用的播放时间管理。是否调整 SDK 默认行为需另行评估兼容性，本项不作该决定。
 
 针对模板预览的起始位置，候选方案是将每个模板的初始 shader 时间设为 `0`，之后仅累加实际播放时间；暂停位置与独立续播逻辑继续沿用。关闭后重新打开，以及模板内容更新后，可从同一初始时间重新生成预览。
 
-零起点属于模板预览的 Host 时间策略，不要求 SDK 默认时间源同步改为从零开始。实施前需检查已有模板对绝对 epoch 时间的依赖，并明确 `setAnimationTime()` 的数值是 Host 指定的 shader 时间，而非始终表示当前真实 Unix 时刻。
+零起点属于模板预览的 Host 时间策略，不要求 SDK 默认时间源同步改为从零开始。实施前需检查已有模板对绝对 epoch 时间的依赖，并明确 `paper.animation.setTime()` 的数值是 Host 指定的 shader 时间，而非始终表示当前真实 Unix 时刻。
 
 ## 验证条件
 
@@ -52,7 +52,7 @@ SDK 的 `n1_time()` 默认使用真实 Unix epoch 微秒时间。该时间策略
 
 ## 相关实现与契约
 
-- `packages/sdk/src/n1paper.ts`：`setAnimationTime()`、`getAnimationTime()`、`pauseAnimation()`、`resumeAnimation()` 与 `_renderOnce()`。
+- `packages/sdk/src/paper-animation.ts` 与 `packages/sdk/src/n1paper.ts`：`paper.animation.setTime()`、`paper.animation.getTime()`、`paper.animation.pause()`、`paper.animation.resume()` 与 `_renderOnce()`。
 - `packages/app/src/template-library/preview-controller.ts`：`initialTimeUs`、entry 初始化、位置保存及暂停、恢复与可见性处理。
 - [Paper 帧通知与取图 ADR](../adr/paper-frame-capture.md)。
 

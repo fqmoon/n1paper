@@ -5,7 +5,7 @@ import { N1Paper, type PaperEventListener } from 'n1paper';
 import type { ShaderTemplate } from './types';
 import { populatePreviewStrokes } from './preview-strokes';
 
-export type PreviewPaper = Pick<N1Paper, 'layers' | 'resize' | 'setAnimationTime' | 'getAnimationTime' | 'resumeAnimation' | 'setAnimationFrameRate' | 'pauseAnimation' | 'beginStroke' | 'addStrokePoint' | 'endStroke' | 'requestRender' | 'captureImage' | 'addEventListener' | 'removeEventListener' | 'destroy'>;
+export type PreviewPaper = Pick<N1Paper, 'layers' | 'resize' | 'animation' | 'beginStroke' | 'addStrokePoint' | 'endStroke' | 'requestRender' | 'captureImage' | 'addEventListener' | 'removeEventListener' | 'destroy'>;
 export interface PreviewSize { readonly width: number; readonly height: number; }
 
 export type PreviewPaperFactory = (canvas: HTMLCanvasElement) => Promise<PreviewPaper>;
@@ -62,8 +62,8 @@ export class TemplatePreviewController {
       if (this.failure) return;
       paper.addEventListener('rendererror', this.renderError);
       paper.addEventListener('frame', this.frame);
-      paper.setAnimationFrameRate(Infinity);
-      paper.pauseAnimation();
+      paper.animation.setFrameRate(Infinity);
+      paper.animation.pause();
       paper.resize(size.width, size.height);
       populatePreviewStrokes(paper, size.width, size.height);
       void this.pump();
@@ -136,7 +136,7 @@ export class TemplatePreviewController {
   }
 
   private stopIfLeaving(): void {
-    if (this.live && this.live !== this.desired()) this.paper?.pauseAnimation();
+    if (this.live && this.live !== this.desired()) this.paper?.animation.pause();
   }
 
   private readonly blur = () => { this.suspended = true; this.stopIfLeaving(); void this.pump(); };
@@ -159,7 +159,7 @@ export class TemplatePreviewController {
     if (!this.live) return;
     const entry = this.live;
     this.live = null;
-    this.paper?.pauseAnimation();
+    this.paper?.animation.pause();
     this.host.append(this.canvas);
     this.entryFailed(entry, event.error);
     this.changed();
@@ -176,9 +176,9 @@ export class TemplatePreviewController {
     const entry = this.live!;
     this.live = null;
     try {
-      paper.pauseAnimation();
+      paper.animation.pause();
       if (!this.lastOutput) throw new Error('没有有效的暂停帧');
-      entry.timeUs = paper.getAnimationTime();
+      entry.timeUs = paper.animation.getTime();
       // Submit readback before any shader switch; do not render an extra frame.
       const bitmap = await paper.captureImage();
       if (this.disposed || this.failure || this.entries.get(entry.uuid) !== entry) bitmap.close();
@@ -227,7 +227,7 @@ export class TemplatePreviewController {
       return capture ? paper.captureImage() : undefined;
     }
     this.lastOutput = null;
-    paper.setAnimationTime(entry.timeUs);
+    paper.animation.setTime(entry.timeUs);
     return this.nextFrame(paper, entry.shaderSource, capture);
   }
 
@@ -272,7 +272,7 @@ export class TemplatePreviewController {
           if (entry === this.desired()) {
             this.cardHosts.get(entry.uuid)!.append(this.canvas);
             this.live = entry;
-            paper.resumeAnimation();
+            paper.animation.resume();
           }
         } catch (error) { this.entryFailed(entry, error); }
         if (!this.disposed) this.changed();

@@ -22,6 +22,7 @@ const declarationFiles = [
   'layer-id.d.ts',
   'layer-manager.d.ts',
   'n1paper.d.ts',
+  'paper-animation.d.ts',
   'paper-layer.d.ts',
   'paper-layers.d.ts',
   'paper-file',

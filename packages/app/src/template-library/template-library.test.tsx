@@ -485,7 +485,7 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   await vi.waitFor(() => expect(card.querySelector('canvas')!.width).toBe(paper.canvas.width));
   let renderedTime: number | undefined;
   paper.addEventListener('frame', (event: PaperEvent) => { if (event.type === 'frame') renderedTime = event.timeUs; });
-  const initial = paper.getAnimationTime();
+  const initial = paper.animation.getTime();
   const before = capture.mock.calls.length;
   act(() => { card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' })); });
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -496,11 +496,11 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   expect(capture).toHaveBeenCalledTimes(before);
   const started = performance.now();
   act(() => { card.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' })); });
-  const pausedTime = paper.getAnimationTime();
+  const pausedTime = paper.animation.getTime();
   await vi.waitFor(() => expect(paper.canvas.parentElement).not.toBe(area));
   const pauseMs = performance.now() - started;
   expect(capture).toHaveBeenCalledTimes(before + 1);
-  expect(paper.getAnimationTime()).toBe(pausedTime);
+  expect(paper.animation.getTime()).toBe(pausedTime);
   const bitmapCanvas = card.querySelector('canvas')!;
   expect(bitmapCanvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[0]).toBeCloseTo((pausedTime! % 0x1_0000_0000) % 256, -1);
   // A frozen ordinary request still uses the paused time.
@@ -512,7 +512,7 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   const frameStarted = performance.now();
   await frozenFrame;
   console.info(`Hover pause readback: ${readbackMs[readbackMs.length - 1].toFixed(1)}ms; pause confirmation including test polling: ${pauseMs.toFixed(1)}ms; ordinary frame with preview paused: ${(performance.now() - frameStarted).toFixed(1)}ms`);
-  expect(paper.getAnimationTime()).toBe(pausedTime);
+  expect(paper.animation.getTime()).toBe(pausedTime);
   act(() => { card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); });
   await vi.waitFor(() => expect(paper.canvas.parentElement).toBe(area));
   expect(capture).toHaveBeenCalledTimes(before + 1);

@@ -3,6 +3,7 @@
 
 import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports } from './runtime-types.js';
+import type { N1Paper, PaperAnimation } from './index.js';
 
 declare const core: N1PaperCoreModule;
 declare const runtime: N1PaperRuntimeExports;
@@ -24,3 +25,13 @@ type RuntimeSignatureMatchesCore = Assert<Equal<
   N1PaperRuntimeExports['sd_stroke_decode'],
   N1PaperCoreModule['_sd_stroke_decode']
 >>;
+
+type AnimationControls = Assert<Equal<
+  keyof PaperAnimation,
+  'setFrameRate' | 'pause' | 'resume' | 'setTime' | 'getTime'
+>>;
+type PaperAnimationHandle = Assert<Equal<N1Paper['animation'], PaperAnimation>>;
+type RemovedAnimationMethods = Assert<Equal<Extract<
+  keyof N1Paper,
+  'setAnimationFrameRate' | 'pauseAnimation' | 'resumeAnimation' | 'setAnimationTime' | 'getAnimationTime'
+>, never>>;

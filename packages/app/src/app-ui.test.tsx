@@ -51,7 +51,7 @@ const mocks = vi.hoisted(() => {
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
     importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] })),
     newPaper: vi.fn(),
-    setAnimationFrameRate: vi.fn(),
+    animation: { setFrameRate: vi.fn() },
     requestRender: vi.fn(),
     resize: vi.fn(),
     undo: vi.fn(),
@@ -352,8 +352,8 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   expect(create).toHaveBeenCalledOnce();
   // An existing Paper is imported over the runtime, so it needs no App description.
   expect(create.mock.calls[0][0]).not.toHaveProperty('layers');
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledOnce();
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledWith(30);
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledOnce();
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledWith(30);
   await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening current Paper'));
   expect(appContainer.hasAttribute('inert')).toBe(true);
 
@@ -435,7 +435,7 @@ test('applies a selected animation frame rate immediately and persists it', asyn
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(60);
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(60);
   expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('60');
 });
 
@@ -482,7 +482,7 @@ test('maps the off animation setting to 0 immediately', async () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(0);
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(0);
   expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('off');
 });
 
@@ -499,7 +499,7 @@ test('maps the display animation setting to Infinity immediately', async () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(Infinity);
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(Infinity);
   expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('display');
 });
 
@@ -509,7 +509,7 @@ test('applies a saved animation setting while creating the Paper', async () => {
 
   await renderReadyApp(makeStore(), false);
 
-  expect(mocks.paper.setAnimationFrameRate).toHaveBeenCalledWith(60);
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledWith(60);
 });
 
 function changeEditorDraft(source: string) {

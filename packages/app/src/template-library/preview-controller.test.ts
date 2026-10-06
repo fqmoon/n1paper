@@ -44,11 +44,14 @@ function mockPaper() {
   });
   const paper = {
     layers: { active: { getBrushMaterial: () => material } },
-    resize: vi.fn(), setAnimationFrameRate: vi.fn(), beginStroke: vi.fn(), addStrokePoint: vi.fn(), endStroke: vi.fn(),
+    resize: vi.fn(), beginStroke: vi.fn(), addStrokePoint: vi.fn(), endStroke: vi.fn(),
     destroy: vi.fn(), captureImage,
-    setAnimationTime: vi.fn((timeUs: number) => { animationTime = timeUs; dirty = true; }),
-    getAnimationTime: () => animationTime,
-    resumeAnimation: vi.fn(),
+    animation: {
+      setFrameRate: vi.fn(),
+      setTime: vi.fn((timeUs: number) => { animationTime = timeUs; dirty = true; }),
+      getTime: () => animationTime,
+      resume: vi.fn(),
+    },
     addEventListener: (type: string, listener: PaperEventListener) => {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type)!.add(listener);
@@ -60,7 +63,7 @@ function mockPaper() {
       emit({ type: 'frame', source: 'renderer', timeUs: animationTime });
     })),
   } as unknown as PreviewPaper;
-  paper.pauseAnimation = vi.fn(() => {
+  paper.animation.pause = vi.fn(() => {
     if (renderedTime !== null) animationTime = renderedTime;
     dirty = true;
   });
@@ -88,8 +91,8 @@ test('单 Paper 串行生成，相同源码直接取现存帧，rename 保留 bi
   const first = await ready(controller, a);
   const second = await ready(controller, b);
   expect(create).toHaveBeenCalledOnce();
-  expect(mock.paper.setAnimationFrameRate).toHaveBeenCalledWith(Infinity);
-  expect(mock.paper.pauseAnimation).toHaveBeenCalled();
+  expect(mock.paper.animation.setFrameRate).toHaveBeenCalledWith(Infinity);
+  expect(mock.paper.animation.pause).toHaveBeenCalled();
   expect(mock.paper.resize).toHaveBeenCalledWith(278, 166);
   expect(mock.paper.requestRender).toHaveBeenCalledOnce();
   expect(first.bitmap).not.toBe(second.bitmap);
@@ -236,8 +239,8 @@ function attach(controller: TemplatePreviewController, uuid: string): HTMLElemen
 }
 async function playing(mock: ReturnType<typeof mockPaper>, host: HTMLElement) {
   await vi.waitFor(() => expect(host.querySelector('canvas')).not.toBeNull());
-  expect(mock.paper.setAnimationFrameRate).toHaveBeenLastCalledWith(Infinity);
-  expect(mock.paper.resumeAnimation).toHaveBeenCalled();
+  expect(mock.paper.animation.setFrameRate).toHaveBeenLastCalledWith(Infinity);
+  expect(mock.paper.animation.resume).toHaveBeenCalled();
 }
 
 test('A → B → A 各自保存实际输出时间，播放不逐帧 capture，canvas 身份与尺寸稳定', async () => {
@@ -258,7 +261,7 @@ test('A → B → A 各自保存实际输出时间，播放不逐帧 capture，c
   for (let frame = 1; frame <= 20; frame++) mock.emit({ type: 'frame', source: 'renderer', timeUs: initial + frame * 1000 });
   expect(mock.captureImage).toHaveBeenCalledTimes(count);
   controller.hover('b');
-  expect(mock.paper.pauseAnimation).toHaveBeenCalled();
+  expect(mock.paper.animation.pause).toHaveBeenCalled();
   await playing(mock, hostB);
   expect(hostB.querySelector('canvas')).toBe(canvas);
   expect(controller.get(a)!.timeUs).toBe(initial + 20000);
@@ -268,8 +271,8 @@ test('A → B → A 各自保存实际输出时间，播放不逐帧 capture，c
   await playing(mock, hostA);
   expect(controller.get(b)!.timeUs).toBe(initial + 7000);
   // The hidden first output is frozen at A's last submitted shader time.
-  expect(mock.paper.getAnimationTime()).toBe(initial + 20000);
-  expect(mock.paper.resumeAnimation).toHaveBeenCalledTimes(3);
+  expect(mock.paper.animation.getTime()).toBe(initial + 20000);
+  expect(mock.paper.animation.resume).toHaveBeenCalledTimes(3);
   expect(create).toHaveBeenCalledOnce();
   expect(mock.paper.resize).toHaveBeenCalledOnce();
   expect(canvas!.width).toBe(278);
@@ -340,10 +343,10 @@ test('失焦暂停，恢复不补算；rename 保留位置，更新重置，host
   expect(controller.get(a)!.timeUs).toBe(pausedTime);
   window.dispatchEvent(new Event('focus'));
   await playing(mock, host);
-  expect(mock.paper.getAnimationTime()).toBe(pausedTime);
+  expect(mock.paper.animation.getTime()).toBe(pausedTime);
   controller.setHost('a', null);
   expect(host.querySelector('canvas')).toBeNull();
-  expect(mock.paper.pauseAnimation).toHaveBeenCalled();
+  expect(mock.paper.animation.pause).toHaveBeenCalled();
   const changed = { ...a, shaderSource: 'updated' };
   controller.sync([changed]);
   await ready(controller, changed);
@@ -362,7 +365,7 @@ test('fallback 不启动动画，播放中 rendererror 停止且保留静态预�
   controller.hover('a');
   await playing(mock, host);
   mock.emit({ type: 'rendererror', source: 'renderer', error: new Error('failed frame') });
-  expect(mock.paper.pauseAnimation).toHaveBeenCalled();
+  expect(mock.paper.animation.pause).toHaveBeenCalled();
   expect(host.querySelector('canvas')).toBeNull();
   expect(controller.get(a)!.status).toBe('error');
   expect(controller.get(a)!.bitmap).toBeDefined();
@@ -372,7 +375,7 @@ test('fallback 不启动动画，播放中 rendererror 停止且保留静态预�
   controller.sync([b]);
   controller.hover('b');
   await ready(controller, b);
-  expect(mock.paper.pauseAnimation).toHaveBeenCalled();
+  expect(mock.paper.animation.pause).toHaveBeenCalled();
   expect(controller.get(b)!.fallback).toBe(true);
 });
 
@@ -392,7 +395,7 @@ test('页面隐藏暂停，暂停截图未完成时删除与关闭会安全释�
     mock.captureImage.mockImplementationOnce(() => pending.promise);
     hidden.mockReturnValue(true);
     document.dispatchEvent(new Event('visibilitychange'));
-    expect(mock.paper.pauseAnimation).toHaveBeenCalled();
+    expect(mock.paper.animation.pause).toHaveBeenCalled();
     controller.sync([]);
     controller.dispose();
     expect(host.querySelector('canvas')).toBeNull();

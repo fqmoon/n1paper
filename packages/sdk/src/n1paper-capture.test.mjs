@@ -142,15 +142,15 @@ test('真实 shader 时间冻结与恢复首帧像素一致，capture 保留申�
   await create([{ shaderSource: shader }]);
   const context = paper.renderer.context;
   const configure = vi.spyOn(context, 'configure');
-  paper.pauseAnimation();
+  paper.animation.pause();
   const timeUs = 0x1_0000_0000 + 127;
-  await nextFrame(() => paper.setAnimationTime(timeUs));
-  expect(paper.getAnimationTime()).toBe(timeUs);
+  await nextFrame(() => paper.animation.setTime(timeUs));
+  expect(paper.animation.getTime()).toBe(timeUs);
   const saved = capture();
   // The independent readback must retain the original shader time.
-  await nextFrame(() => paper.setAnimationTime(timeUs + 100));
+  await nextFrame(() => paper.animation.setTime(timeUs + 100));
   near(Array.from(pixels(await saved).slice(0, 4)), [127, 1, 0, 255]);
-  await nextFrame(() => paper.setAnimationTime(timeUs));
+  await nextFrame(() => paper.animation.setTime(timeUs));
   expect(Array.from(pixels(await capture()))).toEqual(Array.from(pixels(await saved)));
   expect(paper.renderer.context).toBe(context);
   expect(configure).not.toHaveBeenCalled();

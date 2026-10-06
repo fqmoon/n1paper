@@ -62,7 +62,7 @@ const mocks = vi.hoisted(() => {
       return { shaderVersionWarnings: [] };
     }),
     newPaper: vi.fn(),
-    setAnimationFrameRate: vi.fn(),
+    animation: { setFrameRate: vi.fn() },
     requestRender: vi.fn(),
     resize: vi.fn(),
     undo: vi.fn(),

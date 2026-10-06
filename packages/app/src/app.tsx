@@ -501,7 +501,7 @@ export function App({
 
   const updateAnimationFrameRateSetting = (nextSetting: AnimationFrameRateSetting) => {
     setAnimationFrameRateSetting(nextSetting);
-    paperRef.current?.setAnimationFrameRate(animationFrameRateSettingToFrameRate(nextSetting));
+    paperRef.current?.animation.setFrameRate(animationFrameRateSettingToFrameRate(nextSetting));
     saveAnimationFrameRateSetting(nextSetting);
   };
 
@@ -580,7 +580,7 @@ export function App({
           ...(storedPaperId === null ? newPaperOptions() : {}),
         });
         if (disposed) return;
-        nextPaper.setAnimationFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
+        nextPaper.animation.setFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
         initializedPaper = nextPaper;
         paperRef.current = nextPaper;
 
