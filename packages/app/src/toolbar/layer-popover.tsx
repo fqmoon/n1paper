@@ -73,7 +73,8 @@ export function LayerPopover({
         <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="left" align="center" sideOffset={12}>
           <PopoverPrimitive.Popup data-slot="layer-popover" className={styles.layerPopover} aria-label={`图层 ${layerName} 面板`}>
             <PopoverPrimitive.Title className={styles.layerPopoverTitle}>图层 {layerName}</PopoverPrimitive.Title>
-            {open && <PopoverPrimitive.Root key={triggerId}>
+            {/* Keep the color row during exit; changing the key resets the nested popup. */}
+            <PopoverPrimitive.Root key={triggerId}>
               <PopoverPrimitive.Trigger className={styles.layerColorTrigger} disabled={pending} aria-label="编辑图层颜色">
                 <span>颜色</span>
                 <span className={styles.layerColorSwatch} style={{ borderColor: color.slice(0, 7) }} aria-hidden="true">
@@ -99,7 +100,7 @@ export function LayerPopover({
                   </PopoverPrimitive.Popup>
                 </PopoverPrimitive.Positioner>
               </PopoverPrimitive.Portal>
-            </PopoverPrimitive.Root>}
+            </PopoverPrimitive.Root>
             <div className={styles.shaderActions}>
               <button
                 className={styles.shaderTemplateButton}

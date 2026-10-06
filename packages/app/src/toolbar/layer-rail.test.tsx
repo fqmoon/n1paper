@@ -111,6 +111,31 @@ test('removes the nested color panel when the Layer Popover is closed by its own
   expect(colorPopover()).toBeNull();
 });
 
+test('closing the layer panel preserves its height during exit and resets the color panel on immediate reopen', async () => {
+  const { strip } = createLayerRail();
+  const trigger = layerButtons(strip)[0];
+  act(() => trigger.click());
+  const popup = openPopover()!;
+  await vi.waitFor(() => expect(popup.getBoundingClientRect().width).toBeGreaterThan(0));
+  openColorPopover();
+  expect(colorPopover()).not.toBeNull();
+  const height = popup.offsetHeight;
+
+  act(() => trigger.click());
+  expect(openPopover()).toBeNull();
+  expect(popup.isConnected).toBe(true);
+  expect(popup.querySelector('[aria-label="编辑图层颜色"]')).not.toBeNull();
+  expect(popup.offsetHeight).toBe(height);
+  expect(document.querySelector('[data-slot="layer-color-popover"]')).toBeNull();
+
+  act(() => trigger.click());
+  expect(openPopover()).toBe(popup);
+  expect(colorPopover()).toBeNull();
+  openColorPopover();
+  expect(colorPopover()).not.toBeNull();
+  expect(openPopover()!.offsetHeight).toBe(height);
+});
+
 function enterColor(value: string) {
   act(() => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -194,11 +219,14 @@ test('switching layers preserves button nodes and the original anchor throughout
   const positioner = popup.parentElement!;
   await vi.waitFor(() => expect(positioner.getBoundingClientRect().left).toBeGreaterThan(20));
   const originalX = positioner.getBoundingClientRect().left;
+  const originalHeight = popup.offsetHeight;
+  openColorPopover();
   act(() => buttons[1].click());
   expect(paper.layers.active.id).toBe('layer-2');
   layerButtons(strip).forEach((button, index) => expect(button).toBe(buttons[index]));
   expect(openPopover()).toBeNull();
   expect(popup.isConnected).toBe(true);
+  expect(document.querySelector('[data-slot="layer-color-popover"]')).toBeNull();
 
   let samples = 0;
   await new Promise<void>((resolve, reject) => {
@@ -211,6 +239,8 @@ test('switching layers preserves button nodes and the original anchor throughout
           return;
         }
         expect(buttons[0].isConnected).toBe(true);
+        expect(popup.querySelector('[aria-label="编辑图层颜色"]')).not.toBeNull();
+        expect(popup.offsetHeight).toBe(originalHeight);
         expect(positioner.getBoundingClientRect().left).toBeCloseTo(originalX, 0);
         expect(performance.now()).toBeLessThan(deadline);
         samples += 1;
