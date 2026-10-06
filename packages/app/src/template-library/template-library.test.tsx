@@ -11,6 +11,7 @@ import type { PaperEvent } from 'n1paper';
 import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
+import type { TemplatePreviewController } from './preview-controller';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -164,6 +165,51 @@ test('opens a card menu without applying or leaving the grid, and protects syste
   expect(container.textContent).not.toContain('返回模板');
   expect(values.onApply).not.toHaveBeenCalled();
 });
+
+for (const pointerType of ['mouse', 'touch']) {
+  test(`${pointerType} 菜单目标同步，关闭时按实际指针恢复 hover`, async () => {
+    const preview = {
+      get: vi.fn(), setHost: vi.fn(), hover: vi.fn(), leave: vi.fn(), setMenuTarget: vi.fn(),
+    };
+    const { container } = renderLibrary({ previews: preview as unknown as TemplatePreviewController });
+    const a = container.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')!;
+    const b = container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!;
+    act(() => {
+      a.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType }));
+      a.click();
+    });
+    expect(preview.setMenuTarget).toHaveBeenLastCalledWith('system-1');
+    const rect = b.getBoundingClientRect();
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerType, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+      menuItem('应用').click();
+    });
+    await vi.waitFor(() => expect(preview.setMenuTarget).toHaveBeenLastCalledWith(null));
+    expect(preview.hover).toHaveBeenLastCalledWith(pointerType === 'touch' ? null : 'user-1');
+  });
+}
+
+for (const closeAction of ['escape', 'outside']) {
+  test(`${closeAction} 关闭菜单清除播放目标`, async () => {
+    const preview = {
+      get: vi.fn(), setHost: vi.fn(), hover: vi.fn(), leave: vi.fn(), setMenuTarget: vi.fn(),
+    };
+    const { container } = renderLibrary({ previews: preview as unknown as TemplatePreviewController });
+    act(() => container.querySelector<HTMLElement>('[data-template-uuid="system-1"]')!.click());
+    expect(preview.setMenuTarget).toHaveBeenLastCalledWith('system-1');
+    act(() => {
+      if (closeAction === 'escape') document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      else {
+        const outside = container.querySelector('h2')!;
+        outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0 }));
+        outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        outside.click();
+      }
+    });
+    await vi.waitFor(() => expect(preview.setMenuTarget).toHaveBeenLastCalledWith(null));
+    expect(container.querySelector('[data-template-uuid="system-1"]')!.getAttribute('aria-expanded')).toBe('false');
+  });
+}
 
 test('shows a template warning without disabling application', async () => {
   const { container, values } = renderLibrary({ templateWarning: '模板版本不兼容，可能存在风险。' });

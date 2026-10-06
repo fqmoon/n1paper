@@ -237,6 +237,7 @@ export function ShaderTemplateLibrary({
   onPreviewSize,
   resolutionScale = 1,
 }: ShaderTemplateLibraryProps) {
+  const [openMenuUuid, setOpenMenuUuid] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<{ uuid: string } | null>(null);
   const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<'apply' | 'delete' | null>(null);
@@ -244,14 +245,46 @@ export function ShaderTemplateLibrary({
   const [fallbackWarning, setFallbackWarning] = useState(false);
   const busyRef = useRef(false);
   const libraryRef = useRef<HTMLElement>(null);
+  const pointer = useRef<{ x: number; y: number; type: string } | null>(null);
+
+  useEffect(() => {
+    const track = (event: PointerEvent) => {
+      pointer.current = { x: event.clientX, y: event.clientY, type: event.pointerType };
+    };
+    window.addEventListener('pointermove', track, true);
+    window.addEventListener('pointerdown', track, true);
+    return () => {
+      window.removeEventListener('pointermove', track, true);
+      window.removeEventListener('pointerdown', track, true);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (openMenuUuid !== null) {
+      previews?.setMenuTarget(openMenuUuid);
+      return;
+    }
+    // Modal menus suppress outside pointer events. Reconcile the actual hover
+    // after the menu releases them, before handing playback back to hover.
+    const frame = requestAnimationFrame(() => {
+      const position = pointer.current;
+      if (position && previews) {
+        const card = position.type === 'touch' ? null : document.elementFromPoint(position.x, position.y)?.closest<HTMLElement>('[data-template-uuid]');
+        previews.hover(card && libraryRef.current?.contains(card) ? card.dataset.templateUuid ?? null : null);
+      }
+      previews?.setMenuTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openMenuUuid, previews]);
 
   const templateToDelete = deleteUuid === null ? undefined : templates.find((template) => template.uuid === deleteUuid);
   const templateToRename = nameDialog === null ? undefined : templates.find((template) => template.uuid === nameDialog.uuid);
 
   useEffect(() => {
+    if (openMenuUuid !== null && !templates.some((template) => template.uuid === openMenuUuid)) setOpenMenuUuid(null);
     if (deleteUuid !== null && !templates.some((template) => template.uuid === deleteUuid)) setDeleteUuid(null);
     if (nameDialog !== null && !templates.some((template) => template.uuid === nameDialog.uuid)) setNameDialog(null);
-  }, [deleteUuid, nameDialog, templates]);
+  }, [deleteUuid, nameDialog, openMenuUuid, templates]);
 
   function reportError(caught: unknown) {
     setActionError(describeError(caught));
@@ -308,7 +341,9 @@ export function ShaderTemplateLibrary({
             const warning = resolveWarning(templateWarning, template);
             const preview = previews?.get(template);
             return (
-              <DropdownMenu key={template.uuid}>
+              <DropdownMenu key={template.uuid} open={openMenuUuid === template.uuid} onOpenChange={(open) => {
+                setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
+              }}>
                 <DropdownMenuTrigger
                   className={styles.card}
                   data-template-uuid={template.uuid}

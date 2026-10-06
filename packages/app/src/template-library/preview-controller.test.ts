@@ -243,6 +243,86 @@ async function playing(mock: ReturnType<typeof mockPaper>, host: HTMLElement) {
   expect(mock.paper.animation.resume).toHaveBeenCalled();
 }
 
+test('菜单优先于 hover，同一目标不重启，关闭恢复最新 hover', async () => {
+  const mock = mockPaper();
+  const controller = session(async () => mock.paper);
+  const a = template('a');
+  const b = template('b');
+  controller.sync([a, b]);
+  await ready(controller, b);
+  const hostA = attach(controller, 'a');
+  const hostB = attach(controller, 'b');
+  controller.hover('a');
+  await playing(mock, hostA);
+  const resumes = vi.mocked(mock.paper.animation.resume).mock.calls.length;
+  const captures = mock.captureImage.mock.calls.length;
+  controller.setMenuTarget('a');
+  controller.leave('a');
+  controller.hover('b');
+  await Promise.resolve();
+  expect(hostA.querySelector('canvas')).not.toBeNull();
+  expect(hostB.querySelector('canvas')).toBeNull();
+  expect(mock.paper.animation.resume).toHaveBeenCalledTimes(resumes);
+  expect(mock.captureImage).toHaveBeenCalledTimes(captures);
+  controller.setMenuTarget(null);
+  await playing(mock, hostB);
+  expect(mock.captureImage).toHaveBeenCalledTimes(captures + 1);
+});
+
+test('无 hover 时菜单播放，关闭暂停并续播，删除菜单目标恢复 hover', async () => {
+  const mock = mockPaper();
+  const controller = session(async () => mock.paper);
+  const a = template('a');
+  const b = template('b');
+  controller.sync([a, b]);
+  await ready(controller, b);
+  const hostA = attach(controller, 'a');
+  const hostB = attach(controller, 'b');
+  controller.setMenuTarget('a');
+  await playing(mock, hostA);
+  mock.emit({ type: 'frame', source: 'renderer', realTimeUs: 10000, animationTimeUs: 12345 });
+  controller.setMenuTarget(null);
+  await vi.waitFor(() => expect(hostA.querySelector('canvas')).toBeNull());
+  expect(controller.get(a)!.timeUs).toBe(12345);
+  controller.setMenuTarget('a');
+  await playing(mock, hostA);
+  expect(mock.paper.animation.getTime()).toBe(12345);
+  controller.hover('b');
+  controller.sync([b]);
+  await playing(mock, hostB);
+});
+
+test('菜单目标编译期间关闭不启动迟到播放，fallback 菜单不回退到 hover', async () => {
+  const mock = mockPaper();
+  const controller = session(async () => mock.paper);
+  const a = template('a');
+  const b = template('b');
+  controller.sync([a, b]);
+  await ready(controller, b);
+  const hostA = attach(controller, 'a');
+  const hostB = attach(controller, 'b');
+  const gate = deferred<void>();
+  mock.material.setShaderSource.mockImplementationOnce(async () => { await gate.promise; });
+  controller.setMenuTarget('a');
+  controller.setMenuTarget(null);
+  gate.resolve();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  expect(mock.paper.animation.resume).not.toHaveBeenCalled();
+  expect(hostA.querySelector('canvas')).toBeNull();
+  mock.material.isUsingFallbackPipeline.mockReturnValue(true);
+  const fallback = template('fallback');
+  attach(controller, 'fallback');
+  controller.sync([a, b, fallback]);
+  await ready(controller, fallback);
+  controller.setMenuTarget('fallback');
+  controller.hover('b');
+  await Promise.resolve();
+  expect(hostB.querySelector('canvas')).toBeNull();
+  controller.setMenuTarget(null);
+  mock.material.isUsingFallbackPipeline.mockReturnValue(false);
+  await playing(mock, hostB);
+});
+
 test('A → B → A 各自保存实际输出时间，播放不逐帧 capture，canvas 身份与尺寸稳定', async () => {
   const mock = mockPaper();
   const create = vi.fn(async (_canvas: HTMLCanvasElement) => mock.paper);

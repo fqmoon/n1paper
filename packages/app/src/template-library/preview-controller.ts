@@ -32,6 +32,7 @@ export class TemplatePreviewController {
   private readonly canvas = document.createElement('canvas');
   private readonly cardHosts = new Map<string, HTMLElement>();
   private hovered: string | null = null;
+  private menuTarget: string | null = null;
   private live: TemplatePreview | null = null;
   private suspended = document.hidden;
   private readonly host = document.createElement('div');
@@ -81,6 +82,8 @@ export class TemplatePreviewController {
   sync(templates: readonly ShaderTemplate[]): void {
     if (this.disposed) return;
     const current = new Set(templates.map((template) => template.uuid));
+    if (this.hovered && !current.has(this.hovered)) this.hovered = null;
+    if (this.menuTarget && !current.has(this.menuTarget)) this.menuTarget = null;
     for (const [uuid, entry] of this.entries) {
       if (!current.has(uuid)) { entry.bitmap?.close(); this.entries.delete(uuid); }
     }
@@ -110,11 +113,12 @@ export class TemplatePreviewController {
       if (this.canvas.parentElement === previous) this.host.append(this.canvas);
       this.cardHosts.delete(uuid);
       this.leave(uuid);
+      if (this.menuTarget === uuid) this.setMenuTarget(null);
     }
     void this.pump();
   }
 
-  hover(uuid: string): void {
+  hover(uuid: string | null): void {
     if (this.disposed) return;
     this.hovered = uuid;
     this.stopIfLeaving();
@@ -128,9 +132,17 @@ export class TemplatePreviewController {
     void this.pump();
   }
 
+  setMenuTarget(uuid: string | null): void {
+    if (this.disposed) return;
+    this.menuTarget = uuid;
+    this.stopIfLeaving();
+    void this.pump();
+  }
+
   private desired(): TemplatePreview | undefined {
-    if (this.suspended || !this.hovered || !this.cardHosts.get(this.hovered)?.isConnected) return;
-    const entry = this.entries.get(this.hovered);
+    const uuid = this.menuTarget ?? this.hovered;
+    if (this.suspended || !uuid || !this.cardHosts.get(uuid)?.isConnected) return;
+    const entry = this.entries.get(uuid);
     return entry?.status !== 'error' && !entry?.fallback ? entry : undefined;
   }
 
@@ -267,7 +279,7 @@ export class TemplatePreviewController {
           if (bitmap) { entry.bitmap?.close(); entry.bitmap = bitmap; }
           entry.warning = warnings.join('\n') || undefined;
           entry.status = 'ready';
-          // Recheck after compilation/readback: a transient Hover must never play.
+          // Recheck after compilation/readback: an outdated target must never play.
           if (entry === this.desired()) {
             this.cardHosts.get(entry.uuid)!.append(this.canvas);
             this.live = entry;
