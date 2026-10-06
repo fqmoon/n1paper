@@ -562,6 +562,7 @@ export class Layer {
     strokeStart(x: number, y: number, radius: number): void {
         this._assertAlive();
         this._assertPointInput(x, y, radius);
+        this.renderContext.getStrokesGpuObj().disableErasePreview();
 
         const exports = this.wasmModule.instance.exports;
 
@@ -699,7 +700,7 @@ export class Layer {
         const byteLength = Math.ceil(count / 4) * 4;
         this.renderContext.getStrokesGpuObj().writeEraseFlags(pointer && byteLength
             ? new Uint8Array(exports.HEAPU8.buffer, pointer, byteLength)
-            : new Uint8Array(Math.max(4, byteLength)));
+            : new Uint8Array(Math.max(4, byteLength)), count);
     }
 
     /** Commits pending marks as one history operation and resets the erase segment. */
@@ -707,6 +708,7 @@ export class Layer {
         this._assertAlive();
         this._lastEraserPoint = null;
         const changed = Boolean(this.wasmModule.instance.exports.sd_erase_flush(this._wasmCtx));
+        this.renderContext.getStrokesGpuObj().disableErasePreview();
         if (changed) this._writeHistoryStrokesAndBounds();
         return changed;
     }
@@ -716,7 +718,7 @@ export class Layer {
         this._assertAlive();
         this._lastEraserPoint = null;
         const changed = Boolean(this.wasmModule.instance.exports.sd_erase_cancel(this._wasmCtx));
-        if (changed) this._writeEraseFlags();
+        this.renderContext.getStrokesGpuObj().disableErasePreview();
         return changed;
     }
 

@@ -20,7 +20,8 @@ export async function createHarness() {
         device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
         device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
     ];
-    strokeBuffers.push(device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+    // Preview count plus one packed flags word; count starts at zero.
+    strokeBuffers.push(device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
     const strokeBindGroup = device.createBindGroup({
         layout: renderer.getStrokeLayout(),
         entries: strokeBuffers.map((buffer, binding) => ({ binding, resource: { buffer } })),

@@ -79,7 +79,7 @@ export class StrokesGpuObject {
             });
             this._device.queue.writeBuffer(this._timelinePosBuf, 0, new Uint32Array([0]));
 
-            this.writeEraseFlags(new Uint8Array(4));
+            this.writeEraseFlags(new Uint8Array(4), 0);
             const points = new Uint8Array(this._pointIncStep);
             points.fill(0);
             const strokes = new Uint8Array(this._strokeIncStep);
@@ -136,7 +136,7 @@ export class StrokesGpuObject {
         if (recreated && this._strokesBuffer) this._recreateBindGroup();
     }
 
-    /** Replace the complete stroke table, always starting at byte offset zero. */
+    /** Replace the complete stroke table at byte offset zero, preserving erase preview. */
     writeAllStrokes(strokesData: Uint8Array, strokeCount: number): void {
         assert(strokesData, "strokesData is null");
         assert(strokeCount >= 0, "strokeCount wrong");
@@ -150,25 +150,35 @@ export class StrokesGpuObject {
         this._strokesBuffer = buffer;
         if (!this._strokeCntBuffer) throw new Error('Stroke count buffer has been destroyed');
         this._device.queue.writeBuffer(this._strokeCntBuffer, 0, new Uint32Array([strokeCount]));
-        // A complete committed/Draw metadata upload has no pending erase preview.
-        this.writeEraseFlags(new Uint8Array(Math.max(4, Math.ceil(strokeCount / 4) * 4)));
         if (recreated && this._pointsBuffer) this._recreateBindGroup();
     }
 
-    /** Replace all uint8 flags; padding keeps writeBuffer's four-byte alignment. */
-    writeEraseFlags(flags: Uint8Array): void {
+    /** Upload an effective count followed by packed uint8 flags, padded to four bytes. */
+    writeEraseFlags(flags: Uint8Array, count: number): void {
         if (flags.byteLength < 4 || flags.byteLength % 4 !== 0) {
             throw new RangeError('Erase flags must be padded to a nonzero multiple of four bytes');
         }
+        if (!Number.isInteger(count) || count < 0 || count > 0xffffffff || count > flags.byteLength) {
+            throw new RangeError('Erase preview count must fit within the flags payload');
+        }
+        const data = new Uint8Array(4 + flags.byteLength);
+        new DataView(data.buffer).setUint32(0, count, true);
+        data.set(flags, 4);
         const { buffer, recreated } = uploadGpuData({
             device: this._device,
             buffer: this._eraseFlagsBuffer,
             bufferOffset: 0,
-            data: flags,
+            data,
             incStep: 1024,
         });
         this._eraseFlagsBuffer = buffer;
         if (recreated && this._pointsBuffer && this._strokesBuffer) this._recreateBindGroup();
+    }
+
+    /** Disable preview without clearing its retained payload. */
+    disableErasePreview(): void {
+        if (!this._eraseFlagsBuffer) throw new Error('Erase flags buffer has been destroyed');
+        this._device.queue.writeBuffer(this._eraseFlagsBuffer, 0, new Uint32Array([0]));
     }
 
     setTimelinePos(pos: number): void {
@@ -184,6 +194,7 @@ export class StrokesGpuObject {
     }
 
     clear() {
+        this.disableErasePreview();
         const emptyData = new Uint8Array(4);
         this.writePointRange(emptyData, 0);
         this.writeAllStrokes(emptyData, 0);

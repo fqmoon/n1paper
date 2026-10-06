@@ -64,6 +64,7 @@ test.each([
         const metadataUpload = vi.spyOn(gpu, 'writeAllStrokes');
         const boundsUpload = vi.spyOn(gpu, 'writeAabb');
         const flagsUpload = vi.spyOn(gpu, 'writeEraseFlags');
+        const disablePreview = vi.spyOn(gpu, 'disableErasePreview');
         expect(layer.eraseStrokes(0.5, -0.5, 0.1)).toBe(true);
         expect(layer.eraseStrokes(0.5, -0.5, 0.1)).toBe(false);
         expect(e.sd_timeline_get_pos(ctx)).toBe(1);
@@ -76,7 +77,8 @@ test.each([
         expect(await pixels()).toEqual(before);
         expect(metadataUpload).not.toHaveBeenCalled();
         expect(boundsUpload).not.toHaveBeenCalled();
-        expect(flagsUpload).toHaveBeenCalledTimes(2); // One complete preview upload and one cancel.
+        expect(flagsUpload).toHaveBeenCalledOnce();
+        expect(disablePreview).toHaveBeenCalledOnce();
         expect(e.sd_timeline_can_redo(ctx)).toBe(1);
         expect(layer.redo()).toBe(true);
         expect(layer.undo()).toBe(true);
@@ -97,15 +99,15 @@ test.each([
     }
 });
 
-// Observe effective visibility across byte and u32 boundaries through the public lifecycle API.
+// Observe the header and packed payload through public Shader API pixels.
 test('packed uint8 flags survive full uploads, buffer growth, and clearing', async () => {
     const canvas = document.createElement('canvas');
     const renderer = new WebGPURenderer(canvas);
     await renderer.init();
-    renderer.resize(72, 1);
+    renderer.resize(96, 1);
     const layer = new Layer(renderer, renderer.device, renderer.context, wasmModule);
     try {
-        for (let i = 0; i < 9; i++) {
+        for (let i = 0; i < 12; i++) {
             layer.strokeStart(i / 10, 0, 0.01);
             layer.strokeEnd();
         }
@@ -121,22 +123,47 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             renderer.beginFrame();
             layer._renderFullRebuild();
             renderer.endFrame();
-            return readTexture(renderer.device, layer.persistTex, 72, 1);
+            return readTexture(renderer.device, layer.persistTex, 96, 1);
         };
-        const flags = new Uint8Array([1, 0, 2, 1, 1, 128, 0, 1, 1, 0, 0, 0]);
-        gpu.writeEraseFlags(flags);
+        const flags = new Uint8Array([1, 0, 2, 1, 1, 128, 0, 1, 1, 1, 1, 1]);
+        gpu.writeEraseFlags(flags, 9);
         const pixels = await read();
-        for (let i = 0; i < 9; i++) {
-            expect(pixels[i * 8 * 4]).toBe((flags[i] & 1) ? 255 : 0);
+        for (let i = 0; i < 12; i++) {
+            expect(pixels[i * 8 * 4]).toBe((i < 9 && (flags[i] & 1)) ? 255 : 0);
         }
-        // Force storage-buffer replacement and verify that the bind group follows it.
-        const expanded = new Uint8Array(1028);
-        expanded.set(flags);
-        gpu.writeEraseFlags(expanded);
+        const e = wasmModule.instance.exports;
+        const metadata = new Uint8Array(e.HEAPU8.buffer, e.sd_get_strokes(layer._wasmCtx), 12 * 32).slice();
+        gpu.writeAllStrokes(metadata, 9);
+        gpu.writeAllStrokes(metadata, 12);
         expect(await read()).toEqual(pixels);
-        gpu.writeEraseFlags(new Uint8Array(12));
+        // Payload fits the original 1024-byte allocation; the header forces growth.
+        const expanded = new Uint8Array(1024);
+        expanded.set(flags);
+        gpu.writeEraseFlags(expanded, 9);
+        expect(await read()).toEqual(pixels);
+        gpu.writeEraseFlags(flags, 4);
+        const shortened = await read();
+        for (let i = 0; i < 12; i++) {
+            expect(shortened[i * 8 * 4]).toBe((i < 4 && (flags[i] & 1)) ? 255 : 0);
+        }
+        gpu.disableErasePreview();
         const cleared = await read();
         expect(cleared.filter((_value, i) => i % 4 !== 3).every((value) => value === 0)).toBe(true);
+        gpu.writeEraseFlags(flags, 9);
+        expect(await read()).toEqual(pixels);
+        layer.strokeStart(0, 0, 0.01);
+        layer.strokeCancel();
+        expect(await read()).toEqual(cleared);
+        gpu.writeEraseFlags(flags, 9);
+        layer.clear();
+        // Metadata alone must not reactivate the retained flags after clear.
+        gpu.writeAllStrokes(metadata, 12);
+        expect(await read()).toEqual(cleared);
+        for (let i = 0; i < 12; i++) {
+            layer.strokeStart(i / 10, 0, 0.01);
+            layer.strokeEnd();
+        }
+        expect(await read()).toEqual(cleared);
     } finally {
         layer.destroy();
         renderer.destroy();
