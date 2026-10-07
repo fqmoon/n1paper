@@ -5,7 +5,7 @@ import { page } from 'vitest/browser';
 import './style.css';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import indexHtml from '../index.html?raw';
@@ -191,6 +191,14 @@ import { App, type AppTemplateStore } from './app';
 
 let root: Root | undefined;
 
+beforeEach(() => {
+  try {
+    window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
+  } catch {
+    // The settings helper is responsible for tolerating unavailable storage.
+  }
+});
+
 afterEach(() => {
   if (root) act(() => root?.unmount());
   root = undefined;
@@ -198,6 +206,7 @@ afterEach(() => {
     window.localStorage.removeItem(ANIMATION_FRAME_RATE_STORAGE_KEY);
     window.localStorage.removeItem(RENDER_RESOLUTION_STORAGE_KEY);
     window.localStorage.removeItem(SPEED_SMOOTHING_STORAGE_KEY);
+    window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
   } catch {
     // The settings helper is responsible for tolerating unavailable storage.
   }
