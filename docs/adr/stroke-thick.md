@@ -37,19 +37,23 @@ App 为每笔 draw 独立维护估计器。窗口按时间定义。App 设置的
 
 窗口用于稀释 timestamp jitter，不承诺消除所有宽度变化：起笔或重建时间基准后的历史不足时，极短首段仍可能产生高速度；异常长间隔也仍参与真实 elapsed。原始位置、timestamp、sample 数量与顺序不因此改变，position stabilization 是独立问题。
 
-`InputPoint` 仅携带原始位置、pressure、pointer timestamp 等输入数据，不携带派生速度；输入适配层不再计算逐段速度。drawing radius 的正常在线速度来源是 `ViewportSpeedEstimator`，包括强度 0 时的相邻样本瞬时速度；起笔阶段还允许下述一次后验估计。pan、双指手势及 eraser 固定半径不使用该估计器。
+`InputPoint` 仅携带原始位置、pressure、pointer timestamp 等输入数据，不携带派生速度；输入适配层不再计算逐段速度。drawing radius 的正常在线速度来源是 `ViewportSpeedEstimator`，包括强度 0 时的相邻样本瞬时速度；整笔绘制期间还允许下述滑窗口后验修正。pan、双指手势及 eraser 固定半径不使用该估计器。
 
-### Startup radius backfill
+### Sliding-window radius backfill
 
-每笔 draw 的起点仍立即显示。正速度窗口成熟前，App 输入时确定的 radius 是 provisional；首次收到距首点至少一个锁定窗口时长的 sample 后，以首点到该 sample 的累计 segment distance 除以实际 elapsed，得到单位为 viewport-width / second 的 initialSpeed。不使用首尾 chord，不插值窗口边界。
+整条 draw stroke 使用滑窗口后验修正，不只处理起笔。点先立即显示正常在线 radius；每个有效新 sample 到来后，都使用已有窗口信息回填此前仍在窗口内的点，无需等窗口填满。默认最大窗口为 20ms，由每笔开始时锁定的平滑设置决定；强度 0 关闭后验修正。首点独自存在时没有运动信息，其临时 radius 可以不准确。
 
-对 startup 范围内每个点，App 以 `t = clamp((timestampUs - firstTimestampUs) / startupWindowUs, 0, 1)`，将 initialSpeed 渐进混合到保存的原始在线估计速度，再调用原有 radius 公式。P0 使用 initialSpeed，窗口末端保留正常在线 radius；pressure 与锁定的 baseWidth 不变。
+后验窗口以最新 sample 的 timestamp 为末端，以 `max(当前连续时间段首点 timestamp, 最新 timestamp - windowUs)` 为起点。窗口速度等于范围内的累计 segment distance 除以实际 elapsed，单位仍为 viewport-width / second。不使用首尾 chord。边界落在 segment 内时只按时间比例计入该 segment 的路径长度，不插入 Point 或修改原始 sample；这与正常在线 estimator 保留边界前驱的既有规则区分。
 
-App 通过 `replaceActiveStroke(samples)` 整笔重写当前未提交的 active drawing stroke，然后继续正常实时 append。每笔最多回填一次，回填后释放 startup 输入与派生值缓存。SDK 只重建 drawing context 与其 GPU points、metadata、AABB，不修改 committed history、timeline、Undo/Redo 或 committed spatial index；replace 不提交、不新增 undo step、不触发 contentchange，但会 invalidate Layer 并请求 render。
+对窗口内每个旧点，后验权重为 `(最新 timestamp - 该点 timestamp) / 实际窗口 elapsed`，将窗口路径速度混合到该点保存的原始在线速度，再调用原有 radius 公式。窗口前端权重最高，最新点保留正常在线 radius；不足窗口时使用实际已有时长归一化，因此短笔也能修正起点。每次都从原始在线速度计算，不累计混合上一次修正结果。pressure 与锁定的 baseWidth 不变。
 
-短 stroke 或 dot 在窗口成熟前结束时不回填。强度 0 关闭平滑，也关闭 startup backfill。startup 期间遇到非有限或非递增 timestamp 时，放弃该笔回填，在线 estimator 继续既有重建与恢复行为；不跨异常时间基准推算原始起点。initialSpeed 只有在 elapsed 为正且结果有限时使用。
+点可随新信息多次回填；时间戳早于窗口起点的点保持最后一次修正值，不再回填。恰在窗口边界的点仍允许修正。若 sample 间隔跨越窗口，已经离开窗口的点保持此前值，不向已定型点补推速度。结束时保留最后一次可用结果，不等待未来 sample；dot 没有运动信息时不回填。非有限或非递增 timestamp 会冻结旧时间段并重建后验历史，后续有效连续 sample 可恢复修正，不跨异常时间基准修改旧点。
 
-这只是 active drawing radius 的后验修正，不改变 x/y、raw input samples、timestamp、sample 数量或顺序，不改变 pointermove/coalesced events 或 pointerup 边界，也不是位置 smoothing，不解决 trackpad position jitter。
+App 的 `StrokeRadiusEstimator` 负责 radius 公式、在线速度与后验窗口计算，拥有整笔输出与窗口输入；`InteractionMachine` 负责手势生命周期、锁定画笔宽度和调用 SDK，通过 `replaceActiveStroke(samples)` 整笔重写当前未提交的 active drawing stroke，然后继续正常实时 append。SDK 只重建 drawing context 与其 GPU points、metadata、AABB，不修改 committed history、timeline、Undo/Redo 或 committed spatial index；replace 不提交、不新增 undo step、不触发 contentchange，但会 invalidate Layer 并请求 render。结束、取消或转为其他交互状态时释放 App 的窗口与整笔输出缓存。
+
+这只修正 active drawing radius，不改变 x/y、raw input samples、timestamp、sample 数量或顺序，不改变 pointermove/coalesced events 或 pointerup 边界，也不是位置 smoothing，不解决 trackpad position jitter。滑窗口允许更早、持续修正，但不承诺所有半径变化完全无跳变。
+
+当前优先完成功能，逐 sample 整笔替换的性能成本记录为 [滑窗口笔画回填成本](../hardening/sliding-window-stroke-backfill-cost.md)，暂不扩展局部更新接口。
 
 ### 2. 数据流、默认半径与 Shader ABI
 
@@ -103,4 +107,4 @@ App 在采样时确定 `radius` 并写入 Point；重放、导入及 Shader 复�
 - **重放语义稳定**：默认 Material 与自定义 Shader 使用保存的 Point `radius`；重放时不会按当前 viewer zoom 重新解释输入速度。
 - **默认响应明确**：App 计算半径时使用 `max(0.3, 1 - normalizedSpeed × 0.1)`，速度规范化到 `[0, 7]`。
 - **接口边界明确**：PNTS v4 与 Shader API 仅向 Point 暴露位置和最终半径；旧格式、旧 Shader 按各自兼容规则处理，不提供已移除字段的自动恢复。
-- **稳定化边界明确**：默认强度 20 当前对应 20ms 路径速度窗口，用于缓和 timestamp jitter 的逐点导数放大；强度 0 关闭该稳定化。不承诺所有笔迹平滑，起笔冷启动通过一次 startup radius backfill 缓解；时间基准重建、position jitter 及其他宽度问题仍需独立评估。
+- **稳定化边界明确**：默认强度 20 当前对应 20ms 路径速度窗口，用于缓和 timestamp jitter 的逐点导数放大；强度 0 关闭该稳定化。不承诺所有笔迹平滑，整笔通过 sliding-window radius backfill 利用后续信息渐进修正；时间基准重建、position jitter 及其他宽度问题仍需独立评估。

@@ -194,23 +194,21 @@ test('an invalid timestamp retains the last finite radius response and then reco
   for (const [point] of paper.addStrokePoint.mock.calls) expect(point.radius).toBeCloseTo(0.009);
 });
 
-test.each([0.1, 2, 6])('backfills a constant-speed start once (%s viewport widths/s)', (speed) => {
+test.each([0.1, 2, 6])('revises a constant-speed stroke before maturity and throughout drawing (%s)', (speed) => {
   machine.pointerDown([first], 'draw');
   expect(paper.beginStroke).toHaveBeenCalledWith({ x: first.x, y: first.y, radius: 0.01 }, 'draw');
-  for (const elapsed of [10_000, 20_000, 30_000]) {
+  for (const [i, elapsed] of [5_000, 10_000, 20_000, 30_000, 40_000].entries()) {
     const point = { ...first, x: first.x + speed * elapsed / 1_000_000, timestampUs: first.timestampUs + elapsed };
     machine.pointerMove([point], point);
+    expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(i + 1);
+    const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+    expect(points).toHaveLength(i + 2);
+    for (const point of points) expect(point.radius).toBeCloseTo(0.01 * (1 - speed * 0.1));
+    expect(points.at(-1)).toEqual(paper.addStrokePoint.mock.calls.at(-1)[0]);
   }
-  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
-  const points = paper.replaceActiveStroke.mock.calls[0][0];
-  expect(points).toHaveLength(3);
-  for (const point of points) expect(point.radius).toBeCloseTo(0.01 * (1 - speed * 0.1));
-  expect(points[2]).toEqual(paper.addStrokePoint.mock.calls[1][0]);
-  expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
-  expect(paper.replaceActiveStroke.mock.invocationCallOrder[0]).toBeGreaterThan(paper.addStrokePoint.mock.invocationCallOrder[1]);
 });
 
-test('uses path distance and progressively blends original speeds with locked width and pressure', () => {
+test('uses path distance and preserves per-point pressure and locked width', () => {
   const origin = { ...first, x: 0, y: 0, pressure: 0 };
   machine.pointerDown([origin], 'draw');
   paper.activeBrush.baseWidth = 0.1;
@@ -218,8 +216,8 @@ test('uses path distance and progressively blends original speeds with locked wi
   const end = { ...origin, pressure: 1, timestampUs: 21_000 };
   machine.pointerMove([middle], middle);
   machine.pointerMove([end], end);
-  const [p0, p1, p2] = paper.replaceActiveStroke.mock.calls[0][0];
-  // Returning to the origin has zero chord distance but path speed 2.
+  const [p0, p1, p2] = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  // A return to the origin has zero chord distance but path speed 2.
   expect(p0.radius).toBeCloseTo(0.004 * 0.8);
   expect(p1.radius).toBeCloseTo(0.007 * 0.8);
   expect(p2.radius).toBeCloseTo(0.01 * 0.8);
@@ -227,37 +225,77 @@ test('uses path distance and progressively blends original speeds with locked wi
   expect(origin.pressure).toBe(0);
 });
 
-test('blends a changing startup speed and preserves an overshooting window endpoint', () => {
-  machine.pointerDown([first], 'draw');
-  const middle = { ...first, x: first.x + 0.01, timestampUs: 11_000 };
-  const end = { ...first, x: first.x + 0.1, timestampUs: 26_000 };
-  machine.pointerMove([middle], middle);
-  machine.pointerMove([end], end);
-  const points = paper.replaceActiveStroke.mock.calls[0][0];
-  expect(points[0].radius).toBeCloseTo(0.006); // initial path speed = 4
-  expect(points[1].radius).toBeCloseTo(0.0075); // t=.5, online speed=1 -> 2.5
-  expect(points[2]).toEqual(paper.addStrokePoint.mock.calls[1][0]);
-});
-
-test.each([NaN, Infinity, 1_000, 0])('abandons startup after timestamp rebase (%s)', (timestampUs) => {
-  machine.pointerDown([first], 'draw');
-  for (const point of [{ ...first, timestampUs }, { ...first, x: 0.15, timestampUs: 51_000 }]) {
+test('revises the moving tail repeatedly while freezing points outside the window', () => {
+  const origin = { ...first, x: 0, timestampUs: 0 };
+  machine.pointerDown([origin], 'draw');
+  for (const [x, timestampUs] of [[0.01, 10_000], [0.04, 20_000], [0.09, 30_000], [0.10, 40_000]]) {
+    const point = { ...origin, x, timestampUs };
     machine.pointerMove([point], point);
   }
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
-  for (const [point] of paper.addStrokePoint.mock.calls) expect(Number.isFinite(point.radius)).toBe(true);
+  const snapshots = paper.replaceActiveStroke.mock.calls.map(([points]: any[]) => points);
+  expect(snapshots).toHaveLength(4);
+  expect(snapshots[0][0].radius).toBeCloseTo(0.009); // available 10ms is enough
+  expect(snapshots[1][0].radius).toBeCloseTo(0.008); // window speed 2
+  expect(snapshots[1][1].radius).toBeCloseTo(0.0085); // online 1 blended halfway to 2
+  expect(snapshots[2][0]).toEqual(snapshots[1][0]); // frozen after leaving
+  expect(snapshots[2][1].radius).toBeCloseTo(0.006); // window speed 4
+  expect(snapshots[2][2].radius).toBeCloseTo(0.007); // online 2 blended halfway to 4
+  expect(snapshots[3][1]).toEqual(snapshots[2][1]);
+  expect(snapshots[3][2].radius).toBeCloseTo(0.007);
+  expect(snapshots[3][3].radius).toBeCloseTo(0.0065); // online 4 blended halfway to 3
+  expect(snapshots[3].at(-1)).toEqual(paper.addStrokePoint.mock.calls.at(-1)[0]);
 });
 
-test.each(['draw', 'erase'] as const)('a short %s stroke never replaces', (tool) => {
-  machine.pointerDown([first], tool);
+test('clips window distance at the boundary without inserting or changing samples', () => {
+  const origin = { ...first, x: 0, timestampUs: 0 };
+  machine.pointerDown([origin], 'draw');
+  const middle = { ...origin, x: 0.01, timestampUs: 10_000 };
+  const end = { ...origin, x: 0.1, timestampUs: 25_000 };
+  machine.pointerMove([middle], middle);
+  const before = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  machine.pointerMove([end], end);
+  const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  expect(points[0]).toEqual(before[0]);
+  // Only 5ms of the first segment and all 15ms of the next: .095 / .020 = 4.75.
+  expect(points[1].radius).toBeCloseTo(0.01 * (1 - (1 * 0.25 + 4.75 * 0.75) * 0.1));
+  expect(points.map(({ x }: any) => x)).toEqual([0, 0.01, 0.1]);
+  expect(points[2]).toEqual(paper.addStrokePoint.mock.calls.at(-1)[0]);
+  expect(middle.timestampUs).toBe(10_000);
+});
+
+test.each([NaN, Infinity, 1_000, 0])('freezes old points at timestamp rebase and resumes on valid history (%s)', (timestampUs) => {
+  machine.pointerDown([first], 'draw');
+  const invalid = { ...first, x: 0.11, timestampUs };
+  machine.pointerMove([invalid], invalid);
+  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  for (const point of [{ ...first, x: 0.12, timestampUs: 11_000 }, { ...first, x: 0.13, timestampUs: 21_000 }]) {
+    machine.pointerMove([point], point);
+  }
+  const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  expect(points).toHaveLength(4);
+  expect(points[0]).toEqual(paper.beginStroke.mock.calls[0][0]);
+  for (const point of points) expect(Number.isFinite(point.radius)).toBe(true);
+  const count = paper.replaceActiveStroke.mock.calls.length;
+  machine.pointerEnd([], 'up');
+  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(count);
+});
+
+test('a short stroke keeps its latest revision on end; a dot has no invented speed', () => {
+  machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.11, timestampUs: 11_000 };
   machine.pointerMove([point], point);
+  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
+  expect(paper.replaceActiveStroke.mock.calls[0][0][0].radius).toBeCloseTo(0.009);
+  machine.pointerEnd([], 'up');
+  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+  paper.replaceActiveStroke.mockClear();
+  machine.pointerDown([first], 'draw');
   machine.pointerEnd([], 'up');
   expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
-  expect(paper.endStroke).toHaveBeenCalledOnce();
 });
 
-test('disabled smoothing uses adjacent speeds without startup replacement', () => {
+test('disabled smoothing uses adjacent speeds without retrospective replacement', () => {
   machine = new InteractionMachine({ paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs: () => 0 });
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.12, timestampUs: 21_000 };
@@ -266,21 +304,21 @@ test('disabled smoothing uses adjacent speeds without startup replacement', () =
   expect(paper.addStrokePoint.mock.calls[0][0].radius).toBeCloseTo(0.009);
 });
 
-test('startup locks the normalized window once per stroke', () => {
+test('locks the normalized window once per stroke', () => {
   const getSpeedWindowMs = vi.fn(() => 40);
   machine = new InteractionMachine({ paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs });
   machine.pointerDown([first], 'draw');
   getSpeedWindowMs.mockReturnValue(10);
-  for (const elapsed of [20_000, 40_000]) {
-    const point = { ...first, x: first.x + elapsed / 1_000_000, timestampUs: first.timestampUs + elapsed };
+  for (const [x, elapsed] of [[0.02, 20_000], [0.10, 40_000]]) {
+    const point = { ...first, x: first.x + x, timestampUs: first.timestampUs + elapsed };
     machine.pointerMove([point], point);
-    expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(elapsed === 20_000 ? 0 : 1);
   }
+  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(2);
+  expect(paper.replaceActiveStroke.mock.calls.at(-1)[0][0].radius).toBeCloseTo(0.0075);
   expect(getSpeedWindowMs).toHaveBeenCalledOnce();
 });
 
-
-test('erase never replaces even after the draw startup window would mature', () => {
+test('erase never replaces even after the draw window would mature', () => {
   machine.pointerDown([first], 'erase');
   const point = { ...first, x: 0.9, timestampUs: 101_000 };
   machine.pointerMove([point], point);
@@ -288,7 +326,7 @@ test('erase never replaces even after the draw startup window would mature', () 
   expect(paper.addStrokePoint).toHaveBeenCalledWith({ x: point.x, y: point.y, radius: eraserWidth });
 });
 
-test('invalid window settings use the same default for estimator and startup', () => {
+test('invalid window settings use the same default for estimator and revisions', () => {
   machine = new InteractionMachine({ paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs: () => NaN });
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.12, timestampUs: 21_000 };
@@ -297,13 +335,15 @@ test('invalid window settings use the same default for estimator and startup', (
   expect(paper.replaceActiveStroke.mock.calls[0][0][0].radius).toBeCloseTo(0.009);
 });
 
-test('a stroke with no finite starting timestamp never invents a new startup origin', () => {
+test('an invalid origin stays fixed while later valid points may be revised', () => {
   const origin = { ...first, timestampUs: NaN };
   machine.pointerDown([origin], 'draw');
-  for (const timestampUs of [1_000, 21_000, 41_000]) {
-    const point = { ...first, x: 0.12, timestampUs };
+  for (const [x, timestampUs] of [[0.11, 1_000], [0.12, 11_000], [0.13, 21_000]]) {
+    const point = { ...first, x, timestampUs };
     machine.pointerMove([point], point);
   }
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
-  for (const [point] of paper.addStrokePoint.mock.calls) expect(Number.isFinite(point.radius)).toBe(true);
+  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(2);
+  const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  expect(points[0]).toEqual(paper.beginStroke.mock.calls[0][0]);
+  expect(points[1].radius).toBeCloseTo(0.009);
 });

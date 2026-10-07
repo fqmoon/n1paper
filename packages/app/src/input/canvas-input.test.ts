@@ -128,8 +128,8 @@ test('consumes coalesced drawing samples in order', () => {
   canvas.dispatchEvent(event('pointerup', { offsetX: 90, pressure: 0, timeStamp: 132 }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
-  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
-  const replacement = paper.replaceActiveStroke.mock.calls[0][0];
+  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(3);
+  const replacement = paper.replaceActiveStroke.mock.calls.at(-1)[0];
   expect(replacement.map(({ x, y }: any) => [x, y])).toEqual([
     [10 / 200, -20 / 200], ...paper.addStrokePoint.mock.calls.map(([point]: any[]) => [point.x, point.y]),
   ]);
