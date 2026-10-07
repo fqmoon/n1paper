@@ -104,7 +104,7 @@ test('draws one-pointer strokes with final radii and no input metadata sent to S
   expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
 });
 
-test('uses missing pressure as a full-width sample and timestamp only for velocity', () => {
+test('uses missing pressure as a full-width sample and leaves the latest position raw', () => {
   canvas.dispatchEvent(event('pointerdown', { pressure: null, timeStamp: 100 }));
   canvas.dispatchEvent(event('pointermove', { pressure: null, offsetX: 22, timeStamp: 200 }));
 
@@ -130,9 +130,10 @@ test('consumes coalesced drawing samples in order', () => {
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
   expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(3);
   const replacement = paper.replaceActiveStroke.mock.calls.at(-1)[0];
-  expect(replacement.map(({ x, y }: any) => [x, y])).toEqual([
-    [10 / 200, -20 / 200], ...paper.addStrokePoint.mock.calls.map(([point]: any[]) => [point.x, point.y]),
-  ]);
+  expect(replacement).toHaveLength(4);
+  // Raw appends retain coalesced sample order; historical derived positions may move.
+  expect(replacement[1].x).not.toBe(paper.addStrokePoint.mock.calls[0][0].x);
+  for (const point of replacement) expect(point.x + point.y).toBeCloseTo(-0.05, 12);
   expect(replacement[3]).toEqual(paper.addStrokePoint.mock.calls[2][0]);
   expect(paper.endStroke).toHaveBeenCalledOnce();
   const expected = [

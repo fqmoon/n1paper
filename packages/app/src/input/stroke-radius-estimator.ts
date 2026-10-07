@@ -4,9 +4,9 @@
 import type { InputPoint } from './gesture';
 import { DEFAULT_SPEED_WINDOW_MS, isSpeedWindowMs, ViewportSpeedEstimator } from './viewport-speed-estimator';
 
-export interface StrokePoint { x: number; y: number; radius: number }
-interface WindowSample { input: InputPoint; speed: number; index: number }
-interface StrokeWindow { windowUs: number; samples: WindowSample[]; points: StrokePoint[] }
+export interface RadiusRevision { index: number; radius: number }
+interface WindowSample { input: Readonly<InputPoint>; speed: number; index: number }
+interface StrokeWindow { windowUs: number; samples: WindowSample[] }
 
 /** The default geometry's world-space radius, computed before passing a Point to the SDK. */
 function strokeRadius(baseWidth: number, point: InputPoint, viewportSpeed: number): number {
@@ -28,34 +28,27 @@ export class StrokeRadiusEstimator {
   reset(requestedWindowMs = DEFAULT_SPEED_WINDOW_MS): void {
     const windowMs = isSpeedWindowMs(requestedWindowMs) ? requestedWindowMs : DEFAULT_SPEED_WINDOW_MS;
     this._speedEstimator.reset(windowMs);
-    this._strokeWindow = windowMs > 0 ? { windowUs: windowMs * 1000, samples: [], points: [] } : null;
+    this._strokeWindow = windowMs > 0 ? { windowUs: windowMs * 1000, samples: [] } : null;
   }
 
-  push(point: InputPoint, baseWidth: number): StrokePoint {
+  push(point: Readonly<InputPoint>, baseWidth: number, index: number): number {
     const speed = this._speedEstimator.push(point);
-    const output = {
-      x: point.x,
-      y: point.y,
-      radius: strokeRadius(baseWidth, point, speed),
-    };
     const window = this._strokeWindow;
     if (window) {
-      const index = window.points.length;
-      window.points.push(output);
       const previous = window.samples[window.samples.length - 1]?.input;
       if (!Number.isFinite(point.timestampUs)) window.samples = [];
       else {
         // Freeze the old time segment; only new valid history may be revised.
         if (previous && point.timestampUs <= previous.timestampUs) window.samples = [];
-        window.samples.push({ input: { ...point }, speed, index });
+        window.samples.push({ input: point, speed, index });
       }
     }
-    return output;
+    return strokeRadius(baseWidth, point, speed);
   }
 
-  backfill(baseWidth: number): readonly StrokePoint[] | null {
+  backfill(baseWidth: number): readonly RadiusRevision[] {
     const window = this._strokeWindow;
-    if (!window || window.samples.length < 2) return null;
+    if (!window || window.samples.length < 2) return [];
     const samples = window.samples;
     const now = samples[samples.length - 1].input.timestampUs;
     const cutoff = now - window.windowUs;
@@ -72,18 +65,14 @@ export class StrokeRadiusEstimator {
         * overlapUs / (to.timestampUs - from.timestampUs);
     }
     const windowSpeed = distance / elapsedUs * 1_000_000;
-    if (!(elapsedUs > 0) || !Number.isFinite(windowSpeed)) return null;
-    let revised = false;
+    if (!(elapsedUs > 0) || !Number.isFinite(windowSpeed)) return [];
+    const revisions: RadiusRevision[] = [];
     for (const { input, speed, index } of samples) {
       if (input.timestampUs < cutoff || input.timestampUs === now) continue;
       // Blend from the original online estimate, never from a previous revision.
       const weight = (now - input.timestampUs) / elapsedUs;
-      window.points[index] = {
-        ...window.points[index],
-        radius: strokeRadius(baseWidth, input, speed * (1 - weight) + windowSpeed * weight),
-      };
-      revised = true;
+      revisions.push({ index, radius: strokeRadius(baseWidth, input, speed * (1 - weight) + windowSpeed * weight) });
     }
-    return revised ? window.points.slice() : null;
+    return revisions;
   }
 }

@@ -4,7 +4,8 @@
 import type { ToolType } from 'n1paper';
 
 import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './gesture';
-import { StrokeRadiusEstimator, type StrokePoint } from './stroke-radius-estimator';
+import { StrokeProcessingState, type StrokePoint } from './stroke-processing-state';
+import { DEFAULT_POSITION_WINDOW_MS } from './position-hindsight-filter';
 
 const PINCH_EPSILON = 1e-6;
 interface StrokeBrush { baseWidth: number }
@@ -37,7 +38,8 @@ export class InteractionMachine {
   private readonly _paper: InputPaper;
   private readonly _setCursor: (cursor: string) => void;
   private readonly _getEraserWidth: () => number;
-  private readonly _radiusEstimator = new StrokeRadiusEstimator();
+  private readonly _strokeProcessing = new StrokeProcessingState();
+  private readonly _positionWindowMs: number;
   private readonly _getSpeedWindowMs: (() => number) | undefined;
   private _strokeBaseWidth: number | null;
   private _erasing: boolean;
@@ -46,18 +48,21 @@ export class InteractionMachine {
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
 
-  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs }: {
+  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, positionWindowMs = DEFAULT_POSITION_WINDOW_MS }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
     /** Final world-space eraser radius, sampled at gesture start. */
     getEraserWidth: () => number;
     /** Sampled once at the start of each draw stroke. */
     getSpeedWindowMs?: () => number;
+    /** Independent position window; no user-facing setting yet. */
+    positionWindowMs?: number;
   }) {
     this._paper = paper;
     this._setCursor = setCursor;
     this._getEraserWidth = getEraserWidth;
     this._getSpeedWindowMs = getSpeedWindowMs;
+    this._positionWindowMs = positionWindowMs;
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -82,10 +87,10 @@ export class InteractionMachine {
           if (!brush) throw new Error('Set a Brush before drawing');
           baseWidth = brush.baseWidth;
         }
-        this._radiusEstimator.reset(erasing ? 0 : this._getSpeedWindowMs?.());
+        this._strokeProcessing.reset(erasing ? 0 : this._getSpeedWindowMs?.(), erasing ? 0 : this._positionWindowMs);
         const start = erasing
           ? { x: points[0].x, y: points[0].y, radius: baseWidth }
-          : this._radiusEstimator.push(points[0], baseWidth);
+          : this._strokeProcessing.push(points[0], baseWidth);
         this._paper.beginStroke(start, intent);
         this._strokeBaseWidth = baseWidth;
         this._erasing = erasing;
@@ -105,17 +110,17 @@ export class InteractionMachine {
       if (!this._canDraw()) {
         this._paper.cancelStroke();
         this._state = 'blocked-draw';
-        this._radiusEstimator.reset(0);
+        this._strokeProcessing.reset(0, 0);
         this._strokeBaseWidth = null;
         this._erasing = false;
         this._updateCursor();
       } else {
         const output = this._erasing
           ? { x: point.x, y: point.y, radius: this._strokeBaseWidth! }
-          : this._radiusEstimator.push(point, this._strokeBaseWidth!);
+          : this._strokeProcessing.push(point, this._strokeBaseWidth!);
         this._paper.addStrokePoint(output);
         if (!this._erasing) {
-          const replacement = this._radiusEstimator.backfill(this._strokeBaseWidth!);
+          const replacement = this._strokeProcessing.backfill(this._strokeBaseWidth!);
           if (replacement) this._paper.replaceActiveStroke(replacement);
         }
       }
@@ -186,7 +191,7 @@ export class InteractionMachine {
   }
 
   _enterNone() {
-    this._radiusEstimator.reset(0);
+    this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -195,7 +200,7 @@ export class InteractionMachine {
   }
 
   _enterOnePointerDrag(point: InputPoint) {
-    this._radiusEstimator.reset(0);
+    this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'dragging-one';
@@ -204,7 +209,7 @@ export class InteractionMachine {
   }
 
   _enterTwoPointerDrag(points: InputPoint[]) {
-    this._radiusEstimator.reset(0);
+    this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'dragging-two';

@@ -1,0 +1,28 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
+# 位置后验平滑
+
+## 决策
+
+draw stroke 在现有 radius hindsight 之外增加独立的 position hindsight，以有限未来样本减少高频位置 jitter。两条链路都读取 immutable raw `InputPoint`，共享输入顺序与时间轴，彼此不作为输入。`ViewportSpeedEstimator` 始终使用 raw x/y/t，位置平滑不改变在线或后验 radius 语义。
+
+`StrokeProcessingState` 拥有整笔 raw 快照与唯一 derived `StrokePoint[]`；`StrokeRadiusEstimator` 只产生 indexed radius revisions，`PositionHindsightFilter` 只产生 indexed x/y revisions。每个 sample 先以 raw x/y 和在线 radius 实时 append，再合并两条链路的修正；只有字段实际改变才执行一次 `replaceActiveStroke(full output)`。不新增 SDK point mutation API，不增加完整窗口的显示延迟。
+
+## 窗口与算法
+
+位置窗口独立默认为 20ms，与默认 speed window 同量级，但不跟随“粗细平滑强度”设置；关闭 speed smoothing 后位置仍可平滑。内部位置窗口 0 关闭位置后验，不新增用户设置或持久化配置。
+
+对目标时间 ti，使用同一连续时间段内已到达的 raw samples，权重为 `max(0, 1 - abs(tj-ti)/W)`，分别拟合 x/y 的 weighted local linear regression。以目标时间为零点，intercept 即平滑位置。实现先减 timestamp，再将相对时间除以 W，同时减去目标 raw 坐标，以减少数值抵消；不保存 slope，不把上一次 filtered position 作为输入。
+
+最新时间 tn 下，只修正 `[tn-W, tn)` 内的旧点，最新 endpoint 保持 raw；位于 `tn-W` 的目标仍可拟合，更早的点冻结为最后一次修正值。最早的可修改目标还需要其过去 W 的输入，因此 raw 支持范围约为 `[tn-2W, tn]`，不能照搬 radius 的单 W 裁剪。权重为零的边界输入不参与拟合，不做边界插值。
+
+有效样本少于两个、determinant 不足或结果非有限时使用目标 raw position。dot 不移动，短 stroke 不等待未来信息。非有限 timestamp 清空支持历史；重复或倒退的有限 timestamp 以当前 sample 播种新历史。两种情况都冻结旧连续段，不跨异常输入重新修正旧点，即使两个时间段的 timestamp 范围重叠。
+
+## 生命周期与限制
+
+结束只提交最后可用结果，不补 pointerup endpoint，不再执行额外回填。取消、禁用图层、切换手势、reset 与主动结束都释放 processing state。erase 不进入两条滤波链路，保持 raw 位置与固定 radius。
+
+一阶拟合基本保持理想匀速直线，但接受窗口内急弯被轻微拉平的限制。不进行重采样、增删点、EMA、spline、quadratic regression 或预测 endpoint；新提交的笔画保存最终 derived 几何，既有笔画不重新滤波。
+
+整笔 raw/derived 存储、逐 sample full replacement 和窗口回归的成本见 [滑窗口笔画回填成本](../hardening/sliding-window-stroke-backfill-cost.md)。优化继续延后，位置与 radius 合并不等于 coalesced event 或同帧合并。
