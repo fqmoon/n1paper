@@ -766,6 +766,20 @@ export class N1Paper {
     this.requestRender();
   }
 
+  /** Overwrites an existing provisional Draw range; x/y are view-space, radius is world-space. */
+  updateActiveStrokeRange(startIndex: number, samples: readonly StrokeSample[]): void {
+    this._assertReady();
+    this._assertNoReplacement();
+    if (this._activeTool !== 'draw') throw new Error('An active draw stroke is required');
+    if (!Number.isSafeInteger(startIndex) || startIndex < 0) throw new RangeError('Start index must be a safe non-negative integer');
+    if (!Array.isArray(samples) || samples.length === 0) throw new TypeError('Stroke samples must be a non-empty array');
+    for (const sample of samples) this._assertStrokeSample(sample);
+    const layer = this._activeRuntimeLayer();
+    layer.updateActiveStrokeRange(startIndex, samples);
+    this._invalidateLayer(layer);
+    this.requestRender();
+  }
+
   /** Commits the active Draw or Erase gesture; an effective commit replaces the Redo branch. */
   endStroke() {
     const type = this._activeTool;

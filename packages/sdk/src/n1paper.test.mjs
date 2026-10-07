@@ -244,6 +244,7 @@ function editor(count = 2) {
     },
     strokeDrawing(x, y, radius) { calls.push(['point', x, y, radius]); },
     replaceActiveStroke(samples) { calls.push(['replace', samples]); },
+    updateActiveStrokeRange(start, samples) { calls.push(['range', start, samples]); },
     strokeEnd: () => { calls.push(['end']); return true; },
     strokeCancel: () => { calls.push(['cancel']); return false; },
     eraseStrokes(x, y, radius) {
@@ -2378,6 +2379,56 @@ test('N1Paper Layer collection reads require a ready, non-destroyed Paper', () =
   ready.destroy();
   expect(() => ready.layers.items).toThrow('N1Paper has been destroyed');
   expect(() => ready.layers.active).toThrow('N1Paper has been destroyed');
+});
+
+test('updateActiveStrokeRange rejects non-draw gestures and invalid arguments before forwarding', () => {
+  const { paper, calls } = editor();
+  const sample = { x: 0.1, y: -0.2, radius: 0.01 };
+  expect(() => paper.updateActiveStrokeRange(0, [sample])).toThrow(/active draw/);
+  paper.beginStroke(sample, 'erase');
+  expect(() => paper.updateActiveStrokeRange(0, [sample])).toThrow(/active draw/);
+  paper.cancelStroke();
+  paper.beginStroke(sample);
+  calls.length = 0;
+  paper.requestRender = vi.fn();
+  paper._compositor.contentDirtyFrom = null;
+  const changes = vi.fn();
+  paper.addEventListener('contentchange', changes);
+  for (const start of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(() => paper.updateActiveStrokeRange(start, [sample])).toThrow();
+  }
+  for (const samples of [[], null, [sample, null], [sample, { ...sample, x: NaN }],
+    [sample, { ...sample, y: Infinity }], ...[0, -1, NaN, Infinity, 1e-100, 1e100].map(radius => [sample, { ...sample, radius }])]) {
+    expect(() => paper.updateActiveStrokeRange(0, samples)).toThrow();
+  }
+  expect(calls).toEqual([]);
+  expect(paper.requestRender).not.toHaveBeenCalled();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(changes).not.toHaveBeenCalled();
+  expect(paper.isStrokeActive).toBe(true);
+});
+
+test('updateActiveStrokeRange invalidates rendering without committing the gesture', () => {
+  const { paper, calls } = editor();
+  const sample = { x: 0.1, y: -0.2, radius: 0.01 };
+  paper.beginStroke(sample);
+  paper.addStrokePoint(sample);
+  const revision = [{ ...sample, radius: 0.005 }];
+  calls.length = 0;
+  paper.requestRender = vi.fn();
+  paper._compositor.contentDirtyFrom = null;
+  const changes = vi.fn();
+  paper.addEventListener('contentchange', changes);
+  paper.updateActiveStrokeRange(1, revision);
+  expect(calls).toEqual([['range', 1, revision]]);
+  expect(paper.isStrokeActive).toBe(true);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+  expect(changes).not.toHaveBeenCalled();
+  paper.addStrokePoint(sample);
+  paper.endStroke();
+  expect(calls.slice(1)).toEqual([['point', sample.x, sample.y, sample.radius], ['end']]);
+  expect(changes).toHaveBeenCalledOnce();
 });
 
 test('replaceActiveStroke rejects idle, erase and all invalid samples before mutation', () => {

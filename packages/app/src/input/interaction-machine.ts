@@ -15,7 +15,7 @@ export interface InputPaper {
   readonly viewLinked: boolean;
   activeBrush: StrokeBrush | null;
   addStrokePoint(point: StrokePoint): void;
-  replaceActiveStroke(points: readonly StrokePoint[]): void;
+  updateActiveStrokeRange(start: number, points: readonly StrokePoint[]): void;
   beginStroke(point: StrokePoint, tool: ToolType): void;
   cancelStroke(): void;
   endStroke(): void;
@@ -120,8 +120,8 @@ export class InteractionMachine {
           : this._strokeProcessing.push(point, this._strokeBaseWidth!);
         this._paper.addStrokePoint(output);
         if (!this._erasing) {
-          const replacement = this._strokeProcessing.backfill(this._strokeBaseWidth!);
-          if (replacement) this._paper.replaceActiveStroke(replacement);
+          const revision = this._strokeProcessing.backfill(this._strokeBaseWidth!);
+          if (revision) this._paper.updateActiveStrokeRange(revision.start, revision.points);
         }
       }
     } else if (this._state === 'dragging-one') {

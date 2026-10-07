@@ -7,7 +7,7 @@
 
 draw stroke 在现有 radius hindsight 之外增加独立的 position hindsight，以有限未来样本减少高频位置 jitter。两条链路都读取 immutable raw `InputPoint`，共享输入顺序与时间轴，彼此不作为输入。`ViewportSpeedEstimator` 始终使用 raw x/y/t，位置平滑不改变在线或后验 radius 语义。
 
-`StrokeProcessingState` 拥有整笔 raw 快照与唯一 derived `StrokePoint[]`；`StrokeRadiusEstimator` 只产生 indexed radius revisions，`PositionHindsightFilter` 只产生 indexed x/y revisions。每个 sample 先以 raw x/y 和在线 radius 实时 append，再合并两条链路的修正；只有字段实际改变才执行一次 `replaceActiveStroke(full output)`。不新增 SDK point mutation API，不增加完整窗口的显示延迟。
+`StrokeProcessingState` 拥有整笔 raw 快照与唯一 derived `StrokePoint[]`；`StrokeRadiusEstimator` 只产生 indexed radius revisions，`PositionHindsightFilter` 只产生 indexed x/y revisions。每个 sample 先以 raw x/y 和在线 radius 实时 append，再合并两条链路的修正；只有字段实际改变才将两类 revisions 合并为最小连续 dirty range，执行一次 `updateActiveStrokeRange(start, points)`。SDK 原地 batch 覆盖 active points，仅上传对应 GPU bytes，并全量重算 active stroke/context AABB；不增加完整窗口的显示延迟。原有 `replaceActiveStroke(samples)` 仍用于整笔 provisional geometry replacement。
 
 ## 窗口与算法
 
@@ -27,4 +27,4 @@ App 设置的“输入 → 位置平滑强度”使用 0–100、每 10 一档�
 
 一阶拟合基本保持理想匀速直线，但接受窗口内急弯被轻微拉平的限制。不进行重采样、增删点、EMA、spline、quadratic regression 或预测 endpoint；新提交的笔画保存最终 derived 几何，既有笔画不重新滤波。
 
-整笔 raw/derived 存储、逐 sample full replacement 和窗口回归的成本见 [滑窗口笔画回填成本](../hardening/sliding-window-stroke-backfill-cost.md)。优化继续延后，位置与 radius 合并不等于 coalesced event 或同帧合并。
+整笔 raw/derived 存储、全量 active AABB 重算和窗口回归的剩余成本见 [滑窗口笔画回填成本](../hardening/sliding-window-stroke-backfill-cost.md)。point mutation/upload 已改为局部范围；位置与 radius 合并不等于 coalesced event 或同帧合并。

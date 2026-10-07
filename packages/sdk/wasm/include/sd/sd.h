@@ -54,6 +54,8 @@ extern "C"
     SD_API uint32_t sd_create_stroke(StrokeContext *ctx);
     // Add a point containing only x, y and radius (three f32 values).
     SD_API void sd_add_point(StrokeContext *ctx, float x, float y, float radius);
+    // Atomic overwrite for a single provisional, unindexed drawing stroke; 0 is success.
+    SD_API int sd_set_point_range(StrokeContext *ctx, uint32_t start_index, const StrokePoint *points, uint32_t count);
 
     // StrokePoint is 12 bytes: f32 x, y, radius in that order.
     SD_API StrokePoint *sd_get_points(StrokeContext *ctx);

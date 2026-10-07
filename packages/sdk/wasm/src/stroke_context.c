@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 static const UT_icd erase_flag_icd = {sizeof(uint8_t), NULL, NULL, NULL};
 
@@ -151,6 +152,39 @@ void StrokeContext_last_stroke_add_point(StrokeContext *ctx, float x, float y, f
     utarray_push_back(&ctx->points, &point);
 
     glm_aabb2d_merge(ctx->aabb, stroke->aabb, ctx->aabb);
+}
+
+int StrokeContext_set_point_range(StrokeContext *ctx, uint32_t start_index, const StrokePoint *points, uint32_t count)
+{
+    /* This ABI deliberately excludes committed/history contexts. */
+    if (!ctx || !points || count == 0 || StrokeContext_get_stroke_count(ctx) != 1
+        || ctx->timeline.pos != 0 || ctx->timeline.end != 0 || ctx->spatial_index.indexed_stroke_count != 0)
+        return 1;
+    Stroke *stroke = StrokeContext_get_stroke_at(ctx, 0);
+    const uint32_t point_count = StrokeContext_get_point_count(ctx);
+    if (stroke->created_at != 0 || stroke->erased_at != UINT32_MAX || stroke->point_idx != 0
+        || stroke->point_count != point_count || start_index > point_count || count > point_count - start_index)
+        return 1;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        if (!isfinite(points[i].x) || !isfinite(points[i].y) || !isfinite(points[i].radius) || points[i].radius <= 0)
+            return 1;
+    }
+
+    StrokePoint *all_points = StrokeContext_get_points(ctx);
+    memmove(all_points + start_index, points, (size_t)count * sizeof(StrokePoint));
+    /* Rebuild both bounds, not a union with the old geometry: updates can shrink. */
+    glm_aabb2d_invalidate(stroke->aabb);
+    for (uint32_t i = 0; i < point_count; i++)
+    {
+        const StrokePoint *point = all_points + i;
+        vec2 lb = {point->x - point->radius, point->y - point->radius};
+        vec2 rt = {point->x + point->radius, point->y + point->radius};
+        glm_vec2_minv(stroke->aabb[0], lb, stroke->aabb[0]);
+        glm_vec2_maxv(stroke->aabb[1], rt, stroke->aabb[1]);
+    }
+    StrokeContext_recompute_aabb(ctx);
+    return 0;
 }
 
 uint32_t StrokeContext_get_point_idx(const StrokeContext *ctx, uint32_t stroke_id)

@@ -43,6 +43,11 @@ void sd_add_point(StrokeContext *ctx, float x, float y, float radius)
     StrokeContext_last_stroke_add_point(ctx, x, y, radius);
 }
 
+int sd_set_point_range(StrokeContext *ctx, uint32_t start_index, const StrokePoint *points, uint32_t count)
+{
+    return StrokeContext_set_point_range(ctx, start_index, points, count);
+}
+
 SD_API StrokePoint *sd_get_point_at(StrokeContext *ctx, uint32_t point_idx)
 {
     return StrokeContext_get_point_at(ctx, point_idx);

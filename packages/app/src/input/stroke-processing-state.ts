@@ -6,6 +6,7 @@ import { DEFAULT_POSITION_WINDOW_MS, PositionHindsightFilter } from './position-
 import { StrokeRadiusEstimator } from './stroke-radius-estimator';
 
 export interface StrokePoint { x: number; y: number; radius: number }
+export interface StrokeRangeRevision { start: number; points: readonly StrokePoint[] }
 
 /** Owns raw facts and the single combined output; filters only return field revisions. */
 export class StrokeProcessingState {
@@ -33,20 +34,23 @@ export class StrokeProcessingState {
   }
 
   /** Called after provisional append; merge both filters before taking one stable snapshot. */
-  backfill(baseWidth: number): readonly StrokePoint[] | null {
-    let changed = false;
+  backfill(baseWidth: number): StrokeRangeRevision | null {
+    let start = this._points.length;
+    let end = -1;
     for (const { index, radius } of this._radius.backfill(baseWidth)) {
       const point = this._points[index];
       if (point.radius === radius) continue;
       this._points[index] = { ...point, radius };
-      changed = true;
+      start = Math.min(start, index);
+      end = Math.max(end, index);
     }
     for (const { index, x, y } of this._position.backfill()) {
       const point = this._points[index];
       if (point.x === x && point.y === y) continue;
       this._points[index] = { ...point, x, y };
-      changed = true;
+      start = Math.min(start, index);
+      end = Math.max(end, index);
     }
-    return changed ? this._points.slice() : null;
+    return end >= start ? { start, points: this._points.slice(start, end + 1) } : null;
   }
 }

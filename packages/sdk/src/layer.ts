@@ -369,6 +369,10 @@ export class Layer {
 
     private _syncActiveStrokeGpuData(): void {
         this._uploadActivePointTail();
+        this._writeActiveStrokesAndBounds();
+    }
+
+    private _writeActiveStrokesAndBounds(): void {
         const exports = this.wasmModule.instance.exports;
         const historyCount = this._strokeStartHistoryStrokeCount;
         const activeCount = exports.sd_get_stroke_count(this._wasmDrawingCtx);
@@ -591,6 +595,48 @@ export class Layer {
             this._assertPointInput(x, y, radius);
         }
         this._setDrawingStroke(samples);
+    }
+
+    /** Overwrites provisional points without changing the gesture or uploaded tail watermark. */
+    updateActiveStrokeRange(startIndex: number, samples: readonly StrokeSample[]): void {
+        this._assertAlive();
+        if (this._currentDrawingStrokeId === null) throw new Error('No active drawing stroke');
+        if (!Number.isSafeInteger(startIndex) || startIndex < 0) throw new RangeError('Start index must be a safe non-negative integer');
+        if (!Array.isArray(samples) || samples.length === 0) throw new TypeError('Stroke samples must be a non-empty array');
+        const exports = this.wasmModule.instance.exports;
+        const ctx = this._wasmDrawingCtx;
+        const pointCount = exports.sd_get_point_count(ctx);
+        if (startIndex > pointCount || samples.length > pointCount - startIndex) throw new RangeError('Stroke range is out of bounds');
+        for (const sample of samples) {
+            const { x, y, radius } = sample ?? {};
+            this._assertPointInput(x, y, radius);
+        }
+        const byteLength = samples.length * this._sizeofPoint;
+        const pointer = exports.malloc(byteLength);
+        if (!pointer) throw new Error('Failed to allocate WASM point range buffer');
+        try {
+            // malloc may grow memory: obtain the current heap only after allocation.
+            const buffer = new Float32Array(exports.HEAPU8.buffer, pointer, samples.length * 3);
+            for (let i = 0; i < samples.length; i++) {
+                const { x, y, radius } = samples[i];
+                const pos: [number, number] = [x, y];
+                this._viewer.viewToWorld(pos);
+                if (!pos.every(value => Number.isFinite(Math.fround(value)))) {
+                    throw new TypeError('Stroke positions must fit finite world-space f32 values');
+                }
+                buffer.set([pos[0], pos[1], radius], i * 3);
+            }
+            if (exports.sd_set_point_range(ctx, startIndex, pointer, samples.length) !== 0) {
+                throw new Error('Failed to update active stroke range');
+            }
+            const data = new Uint8Array(exports.HEAPU8.buffer, exports.sd_get_point_at(ctx, startIndex), byteLength);
+            this.renderContext.getStrokesGpuObj().writePointRange(
+                data, (this._strokeStartHistoryPointCount + startIndex) * this._sizeofPoint,
+            );
+            this._writeActiveStrokesAndBounds();
+        } finally {
+            exports.free(pointer);
+        }
     }
 
     private _setDrawingStroke(samples: readonly StrokeSample[]): void {

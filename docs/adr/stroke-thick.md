@@ -49,11 +49,11 @@ App 为每笔 draw 独立维护估计器。窗口按时间定义。App 设置的
 
 点可随新信息多次回填；时间戳早于窗口起点的点保持最后一次修正值，不再回填。恰在窗口边界的点仍允许修正。若 sample 间隔跨越窗口，已经离开窗口的点保持此前值，不向已定型点补推速度。结束时保留最后一次可用结果，不等待未来 sample；dot 没有运动信息时不回填。非有限或非递增 timestamp 会冻结旧时间段并重建后验历史，后续有效连续 sample 可恢复修正，不跨异常时间基准修改旧点。
 
-App 的 `StrokeRadiusEstimator` 负责 radius 公式、在线速度与后验窗口计算，只返回 indexed radius revisions；`StrokeProcessingState` 持有 immutable raw samples 与唯一的整笔 derived output，并组合独立的 `PositionHindsightFilter`；`InteractionMachine` 负责手势生命周期、锁定画笔宽度和调用 SDK，每个 sample 先实时 append provisional output，再合并 position/radius revisions；只有 derived 字段实际改变时，才通过 `replaceActiveStroke(samples)` 整笔重写当前未提交的 active drawing stroke，每 sample 最多一次。SDK 只重建 drawing context 与其 GPU points、metadata、AABB，不修改 committed history、timeline、Undo/Redo 或 committed spatial index；replace 不提交、不新增 undo step、不触发 contentchange，但会 invalidate Layer 并请求 render。结束、取消或转为其他交互状态时释放 App 的窗口与整笔输出缓存。
+App 的 `StrokeRadiusEstimator` 负责 radius 公式、在线速度与后验窗口计算，只返回 indexed radius revisions；`StrokeProcessingState` 持有 immutable raw samples 与唯一的整笔 derived output，并组合独立的 `PositionHindsightFilter`；`InteractionMachine` 负责手势生命周期、锁定画笔宽度和调用 SDK，每个 sample 先实时 append provisional output，再合并 position/radius revisions；只有 derived 字段实际改变时，才合并最小连续 dirty range，通过 `updateActiveStrokeRange(start, points)` 局部覆盖当前未提交的 active drawing stroke，每 sample 最多一次。SDK batch 原地覆盖 points，只上传该范围的 GPU bytes，全量重算 active stroke/context AABB 并同步 metadata；不修改 committed history、timeline、Undo/Redo 或 committed spatial index。range update 不提交、不新增 undo step、不触发 contentchange，但会 invalidate Layer 并请求 render；原有 `replaceActiveStroke(samples)` 整笔替换接口仍保留。结束、取消或转为其他交互状态时释放 App 的窗口与整笔输出缓存。
 
 radius hindsight 只修正 active drawing radius，不读取 filtered x/y，不改变 raw input samples、timestamp、sample 数量或顺序。独立的 position hindsight 可修正 derived x/y，见 [位置后验平滑](stroke-position-hindsight.md)；两者不改变 pointermove/coalesced events 或 pointerup 边界。滑窗口允许更早、持续修正，但不承诺所有半径变化完全无跳变。
 
-当前优先完成功能，逐 sample 整笔替换的性能成本记录为 [滑窗口笔画回填成本](../hardening/sliding-window-stroke-backfill-cost.md)，暂不扩展局部更新接口。
+局部 point mutation/upload 已落地；全量 active AABB、metadata 同步、窗口算法与端到端测量的剩余成本记录为 [滑窗口笔画回填成本](../hardening/sliding-window-stroke-backfill-cost.md)，暂不引入复杂局部 bounds 结构或帧级 batching。
 
 ### 2. 数据流、默认半径与 Shader ABI
 

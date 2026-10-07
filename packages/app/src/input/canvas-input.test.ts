@@ -12,6 +12,7 @@ let input: CanvasInput;
 let captured: Set<number>;
 let activeTool: ToolType;
 let eraserWidth: number;
+let strokeOutput: any[];
 
 function radius(pressure: number, speed: number, baseWidth = 0.01): number {
   return baseWidth * (pressure === -1 ? 1 : 0.4 + 0.6 * pressure)
@@ -43,13 +44,16 @@ beforeEach(() => {
   canvas.setPointerCapture = vi.fn((id: number) => captured.add(id));
   canvas.hasPointerCapture = vi.fn((id: number) => captured.has(id));
   canvas.releasePointerCapture = vi.fn((id: number) => captured.delete(id));
+  strokeOutput = [];
   paper = {
     layers: { active: { enabled: true } },
     viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
-    beginStroke: vi.fn(),
-    replaceActiveStroke: vi.fn(),
-    addStrokePoint: vi.fn(),
+    beginStroke: vi.fn((point: any) => { strokeOutput = [point]; }),
+    updateActiveStrokeRange: vi.fn((start: number, points: any[]) => {
+      strokeOutput.splice(start, points.length, ...points);
+    }),
+    addStrokePoint: vi.fn((point: any) => strokeOutput.push(point)),
     endStroke: vi.fn(),
     cancelStroke: vi.fn(),
     pan: vi.fn(),
@@ -128,8 +132,8 @@ test('consumes coalesced drawing samples in order', () => {
   canvas.dispatchEvent(event('pointerup', { offsetX: 90, pressure: 0, timeStamp: 132 }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
-  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(3);
-  const replacement = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledTimes(3);
+  const replacement = strokeOutput;
   expect(replacement).toHaveLength(4);
   // Raw appends retain coalesced sample order; historical derived positions may move.
   expect(replacement[1].x).not.toBe(paper.addStrokePoint.mock.calls[0][0].x);
@@ -555,7 +559,7 @@ test.each([0, 20])('locks position smoothing until the next stroke (initial wind
   const getPositionWindowMs = vi.fn(() => windowMs);
   input = new CanvasInput({ canvas, paper, getActiveTool: () => 'draw', getEraserWidth: () => eraserWidth, getPositionWindowMs });
   const draw = (changeWindowMs: number) => {
-    paper.replaceActiveStroke.mockClear();
+    paper.updateActiveStrokeRange.mockClear();
     canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', offsetY: 0, timeStamp: 100 }));
     windowMs = changeWindowMs;
     for (let i = 1; i <= 4; i++) {
@@ -564,7 +568,7 @@ test.each([0, 20])('locks position smoothing until the next stroke (initial wind
       }));
     }
     canvas.dispatchEvent(event('pointerup'));
-    const output = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+    const output = strokeOutput;
     expect(output[0].radius).toBeLessThan(0.01); // Thickness smoothing remains enabled.
     expect(output.at(-1)).toEqual(paper.addStrokePoint.mock.calls.at(-1)[0]);
     return output[1].y;

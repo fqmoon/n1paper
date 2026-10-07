@@ -11,6 +11,7 @@ export interface N1PaperCoreExports {
   _sd_create_stroke(context: number): number;
   _sd_set_stroke_always_visible(context: number, strokeId: number): void;
   _sd_add_point(context: number, x: number, y: number, radius: number): void;
+  _sd_set_point_range(context: number, startIndex: number, points: number, count: number): number;
   _sd_sizeof_stroke(): number;
   _sd_sizeof_point(): number;
   _sd_spatial_get_segments(context: number): number;

@@ -17,14 +17,22 @@ const second = { ...first, id: 2, x: 0.2 };
 let paper: any;
 let machine: InteractionMachine;
 let eraserWidth: number;
+let strokeOutput: any[];
+let strokeSnapshots: any[][];
 
 beforeEach(() => {
+  strokeOutput = [];
+  strokeSnapshots = [];
   eraserWidth = 0.003;
   paper = {
     layers: { active: { enabled: true } }, viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
-    replaceActiveStroke: vi.fn(),
-    addStrokePoint: vi.fn(), beginStroke: vi.fn(), cancelStroke: vi.fn(), endStroke: vi.fn(),
+    updateActiveStrokeRange: vi.fn((start: number, points: any[]) => {
+      strokeOutput.splice(start, points.length, ...points);
+      strokeSnapshots.push(structuredClone(strokeOutput));
+    }),
+    addStrokePoint: vi.fn((point: any) => strokeOutput.push(point)),
+    beginStroke: vi.fn((point: any) => { strokeOutput = [point]; }), cancelStroke: vi.fn(), endStroke: vi.fn(),
     getView: vi.fn(() => ({ zoom: 2 })), pan: vi.fn(), transformView: vi.fn(), zoomAt: vi.fn(),
   };
   machine = new InteractionMachine({ getPositionWindowMs: () => 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth });
@@ -173,11 +181,11 @@ test.each([0, 20].flatMap(positionWindowMs =>
     const point = paper.addStrokePoint.mock.calls.at(-1)[0];
     expect(point).toMatchObject({ x: 10.008, y: first.y });
     expect(point.radius).toBeCloseTo(0.009);
-    paper.replaceActiveStroke.mockClear();
+    paper.updateActiveStrokeRange.mockClear();
     const mature = { ...next, x: 10.02, timestampUs: 20_000 };
     machine.pointerMove([mature], mature);
-    expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
-    const replacement = paper.replaceActiveStroke.mock.calls[0][0];
+    expect(paper.updateActiveStrokeRange).toHaveBeenCalledOnce();
+    const replacement = strokeOutput;
     expect(replacement).toHaveLength(3);
     expect(replacement[0].x).toBe(next.x);
     expect(replacement[0].radius).toBeCloseTo(0.009);
@@ -201,13 +209,13 @@ test.each([0.1, 2, 6])('keeps constant-speed radius correct and replaces only ch
   let output: any[] = [paper.beginStroke.mock.calls[0][0]];
   for (const [i, elapsed] of [5_000, 10_000, 20_000, 30_000, 40_000].entries()) {
     const before = output;
-    const count = paper.replaceActiveStroke.mock.calls.length;
+    const count = paper.updateActiveStrokeRange.mock.calls.length;
     const point = { ...first, x: first.x + speed * elapsed / 1_000_000, timestampUs: first.timestampUs + elapsed };
     machine.pointerMove([point], point);
     const appended = paper.addStrokePoint.mock.calls.at(-1)[0];
-    if (paper.replaceActiveStroke.mock.calls.length > count) {
-      expect(paper.replaceActiveStroke.mock.calls.length).toBe(count + 1);
-      output = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+    if (paper.updateActiveStrokeRange.mock.calls.length > count) {
+      expect(paper.updateActiveStrokeRange.mock.calls.length).toBe(count + 1);
+      output = strokeOutput.slice();
       expect(output.slice(0, -1)).not.toEqual(before);
     } else output = [...output, appended];
     expect(output).toHaveLength(i + 2);
@@ -224,9 +232,9 @@ test('uses path distance and preserves per-point pressure and locked width', () 
   const end = { ...origin, pressure: 1, timestampUs: 21_000 };
   machine.pointerMove([middle], middle);
   machine.pointerMove([end], end);
-  const [p0, p1] = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  const [p0, p1] = strokeOutput;
   const p2 = paper.addStrokePoint.mock.calls.at(-1)[0];
-  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledOnce();
   // A return to the origin has zero chord distance but path speed 2.
   expect(p0.radius).toBeCloseTo(0.004 * 0.8);
   expect(p1.radius).toBeCloseTo(0.007 * 0.8);
@@ -242,7 +250,7 @@ test('revises the moving tail repeatedly while freezing points outside the windo
     const point = { ...origin, x, timestampUs };
     machine.pointerMove([point], point);
   }
-  const snapshots = paper.replaceActiveStroke.mock.calls.map(([points]: any[]) => points);
+  const snapshots = strokeSnapshots;
   expect(snapshots).toHaveLength(4);
   expect(snapshots[0][0].radius).toBeCloseTo(0.009); // available 10ms is enough
   expect(snapshots[1][0].radius).toBeCloseTo(0.008); // window speed 2
@@ -262,9 +270,9 @@ test('clips window distance at the boundary without inserting or changing sample
   const middle = { ...origin, x: 0.01, timestampUs: 10_000 };
   const end = { ...origin, x: 0.1, timestampUs: 25_000 };
   machine.pointerMove([middle], middle);
-  const before = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  const before = structuredClone(strokeOutput);
   machine.pointerMove([end], end);
-  const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  const points = strokeOutput;
   expect(points[0]).toEqual(before[0]);
   // Only 5ms of the first segment and all 15ms of the next: .095 / .020 = 4.75.
   expect(points[1].radius).toBeCloseTo(0.01 * (1 - (1 * 0.25 + 4.75 * 0.75) * 0.1));
@@ -277,32 +285,32 @@ test.each([NaN, Infinity, 1_000, 0])('freezes old points at timestamp rebase and
   machine.pointerDown([first], 'draw');
   const invalid = { ...first, x: 0.11, timestampUs };
   machine.pointerMove([invalid], invalid);
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  expect(paper.updateActiveStrokeRange).not.toHaveBeenCalled();
   for (const point of [{ ...first, x: 0.12, timestampUs: 11_000 }, { ...first, x: 0.13, timestampUs: 21_000 }]) {
     machine.pointerMove([point], point);
   }
-  const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  const points = strokeOutput;
   expect(points).toHaveLength(4);
   expect(points[0]).toEqual(paper.beginStroke.mock.calls[0][0]);
   for (const point of points) expect(Number.isFinite(point.radius)).toBe(true);
-  const count = paper.replaceActiveStroke.mock.calls.length;
+  const count = paper.updateActiveStrokeRange.mock.calls.length;
   machine.pointerEnd([], 'up');
-  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(count);
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledTimes(count);
 });
 
 test('a short stroke keeps its latest revision on end; a dot has no invented speed', () => {
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.11, timestampUs: 11_000 };
   machine.pointerMove([point], point);
-  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
-  expect(paper.replaceActiveStroke.mock.calls[0][0][0].radius).toBeCloseTo(0.009);
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledOnce();
+  expect(strokeOutput[0].radius).toBeCloseTo(0.009);
   machine.pointerEnd([], 'up');
-  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledOnce();
   expect(paper.endStroke).toHaveBeenCalledOnce();
-  paper.replaceActiveStroke.mockClear();
+  paper.updateActiveStrokeRange.mockClear();
   machine.pointerDown([first], 'draw');
   machine.pointerEnd([], 'up');
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  expect(paper.updateActiveStrokeRange).not.toHaveBeenCalled();
 });
 
 test('disabled smoothing uses adjacent speeds without retrospective replacement', () => {
@@ -310,7 +318,7 @@ test('disabled smoothing uses adjacent speeds without retrospective replacement'
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.12, timestampUs: 21_000 };
   machine.pointerMove([point], point);
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  expect(paper.updateActiveStrokeRange).not.toHaveBeenCalled();
   expect(paper.addStrokePoint.mock.calls[0][0].radius).toBeCloseTo(0.009);
 });
 
@@ -323,8 +331,8 @@ test('locks the normalized window once per stroke', () => {
     const point = { ...first, x: first.x + x, timestampUs: first.timestampUs + elapsed };
     machine.pointerMove([point], point);
   }
-  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(2);
-  expect(paper.replaceActiveStroke.mock.calls.at(-1)[0][0].radius).toBeCloseTo(0.0075);
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledTimes(2);
+  expect(strokeOutput[0].radius).toBeCloseTo(0.0075);
   expect(getSpeedWindowMs).toHaveBeenCalledOnce();
 });
 
@@ -332,7 +340,7 @@ test('erase never replaces even after the draw window would mature', () => {
   machine.pointerDown([first], 'erase');
   const point = { ...first, x: 0.9, timestampUs: 101_000 };
   machine.pointerMove([point], point);
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  expect(paper.updateActiveStrokeRange).not.toHaveBeenCalled();
   expect(paper.addStrokePoint).toHaveBeenCalledWith({ x: point.x, y: point.y, radius: eraserWidth });
 });
 
@@ -341,8 +349,8 @@ test('invalid window settings use the same default for estimator and revisions',
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.12, timestampUs: 21_000 };
   machine.pointerMove([point], point);
-  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
-  expect(paper.replaceActiveStroke.mock.calls[0][0][0].radius).toBeCloseTo(0.009);
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledOnce();
+  expect(strokeOutput[0].radius).toBeCloseTo(0.009);
 });
 
 test('an invalid origin stays fixed while later valid points may be revised', () => {
@@ -352,9 +360,9 @@ test('an invalid origin stays fixed while later valid points may be revised', ()
     const point = { ...first, x, timestampUs };
     machine.pointerMove([point], point);
   }
-  expect(paper.replaceActiveStroke.mock.calls.length).toBeGreaterThanOrEqual(1);
-  expect(paper.replaceActiveStroke.mock.calls.length).toBeLessThanOrEqual(2);
-  const points = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  expect(paper.updateActiveStrokeRange.mock.calls.length).toBeGreaterThanOrEqual(1);
+  expect(paper.updateActiveStrokeRange.mock.calls.length).toBeLessThanOrEqual(2);
+  const points = strokeOutput;
   expect(points[0]).toEqual(paper.beginStroke.mock.calls[0][0]);
   expect(points[1].radius).toBeCloseTo(0.009);
 });
@@ -365,19 +373,19 @@ test('merges simultaneous position and radius hindsight into one replacement per
     y: i % 2 ? -0.002 : 0.002, timestampUs: i * 5000 }));
   machine.pointerDown([inputs[0]], 'draw');
   for (const input of inputs.slice(1)) {
-    paper.replaceActiveStroke.mockClear();
+    paper.updateActiveStrokeRange.mockClear();
     machine.pointerMove([input], input);
-    expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
-    const output = paper.replaceActiveStroke.mock.calls[0][0];
+    expect(paper.updateActiveStrokeRange).toHaveBeenCalledOnce();
+    const output = strokeOutput;
     expect(output.at(-1)).toEqual(paper.addStrokePoint.mock.calls.at(-1)[0]);
     expect(output[0].radius).toBeLessThan(0.01);
     if (output.length >= 3) expect(output[1].y).not.toBe(inputs[1].y);
     expect(paper.addStrokePoint.mock.invocationCallOrder.at(-1))
-      .toBeLessThan(paper.replaceActiveStroke.mock.invocationCallOrder[0]);
+      .toBeLessThan(paper.updateActiveStrokeRange.mock.invocationCallOrder[0]);
   }
-  const calls = paper.replaceActiveStroke.mock.calls.length;
+  const calls = paper.updateActiveStrokeRange.mock.calls.length;
   machine.pointerEnd([], 'up');
-  expect(paper.replaceActiveStroke).toHaveBeenCalledTimes(calls);
+  expect(paper.updateActiveStrokeRange).toHaveBeenCalledTimes(calls);
 });
 
 test('position hindsight still works with speed smoothing disabled', () => {
@@ -385,7 +393,7 @@ test('position hindsight still works with speed smoothing disabled', () => {
   const inputs = [0, 1, 2].map(i => ({ ...first, x: i * 0.001, y: i === 1 ? 0.01 : 0, timestampUs: i * 5000 }));
   machine.pointerDown([inputs[0]], 'draw');
   for (const input of inputs.slice(1)) machine.pointerMove([input], input);
-  const output = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+  const output = strokeOutput;
   expect(output[0].radius).toBe(0.01);
   expect(output[1].radius).toBe(paper.addStrokePoint.mock.calls[0][0].radius);
   expect(output[1].y).toBeLessThan(inputs[1].y);
@@ -399,7 +407,7 @@ test('unchanged draw geometry skips replacement and erase bypasses position fitt
     const input = { ...first, timestampUs: first.timestampUs + i * 5000 };
     machine.pointerMove([input], input);
   }
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  expect(paper.updateActiveStrokeRange).not.toHaveBeenCalled();
   machine.pointerEnd([], 'up');
   machine.pointerDown([first], 'erase');
   for (let i = 1; i <= 5; i++) {
@@ -407,5 +415,5 @@ test('unchanged draw geometry skips replacement and erase bypasses position fitt
     machine.pointerMove([input], input);
     expect(paper.addStrokePoint).toHaveBeenLastCalledWith({ x: input.x, y: input.y, radius: eraserWidth });
   }
-  expect(paper.replaceActiveStroke).not.toHaveBeenCalled();
+  expect(paper.updateActiveStrokeRange).not.toHaveBeenCalled();
 });
