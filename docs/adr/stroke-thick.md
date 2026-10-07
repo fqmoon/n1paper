@@ -37,7 +37,19 @@ App 为每笔 draw 独立维护估计器。窗口按时间定义。App 设置的
 
 窗口用于稀释 timestamp jitter，不承诺消除所有宽度变化：起笔或重建时间基准后的历史不足时，极短首段仍可能产生高速度；异常长间隔也仍参与真实 elapsed。原始位置、timestamp、sample 数量与顺序不因此改变，position stabilization 是独立问题。
 
-`InputPoint` 仅携带原始位置、pressure、pointer timestamp 等输入数据，不携带派生速度；输入适配层不再计算逐段速度。drawing radius 的唯一速度来源是 `ViewportSpeedEstimator`，包括强度 0 时的相邻样本瞬时速度。pan、双指手势及 eraser 固定半径不使用该估计器。
+`InputPoint` 仅携带原始位置、pressure、pointer timestamp 等输入数据，不携带派生速度；输入适配层不再计算逐段速度。drawing radius 的正常在线速度来源是 `ViewportSpeedEstimator`，包括强度 0 时的相邻样本瞬时速度；起笔阶段还允许下述一次后验估计。pan、双指手势及 eraser 固定半径不使用该估计器。
+
+### Startup radius backfill
+
+每笔 draw 的起点仍立即显示。正速度窗口成熟前，App 输入时确定的 radius 是 provisional；首次收到距首点至少一个锁定窗口时长的 sample 后，以首点到该 sample 的累计 segment distance 除以实际 elapsed，得到单位为 viewport-width / second 的 initialSpeed。不使用首尾 chord，不插值窗口边界。
+
+对 startup 范围内每个点，App 以 `t = clamp((timestampUs - firstTimestampUs) / startupWindowUs, 0, 1)`，将 initialSpeed 渐进混合到保存的原始在线估计速度，再调用原有 radius 公式。P0 使用 initialSpeed，窗口末端保留正常在线 radius；pressure 与锁定的 baseWidth 不变。
+
+App 通过 `replaceActiveStroke(samples)` 整笔重写当前未提交的 active drawing stroke，然后继续正常实时 append。每笔最多回填一次，回填后释放 startup 输入与派生值缓存。SDK 只重建 drawing context 与其 GPU points、metadata、AABB，不修改 committed history、timeline、Undo/Redo 或 committed spatial index；replace 不提交、不新增 undo step、不触发 contentchange，但会 invalidate Layer 并请求 render。
+
+短 stroke 或 dot 在窗口成熟前结束时不回填。强度 0 关闭平滑，也关闭 startup backfill。startup 期间遇到非有限或非递增 timestamp 时，放弃该笔回填，在线 estimator 继续既有重建与恢复行为；不跨异常时间基准推算原始起点。initialSpeed 只有在 elapsed 为正且结果有限时使用。
+
+这只是 active drawing radius 的后验修正，不改变 x/y、raw input samples、timestamp、sample 数量或顺序，不改变 pointermove/coalesced events 或 pointerup 边界，也不是位置 smoothing，不解决 trackpad position jitter。
 
 ### 2. 数据流、默认半径与 Shader ABI
 
@@ -91,4 +103,4 @@ App 在采样时确定 `radius` 并写入 Point；重放、导入及 Shader 复�
 - **重放语义稳定**：默认 Material 与自定义 Shader 使用保存的 Point `radius`；重放时不会按当前 viewer zoom 重新解释输入速度。
 - **默认响应明确**：App 计算半径时使用 `max(0.3, 1 - normalizedSpeed × 0.1)`，速度规范化到 `[0, 7]`。
 - **接口边界明确**：PNTS v4 与 Shader API 仅向 Point 暴露位置和最终半径；旧格式、旧 Shader 按各自兼容规则处理，不提供已移除字段的自动恢复。
-- **稳定化边界明确**：默认强度 20 当前对应 20ms 路径速度窗口，用于缓和 timestamp jitter 的逐点导数放大；强度 0 关闭该稳定化。不承诺所有笔迹平滑，冷启动历史不足、position jitter 及其他宽度问题仍需独立评估。
+- **稳定化边界明确**：默认强度 20 当前对应 20ms 路径速度窗口，用于缓和 timestamp jitter 的逐点导数放大；强度 0 关闭该稳定化。不承诺所有笔迹平滑，起笔冷启动通过一次 startup radius backfill 缓解；时间基准重建、position jitter 及其他宽度问题仍需独立评估。

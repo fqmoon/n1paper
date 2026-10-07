@@ -753,6 +753,19 @@ export class N1Paper {
     this._inputStroke('strokeDrawing', sample, this._activeTool);
   }
 
+  /** Replaces provisional Draw data without committing or changing the active gesture. */
+  replaceActiveStroke(samples: readonly StrokeSample[]): void {
+    this._assertReady();
+    this._assertNoReplacement();
+    if (this._activeTool !== 'draw') throw new Error('An active draw stroke is required');
+    if (!Array.isArray(samples) || samples.length === 0) throw new TypeError('Stroke samples must be a non-empty array');
+    for (const sample of samples) this._assertStrokeSample(sample);
+    const layer = this._activeRuntimeLayer();
+    layer.replaceActiveStroke(samples);
+    this._invalidateLayer(layer);
+    this.requestRender();
+  }
+
   /** Commits the active Draw or Erase gesture; an effective commit replaces the Redo branch. */
   endStroke() {
     const type = this._activeTool;
@@ -781,12 +794,17 @@ export class N1Paper {
     this.requestRender();
   }
 
-  private _inputStroke(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample, type: ToolType): void {
+  private _assertStrokeSample(sample: StrokeSample): void {
     const { x, y, radius } = sample ?? {};
     if (![x, y].every(Number.isFinite)) throw new TypeError('Stroke samples require finite normalized x and y');
     if (typeof radius !== 'number' || !Number.isFinite(radius) || !Number.isFinite(Math.fround(radius)) || Math.fround(radius) <= 0) {
       throw new TypeError('Stroke samples require a positive f32 world-space radius');
     }
+  }
+
+  private _inputStroke(method: 'strokeStart' | 'strokeDrawing', sample: StrokeSample, type: ToolType): void {
+    this._assertStrokeSample(sample);
+    const { x, y, radius } = sample;
     const layer = this._activeRuntimeLayer();
     let contentChanged = true;
     if (type === 'erase') contentChanged = layer.eraseStrokes(x, y, radius);

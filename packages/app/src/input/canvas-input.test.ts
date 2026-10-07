@@ -48,6 +48,7 @@ beforeEach(() => {
     viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
     beginStroke: vi.fn(),
+    replaceActiveStroke: vi.fn(),
     addStrokePoint: vi.fn(),
     endStroke: vi.fn(),
     cancelStroke: vi.fn(),
@@ -127,6 +128,12 @@ test('consumes coalesced drawing samples in order', () => {
   canvas.dispatchEvent(event('pointerup', { offsetX: 90, pressure: 0, timeStamp: 132 }));
 
   expect(paper.addStrokePoint).toHaveBeenCalledTimes(3);
+  expect(paper.replaceActiveStroke).toHaveBeenCalledOnce();
+  const replacement = paper.replaceActiveStroke.mock.calls[0][0];
+  expect(replacement.map(({ x, y }: any) => [x, y])).toEqual([
+    [10 / 200, -20 / 200], ...paper.addStrokePoint.mock.calls.map(([point]: any[]) => [point.x, point.y]),
+  ]);
+  expect(replacement[3]).toEqual(paper.addStrokePoint.mock.calls[2][0]);
   expect(paper.endStroke).toHaveBeenCalledOnce();
   const expected = [
     { x: 10.2 / 200, y: -20.2 / 200, pressure: 0.2, speed: Math.hypot(0.001, 0.001) / 0.008 },

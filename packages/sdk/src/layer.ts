@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import type { StrokeSample } from './n1paper.js';
 import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
 import { WebGPURenderer } from './webgpu-renderer.js';
@@ -576,26 +577,35 @@ export class Layer {
 
         const exports = this.wasmModule.instance.exports;
 
-        let pos: [number, number] = [x, y];
-        this._viewer.viewToWorld(pos);
-        x = pos[0];
-        y = pos[1];
-
         this._strokeStartHistoryPointCount = exports.sd_get_point_count(this._wasmCtx);
         this._strokeStartHistoryStrokeCount = exports.sd_get_stroke_count(this._wasmCtx);
-        this._uploadedActivePointCount = 0;
+        this._setDrawingStroke([{ x, y, radius }]);
+    }
 
-        // drawing stroke
-        {
-            // 1. Initialize _wasmDrawingCtx to accumulate all points of the stroke
-            const ctx = this._wasmDrawingCtx;
-            exports.sd_clear_strokecontext(ctx);
-            const strokeId = exports.sd_create_stroke(ctx);
-            exports.sd_set_stroke_always_visible(ctx, strokeId);
-            this._currentDrawingStrokeId = strokeId;
-            exports.sd_add_point(ctx, x, y, radius);
+    replaceActiveStroke(samples: readonly StrokeSample[]): void {
+        this._assertAlive();
+        if (this._currentDrawingStrokeId === null) throw new Error('No active drawing stroke');
+        if (!Array.isArray(samples) || samples.length === 0) throw new TypeError('Stroke samples must be a non-empty array');
+        for (const sample of samples) {
+            const { x, y, radius } = sample ?? {};
+            this._assertPointInput(x, y, radius);
         }
-        // The first point is immediately visible on the shared history GPU object.
+        this._setDrawingStroke(samples);
+    }
+
+    private _setDrawingStroke(samples: readonly StrokeSample[]): void {
+        const exports = this.wasmModule.instance.exports;
+        const ctx = this._wasmDrawingCtx;
+        exports.sd_clear_strokecontext(ctx);
+        const strokeId = exports.sd_create_stroke(ctx);
+        exports.sd_set_stroke_always_visible(ctx, strokeId);
+        for (const { x, y, radius } of samples) {
+            const pos: [number, number] = [x, y];
+            this._viewer.viewToWorld(pos);
+            exports.sd_add_point(ctx, pos[0], pos[1], radius);
+        }
+        this._currentDrawingStrokeId = strokeId;
+        this._uploadedActivePointCount = 0;
         this._syncActiveStrokeGpuData();
     }
 
