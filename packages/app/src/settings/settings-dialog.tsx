@@ -9,6 +9,7 @@ import { useRef } from 'react';
 import { DialogContent } from '@/components/dialog/Dialog';
 
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
+import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
 import type { AnimationFrameRateSetting, RenderResolutionSetting } from './app-settings';
 import styles from './settings-dialog.module.css';
 
@@ -18,6 +19,8 @@ export interface SettingsDialogProps {
   onValueChange(value: AnimationFrameRateSetting): void;
   renderResolution: RenderResolutionSetting;
   onRenderResolutionChange(value: RenderResolutionSetting): void;
+  positionSmoothingStrength: number;
+  onPositionSmoothingStrengthChange(value: number): void;
   speedSmoothingStrength: number;
   onSpeedSmoothingStrengthChange(value: number): void;
   devicePixelRatio: number;
@@ -34,7 +37,7 @@ const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: stri
 
 const renderResolutionOptions: readonly RenderResolutionSetting[] = ['50', '60', '70', '80', '90', '100'];
 
-export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(100 / devicePixelRatio);
   return (
@@ -127,6 +130,55 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
             </datalist>
             <div className={styles.ticks} aria-hidden="true">
               {Array.from({ length: MAX_SPEED_SMOOTHING_STRENGTH / SPEED_SMOOTHING_STEP + 1 }, (_, i) => i * SPEED_SMOOTHING_STEP).map((strength) => (
+                <span key={strength}>{strength}</span>
+              ))}
+            </div>
+          </div>
+          <div className={styles.field}>
+            <div className={styles.sliderHeader}>
+              <div className={styles.labelWithHelp}>
+                <label htmlFor="position-smoothing-strength">位置平滑强度</label>
+                <PopoverPrimitive.Root>
+                  <PopoverPrimitive.Trigger
+                    className={styles.helpButton}
+                    aria-label="位置平滑强度说明"
+                    openOnHover
+                    closeDelay={150}
+                  >
+                    <CircleHelp size={16} aria-hidden="true" />
+                  </PopoverPrimitive.Trigger>
+                  <PopoverPrimitive.Portal container={dialogRef} className={styles.helpPortal}>
+                    <PopoverPrimitive.Positioner className={styles.helpPositioner} side="top" sideOffset={8}>
+                      <PopoverPrimitive.Popup className={styles.helpPopup} aria-label="位置平滑强度说明">
+                        <PopoverPrimitive.Description className={styles.description}>
+                          强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 {DEFAULT_POSITION_SMOOTHING_STRENGTH}。下一笔生效，不影响粗细平滑。
+                        </PopoverPrimitive.Description>
+                      </PopoverPrimitive.Popup>
+                    </PopoverPrimitive.Positioner>
+                  </PopoverPrimitive.Portal>
+                </PopoverPrimitive.Root>
+              </div>
+              <output htmlFor="position-smoothing-strength">{positionSmoothingStrength === 0 ? '0（关闭）' : positionSmoothingStrength}</output>
+            </div>
+            <input
+              id="position-smoothing-strength"
+              className={styles.slider}
+              type="range"
+              min={0}
+              max={MAX_POSITION_SMOOTHING_STRENGTH}
+              step={POSITION_SMOOTHING_STEP}
+              value={positionSmoothingStrength}
+              list="position-smoothing-ticks"
+              aria-valuetext={positionSmoothingStrength === 0 ? '关闭位置平滑' : String(positionSmoothingStrength)}
+              onChange={(event) => onPositionSmoothingStrengthChange(Number(event.currentTarget.value))}
+            />
+            <datalist id="position-smoothing-ticks">
+              {Array.from({ length: MAX_POSITION_SMOOTHING_STRENGTH / POSITION_SMOOTHING_STEP + 1 }, (_, i) => i * POSITION_SMOOTHING_STEP).map((strength) => (
+                <option key={strength} value={strength} />
+              ))}
+            </datalist>
+            <div className={styles.ticks} aria-hidden="true">
+              {Array.from({ length: MAX_POSITION_SMOOTHING_STRENGTH / POSITION_SMOOTHING_STEP + 1 }, (_, i) => i * POSITION_SMOOTHING_STEP).map((strength) => (
                 <span key={strength}>{strength}</span>
               ))}
             </div>

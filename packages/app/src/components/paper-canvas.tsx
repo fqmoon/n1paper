@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } f
 import type { ToolType } from 'n1paper';
 
 import { CanvasInput } from '../input/canvas-input';
+import { DEFAULT_POSITION_WINDOW_MS } from '../input/position-hindsight-filter';
 import { DEFAULT_SPEED_WINDOW_MS } from '../input/viewport-speed-estimator';
 
 export interface PaperCanvasController {
@@ -19,20 +20,23 @@ interface PaperCanvasProps {
   activeTool: ToolType;
   eraserWidth: number;
   speedWindowMs?: number;
+  positionWindowMs?: number;
 }
 
-export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, speedWindowMs = DEFAULT_SPEED_WINDOW_MS }, ref) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, speedWindowMs = DEFAULT_SPEED_WINDOW_MS, positionWindowMs = DEFAULT_POSITION_WINDOW_MS }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<CanvasInput | null>(null);
   const activeToolRef = useRef(activeTool);
   const eraserWidthRef = useRef(eraserWidth);
+  const positionWindowMsRef = useRef(positionWindowMs);
   const speedWindowMsRef = useRef(speedWindowMs);
 
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
     eraserWidthRef.current = eraserWidth;
     speedWindowMsRef.current = speedWindowMs;
-  }, [activeTool, eraserWidth, speedWindowMs]);
+    positionWindowMsRef.current = positionWindowMs;
+  }, [activeTool, eraserWidth, speedWindowMs, positionWindowMs]);
 
   useImperativeHandle(ref, () => ({
     endActiveStroke: () => inputRef.current?.endActiveStroke(),
@@ -51,6 +55,7 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
       getActiveTool: () => activeToolRef.current,
       getEraserWidth: () => eraserWidthRef.current / 1000,
       getSpeedWindowMs: () => speedWindowMsRef.current,
+      getPositionWindowMs: () => positionWindowMsRef.current,
     });
     inputRef.current = input;
     return () => {

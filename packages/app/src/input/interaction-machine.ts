@@ -39,7 +39,7 @@ export class InteractionMachine {
   private readonly _setCursor: (cursor: string) => void;
   private readonly _getEraserWidth: () => number;
   private readonly _strokeProcessing = new StrokeProcessingState();
-  private readonly _positionWindowMs: number;
+  private readonly _getPositionWindowMs: () => number;
   private readonly _getSpeedWindowMs: (() => number) | undefined;
   private _strokeBaseWidth: number | null;
   private _erasing: boolean;
@@ -48,21 +48,21 @@ export class InteractionMachine {
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
 
-  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, positionWindowMs = DEFAULT_POSITION_WINDOW_MS }: {
+  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
     /** Final world-space eraser radius, sampled at gesture start. */
     getEraserWidth: () => number;
     /** Sampled once at the start of each draw stroke. */
     getSpeedWindowMs?: () => number;
-    /** Independent position window; no user-facing setting yet. */
-    positionWindowMs?: number;
+    /** Independent position window, sampled once at draw stroke start. */
+    getPositionWindowMs?: () => number;
   }) {
     this._paper = paper;
     this._setCursor = setCursor;
     this._getEraserWidth = getEraserWidth;
     this._getSpeedWindowMs = getSpeedWindowMs;
-    this._positionWindowMs = positionWindowMs;
+    this._getPositionWindowMs = getPositionWindowMs;
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -87,7 +87,7 @@ export class InteractionMachine {
           if (!brush) throw new Error('Set a Brush before drawing');
           baseWidth = brush.baseWidth;
         }
-        this._strokeProcessing.reset(erasing ? 0 : this._getSpeedWindowMs?.(), erasing ? 0 : this._positionWindowMs);
+        this._strokeProcessing.reset(erasing ? 0 : this._getSpeedWindowMs?.(), erasing ? 0 : this._getPositionWindowMs());
         const start = erasing
           ? { x: points[0].x, y: points[0].y, radius: baseWidth }
           : this._strokeProcessing.push(points[0], baseWidth);

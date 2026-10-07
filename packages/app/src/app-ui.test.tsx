@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult } from 'n1paper';
-import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
+import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import indexHtml from '../index.html?raw';
 
 type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
@@ -90,14 +90,14 @@ vi.mock('./components/paper-canvas', async () => {
   const React = await import('react');
   return {
     PaperCanvas: React.forwardRef(function MockPaperCanvas(
-      { onCanvasReady, speedWindowMs }: { onCanvasReady(canvas: HTMLCanvasElement): void; speedWindowMs: number },
+      { onCanvasReady, speedWindowMs, positionWindowMs }: { onCanvasReady(canvas: HTMLCanvasElement): void; speedWindowMs: number; positionWindowMs: number },
       _ref,
     ) {
       const canvasRef = React.useRef<HTMLCanvasElement>(null);
       React.useEffect(() => {
         if (canvasRef.current) onCanvasReady(canvasRef.current);
       }, [onCanvasReady]);
-      return React.createElement('canvas', { ref: canvasRef, 'data-speed-window-ms': speedWindowMs });
+      return React.createElement('canvas', { ref: canvasRef, 'data-speed-window-ms': speedWindowMs, 'data-position-window-ms': positionWindowMs });
     }),
   };
 });
@@ -467,6 +467,35 @@ test('persists speed-smoothing strength, maps it for input, and restores disable
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
   expect(document.querySelector<HTMLInputElement>('#speed-smoothing-strength')?.value).toBe('0');
   expect(document.querySelector('canvas')?.getAttribute('data-speed-window-ms')).toBe('0');
+});
+
+test('persists position-smoothing strength, maps it for input, and restores disabled smoothing on reload', async () => {
+  installBootMarkup();
+  await renderReadyApp(makeStore(), false);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  const slider = document.querySelector<HTMLInputElement>('#position-smoothing-strength')!;
+  expect(slider.value).toBe('20');
+  for (const value of ['30', '0']) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, value);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(slider.value).toBe(value);
+    expect(document.querySelector<HTMLInputElement>('#speed-smoothing-strength')?.value).toBe('20');
+    expect(document.querySelector('canvas')?.getAttribute('data-speed-window-ms')).toBe('20');
+    expect(window.localStorage.getItem(POSITION_SMOOTHING_STORAGE_KEY)).toBe(value);
+    expect(document.querySelector('canvas')?.getAttribute('data-position-window-ms')).toBe(value);
+  }
+  expect(slider.getAttribute('aria-valuetext')).toBe('关闭位置平滑');
+  expect(document.querySelector('output[for="position-smoothing-strength"]')?.textContent).toBe('0（关闭）');
+
+  act(() => root?.unmount());
+  root = undefined;
+  installBootMarkup();
+  await renderReadyApp(makeStore(), false);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  expect(document.querySelector<HTMLInputElement>('#position-smoothing-strength')?.value).toBe('0');
+  expect(document.querySelector('canvas')?.getAttribute('data-position-window-ms')).toBe('0');
 });
 
 test('shows the current auto ratio and persists render resolution independently of DPR', async () => {

@@ -12,11 +12,12 @@ interface DrawingSurfaceProps {
   paper?: N1Paper;
   resolutionScale: number;
   speedWindowMs: number;
+  positionWindowMs: number;
   canInteract(): boolean;
 }
 
 /** Keep mounted across Paper transitions so the selected tool survives them. */
-export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, canInteract }, ref) {
+export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract }, ref) {
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [eraserWidth, setEraserWidth] = useState(() => new Brush().baseWidth * 1000);
   // WidthControl reads accepted writes synchronously, before React renders them.
@@ -29,6 +30,7 @@ export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfacePr
       paper={paper}
       resolutionScale={resolutionScale}
       speedWindowMs={speedWindowMs}
+      positionWindowMs={positionWindowMs}
       activeTool={activeTool}
       eraserWidth={eraserWidth}
     />

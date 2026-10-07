@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, isSpeedSmoothingStrength } from '../input/speed-smoothing';
+import { DEFAULT_POSITION_SMOOTHING_STRENGTH, isPositionSmoothingStrength } from '../input/position-smoothing';
 
 export const SPEED_SMOOTHING_STORAGE_KEY = 'n1paper.app.speed-smoothing-strength';
 
@@ -20,6 +21,28 @@ export function saveSpeedSmoothingStrength(strength: number, storage: AppSetting
   if (!storage || !isSpeedSmoothingStrength(strength)) return;
   try {
     storage.setItem(SPEED_SMOOTHING_STORAGE_KEY, String(strength));
+  } catch {
+    // A preference storage failure must not break App interaction.
+  }
+}
+
+export const POSITION_SMOOTHING_STORAGE_KEY = 'n1paper.app.position-smoothing-strength';
+
+export function loadPositionSmoothingStrength(storage: AppSettingsStorage | null = getDefaultStorage()): number {
+  if (!storage) return DEFAULT_POSITION_SMOOTHING_STRENGTH;
+  try {
+    const value = storage.getItem(POSITION_SMOOTHING_STORAGE_KEY);
+    const strength = Number(value);
+    return isPositionSmoothingStrength(strength) && String(strength) === value ? strength : DEFAULT_POSITION_SMOOTHING_STRENGTH;
+  } catch {
+    return DEFAULT_POSITION_SMOOTHING_STRENGTH;
+  }
+}
+
+export function savePositionSmoothingStrength(strength: number, storage: AppSettingsStorage | null = getDefaultStorage()): void {
+  if (!storage || !isPositionSmoothingStrength(strength)) return;
+  try {
+    storage.setItem(POSITION_SMOOTHING_STORAGE_KEY, String(strength));
   } catch {
     // A preference storage failure must not break App interaction.
   }

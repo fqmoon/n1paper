@@ -33,6 +33,7 @@ export class CanvasInput {
     getActiveTool,
     getEraserWidth,
     getSpeedWindowMs,
+    getPositionWindowMs,
     windowTarget = window,
     documentTarget = document,
   }: {
@@ -43,6 +44,8 @@ export class CanvasInput {
     getEraserWidth: () => number;
     /** Speed-estimation window, sampled at draw stroke start. */
     getSpeedWindowMs?: () => number;
+    /** Independent position window, sampled at draw stroke start. */
+    getPositionWindowMs?: () => number;
     windowTarget?: Window;
     documentTarget?: Document;
   }) {
@@ -51,7 +54,7 @@ export class CanvasInput {
     this._documentTarget = documentTarget;
     this._pointers = new Map();
     this._getActiveTool = getActiveTool;
-    this._machine = new InteractionMachine({ paper, getEraserWidth, getSpeedWindowMs, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._machine = new InteractionMachine({ paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
 
     this._listeners = {
       pointerdown: (event) => this._onPointerDown(event),

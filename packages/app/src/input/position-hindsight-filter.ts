@@ -2,8 +2,9 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import type { InputPoint } from './gesture';
+import { DEFAULT_POSITION_SMOOTHING_STRENGTH, positionSmoothingWindowMs } from './position-smoothing';
 
-export const DEFAULT_POSITION_WINDOW_MS = 20;
+export const DEFAULT_POSITION_WINDOW_MS = positionSmoothingWindowMs(DEFAULT_POSITION_SMOOTHING_STRENGTH);
 export interface PositionRevision { index: number; x: number; y: number }
 interface PositionSample { input: Readonly<InputPoint>; index: number }
 

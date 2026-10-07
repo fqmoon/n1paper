@@ -547,3 +547,35 @@ test('zooms wheel input at the pointer unless drawing is active', () => {
   canvas.dispatchEvent(event('wheel', { deltaY: 100 }));
   expect(paper.zoomAt).toHaveBeenCalledOnce();
 });
+
+
+test.each([0, 20])('locks position smoothing until the next stroke (initial window %sms)', (initialWindowMs) => {
+  input.destroy();
+  let windowMs = initialWindowMs;
+  const getPositionWindowMs = vi.fn(() => windowMs);
+  input = new CanvasInput({ canvas, paper, getActiveTool: () => 'draw', getEraserWidth: () => eraserWidth, getPositionWindowMs });
+  const draw = (changeWindowMs: number) => {
+    paper.replaceActiveStroke.mockClear();
+    canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', offsetY: 0, timeStamp: 100 }));
+    windowMs = changeWindowMs;
+    for (let i = 1; i <= 4; i++) {
+      canvas.dispatchEvent(event('pointermove', {
+        pointerType: 'mouse', offsetX: 20 + i, offsetY: i % 2 ? 4 : 0, timeStamp: 100 + i * 5,
+      }));
+    }
+    canvas.dispatchEvent(event('pointerup'));
+    const output = paper.replaceActiveStroke.mock.calls.at(-1)[0];
+    expect(output[0].radius).toBeLessThan(0.01); // Thickness smoothing remains enabled.
+    expect(output.at(-1)).toEqual(paper.addStrokePoint.mock.calls.at(-1)[0]);
+    return output[1].y;
+  };
+  const nextWindowMs = initialWindowMs === 0 ? 20 : 0;
+  const currentY = draw(nextWindowMs);
+  expect(getPositionWindowMs).toHaveBeenCalledOnce();
+  const nextY = draw(initialWindowMs);
+  expect(getPositionWindowMs).toHaveBeenCalledTimes(2);
+  expect(initialWindowMs === 0 ? currentY : nextY).toBe(-0.02);
+  expect(initialWindowMs === 0 ? nextY : currentY).toBeGreaterThan(-0.02);
+  canvas.dispatchEvent(event('pointerdown', { button: 2, pointerType: 'mouse' }));
+  expect(getPositionWindowMs).toHaveBeenCalledTimes(2); // Erase bypasses the setting.
+});

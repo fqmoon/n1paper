@@ -27,7 +27,7 @@ beforeEach(() => {
     addStrokePoint: vi.fn(), beginStroke: vi.fn(), cancelStroke: vi.fn(), endStroke: vi.fn(),
     getView: vi.fn(() => ({ zoom: 2 })), pan: vi.fn(), transformView: vi.fn(), zoomAt: vi.fn(),
   };
-  machine = new InteractionMachine({ positionWindowMs: 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth });
+  machine = new InteractionMachine({ getPositionWindowMs: () => 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth });
 });
 
 test('draw and erase share a stroke lifecycle while pan does not start a stroke', () => {
@@ -150,7 +150,7 @@ test('reset cancels an active stroke', () => {
 test.each([0, 20].flatMap(positionWindowMs =>
   ['up', 'cancel', 'second-pointer', 'disabled-layer', 'reset', 'active-end'].map(exit => ({ exit, positionWindowMs }))))(
   '$exit clears both histories before a new stroke (position window $positionWindowMs)', ({ exit, positionWindowMs }) => {
-    machine = new InteractionMachine({ paper, positionWindowMs, setCursor: vi.fn(), getEraserWidth: () => eraserWidth });
+    machine = new InteractionMachine({ paper, getPositionWindowMs: () => positionWindowMs, setCursor: vi.fn(), getEraserWidth: () => eraserWidth });
     machine.pointerDown([first], 'draw');
     machine.pointerMove([first], { ...first, x: 0.116, timestampUs: 9_000 });
     if (exit === 'up' || exit === 'cancel') machine.pointerEnd([], exit);
@@ -306,7 +306,7 @@ test('a short stroke keeps its latest revision on end; a dot has no invented spe
 });
 
 test('disabled smoothing uses adjacent speeds without retrospective replacement', () => {
-  machine = new InteractionMachine({ positionWindowMs: 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs: () => 0 });
+  machine = new InteractionMachine({ getPositionWindowMs: () => 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs: () => 0 });
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.12, timestampUs: 21_000 };
   machine.pointerMove([point], point);
@@ -316,7 +316,7 @@ test('disabled smoothing uses adjacent speeds without retrospective replacement'
 
 test('locks the normalized window once per stroke', () => {
   const getSpeedWindowMs = vi.fn(() => 40);
-  machine = new InteractionMachine({ positionWindowMs: 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs });
+  machine = new InteractionMachine({ getPositionWindowMs: () => 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs });
   machine.pointerDown([first], 'draw');
   getSpeedWindowMs.mockReturnValue(10);
   for (const [x, elapsed] of [[0.02, 20_000], [0.10, 40_000]]) {
@@ -337,7 +337,7 @@ test('erase never replaces even after the draw window would mature', () => {
 });
 
 test('invalid window settings use the same default for estimator and revisions', () => {
-  machine = new InteractionMachine({ positionWindowMs: 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs: () => NaN });
+  machine = new InteractionMachine({ getPositionWindowMs: () => 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth, getSpeedWindowMs: () => NaN });
   machine.pointerDown([first], 'draw');
   const point = { ...first, x: 0.12, timestampUs: 21_000 };
   machine.pointerMove([point], point);

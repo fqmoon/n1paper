@@ -14,6 +14,9 @@ import {
   animationFrameRateSettingToFrameRate,
   loadAnimationFrameRateSetting,
   saveAnimationFrameRateSetting,
+  POSITION_SMOOTHING_STORAGE_KEY,
+  loadPositionSmoothingStrength,
+  savePositionSmoothingStrength,
   SPEED_SMOOTHING_STORAGE_KEY,
   loadSpeedSmoothingStrength,
   saveSpeedSmoothingStrength,
@@ -130,5 +133,31 @@ describe('input speed-smoothing strength setting', () => {
     const storage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(loadSpeedSmoothingStrength(storage)).toBe(20);
     expect(() => saveSpeedSmoothingStrength(30, storage)).not.toThrow();
+  });
+});
+
+describe('input position-smoothing strength setting', () => {
+  test.each(Array.from({ length: 11 }, (_, i) => i * 10))('persists strength %s', (value) => {
+    const storage = createStorage();
+    savePositionSmoothingStrength(value, storage);
+    expect(storage.setItem).toHaveBeenCalledWith(POSITION_SMOOTHING_STORAGE_KEY, String(value));
+    expect(loadPositionSmoothingStrength(storage)).toBe(value);
+  });
+
+  test.each([null, '', '-10', '110', '15', '20.5', 'NaN', 'Infinity', ' 20', '0x14'])('defaults to strength 20 for invalid %s', (value) => {
+    expect(loadPositionSmoothingStrength(createStorage(value))).toBe(20);
+  });
+
+  test.each([-10, 110, 15, 20.5, NaN, Infinity])('does not persist invalid %s', (value) => {
+    const storage = createStorage();
+    savePositionSmoothingStrength(value, storage);
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
+  test('tolerates unavailable storage', () => {
+    expect(loadPositionSmoothingStrength(null)).toBe(20);
+    const storage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+    expect(loadPositionSmoothingStrength(storage)).toBe(20);
+    expect(() => savePositionSmoothingStrength(30, storage)).not.toThrow();
   });
 });

@@ -11,7 +11,9 @@ draw stroke 在现有 radius hindsight 之外增加独立的 position hindsight�
 
 ## 窗口与算法
 
-位置窗口独立默认为 20ms，与默认 speed window 同量级，但不跟随“粗细平滑强度”设置；关闭 speed smoothing 后位置仍可平滑。内部位置窗口 0 关闭位置后验，不新增用户设置或持久化配置。
+App 设置的“输入 → 位置平滑强度”使用 0–100、每 10 一档的带刻度滑杆，默认强度 20，0 明确关闭位置后验平滑。名称旁的问号支持悬停或点击说明抖动减少与急弯、细小转折保真之间的取舍。强度是无单位的用户参数，通过独立映射转换为位置窗口；当前正强度映射为同数值的毫秒窗口，默认仍为 20ms。它不跟随“粗细平滑强度”设置，两者可以独立关闭。
+
+本地保存强度（`n1paper.app.position-smoothing-strength`），不写入 Paper；无效或不可读取的保存值回退到默认强度。每笔 draw 开始时读取并锁定，修改仅对下一笔生效，不重建输入监听器、打断当前 Stroke 或重新处理既有笔画。
 
 对目标时间 ti，使用同一连续时间段内已到达的 raw samples，权重为 `max(0, 1 - abs(tj-ti)/W)`，分别拟合 x/y 的 weighted local linear regression。以目标时间为零点，intercept 即平滑位置。实现先减 timestamp，再将相对时间除以 W，同时减去目标 raw 坐标，以减少数值抵消；不保存 slope，不把上一次 filtered position 作为输入。
 

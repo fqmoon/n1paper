@@ -18,6 +18,7 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
   document.body.append(container);
   const root = createRoot(container);
   const onStrengthChange = vi.fn();
+  const onPositionChange = vi.fn();
 
   try {
     await page.viewport(360, 800);
@@ -30,6 +31,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
           onValueChange={vi.fn()}
           renderResolution="auto"
           onRenderResolutionChange={vi.fn()}
+          positionSmoothingStrength={20}
+          onPositionSmoothingStrengthChange={onPositionChange}
           speedSmoothingStrength={20}
           onSpeedSmoothingStrengthChange={onStrengthChange}
           devicePixelRatio={2}
@@ -46,7 +49,7 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
     const controls = dialog.querySelectorAll<HTMLElement>('select, button, input[type="range"]');
-    expect(controls).toHaveLength(5);
+    expect(controls).toHaveLength(7);
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
     const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength')!;
     expect(slider.labels?.[0].textContent).toBe('粗细平滑强度');
@@ -59,7 +62,7 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     );
     const ticks = dialog.querySelectorAll<HTMLElement>('[aria-hidden="true"] span');
     expect(Array.from(ticks).map((tick) => tick.textContent)).toEqual(
-      Array.from({ length: 11 }, (_, i) => String(i * 10)),
+      Array.from({ length: 22 }, (_, i) => String(i % 11 * 10)),
     );
     for (const tick of ticks) {
       const rect = tick.getBoundingClientRect();
@@ -81,6 +84,16 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
       slider.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(onStrengthChange).toHaveBeenLastCalledWith(0);
+
+    const positionSlider = dialog.querySelector<HTMLInputElement>('#position-smoothing-strength')!;
+    expect(positionSlider.labels?.[0].textContent).toBe('位置平滑强度');
+    expect([positionSlider.value, positionSlider.min, positionSlider.max, positionSlider.step]).toEqual(['20', '0', '100', '10']);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(positionSlider, '0');
+      positionSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onPositionChange).toHaveBeenLastCalledWith(0);
+    expect(onStrengthChange).toHaveBeenCalledOnce();
 
     const help = dialog.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
     const popup = () => dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="粗细平滑强度说明"]');
@@ -121,6 +134,12 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     assertDialogUnchanged();
     act(() => popup()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await vi.waitFor(() => expect(popup()).toBeNull());
+    assertDialogUnchanged();
+    const positionHelp = dialog.querySelector<HTMLButtonElement>('button[aria-label="位置平滑强度说明"]')!;
+    act(() => positionHelp.click());
+    await vi.waitFor(() => expect(dialog.querySelector('[role="dialog"][aria-label="位置平滑强度说明"]')).not.toBeNull());
+    expect(dialog.textContent).toContain('急弯和细小转折更容易被拉平');
+    expect(dialog.textContent).toContain('下一笔生效，不影响粗细平滑');
     assertDialogUnchanged();
     expect(dialog.isConnected).toBe(true);
   } finally {
