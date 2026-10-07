@@ -5,7 +5,7 @@
 
 ## 状态
 
-调查已完成。`2189101` 已引入短窗口速度估计，`141d55b` 已加入本地持久化的粗细平滑强度设置；当前速度语义、持久化边界与稳定化限制统一见 [动态笔触粗细设计](../adr/stroke-thick.md)。本文保留修复前的实验记录，作为必须处理异常时间值、保留 MOVE/coalesced 原始样本及不改用 `pointerrawupdate` 的依据。
+调查已完成。本文保留修复前的实验数据与结论，作为处理异常时间值、保留 MOVE/coalesced 原始样本及不改用 `pointerrawupdate` 的依据，不作为现行实现说明。`2189101` 引入短窗口速度估计，`141d55b` 加入本地持久化的粗细平滑强度设置；当前规则见 [轨迹输入平滑](../adr/stroke-input-smoothing.md)，速度单位与半径公式见 [动态笔触粗细设计](../adr/stroke-thick.md)。
 
 ## 目的
 
@@ -97,4 +97,4 @@ average Points per batch:    1
 2. `pointerrawupdate` 不保证比展开后的 `pointermove` 更高频；在多数已测 Stroke 中两者 Point 集合及回调频率相同。
 3. raw 与 coalesced 偶尔会有不同的 Point 集合。改用 raw 会非确定性地改变路径采样，不能作为宽度稳定化方案。
 4. 当前观测不能支持“`pointermove` coalescing 是速度异常根因”的判断。异常的具体来源仍无法仅凭页面事件区分为硬件、OS 输入链路或浏览器输入后端。
-5. 应保留原始位置、顺序与 timestamp，在用于宽度的速度估计中处理异常时间，而不是通过丢弃 Point 或替换事件接口解决。当前短窗口估计用于稀释 timestamp jitter，并对非正时间差及非有限 timestamp 定义恢复行为；这些是已落实的处理方式，具体限制及强度 0 关闭平滑的语义见上述 ADR。
+5. 应保留原始位置、顺序与 timestamp，在用于宽度的速度估计中处理异常时间，而不是通过丢弃 Point 或替换事件接口解决。现行处理方式及其限制见 [轨迹输入平滑](../adr/stroke-input-smoothing.md)。
