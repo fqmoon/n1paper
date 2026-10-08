@@ -21,7 +21,7 @@ import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import { Sidebar } from './sidebar/sidebar';
 import { LayerRail } from './toolbar/layer-rail';
-import { ShaderEditorWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
+import { ShaderEditorSessionWindow, type ShaderTarget } from './shader-editor/shader-editor-window';
 import { useShaderEditorSession, type ShaderTemplateSnapshot } from './shader-editor/shader-editor-session';
 import { ShaderTemplateManager, type ShaderTemplateDirectoryItem } from './templates/shader-template-manager';
 import type { ShaderTemplate as StoredShaderTemplate } from './templates/shader-template';
@@ -364,8 +364,7 @@ export function App({
     binding.paper.requestRender();
   };
 
-  const shaderEditor = useShaderEditorSession({ onApply: applyShaderSource });
-  const { session: shaderSession, target: shaderTarget, draft: shaderDraft, dirty: shaderDirty } = shaderEditor;
+  const { session: shaderSession, target: shaderTarget } = useShaderEditorSession({ onApply: applyShaderSource });
   const [shaderConfirmation, setShaderConfirmation] = useState<{
     kind: 'overwrite' | 'discard';
     snapshot: ReturnType<typeof shaderSession.getSnapshot>;
@@ -386,10 +385,15 @@ export function App({
 
   useEffect(() => () => { shaderConfirmation?.resolve?.(false); }, [shaderConfirmation]);
   useEffect(() => {
-    if (shaderConfirmation && !shaderConfirmationIsCurrent()) {
-      shaderConfirmation.resolve?.(false);
-      setShaderConfirmation(null);
-    }
+    if (!shaderConfirmation) return;
+    const invalidate = () => {
+      if (!shaderConfirmationIsCurrent()) {
+        shaderConfirmation.resolve?.(false);
+        setShaderConfirmation(null);
+      }
+    };
+    invalidate();
+    return shaderSession.subscribe(invalidate);
   });
 
   const finishShaderConfirmation = (confirmed: boolean) => {
@@ -920,15 +924,11 @@ export function App({
         onError={reportTemplateError}
       />}
       {paperLoadState === 'ready' && !deviceLost && shaderTarget && (
-        <ShaderEditorWindow
-          target={shaderTarget}
-          draft={shaderDraft}
-          dirty={shaderDirty}
+        <ShaderEditorSessionWindow
+          session={shaderSession}
           shaderApiVersion={shaderBindingRef.current?.material.getShaderApiVersion()}
           usingFallbackPipeline={shaderUsesFallbackPipeline}
           shaderCompilationDiagnostics={shaderCompilationDiagnostics}
-          onDraftChange={shaderSession.changeDraft}
-          onApply={shaderSession.apply}
           onRequestClose={requestShaderClose}
           onOpenTemplateLibrary={openTemplateLibrary}
           onSaveTemplate={saveDraftAsTemplate}

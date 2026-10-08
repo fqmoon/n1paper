@@ -3,13 +3,14 @@
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { CircleHelp, Library, Save, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 
 import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
 
 import { DialogContent } from '@/components/dialog/Dialog';
 import {
   createShaderTemplateSnapshot,
+  type ShaderEditorSession,
   type ShaderTemplateSnapshot,
 } from './shader-editor-session';
 import styles from './shader-editor-window.module.css';
@@ -50,6 +51,24 @@ export interface ShaderEditorWindowProps {
   onOpenTemplateLibrary?(): void;
   /** Starts the name flow with a snapshot captured synchronously from the active draft. */
   onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
+}
+
+type ShaderEditorSessionWindowProps = Omit<ShaderEditorWindowProps, 'target' | 'draft' | 'dirty' | 'onDraftChange' | 'onApply'> & {
+  session: ShaderEditorSession;
+};
+
+/** Subscribe to the full draft only within the editor render boundary. */
+export function ShaderEditorSessionWindow({ session, ...props }: ShaderEditorSessionWindowProps) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
+  if (!snapshot.target) return null;
+  return <ShaderEditorWindow
+    {...props}
+    target={snapshot.target}
+    draft={snapshot.draft}
+    dirty={session.isDirty()}
+    onDraftChange={session.changeDraft}
+    onApply={session.apply}
+  />;
 }
 
 export function ShaderEditorWindow({

@@ -54,9 +54,11 @@ export class ShaderEditorSession {
 
   getSnapshot = () => this.snapshot;
 
+  getTarget = () => this.snapshot.target;
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => { this.listeners.delete(listener); };
   };
 
   get hasUnsavedChanges() {
@@ -165,6 +167,8 @@ export function useShaderEditorSession(options: ShaderEditorSessionOptions) {
   if (!sessionRef.current) sessionRef.current = new ShaderEditorSession(options);
   else sessionRef.current.updateOptions(options);
   const session = sessionRef.current;
-  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
-  return { session, ...snapshot, dirty: session.isDirty() };
+  // The host tracks only session opening/closing; draft subscriptions belong
+  // to the editor so keystrokes cannot render the rest of the application.
+  const target = useSyncExternalStore(session.subscribe, session.getTarget, session.getTarget);
+  return { session, target };
 }

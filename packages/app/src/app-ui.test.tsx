@@ -127,7 +127,7 @@ vi.mock('./toolbar/layer-rail', () => ({
   ),
 }));
 vi.mock('./sidebar/sidebar', () => ({
-  Sidebar: ({
+  Sidebar: vi.fn(({
     onOpenSettings,
     onPaperLoadFailed,
     onPaperLoaded,
@@ -166,7 +166,7 @@ vi.mock('./sidebar/sidebar', () => ({
       <button type="button" data-testid="paper-failed" onClick={() => onPaperLoadFailed?.()}>标记 Paper 加载失败</button>
       <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
     </div>
-  ),
+  )),
 }));
 vi.mock('./autosave-scheduler', () => ({
   AutosaveScheduler: class AutosaveScheduler {
@@ -186,6 +186,7 @@ vi.mock('./paper-status-panel', () => ({
 }));
 
 import { App, type AppTemplateStore } from './app';
+import { Sidebar } from './sidebar/sidebar';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -588,6 +589,25 @@ function changeEditorDraft(source: string) {
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+test('Shader typing updates the editor without rendering Sidebar and applies the latest draft', async () => {
+  await renderReadyApp(makeStore());
+  vi.mocked(Sidebar).mockClear();
+  const source = '// draft\n'.repeat(1500);
+  changeEditorDraft(source);
+  changeEditorDraft(`${source}// latest`);
+
+  expect(Sidebar).not.toHaveBeenCalled();
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe(`${source}// latest`);
+  expect(document.querySelector('[data-apply-state="dirty"]')).not.toBeNull();
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+
+  const apply = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-modal"] button')]
+    .find((button) => button.textContent === '应用')!;
+  await act(async () => { apply.click(); });
+  expect(mocks.material.setShaderSource).toHaveBeenCalledWith(`${source}// latest`);
+  expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+});
 
 test('shows all fallback Layer numbers after initial Paper load and can be dismissed until reload', async () => {
   mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3', 'layer-4'].map(mocks.makeLayer);
