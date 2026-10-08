@@ -921,7 +921,7 @@ test('opens only the save-as dialog from Shader Editor with the topmost clickabl
 
   const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
   const saveDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="另存为模板"]')!;
-  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
   expect(Number(getComputedStyle(saveDialog).zIndex)).toBeGreaterThan(Number(getComputedStyle(editor).zIndex));
   const input = document.querySelector<HTMLInputElement>('[aria-label="模板名称"]')!;
   const inputRect = input.getBoundingClientRect();
@@ -956,7 +956,7 @@ test('cancelling save-as cleans up the dialog while leaving the library closed',
   act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === '取消')!.click());
 
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
-  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
 });
 
@@ -980,7 +980,7 @@ test('retries a failed save from the original snapshot and clears it on cancel',
   });
   await vi.waitFor(() => expect(document.body.textContent).toContain('保存失败'));
   expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).not.toBeNull();
-  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
 
   changeEditorDraft('changed while naming');
   await act(async () => {
@@ -1030,7 +1030,7 @@ test('creates from the captured draft and closes only the save-as dialog', async
     shaderApiVersion: 3,
   })));
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
-  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
 });
 
 
@@ -1086,7 +1086,7 @@ test('template overwrite confirmation stays above the library, cancels, and appl
     });
   };
   await requestApply();
-  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   expect(Number(getComputedStyle(dialog).zIndex)).toBeGreaterThan(Number(getComputedStyle(library).zIndex));
   const cancel = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!;

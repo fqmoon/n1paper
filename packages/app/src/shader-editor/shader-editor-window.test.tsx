@@ -196,7 +196,7 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   });
 
   const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
-  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
   expect(Number(getComputedStyle(library).zIndex)).toBeGreaterThan(Number(getComputedStyle(editor).zIndex));
 
   const templateCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="template-1"]')!;
@@ -206,7 +206,7 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   expect(library.querySelector('[data-slot="shader-template-grid"]')).not.toBeNull();
   expect(document.querySelector('[role="menu"][aria-label="Template one 操作"]')).not.toBeNull();
 
-  const closeButton = library.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 模板库"]')!;
+  const closeButton = library.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!;
   const closeRect = closeButton.getBoundingClientRect();
   expect(document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2)?.closest('button')).toBe(closeButton);
   await act(async () => {
@@ -214,7 +214,7 @@ test('stacks a library opened after the editor above it and keeps the editor usa
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
   expect(document.activeElement).toBe(editorTemplateTrigger);
   const editorHelpButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-editor-modal"] button[aria-controls="shader-abi-help"]')!;
   act(() => editorHelpButton.click());

@@ -99,8 +99,9 @@ test('renders the library page through a viewport Portal', () => {
   });
 
   expect(container.querySelector('[data-slot="shader-template-library"]')).toBeNull();
-  expect(document.querySelector('[role="dialog"][aria-label="Shader 模板库"]')).not.toBeNull();
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull();
   expect(document.querySelector('[data-slot="shader-template-library"]')).not.toBeNull();
+  expect(Array.from(document.querySelectorAll('h1, h2')).map((heading) => heading.textContent)).toEqual(['模板库', '我的模板', '系统预置']);
 });
 
 test('keeps nested delete confirmation above the library and physically interactive', async () => {
@@ -119,7 +120,7 @@ test('keeps nested delete confirmation above the library and physically interact
   act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
   act(() => menuItem('删除').click());
 
-  const libraryPopup = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+  const libraryPopup = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
   const confirmation = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   expect(Number(getComputedStyle(confirmation).zIndex)).toBeGreaterThan(Number(getComputedStyle(libraryPopup).zIndex));
 
@@ -135,6 +136,22 @@ test('keeps nested delete confirmation above the library and physically interact
     }
   });
   expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
+});
+
+test('groups templates by source with user templates first', () => {
+  const { container } = renderLibrary();
+  const groups = container.querySelectorAll('section[aria-label="我的模板"], section[aria-label="系统预置"]');
+
+  expect(Array.from(groups, (group) => group.getAttribute('aria-label'))).toEqual(['我的模板', '系统预置']);
+  expect(Array.from(groups[0].querySelectorAll('[data-template-uuid]'), (card) => card.getAttribute('data-template-uuid'))).toEqual(['user-1']);
+  expect(Array.from(groups[1].querySelectorAll('[data-template-uuid]'), (card) => card.getAttribute('data-template-uuid'))).toEqual(['system-1']);
+});
+
+test('keeps system templates available when no user templates have been saved', () => {
+  const { container } = renderLibrary({ templates: [templates[0]] });
+
+  expect(container.querySelector('section[aria-label="我的模板"]')?.textContent).toContain('尚未保存模板');
+  expect(container.querySelector('section[aria-label="系统预置"] [data-template-uuid="system-1"]')).not.toBeNull();
 });
 
 test('shows only fixed preview placeholders and names in the first-level grid', () => {
@@ -320,9 +337,9 @@ test('fits long-name cards, card menus, and the template name dialog at 360px', 
       );
     });
 
-    const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shader 模板库"]')!;
+    const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
     const libraryHeader = library.querySelector('header')!;
-    const closeLibrary = library.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 模板库"]')!;
+    const closeLibrary = library.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!;
     const libraryRoot = library.querySelector<HTMLElement>('[data-slot="shader-template-library"]')!;
     const libraryBody = libraryRoot.parentElement as HTMLElement;
     const grid = library.querySelector<HTMLElement>('[data-slot="shader-template-grid"]')!;
@@ -466,7 +483,8 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   const destroySecond = vi.spyOn(second, 'destroy');
   act(() => root!.unmount());
   root = undefined;
-  expect(destroySecond).toHaveBeenCalledOnce();
+  // The factory promise may resolve before the controller adopts the Paper.
+  await vi.waitFor(() => expect(destroySecond).toHaveBeenCalledOnce());
 });
 
 
@@ -475,7 +493,7 @@ test('预览尺寸跟随实际布局与宿主设置倍率，bitmap 的尺寸不�
   const onPreviewSize = vi.fn();
   let resolutionScale = 1;
   renderLibrary({ onPreviewSize, resolutionScale });
-  const area = document.querySelector<HTMLCanvasElement>('[data-template-uuid="system-1"] canvas')!.parentElement!;
+  const area = document.querySelector<HTMLCanvasElement>('[data-template-uuid="user-1"] canvas')!.parentElement!;
   const expectedSize = () => {
     const { width, height } = area.getBoundingClientRect();
     return { width: Math.round(width * resolutionScale), height: Math.round(height * resolutionScale) };

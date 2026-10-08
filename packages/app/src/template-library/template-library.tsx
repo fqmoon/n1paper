@@ -277,6 +277,12 @@ export function ShaderTemplateLibrary({
     return () => cancelAnimationFrame(frame);
   }, [openMenuUuid, previews]);
 
+  const groups = [
+    { source: 'user', title: '我的模板', templates: templates.filter((template) => template.source === 'user') },
+    { source: 'system', title: '系统预置', templates: templates.filter((template) => template.source === 'system') },
+  ];
+  const firstPreviewUuid = groups[0].templates[0]?.uuid ?? groups[1].templates[0]?.uuid;
+
   const templateToDelete = deleteUuid === null ? undefined : templates.find((template) => template.uuid === deleteUuid);
   const templateToRename = nameDialog === null ? undefined : templates.find((template) => template.uuid === nameDialog.uuid);
 
@@ -328,52 +334,54 @@ export function ShaderTemplateLibrary({
   }
 
   return (
-    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="Shader 模板库">
-      <div className={styles.heading}>
-        <h2 className={styles.title}>Shader 模板</h2>
-      </div>
+    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="模板库">
       {busyAction === 'apply' && <p className={styles.empty} role="status">应用中…</p>}
       {actionError && <p className={styles.actionError} role="alert">{actionError}</p>}
       {fallbackWarning && <p className={styles.fallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
-      {templates.length > 0 ? (
-        <div className={styles.grid} data-slot="shader-template-grid" aria-label="Shader 模板列表">
-          {templates.map((template, index) => {
-            const warning = resolveWarning(templateWarning, template);
-            const preview = previews?.get(template);
-            return (
-              <DropdownMenu key={template.uuid} open={openMenuUuid === template.uuid} onOpenChange={(open) => {
-                setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
-              }}>
-                <DropdownMenuTrigger
-                  className={styles.card}
-                  data-template-uuid={template.uuid}
-                  aria-label={`${template.name} 的菜单`}
-                  disabled={busyAction !== null}
-                  onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
-                  onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
-                >
-                  <PreviewImage uuid={template.uuid} controller={previews} preview={preview} resolutionScale={resolutionScale} onSize={index === 0 ? onPreviewSize : undefined} />
-                  <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent aria-label={`${template.name} 操作`}>
-                  <p className={styles.menuMeta}>Shader API {template.shaderApiVersion}</p>
-                  {warning && <p className={styles.menuWarning} role="status">{warning}</p>}
-                  {preview?.warning && <p className={styles.menuWarning} role="status">{preview.warning}</p>}
-                  <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
-                    应用
-                  </DropdownMenuItem>
-                  {template.source === 'user' && onRenameTemplate && (
-                    <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid })}>重命名</DropdownMenuItem>
-                  )}
-                  {template.source === 'user' && onDeleteTemplate && (
-                    <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteUuid(template.uuid)}>删除</DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            );
-          })}
-        </div>
-      ) : <p className={styles.empty}>暂无 Shader 模板。</p>}
+      {groups.map((group) => (
+        <section key={group.source} className={styles.group} aria-label={group.title}>
+          <h2 className={styles.groupTitle}>{group.title}</h2>
+          {group.templates.length > 0 ? (
+            <div className={styles.grid} data-slot="shader-template-grid" aria-label={`${group.title}列表`}>
+              {group.templates.map((template) => {
+                const warning = resolveWarning(templateWarning, template);
+                const preview = previews?.get(template);
+                return (
+                  <DropdownMenu key={template.uuid} open={openMenuUuid === template.uuid} onOpenChange={(open) => {
+                    setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
+                  }}>
+                    <DropdownMenuTrigger
+                      className={styles.card}
+                      data-template-uuid={template.uuid}
+                      aria-label={`${template.name} 的菜单`}
+                      disabled={busyAction !== null}
+                      onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
+                      onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
+                    >
+                      <PreviewImage uuid={template.uuid} controller={previews} preview={preview} resolutionScale={resolutionScale} onSize={template.uuid === firstPreviewUuid ? onPreviewSize : undefined} />
+                      <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent aria-label={`${template.name} 操作`}>
+                      <p className={styles.menuMeta}>Shader API {template.shaderApiVersion}</p>
+                      {warning && <p className={styles.menuWarning} role="status">{warning}</p>}
+                      {preview?.warning && <p className={styles.menuWarning} role="status">{preview.warning}</p>}
+                      <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
+                        应用
+                      </DropdownMenuItem>
+                      {template.source === 'user' && onRenameTemplate && (
+                        <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid })}>重命名</DropdownMenuItem>
+                      )}
+                      {template.source === 'user' && onDeleteTemplate && (
+                        <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteUuid(template.uuid)}>删除</DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              })}
+            </div>
+          ) : <p className={styles.empty}>{group.source === 'user' ? '尚未保存模板' : '暂无系统预置'}</p>}
+        </section>
+      ))}
 
       {templateToRename && onRenameTemplate && (
         <RenameTemplateDialog
@@ -440,10 +448,10 @@ export function ShaderTemplateLibraryDialog({
   useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogContent open={open} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="Shader 模板库">
+      <DialogContent open={open} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="模板库">
         <header className={styles.libraryHeader}>
-          <DialogPrimitive.Title className={styles.libraryTitle}>Shader 模板库</DialogPrimitive.Title>
-          <button className={styles.libraryClose} type="button" aria-label="关闭 Shader 模板库" onClick={() => onOpenChange(false)}>
+          <DialogPrimitive.Title className={styles.libraryTitle}>模板库</DialogPrimitive.Title>
+          <button className={styles.libraryClose} type="button" aria-label="关闭模板库" onClick={() => onOpenChange(false)}>
             <X size={18} aria-hidden="true" />
           </button>
         </header>
