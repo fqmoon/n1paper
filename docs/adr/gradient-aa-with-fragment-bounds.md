@@ -9,12 +9,14 @@
 
 ## Decision
 
-继续使用 fullscreen stage 和 previous image。默认 Shader 在几何 bounds 外扩 2px 的 evaluation bounds 内评估 SDF，其他 fragment 使用有限的正距离；所有 fragment 在分支汇合之后执行 `fwidth(min_distance)`。然后，几何 bounds 外扩 1px 的 visible bounds 以外返回 previous image；其余像素用 gradient AA coverage 执行现有合成。`fwidth()` 之前不按 fragment 位置退出或 discard。
+继续使用 fullscreen stage 和 previous image。默认 Shader 在参考 bounds 外扩 2.5px 的 evaluation bounds 内评估 SDF，其他 fragment 使用有限的正距离；所有 fragment 在分支汇合之后执行 `fwidth(min_distance)`。然后，参考 bounds 外扩 1.5px 的 visible bounds 以外返回 previous image；其余像素用 gradient AA coverage 执行现有合成。`fwidth()` 之前不按 fragment 位置退出或 discard。
 
 参考 bounds 及两次扩张均使用 world unit，其中 `1px = 1 / (resolution.x * viewer.zoom)`：
 
-- geometry bounds + 1px AA padding = visible bounds；
+- reference bounds + 0.5px 最小宽度增长上界 + 1px AA padding = visible bounds；
 - visible bounds + 1px derivative guard = SDF evaluation bounds。
+
+gradient AA 半宽限制在 `0.5px` 至 `1px`，以防细笔画对称采样时导数退化放大浮点误差。默认笔画半径的屏幕下限及查询裁剪依据见 [亚像素笔画的最小屏幕宽度](stroke-minimum-screen-width.md)。Host 参考 bounds 仍按保存半径计算。
 
 fallback distance 仅用于 evaluation bounds 之外；derivative guard 使它不会进入可见 AA 边界的 derivative quad。保留现有 BVH、linear suffix 和最近距离计算。
 

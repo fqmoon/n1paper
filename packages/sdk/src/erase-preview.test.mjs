@@ -169,3 +169,31 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         renderer.destroy();
     }
 });
+
+test('最小屏幕宽度不改写保存半径，也不扩大 WASM 橡皮擦命中范围', async () => {
+    const renderer = new WebGPURenderer(document.createElement('canvas'));
+    await renderer.init();
+    renderer.resize(64, 64);
+    const layer = new Layer(renderer, renderer.device, renderer.context, wasmModule);
+    const e = wasmModule.instance.exports;
+    try {
+        const x = 32.5 / 64, y = -32.5 / 64;
+        layer.strokeStart(x, y, 0.0001);
+        layer.strokeEnd();
+        const before = new Uint8Array(e.HEAPU8.buffer, e.sd_get_points(layer._wasmCtx), 12).slice();
+        renderer.beginFrame();
+        expect(layer._renderFullRebuild()).toBe(true);
+        renderer.endFrame();
+        const image = await readTexture(renderer.device, layer.persistTex, 64, 64);
+        expect(image[(32 * 64 + 32) * 4 + 3]).toBeGreaterThan(180);
+        expect(new Uint8Array(e.HEAPU8.buffer, e.sd_get_points(layer._wasmCtx), 12)).toEqual(before);
+        // This is inside the enlarged 0.5px radius, outside the saved radius.
+        expect(layer.eraseStrokes(x + 0.25 / 64, y, 0.0001)).toBe(false);
+        layer.eraseCancel();
+        expect(layer.eraseStrokes(x, y, 0.0001)).toBe(true);
+        layer.eraseCancel();
+    } finally {
+        layer.destroy();
+        renderer.destroy();
+    }
+});

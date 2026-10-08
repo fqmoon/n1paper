@@ -157,7 +157,7 @@ function createScene(paths, indexedCount = paths.length) {
   return { pointData, strokes, exports };
 }
 
-async function compareScene(paths, benchmark = false, indexedCount = paths.length) {
+async function compareScene(paths, benchmark = false, indexedCount = paths.length, viewer = [0, 0, 1, 0]) {
   const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
   const renderer = new WebGPURenderer(canvas); await renderer.init(); renderer.resize(WIDTH, HEIGHT);
   const scene = createScene(paths, indexedCount);
@@ -171,7 +171,7 @@ async function compareScene(paths, benchmark = false, indexedCount = paths.lengt
   raw.writePointRange(scene.pointData, 0);
   raw.writeAllStrokes(scene.strokes, paths.length);
   raw.writeAabb(new Float32Array(aabb));
-  const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
+  const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array(viewer));
   const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
   const uniforms = renderer.createLayerUniformBindGroup(view, layerColor); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
   spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1); const bvh = await pixels(renderer, raw, spatial, uniforms);
@@ -529,4 +529,58 @@ test('同一 SpatialGpuObject 增长、缩短、清空及 fallback 恢复后与�
   } finally {
     spatial.destroy(); raw.destroy(); view.destroy(); color.destroy(); renderer.destroy();
   }
+});
+
+// Sum a column well away from the end caps: a 1px horizontal strip covers
+// one pixel of area regardless of its phase relative to pixel centers.
+function columnCoverage(image, x) {
+  let sum = 0;
+  for (let y = 0; y < HEIGHT; y++) sum += alphaAtPixel(image, x, y) / 255;
+  return sum;
+}
+
+test('亚像素水平笔画在平移相位与连续 zoom 下保持约 1px 的列覆盖', async () => {
+  const paths = [{ points: [[0.1, -0.5, 0.001], [0.9, -0.5, 0.001]] }];
+  for (let step = 0; step <= 16; step++) {
+    const zoom = 0.75 + step / 32;
+    const viewer = [0.5 - 0.5 / zoom, -0.5 + (32 + step / 16) / (WIDTH * zoom), zoom, 0];
+    const { bvh, brute } = await compareScene(paths, false, 1, viewer);
+    expect(bvh, `zoom ${zoom}`).toEqual(brute);
+    for (const x of [24, 32, 40]) {
+      expect(Math.abs(columnCoverage(bvh, x) - 1), `zoom ${zoom}, column ${x}`).toBeLessThan(0.015);
+    }
+  }
+});
+
+test.each([0, 5, 8])('亚像素、变半径和 hidden 笔画与显式加宽参考像素一致（indexed=%i）', async (indexedCount) => {
+  const paths = [
+    { points: Array.from({ length: 12 }, (_, i) => [0.15 + i * 0.06, i % 2 ? -0.35 : -0.65, 0.001]) },
+    { points: [[0.15, -0.45, 0.001], [0.85, -0.45, 0.03]] },
+    { points: [[0.503, -0.503, 0.0001]] },
+    { points: [[0.15, -0.55, 0.002], [0.85, -0.55, 0.001]] },
+    { points: [[0.15, -0.15, 0.001]] },
+    { points: [[0.8, -0.15, 0.002]] },
+    { points: [[0.2, -0.8, 0.001], [0.8, -0.2, 0.001]], createdAt: 9 },
+    { points: [[0.2, -0.2, 0.001], [0.8, -0.8, 0.001]], erasedAt: 0 },
+  ];
+  const reference = paths.map((path) => ({
+    ...path, points: path.points.map(([x, y, radius]) => [x, y, Math.max(radius, 0.5 / WIDTH)]),
+  }));
+  const { bvh, brute } = await compareScene(paths, false, indexedCount);
+  const expected = await compareScene(reference, false, 0);
+  expect(bvh).toEqual(brute);
+  expect(bvh).toEqual(expected.brute);
+  expect(visiblePixelCount(bvh)).toBeGreaterThan(0);
+});
+
+test.each([
+  { label: '单点', points: [[0.506, -0.507, 0.00001]] },
+  { label: '斜线', points: [[0.15, -0.153, 0.00001], [0.85, -0.847, 0.00001]] },
+])('极细$label的紧 draw bounds 保留加宽几何与 AA fringe', async ({ points }) => {
+  const reference = points.map(([x, y]) => [x, y, 0.5 / WIDTH]);
+  const actual = await compareScene([{ points }]);
+  const expected = await compareScene([{ points: reference }]);
+  expect(actual.bvh).toEqual(actual.brute);
+  expect(actual.bvh).toEqual(expected.bvh);
+  expect(visiblePixelCount(actual.bvh)).toBeGreaterThan(0);
 });

@@ -7,7 +7,7 @@
 
 BVH 加速已索引前缀；索引不可用时的回退路径、关闭 BVH 的查询，以及正常 BVH 路径中的未索引后缀仍逐 Stroke 线性扫描。未索引后缀包含近期提交的 Stroke 和绘制中的 active Stroke。
 
-`consider_stroke_linear` 先检查 timeline visibility，再使用现有 `Stroke.aabb` 做 stroke-level pruning；该 AABB 已包含 radius。只有 AABB 距离仍可能改善当前 `min_distance` 时，才继续执行单点或逐 segment 精确距离计算。此查询路径不应对 AABB 再扩张 radius。
+`consider_stroke_linear` 先检查 timeline visibility，再使用现有 `Stroke.aabb` 做 stroke-level pruning；该 AABB 已包含 radius。只有 AABB 距离仍可能改善当前 `min_distance` 时，才继续执行单点或逐 segment 精确距离计算。默认 material 为最小屏幕宽度额外外扩半像素的 world-space 尺寸，作为半径增长的保守上界；不再重复扩张保存的 radius。
 
 相关实现：
 
@@ -25,6 +25,6 @@ BVH 加速已索引前缀；索引不可用时的回退路径、关闭 BVH 的�
 
 ## 约束与验收
 
-- 现有 `Stroke.aabb` 已包含 radius；不得重复扩张 bounds，也不得混用 BVH node 的 centerline AABB 与 `max_radius` lower-bound 公式。
+- 现有 `Stroke.aabb` 已包含 radius；只可额外添加最小屏幕宽度引起的半径增长上界，不得重复添加保存半径，也不得混用 BVH node 的 centerline AABB 与 `max_radius` lower-bound 公式。
 - 任一后续优化都应通过像素结果与线性精确查询参考的一致性验证，并覆盖单点 Stroke、可变 radius、timeline visibility，以及 indexed prefix + committed suffix + active Stroke 的组合。
 - 不改变 WASM 数据结构、GPU ABI、GPU layout、索引边界或 BVH prefix 查询行为，除非另有明确设计决策。
