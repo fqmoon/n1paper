@@ -8,10 +8,12 @@ export interface ManagedLayer<T> {
     id: LayerId;
     layer: T;
     enabled: boolean;
+    /** Runtime-only activation timestamp, in Unix epoch microseconds. */
+    stateChangedAtUs: number;
 }
 
 /** Input entries may omit enabled for older in-memory callers. */
-type ManagedLayerInput<T> = Omit<ManagedLayer<T>, 'enabled'> & { enabled?: boolean };
+type ManagedLayerInput<T> = Omit<ManagedLayer<T>, 'enabled' | 'stateChangedAtUs'> & { enabled?: boolean };
 
 /** Owns the runtime Layer collection, its stable identities, and resource release. */
 export class LayerManager<T extends { destroy(): void }> {
@@ -52,7 +54,7 @@ export class LayerManager<T extends { destroy(): void }> {
             for (let index = 0; index < count; index += 1) {
                 const id = this._createId();
                 if (!isLayerId(id) || entries.some((entry) => entry.id === id)) throw new RangeError('Layer ID must be unique and non-empty');
-                entries.push({ id, layer: this._createLayer(id), enabled: true });
+                entries.push({ id, layer: this._createLayer(id), enabled: true, stateChangedAtUs: 0 });
             }
             this._adoptEntries(entries, entries[0].id);
         } catch (error) {
@@ -68,18 +70,18 @@ export class LayerManager<T extends { destroy(): void }> {
         if (!Number.isInteger(index) || index < 0 || index > this._entries.length) throw new RangeError('Invalid layer index');
         const id = this._createId();
         if (!isLayerId(id) || this._entries.some((entry) => entry.id === id)) throw new RangeError('Layer ID must be unique and non-empty');
-        const entry = { id, layer: this._createLayer(id), enabled: true };
+        const entry = { id, layer: this._createLayer(id), enabled: true, stateChangedAtUs: 0 };
         this._entries.splice(index, 0, entry);
         return { ...entry };
     }
 
     /** Takes ownership of an already initialized Layer only after all insertion checks pass. */
-    insert(entry: ManagedLayer<T>, index: number): ManagedLayer<T> {
+    insert(entry: Omit<ManagedLayer<T>, 'stateChangedAtUs'>, index: number): ManagedLayer<T> {
         if (!Number.isInteger(index) || index < 0 || index > this._entries.length) throw new RangeError('Invalid layer index');
         if (!isLayerId(entry?.id) || this._entries.some((item) => item.id === entry.id)) throw new RangeError('Layer ID must be unique and non-empty');
         if (!entry.layer || this._entries.some((item) => item.layer === entry.layer)) throw new RangeError('Layer instances must be unique');
         if (typeof entry.enabled !== 'boolean') throw new TypeError('enabled must be a boolean');
-        const adopted = { id: entry.id, layer: entry.layer, enabled: entry.enabled };
+        const adopted = { id: entry.id, layer: entry.layer, enabled: entry.enabled, stateChangedAtUs: 0 };
         this._entries.splice(index, 0, adopted);
         return { ...adopted };
     }
@@ -89,7 +91,7 @@ export class LayerManager<T extends { destroy(): void }> {
         const index = this._entries.findIndex((entry) => entry.id === id);
         if (index === -1) throw new RangeError('Invalid layer ID');
         const [removed] = this._entries.splice(index, 1);
-        if (this._activeId === id) this._activeId = this._entries[Math.min(index, this._entries.length - 1)].id;
+        if (this._activeId === id) this.setActiveId(this._entries[Math.min(index, this._entries.length - 1)].id);
         return removed;
     }
 
@@ -118,8 +120,13 @@ export class LayerManager<T extends { destroy(): void }> {
         return true;
     }
 
-    setActiveId(id: LayerId): void {
-        if (!this._entries.some((entry) => entry.id === id)) throw new RangeError('Invalid layer ID');
+    setActiveId(id: LayerId, timeUs = Date.now() * 1000): void {
+        const next = this._entries.find((entry) => entry.id === id);
+        if (!next) throw new RangeError('Invalid layer ID');
+        if (this._activeId === id) return;
+        const previous = this._entries.find((entry) => entry.id === this._activeId);
+        if (previous) previous.stateChangedAtUs = timeUs;
+        next.stateChangedAtUs = timeUs;
         this._activeId = id;
     }
 
@@ -127,6 +134,7 @@ export class LayerManager<T extends { destroy(): void }> {
         if (!Array.isArray(entries) || entries.length === 0) throw new RangeError('Layer collection must contain at least one layer');
         const nextEntries = entries.map((entry) => ({
             ...entry,
+            stateChangedAtUs: 0,
             enabled: entry && Object.prototype.hasOwnProperty.call(entry, 'enabled') ? entry.enabled : true,
         }));
         const ids = new Set<string>();

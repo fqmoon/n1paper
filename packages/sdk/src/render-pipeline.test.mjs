@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
 import { LayerManager } from './layer-manager.ts';
 import {
@@ -143,7 +143,7 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
     });
     const persistTex = createLayerTexture(device, width, height, format);
-    const stageIndex = device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const stageIndex = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const layer = {
         persistTex,
         _renderFullRebuild(previous, index) {
@@ -270,7 +270,7 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
         renderer.resize(width, height);
         for (const source of [WHITE_STAGE, PATTERN_STAGE, REMAP_STAGE]) {
             const persistTex = createLayerTexture(device, width, height, format);
-            const stageIndex = device.createBuffer({ size: 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            const stageIndex = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
             const layer = {
                 persistTex, stageIndex,
                 pipeline: await renderer.getStrokePipeline(source),
@@ -336,4 +336,121 @@ test('反转自定义 Shader stage 顺序会改变真实累计图像', async () 
     } finally {
         harness.destroy();
     }
+});
+
+
+test('GPU Layer 状态 Uniform 独立，激活切换重建前缀，暂停提交稳定像素', async () => {
+    const harness = await createHarness();
+    const { renderer, device } = harness;
+    const width = 4;
+    const height = 2;
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    const layers = [];
+    let paper;
+    try {
+        renderer.resize(width, height);
+        const helper = `
+fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
+    if (now.y < since.y || (now.y == since.y && now.x < since.x)) { return 0.0; }
+    let low = now.x - since.x;
+    let high = now.y - since.y - select(0u, 1u, now.x < since.x);
+    return f32(high) * 4294.967296 + f32(low) * 0.000001;
+}`;
+        for (let index = 0; index < 3; index += 1) {
+            const pipeline = await renderer.getStrokePipeline(helper + `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let previous = n1_previous_color(position.xy);
+    let time = n1_layer_state_changed_at();
+    let elapsed = elapsed_seconds(n1_real_time(), time);
+    let value = select(1.0, clamp(elapsed, 0.0, 1.0), n1_animation_rate() != 0.0);
+    if (n1_layer_index() == 0u) { return vec4f(f32(n1_active_layer_index()) * 0.25, value, 0.0, 1.0); }
+    if (n1_layer_index() == 1u) { return vec4f(previous.rg, value, 1.0); }
+    return previous;
+}`);
+            const stageIndex = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            const persistTex = createLayerTexture(device, width, height, format);
+            layers.push({
+                persistTex,
+                _renderFullRebuild(previous, layerIndex, timeUs) {
+                    device.queue.writeBuffer(stageIndex, 0, new Uint32Array([
+                        layerIndex, 0, timeUs >>> 0, Math.floor(timeUs / 0x1_0000_0000) >>> 0,
+                    ]));
+                    const stage = renderer.createStageBindGroup(previous, stageIndex);
+                    renderer.beginRenderPass(persistTex, harness.uniforms, true, pipeline, stage);
+                    renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
+                    renderer.endRenderPass();
+                    return true;
+                },
+                getBrush() { return { baseWidth: 0.003 }; },
+                destroy() { stageIndex.destroy(); persistTex.destroy(); },
+            });
+        }
+        paper = new N1Paper({ canvas: renderer.canvas, wasmUrl: '/unused.wasm' });
+        paper.renderer = renderer;
+        paper.wasmModule = {};
+        paper.requestRender = () => {};
+        paper._layerManager = LayerManager.fromEntries(() => { throw new Error('unused'); },
+            layers.map((layer, index) => ({ id: `layer-${index}`, layer })));
+        paper._createPaperLayers();
+        // Two switches leave Layer 0 with an older time than Layers 1 and 2.
+        // The 0.5-second difference crosses the low-word boundary.
+        const boundary = 0x1_0000_0000;
+        paper._layerManager.setActiveId('layer-1', boundary - 250000);
+        paper._layerManager.setActiveId('layer-2', boundary);
+        paper.animation.setFrameRate(30);
+        const now = vi.spyOn(Date, 'now').mockReturnValue((boundary + 250000) / 1000);
+        try {
+            device.pushErrorScope('validation');
+            paper._renderOnce(100, RenderFrameReason.Ordinary);
+            const pixels = await readTexture(device, layers[2].persistTex, width, height);
+            const color = rgbaAt(pixels, width, 0);
+            expectNearByte(color[0], 128, 1);
+            expectNearByte(color[1], 128, 1);
+            expectNearByte(color[2], 64, 1);
+            // A switch between upper Layers must update the bottom shader too.
+            paper.layers.activate(paper.layers.items[1]);
+            paper._renderOnce(101, RenderFrameReason.Ordinary);
+            const switched = rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0);
+            expectNearByte(switched[0], 64, 1);
+            expectNearByte(switched[1], 128, 1);
+            expectNearByte(switched[2], 0, 1);
+            paper.animation.pause();
+            paper._renderOnce(102, RenderFrameReason.Ordinary);
+            const paused = rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0);
+            expect(paused).toEqual([64, 255, 255, 255]);
+            paper.animation.resume();
+            now.mockReturnValue((boundary + 2250000) / 1000);
+            paper._renderOnce(103, RenderFrameReason.Ordinary);
+            const resumed = rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0);
+            expect(resumed).toEqual([64, 255, 255, 255]);
+            paper.animation.setFrameRate(0);
+            paper._renderOnce(104, RenderFrameReason.Ordinary);
+            expect(rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0)).toEqual([64, 255, 255, 255]);
+            expect(await device.popErrorScope()).toBeNull();
+        } finally { now.mockRestore(); }
+    } finally {
+        if (paper) {
+            paper.renderer = null;
+            paper.destroy();
+        } else layers.forEach((layer) => layer.destroy());
+        harness.destroy();
+    }
+});
+
+
+test('默认 Stroke 非激活态只将当前笔画 alpha 乘 0.4', async () => {
+    const harness = await createHarness();
+    try {
+        const width = 32;
+        setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
+        const active = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16, 0);
+        const inactive = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16, 1);
+        expect(active.validationError).toBeNull();
+        expect(inactive.validationError).toBeNull();
+        const center = (8 * width + 8) * 4;
+        expect(active.images[0][center + 3]).toBe(255);
+        expectNearByte(inactive.images[0][center + 3], 102, 1);
+        expect(pixelAt(inactive.images[0], width, 0, 8)).toBe(0);
+    } finally { harness.destroy(); }
 });

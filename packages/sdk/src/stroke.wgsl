@@ -1,6 +1,39 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+// @n1paper param begin
+// animation on
+// @n1paper param end
+
+const LAYER_FADE_SECONDS: f32 = 0.3;
+const INACTIVE_LAYER_OPACITY: f32 = 0.4;
+
+fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
+    // Clamp clock rollback before unsigned subtraction.
+    if (now.y < since.y || (now.y == since.y && now.x < since.x)) {
+        return 0.0;
+    }
+    let borrow = select(0u, 1u, now.x < since.x);
+    let low = now.x - since.x;
+    let high = now.y - since.y - borrow;
+    return f32(high) * 4294.967296 + f32(low) * 0.000001;
+}
+
+fn layer_opacity() -> f32 {
+    let is_active = n1_layer_index() == n1_active_layer_index();
+    let stable = select(INACTIVE_LAYER_OPACITY, 1.0, is_active);
+    if (n1_animation_rate() == 0.0) { return stable; }
+    let changed_at = n1_layer_state_changed_at();
+    if (all(changed_at == vec2u(0u))) { return stable; }
+    let elapsed = layer_elapsed_seconds(n1_real_time(), changed_at);
+    let t = smoothstep(0.0, LAYER_FADE_SECONDS, elapsed);
+    return select(
+        mix(1.0, INACTIVE_LAYER_OPACITY, t),
+        mix(INACTIVE_LAYER_OPACITY, 1.0, t),
+        is_active,
+    );
+}
+
 const MIN_HALF_PX: f32 = 0.5;
 
 // Clamp a local copy only: stored geometry and eraser hit testing stay unchanged.
@@ -205,7 +238,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     if (coverage <= 0.0) { return previous_color; }
 
     let color = n1_layer_color();
-    let source_alpha = color.a * coverage;
+    let source_alpha = color.a * coverage * layer_opacity();
     if (source_alpha <= 0.0) { return previous_color; }
     let source_rgb = color.rgb * source_alpha;
     return vec4f(source_rgb + previous_color.rgb * (1.0 - source_alpha),

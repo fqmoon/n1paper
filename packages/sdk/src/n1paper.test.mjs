@@ -445,6 +445,8 @@ test('描述式新建后续层构建失败，不提前改变事件、dirty 或�
   paper.addEventListener('viewchange', (event) => events.push(event));
   const scheduler = vi.spyOn(paper._renderScheduler, 'createContinuousSource');
   paper.animation.setFrameRate(30);
+  paper._compositor.contentDirtyFrom = null;
+  paper.requestRender.mockClear();
   runtime.shaderSourceErrorAt = runtime.shaderSourceCalls + 2;
   await expect(paper.newPaper({ layers: [
     { shaderSource: 'animated grid shader', color: 0x6b859eff }, { shaderSource: 'failing shader' },
@@ -1799,7 +1801,7 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
   expect(originalRuntime.getBrush()).toBe(sourceBrush);
   expect(sourceBrush).toMatchObject({ baseWidth: 0.02 });
   expect(originalRuntime.cleaned).toBe(false);
-  expect(paper._compositor.contentDirtyFrom).toBe(2);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
   expect(paper.requestRender).toHaveBeenCalledOnce();
   expect(events).toEqual([
     { type: 'contentchange', source: 'layerduplicate' },
@@ -2181,7 +2183,8 @@ test('笔画及擦除、timeline 操作只使活动 Layer 的后缀失效', () =
   const { paper } = editor(3);
   paper._compositor.contentDirtyFrom = null;
   paper.layers.activate(paper.layers.items[2]);
-  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  paper._compositor.contentDirtyFrom = null;
   paper.beginStroke({ x: 0, y: 0, radius: 0.005 });
   expect(paper._compositor.contentDirtyFrom).toBe(2);
   paper._compositor.contentDirtyFrom = null;
@@ -2282,6 +2285,8 @@ test('linked / unlinked Viewer 改变按最早受影响 Layer 失效，空操作
   paper._compositor.contentDirtyFrom = null;
   paper.setViewLinked(false);
   paper.layers.activate(paper.layers.items[1]);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  paper._compositor.contentDirtyFrom = null;
   paper.pan(0.1, 0);
   expect(paper._compositor.contentDirtyFrom).toBe(1);
   paper._compositor.contentDirtyFrom = null;

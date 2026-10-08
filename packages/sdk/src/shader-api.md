@@ -225,6 +225,9 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 | `n1_resolution()` | `vec2f`，渲染目标像素宽高 |
 | `n1_viewer()` | `N1Viewer`，文稿视图原点与缩放 |
 | `n1_layer_color()` | `vec4f`，当前图层的非预乘 RGBA |
+| `n1_active_layer_index()` | `u32`，当前激活图层在绘制顺序中的零基序号 |
+| `n1_layer_state_changed_at()` | `vec2u`，当前层最近一次激活/失活时间，Unix epoch 微秒低/高位 |
+| `n1_animation_rate()` | `f32`，配置 FPS；不限帧率为 `-1.0`，暂停或 FPS 为 0 时为 `0.0` |
 | `n1_layer_index()` | `u32`，当前图层在绘制顺序中的零基序号 |
 | `n1_previous_color(pixel_position: vec2f)` | `vec4f`，按像素坐标读取预乘 previous color |
 | `n1_sample_previous(uv: vec2f)` | `vec4f`，按 UV 线性采样预乘 previous color |
@@ -242,3 +245,44 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 | `n1_animation_time()` | `vec2<u32>`，动画时间的微秒低/高位 |
 
 自定义类型、函数和变量请使用自己的名字。`N1*` 与 `n1_*` 是系统保留命名空间，入口 `n1_fragment_main` 除外；不要依赖 `n1_internal_*`，也不要自行声明 `@group` / `@binding` GPU 资源。
+
+
+## 激活状态与过渡效果
+
+SDK 提供当前激活层下标和每层最近一次激活状态变化时间。重排只改变下标，时间跟随 Layer 实例；重复激活不更新时间。新建、导入和新加入的 Layer 时间为 0，不播放初始化过渡。运行时时间戳不写入 PAPER 或 LAYER 文件。
+
+`n1_animation_rate()` 表示播放配置，不是测量 FPS。未暂停时有限正帧率返回对应的 `f32`（超出其正有限范围时夹到边界），不限帧率返回 `-1.0`。暂停或配置 FPS 为 0 时返回 `0.0`，SDK 请求一次静态状态帧。页面隐藏及没有声明动画的 enabled Layer 只影响持续刷新调度，不改变该返回值。
+
+以下 Shader 根据激活状态淡化全屏颜色，同时保留 previous color。将 `opacity` 用于笔画时，应乘入笔画 coverage 对应的 alpha。启用持续动画仍需参数块；未声明动画的 Shader 仅在普通重绘时更新外观。恢复播放不重置状态切换时间，因此过渡可能已经结束。
+
+```wgsl
+// @n1paper param begin
+// animation on
+// @n1paper param end
+
+fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
+    // 系统时钟回拨时夹到零；先进行完整整数减法，再转换为浮点秒。
+    if (now.y < since.y || (now.y == since.y && now.x < since.x)) {
+        return 0.0;
+    }
+    let borrow = select(0u, 1u, now.x < since.x);
+    let low = now.x - since.x;
+    let high = now.y - since.y - borrow;
+    return f32(high) * 4294.967296 + f32(low) * 0.000001;
+}
+
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let is_active = n1_layer_index() == n1_active_layer_index();
+    var opacity = select(0.4, 1.0, is_active);
+    if (n1_animation_rate() != 0.0) {
+        let elapsed = elapsed_seconds(n1_real_time(), n1_layer_state_changed_at());
+        let t = smoothstep(0.0, 0.3, elapsed);
+        opacity = select(mix(1.0, 0.4, t), mix(0.4, 1.0, t), is_active);
+    }
+    let previous = n1_previous_color(position.xy);
+    let color = n1_layer_color();
+    let alpha = color.a * opacity;
+    return vec4f(color.rgb * alpha, alpha) + previous * (1.0 - alpha);
+}
+```

@@ -208,5 +208,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:6;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:7;${source}`;
 }

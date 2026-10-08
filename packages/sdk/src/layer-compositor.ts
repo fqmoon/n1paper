@@ -52,7 +52,7 @@ export class LayerCompositor {
     });
   }
 
-  render(realTime: readonly [low: number, high: number], animationTime: readonly [low: number, high: number]): 'skipped' | 'rendered' | 'incomplete' {
+  render(realTime: readonly [low: number, high: number], animationTime: readonly [low: number, high: number], activeLayerIndex = 0, animationRate = 0): 'skipped' | 'rendered' | 'incomplete' {
     const renderer = this.getRenderer();
     if (!renderer) return 'skipped';
     const entries = this.getEntries();
@@ -64,7 +64,7 @@ export class LayerCompositor {
     if (renderFrom === null) return 'skipped';
 
     this.invalidateOutput();
-    renderer.beginFrame(realTime, animationTime);
+    renderer.beginFrame(realTime, animationTime, activeLayerIndex, animationRate);
     let finalTexture: GPUTexture | null = null;
     let completed = false;
     try {
@@ -77,9 +77,9 @@ export class LayerCompositor {
       if (!previous) throw new Error('Missing cached Layer prefix texture');
       completed = true;
       for (let index = renderFrom; index < entries.length; index += 1) {
-        const { layer, enabled } = entries[index];
+        const { layer, enabled, stateChangedAtUs } = entries[index];
         if (!enabled) continue;
-        if (!layer._renderFullRebuild(previous, index) || !layer.persistTex) {
+        if (!layer._renderFullRebuild(previous, index, stateChangedAtUs) || !layer.persistTex) {
           completed = false;
           break;
         }

@@ -17,7 +17,7 @@ export class PaperAnimation {
 
   /** Set continuous FPS: 0 freezes playback; Infinity follows the display. */
   setFrameRate(frameRate: number): void { this._operations.setFrameRate(frameRate); }
-  /** Freeze at the last successful output, without requesting an extra frame. */
+  /** Freeze the animation clock and request one frame with static shader playback state. */
   pause(): void { this._operations.pause(); }
   /** Allow playback when FPS, visible animated Layers and page visibility permit it. */
   resume(): void { this._operations.resume(); }

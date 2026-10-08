@@ -53,7 +53,7 @@ test('LayerManager 从完整条目构造时默认启用省略 enabled 的旧式�
   const first = createLayer('first');
   const manager = LayerManager.fromEntries((id) => createLayer(id), [{ id: 'first', layer: first }]);
 
-  expect(manager.entries).toEqual([{ id: 'first', layer: first, enabled: true }]);
+  expect(manager.entries).toEqual([{ id: 'first', layer: first, enabled: true, stateChangedAtUs: 0 }]);
   manager.destroy();
 });
 
@@ -172,7 +172,7 @@ test('LayerManager 只接管合法的已构造 Layer，失败时不销毁候选�
 
   const inserted = manager.insert(entry, 1);
   entry.enabled = true;
-  expect(inserted).toEqual({ id: 'copy', layer: candidate, enabled: false });
+  expect(inserted).toEqual({ id: 'copy', layer: candidate, enabled: false, stateChangedAtUs: 0 });
   expect(manager.entries[1].enabled).toBe(false);
   expect(manager.activeId).toBe(first.id);
   manager.destroy();
@@ -186,4 +186,25 @@ test('LayerManager 拒绝无效当前层', () => {
   manager.createInitial(1);
   expect(() => manager.setActiveId('missing')).toThrow(/Invalid layer ID/);
   manager.destroy();
+});
+
+
+test('激活时间只随状态变化更新，重排跟随实例，删除激活层更新替代层', () => {
+  const manager = LayerManager.fromEntries(createLayer, ['a', 'b', 'c'].map((id) => ({ id, layer: createLayer(id) })));
+  expect(manager.entries.map((entry) => entry.stateChangedAtUs)).toEqual([0, 0, 0]);
+  manager.setActiveId('b', 123456);
+  expect(manager.entries.map((entry) => entry.stateChangedAtUs)).toEqual([123456, 123456, 0]);
+  manager.setActiveId('b', 999999);
+  manager.move('b', 0);
+  expect(manager.entries.map((entry) => [entry.id, entry.stateChangedAtUs])).toEqual([
+    ['b', 123456], ['a', 123456], ['c', 0],
+  ]);
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    manager.remove('b');
+    expect(manager.activeId).toBe('a');
+    expect(manager.entries.map((entry) => entry.stateChangedAtUs)).toEqual([1000000, 0]);
+    const restored = LayerManager.fromEntries(createLayer, manager.entries, 'a');
+    expect(restored.entries.map((entry) => entry.stateChangedAtUs)).toEqual([0, 0]);
+  } finally { now.mockRestore(); }
 });

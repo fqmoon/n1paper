@@ -625,18 +625,18 @@ test('Layer 将 stage input/index 传入 RenderPass，并按 input texture 缓�
     const replacementInput = {};
     const writeBuffer = vi.spyOn(device.queue, 'writeBuffer');
     try {
-        expect(layer._renderFullRebuild(input, 3)).toBe(true);
+        expect(layer._renderFullRebuild(input, 3, 0x1_0000_0000 + 17)).toBe(true);
         expect(stageBindGroupRequests).toHaveLength(1);
         expect(stageBindGroupRequests[0]).toMatchObject({ texture: input, indexBuffer: layer._stageIndexBuf });
         expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
         const indexWrite = writeBuffer.mock.calls.find(([buffer]) => buffer === layer._stageIndexBuf);
-        expect(indexWrite[2]).toEqual(new Uint32Array([3]));
+        expect(indexWrite[2]).toEqual(new Uint32Array([3, 0, 17, 1]));
 
         expect(layer._renderFullRebuild(input, 4)).toBe(true);
         expect(stageBindGroupRequests).toHaveLength(1);
         expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
         const latestIndexWrite = writeBuffer.mock.calls.filter(([buffer]) => buffer === layer._stageIndexBuf).at(-1);
-        expect(latestIndexWrite[2]).toEqual(new Uint32Array([4]));
+        expect(latestIndexWrite[2]).toEqual(new Uint32Array([4, 0, 0, 0]));
 
         expect(layer._renderFullRebuild(replacementInput, 5)).toBe(true);
         expect(stageBindGroupRequests).toHaveLength(2);
@@ -1449,4 +1449,13 @@ test('Layer full-rebuild 无 active drawing 时使用 history，失败后仍可�
     expect(renderPasses).toHaveLength(1);
     expect(renderPasses[0][2]).toBe(true);
     layer.destroy();
+});
+
+
+test('默认笔画 Material 声明动画，使新建 Layer 参与持续刷新', () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        expect(scanShaderAnimationDirective(layer.getBrushMaterial().getShaderSource()).animationEnabled).toBe(true);
+        expect(layer._isAnimationEnabled()).toBe(true);
+    } finally { layer.destroy(); }
 });

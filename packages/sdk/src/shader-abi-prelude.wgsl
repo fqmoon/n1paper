@@ -28,6 +28,13 @@ struct N1InternalSceneUniforms {
     resolution: vec2f,
     real_time: vec2<u32>,
     animation_time: vec2<u32>,
+    animation_rate: f32,
+    active_layer_index: u32,
+};
+
+struct N1InternalStageUniforms {
+    layer_index: u32,
+    state_changed_at: vec2u,
 };
 
 struct N1InternalViewer {
@@ -101,7 +108,7 @@ const n1_internal_stroke_flag_pending_erase: u32 = 1u;
 @group(2) @binding(5) var<uniform> n1_internal_spatial: N1InternalSpatialMetadata;
 @group(3) @binding(0) var n1_internal_previous_image: texture_2d<f32>;
 @group(3) @binding(1) var n1_internal_previous_sampler: sampler;
-@group(3) @binding(2) var<uniform> n1_internal_layer_index: u32;
+@group(3) @binding(2) var<uniform> n1_internal_stage: N1InternalStageUniforms;
 
 @vertex
 fn n1_internal_fullscreen_vertex_main(@builtin(vertex_index) vertex_index: u32) -> @builtin(position) vec4f {
@@ -111,7 +118,11 @@ fn n1_internal_fullscreen_vertex_main(@builtin(vertex_index) vertex_index: u32) 
     return vec4f(1.0, 1.0, 0.0, 1.0);
 }
 
-fn n1_layer_index() -> u32 { return n1_internal_layer_index; }
+fn n1_active_layer_index() -> u32 { return n1_internal_scene.active_layer_index; }
+fn n1_layer_state_changed_at() -> vec2u { return n1_internal_stage.state_changed_at; }
+fn n1_animation_rate() -> f32 { return n1_internal_scene.animation_rate; }
+
+fn n1_layer_index() -> u32 { return n1_internal_stage.layer_index; }
 
 fn n1_previous_color(pixel_position: vec2f) -> vec4f {
     let dimensions = textureDimensions(n1_internal_previous_image);

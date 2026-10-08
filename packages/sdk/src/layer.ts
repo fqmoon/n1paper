@@ -168,7 +168,7 @@ export class Layer {
             this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf, layerColorBuf);
 
             stageIndexBuf = this.device.createBuffer({
-                size: 4,
+                size: 16,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
             this._stageIndexBuf = stageIndexBuf;
@@ -844,7 +844,7 @@ export class Layer {
     }
 
     /** Encode the complete accumulation through this Layer into persistTex. */
-    _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0): boolean {
+    _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0, stateChangedAtUs = 0): boolean {
         this._assertAlive();
         if (!this.persistTex) return false;
 
@@ -863,7 +863,7 @@ export class Layer {
             this._stageBindGroup = this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf);
             this._stageInputTexture = previousTexture;
         }
-        this.device.queue.writeBuffer(this._stageIndexBuf, 0, new Uint32Array([layerIndex]));
+        this.device.queue.writeBuffer(this._stageIndexBuf, 0, new Uint32Array([layerIndex, 0, stateChangedAtUs >>> 0, Math.floor(stateChangedAtUs / 0x1_0000_0000) >>> 0]));
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
         renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup);
         try {

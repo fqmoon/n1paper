@@ -361,17 +361,24 @@ export class N1Paper {
     if (typeof frameRate !== 'number' || Number.isNaN(frameRate) || frameRate < 0) {
       throw new RangeError('animation frameRate must be a non-negative number or Infinity');
     }
+    const previousRate = this._getEffectiveAnimationRate();
     this._animationFrameRate = frameRate;
     this._syncContinuousRenderSource();
+    if (previousRate !== this._getEffectiveAnimationRate()) {
+      this.invalidateFrom(0);
+      this.requestRender();
+    }
   }
 
-  /** Freeze animation at the last successful output; real time is independent. */
+  /** Freeze the animation clock and request a final static-state frame. */
   private _pauseAnimation(): void {
     this._assertAnimationControl();
     if (this._animationClock.paused) return;
     this._freezeAnimationTime();
     this._animationClock.paused = true;
     this._syncContinuousRenderSource();
+    this.invalidateFrom(0);
+    this.requestRender();
   }
 
   /** A null anchor also protects a newly selected, not-yet-rendered position. */
@@ -473,7 +480,7 @@ export class N1Paper {
         this._assertReplacement(replacement);
       }
     }
-    manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0]);
+    manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0], 0);
   }
 
   private _beginReplacement(releaseCandidates: () => void): PaperReplacement {
@@ -562,6 +569,13 @@ export class N1Paper {
     if (index !== -1) this.invalidateFrom(index);
   }
 
+  /** Shader playback configuration, independent of continuous-source eligibility. */
+  private _getEffectiveAnimationRate(): number {
+    if (this._animationClock.paused || this._animationFrameRate === 0) return 0;
+    if (this._animationFrameRate === Infinity) return -1;
+    return Math.max(2 ** -149, Math.min(3.4028234663852886e38, this._animationFrameRate));
+  }
+
   private _canPlayAnimation(): boolean {
     return !this.destroyed
       && !this._deviceLostInfo
@@ -630,10 +644,11 @@ export class N1Paper {
 
   private _addLayer(index = this._layerManager.layers.length): PaperLayer {
     this._assertIdle();
+    const previousActiveIndex = this._layerManager.activeIndex;
     const { id, layer } = this._layerManager.add(index);
     const paperLayer = this._createPaperLayer(id, layer);
     this._paperLayers.set(id, paperLayer);
-    this.invalidateFrom(index);
+    this.invalidateFrom(previousActiveIndex === this._layerManager.activeIndex ? index : 0);
     this._syncDynamicLayerState();
     this.requestRender(); this._dispatchEvent('contentchange', 'layeradd');
     return paperLayer;
@@ -679,7 +694,7 @@ export class N1Paper {
         throw error;
       }
       candidate = null; // The manager now owns the independent runtime Layer.
-      this.invalidateFrom(insertIndex);
+      this.invalidateFrom(0);
       this._syncDynamicLayerState();
       this.requestRender();
       this._dispatchEvent('contentchange', 'layerduplicate');
@@ -694,10 +709,12 @@ export class N1Paper {
     const id = this._requireCurrentPaperLayer(layer);
     const wasActive = id === this._layerManager.activeId;
     const index = this._layerManager.ids.indexOf(id);
+    const previousActiveIndex = this._layerManager.activeIndex;
     const removed = this._layerManager.remove(id);
     this._paperLayers.delete(id); this._invalidatePaperLayer(id); this._paperLayerStates.delete(id);
     // Removing the top Layer still needs a valid top texture to present.
-    this.invalidateFrom(Math.min(index, this._layerManager.layers.length - 1));
+    this.invalidateFrom(wasActive || previousActiveIndex !== this._layerManager.activeIndex
+      ? 0 : Math.min(index, this._layerManager.layers.length - 1));
     this._syncDynamicLayerState();
     removed.layer.destroy(); this.requestRender(); this._dispatchEvent('contentchange', 'layerremove');
     if (wasActive) this._dispatchEvent('viewchange', 'layerremove');
@@ -706,9 +723,10 @@ export class N1Paper {
     this._assertIdle();
     const id = this._requireCurrentPaperLayer(layer);
     const oldIndex = this._layerManager.ids.indexOf(id);
+    const previousActiveIndex = this._layerManager.activeIndex;
     const changed = this._layerManager.move(id, index);
     if (!changed) return false;
-    this.invalidateFrom(Math.min(oldIndex, index));
+    this.invalidateFrom(previousActiveIndex === this._layerManager.activeIndex ? Math.min(oldIndex, index) : 0);
     this._syncDynamicLayerState();
     this.requestRender(); this._dispatchEvent('contentchange', 'layerreorder'); return true;
   }
@@ -717,6 +735,7 @@ export class N1Paper {
     const id = this._requireCurrentPaperLayer(layer);
     const previousId = this._layerManager.activeId;
     this._layerManager.setActiveId(id);
+    if (previousId !== id) this.invalidateFrom(0);
     this.requestRender();
     if (previousId !== id) this._dispatchEvent('viewchange', 'layeractive');
   }
@@ -1066,7 +1085,8 @@ export class N1Paper {
       const realTimeUs = Date.now() * 1000;
       const animationTimeUs = this._getAnimationTime(rafTimestamp);
       const encodeTime = (timeUs: number): [number, number] => [timeUs >>> 0, Math.floor(timeUs / 0x1_0000_0000) >>> 0];
-      const result = this._compositor.render(encodeTime(realTimeUs), encodeTime(animationTimeUs));
+      const result = this._compositor.render(encodeTime(realTimeUs), encodeTime(animationTimeUs),
+        this._layerManager.activeIndex, this._getEffectiveAnimationRate());
       if (result === 'incomplete') {
         this._notifyListeners({ type: 'rendererror', source: 'renderer', error: new Error('Paper frame composition did not complete') });
       }

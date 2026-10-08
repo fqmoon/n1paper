@@ -251,7 +251,7 @@ test('reorder / insert / remove 使用最早受影响索引，并跟随新顺序
   expect(paper._compositor.contentDirtyFrom).toBe(paper.layers.items.length - 1);
 });
 
-test('复制后从实际插入位置重建，并在随后的 move 中保持正确物理 stage index', async () => {
+test('复制激活后从零重建，并在随后的 move 中保持正确物理 stage index', async () => {
   const { paper, layers } = paperWithLayers(['L0', 'L1', 'L2']);
   paper._renderOnce(100, RenderFrameReason.Ordinary);
   clearCalls(layers);
@@ -266,10 +266,10 @@ test('复制后从实际插入位置重建，并在随后的 move 中保持正�
   const copy = await paper.layers.duplicate(paper.layers.items[1]);
   const duplicate = paper._layerManager.layers[2];
   expect(duplicate.imported).toBe('L1');
-  expect(paper._compositor.contentDirtyFrom).toBe(2);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
   paper._renderOnce(101, RenderFrameReason.Ordinary);
-  expect(layers[0].fullCalls).toEqual([]);
-  expect(layers[1].fullCalls).toEqual([]);
+  expect(layers[0].fullCalls).toEqual([[baseTexture, 0]]);
+  expect(layers[1].fullCalls).toEqual([[layers[0].persistTex, 1]]);
   expect(duplicate.fullCalls).toEqual([[layers[1].persistTex, 2]]);
   expect(layers[2].fullCalls).toEqual([[duplicate.persistTex, 3]]);
   expect(renderer.endFrame).toHaveBeenCalledWith(layers[2].persistTex);
@@ -292,6 +292,7 @@ test('删除唯一的动画 Layer 释放 continuous source 并用新的顶层输
   layers[2].animationEnabled = true;
   paper._syncDynamicLayerState();
   paper.animation.setFrameRate(30);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
   paper.layers.remove(paper.layers.items[2]);
   expect(source.release).toHaveBeenCalledOnce();
   expect(paper._compositor.animationDirtyFrom).toBeNull();
@@ -385,7 +386,7 @@ test('真实时间与零起点动画独立，定位保留旧输出', () => {
   expect(paper._compositor.getOutput()).toBe(output);
   expect(output.animationTimeUs).not.toBe(frozen);
   paper._renderOnce(200, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1]);
+  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1], 0, 0);
   expect(frames.at(-1).animationTimeUs).toBe(frozen);
   paper.invalidateFrom(0);
   realNow.mockReturnValue(1700000000999);
@@ -489,8 +490,8 @@ test('pause/resume 保留 FPS、冻结实际帧，恢复不补算间隔且重复
     expect(paper._animationFrameRate).toBe(30);
     expect(paper._continuousRenderSource).toBeNull();
     expect(paper._compositor.getOutput()).toBe(output);
-    expect(paper._compositor.contentDirtyFrom).toBeNull();
-    expect(paper.requestRender).toHaveBeenCalledTimes(requests);
+    expect(paper._compositor.contentDirtyFrom).toBe(0);
+    expect(paper.requestRender).toHaveBeenCalledTimes(requests + 1);
     expect(renderer.endFrame).toHaveBeenCalledTimes(submits);
     paper._renderOnce(10000, RenderFrameReason.Ordinary);
     expect(paper._compositor.getOutput().animationTimeUs).toBe(157456);
@@ -578,7 +579,7 @@ test('动画时间不影响 scheduler 30 FPS 使用真实 RAF 时钟判断', () 
     const output = paper._compositor.getOutput();
     paper.animation.pause();
     expect(paper._continuousRenderSource).toBeNull();
-    expect(pending.size).toBe(0);
+    expect(pending.size).toBe(1);
     expect(paper._compositor.getOutput()).toBe(output);
     expect(renderer.beginFrame).toHaveBeenCalledTimes(2);
 
@@ -613,4 +614,49 @@ test('resume 保留零 FPS，非动画 Layer 不创建持续 source，播放时�
     paper._renderOnce(5000, RenderFrameReason.Ordinary);
     expect(paper._compositor.getOutput().animationTimeUs).toBe(500);
   } finally { paper.destroy(); }
+});
+
+
+test('激活切换和激活下标变化使底层缓存失效，重复激活保留时间', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+  paper.layers.activate(paper.layers.items[2]);
+  const timestamp = paper._layerManager.entries[2].stateChangedAtUs;
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  expect(layers.every((layer) => layer.fullCalls.length === 1)).toBe(true);
+  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([2, 0]);
+  clearCalls(layers);
+  paper.layers.activate(paper.layers.active);
+  expect(paper._layerManager.entries[2].stateChangedAtUs).toBe(timestamp);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  paper.layers.move(paper.layers.items[1], 2);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  paper.layers.add(1);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  paper._renderOnce(103, RenderFrameReason.Ordinary);
+  paper.layers.remove(paper.layers.items[1]);
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+});
+
+test('暂停与零帧率提交静态状态，正帧率和不限帧率不依赖动画声明', () => {
+  const { paper } = paperWithLayers(['static']);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  for (const [fps, expected] of [[30, 30], [Infinity, -1], [0, 0], [24, 24]]) {
+    paper.animation.setFrameRate(fps);
+    expect(paper._compositor.contentDirtyFrom).toBe(0);
+    paper._renderOnce(101, RenderFrameReason.Ordinary);
+    expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0, expected]);
+    expect(paper._continuousRenderSource).toBeNull();
+  }
+  paper.animation.pause();
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0, 0]);
+  const requests = paper.requestRender.mock.calls.length;
+  paper.animation.pause();
+  expect(paper.requestRender).toHaveBeenCalledTimes(requests);
+  paper.animation.resume();
+  paper._renderOnce(103, RenderFrameReason.Ordinary);
+  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0, 24]);
 });

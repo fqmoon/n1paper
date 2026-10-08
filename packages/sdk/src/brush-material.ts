@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import defaultWgslSource from './stroke.wgsl?raw';
-import { SHADER_API_VERSION } from './shader-abi.js';
+import { scanShaderAnimationDirective, SHADER_API_VERSION } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic } from './shader-abi.js';
 
 export interface BrushMaterialDefinitionUpdate {
@@ -78,7 +78,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         shaderApiVersion: SHADER_API_VERSION,
         shaderSource: DEFAULT_WGSL_SOURCE,
         shaderCompilationDiagnostics: Object.freeze([]),
-        animationEnabled: false,
+        animationEnabled: scanShaderAnimationDirective(DEFAULT_WGSL_SOURCE).animationEnabled,
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
