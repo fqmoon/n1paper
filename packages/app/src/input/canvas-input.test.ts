@@ -68,6 +68,28 @@ beforeEach(() => {
 
 afterEach(() => input.destroy());
 
+test('cancels native canvas touch gestures while keeping pointer drawing active', () => {
+  canvas.dispatchEvent(event('pointerdown'));
+  const touchStart = new TouchEvent('touchstart', { bubbles: true, cancelable: true });
+  canvas.dispatchEvent(touchStart);
+  canvas.dispatchEvent(event('pointermove', { offsetX: 40, timeStamp: 110 }));
+  canvas.dispatchEvent(event('pointerup'));
+
+  expect(touchStart.defaultPrevented).toBe(true);
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+
+  const outsideTouch = new TouchEvent('touchstart', { bubbles: true, cancelable: true });
+  document.body.dispatchEvent(outsideTouch);
+  expect(outsideTouch.defaultPrevented).toBe(false);
+
+  input.destroy();
+  const detachedTouch = new TouchEvent('touchstart', { cancelable: true });
+  canvas.dispatchEvent(detachedTouch);
+  expect(detachedTouch.defaultPrevented).toBe(false);
+});
+
 test('ignores movement and release when the pointerdown was consumed before Canvas input', () => {
   const consumePress = (press: Event) => {
     press.preventDefault();

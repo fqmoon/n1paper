@@ -22,6 +22,7 @@ export class CanvasInput {
     pointercancel: (event: PointerEvent) => void;
     wheel: (event: WheelEvent) => void;
     contextmenu: (event: MouseEvent) => void;
+    touchstart: (event: TouchEvent) => void;
     keydown: (event: KeyboardEvent) => void;
     keyup: (event: KeyboardEvent) => void;
     blur: () => void;
@@ -63,6 +64,7 @@ export class CanvasInput {
       pointercancel: (event) => this._onPointerEnd(event, 'cancel'),
       wheel: (event) => this._onWheel(event),
       contextmenu: (event) => event.preventDefault(),
+      touchstart: (event) => event.preventDefault(),
       keydown: (event) => this._onKeyDown(event),
       keyup: (event) => this._onKeyUp(event),
       blur: () => this._reset(),
@@ -72,6 +74,9 @@ export class CanvasInput {
     }
     canvas.addEventListener('wheel', this._listeners.wheel, { passive: false });
     canvas.addEventListener('contextmenu', this._listeners.contextmenu);
+    // iOS tap-and-hold can show the selection loupe despite user-select: none.
+    // Cancel native touch gestures here; drawing and transforms use Pointer Events.
+    canvas.addEventListener('touchstart', this._listeners.touchstart, { passive: false });
     windowTarget.addEventListener('keydown', this._listeners.keydown);
     windowTarget.addEventListener('keyup', this._listeners.keyup);
     windowTarget.addEventListener('blur', this._listeners.blur);
@@ -198,6 +203,7 @@ export class CanvasInput {
     }
     this._canvas.removeEventListener('wheel', this._listeners.wheel);
     this._canvas.removeEventListener('contextmenu', this._listeners.contextmenu);
+    this._canvas.removeEventListener('touchstart', this._listeners.touchstart);
     this._windowTarget.removeEventListener('keydown', this._listeners.keydown);
     this._windowTarget.removeEventListener('keyup', this._listeners.keyup);
     this._windowTarget.removeEventListener('blur', this._listeners.blur);
