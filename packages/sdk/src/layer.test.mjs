@@ -45,7 +45,9 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 `;
 
 // Exercises stale API metadata with source that still compiles against the current ABI.
-const STORED_ANIMATED_SHADER = `// @n1paper animation on
+const STORED_ANIMATED_SHADER = `// @n1paper param begin
+// animation on
+// @n1paper param end
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let previous = n1_previous_color(position.xy);
@@ -331,17 +333,37 @@ test('Layer 非法 Erase 输入不 mark、不更新 GPU，也不改变已有 seg
     }
 });
 
-test('文件头 animation directive 只扫描连续精确的 n1paper 行', () => {
+test('参数区间支持任意位置并逐行校验声明与边界', () => {
+    const begin = '// @n1paper param begin';
+    const end = '// @n1paper param end';
+    const block = (body) => `${begin}\n${body}\n${end}`;
     const cases = [
-        ['// @n1paper animation on', true, 0],
-        ['// @n1paper animation off', false, 0],
+        [block('// animation on'), true, 0],
+        [block('// animation off'), false, 0],
         ['fn main() {}', false, 0],
-        ['// @n1paper animation on\n\n// @n1paper animation off', true, 0],
-        ['// @n1paper animation on\n// ordinary comment\n// @n1paper animation off', true, 0],
-        ['// @n1paper animation on\nenable f16\n// @n1paper animation off', true, 0],
-        ['// @n1paper animation ON', false, 1],
-        ['// @n1paper animation maybe', false, 1],
-        ['// @n1paper animation on\n// @n1paper animation off', false, 1],
+        [block(''), false, 0],
+        [`// license\nfn main() {}\n${block('// animation on')}\n// ordinary comment`, true, 0],
+        [block('\n \t\n//\n// \t\n// animation on\n'), true, 0],
+        [block('// animation on').replaceAll('\n', '\r\n'), true, 0],
+        [block('// animation ON'), false, 1],
+        [block('// animation maybe'), false, 1],
+        [block('// unknown on'), false, 1],
+        [block('// ordinary comment'), false, 1],
+        [block('fn main() {}'), false, 1],
+        [block('// animation on\n// animation off'), false, 1],
+        [block('// animation on\n// animation on'), false, 1],
+        [block('// animation on\n// ordinary comment\n// unknown on'), false, 2],
+        [`${begin}\n// animation on`, false, 1],
+        [end, false, 1],
+        [`${block('')}\n${block('')}`, false, 1],
+        [`${begin}\n${begin}\n${end}\n${end}`, false, 2],
+        [block('// animation on '), false, 1],
+        [block(' // animation on'), false, 1],
+        [` ${begin}\n${end}`, false, 2],
+        [`${begin}\n${end} `, false, 2],
+        ['// @n1paper animation on', false, 1],
+        ['// @n1paper animation off', false, 1],
+        [`// animation on\n${block('')}`, false, 0],
     ];
 
     for (const [source, animationEnabled, diagnosticCount] of cases) {
@@ -350,8 +372,12 @@ test('文件头 animation directive 只扫描连续精确的 n1paper 行', () =>
         expect(result.diagnostics).toHaveLength(diagnosticCount);
     }
 
-    expect(scanShaderAnimationDirective('// @n1paper animation on\n// @n1paper animation off').diagnostics[0].message)
+    expect(scanShaderAnimationDirective(block('// animation on\n// animation off')).diagnostics[0].message)
         .toContain('Duplicate');
+    expect(scanShaderAnimationDirective(`// license\n${block('// animation on\n// invalid')}`).diagnostics[0])
+        .toMatchObject({ line: 4, column: 1 });
+    expect(scanShaderAnimationDirective(`// license\n${begin}\n// animation on`).diagnostics[0])
+        .toMatchObject({ line: 2, column: 1 });
 });
 
 test('Layer Color validates u32, updates its uniform, and notifies Paper', () => {
@@ -452,12 +478,12 @@ test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终�
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const material = layer.getBrushMaterial();
 
-    await material.setShaderSource('// @n1paper animation on\nvalid shader');
+    await material.setShaderSource('// @n1paper param begin\n// animation on\n// @n1paper param end\nvalid shader');
     expect(layer._isAnimationEnabled()).toBe(true);
 
     let releaseCandidate;
     mockRenderer.getStrokePipeline = () => new Promise((resolve) => { releaseCandidate = resolve; });
-    const pending = material.setShaderSource('// @n1paper animation off\npending shader');
+    const pending = material.setShaderSource('// @n1paper param begin\n// animation off\n// @n1paper param end\npending shader');
     await Promise.resolve();
     expect(layer._isAnimationEnabled()).toBe(true);
     releaseCandidate({ shaderSource: 'pending shader' });
@@ -466,7 +492,7 @@ test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终�
 
     const gpuDiagnostics = [{ line: null, column: null, message: 'pipeline rejected' }];
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(gpuDiagnostics); };
-    await expect(material.setShaderSource('// @n1paper animation on\ngpu fallback')).resolves.toBeUndefined();
+    await expect(material.setShaderSource('// @n1paper param begin\n// animation on\n// @n1paper param end\ngpu fallback')).resolves.toBeUndefined();
     expect(layer._isAnimationEnabled()).toBe(false);
     expect(material.isUsingFallbackPipeline()).toBe(true);
     expect(material.getShaderCompilationDiagnostics()).toEqual(gpuDiagnostics);
@@ -477,7 +503,7 @@ test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终�
 test('Layer 将无效 animation directive 作为可恢复 fallback，并保留诊断', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const material = layer.getBrushMaterial();
-    const invalidSource = '// @n1paper animation on\n// @n1paper animation off\nshader';
+    const invalidSource = '// @n1paper param begin\n// animation on\n// animation off\n// @n1paper param end\nshader';
 
     await expect(material.setShaderSource(invalidSource)).resolves.toBeUndefined();
     expect(material.getShaderSource()).toBe(invalidSource);
@@ -946,7 +972,9 @@ test('旧 Shader API 文件按 v8 编译成功并保留版本 warning', async ()
 });
 
 test('旧 n1_time 不提供 alias，旧版本仍尝试编译并保留源码与 fallback', async () => {
-    const shader = `// @n1paper animation on
+    const shader = `// @n1paper param begin
+// animation on
+// @n1paper param end
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(f32(n1_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
 }`;

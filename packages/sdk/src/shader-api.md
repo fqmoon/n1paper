@@ -172,20 +172,26 @@ previous image 只含前面图层的本次累计结果，不是当前图层上�
 
 ## 编写动画
 
-持续动画需要在源码**第一行**写入下列指令，前面不要放空行、缩进或其他注释：
+特殊参数通过 `// @n1paper param begin` 和 `// @n1paper param end` 界定的区间声明，可以放在源码任意位置，包括协议头、注释或代码之后。开启持续动画：
 
 ```text
-// @n1paper animation on
+// @n1paper param begin
+// animation on
+// @n1paper param end
 ```
 
-不声明时默认为关闭；也可使用 `// @n1paper animation off`。只能声明一次。仅调用时间函数不会自动启用持续刷新。
+每份源码最多允许一个参数区间，不能嵌套，begin/end 必须配对。区间内每行都要解析，允许空行、仅有空白字符的行，以及 `//` 后仅有空白字符的行（含单独的 `//`）；其他行必须是有效参数声明。普通注释、WGSL 代码、未知参数、非法值与重复参数都会报错。
+
+边界行与参数行精确匹配，不允许缩进、额外空格或尾随注释，支持 LF / CRLF。不声明 `animation` 时默认为关闭；也可在区间内使用 `// animation off`。旧的 `// @n1paper animation on/off` 格式不再支持，会报错。仅调用时间函数不会自动启用持续刷新。
 
 `n1_animation_time()` 返回从 0 开始的动画时间，以微秒计，`x` 为低 32 位，`y` 为高 32 位。转换为秒可使用 `f32(time.y) * 4294.967296 + f32(time.x) * 0.000001`；由于 `f32` 精度有限，长时间运行后细微时间变化的精度会下降。
 
 下面的完整示例使用图层颜色覆盖一层轻微的呼吸效果：
 
 ```wgsl
-// @n1paper animation on
+// @n1paper param begin
+// animation on
+// @n1paper param end
 
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {

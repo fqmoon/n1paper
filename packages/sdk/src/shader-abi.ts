@@ -17,32 +17,57 @@ export interface ShaderCompilationDiagnostic {
 export interface ShaderAnimationDirective {
     /** Whether the source requests a continuous animation frame. */
     animationEnabled: boolean;
-    /** Recoverable file-header directive diagnostics. */
+    /** Recoverable parameter-block diagnostics. */
     diagnostics: readonly ShaderCompilationDiagnostic[];
 }
 
 const INVALID_ANIMATION_DIRECTIVE_MESSAGE =
-    'Invalid @n1paper animation directive; expected exactly "// @n1paper animation on" or "// @n1paper animation off".';
+    'Invalid shader parameter; expected exactly "// animation on" or "// animation off".';
 const DUPLICATE_ANIMATION_DIRECTIVE_MESSAGE =
     'Duplicate @n1paper animation directive; only one animation declaration is allowed.';
 
 /**
- * Reads only the contiguous n1paper directive block at the source beginning.
- * A non-directive line ends the block, while malformed n1paper directives are
- * recoverable candidate errors so the source can remain available to the UI.
+ * Reads at most one begin/end parameter block anywhere in the source.
+ * Malformed blocks are recoverable candidate errors so the source remains
+ * available to the UI.
  */
 export function scanShaderAnimationDirective(source: string): ShaderAnimationDirective {
     const diagnostics: ShaderCompilationDiagnostic[] = [];
     let animationEnabled = false;
     let hasAnimationDirective = false;
+    let hasBlock = false;
+    let beginLine: number | null = null;
     const lines = source.split('\n');
+    const report = (line: number, message: string) => {
+        diagnostics.push({ line, column: 1, message });
+    };
 
     for (let index = 0; index < lines.length; index += 1) {
         const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
-        if (!line.startsWith('// @n1paper')) break;
-        if (!(line === '// @n1paper' || line.startsWith('// @n1paper '))) break;
+        if (line === '// @n1paper param begin') {
+            if (beginLine !== null) {
+                report(index + 1, 'Nested @n1paper parameter blocks are not allowed.');
+            } else {
+                if (hasBlock) report(index + 1, 'Duplicate @n1paper parameter block; only one block is allowed.');
+                hasBlock = true;
+                beginLine = index + 1;
+            }
+            continue;
+        }
+        if (line === '// @n1paper param end') {
+            if (beginLine === null) report(index + 1, 'Unexpected @n1paper param end without a matching begin.');
+            beginLine = null;
+            continue;
+        }
+        if (beginLine === null) {
+            if (/^\s*\/\/\s*@n1paper\b/.test(line)) {
+                report(index + 1, 'Invalid @n1paper directive; expected exactly "// @n1paper param begin" or "// @n1paper param end".');
+            }
+            continue;
+        }
+        if (/^\s*$/.test(line) || /^\/\/\s*$/.test(line)) continue;
 
-        const isAnimationDirective = line === '// @n1paper animation on' || line === '// @n1paper animation off';
+        const isAnimationDirective = line === '// animation on' || line === '// animation off';
         if (!isAnimationDirective) {
             diagnostics.push({
                 line: index + 1,
@@ -61,8 +86,10 @@ export function scanShaderAnimationDirective(source: string): ShaderAnimationDir
             continue;
         }
         hasAnimationDirective = true;
-        animationEnabled = line === '// @n1paper animation on';
+        animationEnabled = line === '// animation on';
     }
+
+    if (beginLine !== null) report(beginLine, 'Missing @n1paper param end for this parameter block.');
 
     return {
         animationEnabled: diagnostics.length === 0 && animationEnabled,
