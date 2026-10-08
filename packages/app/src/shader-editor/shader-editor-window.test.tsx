@@ -6,6 +6,7 @@ import { act, useState } from 'react';
 import { page } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
 
 import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { ShaderTemplateLibraryDialog } from '@/template-library';
@@ -103,16 +104,15 @@ test('shows the Shader API documentation in a help panel', () => {
   const help = document.querySelector<HTMLElement>('[aria-label="Shader API 帮助"]')!;
   expect(help.hidden).toBe(true);
 
-  act(() => Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '帮助')!.click());
+  const helpButton = document.querySelector<HTMLButtonElement>('button[aria-controls="shader-abi-help"]')!;
+  act(() => helpButton.click());
 
   expect(help.hidden).toBe(false);
-  expect(help.textContent).toContain('Shader API v8');
-  expect(help.textContent).toContain('内部 fullscreen vertex stage');
-  expect(help.textContent).toContain('完整累计颜色');
-  expect(help.textContent).toContain('n1_previous_color(pixel_position: vec2f)');
-  expect(help.textContent).toContain('n1_sample_previous(uv: vec2f)');
-  expect(help.textContent).toContain('n1_real_time()');
-  expect(help.textContent).toContain('n1_animation_time()');
+  expect(shaderApiDocumentation.trim()).not.toBe('');
+  expect(help.querySelector('pre')?.textContent).toBe(shaderApiDocumentation);
+
+  act(() => helpButton.click());
+  expect(help.hidden).toBe(true);
 });
 
 test('rejects outside presses with visual feedback instead of requesting a close', () => {
