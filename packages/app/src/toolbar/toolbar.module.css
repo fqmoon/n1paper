@@ -305,39 +305,61 @@
 .brushControl input[type='number'] { width: 5rem; box-sizing: border-box; padding: 0.35rem; border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 6px; }
 .shaderActions { display: flex; align-items: center; height: 2rem; gap: 0.5rem; }
 
+.layerPopoverAction,
+.layerPopoverDelete,
 .shaderEditButton,
-.shaderTemplateButton {
+.shaderTemplateButton,
+.layerColorTrigger,
+.layerColorClose {
+  display: flex;
   box-sizing: border-box;
-  height: 100%;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0.5rem;
+  border: 1px solid transparent;
   border-radius: 7px;
-  background: rgba(0, 0, 0, 0.04);
-  color: #222;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.shaderTemplateButton {
-  display: grid;
-  flex: 1;
-  padding: 0;
-  place-items: center;
+  font-size: 0.8125rem;
   font-weight: 400;
-  letter-spacing: 0.18em;
+  transition: background-color var(--motion-fast) ease, opacity var(--motion-fast) ease;
 }
 
-.shaderEditButton {
-  display: grid;
-  flex: none;
-  width: 2rem;
-  padding: 0;
-  place-items: center;
+.layerPopoverAction:focus-visible,
+.layerPopoverDelete:focus-visible,
+.shaderEditButton:focus-visible,
+.shaderTemplateButton:focus-visible,
+.layerColorTrigger:focus-visible,
+.layerColorClose:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
 }
 
-.shaderEditButton:hover,
-.shaderTemplateButton:hover { background: rgba(0, 0, 0, 0.09); }
+.layerPopoverAction:disabled,
+.layerPopoverDelete:disabled,
+.shaderEditButton:disabled,
+.shaderTemplateButton:disabled,
+.layerColorTrigger:disabled,
+.layerColorClose:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.shaderEditButton,
+.shaderTemplateButton {
+  height: 100%;
+  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.shaderTemplateButton { flex: 1; }
+.shaderEditButton { flex: none; width: 2rem; padding: 0; }
+
+.shaderEditButton:hover:not(:disabled),
+.shaderTemplateButton:hover:not(:disabled) { background: rgba(0, 0, 0, 0.09); }
 
 .shaderEditButton svg { display: block; }
 
@@ -358,18 +380,19 @@
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.layerPopover[data-closed] { opacity: 0; transform: scale(0.97) translateY(4px); }
-.layerPopover[data-open] { opacity: 1; transform: scale(1) translateY(0); }
+.layerPopover[data-closed],
+.layerColorPopover[data-closed] { opacity: 0; transform: scale(0.97) translateY(4px); }
+.layerPopover[data-open],
+.layerColorPopover[data-open] { opacity: 1; transform: scale(1) translateY(0); }
 
 .layerPopoverTitle { margin: 0 0 0.75rem; font-size: 0.875rem; }
 .layerColorPositioner { z-index: 450; outline: none; }
 .layerColorHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
 .layerColorTitle { margin: 0; font-size: 0.875rem; }
-.layerColorClose { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.layerColorClose:hover { background: rgba(0, 0, 0, 0.06); }
-.layerColorTrigger { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; margin-bottom: 0.75rem; padding: 0.4rem; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.layerColorClose { flex: none; width: 2rem; height: 2rem; padding: 0; }
+.layerColorClose:hover:not(:disabled) { background: rgba(0, 0, 0, 0.04); }
+.layerColorTrigger { justify-content: space-between; gap: 0.75rem; width: 100%; margin-bottom: 0.75rem; border-color: rgba(0, 0, 0, 0.12); }
 .layerColorTrigger:hover:not(:disabled) { background: rgba(0, 0, 0, 0.04); }
-.layerColorTrigger:disabled { opacity: 0.45; cursor: not-allowed; }
 .layerColorSwatch { flex: none; width: 1.5rem; height: 1.5rem; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 4px; background-color: #fff; background-image: conic-gradient(#ddd 25%, transparent 0 50%, #ddd 0 75%, transparent 0); background-size: 0.75rem 0.75rem; }
 .layerColorSwatch > span { display: block; width: 100%; height: 100%; }
 .layerColorControl { display: grid; gap: 0.75rem; }
@@ -386,32 +409,13 @@
   background: rgba(0, 0, 0, 0.1);
 }
 
-.layerPopoverAction { width: 100%; margin-top: 0.4rem; justify-content: flex-start; }
+.layerPopoverAction,
+.layerPopoverDelete { width: 100%; justify-content: flex-start; text-align: left; }
+.layerPopoverAction + .layerPopoverAction { margin-top: 0.4rem; }
+.layerPopoverAction:hover:not(:disabled) { background: rgba(0, 0, 0, 0.04); }
 .layerPopoverError { margin-top: 0.5rem; color: #b42318; font-size: 0.8rem; }
-
-.layerPopoverDelete {
-  display: flex;
-  width: 100%;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #b42318;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
+.layerPopoverDelete { color: #b42318; font-weight: 600; }
 .layerPopoverDelete:hover:not(:disabled) { background: rgba(180, 35, 24, 0.08); }
-
-.layerPopoverDelete:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 
 .layerRail button.layerActive,
 .layerRail button.layerActive:hover {
