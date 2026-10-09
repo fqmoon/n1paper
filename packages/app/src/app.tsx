@@ -226,18 +226,18 @@ export function App({
   const [paperLoadState, setPaperLoadState] = useState<PaperLoadState>('loading');
   const [deviceLost, setDeviceLost] = useState(false);
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
-  const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
-  useEffect(() => { setLayerPopoverOpen(false); }, [paper]);
+  const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'brush' | null>(null);
+  useEffect(() => { setOpenToolPopover(null); }, [paper, paperLoadState, deviceLost]);
   useEffect(() => {
-    if (!canvas || !layerPopoverOpen) return;
+    if (!canvas || !openToolPopover) return;
     const onCanvasPointerDown = (event: PointerEvent) => {
-      setLayerPopoverOpen(false);
+      setOpenToolPopover(null);
       event.preventDefault();
       event.stopImmediatePropagation();
     };
     canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
     return () => canvas.removeEventListener('pointerdown', onCanvasPointerDown, { capture: true });
-  }, [canvas, layerPopoverOpen]);
+  }, [canvas, openToolPopover]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [shaderFallbackLayerNumbers, setShaderFallbackLayerNumbers] = useState<readonly number[]>([]);
@@ -322,8 +322,12 @@ export function App({
 
   const isPaperReady = () => !deviceLostRef.current && paperLoadStateRef.current === 'ready';
 
+  const templateLibraryFocusRef = useRef<HTMLElement | null>(null);
+  const brushTrigger = () => document.querySelector<HTMLButtonElement>('[aria-label="画笔"]');
   const openTemplateLibrary = () => {
     if (!isPaperReady()) return;
+    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    templateLibraryFocusRef.current = origin?.closest('[data-slot="brush-popover"]') ? brushTrigger() : origin;
     setTemplateLibraryOpen(true);
   };
   const closeTemplateLibrary = () => {
@@ -847,15 +851,18 @@ export function App({
               positionWindowMs={positionSmoothingWindowMs(positionSmoothingStrength)}
               speedWindowMs={speedSmoothingWindowMs(speedSmoothingStrength)}
               canInteract={isPaperReady}
+              onBeforeMaterialMutation={() => inputRef.current?.endActiveStroke()}
+              brushPopoverOpen={openToolPopover === 'brush'}
+              onBrushPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'brush' : current === 'brush' ? null : current)}
+              onEditShader={openShaderWindow}
+              onOpenTemplateLibrary={openTemplateLibrary}
             />
             {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
               paper={paper}
-              popoverOpen={layerPopoverOpen}
-              onPopoverOpenChange={setLayerPopoverOpen}
+              popoverOpen={openToolPopover === 'layer'}
+              onPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
               onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
               onClearLayer={() => { paper.clearLayer(); }}
-              onEditShader={openShaderWindow}
-              onOpenTemplateLibrary={openTemplateLibrary}
             />}
             {paperLoadState === 'failed' && !deviceLost && (
               <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
@@ -913,6 +920,7 @@ export function App({
         resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
         wasmUrl={wasmUrl}
         open={templateLibraryOpen}
+        finalFocus={() => templateLibraryFocusRef.current?.isConnected ? templateLibraryFocusRef.current : brushTrigger()}
         onOpenChange={(open) => {
           if (!open) closeTemplateLibrary();
         }}
@@ -926,6 +934,7 @@ export function App({
       {paperLoadState === 'ready' && !deviceLost && shaderTarget && (
         <ShaderEditorSessionWindow
           session={shaderSession}
+          finalFocus={brushTrigger}
           shaderApiVersion={shaderBindingRef.current?.material.getShaderApiVersion()}
           usingFallbackPipeline={shaderUsesFallbackPipeline}
           shaderCompilationDiagnostics={shaderCompilationDiagnostics}

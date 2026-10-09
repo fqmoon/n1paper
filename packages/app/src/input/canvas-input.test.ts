@@ -90,16 +90,15 @@ test('cancels native canvas touch gestures while keeping pointer drawing active'
   expect(detachedTouch.defaultPrevented).toBe(false);
 });
 
-test('ignores movement and release when the pointerdown was consumed before Canvas input', () => {
+test.each(['mouse', 'touch', 'pen'].flatMap((pointerType) => ['pointerup', 'pointercancel'].map((endType) => ({ pointerType, endType }))))('ignores a consumed $pointerType operation through $endType and accepts the next pointer', ({ pointerType, endType }) => {
   const consumePress = (press: Event) => {
     press.preventDefault();
     press.stopImmediatePropagation();
   };
   canvas.addEventListener('pointerdown', consumePress, { capture: true, once: true });
-  canvas.dispatchEvent(event('pointerdown'));
-  canvas.dispatchEvent(event('pointermove', { offsetX: 40 }));
-  canvas.dispatchEvent(event('pointerup', { offsetX: 60 }));
-  canvas.dispatchEvent(event('pointercancel'));
+  canvas.dispatchEvent(event('pointerdown', { pointerType }));
+  canvas.dispatchEvent(event('pointermove', { pointerType, offsetX: 40 }));
+  canvas.dispatchEvent(event(endType, { pointerType, offsetX: 60 }));
 
   expect(paper.beginStroke).not.toHaveBeenCalled();
   expect(paper.addStrokePoint).not.toHaveBeenCalled();
@@ -109,7 +108,7 @@ test('ignores movement and release when the pointerdown was consumed before Canv
   expect(paper.transformView).not.toHaveBeenCalled();
   expect(canvas.setPointerCapture).not.toHaveBeenCalled();
 
-  canvas.dispatchEvent(event('pointerdown'));
+  canvas.dispatchEvent(event('pointerdown', { pointerType }));
   canvas.dispatchEvent(event('pointerup'));
   expect(paper.beginStroke).toHaveBeenCalledOnce();
   expect(paper.endStroke).toHaveBeenCalledOnce();
@@ -604,4 +603,23 @@ test.each([0, 20])('locks position smoothing until the next stroke (initial wind
   expect(initialWindowMs === 0 ? nextY : currentY).toBeGreaterThan(-0.02);
   canvas.dispatchEvent(event('pointerdown', { button: 2, pointerType: 'mouse' }));
   expect(getPositionWindowMs).toHaveBeenCalledTimes(2); // Erase bypasses the setting.
+});
+
+test('a different pointer can draw while the consumed pointer finishes', () => {
+  canvas.addEventListener('pointerdown', (press) => {
+    press.preventDefault();
+    press.stopImmediatePropagation();
+  }, { capture: true, once: true });
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 1 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 2 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 1, offsetX: 80 }));
+  canvas.dispatchEvent(event('pointercancel', { pointerId: 1 }));
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
+  expect(paper.cancelStroke).not.toHaveBeenCalled();
+  canvas.dispatchEvent(event('pointermove', { pointerId: 2, offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 2 }));
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+  expect(captured.size).toBe(0);
 });

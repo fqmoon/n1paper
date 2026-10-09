@@ -136,12 +136,15 @@ function createToolbarCallbacks() {
 type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
 
 function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: ToolbarCallbacks; activeTool?: ToolType }) {
-  const [layerPopoverOpen, setLayerPopoverOpen] = useState(false);
+  const [openPopover, setOpenPopover] = useState<'layer' | 'brush' | null>(null);
   const [eraserWidth, setEraserWidth] = useState(3);
   const eraserWidthRef = useRef(3);
   return <>
     <Toolbar
       {...callbacks}
+      brushPopoverOpen={openPopover === 'brush'}
+      onBrushPopoverOpenChange={(open) => setOpenPopover((current) => open ? 'brush' : current === 'brush' ? null : current)}
+      canInteract={() => true}
       activeTool={activeTool}
       eraserWidth={eraserWidth}
       getEraserWidth={() => eraserWidthRef.current}
@@ -153,12 +156,10 @@ function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: Toolbar
     />
     <LayerRail
       paper={paper}
-      popoverOpen={layerPopoverOpen}
-      onPopoverOpenChange={setLayerPopoverOpen}
+      popoverOpen={openPopover === 'layer'}
+      onPopoverOpenChange={(open) => setOpenPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
       onClearLayer={callbacks.onClearLayer}
       onBeforeLayerMutation={callbacks.onBeforeLayerMutation}
-      onEditShader={callbacks.onEditShader}
-      onOpenTemplateLibrary={callbacks.onOpenTemplateLibrary}
     />
   </>;
 }
@@ -483,11 +484,14 @@ test('selects inactive Draw without side effects', () => {
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 });
 
-test('repeated active tool click is a no-op without triggering commands', () => {
+test('repeated active Brush click toggles its panel while active Erase remains a no-op', () => {
   const callbacks = createToolbar('draw');
   const draw = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
   act(() => draw.click());
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull();
+  act(() => draw.click());
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 
   act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
@@ -497,14 +501,14 @@ test('repeated active tool click is a no-op without triggering commands', () => 
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 });
 
-test('opens the shared Shader template library from the Layer Popover and closes it', () => {
+test('opens the shared Shader template library from the Brush Popover and closes it', () => {
   const callbacks = createToolbar();
-  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
+  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
 
   act(() => activeLayer.click());
   const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '模板库')!;
   expect(templateButton).toBeDefined();
-  expect(templateButton.closest('[data-slot="layer-popover"]')).not.toBeNull();
+  expect(templateButton.closest('[data-slot="brush-popover"]')).not.toBeNull();
   const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="Edit WGSL"]')!;
   expect(editButton.parentElement).toBe(templateButton.parentElement);
   expect(document.body.textContent).not.toContain('Save as Template');
@@ -512,24 +516,24 @@ test('opens the shared Shader template library from the Layer Popover and closes
 
   act(() => templateButton.click());
   expect(callbacks.onOpenTemplateLibrary).toHaveBeenCalledOnce();
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
-test('opens the active Layer Shader Editor from its icon-only control and closes the popover', () => {
+test('opens the active Layer Shader Editor from the Brush icon-only control and closes the popover', () => {
   const callbacks = createToolbar();
-  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
+  const activeLayer = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
 
   act(() => activeLayer.click());
   const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="Edit WGSL"]')!;
   const templateButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === '模板库')!;
   expect(editButton.textContent?.trim()).toBe('');
   expect(editButton.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  expect(editButton.closest('[data-slot="layer-popover"]')).not.toBeNull();
+  expect(editButton.closest('[data-slot="brush-popover"]')).not.toBeNull();
   expect(editButton.parentElement).toBe(templateButton.parentElement);
 
   act(() => editButton.click());
   expect(callbacks.onEditShader).toHaveBeenCalledOnce();
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
 });
 
 test('edits active Layer baseWidth directly in Draw Context', () => {
@@ -762,4 +766,62 @@ test('renders undo and redo as icon-only accessible controls', () => {
   expect(undo.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   expect(redo.textContent?.trim()).toBe('');
   expect(redo.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('Brush selection, panel toggling, Erase selection and Layer panels share one lifecycle', () => {
+  const callbacks = createToolbar('erase');
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  const erase = document.querySelector<HTMLButtonElement>('[aria-label="橡皮擦"]')!;
+  const panel = () => document.querySelector('[data-slot="brush-popover"][data-open]');
+  const chevron = draw.querySelector<SVGElement>('svg.lucide-chevron-down[aria-hidden="true"]')!;
+  expect(chevron).not.toBeNull();
+  expect(draw.querySelector('svg.lucide-chevron-up')).toBeNull();
+  act(() => draw.click());
+  expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('draw');
+  expect(panel()).toBeNull();
+  act(() => reactRoot!.render(<ToolbarHarness callbacks={callbacks} activeTool="draw" />));
+  act(() => draw.click());
+  expect(panel()).not.toBeNull();
+  expect(draw.getAttribute('aria-expanded')).toBe('true');
+  expect(draw.querySelector('svg.lucide-chevron-up[aria-hidden="true"]')).not.toBeNull();
+  expect(draw.querySelector('svg.lucide-chevron-down')).toBeNull();
+  act(() => erase.click());
+  expect(panel()).toBeNull();
+  expect(draw.querySelector('svg.lucide-chevron-down[aria-hidden="true"]')).not.toBeNull();
+  expect(draw.querySelector('svg.lucide-chevron-up')).toBeNull();
+  expect(callbacks.onSelectTool).toHaveBeenLastCalledWith('erase');
+  act(() => draw.click());
+  expect(panel()).not.toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="图层 1"]')!.click());
+  expect(panel()).toBeNull();
+  const layerPanel = document.querySelector('[data-slot="layer-popover"][data-open]')!;
+  expect(layerPanel).not.toBeNull();
+  expect(layerPanel.querySelector('[aria-label="编辑图层颜色"]')).toBeNull();
+  expect(layerPanel.querySelector('[aria-label="Edit WGSL"]')).toBeNull();
+  expect(layerPanel.textContent).not.toContain('模板库');
+});
+
+test.each([360, 1024])('Brush and color panels remain reachable without resizing the %spx Toolbar', async (width) => {
+  await page.viewport(width, 800);
+  createToolbar();
+  const toolbar = document.querySelector<HTMLElement>('[role="toolbar"]')!;
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  const before = toolbar.getBoundingClientRect();
+  expectHitTarget(draw);
+  act(() => draw.click());
+  const popup = document.querySelector<HTMLElement>('[data-slot="brush-popover"][data-open]')!;
+  await vi.waitFor(() => expect(popup.getBoundingClientRect().width).toBeGreaterThan(0));
+  expect(toolbar.getBoundingClientRect().width).toBe(before.width);
+  expect(toolbar.getBoundingClientRect().height).toBe(before.height);
+  for (const button of popup.querySelectorAll<HTMLButtonElement>('button')) expectHitTarget(button);
+  act(() => popup.querySelector<HTMLButtonElement>('[aria-label="编辑图层颜色"]')!.click());
+  const color = document.querySelector<HTMLElement>('[data-slot="layer-color-popover"][data-open]')!;
+  await vi.waitFor(() => expect(color.getBoundingClientRect().width).toBeGreaterThan(0));
+  const rect = color.getBoundingClientRect();
+  expect(rect.left).toBeGreaterThanOrEqual(0);
+  expect(rect.right).toBeLessThanOrEqual(width);
+  expect(rect.top).toBeGreaterThanOrEqual(0);
+  expect(rect.bottom).toBeLessThanOrEqual(800);
+  expectHitTarget(color.querySelector<HTMLInputElement>('[aria-label="Layer Color"]')!);
+  expectHitTarget(color.querySelector<HTMLElement>('[aria-label="Alpha"]')!);
 });

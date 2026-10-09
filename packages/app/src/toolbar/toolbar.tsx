@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import clsx from 'clsx';
-import { Eraser, PencilSparkles, Redo2, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eraser, PencilSparkles, Redo2, Undo2 } from 'lucide-react';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
 import type { LayerStripPaper } from './layer-rail';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
+import { BrushPopover } from './brush-popover';
 
 /**
  * Required SDK contract for per-layer brush and layer settings.
@@ -22,6 +24,12 @@ export interface ToolbarPaper extends LayerStripPaper {
 
 export interface ToolbarProps {
   paper: ToolbarPaper;
+  brushPopoverOpen: boolean;
+  onBrushPopoverOpenChange(open: boolean): void;
+  canInteract(): boolean;
+  onBeforeMaterialMutation?(): void;
+  onEditShader?(): void;
+  onOpenTemplateLibrary?(): void;
   activeTool: ToolType;
   eraserWidth: number;
   getEraserWidth(): number;
@@ -62,6 +70,12 @@ function useToolbarSnapshot(paper: ToolbarPaper): void {
 
 export function Toolbar({
   paper,
+  brushPopoverOpen,
+  onBrushPopoverOpenChange,
+  canInteract,
+  onBeforeMaterialMutation,
+  onEditShader,
+  onOpenTemplateLibrary,
   activeTool,
   eraserWidth,
   getEraserWidth,
@@ -74,6 +88,7 @@ export function Toolbar({
   useToolbarSnapshot(paper);
   const brushWidth = activeLayerBrushWidth(paper);
   const activeLayerId = paper.layers.active.id;
+  const BrushChevron = brushPopoverOpen ? ChevronUp : ChevronDown;
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
@@ -89,18 +104,24 @@ export function Toolbar({
       <div className={styles.separator} aria-hidden="true" />
 
       <div className={styles.switchGroup} role="group" aria-label="绘图模式切换">
-        <button
-          className={clsx(styles.switchButton, activeTool === 'draw' && styles.switchActive)}
-          type="button"
-          aria-label="画笔"
-          title="画笔"
-          aria-pressed={activeTool === 'draw'}
-          onClick={() => {
-            if (activeTool !== 'draw') onSelectTool('draw');
-          }}
-        >
-          <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+        <BrushPopover paper={paper} open={brushPopoverOpen} onOpenChange={onBrushPopoverOpenChange} canInteract={canInteract} onBeforeMaterialMutation={onBeforeMaterialMutation} onEditShader={onEditShader} onOpenTemplateLibrary={onOpenTemplateLibrary}>
+          <PopoverPrimitive.Trigger
+            className={clsx(styles.switchButton, activeTool === 'draw' && styles.switchActive)}
+            type="button"
+            aria-label="画笔"
+            title="画笔"
+            aria-pressed={activeTool === 'draw'}
+            onClick={(event) => {
+              if (!canInteract() || activeTool !== 'draw') {
+                event.preventBaseUIHandler();
+                if (canInteract()) onSelectTool('draw');
+              }
+            }}
+          >
+            <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
+            <BrushChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
+          </PopoverPrimitive.Trigger>
+        </BrushPopover>
         <button
           className={clsx(styles.switchButton, activeTool === 'erase' && styles.switchActive)}
           type="button"
@@ -108,6 +129,8 @@ export function Toolbar({
           title="橡皮擦"
           aria-pressed={activeTool === 'erase'}
           onClick={() => {
+            if (!canInteract()) return;
+            onBrushPopoverOpenChange(false);
             if (activeTool !== 'erase') onSelectTool('erase');
           }}
         >

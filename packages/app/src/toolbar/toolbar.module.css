@@ -78,6 +78,8 @@
   transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
+.brushChevron { flex: none; margin-left: 4px; pointer-events: none; }
+
 .switchButton:hover {
   transform: none;
   border-color: transparent;

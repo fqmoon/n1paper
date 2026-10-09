@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
-import { hexToU32RGBA } from 'n1paper';
 import { Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
@@ -39,10 +38,6 @@ export interface LayerStripPaper {
   removeEventListener(type: PaperEventType, listener: () => void): void;
 }
 
-function layerColorToHex(color: number): string {
-  return `#${color.toString(16).padStart(8, '0')}`;
-}
-
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -53,11 +48,9 @@ export interface LayerStripProps {
   onPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation?(): void;
   onClearLayer?(): void;
-  onEditShader?(): void;
-  onOpenTemplateLibrary?(): void;
 }
 
-export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onClearLayer, onEditShader, onOpenTemplateLibrary }: LayerStripProps) {
+export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onClearLayer }: LayerStripProps) {
   const popoverActionsRef = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const duplicateRef = useRef(false);
@@ -77,7 +70,6 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     viewLinked: paper.viewLinked,
     layers: paper.layers.items.map((layer) => [layer.id, layer.enabled]),
     activeId: paper.layers.active.id,
-    activeColor: paper.layers.active.getColor(),
   }), [paper]);
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const layers = paper.layers.items;
@@ -180,8 +172,6 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
       enabled={activeLayer.enabled}
       pending={duplicating}
       error={error}
-      color={layerColorToHex(activeLayer.getColor())}
-      onColorChange={(color) => runMutation(() => activeLayer.setColor(hexToU32RGBA(color)))}
       onToggleEnabled={() => runMutation(() => activeLayer.setEnabled(!activeLayer.enabled))}
       onDuplicate={() => { void duplicateActiveLayer(); }}
       onDelete={() => { if (layers.length > 1 && !duplicateRef.current) setConfirmation({ action: 'delete', paper, layer: activeLayer }); }}
@@ -191,8 +181,6 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
         if (!open && confirmation) return;
         onPopoverOpenChange(open);
       }}
-      onEditShader={onEditShader}
-      onOpenTemplateLibrary={onOpenTemplateLibrary}
     >
       <div className={styles.layerRail} role="group" aria-label="图层列表">
         <button

@@ -47,6 +47,7 @@ export interface ShaderEditorWindowProps {
   onDraftChange(draft: string): void;
   onApply(source: string): void | Promise<void>;
   onRequestClose(): boolean;
+  finalFocus?: DialogPrimitive.Popup.Props['finalFocus'];
   /** Opens the application-owned shared template library; this view owns no library. */
   onOpenTemplateLibrary?(): void;
   /** Starts the name flow with a snapshot captured synchronously from the active draft. */
@@ -81,6 +82,7 @@ export function ShaderEditorWindow({
   onDraftChange,
   onApply,
   onRequestClose,
+  finalFocus,
   onOpenTemplateLibrary,
   onSaveTemplate,
 }: ShaderEditorWindowProps) {
@@ -155,6 +157,7 @@ export function ShaderEditorWindow({
     >
       <DialogContent
         ref={modalRef}
+        finalFocus={finalFocus}
         open
         backdropClassName={styles.backdrop}
         backdropDataSlot="shader-editor-backdrop"

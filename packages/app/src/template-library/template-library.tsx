@@ -414,6 +414,7 @@ export function ShaderTemplateLibrary({
 export interface ShaderTemplateLibraryDialogProps extends ShaderTemplateLibraryProps {
   open: boolean;
   onOpenChange(open: boolean): void;
+  finalFocus?: DialogPrimitive.Popup.Props['finalFocus'];
   /** Enables an independent preview session using the App's existing WASM asset. */
   wasmUrl?: string;
 }
@@ -423,6 +424,7 @@ export function ShaderTemplateLibraryDialog({
   open,
   onOpenChange,
   wasmUrl,
+  finalFocus,
   ...libraryProps
 }: ShaderTemplateLibraryDialogProps) {
   const [previews, setPreviews] = useState<TemplatePreviewController | undefined>();
@@ -448,7 +450,7 @@ export function ShaderTemplateLibraryDialog({
   useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogContent open={open} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="模板库">
+      <DialogContent open={open} finalFocus={finalFocus} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="模板库">
         <header className={styles.libraryHeader}>
           <DialogPrimitive.Title className={styles.libraryTitle}>模板库</DialogPrimitive.Title>
           <button className={styles.libraryClose} type="button" aria-label="关闭模板库" onClick={() => onOpenChange(false)}>
