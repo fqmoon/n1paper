@@ -226,7 +226,7 @@ export function App({
   const [paperLoadState, setPaperLoadState] = useState<PaperLoadState>('loading');
   const [deviceLost, setDeviceLost] = useState(false);
   const [deviceLostSaveState, setDeviceLostSaveState] = useState<DeviceLostSaveState | null>(null);
-  const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'brush' | null>(null);
+  const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'brush' | 'eraser' | null>(null);
   useEffect(() => { setOpenToolPopover(null); }, [paper, paperLoadState, deviceLost]);
   useEffect(() => {
     if (!canvas || !openToolPopover) return;
@@ -852,6 +852,10 @@ export function App({
               speedWindowMs={speedSmoothingWindowMs(speedSmoothingStrength)}
               canInteract={isPaperReady}
               onBeforeMaterialMutation={() => inputRef.current?.endActiveStroke()}
+              eraserPopoverOpen={openToolPopover === 'eraser'}
+              onEraserPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'eraser' : current === 'eraser' ? null : current)}
+              onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
+              onClearLayer={() => { paper?.clearLayer(); }}
               brushPopoverOpen={openToolPopover === 'brush'}
               onBrushPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'brush' : current === 'brush' ? null : current)}
               onEditShader={openShaderWindow}
@@ -862,7 +866,6 @@ export function App({
               popoverOpen={openToolPopover === 'layer'}
               onPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
               onBeforeLayerMutation={() => inputRef.current?.endActiveStroke()}
-              onClearLayer={() => { paper.clearLayer(); }}
             />}
             {paperLoadState === 'failed' && !deviceLost && (
               <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">

@@ -23,7 +23,6 @@ interface LayerPopoverProps {
   onToggleEnabled(): void;
   onDuplicate(): void;
   onDelete(): void;
-  onClearLayer?(): void;
   onOpenChange(open: boolean): void;
 }
 
@@ -44,7 +43,6 @@ export function LayerPopover({
   onToggleEnabled,
   onDuplicate,
   onDelete,
-  onClearLayer,
   onOpenChange,
 }: LayerPopoverProps) {
   return (
@@ -69,14 +67,6 @@ export function LayerPopover({
             </button>
             {error && <div className={styles.layerPopoverError} role="alert">{error}</div>}
             <div className={styles.layerPopoverDivider} />
-            {onClearLayer && <button
-              className={styles.layerPopoverDelete}
-              type="button"
-              disabled={pending}
-              onClick={onClearLayer}
-            >
-              清空图层
-            </button>}
             <button
               className={styles.layerPopoverDelete}
               type="button"

@@ -47,16 +47,15 @@ export interface LayerStripProps {
   popoverOpen: boolean;
   onPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation?(): void;
-  onClearLayer?(): void;
 }
 
-export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, onClearLayer }: LayerStripProps) {
+export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation }: LayerStripProps) {
   const popoverActionsRef = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const duplicateRef = useRef(false);
   const [duplicating, setDuplicating] = useState(false);
   const [error, setError] = useState('');
-  const [confirmation, setConfirmation] = useState<{ action: 'delete' | 'clear'; paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
 
   const subscribe = useCallback((onStoreChange: () => void) => {
     paper.addEventListener('contentchange', onStoreChange);
@@ -119,10 +118,6 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     setConfirmation(null);
     if (confirmation.paper !== paper || paper.layers.active !== confirmation.layer
       || !paper.layers.items.includes(confirmation.layer) || duplicateRef.current) return;
-    if (confirmation.action === 'clear') {
-      if (onClearLayer) runMutation(onClearLayer);
-      return;
-    }
     if (paper.layers.items.length <= 1) return;
     runMutation(() => {
       // Commit the closed state before forcing unmount; finish both before the next paint.
@@ -174,8 +169,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
       error={error}
       onToggleEnabled={() => runMutation(() => activeLayer.setEnabled(!activeLayer.enabled))}
       onDuplicate={() => { void duplicateActiveLayer(); }}
-      onDelete={() => { if (layers.length > 1 && !duplicateRef.current) setConfirmation({ action: 'delete', paper, layer: activeLayer }); }}
-      onClearLayer={onClearLayer ? () => { if (!duplicateRef.current) setConfirmation({ action: 'clear', paper, layer: activeLayer }); } : undefined}
+      onDelete={() => { if (layers.length > 1 && !duplicateRef.current) setConfirmation({ paper, layer: activeLayer }); }}
       onOpenChange={(open) => {
         // Focus moves into the confirmation without dismissing its originating panel.
         if (!open && confirmation) return;
@@ -231,12 +225,12 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
       <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
         <AlertDialogContent finalFocus={() => activeButtonRef.current}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation?.action === 'delete' ? '删除当前图层？' : '清空当前图层？'}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmation?.action === 'delete' ? '此操作不可撤销！' : '将清空当前图层的全部笔画，此操作不可撤销！'}</AlertDialogDescription>
+            <AlertDialogTitle>删除当前图层？</AlertDialogTitle>
+            <AlertDialogDescription>此操作不可撤销！</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={confirmLayerAction}>{confirmation?.action === 'delete' ? '删除' : '清空'}</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={confirmLayerAction}>删除</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

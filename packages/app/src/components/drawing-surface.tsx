@@ -15,6 +15,10 @@ interface DrawingSurfaceProps {
   positionWindowMs: number;
   canInteract(): boolean;
   onBeforeMaterialMutation(): void;
+  eraserPopoverOpen: boolean;
+  onEraserPopoverOpenChange(open: boolean): void;
+  onBeforeLayerMutation(): void;
+  onClearLayer(): void;
   brushPopoverOpen: boolean;
   onBrushPopoverOpenChange(open: boolean): void;
   onEditShader(): void;
@@ -22,7 +26,7 @@ interface DrawingSurfaceProps {
 }
 
 /** Keep mounted across Paper transitions so the selected tool survives them. */
-export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract, onBeforeMaterialMutation, brushPopoverOpen, onBrushPopoverOpenChange, onEditShader, onOpenTemplateLibrary }, ref) {
+export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract, onBeforeMaterialMutation, eraserPopoverOpen, onEraserPopoverOpenChange, onBeforeLayerMutation, onClearLayer, brushPopoverOpen, onBrushPopoverOpenChange, onEditShader, onOpenTemplateLibrary }, ref) {
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [eraserWidth, setEraserWidth] = useState(() => new Brush().baseWidth * 1000);
   // WidthControl reads accepted writes synchronously, before React renders them.
@@ -41,6 +45,10 @@ export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfacePr
     />
     {paper && <Toolbar
       paper={paper}
+      eraserPopoverOpen={eraserPopoverOpen}
+      onEraserPopoverOpenChange={onEraserPopoverOpenChange}
+      onBeforeLayerMutation={onBeforeLayerMutation}
+      onClearLayer={onClearLayer}
       brushPopoverOpen={brushPopoverOpen}
       onBrushPopoverOpenChange={onBrushPopoverOpenChange}
       canInteract={canInteract}

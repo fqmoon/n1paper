@@ -135,16 +135,18 @@ function createToolbarCallbacks() {
 
 type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
 
-function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: ToolbarCallbacks; activeTool?: ToolType }) {
-  const [openPopover, setOpenPopover] = useState<'layer' | 'brush' | null>(null);
+function ToolbarHarness({ callbacks, activeTool = 'draw', canInteract = () => true }: { callbacks: ToolbarCallbacks; activeTool?: ToolType; canInteract?: () => boolean }) {
+  const [openPopover, setOpenPopover] = useState<'layer' | 'brush' | 'eraser' | null>(null);
   const [eraserWidth, setEraserWidth] = useState(3);
   const eraserWidthRef = useRef(3);
   return <>
     <Toolbar
       {...callbacks}
+      eraserPopoverOpen={openPopover === 'eraser'}
+      onEraserPopoverOpenChange={(open) => setOpenPopover((current) => open ? 'eraser' : current === 'eraser' ? null : current)}
       brushPopoverOpen={openPopover === 'brush'}
       onBrushPopoverOpenChange={(open) => setOpenPopover((current) => open ? 'brush' : current === 'brush' ? null : current)}
-      canInteract={() => true}
+      canInteract={canInteract}
       activeTool={activeTool}
       eraserWidth={eraserWidth}
       getEraserWidth={() => eraserWidthRef.current}
@@ -158,7 +160,6 @@ function ToolbarHarness({ callbacks, activeTool = 'draw' }: { callbacks: Toolbar
       paper={paper}
       popoverOpen={openPopover === 'layer'}
       onPopoverOpenChange={(open) => setOpenPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
-      onClearLayer={callbacks.onClearLayer}
       onBeforeLayerMutation={callbacks.onBeforeLayerMutation}
     />
   </>;
@@ -484,7 +485,7 @@ test('selects inactive Draw without side effects', () => {
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 });
 
-test('repeated active Brush click toggles its panel while active Erase remains a no-op', () => {
+test('repeated active tool clicks toggle their panels', () => {
   const callbacks = createToolbar('draw');
   const draw = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
   act(() => draw.click());
@@ -497,6 +498,9 @@ test('repeated active Brush click toggles its panel while active Erase remains a
   act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
   const erase = document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
   act(() => erase.click());
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).not.toBeNull();
+  act(() => erase.click());
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).toBeNull();
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
   expect(callbacks.onClearLayer).not.toHaveBeenCalled();
 });
@@ -563,13 +567,16 @@ test('reflects active Layer width in Draw Context after switching layers', () =>
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
 });
 
-test.each(['draw', 'erase'] as const)('offers Clear Layer only in the Layer Popover in %s mode', (activeTool) => {
-  const callbacks = createToolbar(activeTool);
+test('offers Clear Layer only in the Eraser Popover', () => {
+  const callbacks = createToolbar('erase');
   const toolbar = document.querySelector('[role="toolbar"]')!;
   expect(Array.from(toolbar.querySelectorAll('button')).some((button) => button.textContent?.trim() === '清空图层')).toBe(false);
 
   act(() => document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!.click());
-  const popover = document.querySelector('[data-slot="layer-popover"][data-open]')!;
+  const layerPopover = document.querySelector('[data-slot="layer-popover"][data-open]')!;
+  expect(layerPopover.textContent).not.toContain('清空图层');
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
+  const popover = document.querySelector('[data-slot="eraser-popover"][data-open]')!;
   const clearButton = Array.from(popover.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '清空图层')!;
   expect(clearButton).not.toBeNull();
 
@@ -580,6 +587,66 @@ test.each(['draw', 'erase'] as const)('offers Clear Layer only in the Layer Popo
   expect(callbacks.onClearLayer).toHaveBeenCalledOnce();
   expect(callbacks.onBeforeLayerMutation.mock.invocationCallOrder[0]).toBeLessThan(callbacks.onClearLayer.mock.invocationCallOrder[0]);
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+});
+
+function requestClearLayer() {
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
+  act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="eraser-popover"][data-open] button'))
+    .find((button) => button.textContent === '清空图层')!.click());
+}
+
+test('selects inactive Erase before opening its panel and closes Brush', () => {
+  const callbacks = createToolbar();
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
+  expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('erase');
+  expect(document.querySelector('[data-slot="brush-popover"][data-open]')).toBeNull();
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).toBeNull();
+  act(() => reactRoot!.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).not.toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!.click());
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).toBeNull();
+});
+
+test('cancelling clear restores Eraser focus and leaves the panel open', async () => {
+  const callbacks = createToolbar('erase');
+  requestClearLayer();
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
+  expect(callbacks.onClearLayer).not.toHaveBeenCalled();
+  expect(callbacks.onBeforeLayerMutation).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).not.toBeNull();
+  await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('橡皮擦');
+});
+
+test.each(['layer', 'paper', 'pending'] as const)('invalidates clear confirmation after changing %s', (change) => {
+  const callbacks = createToolbar('erase');
+  requestClearLayer();
+  const staleConfirm = document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!;
+  if (change === 'layer') act(() => paper.layers.activate(fakeLayers[1]));
+  else act(() => reactRoot!.render(<ToolbarHarness callbacks={change === 'paper' ? { ...callbacks, paper: { ...paper } } : callbacks}
+    activeTool="erase" canInteract={() => change !== 'pending'} />));
+  expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
+  act(() => staleConfirm.click());
+  expect(callbacks.onClearLayer).not.toHaveBeenCalled();
+  expect(callbacks.onBeforeLayerMutation).not.toHaveBeenCalled();
+});
+
+test('reports clear errors in the Eraser panel and ends the stroke before clearing', () => {
+  const callbacks = createToolbar('erase');
+  callbacks.onClearLayer.mockImplementation(() => { throw new Error('Clear failed'); });
+  requestClearLayer();
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!.click());
+  expect(document.querySelector('[data-slot="eraser-popover"] [role="alert"]')?.textContent).toBe('Clear failed');
+  expect(callbacks.onBeforeLayerMutation.mock.invocationCallOrder[0]).toBeLessThan(callbacks.onClearLayer.mock.invocationCallOrder[0]);
+});
+
+test('blocks Eraser selection and opening while the Paper cannot interact', () => {
+  const callbacks = createToolbar();
+  act(() => reactRoot!.render(<ToolbarHarness callbacks={callbacks} canInteract={() => false} />));
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
+  expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).toBeNull();
 });
 
 test('erase remains selected after a Layer switch and keeps Erase Context', () => {
@@ -734,14 +801,14 @@ test('centers the entire toolbar and preserves its geometry across modes on narr
   }
 });
 
-test('keeps the selected mode white and the Layer clear command red', () => {
+test('keeps the selected mode white and the Eraser clear command red', () => {
   const callbacks = createToolbar();
   const selected = document.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
   expect(getComputedStyle(selected).backgroundColor).toBe('rgb(255, 255, 255)');
 
   act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
-  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!.click());
-  const clear = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="layer-popover"] button')).find((button) => button.textContent?.trim() === '清空图层')!;
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
+  const clear = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="eraser-popover"] button')).find((button) => button.textContent?.trim() === '清空图层')!;
   expect(getComputedStyle(clear).color).toBe('rgb(180, 35, 24)');
 });
 

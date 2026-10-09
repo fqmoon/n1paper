@@ -4,13 +4,14 @@
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import clsx from 'clsx';
 import { ChevronDown, ChevronUp, Eraser, PencilSparkles, Redo2, Undo2 } from 'lucide-react';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
 import type { LayerStripPaper } from './layer-rail';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
 import { BrushPopover } from './brush-popover';
+import { EraserPopover } from './eraser-popover';
 
 /**
  * Required SDK contract for per-layer brush and layer settings.
@@ -24,6 +25,10 @@ export interface ToolbarPaper extends LayerStripPaper {
 
 export interface ToolbarProps {
   paper: ToolbarPaper;
+  eraserPopoverOpen: boolean;
+  onEraserPopoverOpenChange(open: boolean): void;
+  onBeforeLayerMutation?(): void;
+  onClearLayer?(): void;
   brushPopoverOpen: boolean;
   onBrushPopoverOpenChange(open: boolean): void;
   canInteract(): boolean;
@@ -70,6 +75,10 @@ function useToolbarSnapshot(paper: ToolbarPaper): void {
 
 export function Toolbar({
   paper,
+  eraserPopoverOpen,
+  onEraserPopoverOpenChange,
+  onBeforeLayerMutation,
+  onClearLayer,
   brushPopoverOpen,
   onBrushPopoverOpenChange,
   canInteract,
@@ -88,6 +97,8 @@ export function Toolbar({
   useToolbarSnapshot(paper);
   const brushWidth = activeLayerBrushWidth(paper);
   const activeLayerId = paper.layers.active.id;
+  const eraserTriggerRef = useRef<HTMLButtonElement>(null);
+  const EraserChevron = eraserPopoverOpen ? ChevronUp : ChevronDown;
   const BrushChevron = brushPopoverOpen ? ChevronUp : ChevronDown;
 
   return (
@@ -114,7 +125,10 @@ export function Toolbar({
             onClick={(event) => {
               if (!canInteract() || activeTool !== 'draw') {
                 event.preventBaseUIHandler();
-                if (canInteract()) onSelectTool('draw');
+                if (canInteract()) {
+                  onEraserPopoverOpenChange(false);
+                  onSelectTool('draw');
+                }
               }
             }}
           >
@@ -122,20 +136,28 @@ export function Toolbar({
             <BrushChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
           </PopoverPrimitive.Trigger>
         </BrushPopover>
-        <button
-          className={clsx(styles.switchButton, activeTool === 'erase' && styles.switchActive)}
-          type="button"
-          aria-label="橡皮擦"
-          title="橡皮擦"
-          aria-pressed={activeTool === 'erase'}
-          onClick={() => {
-            if (!canInteract()) return;
-            onBrushPopoverOpenChange(false);
-            if (activeTool !== 'erase') onSelectTool('erase');
-          }}
-        >
-          <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+        <EraserPopover paper={paper} open={eraserPopoverOpen} onOpenChange={onEraserPopoverOpenChange} canInteract={canInteract} triggerRef={eraserTriggerRef} onBeforeLayerMutation={onBeforeLayerMutation} onClearLayer={onClearLayer}>
+          <PopoverPrimitive.Trigger
+            ref={eraserTriggerRef}
+            className={clsx(styles.switchButton, activeTool === 'erase' && styles.switchActive)}
+            type="button"
+            aria-label="橡皮擦"
+            title="橡皮擦"
+            aria-pressed={activeTool === 'erase'}
+            onClick={(event) => {
+              if (!canInteract() || activeTool !== 'erase') {
+                event.preventBaseUIHandler();
+                if (canInteract()) {
+                  onBrushPopoverOpenChange(false);
+                  onSelectTool('erase');
+                }
+              }
+            }}
+          >
+            <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
+            <EraserChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
+          </PopoverPrimitive.Trigger>
+        </EraserPopover>
       </div>
 
       <div className={styles.separator} aria-hidden="true" />

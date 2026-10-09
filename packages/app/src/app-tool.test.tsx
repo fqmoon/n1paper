@@ -170,6 +170,8 @@ vi.mock('./templates/shader-template-manager', () => ({
 vi.mock('./toolbar/toolbar', () => ({
   Toolbar: ({
     activeTool,
+    eraserPopoverOpen,
+    onEraserPopoverOpenChange,
     brushPopoverOpen,
     onBrushPopoverOpenChange,
     eraserWidth,
@@ -178,6 +180,8 @@ vi.mock('./toolbar/toolbar', () => ({
     onSelectTool,
   }: {
     activeTool: ToolType;
+    eraserPopoverOpen: boolean;
+    onEraserPopoverOpenChange(open: boolean): void;
     brushPopoverOpen: boolean;
     onBrushPopoverOpenChange(open: boolean): void;
     eraserWidth: number;
@@ -185,7 +189,8 @@ vi.mock('./toolbar/toolbar', () => ({
     onBrushWidthChange(width: number): void;
     onSelectTool(tool: ToolType): void;
   }) => (
-    <div data-testid="toolbar" data-popover-open={String(brushPopoverOpen)} data-active-tool={activeTool} data-eraser-width={eraserWidth}>
+    <div data-testid="toolbar" data-popover-open={String(brushPopoverOpen || eraserPopoverOpen)} data-active-tool={activeTool} data-eraser-width={eraserWidth}>
+      <button type="button" data-testid="open-eraser-popover" onClick={() => onEraserPopoverOpenChange(true)}>Open eraser popover</button>
       <button type="button" data-testid="open-brush-popover" onClick={() => onBrushPopoverOpenChange(true)}>Open brush popover</button>
       <button type="button" data-testid="close-brush-popover" onClick={() => onBrushPopoverOpenChange(false)}>Close brush popover</button>
       <button type="button" data-testid="select-draw" onClick={() => onSelectTool('draw')}>Draw</button>
@@ -357,7 +362,7 @@ function expectActiveTool(tool: ToolType) {
   if (toolbar) expect(toolbar.getAttribute('data-active-tool')).toBe(tool);
 }
 
-test.each(['layer', 'brush'].flatMap((panel) => ['touch', 'pen', 'mouse'].map((pointerType) => ({ panel, pointerType }))))('consumes the Canvas $pointerType press that closes the $panel Popover', async ({ panel, pointerType }) => {
+test.each(['layer', 'brush', 'eraser'].flatMap((panel) => ['touch', 'pen', 'mouse'].map((pointerType) => ({ panel, pointerType }))))('consumes the Canvas $pointerType press that closes the $panel Popover', async ({ panel, pointerType }) => {
   await renderReadyApp();
   const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
   const canvasInput = vi.fn();

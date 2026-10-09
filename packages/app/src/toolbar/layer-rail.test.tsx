@@ -54,17 +54,17 @@ function createPaper(count = 2): FakePaper {
   return paper;
 }
 
-function ControlledLayerRail({ paper, beforeMutation, onClearLayer }: { paper: LayerStripPaper; beforeMutation?: () => void; onClearLayer?: () => void }) {
+function ControlledLayerRail({ paper, beforeMutation }: { paper: LayerStripPaper; beforeMutation?: () => void }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
-  return <OverlayStackProvider><LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} onClearLayer={onClearLayer} /></OverlayStackProvider>;
+  return <OverlayStackProvider><LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} /></OverlayStackProvider>;
 }
 
-function createLayerRail(paper = createPaper(), beforeMutation?: () => void, options: { parent?: HTMLElement; onClearLayer?: () => void } = {}) {
+function createLayerRail(paper = createPaper(), beforeMutation?: () => void, options: { parent?: HTMLElement } = {}) {
   const root = document.createElement('div');
   (options.parent ?? document.body).append(root);
   act(() => {
     reactRoot = createRoot(root);
-    reactRoot.render(<ControlledLayerRail paper={paper} beforeMutation={beforeMutation} onClearLayer={options.onClearLayer} />);
+    reactRoot.render(<ControlledLayerRail paper={paper} beforeMutation={beforeMutation} />);
   });
   return { paper, root, strip: root.querySelector<HTMLElement>('[role="group"][aria-label="图层列表"]')! };
 }
@@ -369,7 +369,7 @@ test('LayerRail and LayerPopover fit and remain hittable on a 360px Canvas', asy
     </div>
   `;
   const canvas = document.querySelector<HTMLElement>('.canvas-area')!;
-  const { strip } = createLayerRail(createPaper(2), undefined, { parent: canvas, onClearLayer: vi.fn() });
+  const { strip } = createLayerRail(createPaper(2), undefined, { parent: canvas });
   const canvasRect = canvas.getBoundingClientRect();
   const rail = strip.getBoundingClientRect();
   expectWithinViewport(strip);
@@ -387,7 +387,6 @@ test('LayerRail and LayerPopover fit and remain hittable on a 360px Canvas', asy
   const layerControls = [
     layerPanel.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!,
     layerPanel.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!,
-    Array.from(layerPanel.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '清空图层')!,
     layerPanel.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!,
   ];
   layerControls.forEach(expectHitTarget);
@@ -531,25 +530,6 @@ test('rail pointer, long press and arrow keys no longer reorder layers', () => {
 function acceptLayerConfirmation() {
   act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-slot="alert-dialog-action"]')!.click());
 }
-
-test('clear confirmation cancels without a mutation and confirms exactly once', () => {
-  const clear = vi.fn();
-  const beforeMutation = vi.fn();
-  const { strip } = createLayerRail(createPaper(2), beforeMutation, { onClearLayer: clear });
-  act(() => layerButtons(strip)[0].click());
-  const requestClear = () => act(() => Array.from(openPopover()!.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '清空图层')!.click());
-  requestClear();
-  expect(clear).not.toHaveBeenCalled();
-  expect(beforeMutation).not.toHaveBeenCalled();
-  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
-  expect(clear).not.toHaveBeenCalled();
-  expect(beforeMutation).not.toHaveBeenCalled();
-  expect(openPopover()).not.toBeNull();
-  requestClear();
-  acceptLayerConfirmation();
-  expect(clear).toHaveBeenCalledOnce();
-  expect(beforeMutation).toHaveBeenCalledOnce();
-});
 
 test('invalidates a layer confirmation when activation changes', () => {
   const { strip, paper } = createLayerRail();
