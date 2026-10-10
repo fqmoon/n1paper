@@ -2,7 +2,6 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 // @n1paper param begin
-// n1_animation_continuous 1
 // n1_animation_layer_switch_time 0.3
 // @n1paper param end
 

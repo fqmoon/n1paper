@@ -3,6 +3,9 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
+const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
+
 vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
 vi.mock('./layer.ts', () => ({ Layer: class {} }));
 
@@ -30,7 +33,7 @@ function makeLayer(spec) {
     fullCalls: [],
     fullRebuildSucceeds: true,
     animationEnabled: false,
-    _isAnimationEnabled() { return this.animationEnabled; },
+    _getShaderParameters() { return this.shaderParameters ?? (this.animationEnabled ? continuousParameters : staticParameters); },
     _renderFullRebuild(previousTexture, layerIndex) {
       this.fullCalls.push([previousTexture, layerIndex]);
       if (!this.fullRebuildSucceeds) return false;

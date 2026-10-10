@@ -205,3 +205,39 @@ test('load 与 newPaper 成功首帧动画归零，保留暂停和 FPS 配置', 
     near(Array.from(pixels(await capture()).slice(0, 4)), [0, 0, 0, 255]);
   }
 });
+
+test('真实默认 Stroke 有限切层提交最终透明度后停止调度，截图保留稳定画面', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000000);
+  await create([{}, {}]);
+  const alpha = (bitmap) => {
+    const data = pixels(bitmap);
+    let max = 0;
+    for (let index = 3; index < data.length; index += 4) max = Math.max(max, data[index]);
+    return max;
+  };
+  await nextFrame(() => {
+    paper.beginStroke({ x: 0.25, y: -0.25, radius: 0.05 });
+    paper.endStroke();
+  });
+  expect(alpha(await capture())).toBe(255);
+  await nextFrame(() => paper.animation.setFrameRate(15));
+  await nextFrame(() => paper.layers.activate(paper.layers.items[1]));
+  // The fake Unix clock stays at the event time while actual RAF throttling runs.
+  expect(alpha(await capture())).toBe(255);
+  now.mockReturnValue(1000150);
+  await nextFrame(() => {});
+  expect(Math.abs(alpha(await capture()) - 179)).toBeLessThanOrEqual(2);
+  now.mockReturnValue(1000400);
+  await nextFrame(() => {});
+  expect(Math.abs(alpha(await capture()) - 102)).toBeLessThanOrEqual(2);
+  expect(paper._continuousRenderSource).toBeNull();
+  expect(paper._renderScheduler.hasPendingFrame).toBe(false);
+  const frames = vi.fn();
+  paper.addEventListener('frame', frames);
+  const position = paper.animation.getTime();
+  paper.requestRender();
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  expect(frames).not.toHaveBeenCalled();
+  expect(paper.animation.getTime()).toBe(position);
+  expect(Math.abs(alpha(await capture()) - 102)).toBeLessThanOrEqual(2);
+});

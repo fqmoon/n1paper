@@ -3,6 +3,9 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
+const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
+
 const runtime = vi.hoisted(() => ({
   rendererInit: vi.fn(),
   rendererDestroy: vi.fn(),
@@ -94,7 +97,7 @@ vi.mock('./layer.ts', () => ({
         },
       };
     }
-    _isAnimationEnabled() { return this.animationEnabled; }
+    _getShaderParameters() { return this.shaderParameters ?? (this.animationEnabled ? continuousParameters : staticParameters); }
     getBrush() { return this.brush; }
     setBrush(brush) { this.assertCanModify?.(); this.brush = brush; this.onBrushChange?.(); }
     getColor() { return this.color; }
@@ -266,7 +269,7 @@ function editor(count = 2) {
       return changed;
     },
     _renderFullRebuild: () => true,
-    _isAnimationEnabled() { return this.animationEnabled ?? false; },
+    _getShaderParameters() { return this.shaderParameters ?? (this.animationEnabled ? continuousParameters : staticParameters); },
     animationEnabled: false,
     destroy: () => {},
   });
@@ -806,7 +809,7 @@ test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {
 test('N1Paper 忽略布局收缩期间的零尺寸 resize', () => {
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });
   const renderer = { resize: vi.fn() };
-  const layers = [{ resize: vi.fn() }, { resize: vi.fn() }];
+  const layers = Array.from({ length: 2 }, () => ({ resize: vi.fn(), _getShaderParameters: () => staticParameters }));
   paper.renderer = renderer;
   installManager(paper, layers.map((layer, index) => ({ id: `layer-${index}`, layer })));
   paper.requestRender = vi.fn();

@@ -18,6 +18,8 @@ import {
 import { N1Paper } from './n1paper.ts';
 import { RenderFrameReason } from './render-scheduler.ts';
 
+const staticParameters = scanShaderParameters('').parameters;
+
 const WHITE_STAGE = `
 @fragment
 fn n1_fragment_main() -> @location(0) vec4f {
@@ -173,6 +175,7 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
     const stageIndex = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const layer = {
         persistTex,
+        _getShaderParameters() { return staticParameters; },
         _renderFullRebuild(previous, index) {
             device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters));
             const stage = renderer.createStageBindGroup(previous, stageIndex);
@@ -302,6 +305,7 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
                 persistTex, stageIndex,
                 pipeline: await renderer.getStrokePipeline(source),
                 calls: 0,
+                _getShaderParameters() { return staticParameters; },
                 _renderFullRebuild(previous, index) {
                     this.calls += 1;
                     device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters));
@@ -399,6 +403,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             const persistTex = createLayerTexture(device, width, height, format);
             layers.push({
                 persistTex,
+                _getShaderParameters() { return staticParameters; },
                 _renderFullRebuild(previous, layerIndex, timeUs) {
                     device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(layerIndex, timeUs, scanShaderParameters('').parameters));
                     const stage = renderer.createStageBindGroup(previous, stageIndex);

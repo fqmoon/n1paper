@@ -95,7 +95,7 @@ vi.mock('./layer.ts', () => ({
     eraseStrokes(_x, _y, _radius) { return false; }
     eraseEnd() { return false; }
     eraseCancel() { return false; }
-    _isAnimationEnabled() { return false; }
+    _getShaderParameters() { return this.brushMaterial._getShaderParameters(); }
     _renderFullRebuild() { return true; }
     resize() {}
     destroy() { this.destroyed = true; }

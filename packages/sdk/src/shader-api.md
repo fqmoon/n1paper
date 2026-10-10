@@ -172,7 +172,7 @@ previous image 只含前面图层的本次累计结果，不是当前图层上�
 
 ## 编写动画
 
-特殊参数通过 `// @n1paper param begin` 和 `// @n1paper param end` 界定的区间声明，可以放在源码任意位置，包括协议头、注释或代码之后。开启持续动画：
+持续变化的效果需要在 Shader 源码中声明持续动画；仅调用时间函数不会自动刷新画面。参数块可以放在源码任意位置，例如放在入口函数之前：
 
 ```text
 // @n1paper param begin
@@ -180,22 +180,18 @@ previous image 只含前面图层的本次累计结果，不是当前图层上�
 // @n1paper param end
 ```
 
-每份源码最多允许一个参数区间，不能嵌套，begin/end 必须配对。区间内每行都要解析，允许空行、仅有空白字符的行，以及 `//` 后仅有空白字符的行（含单独的 `//`）；其他行必须是有效参数声明。WGSL 代码、区块结构错误、已知参数的非法值与重复声明产生可恢复错误，保留源码并使用默认 Pipeline。未知参数仅产生 Warning，包含名称与源码行号，忽略该声明后继续处理其他参数；不因 Warning 使用 Fallback。
+每份源码只能有一个参数块，begin/end 必须配对。请按示例格式书写，每个参数独占一行，不加缩进、额外空格或尾随注释；块内可以留空行，不要放 WGSL 代码或重复声明同一参数。
 
-边界行与已知参数行精确匹配，不允许缩进、额外空格或尾随注释，支持 LF / CRLF。可配置参数由 SDK 明确注册，名称与同名 Shader API 函数一致，仅省略 `()`：
-
-| 参数 / API | 类型、默认值与单位 |
+| 参数 / API | 用法 |
 |---|---|
-| `n1_animation_continuous` / `n1_animation_continuous()` | bool；声明仅接受 `0/1`，默认 `0` |
-| `n1_animation_layer_switch_time` / `n1_animation_layer_switch_time()` | f32 秒；默认 `0.0`，0 禁用切层过渡 |
+| `n1_animation_continuous` / `n1_animation_continuous()` | 接受 `0/1`，默认 `0`；设为 `1` 让效果在播放期间持续刷新，函数返回 bool |
+| `n1_animation_layer_switch_time` / `n1_animation_layer_switch_time()` | 非负 f32 秒数，默认 `0.0`；声明切层后的过渡时长，`0` 禁用过渡刷新 |
 
-时长接受非负十进制与科学记数法，在解析时规范化为 f32，CPU 与 GPU 使用同一值。非有限值、负数、f32 溢出或正数下溢为 0 都是参数错误。不保证每个 `n1_*` API 都可配置，未知参数也不会自动创建可调用函数；调用不存在的函数仍会导致 WGSL 编译失败。
+时长可以使用十进制或科学记数法，例如 `0.3` 或 `3e-1`，数值必须能表示为有限的 f32；非零值不能小到转换后变成 0。只有表中的参数可以配置，其他 API 不支持通过参数块赋值。
 
-旧 `// animation on/off` 参数不兼容，按未知参数 Warning 忽略，不自动映射或迁移，原先声明的持续动画不再启用。旧的 `// @n1paper animation on/off` 区块外格式仍是结构错误。仅调用时间函数不会自动启用持续刷新。
+参数格式或数值错误会显示错误信息，在修正前使用默认 Shader；未知参数会显示 Warning，并被忽略。旧的 `animation on/off` 写法请替换为上面的参数块。
 
-`n1_animation_continuous()` 表示声明能力，不表示当前播放状态；播放配置使用 `n1_animation_rate()`。Material 的 `getShaderParameterWarnings()` 返回已应用源码的参数 Warning，`getShaderCompilationDiagnostics()` 只返回可恢复编译错误。
-
-当前阶段默认 Stroke Shader 同时声明 `n1_animation_continuous 1` 与 `n1_animation_layer_switch_time 0.3`，通过 API 获取时长；暂停、FPS 为 0 或时长为 0 时输出稳定透明度。只声明切层时长不会自动启动有限动画调度，有限播放和到期后停止调度将在后续阶段实现。Fallback 使用实际默认 Shader 的参数配置。
+`n1_animation_continuous()` 读取持续动画声明；判断是否暂停应使用 `n1_animation_rate()`。持续动画与切层过渡可以同时声明。若效果只在切层时变化，只需声明过渡时长，详见后面的“激活状态与过渡效果”。
 
 `n1_animation_time()` 返回从 0 开始的动画时间，以微秒计，`x` 为低 32 位，`y` 为高 32 位。转换为秒可使用 `f32(time.y) * 4294.967296 + f32(time.x) * 0.000001`；由于 `f32` 精度有限，长时间运行后细微时间变化的精度会下降。
 
@@ -240,8 +236,8 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 | `n1_layer_color()` | `vec4f`，当前图层的非预乘 RGBA |
 | `n1_active_layer_index()` | `u32`，当前激活图层在绘制顺序中的零基序号 |
 | `n1_layer_state_changed_at()` | `vec2u`，当前层最近一次激活/失活时间，Unix epoch 微秒低/高位 |
-| `n1_animation_continuous()` | `bool`，当前 Pipeline 声明的持续动画配置 |
-| `n1_animation_layer_switch_time()` | `f32`，当前 Pipeline 声明的切层时长，单位秒 |
+| `n1_animation_continuous()` | `bool`，当前 Shader 声明的持续动画配置 |
+| `n1_animation_layer_switch_time()` | `f32`，当前 Shader 声明的切层时长，单位秒 |
 | `n1_animation_rate()` | `f32`，配置 FPS；不限帧率为 `-1.0`，暂停或 FPS 为 0 时为 `0.0` |
 | `n1_layer_index()` | `u32`，当前图层在绘制顺序中的零基序号 |
 | `n1_previous_color(pixel_position: vec2f)` | `vec4f`，按像素坐标读取预乘 previous color |
@@ -264,15 +260,17 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 
 ## 激活状态与过渡效果
 
-SDK 提供当前激活层下标和每层最近一次激活状态变化时间。重排只改变下标，时间跟随 Layer 实例；重复激活不更新时间。新建、导入和新加入的 Layer 时间为 0，不播放初始化过渡。运行时时间戳不写入 PAPER 或 LAYER 文件。
+用 `n1_layer_index() == n1_active_layer_index()` 判断当前图层是否激活，`n1_layer_state_changed_at()` 读取它最近一次激活或失活的时间。重复激活当前图层不会重新计时；快速切层时，以最近一次变化为准。重排后图层序号会改变，状态变化时间仍属于原图层。新建或导入的图层时间为 0，应直接显示稳定外观。
 
-`n1_animation_rate()` 表示播放配置，不是测量 FPS。未暂停时有限正帧率返回对应的 `f32`（超出其正有限范围时夹到边界），不限帧率返回 `-1.0`。暂停或配置 FPS 为 0 时返回 `0.0`，SDK 请求一次静态状态帧。页面隐藏及没有声明动画的 enabled Layer 只影响持续刷新调度，不改变该返回值。
+切层过渡使用 `n1_real_time()` 计算经过的时间。声明 `n1_animation_layer_switch_time` 后，SDK 会在切层后的指定时长内刷新画面；Shader 仍需自行计算并绘制过渡效果。默认笔画 Shader 使用 0.3 秒的过渡。
 
-以下 Shader 根据激活状态淡化全屏颜色，同时保留 previous color。将 `opacity` 用于笔画时，应乘入笔画 coverage 对应的 alpha。启用持续动画仍需参数块；未声明动画的 Shader 仅在普通重绘时更新外观。恢复播放不重置状态切换时间，因此过渡可能已经结束。
+`n1_animation_rate()` 返回配置的 FPS，不是实测帧率；不限帧率时为 `-1.0`，暂停或 FPS 为 0 时为 `0.0`。为 0 时应直接绘制稳定外观。过渡按真实时间计时，暂停或页面隐藏不会冻结它；恢复后可能已经结束，调整动画时间也不会改变过渡进度。
+
+以下完整示例在切层后用 0.3 秒改变全屏颜色的透明度，同时保留 previous color。修改参数块中的时长即可调整过渡速度；用于笔画时，将 `opacity` 乘入笔画 coverage 对应的 alpha。
 
 ```wgsl
 // @n1paper param begin
-// n1_animation_continuous 1
+// n1_animation_layer_switch_time 0.3
 // @n1paper param end
 
 fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
@@ -290,9 +288,11 @@ fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let is_active = n1_layer_index() == n1_active_layer_index();
     var opacity = select(0.4, 1.0, is_active);
-    if (n1_animation_rate() != 0.0) {
-        let elapsed = elapsed_seconds(n1_real_time(), n1_layer_state_changed_at());
-        let t = smoothstep(0.0, 0.3, elapsed);
+    let changed_at = n1_layer_state_changed_at();
+    let duration = n1_animation_layer_switch_time();
+    if (n1_animation_rate() != 0.0 && duration > 0.0 && any(changed_at != vec2u(0u))) {
+        let elapsed = elapsed_seconds(n1_real_time(), changed_at);
+        let t = smoothstep(0.0, duration, elapsed);
         opacity = select(mix(1.0, 0.4, t), mix(0.4, 1.0, t), is_active);
     }
     let previous = n1_previous_color(position.xy);

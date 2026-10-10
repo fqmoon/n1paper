@@ -29,6 +29,6 @@ CPU 与 GPU 共享规范化配置避免重复定义动画时长；使用实际 P
 
 Shader API 从 v8 升为 v9，Pipeline key 的 runtime revision 从 7 升为 8。`N1InternalStageUniforms` 在既有 index、状态时间戳之后追加 u32 布尔值与 f32 秒数，仍使用 group(3) binding(2)。CPU Buffer 扩为 32 字节，编码偏移依次为 index=0、timestamp=8/12、continuous=16、duration=20，不新增 Buffer 或 Binding。Material v3、PAPER/LAYER、PNTS 和 STRK 格式不变，重新导出采用当前 Shader API 版本。
 
-阶段一默认 Stroke Shader 同时声明 continuous=1 和 switch time=0.3，通过同名 API 读取时长。暂停、FPS 为 0 或时长为 0 时使用稳定透明度；当前调度仍只消费持续动画配置，只声明时长不会启动有限动画。默认和 Fallback Pipeline 暂时继续请求持续刷新。
+阶段二默认 Stroke Shader 只声明 switch time=0.3，通过同名 API 读取时长，默认和 Fallback Pipeline 使用同一配置。SDK 扫描所有 enabled Layer，持续声明、未到期切层和待输出稳定状态共同决定有限/持续调度。切层使用现有真实时间戳；暂停、FPS 为 0 或时长为 0 时使用稳定透明度，恢复不重新计时。
 
-有限切层播放、最终稳定帧保障及到期释放调度由第二阶段实施；届时移除默认 Shader 的持续动画声明，并同步本 ADR 的默认行为说明。
+每 Layer 的缓存仅记录成功提交的采样依据；完整合成且 endFrame 的 queue.submit 同步成功返回，才确认稳定输出并释放相应需求。不引入 GPU 完成回传或持久化 Transition 状态，失败不会提前确认完成。暂停后的显式 ordinary 请求仍可重绘持续声明 Shader。该阶段不改变 API v9、Uniform 布局或文件格式。

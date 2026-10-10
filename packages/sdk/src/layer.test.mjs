@@ -446,7 +446,7 @@ test('Layer 只在 candidate 提交时更新 animation marker，fallback 使用�
     const gpuDiagnostics = [{ line: null, column: null, message: 'pipeline rejected' }];
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(gpuDiagnostics); };
     await expect(material.setShaderSource('// @n1paper param begin\n// n1_animation_continuous 1\n// @n1paper param end\ngpu fallback')).resolves.toBeUndefined();
-    expect(layer._isAnimationEnabled()).toBe(true);
+    expect(layer._isAnimationEnabled()).toBe(false);
     expect(material.isUsingFallbackPipeline()).toBe(true);
     expect(material.getShaderCompilationDiagnostics()).toEqual(gpuDiagnostics);
 
@@ -462,7 +462,7 @@ test('Layer 将无效已知参数 作为可恢复 fallback，并保留诊断', a
     expect(material.getShaderSource()).toBe(invalidSource);
     expect(material.isUsingFallbackPipeline()).toBe(true);
     expect(material.getShaderCompilationDiagnostics()[0].message).toContain('Duplicate');
-    expect(layer._isAnimationEnabled()).toBe(true);
+    expect(layer._isAnimationEnabled()).toBe(false);
     expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
 
     layer.destroy();
@@ -583,7 +583,7 @@ test('Layer 将 stage input/index 传入 RenderPass，并按 input texture 缓�
         expect(stageBindGroupRequests[0]).toMatchObject({ texture: input, indexBuffer: layer._stageIndexBuf });
         expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
         const indexWrite = writeBuffer.mock.calls.find(([buffer]) => buffer === layer._stageIndexBuf);
-        expect(new Uint32Array(indexWrite[2].buffer).slice(0, 5)).toEqual(new Uint32Array([3, 0, 17, 1, 1]));
+        expect(new Uint32Array(indexWrite[2].buffer).slice(0, 5)).toEqual(new Uint32Array([3, 0, 17, 1, 0]));
         expect(new Float32Array(indexWrite[2].buffer)[5]).toBe(Math.fround(0.3));
         expect(indexWrite[2].byteLength).toBe(32);
 
@@ -947,7 +947,7 @@ test('旧 n1_time 不提供 alias，旧版本仍尝试编译并保留源码与 f
         expect(material.getShaderSource()).toBe(shader);
         expect(material.isUsingFallbackPipeline()).toBe(true);
         expect(material.getShaderCompilationDiagnostics().some(({ message }) => message.includes('n1_time'))).toBe(true);
-        expect(target._isAnimationEnabled()).toBe(true);
+        expect(target._isAnimationEnabled()).toBe(false);
     } finally { source.destroy(); target.destroy(); }
 });
 
@@ -1407,11 +1407,11 @@ test('Layer full-rebuild 无 active drawing 时使用 history，失败后仍可�
 });
 
 
-test('默认笔画 Material 声明动画，使新建 Layer 参与持续刷新', () => {
+test('默认笔画 Material 只声明有限切层动画', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        expect(scanShaderParameters(layer.getBrushMaterial().getShaderSource()).parameters.n1_animation_continuous).toBe(true);
-        expect(layer._isAnimationEnabled()).toBe(true);
+        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: Math.fround(0.3) });
+        expect(layer._isAnimationEnabled()).toBe(false);
     } finally { layer.destroy(); }
 });
 
@@ -1442,7 +1442,7 @@ test('未知参数随提交和导入保存为 Warning，Fallback 使用默认配
         await material.setShaderSource(source + '\ninvalid');
         expect(material.isUsingFallbackPipeline()).toBe(true);
         expect(material.getShaderParameterWarnings()).toHaveLength(2);
-        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3) });
+        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: Math.fround(0.3) });
 
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
         await material.setShaderSource('recovered shader');

@@ -4,6 +4,21 @@
 import type { Layer } from './layer.js';
 import type { ManagedLayer } from './layer-manager.js';
 import type { WebGPURenderer } from './webgpu-renderer.js';
+import type { ShaderParameters } from './shader-abi.js';
+
+/** Evidence about the last successfully submitted contents of a Layer cache. */
+interface LayerSample {
+  readonly parameters: ShaderParameters;
+  readonly stateChangedAtUs: number;
+  readonly index: number;
+  readonly activeLayerIndex: number;
+  readonly realTimeUs: number;
+  readonly staticPlayback: boolean;
+}
+
+function switchExpired(realTimeUs: number, stateChangedAtUs: number, duration: number): boolean {
+  return realTimeUs >= stateChangedAtUs && realTimeUs - stateChangedAtUs >= duration * 1e6;
+}
 
 /** Borrowed output; a null texture is a successfully rendered transparent frame. */
 export interface PaperFrameOutput {
@@ -20,6 +35,8 @@ export class LayerCompositor {
   private animationDirtyFrom: number | null = null;
   private dynamicLayerCount = 0;
   private output: PaperFrameOutput | null = null;
+  private samples = new WeakMap<Layer, LayerSample>();
+  private pendingStable = false;
 
   constructor(
     private readonly getEntries: () => readonly ManagedLayer<Layer>[],
@@ -27,6 +44,19 @@ export class LayerCompositor {
   ) {}
 
   get animatedLayerCount(): number { return this.dynamicLayerCount; }
+  get hasPendingStableFrame(): boolean { return this.pendingStable; }
+
+  /** Primitive snapshots for production logs; do not expose Layer or GPU resources. */
+  getDiagnostics() {
+    return {
+      dynamicLayerCount: this.dynamicLayerCount,
+      pendingStableFrame: this.pendingStable,
+      animationDirtyFrom: this.animationDirtyFrom,
+      contentDirtyFrom: this.contentDirtyFrom,
+    };
+  }
+
+  resetSamples(): void { this.samples = new WeakMap(); }
 
   getOutput(): PaperFrameOutput | null {
     if (this.output?.texture && !this.getEntries().some(({ layer }) => layer.persistTex === this.output?.texture)) {
@@ -42,13 +72,28 @@ export class LayerCompositor {
   }
 
   /** Only visible, committed Layers can request animation frames. */
-  syncAnimation(): void {
+  syncAnimation(realTimeUs: number, activeLayerIndex: number, animationRate: number): void {
     this.dynamicLayerCount = 0;
     this.animationDirtyFrom = null;
-    this.getEntries().forEach(({ layer, enabled }, index) => {
-      if (!enabled || typeof layer._isAnimationEnabled !== 'function' || !layer._isAnimationEnabled()) return;
-      this.dynamicLayerCount += 1;
-      this.animationDirtyFrom ??= index;
+    this.pendingStable = false;
+    this.getEntries().forEach(({ layer, enabled, stateChangedAtUs }, index) => {
+      if (!enabled) return;
+      const parameters = layer._getShaderParameters();
+      const duration = parameters.n1_animation_layer_switch_time;
+      const hasSwitch = stateChangedAtUs > 0 && duration > 0;
+      const activeSwitch = hasSwitch && !switchExpired(realTimeUs, stateChangedAtUs, duration);
+      const sample = this.samples.get(layer);
+      const stable = sample && sample.parameters === parameters
+        && sample.stateChangedAtUs === stateChangedAtUs
+        && sample.index === index && sample.activeLayerIndex === activeLayerIndex
+        && (sample.staticPlayback || switchExpired(sample.realTimeUs, stateChangedAtUs, duration));
+      const pending = hasSwitch && !stable;
+      this.pendingStable ||= pending;
+      if (parameters.n1_animation_continuous || activeSwitch || pending) this.dynamicLayerCount += 1;
+      // Continuous shaders still respond to explicit ordinary requests while paused.
+      if (parameters.n1_animation_continuous || pending || (animationRate !== 0 && activeSwitch)) {
+        this.animationDirtyFrom ??= index;
+      }
     });
   }
 
@@ -63,10 +108,14 @@ export class LayerCompositor {
         : Math.min(this.contentDirtyFrom, this.animationDirtyFrom);
     if (renderFrom === null) return 'skipped';
 
+    // A failed frame may already have overwritten caches in this suffix.
+    this.invalidateFrom(renderFrom);
     this.invalidateOutput();
     renderer.beginFrame(realTime, animationTime, activeLayerIndex, animationRate);
     let finalTexture: GPUTexture | null = null;
     let completed = false;
+    const samples: [Layer, LayerSample][] = [];
+    const realTimeUs = realTime[1] * 0x1_0000_0000 + realTime[0];
     try {
       // A prefix can only be reused if it precedes every outstanding change.
       let prefix: Layer | null = null;
@@ -79,11 +128,16 @@ export class LayerCompositor {
       for (let index = renderFrom; index < entries.length; index += 1) {
         const { layer, enabled, stateChangedAtUs } = entries[index];
         if (!enabled) continue;
+        this.samples.delete(layer);
         if (!layer._renderFullRebuild(previous, index, stateChangedAtUs) || !layer.persistTex) {
           completed = false;
           break;
         }
         previous = layer.persistTex;
+        samples.push([layer, {
+          parameters: layer._getShaderParameters(), stateChangedAtUs, index, activeLayerIndex,
+          realTimeUs, staticPlayback: animationRate === 0,
+        }]);
       }
       if (completed) {
         if (entries.some((entry) => entry.enabled)) finalTexture = previous;
@@ -94,10 +148,11 @@ export class LayerCompositor {
       renderer.endFrame(finalTexture);
     }
     if (!completed) return 'incomplete';
+    for (const [layer, sample] of samples) this.samples.set(layer, sample);
     this.contentDirtyFrom = null;
     this.output = {
       texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height,
-      realTimeUs: realTime[1] * 0x1_0000_0000 + realTime[0],
+      realTimeUs,
       animationTimeUs: animationTime[1] * 0x1_0000_0000 + animationTime[0],
     };
     return 'rendered';

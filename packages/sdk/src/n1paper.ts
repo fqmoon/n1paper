@@ -136,6 +136,8 @@ import type { ContinuousRenderSource, RenderFrameReason } from './render-schedul
 import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.js';
 import { version as SDK_VERSION } from '../package.json';
 
+let nextPaperLogId = 0;
+
 function createRuntimeExports(core: N1PaperCoreModule): N1PaperRuntimeExports {
   return new Proxy(core, {
     get(target, property, receiver) {
@@ -185,6 +187,8 @@ export class N1Paper {
     = { paused: false, timeUs: 0, startedAt: null };
   private readonly _document: Document | null;
   private _continuousRenderSource: ContinuousRenderSource | null = null;
+  private readonly _logId = ++nextPaperLogId;
+  private _renderFailureCount = 0;
   private _activeTool: ToolType | null;
   private readonly _newPaperOptions: NewPaperOptions;
   private _viewLinked = true;
@@ -508,6 +512,7 @@ export class N1Paper {
       if (this._replacement === replacement) {
         this._replacement = null;
         this._syncContinuousRenderSource();
+        this._requestPendingStableFrame();
       }
     }
   }
@@ -521,6 +526,7 @@ export class N1Paper {
     const previousManager = this._layerManager;
     this._animationClock = { paused: this._animationClock.paused, timeUs: 0, startedAt: null };
     this._compositor.invalidateOutput();
+    this._compositor.resetSamples();
     this._layerManager = nextManager;
     replacement.releaseCandidates = null; // Ownership has moved to the Paper.
     for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
@@ -556,7 +562,6 @@ export class N1Paper {
 
   /** Only committed, enabled Layers participate in animation scheduling. */
   private _syncDynamicLayerState(): void {
-    this._compositor.syncAnimation();
     this._syncContinuousRenderSource();
   }
 
@@ -586,22 +591,70 @@ export class N1Paper {
       && this._compositor.animatedLayerCount > 0;
   }
 
-  private readonly _visibilityChanged = (): void => { this._syncContinuousRenderSource(); };
+  private readonly _visibilityChanged = (): void => {
+    this._syncContinuousRenderSource();
+    this._requestPendingStableFrame();
+  };
 
-  private _syncContinuousRenderSource(): void {
+  private _syncContinuousRenderSource(realTimeUs = Date.now() * 1000): void {
+    this._compositor.syncAnimation(realTimeUs, this._layerManager.activeIndex, this._getEffectiveAnimationRate());
     if (!this._canPlayAnimation()) {
       this._freezeAnimationTime();
+      const hadSource = this._continuousRenderSource !== null;
       this._continuousRenderSource?.release();
       this._continuousRenderSource = null;
+      if (hadSource) this._logAnimation('source_stopped', {
+        reason: this.destroyed ? 'destroyed' : this._deviceLostInfo ? 'device_lost'
+          : this._replacement ? 'replacement' : this._document?.hidden ? 'hidden'
+            : this._animationClock.paused ? 'paused' : this._animationFrameRate === 0 ? 'zero_fps' : 'no_demand',
+      }, realTimeUs);
       return;
     }
 
     const schedulerFrameRate = this._animationFrameRate === Infinity ? 0 : this._animationFrameRate;
     if (this._continuousRenderSource) {
+      const changed = this._continuousRenderSource.frameRate !== schedulerFrameRate;
       this._continuousRenderSource.setFrameRate(schedulerFrameRate);
+      if (changed) this._logAnimation('source_rate_changed', {}, realTimeUs);
       return;
     }
     this._continuousRenderSource = this._renderScheduler.createContinuousSource({ frameRate: schedulerFrameRate });
+    this._logAnimation('source_started', {}, realTimeUs);
+  }
+
+  /** State transitions only: these logs are intentionally available in release builds. */
+  private _logAnimation(event: string, details: Record<string, string | number | boolean | null> = {}, realTimeUs = Date.now() * 1000, level: 'info' | 'warn' = 'info'): void {
+    try {
+      console[level](`[n1paper] animation.${event}`, {
+        paperId: this._logId, realTimeUs,
+        activeLayerId: this._layerManager.activeId,
+        activeLayerIndex: this._layerManager.activeIndex,
+        frameRate: this._animationFrameRate === Infinity ? 'display' : this._animationFrameRate,
+        paused: this._animationClock.paused, hidden: Boolean(this._document?.hidden),
+        sourceActive: this._continuousRenderSource !== null,
+        ...this._compositor.getDiagnostics(), ...details,
+      });
+    } catch { /* A host's console collector must not affect rendering or scheduling. */ }
+  }
+
+  /** Log failures 1, 2, 4, 8... so even an indefinitely failing RAF chain stays bounded. */
+  private _logRenderFailure(error: unknown, realTimeUs: number, failure: 'incomplete' | 'exception'): void {
+    const failures = ++this._renderFailureCount;
+    if (!Number.isInteger(Math.log2(failures))) return;
+    this._logAnimation('frame_failed', {
+      failure, failures,
+      errorName: error instanceof Error ? error.name : typeof error,
+      errorMessage: error instanceof Error ? error.message.slice(0, 256) : 'Non-Error thrown',
+      retry: this.destroyed || this._deviceLostInfo || this._replacement || this._document?.hidden
+        ? 'suspended' : this._continuousRenderSource ? 'continuous'
+          : this._compositor.hasPendingStableFrame ? 'ordinary' : 'next_request',
+    }, realTimeUs, 'warn');
+  }
+
+  /** Static playback and resumed visibility still need a successfully submitted stable frame. */
+  private _requestPendingStableFrame(): void {
+    if (!this.destroyed && !this._deviceLostInfo && !this._replacement && !this._document?.hidden
+      && !this._continuousRenderSource && this._compositor.hasPendingStableFrame) this.requestRender();
   }
 
   private _getDynamicLayerCount(): number {
@@ -736,6 +789,12 @@ export class N1Paper {
     const previousId = this._layerManager.activeId;
     this._layerManager.setActiveId(id);
     if (previousId !== id) this.invalidateFrom(0);
+    this._syncDynamicLayerState();
+    if (previousId !== id) this._logAnimation('layer_switched', {
+      previousLayerId: previousId,
+      stateChangedAtUs: this._layerManager.entries[this._layerManager.activeIndex].stateChangedAtUs,
+      durationSeconds: this._layerManager.activeLayer!._getShaderParameters().n1_animation_layer_switch_time,
+    });
     this.requestRender();
     if (previousId !== id) this._dispatchEvent('viewchange', 'layeractive');
   }
@@ -1080,23 +1139,39 @@ export class N1Paper {
   }
   _renderOnce(rafTimestamp: number, _reason: RenderFrameReason) {
     if (this.destroyed || this._deviceLostInfo || !this.renderer || this._replacement) return;
+    const realTimeUs = Date.now() * 1000;
     try {
-      this._syncContinuousRenderSource();
-      const realTimeUs = Date.now() * 1000;
+      this._syncContinuousRenderSource(realTimeUs);
+      const hadPendingStableFrame = this._compositor.hasPendingStableFrame;
       const animationTimeUs = this._getAnimationTime(rafTimestamp);
       const encodeTime = (timeUs: number): [number, number] => [timeUs >>> 0, Math.floor(timeUs / 0x1_0000_0000) >>> 0];
       const result = this._compositor.render(encodeTime(realTimeUs), encodeTime(animationTimeUs),
         this._layerManager.activeIndex, this._getEffectiveAnimationRate());
       if (result === 'incomplete') {
-        this._notifyListeners({ type: 'rendererror', source: 'renderer', error: new Error('Paper frame composition did not complete') });
+        this._syncContinuousRenderSource(realTimeUs);
+        this._requestPendingStableFrame();
+        const error = new Error('Paper frame composition did not complete');
+        this._logRenderFailure(error, realTimeUs, 'incomplete');
+        this._notifyListeners({ type: 'rendererror', source: 'renderer', error });
       }
       if (result === 'rendered') {
         const clock = this._animationClock;
+        this._syncContinuousRenderSource(realTimeUs);
+        if (hadPendingStableFrame && !this._compositor.hasPendingStableFrame) {
+          this._logAnimation('stable_frame_submitted', {}, realTimeUs);
+        }
+        if (this._renderFailureCount > 0) {
+          this._logAnimation('render_recovered', { failures: this._renderFailureCount }, realTimeUs);
+          this._renderFailureCount = 0;
+        }
         if (this._canPlayAnimation() && clock.startedAt === null) clock.startedAt = rafTimestamp;
         this._notifyListeners({ type: 'frame', source: 'renderer', realTimeUs, animationTimeUs });
       }
     } catch (error) {
       this._compositor.invalidateOutput();
+      this._syncContinuousRenderSource(realTimeUs);
+      this._requestPendingStableFrame();
+      this._logRenderFailure(error, realTimeUs, 'exception');
       this._notifyListeners({ type: 'rendererror', source: 'renderer', error });
       throw error;
     }
@@ -1131,8 +1206,10 @@ export class N1Paper {
       this._document?.removeEventListener('visibilitychange', this._visibilityChanged);
       this._compositor.invalidateOutput();
       this._renderScheduler.stop();
+      const hadSource = this._continuousRenderSource !== null;
       this._continuousRenderSource?.release();
       this._continuousRenderSource = null;
+      if (hadSource) this._logAnimation('source_stopped', { reason: 'destroyed' });
       if (this._replacement) this._finishReplacement(this._replacement);
       for (const id of this._paperLayers.keys()) this._invalidatePaperLayer(id);
       this._paperLayers.clear(); this._paperLayerStates.clear();
