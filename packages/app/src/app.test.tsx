@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { SHADER_API_VERSION } from 'n1paper';
+
 import { expect, test, vi } from 'vitest';
 
 import { applyShaderTemplateToActiveLayer, applyShaderTemplateWithEditor } from './app';
 
 function makePaper() {
   const firstMaterial = {
-    getShaderApiVersion: vi.fn(() => 10 as const),
+    getShaderApiVersion: vi.fn(() => SHADER_API_VERSION),
     getShaderSource: vi.fn(() => 'material shader'),
     setShaderSource: vi.fn(async (): Promise<void> => undefined),
     isUsingFallbackPipeline: vi.fn(() => false),
@@ -74,7 +76,7 @@ test('applies a template with a different Shader API version and warns', async (
 
   expect(warning).toHaveBeenCalledWith(expect.stringContaining('API v2'));
   expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('legacy');
-  expect(firstMaterial.getShaderApiVersion()).toBe(10);
+  expect(firstMaterial.getShaderApiVersion()).toBe(SHADER_API_VERSION);
   expect(template.shaderApiVersion).toBe(2);
   expect(paper.requestRender).toHaveBeenCalledOnce();
 });
@@ -103,7 +105,7 @@ test('resets a matching Editor from the written Material source while retaining 
     .resolves.toBe(true);
 
   expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('template');
-  expect(firstMaterial.getShaderApiVersion()).toBe(10);
+  expect(firstMaterial.getShaderApiVersion()).toBe(SHADER_API_VERSION);
   expect(firstMaterial.getShaderSource).toHaveBeenCalledOnce();
   expect(editor.session.reset).toHaveBeenCalledWith('material source after write');
 });

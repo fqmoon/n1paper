@@ -19,7 +19,7 @@ export interface BrushMaterial {
     isUsingFallbackPipeline(): boolean;
     /** Diagnostics for the applied source, empty when its pipeline is active. */
     getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[];
-    /** Non-blocking warnings for unknown parameters in the applied source. */
+    /** Non-blocking parameter warnings for the applied source (reserved for future use). */
     getShaderParameterWarnings(): readonly ShaderDiagnostic[];
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void>;
     setShaderSource(source: string): Promise<void>;

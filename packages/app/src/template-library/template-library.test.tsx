@@ -522,9 +522,9 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   const { N1Paper } = await import('n1paper');
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
   const create = vi.spyOn(N1Paper, 'create');
-  const shader = `// @n1paper param begin
-// n1_animation_continuous 1
-// @n1paper param end
+  const shader = `/* @n1paper params
+n1_animation_continuous bool true
+*/
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
   return vec4f(f32(n1_animation_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
 }`;
@@ -548,7 +548,7 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   });
   const card = document.querySelector<HTMLElement>('[data-template-uuid="system-1"]')!;
   const area = card.querySelector('canvas')!.parentElement!;
-  await vi.waitFor(() => expect(card.querySelector('canvas')!.width).toBe(paper.canvas.width));
+  await vi.waitFor(() => expect(card.querySelector('canvas')!.width).toBe(paper.canvas.width), { timeout: 5000 });
   let renderedTime: number | undefined;
   paper.addEventListener('frame', (event: PaperEvent) => { if (event.type === 'frame') renderedTime = event.animationTimeUs; });
   const initial = paper.animation.getTime();

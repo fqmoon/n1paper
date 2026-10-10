@@ -135,9 +135,9 @@ test('replacement/destroy 拒绝取图，销毁会结束已提交但未完成的
 });
 
 test('动画时间冻结与恢复首帧像素一致，capture 保留申请时帧', async () => {
-  const shader = `// @n1paper param begin
-// n1_animation_continuous 1
-// @n1paper param end
+  const shader = `/* @n1paper params
+n1_animation_continuous bool true
+*/
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
   return vec4f(f32(n1_animation_time().x % 256u) / 255.0, f32(n1_animation_time().y % 256u) / 255.0, 0.0, 1.0);
 }`;
@@ -161,9 +161,9 @@ test('动画时间冻结与恢复首帧像素一致，capture 保留申请时帧
 
 test('GPU 独立读取真实时间与动画时间，暂停与 seek 不控制系统时钟', async () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(1700000000123);
-  const shader = `// @n1paper param begin
-// n1_animation_continuous 1
-// @n1paper param end
+  const shader = `/* @n1paper params
+n1_animation_continuous bool true
+*/
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
   let real = n1_real_time();
   let animation = n1_animation_time();
@@ -183,9 +183,9 @@ test('GPU 独立读取真实时间与动画时间，暂停与 seek 不控制系�
 });
 
 test('load 与 newPaper 成功首帧动画归零，保留暂停和 FPS 配置', async () => {
-  const shader = `// @n1paper param begin
-// n1_animation_continuous 1
-// @n1paper param end
+  const shader = `/* @n1paper params
+n1_animation_continuous bool true
+*/
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
   return vec4f(f32(n1_animation_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
 }`;

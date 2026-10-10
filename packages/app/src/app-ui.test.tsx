@@ -608,32 +608,33 @@ test('Shader typing updates the editor without rendering Sidebar and applies the
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
 });
 
-test('applying an unknown Shader parameter shows its latest Warning and a corrected apply clears it', async () => {
-  let warnings: ShaderDiagnostic[] = [];
-  vi.spyOn(mocks.material, 'getShaderParameterWarnings').mockImplementation(() => warnings);
+test('applying an unknown Shader parameter shows a diagnostic and a corrected apply clears it', async () => {
+  let diagnostics: { line: number; column: number; message: string }[] = [];
+  vi.spyOn(mocks.material, 'getShaderCompilationDiagnostics').mockImplementation(() => diagnostics);
+  vi.spyOn(mocks.material, 'isUsingFallbackPipeline').mockImplementation(() => diagnostics.length > 0);
   await renderReadyApp(makeStore());
   vi.mocked(Sidebar).mockClear();
-  const source = '// @n1paper param begin\n// ggg 11\n// @n1paper param end\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+  const source = '/* @n1paper params\nggg f32 11\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
   changeEditorDraft(source);
-  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')).toBeNull();
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
   mocks.material.setShaderSource.mockImplementationOnce(async () => {
-    warnings = [{ kind: 'warning', line: 2, message: 'Unknown shader parameter "ggg"; declaration ignored.' }];
+    diagnostics = [{ line: 2, column: 1, message: 'Unknown shader parameter "ggg".' }];
   });
   const apply = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-modal"] button')]
     .find((button) => button.textContent === '应用')!;
   await act(async () => { apply().click(); });
   expect(mocks.material.setShaderSource).toHaveBeenCalledWith(source);
-  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('ggg');
-  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('第 2 行');
-  expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
-  expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')?.textContent).toContain('ggg');
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')?.textContent).toContain('第 2 行');
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')).toBeNull();
+  expect(document.querySelector('[data-apply-state="fallback"]')).not.toBeNull();
   expect(Sidebar).not.toHaveBeenCalled();
 
-  changeEditorDraft(source.replace('// ggg 11\n', ''));
-  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('ggg');
-  mocks.material.setShaderSource.mockImplementationOnce(async () => { warnings = []; });
+  changeEditorDraft(source.replace('ggg f32 11\n', ''));
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')?.textContent).toContain('ggg');
+  mocks.material.setShaderSource.mockImplementationOnce(async () => { diagnostics = []; });
   await act(async () => { apply().click(); });
-  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')).toBeNull();
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
   expect(Sidebar).not.toHaveBeenCalled();
 });
 

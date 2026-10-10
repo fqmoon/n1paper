@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v10）
+# Shader 编写指南（API v11）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -175,21 +175,49 @@ previous image 只含前面图层的本次累计结果，不是当前图层上�
 持续变化的效果需要在 Shader 源码中声明持续动画；仅调用时间函数不会自动刷新画面。参数块可以放在源码任意位置，例如放在入口函数之前：
 
 ```text
-// @n1paper param begin
-// n1_animation_continuous 1
-// @n1paper param end
+/* @n1paper params
+n1_animation_continuous bool true
+*/
 ```
 
-每份源码只能有一个参数块，begin/end 必须配对。请按示例格式书写，每个参数独占一行，不加缩进、额外空格或尾随注释；块内可以留空行，不要放 WGSL 代码或重复声明同一参数。
+每份源码最多一个参数块，首行去除两端空白后必须精确为 `/* @n1paper params`，由 `*/` 结束。块内允许缩进、多空格、Tab、空行及 `//` 独立或行尾注释，不支持嵌套块注释。每个参数必须在同一行完整声明：
+
+```text
+<name> <type> <default> [key=value ...] [// inline comment]
+```
 
 | 参数 / API | 用法 |
 |---|---|
-| `n1_animation_continuous` / `n1_animation_continuous()` | 接受 `0/1`，默认 `0`；设为 `1` 让效果在播放期间持续刷新，函数返回 bool |
-| `n1_animation_layer_switch_time` / `n1_animation_layer_switch_time()` | 非负 f32 秒数，默认 `0.0`；声明切层后的过渡时长，`0` 禁用过渡刷新 |
+| `n1_animation_continuous` / `n1_animation_continuous()` | 声明 `bool true` 或 `bool false`，缺省为 false；true 让效果在播放期间持续刷新 |
+| `n1_animation_layer_switch_time` / `n1_animation_layer_switch_time()` | 声明 `f32` 非负秒数，缺省为 0；0 禁用切层过渡刷新 |
 
-时长可以使用十进制或科学记数法，例如 `0.3` 或 `3e-1`，数值必须能表示为有限的 f32；非零值不能小到转换后变成 0。只有表中的参数可以配置，其他 API 不支持通过参数块赋值。
+两个内建动画配置不接受 `control/min/max`。时长支持十进制及科学记数法，数值规范化为有限 f32；拒绝溢出及非零下溢到 0。
 
-参数格式或数值错误会显示错误信息，在修正前使用默认 Shader；未知参数会显示 Warning，并被忽略。
+### 自定义参数声明（Schema）
+
+API v11 支持解析 `n1_param_*` 自定义声明，通过 SDK 的 `scanShaderParameters(source)` 获得只读 `definitions`、内建动画 `parameters`、带原始源码行号的 `diagnostics` 及预留的 `warnings`。定义包含 `name`、`line`、`type`、`defaultValue`、`control`，数值类型可带 `min/max`。
+
+```wgsl
+/* @n1paper params
+    n1_param_ink color #000000FF control=picker
+    n1_param_opacity f32 0.8 min=0 max=1 control=slider
+    n1_param_count i32 8 min=1 max=64
+    n1_param_enabled bool true control=switch
+*/
+```
+
+| 类型 | 默认值 | 可选 control | 缺省 control |
+|---|---|---|---|
+| `f32` | 有限 f32，允许负数和科学记数法 | `number`、`slider` | `number` |
+| `i32` | 十进制有符号 32-bit 整数 | `number`、`slider` | `number` |
+| `bool` | `true` / `false` | `checkbox`、`switch` | `checkbox` |
+| `color` | 严格 `#RRGGBBAA`，规范化为大写字符串 | `picker`、`hex` | `picker` |
+
+`control` 仅记录未来 UI 的控件选择，不改变值类型。`min/max` 仅适用于数值，必须成对出现且满足 `min <= default <= max`；`slider` 必须带范围，`i32` 范围也必须是有效 i32。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、字符串、表达式、label、group 或 step。
+
+当前只提供 Schema，尚无参数 Panel、参数实例、参数持久化、GPU Uniform 或生成的 `n1_param_*()` 函数。声明本身不会影响画面，WGSL 主体调用尚不存在的访问器会编译失败。`n1_layer_color()` 仍通过现有 Layer 颜色属性驱动渲染。
+
+参数结构、类型或值错误都会保留源码并提供诊断，在修正前使用默认 Shader。未知参数也作为错误处理，不静默忽略。旧 `// @n1paper param begin/end` 块和省略类型的声明不兼容，不自动迁移；无参数块时采用内建默认配置。Editor 在应用后沿现有 Material 诊断路径显示错误。
 
 `n1_animation_continuous()` 读取持续动画声明；判断是否暂停应使用 `n1_animation_rate()`。持续动画与切层过渡可以同时声明。若效果只在切层时变化，只需声明过渡时长，详见后面的“激活状态与过渡效果”。
 
@@ -198,9 +226,9 @@ previous image 只含前面图层的本次累计结果，不是当前图层上�
 下面的完整示例使用图层颜色覆盖一层轻微的呼吸效果：
 
 ```wgsl
-// @n1paper param begin
-// n1_animation_continuous 1
-// @n1paper param end
+/* @n1paper params
+n1_animation_continuous bool true
+*/
 
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -269,9 +297,9 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 以下完整示例在切层后用 0.3 秒改变全屏颜色的透明度，同时保留 previous color。修改参数块中的时长即可调整过渡速度；用于笔画时，将 `opacity` 乘入笔画 coverage 对应的 alpha。
 
 ```wgsl
-// @n1paper param begin
-// n1_animation_layer_switch_time 0.3
-// @n1paper param end
+/* @n1paper params
+n1_animation_layer_switch_time f32 0.3
+*/
 
 fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
     // 系统时钟回拨时夹到零；先进行完整整数减法，再转换为浮点秒。

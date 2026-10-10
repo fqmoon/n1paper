@@ -28,5 +28,12 @@ export type {
   BrushMaterial,
   BrushMaterialDefinitionUpdate,
 } from './brush-material.js';
-export { SHADER_API_VERSION } from './shader-abi.js';
-export type { ShaderCompilationDiagnostic, ShaderDiagnostic } from './shader-abi.js';
+export { SHADER_API_VERSION, scanShaderParameters } from './shader-abi.js';
+export type {
+  ShaderCompilationDiagnostic,
+  ShaderDiagnostic,
+  ShaderParameters,
+  ShaderParameterScan,
+  ShaderParamDefinition,
+  ShaderParamValue,
+} from './shader-abi.js';

@@ -3,7 +3,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 import defaultWgslSource from './stroke.wgsl?raw';
-import { scanShaderParameters } from './shader-abi.ts';
+import { SHADER_API_VERSION, scanShaderParameters } from './shader-abi.ts';
 import { createBrushMaterial } from './brush-material.ts';
 
 const runtime = vi.hoisted(() => ({
@@ -121,7 +121,7 @@ function layerFile(left = 0, top = 0, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 10,
+      shaderApiVersion: SHADER_API_VERSION,
       shaderSource: defaultWgslSource,
     },
   });
@@ -283,7 +283,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
 
   expect(firstMaterial.getType()).toBe('wgsl');
   expect(firstMaterial.getVersion()).toBe(3);
-  expect(firstMaterial.getShaderApiVersion()).toBe(10);
+  expect(firstMaterial.getShaderApiVersion()).toBe(SHADER_API_VERSION);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(defaultWgslSource).not.toContain('@vertex');
@@ -322,7 +322,7 @@ test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', asy
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
   expect(material.getVersion()).toBe(3);
-  expect(material.getShaderApiVersion()).toBe(10);
+  expect(material.getShaderApiVersion()).toBe(SHADER_API_VERSION);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await material.setShaderSource(blank);

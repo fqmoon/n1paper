@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// @n1paper param begin
-// n1_animation_layer_switch_time 0.3
-// @n1paper param end
+/* @n1paper params
+n1_animation_layer_switch_time f32 0.3
+*/
 
 const INACTIVE_LAYER_OPACITY: f32 = 0.4;
 

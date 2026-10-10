@@ -2,74 +2,174 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.ts';
+import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.ts';
 
-const block = (body) => `// @n1paper param begin\n${body}\n// @n1paper param end`;
+const block = (body) => `/* @n1paper params\n${body}\n*/`;
+const scan = (body) => scanShaderParameters(block(body));
 
-test('registered parameters share defaults and canonical f32 values', () => {
-    expect(scanShaderParameters('').parameters).toEqual({
-        n1_animation_continuous: false, n1_animation_layer_switch_time: 0,
-    });
+test('API v11 and built-in animation defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(11);
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:11;runtime:10;source');
+    expect(scanShaderParameters('').parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
     for (const source of [
-        block('// n1_animation_continuous 1\n// n1_animation_layer_switch_time 0.3'),
-        block('// n1_animation_layer_switch_time 3e-1\n// n1_animation_continuous 1').replaceAll('\n', '\r\n'),
+        block('n1_animation_continuous bool true\nn1_animation_layer_switch_time f32 0.3'),
+        block('n1_animation_layer_switch_time f32 3e-1\nn1_animation_continuous bool true').replaceAll('\n', '\r\n'),
     ]) {
         const result = scanShaderParameters(source);
         expect(result.diagnostics).toEqual([]);
         expect(result.warnings).toEqual([]);
-        expect(result.parameters).toEqual({
-            n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3),
-        });
+        expect(result.definitions).toEqual([]);
+        expect(result.parameters).toEqual({ n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3) });
         expect(Object.isFrozen(result.parameters)).toBe(true);
     }
-    expect(scanShaderParameters(block('// n1_animation_layer_switch_time 0')).parameters.n1_animation_layer_switch_time).toBe(0);
+    expect(scan('n1_animation_layer_switch_time f32 0').parameters.n1_animation_layer_switch_time).toBe(0);
 });
 
-test('unknown and obsolete parameters warn without disabling known declarations', () => {
-    expect(scanShaderParameters(block('// ggg 11')).warnings).toEqual([
-        { kind: 'warning', line: 2, message: 'Unknown shader parameter "ggg"; declaration ignored.' },
-    ]);
-    const result = scanShaderParameters('// license\n' + block(
-        '// animation on\n// n1_future_effect NaN ignored\n// n1_animation_continuous 1\n// n1_animation_layer_switch_time .25',
-    ));
+test('built-ins reject old signatures, wrong types, attributes and unsafe seconds', () => {
+    for (const declaration of [
+        'n1_animation_continuous 1', 'n1_animation_continuous bool 1', 'n1_animation_continuous f32 true',
+        'n1_animation_continuous bool true control=switch', 'n1_animation_layer_switch_time i32 1',
+        ...['-0.3', '-0', 'NaN', 'Infinity', '0x10', '1e40', '1e-50', '1e-999', 'true'].map(value => `n1_animation_layer_switch_time f32 ${value}`),
+    ]) expect(scan(declaration).diagnostics, declaration).toMatchObject([{ line: 2, column: 1 }]);
+});
+
+test('four custom types produce immutable definitions with default controls', () => {
+    const result = scan('n1_param_float f32 -0.3\nn1_param_int i32 -2147483648\nn1_param_bool bool false\nn1_param_color color #abcdef80');
     expect(result.diagnostics).toEqual([]);
-    expect(result.warnings).toMatchObject([
-        { kind: 'warning', line: 3, message: expect.stringContaining('animation') },
-        { kind: 'warning', line: 4, message: expect.stringContaining('n1_future_effect') },
+    expect(result.definitions).toEqual([
+        { name: 'n1_param_float', line: 2, type: 'f32', defaultValue: Math.fround(-0.3), control: 'number' },
+        { name: 'n1_param_int', line: 3, type: 'i32', defaultValue: -2147483648, control: 'number' },
+        { name: 'n1_param_bool', line: 4, type: 'bool', defaultValue: false, control: 'checkbox' },
+        { name: 'n1_param_color', line: 5, type: 'color', defaultValue: '#ABCDEF80', control: 'picker' },
     ]);
-    expect(result.parameters).toEqual({ n1_animation_continuous: true, n1_animation_layer_switch_time: 0.25 });
-    expect(Object.isFrozen(result.warnings[0])).toBe(true);
-    expect(scanShaderParameters(block('// animation on')).parameters.n1_animation_continuous).toBe(false);
-    expect(scanShaderParameters(block('// animation on\n// animation off')).diagnostics).toEqual([]);
+    expect(Object.isFrozen(result.definitions)).toBe(true);
+    expect(result.definitions.every(Object.isFrozen)).toBe(true);
 });
 
-test('invalid known values remain errors, including unsafe f32 conversion', () => {
-    for (const value of ['2', 'true', '-1', 'NaN', 'Infinity', '1 ', '1 // comment', '']) {
-        expect(scanShaderParameters(block(`// n1_animation_continuous ${value}`)).diagnostics).toHaveLength(1);
+test('control choices and attribute order preserve storage types', () => {
+    for (const type of ['f32', 'i32']) {
+        for (const control of ['number', 'slider']) {
+            expect(scan(`n1_param_x ${type} 1 max=2 control=${control} min=-1`).definitions[0]).toMatchObject({ type, defaultValue: 1, min: -1, max: 2, control });
+        }
     }
-    for (const value of ['-0.3', 'NaN', 'Infinity', '0x10', '1e40', '1e-50', '1e-999', 'true', '0.3 ', '']) {
-        const result = scanShaderParameters(block(`// n1_animation_layer_switch_time ${value}`));
-        expect(result.diagnostics, value).toMatchObject([{ line: 2, column: 1 }]);
-        expect(result.warnings, value).toEqual([]);
-    }
-    const duplicate = scanShaderParameters(block('// n1_animation_continuous 2\n// n1_animation_continuous 1'));
-    expect(duplicate.diagnostics).toHaveLength(2);
-    expect(duplicate.diagnostics[1].message).toContain('Duplicate');
-    expect(scanShaderParameters(block('// n1_animation_layer_switch_time 0\n// n1_animation_layer_switch_time 1')).diagnostics[0].message).toContain('Duplicate');
+    for (const control of ['checkbox', 'switch']) expect(scan(`n1_param_x bool true control=${control}`).definitions[0]).toMatchObject({ defaultValue: true, control });
+    for (const control of ['picker', 'hex']) expect(scan(`n1_param_x color #12345600 control=${control}`).definitions[0]).toMatchObject({ defaultValue: '#12345600', control });
+    expect(scan('n1_param_x f32 .25 control=number').diagnostics).toEqual([]);
 });
 
-test('parameter blocks retain structural validation and source locations', () => {
-    const begin = '// @n1paper param begin';
-    const end = '// @n1paper param end';
-    for (const [source, count] of [
-        [end, 1], [`${block('')}\n${block('')}`, 1],
-        [`${begin}\n${begin}\n${end}\n${end}`, 2],
-        [` ${begin}\n${end}`, 2], [`${begin}\n${end} `, 2],
-        ['// @n1paper animation on', 1], [block('fn main() {}'), 1],
-        [block(' // n1_animation_continuous 1'), 1],
-    ]) expect(scanShaderParameters(source).diagnostics, source).toHaveLength(count);
-    expect(scanShaderParameters(`// license\n${begin}\n// n1_animation_continuous 1`).diagnostics[0]).toMatchObject({ line: 2, column: 1 });
-    expect(scanShaderParameters(block('\n \t\n//\n// \t\n// n1_animation_continuous 1')).diagnostics).toEqual([]);
-    expect(scanShaderParameters('// n1_animation_continuous 1').parameters.n1_animation_continuous).toBe(false);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:10;runtime:9;source');
+test('numeric defaults and ranges enforce finite f32 and signed i32 boundaries', () => {
+    for (const value of ['NaN', 'Infinity', '0x10', '1e40', '1e-50', '1e-999', '-1e-999']) {
+        expect(scan(`n1_param_x f32 ${value}`).diagnostics, value).toHaveLength(1);
+    }
+    for (const value of ['2147483648', '-2147483649', '1.5', '1e1', 'NaN', 'Infinity']) {
+        expect(scan(`n1_param_x i32 ${value}`).diagnostics, value).toHaveLength(1);
+    }
+    expect(scan('n1_param_x i32 2147483647').diagnostics).toEqual([]);
+    expect(scan('n1_param_x f32 0e-999').diagnostics).toEqual([]);
+    for (const declaration of [
+        'f32 1 min=0', 'f32 1 max=2', 'f32 1 control=slider', 'f32 1 min=2 max=0',
+        'f32 3 min=0 max=2', 'f32 1 min=0 max=1e40', 'f32 0 min=-1e-999 max=1',
+        'i32 1 min=0.5 max=2', 'i32 1 min=0 max=2147483648',
+    ]) expect(scan(`n1_param_x ${declaration}`).diagnostics, declaration).toHaveLength(1);
+});
+
+test('non-numeric types reject ranges, invalid defaults and incompatible controls', () => {
+    for (const declaration of [
+        'bool 1', 'bool TRUE', 'bool true min=0 max=1', 'bool true control=slider',
+        'color #123456', 'color #123456789', 'color #123456zz', 'color red', 'color #123456ff min=0 max=1',
+        'color #123456ff control=number', 'f32 1 control=picker', 'i32 1 control=switch',
+    ]) expect(scan(`n1_param_x ${declaration}`).diagnostics, declaration).toHaveLength(1);
+});
+
+test('declarations retain original locations through whitespace and inline comments', () => {
+    const result = scanShaderParameters(`// license\n  /* @n1paper params  \n\n\t// comment\n\tn1_param_x\t f32   .25   min=0   max=1 // inline\n n1_animation_continuous bool true // enabled\n */`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.definitions[0]).toMatchObject({ line: 5, defaultValue: .25 });
+    expect(result.parameters.n1_animation_continuous).toBe(true);
+});
+
+test('ordinary and nested ordinary comments never activate parameter blocks', () => {
+    for (const source of [
+        '// /* @n1paper params\nn1_param_x f32 1\n// */',
+        '/* ordinary\n/* @n1paper params\nn1_param_x f32 1\n*/\n*/',
+        '/* ordinary @n1paper params */',
+    ]) {
+        expect(scanShaderParameters(source).diagnostics).toEqual([]);
+        expect(scanShaderParameters(source).definitions).toEqual([]);
+    }
+    expect(scanShaderParameters('/* @n1paper params extra\n*/').diagnostics).toHaveLength(1);
+});
+
+test('duplicate, nested and unclosed parameter blocks report source locations', () => {
+    expect(scanShaderParameters(block('') + '\n' + block('')).diagnostics).toMatchObject([{ line: 4 }]);
+    const nested = scanShaderParameters('// license\n' + block('/* inner\ncomment */\nn1_param_x f32 1'));
+    expect(nested.diagnostics).toMatchObject([{ line: 3 }]);
+    expect(nested.definitions).toEqual([]);
+    expect(scanShaderParameters('// license\n/* @n1paper params\nn1_param_x f32 1').diagnostics).toMatchObject([{ line: 2 }]);
+});
+
+test('unknown names, invalid attributes, incomplete and multiline declarations fail', () => {
+    for (const declaration of [
+        'n1_param_x f32', 'n1_param_x f32 1 extra', 'n1_param_x f32 1 control=number control=slider',
+        'n1_param_x f32 1 step=1', 'n1_param_x f32 1 min=', 'n1_param_x f32 1 control=number=extra',
+        'n1_param_x f32 1 control=slider min=0\nmax=1', 'n1_param_x f32 1\nmin=0 max=1',
+        'n1_param_x vec4f 1', 'n1_layer_color color #123456ff', 'n1_internal_x f32 1',
+        'ggg f32 1', 'n1_param_ f32 1', 'n1_param_bad-name f32 1',
+    ]) expect(scan(declaration).diagnostics.length, declaration).toBeGreaterThan(0);
+    expect(scan('n1_param_x f32 1\nn1_param_x bool true').diagnostics).toMatchObject([{ line: 3 }]);
+    expect(scan('n1_animation_continuous bool false\nn1_animation_continuous bool true').diagnostics).toMatchObject([{ line: 3 }]);
+    expect(scanShaderParameters(block('n1_param_x f32 1') + '\nfn n1_param_x() -> f32 { return 1.; }').diagnostics).toHaveLength(1);
+});
+
+test('obsolete blocks are errors and custom metadata never creates accessors', () => {
+    expect(scanShaderParameters('// @n1paper param begin\n// n1_animation_continuous 1\n// @n1paper param end').diagnostics.length).toBeGreaterThan(0);
+    const source = block('n1_param_x f32 1') + '\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.); }';
+    expect(scanShaderParameters(source).diagnostics).toEqual([]);
+    expect(composeShaderModule(source, SHADER_API_VERSION).source).not.toContain('fn n1_param_x(');
+});
+
+test('composition preserves leading directives and user diagnostic locations', () => {
+    const source = '/* ordinary\n/* nested */\n*/\nenable f16;\n' + block('n1_param_x f32 1') + '\ninvalid body';
+    const composed = composeShaderModule(source, SHADER_API_VERSION);
+    expect(composed.source.indexOf('enable f16;')).toBeLessThan(composed.source.indexOf('struct N1Internal'));
+    const bodyLine = composed.source.split('\n').findIndex(line => line === 'invalid body') + 1;
+    expect(composed.userLineForComposedLine(bodyLine)).toBe(source.split('\n').length);
+});
+
+
+test('accessor conflicts include module declarations and exclude local variables', () => {
+    for (const declaration of ['const n1_param_x = 1.;', 'var<private> n1_param_x: f32;', 'alias n1_param_x = f32;', 'struct n1_param_x { value: f32 }']) {
+        expect(scanShaderParameters(block('n1_param_x f32 1') + '\n' + declaration).diagnostics).toHaveLength(1);
+    }
+    expect(scanShaderParameters(block('n1_param_x f32 1') + '\nfn helper() { let n1_param_x = 1.; }').diagnostics).toEqual([]);
+});
+
+test('a single leading blank line and a comment sharing the body line preserve source mapping', () => {
+    for (const source of ['\ninvalid body', '/* comment\n*/ invalid body']) {
+        const composed = composeShaderModule(source, SHADER_API_VERSION);
+        const bodyLine = composed.source.split('\n').findIndex(line => line.includes('invalid body')) + 1;
+        expect(composed.userLineForComposedLine(bodyLine)).toBe(2);
+    }
+});
+
+
+test('custom identifiers follow WGSL Unicode rules without normalizing names', () => {
+    for (const name of ['n1_param_颜色', 'n1_param_Δέλτα', 'n1_param_réflexion', 'n1_param_1']) {
+        const declaration = block(`${name} f32 1`);
+        expect(scanShaderParameters(declaration).definitions[0].name).toBe(name);
+        expect(scanShaderParameters(declaration + `\nfn ${name}() -> f32 { return 1.; }`).diagnostics).toHaveLength(1);
+    }
+    for (const name of ['n1_param_😀', 'n1_param_x-y', '__n1_param_x', '_']) {
+        expect(scan(`${name} f32 1`).diagnostics).toHaveLength(1);
+    }
+    expect(scan('n1_param_é f32 1\nn1_param_e\u0301 f32 2').definitions).toHaveLength(2);
+});
+
+
+test('composition keeps inline leading directives before the runtime', () => {
+    const source = 'enable f16; /* comment\n*/ invalid body';
+    const composed = composeShaderModule(source, SHADER_API_VERSION);
+    expect(composed.source.indexOf('enable f16;')).toBeLessThan(composed.source.indexOf('struct N1Internal'));
+    const bodyLine = composed.source.split('\n').findIndex(line => line.includes('invalid body')) + 1;
+    expect(composed.userLineForComposedLine(bodyLine)).toBe(2);
 });

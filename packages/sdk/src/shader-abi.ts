@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 10 as const;
+export const SHADER_API_VERSION = 11 as const;
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
 export interface ShaderCompilationDiagnostic {
@@ -20,104 +20,171 @@ export interface ShaderParameters {
     readonly n1_animation_layer_switch_time: number;
 }
 
+export type ShaderParamValue = string | number | boolean;
+
+type NumericControl =
+    | { readonly control: 'number'; readonly min?: never; readonly max?: never }
+    | { readonly control: 'number' | 'slider'; readonly min: number; readonly max: number };
+type ParamLocation = { readonly name: string; readonly line: number };
+export type ShaderParamDefinition = ParamLocation & (
+    | ({ readonly type: 'f32' | 'i32'; readonly defaultValue: number } & NumericControl)
+    | { readonly type: 'bool'; readonly defaultValue: boolean; readonly control: 'checkbox' | 'switch' }
+    | { readonly type: 'color'; readonly defaultValue: string; readonly control: 'picker' | 'hex' }
+);
+
 export interface ShaderParameterScan {
     readonly parameters: ShaderParameters;
+    readonly definitions: readonly ShaderParamDefinition[];
     readonly diagnostics: readonly ShaderCompilationDiagnostic[];
     readonly warnings: readonly ShaderDiagnostic[];
 }
 
-const PARAMETER_REGISTRY = {
-    n1_animation_continuous: {
-        type: 'bool', defaultValue: false, unit: null,
-        parse(value: string): boolean | null {
-            return value === '1' ? true : value === '0' ? false : null;
-        },
-    },
-    n1_animation_layer_switch_time: {
-        type: 'f32', defaultValue: 0, unit: 'seconds',
-        parse(value: string): number | null {
-            if (!/^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(value)) return null;
-            const number = Number(value);
-            const encoded = Math.fround(number);
-            const positive = /[1-9]/.test(value.split(/[eE]/)[0]);
-            return Number.isFinite(number) && Number.isFinite(encoded) && !(positive && encoded === 0)
-                ? encoded : null;
-        },
-    },
-} as const;
+function parseF32(value: string): number | null {
+    if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(value)) return null;
+    const number = Number(value);
+    const encoded = Math.fround(number);
+    const nonzero = /[1-9]/.test(value.split(/[eE]/)[0]);
+    return Number.isFinite(number) && Number.isFinite(encoded) && !(nonzero && encoded === 0) ? encoded : null;
+}
 
-/** Reads one strict parameter block; unknown declarations are non-blocking. */
-export function scanShaderParameters(source: string): ShaderParameterScan {
-    const diagnostics: ShaderCompilationDiagnostic[] = [];
-    const warnings: ShaderDiagnostic[] = [];
-    const parameters = {
-        n1_animation_continuous: PARAMETER_REGISTRY.n1_animation_continuous.defaultValue as boolean,
-        n1_animation_layer_switch_time: PARAMETER_REGISTRY.n1_animation_layer_switch_time.defaultValue as number,
-    };
-    const seen = new Set<string>();
-    let hasBlock = false;
-    let beginLine: number | null = null;
-    const lines = source.split('\n');
-    const report = (line: number, message: string) => {
-        diagnostics.push({ line, column: 1, message });
-    };
+function parseI32(value: string): number | null {
+    if (!/^[+-]?[0-9]+$/.test(value)) return null;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= -2147483648 && number <= 2147483647 ? number : null;
+}
 
-    for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
-        if (line === '// @n1paper param begin') {
-            if (beginLine !== null) {
-                report(index + 1, 'Nested @n1paper parameter blocks are not allowed.');
-            } else {
-                if (hasBlock) report(index + 1, 'Duplicate @n1paper parameter block; only one block is allowed.');
-                hasBlock = true;
-                beginLine = index + 1;
-            }
-            continue;
-        }
-        if (line === '// @n1paper param end') {
-            if (beginLine === null) report(index + 1, 'Unexpected @n1paper param end without a matching begin.');
-            beginLine = null;
-            continue;
-        }
-        if (beginLine === null) {
-            if (/^\s*\/\/\s*@n1paper\b/.test(line)) {
-                report(index + 1, 'Invalid @n1paper directive; expected exactly "// @n1paper param begin" or "// @n1paper param end".');
-            }
-            continue;
-        }
-        if (/^\s*$/.test(line) || /^\/\/\s*$/.test(line)) continue;
-        const declaration = /^\s*\/\/\s*([A-Za-z_][A-Za-z0-9_]*)(.*)$/.exec(line);
-        if (!declaration) {
-            report(index + 1, 'Invalid shader parameter declaration; expected "// parameter_name value".');
-            continue;
-        }
-        const name = declaration[1];
-        if (!Object.prototype.hasOwnProperty.call(PARAMETER_REGISTRY, name)) {
-            warnings.push({ kind: 'warning', line: index + 1, message: `Unknown shader parameter "${name}"; declaration ignored.` });
-            continue;
-        }
-        if (seen.has(name)) {
-            report(index + 1, `Duplicate shader parameter "${name}"; only one declaration is allowed.`);
-            continue;
-        }
-        seen.add(name);
-        const value = declaration[2].slice(1);
-        const strict = line === `// ${name} ${value}`;
-        if (name === 'n1_animation_continuous') {
-            const parsed = strict ? PARAMETER_REGISTRY.n1_animation_continuous.parse(value) : null;
-            if (parsed === null) report(index + 1, `Invalid shader parameter "${name}"; expected 0 or 1.`);
-            else parameters.n1_animation_continuous = parsed;
-        } else {
-            const parsed = strict ? PARAMETER_REGISTRY.n1_animation_layer_switch_time.parse(value) : null;
-            if (parsed === null) report(index + 1, `Invalid shader parameter "${name}"; expected non-negative finite f32 seconds.`);
-            else parameters.n1_animation_layer_switch_time = parsed;
-        }
+/** Module-level names that would collide with a future generated accessor. */
+function moduleDeclarationNames(source: string): Set<string> {
+    const names = new Set<string>();
+    let depth = 0;
+    const tokens = /[{}]|\b(?:fn|struct|alias|const|override|var)(?:\s*<[^>]*>)?\s+([_\p{XID_Start}][\p{XID_Continue}]*)/gu;
+    for (const match of stripComments(source).matchAll(tokens)) {
+        if (match[0] === '{') depth++;
+        else if (match[0] === '}') depth--;
+        else if (depth === 0) names.add(match[1]);
     }
-    if (beginLine !== null) report(beginLine, 'Missing @n1paper param end for this parameter block.');
+    return names;
+}
+
+/** Reads API v11 declarations without creating GPU resources or parameter instances. */
+export function scanShaderParameters(source: string): ShaderParameterScan {
+    const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0 };
+    const definitions: ShaderParamDefinition[] = [];
+    const diagnostics: ShaderCompilationDiagnostic[] = [];
+    const report = (line: number, message: string) => diagnostics.push({ line, column: 1, message });
+    const seen = new Set<string>();
+    const reserved = moduleDeclarationNames(RUNTIME_PRELUDE);
+    const userNames = moduleDeclarationNames(source);
+
+    const parseLine = (text: string, line: number) => {
+        const declaration = text.split('//', 1)[0].trim();
+        if (!declaration) return;
+        const [name, type, value, ...tokens] = declaration.split(/\s+/);
+        if (!/^[_\p{XID_Start}][\p{XID_Continue}]*$/u.test(name) || name === '_' || name.startsWith('__')) {
+            report(line, `Invalid shader parameter name "${name}".`); return;
+        }
+        if (seen.has(name)) { report(line, `Duplicate shader parameter "${name}".`); return; }
+        seen.add(name);
+        if (value === undefined || type.includes('=')) {
+            report(line, 'Expected "name type default [key=value ...]" on one line.'); return;
+        }
+        const attributes = new Map<string, string>();
+        for (const token of tokens) {
+            const attribute = /^(control|min|max)=([^=]+)$/.exec(token);
+            if (!attribute) { report(line, `Invalid or unknown shader parameter attribute "${token}".`); return; }
+            if (attributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
+            attributes.set(attribute[1], attribute[2]);
+        }
+        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time') {
+            if (attributes.size > 0) { report(line, 'Built-in animation parameters do not accept attributes.'); return; }
+            if (name === 'n1_animation_continuous') {
+                if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
+                    report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
+                }
+                parameters.n1_animation_continuous = value === 'true';
+            } else {
+                const parsed = parseF32(value);
+                if (type !== 'f32' || parsed === null || value.startsWith('-')) {
+                    report(line, `Invalid shader parameter "${name}"; expected non-negative finite f32 seconds.`); return;
+                }
+                parameters.n1_animation_layer_switch_time = parsed;
+            }
+            return;
+        }
+        if (!/^n1_param_[\p{XID_Continue}]+$/u.test(name) || reserved.has(name) || userNames.has(name)) {
+            report(line, `Unknown or conflicting shader parameter "${name}"; custom names must use n1_param_*.`); return;
+        }
+        const control = attributes.get('control');
+        const hasRange = attributes.has('min') || attributes.has('max');
+        if (type === 'f32' || type === 'i32') {
+            const parse = type === 'f32' ? parseF32 : parseI32;
+            const defaultValue = parse(value);
+            if (defaultValue === null) { report(line, `Invalid ${type} default for "${name}".`); return; }
+            if (control !== undefined && control !== 'number' && control !== 'slider') {
+                report(line, `Invalid control for ${type} parameter "${name}".`); return;
+            }
+            if (hasRange || control === 'slider') {
+                const min = parse(attributes.get('min') ?? '');
+                const max = parse(attributes.get('max') ?? '');
+                if (min === null || max === null || min > defaultValue || defaultValue > max) {
+                    report(line, `Expected valid min <= default <= max for "${name}".`); return;
+                }
+                definitions.push({ name, line, type, defaultValue, control: control ?? 'number', min, max });
+            } else definitions.push({ name, line, type, defaultValue, control: 'number' });
+        } else if (type === 'bool') {
+            if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'checkbox' && control !== 'switch')) {
+                report(line, `Invalid bool declaration for "${name}".`); return;
+            }
+            definitions.push({ name, line, type, defaultValue: value === 'true', control: control ?? 'checkbox' });
+        } else if (type === 'color') {
+            if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'picker' && control !== 'hex')) {
+                report(line, `Invalid color declaration for "${name}"; expected #RRGGBBAA.`); return;
+            }
+            definitions.push({ name, line, type, defaultValue: value.toUpperCase(), control: control ?? 'picker' });
+        } else report(line, `Unknown shader parameter type "${type}".`);
+    };
+
+    let index = 0;
+    let line = 1;
+    let hasBlock = false;
+    while (index < source.length) {
+        if (source.startsWith('//', index)) {
+            const end = source.indexOf('\n', index);
+            const comment = source.slice(index, end < 0 ? source.length : end);
+            if (/^\/\/\s*@n1paper\b/.test(comment)) report(line, 'Obsolete or invalid @n1paper directive; use /* @n1paper params.');
+            index = end < 0 ? source.length : end;
+        } else if (source.startsWith('/*', index)) {
+            const start = index;
+            const startLine = line;
+            const firstLineEnd = source.indexOf('\n', start);
+            const firstLine = source.slice(start, firstLineEnd < 0 ? source.length : firstLineEnd).trim();
+            const isParams = firstLine === '/* @n1paper params';
+            if (!isParams && /^\/\*\s*@n1paper\b/.test(firstLine)) report(startLine, 'Invalid @n1paper parameter block marker.');
+            if (isParams && hasBlock) report(startLine, 'Duplicate @n1paper parameter block; only one block is allowed.');
+            if (isParams) hasBlock = true;
+            let depth = 1;
+            let nested = false;
+            index += 2;
+            while (index < source.length && depth > 0) {
+                if (source.startsWith('/*', index)) {
+                    depth++;
+                    if (isParams) { report(line, 'Nested block comments in parameter blocks are not supported.'); nested = true; }
+                    index += 2;
+                } else if (source.startsWith('*/', index)) { depth--; index += 2; }
+                else { if (source[index] === '\n') line++; index++; }
+            }
+            if (isParams && depth > 0) report(startLine, 'Unclosed @n1paper parameter block.');
+            if (isParams && depth === 0 && !nested) {
+                const body = source.slice(firstLineEnd + 1, index - 2);
+                body.split('\n').forEach((text, offset) => parseLine(text, startLine + offset + 1));
+            }
+        } else { if (source[index] === '\n') line++; index++; }
+    }
     return {
         parameters: Object.freeze(parameters),
-        diagnostics: Object.freeze(diagnostics.map((diagnostic) => Object.freeze(diagnostic))),
-        warnings: Object.freeze(warnings.map((warning) => Object.freeze(warning))),
+        definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
+        diagnostics: Object.freeze(diagnostics.map(diagnostic => Object.freeze(diagnostic))),
+        warnings: Object.freeze([]),
     };
 }
 
@@ -149,8 +216,8 @@ function stripComments(source: string): string {
     let blockDepth = 0;
     while (index < source.length) {
         if (blockDepth > 0) {
-            if (source.startsWith('/*', index)) { blockDepth++; index += 2; continue; }
-            if (source.startsWith('*/', index)) { blockDepth--; index += 2; continue; }
+            if (source.startsWith('/*', index)) { blockDepth++; result += '  '; index += 2; continue; }
+            if (source.startsWith('*/', index)) { blockDepth--; result += '  '; index += 2; continue; }
             result += source[index] === '\n' ? '\n' : ' ';
             index++;
             continue;
@@ -159,7 +226,7 @@ function stripComments(source: string): string {
             while (index < source.length && source[index] !== '\n') { result += ' '; index++; }
             continue;
         }
-        if (source.startsWith('/*', index)) { blockDepth = 1; index += 2; continue; }
+        if (source.startsWith('/*', index)) { blockDepth = 1; result += '  '; index += 2; continue; }
         result += source[index++];
     }
     return result;
@@ -186,26 +253,20 @@ export interface ShaderComposition {
     userLineForComposedLine(line: number): number | null;
 }
 
-function splitLeadingDirectives(source: string): { prefix: string; body: string } {
-    const lines = source.split('\n');
-    let end = 0;
-    let inBlockComment = false;
-    for (; end < lines.length; end++) {
-        const line = lines[end];
-        const trimmed = line.trim();
-        if (inBlockComment) {
-            if (trimmed.includes('*/')) inBlockComment = false;
-            continue;
-        }
-        if (trimmed === '' || trimmed.startsWith('//')) continue;
-        if (trimmed.startsWith('/*')) {
-            if (!trimmed.includes('*/')) inBlockComment = true;
-            continue;
-        }
-        if (/^(enable|requires|diagnostic)\b/.test(trimmed)) continue;
-        break;
+function splitLeadingDirectives(source: string): { prefix: string; body: string; bodyLine: number } {
+    // Comment stripping preserves offsets so a directive or comment can share
+    // a line with the body without moving a directive after runtime declarations.
+    const clean = stripComments(source);
+    let index = 0;
+    while (index < clean.length) {
+        while (index < clean.length && /\s/.test(clean[index])) index++;
+        if (!/^(enable|requires|diagnostic)\b/.test(clean.slice(index))) break;
+        const end = clean.indexOf(';', index);
+        if (end < 0) break;
+        index = end + 1;
     }
-    return { prefix: lines.slice(0, end).join('\n'), body: lines.slice(end).join('\n') };
+    const prefix = source.slice(0, index);
+    return { prefix, body: source.slice(index), bodyLine: prefix.split('\n').length };
 }
 
 /** Composes a module while keeping WGSL directives before runtime declarations. */
@@ -213,16 +274,16 @@ export function composeShaderModule(source: string, shaderApiVersion: number): S
     if (shaderApiVersion !== SHADER_API_VERSION) {
         throw new Error(`Unsupported Shader API version: ${shaderApiVersion}`);
     }
-    const { prefix, body } = splitLeadingDirectives(source);
-    const prefixLines = prefix === '' ? 0 : prefix.split('\n').length;
+    const { prefix, body, bodyLine } = splitLeadingDirectives(source);
+    const prefixLines = prefix === '' ? 0 : bodyLine - (prefix.endsWith('\n') ? 1 : 0);
     const runtimeLines = RUNTIME_PRELUDE.split('\n').length;
-    const composed = `${prefix}${prefix === '' ? '' : '\n'}${RUNTIME_PRELUDE}\n${body}`;
+    const composed = `${prefix}${prefix === '' || prefix.endsWith('\n') ? '' : '\n'}${RUNTIME_PRELUDE}\n${body}`;
     return {
         source: composed,
         userLineForComposedLine(line: number): number | null {
             if (line <= prefixLines) return line;
             const bodyStart = prefixLines + runtimeLines + 1;
-            return line >= bodyStart ? line - runtimeLines : null;
+            return line >= bodyStart ? bodyLine + line - bodyStart : null;
         },
     };
 }
@@ -232,5 +293,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:9;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:10;${source}`;
 }

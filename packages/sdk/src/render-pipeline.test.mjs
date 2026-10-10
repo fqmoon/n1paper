@@ -39,8 +39,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     return vec4f(previous.rg, duration * (1.0 - enabled), 1.0);
 }`;
         const { images, validationError } = await renderLayers(harness, [
-            '// @n1paper param begin\n// n1_animation_continuous 1\n// n1_animation_layer_switch_time 0.25\n// @n1paper param end\n' + body,
-            '// @n1paper param begin\n// n1_animation_layer_switch_time 0.75\n// @n1paper param end\n' + body,
+            '/* @n1paper params\nn1_animation_continuous bool true\nn1_animation_layer_switch_time f32 0.25\n*/\n' + body,
+            '/* @n1paper params\nn1_animation_layer_switch_time f32 0.75\n*/\n' + body,
         ], 4, 4);
         expect(validationError).toBeNull();
         const color = rgbaAt(images[1], 4, 1, 1);
@@ -491,7 +491,7 @@ test('默认 Stroke 从参数读取时长，duration=0 或暂停时直接输出�
         const width = 32;
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
         for (const [duration, rate, expected] of [[1, 30, 179], [0.3, 30, 255], [0, 30, 255], [1, 0, 255]]) {
-            const source = DEFAULT_WGSL_SOURCE.replace('// n1_animation_layer_switch_time 0.3', `// n1_animation_layer_switch_time ${duration}`);
+            const source = DEFAULT_WGSL_SOURCE.replace('n1_animation_layer_switch_time f32 0.3', `n1_animation_layer_switch_time f32 ${duration}`);
             const { images, validationError } = await renderLayers(harness, [source], width, 16, 0, {
                 stateChangedAtUs: 1000000, realTime: [1500000, 0], animationRate: rate,
             });

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { SHADER_API_VERSION } from '../shader-abi.ts';
+
 import { describe, expect, test } from 'vitest';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './container.ts';
 import { decodeLayerFile, encodeLayerFile } from './layer-file.ts';
@@ -9,7 +11,7 @@ import { decodePaperFile, encodePaperFile } from './paper-file.ts';
 const material = {
     type: 'wgsl',
     version: 3,
-    shaderApiVersion: 10,
+    shaderApiVersion: SHADER_API_VERSION,
     shaderSource: '@vertex fn vertex() {}',
 };
 

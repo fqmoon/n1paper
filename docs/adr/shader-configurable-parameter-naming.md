@@ -3,6 +3,18 @@
 
 # ADR：Shader Configurable Parameter Naming Convention
 
+## API v11 更新
+
+以下原决定描述 API v9 阶段；声明语法、未知参数行为已由本节取代，原 CPU/GPU 动画调度、Pipeline 原子提交与 Fallback 配置语义继续沿用。
+
+API v11 使用单个 `/* @n1paper params` 块，以 `*/` 结束。声明为 `name type default [key=value ...]`；支持缩进、多空白和 `//` 注释，嵌套块注释明确报错。两个内建动画配置分别要求 `bool true/false` 和非负有限 `f32`，不接受属性；缺省仍为 false/0。旧 begin/end 块及旧数值布尔声明报错，不兼容或迁移。
+
+自定义声明仅允许 `n1_param_*`，类型为 f32/i32/bool/color，名称预留为未来同名 WGSL 函数。SDK 扫描器输出只读 Schema，检查默认值、数值范围、可选 control、名称冲突及原始行号；未知名称和非法属性作为错误。color 统一保存为大写 #RRGGBBAA 字符串。control 仅是未来 UI 元数据。
+
+本期不实现 Panel、Editor 参数草稿、GPU 访问器或 Uniform、Material 参数值持久化、Layer Color 迁移或 Toolbar 接入。Material 继续只保存源码、现有内建动画配置及诊断。声明合法不代表对应自定义访问器已经存在。Editor 复用应用后的诊断展示。
+
+Pipeline key runtime revision 升为 10；Material v3、Layer/Paper 格式和动画 Uniform 布局保持现状。旧文件按现有版本提示及源码恢复机制加载，旧声明导致 Fallback；导出记录当前 API v11。
+
 ## 决定
 
 可配置 Shader 参数统一使用 `n1_*` 命名，声明名称与 Shader API 函数名称相同，仅省略 `()`。SDK 显式注册可配置参数，每个参数具有类型、默认值和单位；不把全部 `n1_*` API 自动视为可配置，也不为未知名称生成 API 或 Uniform。
