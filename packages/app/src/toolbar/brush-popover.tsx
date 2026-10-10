@@ -76,7 +76,18 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
                     </PopoverPrimitive.Close>
                   </div>
                   <div className={styles.layerColorControl} role="group" aria-label="图层颜色" aria-disabled={pending} inert={pending}>
-                    <HexAlphaColorPicker className={styles.layerColorPicker} color={color} onChange={changeColor} />
+                    <HexAlphaColorPicker
+                      className={styles.layerColorPicker}
+                      color={color}
+                      onChange={changeColor}
+                      onPointerDown={(event) => {
+                        // Keep the release and click inside the picker when dragging outside its Portal.
+                        // Capture is released automatically on pointerup/pointercancel.
+                        if (event.button === 0 && event.isPrimary) {
+                          event.currentTarget.setPointerCapture(event.pointerId);
+                        }
+                      }}
+                    />
                     <label className={styles.brushControl}>
                       <span>HEX</span>
                       <HexColorInput className={styles.layerColorInput} aria-label="Layer Color" color={color} onChange={changeColor} alpha prefixed disabled={pending} />
