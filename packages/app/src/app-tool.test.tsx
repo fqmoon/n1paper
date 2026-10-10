@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     setShaderSource: vi.fn(async () => undefined),
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: vi.fn(() => []),
+    getShaderParameterWarnings: () => [],
   };
   const makeLayer = (id: string, baseWidth: number) => ({
     id,

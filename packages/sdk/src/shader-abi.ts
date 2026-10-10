@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 8 as const;
+export const SHADER_API_VERSION = 9 as const;
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
 export interface ShaderCompilationDiagnostic {
@@ -14,27 +14,47 @@ export interface ShaderCompilationDiagnostic {
     message: string;
 }
 
-export interface ShaderAnimationDirective {
-    /** Whether the source requests a continuous animation frame. */
-    animationEnabled: boolean;
-    /** Recoverable parameter-block diagnostics. */
-    diagnostics: readonly ShaderCompilationDiagnostic[];
+/** Registered configuration shared by CPU scheduling and the Shader runtime. */
+export interface ShaderParameters {
+    readonly n1_animation_continuous: boolean;
+    readonly n1_animation_layer_switch_time: number;
 }
 
-const INVALID_ANIMATION_DIRECTIVE_MESSAGE =
-    'Invalid shader parameter; expected exactly "// animation on" or "// animation off".';
-const DUPLICATE_ANIMATION_DIRECTIVE_MESSAGE =
-    'Duplicate @n1paper animation directive; only one animation declaration is allowed.';
+export interface ShaderParameterScan {
+    readonly parameters: ShaderParameters;
+    readonly diagnostics: readonly ShaderCompilationDiagnostic[];
+    readonly warnings: readonly ShaderDiagnostic[];
+}
 
-/**
- * Reads at most one begin/end parameter block anywhere in the source.
- * Malformed blocks are recoverable candidate errors so the source remains
- * available to the UI.
- */
-export function scanShaderAnimationDirective(source: string): ShaderAnimationDirective {
+const PARAMETER_REGISTRY = {
+    n1_animation_continuous: {
+        type: 'bool', defaultValue: false, unit: null,
+        parse(value: string): boolean | null {
+            return value === '1' ? true : value === '0' ? false : null;
+        },
+    },
+    n1_animation_layer_switch_time: {
+        type: 'f32', defaultValue: 0, unit: 'seconds',
+        parse(value: string): number | null {
+            if (!/^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(value)) return null;
+            const number = Number(value);
+            const encoded = Math.fround(number);
+            const positive = /[1-9]/.test(value.split(/[eE]/)[0]);
+            return Number.isFinite(number) && Number.isFinite(encoded) && !(positive && encoded === 0)
+                ? encoded : null;
+        },
+    },
+} as const;
+
+/** Reads one strict parameter block; unknown declarations are non-blocking. */
+export function scanShaderParameters(source: string): ShaderParameterScan {
     const diagnostics: ShaderCompilationDiagnostic[] = [];
-    let animationEnabled = false;
-    let hasAnimationDirective = false;
+    const warnings: ShaderDiagnostic[] = [];
+    const parameters = {
+        n1_animation_continuous: PARAMETER_REGISTRY.n1_animation_continuous.defaultValue as boolean,
+        n1_animation_layer_switch_time: PARAMETER_REGISTRY.n1_animation_layer_switch_time.defaultValue as number,
+    };
+    const seen = new Set<string>();
     let hasBlock = false;
     let beginLine: number | null = null;
     const lines = source.split('\n');
@@ -66,34 +86,38 @@ export function scanShaderAnimationDirective(source: string): ShaderAnimationDir
             continue;
         }
         if (/^\s*$/.test(line) || /^\/\/\s*$/.test(line)) continue;
-
-        const isAnimationDirective = line === '// animation on' || line === '// animation off';
-        if (!isAnimationDirective) {
-            diagnostics.push({
-                line: index + 1,
-                column: 1,
-                message: INVALID_ANIMATION_DIRECTIVE_MESSAGE,
-            });
+        const declaration = /^\s*\/\/\s*([A-Za-z_][A-Za-z0-9_]*)(.*)$/.exec(line);
+        if (!declaration) {
+            report(index + 1, 'Invalid shader parameter declaration; expected "// parameter_name value".');
             continue;
         }
-
-        if (hasAnimationDirective) {
-            diagnostics.push({
-                line: index + 1,
-                column: 1,
-                message: DUPLICATE_ANIMATION_DIRECTIVE_MESSAGE,
-            });
+        const name = declaration[1];
+        if (!Object.prototype.hasOwnProperty.call(PARAMETER_REGISTRY, name)) {
+            warnings.push({ kind: 'warning', line: index + 1, message: `Unknown shader parameter "${name}"; declaration ignored.` });
             continue;
         }
-        hasAnimationDirective = true;
-        animationEnabled = line === '// animation on';
+        if (seen.has(name)) {
+            report(index + 1, `Duplicate shader parameter "${name}"; only one declaration is allowed.`);
+            continue;
+        }
+        seen.add(name);
+        const value = declaration[2].slice(1);
+        const strict = line === `// ${name} ${value}`;
+        if (name === 'n1_animation_continuous') {
+            const parsed = strict ? PARAMETER_REGISTRY.n1_animation_continuous.parse(value) : null;
+            if (parsed === null) report(index + 1, `Invalid shader parameter "${name}"; expected 0 or 1.`);
+            else parameters.n1_animation_continuous = parsed;
+        } else {
+            const parsed = strict ? PARAMETER_REGISTRY.n1_animation_layer_switch_time.parse(value) : null;
+            if (parsed === null) report(index + 1, `Invalid shader parameter "${name}"; expected non-negative finite f32 seconds.`);
+            else parameters.n1_animation_layer_switch_time = parsed;
+        }
     }
-
     if (beginLine !== null) report(beginLine, 'Missing @n1paper param end for this parameter block.');
-
     return {
-        animationEnabled: diagnostics.length === 0 && animationEnabled,
+        parameters: Object.freeze(parameters),
         diagnostics: Object.freeze(diagnostics.map((diagnostic) => Object.freeze(diagnostic))),
+        warnings: Object.freeze(warnings.map((warning) => Object.freeze(warning))),
     };
 }
 
@@ -208,5 +232,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:7;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:8;${source}`;
 }

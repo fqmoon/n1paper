@@ -57,13 +57,13 @@ type ShaderEditBinding = {
 export interface ActiveLayerShaderPaper {
   readonly layers: {
     readonly active: {
-      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource' | 'isUsingFallbackPipeline' | 'getShaderCompilationDiagnostics'>;
+      getBrushMaterial(): Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource' | 'isUsingFallbackPipeline' | 'getShaderCompilationDiagnostics' | 'getShaderParameterWarnings'>;
     } | null;
   };
   requestRender(): void;
 }
 
-interface ShaderTemplateMaterial extends Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource' | 'isUsingFallbackPipeline' | 'getShaderCompilationDiagnostics'> {}
+interface ShaderTemplateMaterial extends Pick<BrushMaterial, 'getShaderApiVersion' | 'getShaderSource' | 'setShaderSource' | 'isUsingFallbackPipeline' | 'getShaderCompilationDiagnostics' | 'getShaderParameterWarnings'> {}
 
 interface ShaderTemplateEditorSession {
   getSnapshot(): { target: ShaderTarget | null };
@@ -552,8 +552,6 @@ export function App({
   const shaderMaterial = shaderTarget !== null && shaderBindingRef.current !== null && hasSameShaderTarget(shaderTarget, shaderBindingRef.current.target)
     ? shaderBindingRef.current.material
     : null;
-  const shaderUsesFallbackPipeline = shaderMaterial?.isUsingFallbackPipeline() ?? false;
-  const shaderCompilationDiagnostics = shaderMaterial?.getShaderCompilationDiagnostics() ?? [];
 
   const saveTemplateDialog = saveTemplateDialogOpen ? {
     open: true,
@@ -938,9 +936,7 @@ export function App({
         <ShaderEditorSessionWindow
           session={shaderSession}
           finalFocus={brushTrigger}
-          shaderApiVersion={shaderBindingRef.current?.material.getShaderApiVersion()}
-          usingFallbackPipeline={shaderUsesFallbackPipeline}
-          shaderCompilationDiagnostics={shaderCompilationDiagnostics}
+          material={shaderMaterial}
           onRequestClose={requestShaderClose}
           onOpenTemplateLibrary={openTemplateLibrary}
           onSaveTemplate={saveDraftAsTemplate}

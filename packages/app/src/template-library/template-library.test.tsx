@@ -523,7 +523,7 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
   const create = vi.spyOn(N1Paper, 'create');
   const shader = `// @n1paper param begin
-// animation on
+// n1_animation_continuous 1
 // @n1paper param end
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
   return vec4f(f32(n1_animation_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);

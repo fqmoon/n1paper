@@ -7,11 +7,12 @@ import { applyShaderTemplateToActiveLayer, applyShaderTemplateWithEditor } from 
 
 function makePaper() {
   const firstMaterial = {
-    getShaderApiVersion: vi.fn(() => 8 as const),
+    getShaderApiVersion: vi.fn(() => 9 as const),
     getShaderSource: vi.fn(() => 'material shader'),
     setShaderSource: vi.fn(async (): Promise<void> => undefined),
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: vi.fn(() => []),
+    getShaderParameterWarnings: () => [],
   };
   const paper = {
     layers: {
@@ -73,7 +74,7 @@ test('applies a template with a different Shader API version and warns', async (
 
   expect(warning).toHaveBeenCalledWith(expect.stringContaining('API v2'));
   expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('legacy');
-  expect(firstMaterial.getShaderApiVersion()).toBe(8);
+  expect(firstMaterial.getShaderApiVersion()).toBe(9);
   expect(template.shaderApiVersion).toBe(2);
   expect(paper.requestRender).toHaveBeenCalledOnce();
 });
@@ -102,7 +103,7 @@ test('resets a matching Editor from the written Material source while retaining 
     .resolves.toBe(true);
 
   expect(firstMaterial.setShaderSource).toHaveBeenCalledWith('template');
-  expect(firstMaterial.getShaderApiVersion()).toBe(8);
+  expect(firstMaterial.getShaderApiVersion()).toBe(9);
   expect(firstMaterial.getShaderSource).toHaveBeenCalledOnce();
   expect(editor.session.reset).toHaveBeenCalledWith('material source after write');
 });

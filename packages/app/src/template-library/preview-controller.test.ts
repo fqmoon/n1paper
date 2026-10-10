@@ -36,6 +36,7 @@ function mockPaper() {
     getShaderApiVersion: () => 8,
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: () => [{ message: 'invalid WGSL', line: null, column: null }],
+    getShaderParameterWarnings: () => [],
   };
   const captureImage = vi.fn(async () => {
     const image = { width: 278, height: 166, close: vi.fn() } as unknown as ImageBitmap;

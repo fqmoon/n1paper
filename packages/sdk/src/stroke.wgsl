@@ -2,10 +2,10 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 // @n1paper param begin
-// animation on
+// n1_animation_continuous 1
+// n1_animation_layer_switch_time 0.3
 // @n1paper param end
 
-const LAYER_FADE_SECONDS: f32 = 0.3;
 const INACTIVE_LAYER_OPACITY: f32 = 0.4;
 
 fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
@@ -22,11 +22,12 @@ fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
 fn layer_opacity() -> f32 {
     let is_active = n1_layer_index() == n1_active_layer_index();
     let stable = select(INACTIVE_LAYER_OPACITY, 1.0, is_active);
-    if (n1_animation_rate() == 0.0) { return stable; }
+    let duration = n1_animation_layer_switch_time();
+    if (n1_animation_rate() == 0.0 || duration == 0.0) { return stable; }
     let changed_at = n1_layer_state_changed_at();
     if (all(changed_at == vec2u(0u))) { return stable; }
     let elapsed = layer_elapsed_seconds(n1_real_time(), changed_at);
-    let t = smoothstep(0.0, LAYER_FADE_SECONDS, elapsed);
+    let t = smoothstep(0.0, duration, elapsed);
     return select(
         mix(1.0, INACTIVE_LAYER_OPACITY, t),
         mix(INACTIVE_LAYER_OPACITY, 1.0, t),

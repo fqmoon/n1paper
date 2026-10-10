@@ -3,6 +3,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 import defaultWgslSource from './stroke.wgsl?raw';
+import { scanShaderParameters } from './shader-abi.ts';
 import { createBrushMaterial } from './brush-material.ts';
 
 const runtime = vi.hoisted(() => ({
@@ -120,7 +121,7 @@ function layerFile(left = 0, top = 0, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 8,
+      shaderApiVersion: 9,
       shaderSource: defaultWgslSource,
     },
   });
@@ -177,7 +178,7 @@ test('BrushMaterial 修改权限在入队阶段拒绝时异步返回 rejection�
   const prepareShaderSource = vi.fn(async (source) => ({
     candidate: source,
     diagnostics: [],
-    animationEnabled: false,
+    ...scanShaderParameters(source),
   }));
   const material = createBrushMaterial({
     assertAlive: vi.fn(),
@@ -209,7 +210,7 @@ test('BrushMaterial 排队等待时权限失效会拒绝该项，后续更新仍
       signalFirstCandidateStarted();
       await firstCandidate;
     }
-    return { candidate: source, diagnostics: [], animationEnabled: false };
+    return { candidate: source, diagnostics: [], ...scanShaderParameters(source) };
   });
   let allowed = true;
   const material = createBrushMaterial({
@@ -255,7 +256,7 @@ test('BrushMaterial 编译完成但提交前权限失效时保持原状态，恢
         signalCandidateStarted();
         await candidate;
       }
-      return { candidate: source, diagnostics: [], animationEnabled: false };
+      return { candidate: source, diagnostics: [], ...scanShaderParameters(source) };
     },
     commitShaderSource,
   });
@@ -282,7 +283,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
 
   expect(firstMaterial.getType()).toBe('wgsl');
   expect(firstMaterial.getVersion()).toBe(3);
-  expect(firstMaterial.getShaderApiVersion()).toBe(8);
+  expect(firstMaterial.getShaderApiVersion()).toBe(9);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(defaultWgslSource).not.toContain('@vertex');
@@ -321,7 +322,7 @@ test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', asy
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
   expect(material.getVersion()).toBe(3);
-  expect(material.getShaderApiVersion()).toBe(8);
+  expect(material.getShaderApiVersion()).toBe(9);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
     await material.setShaderSource(blank);

@@ -2,8 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import defaultWgslSource from './stroke.wgsl?raw';
-import { scanShaderAnimationDirective, SHADER_API_VERSION } from './shader-abi.js';
-import type { ShaderCompilationDiagnostic } from './shader-abi.js';
+import { scanShaderParameters, SHADER_API_VERSION } from './shader-abi.js';
+import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
 
 export interface BrushMaterialDefinitionUpdate {
     shaderSource?: string;
@@ -19,18 +19,22 @@ export interface BrushMaterial {
     isUsingFallbackPipeline(): boolean;
     /** Diagnostics for the applied source, empty when its pipeline is active. */
     getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[];
+    /** Non-blocking warnings for unknown parameters in the applied source. */
+    getShaderParameterWarnings(): readonly ShaderDiagnostic[];
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void>;
     setShaderSource(source: string): Promise<void>;
 }
 
 /** The complete built-in stroke shader used by the default renderer. */
 export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
+export const DEFAULT_SHADER_PARAMETERS = scanShaderParameters(DEFAULT_WGSL_SOURCE).parameters;
 const MATERIAL_VERSION = 3 as const;
 
 interface PreparedShaderSource {
     candidate: unknown;
     diagnostics: readonly ShaderCompilationDiagnostic[];
-    animationEnabled: boolean;
+    parameters: ShaderParameters;
+    warnings: readonly ShaderDiagnostic[];
 }
 
 interface BrushMaterialOwner {
@@ -50,16 +54,19 @@ interface BrushMaterialState {
     shaderApiVersion: typeof SHADER_API_VERSION;
     shaderSource: string;
     shaderCompilationDiagnostics: readonly ShaderCompilationDiagnostic[];
-    animationEnabled: boolean;
+    parameters: ShaderParameters;
+    warnings: readonly ShaderDiagnostic[];
 }
 
 interface RuntimeBrushMaterialInternals {
     _commitShaderSource(
         source: string,
         diagnostics?: readonly ShaderCompilationDiagnostic[],
-        animationEnabled?: boolean,
+        parameters?: ShaderParameters,
+        warnings?: readonly ShaderDiagnostic[],
     ): void;
     _isAnimationEnabled(): boolean;
+    _getShaderParameters(): ShaderParameters;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -78,7 +85,8 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         shaderApiVersion: SHADER_API_VERSION,
         shaderSource: DEFAULT_WGSL_SOURCE,
         shaderCompilationDiagnostics: Object.freeze([]),
-        animationEnabled: scanShaderAnimationDirective(DEFAULT_WGSL_SOURCE).animationEnabled,
+        parameters: DEFAULT_SHADER_PARAMETERS,
+        warnings: Object.freeze([]),
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
@@ -89,19 +97,28 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
     isUsingFallbackPipeline(): boolean { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics.length > 0; }
     getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[] { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics; }
+    getShaderParameterWarnings(): readonly ShaderDiagnostic[] { this._owner.assertAlive(); return this._state.warnings; }
     _commitShaderSource(
         source: string,
         diagnostics: readonly ShaderCompilationDiagnostic[] = [],
-        animationEnabled = false,
+        parameters?: ShaderParameters,
+        warnings?: readonly ShaderDiagnostic[],
     ): void {
+        const scanned = parameters === undefined || warnings === undefined ? scanShaderParameters(source) : null;
         this._state.shaderSource = source;
         this._state.shaderCompilationDiagnostics = Object.freeze(diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
-        this._state.animationEnabled = animationEnabled;
+        this._state.parameters = parameters ?? (diagnostics.length > 0 ? DEFAULT_SHADER_PARAMETERS : scanned!.parameters);
+        this._state.warnings = Object.freeze((warnings ?? scanned!.warnings).map((warning) => Object.freeze({ ...warning })));
     }
 
     _isAnimationEnabled(): boolean {
         this._owner.assertAlive();
-        return this._state.animationEnabled;
+        return this._getShaderParameters().n1_animation_continuous;
+    }
+
+    _getShaderParameters(): ShaderParameters {
+        this._owner.assertAlive();
+        return this._state.parameters;
     }
 
     updateDefinition(update: BrushMaterialDefinitionUpdate): Promise<void> {
@@ -131,21 +148,27 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
 
         let candidate: unknown;
         let diagnostics: readonly ShaderCompilationDiagnostic[] = Object.freeze([]);
-        let animationEnabled = false;
+        let parameters: ShaderParameters;
+        let warnings: readonly ShaderDiagnostic[];
         if (this._owner.prepareShaderSource) {
             const prepared = await this._owner.prepareShaderSource(shaderSource);
             candidate = prepared.candidate;
             diagnostics = Object.freeze(prepared.diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
-            animationEnabled = prepared.animationEnabled;
-        } else await this._owner.updateShaderSource?.(shaderSource);
+            parameters = prepared.parameters;
+            warnings = prepared.warnings;
+        } else {
+            const scanned = scanShaderParameters(shaderSource);
+            await this._owner.updateShaderSource?.(shaderSource);
+            diagnostics = scanned.diagnostics;
+            parameters = diagnostics.length > 0 ? DEFAULT_SHADER_PARAMETERS : scanned.parameters;
+            warnings = scanned.warnings;
+        }
 
         this._owner.assertAlive();
         this._owner.assertCanModify?.();
         if (this._owner.isStrokeActive()) throw new Error('Cannot modify BrushMaterial while a stroke is active');
         this._owner.commitShaderSource?.(shaderSource, candidate);
-        this._state.shaderSource = shaderSource;
-        this._state.shaderCompilationDiagnostics = diagnostics;
-        this._state.animationEnabled = animationEnabled;
+        this._commitShaderSource(shaderSource, diagnostics, parameters, warnings);
         this._owner.onMaterialChange?.();
     }
 

@@ -6,7 +6,7 @@ import './style.css';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { N1Paper, type PaperImportResult } from 'n1paper';
+import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import indexHtml from '../index.html?raw';
 
@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => {
     getShaderSource: vi.fn(() => 'committed shader'),
     setShaderSource: vi.fn(async () => undefined),
     isUsingFallbackPipeline: vi.fn(() => false),
-    getShaderCompilationDiagnostics: vi.fn(() => []),
+    getShaderCompilationDiagnostics: vi.fn(() => [] as ShaderCompilationDiagnostic[]),
+    getShaderParameterWarnings: () => [] as ShaderDiagnostic[],
   };
   const makeLayer = (id: string) => ({
     id,
@@ -605,6 +606,62 @@ test('Shader typing updates the editor without rendering Sidebar and applies the
   await act(async () => { apply.click(); });
   expect(mocks.material.setShaderSource).toHaveBeenCalledWith(`${source}// latest`);
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+});
+
+test('applying an unknown Shader parameter shows its latest Warning and a corrected apply clears it', async () => {
+  let warnings: ShaderDiagnostic[] = [];
+  vi.spyOn(mocks.material, 'getShaderParameterWarnings').mockImplementation(() => warnings);
+  await renderReadyApp(makeStore());
+  vi.mocked(Sidebar).mockClear();
+  const source = '// @n1paper param begin\n// ggg 11\n// @n1paper param end\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+  changeEditorDraft(source);
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')).toBeNull();
+  mocks.material.setShaderSource.mockImplementationOnce(async () => {
+    warnings = [{ kind: 'warning', line: 2, message: 'Unknown shader parameter "ggg"; declaration ignored.' }];
+  });
+  const apply = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-modal"] button')]
+    .find((button) => button.textContent === '应用')!;
+  await act(async () => { apply().click(); });
+  expect(mocks.material.setShaderSource).toHaveBeenCalledWith(source);
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('ggg');
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('第 2 行');
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
+  expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+  expect(Sidebar).not.toHaveBeenCalled();
+
+  changeEditorDraft(source.replace('// ggg 11\n', ''));
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('ggg');
+  mocks.material.setShaderSource.mockImplementationOnce(async () => { warnings = []; });
+  await act(async () => { apply().click(); });
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')).toBeNull();
+  expect(Sidebar).not.toHaveBeenCalled();
+});
+
+test('Shader apply refreshes Fallback diagnostics and successful recovery removes them', async () => {
+  await renderReadyApp(makeStore());
+  changeEditorDraft('invalid shader');
+  mocks.material.setShaderSource.mockImplementationOnce(async () => {
+    mocks.material.isUsingFallbackPipeline.mockReturnValue(true);
+    mocks.material.getShaderCompilationDiagnostics.mockReturnValue([{ line: 4, column: 1, message: 'expected expression' }]);
+  });
+  const apply = () => [...document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-modal"] button')]
+    .find((button) => button.textContent === '应用')!;
+  try {
+    await act(async () => { apply().click(); });
+    expect(document.querySelector('[data-slot="shader-fallback-warning"]')?.textContent).toContain('expected expression');
+    expect(document.querySelector('[data-apply-state="fallback"]')).not.toBeNull();
+    changeEditorDraft('valid shader');
+    mocks.material.setShaderSource.mockImplementationOnce(async () => {
+      mocks.material.isUsingFallbackPipeline.mockReturnValue(false);
+      mocks.material.getShaderCompilationDiagnostics.mockReturnValue([]);
+    });
+    await act(async () => { apply().click(); });
+    expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
+    expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+  } finally {
+    mocks.material.isUsingFallbackPipeline.mockReturnValue(false);
+    mocks.material.getShaderCompilationDiagnostics.mockReturnValue([]);
+  }
 });
 
 test('shows all fallback Layer numbers after initial Paper load and can be dismissed until reload', async () => {

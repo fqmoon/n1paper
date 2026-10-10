@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import type { BrushMaterial, ShaderDiagnostic } from 'n1paper';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { CircleHelp, Library, Save, X } from 'lucide-react';
 import { useRef, useState, useSyncExternalStore } from 'react';
@@ -44,6 +45,7 @@ export interface ShaderEditorWindowProps {
   /** The committed Material could not compile and is rendered with the default pipeline. */
   usingFallbackPipeline?: boolean;
   shaderCompilationDiagnostics?: readonly ShaderEditorDiagnostic[];
+  shaderParameterWarnings?: readonly ShaderDiagnostic[];
   onDraftChange(draft: string): void;
   onApply(source: string): void | Promise<void>;
   onRequestClose(): boolean;
@@ -54,12 +56,16 @@ export interface ShaderEditorWindowProps {
   onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
 }
 
-type ShaderEditorSessionWindowProps = Omit<ShaderEditorWindowProps, 'target' | 'draft' | 'dirty' | 'onDraftChange' | 'onApply'> & {
+type ShaderEditorSessionWindowProps = Omit<ShaderEditorWindowProps,
+  'target' | 'draft' | 'dirty' | 'onDraftChange' | 'onApply' | 'shaderApiVersion'
+  | 'usingFallbackPipeline' | 'shaderCompilationDiagnostics' | 'shaderParameterWarnings'> & {
   session: ShaderEditorSession;
+  material: Pick<BrushMaterial, 'getShaderApiVersion' | 'isUsingFallbackPipeline'
+    | 'getShaderCompilationDiagnostics' | 'getShaderParameterWarnings'> | null;
 };
 
-/** Subscribe to the full draft only within the editor render boundary. */
-export function ShaderEditorSessionWindow({ session, ...props }: ShaderEditorSessionWindowProps) {
+/** Session commits refresh Material diagnostics without rendering the whole App. */
+export function ShaderEditorSessionWindow({ session, material, ...props }: ShaderEditorSessionWindowProps) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   if (!snapshot.target) return null;
   return <ShaderEditorWindow
@@ -67,6 +73,10 @@ export function ShaderEditorSessionWindow({ session, ...props }: ShaderEditorSes
     target={snapshot.target}
     draft={snapshot.draft}
     dirty={session.isDirty()}
+    shaderApiVersion={material?.getShaderApiVersion()}
+    usingFallbackPipeline={material?.isUsingFallbackPipeline() ?? false}
+    shaderCompilationDiagnostics={material?.getShaderCompilationDiagnostics() ?? []}
+    shaderParameterWarnings={material?.getShaderParameterWarnings() ?? []}
     onDraftChange={session.changeDraft}
     onApply={session.apply}
   />;
@@ -79,6 +89,7 @@ export function ShaderEditorWindow({
   dirty,
   usingFallbackPipeline = false,
   shaderCompilationDiagnostics = [],
+  shaderParameterWarnings = [],
   onDraftChange,
   onApply,
   onRequestClose,
@@ -205,6 +216,17 @@ export function ShaderEditorWindow({
             >
               {statusText}
             </div>
+            {shaderParameterWarnings.length > 0 && (
+              <section className={styles.fallbackWarning} data-slot="shader-parameter-warnings" aria-label="Shader 参数警告">
+                <strong>已应用的 Shader 有未知参数</strong>
+                <p>这些参数已忽略，其余声明仍正常处理。</p>
+                <ol className={styles.diagnostics}>
+                  {shaderParameterWarnings.map((warning, index) => (
+                    <li key={`${warning.line}:${index}`}>第 {warning.line} 行：{warning.message}</li>
+                  ))}
+                </ol>
+              </section>
+            )}
             {usingFallbackPipeline && (
               <section className={styles.fallbackWarning} data-slot="shader-fallback-warning" role="alert">
                 <strong>已应用，但 Shader 编译失败</strong>

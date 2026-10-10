@@ -9,10 +9,11 @@ import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-fil
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
-import { createBrushMaterial } from './brush-material.js';
+import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
-import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.js';
-import type { ShaderCompilationDiagnostic } from './shader-abi.js';
+import { scanShaderParameters, ShaderCompilationError } from './shader-abi.js';
+import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
+import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 
 const BVH_REBUILD_POINT_THRESHOLD = 512;
 
@@ -20,20 +21,22 @@ interface BrushMaterialWithCommit extends BrushMaterial {
     _commitShaderSource(
         source: string,
         diagnostics?: readonly ShaderCompilationDiagnostic[],
-        animationEnabled?: boolean,
+        parameters?: ShaderParameters,
+        warnings?: readonly ShaderDiagnostic[],
     ): void;
     _isAnimationEnabled(): boolean;
+    _getShaderParameters(): ShaderParameters;
 }
 
 interface PreparedStrokePipeline {
     pipeline: GPURenderPipeline;
     diagnostics: readonly ShaderCompilationDiagnostic[];
-    animationEnabled: boolean;
+    parameters: ShaderParameters;
+    warnings: readonly ShaderDiagnostic[];
 }
 
 interface PreparedStrokePipelineCandidate {
     pipeline: GPURenderPipeline;
-    animationEnabled: boolean;
 }
 
 export interface LayerShaderVersionWarning {
@@ -121,10 +124,10 @@ export class Layer {
                 return {
                     candidate: {
                         pipeline: prepared.pipeline,
-                        animationEnabled: prepared.animationEnabled,
                     } satisfies PreparedStrokePipelineCandidate,
                     diagnostics: prepared.diagnostics,
-                    animationEnabled: prepared.animationEnabled,
+                    parameters: prepared.parameters,
+                    warnings: prepared.warnings,
                 };
             },
             commitShaderSource: (_source, candidate) => {
@@ -168,7 +171,7 @@ export class Layer {
             this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf, layerColorBuf);
 
             stageIndexBuf = this.device.createBuffer({
-                size: 16,
+                size: SHADER_STAGE_UNIFORM_SIZE,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
             this._stageIndexBuf = stageIndexBuf;
@@ -238,6 +241,12 @@ export class Layer {
     _isAnimationEnabled(): boolean {
         this._assertAlive();
         return this._brushMaterial._isAnimationEnabled();
+    }
+
+    /** Effective parameters belong to the currently committed Pipeline. */
+    _getShaderParameters(): ShaderParameters {
+        this._assertAlive();
+        return this._brushMaterial._getShaderParameters();
     }
 
     getBrush(): Brush {
@@ -543,7 +552,8 @@ export class Layer {
             this._brushMaterial._commitShaderSource(
                 shaderSource,
                 preparedPipeline.diagnostics,
-                preparedPipeline.animationEnabled,
+                preparedPipeline.parameters,
+                preparedPipeline.warnings,
             );
             this._brush = importedBrush;
             this._color = decoded.color;
@@ -863,7 +873,7 @@ export class Layer {
             this._stageBindGroup = this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf);
             this._stageInputTexture = previousTexture;
         }
-        this.device.queue.writeBuffer(this._stageIndexBuf, 0, new Uint32Array([layerIndex, 0, stateChangedAtUs >>> 0, Math.floor(stateChangedAtUs / 0x1_0000_0000) >>> 0]));
+        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters()));
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
         renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup);
         try {
@@ -924,20 +934,22 @@ export class Layer {
     }
 
     private async _prepareStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<PreparedStrokePipeline> {
-        const animation = scanShaderAnimationDirective(shaderSource);
+        const scanned = scanShaderParameters(shaderSource);
         try {
-            if (animation.diagnostics.length > 0) throw new ShaderCompilationError(animation.diagnostics);
+            if (scanned.diagnostics.length > 0) throw new ShaderCompilationError(scanned.diagnostics);
             return {
                 pipeline: await this._getStrokePipeline(shaderSource, shaderApiVersion),
                 diagnostics: [],
-                animationEnabled: animation.animationEnabled,
+                parameters: scanned.parameters,
+                warnings: scanned.warnings,
             };
         } catch (error) {
             if (!(error instanceof ShaderCompilationError)) throw error;
             return {
                 pipeline: this.renderer.sdfPipeline,
                 diagnostics: error.diagnostics,
-                animationEnabled: false,
+                parameters: DEFAULT_SHADER_PARAMETERS,
+                warnings: scanned.warnings,
             };
         }
     }

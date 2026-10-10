@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import type { ShaderParameters } from './shader-abi.js';
+
+export const SHADER_STAGE_UNIFORM_SIZE = 32;
+
+/** Matches N1InternalStageUniforms; the timestamp is low/high Unix microseconds. */
+export function encodeShaderStageUniform(
+    layerIndex: number,
+    stateChangedAtUs: number,
+    parameters: ShaderParameters,
+): Uint8Array<ArrayBuffer> {
+    const buffer = new ArrayBuffer(SHADER_STAGE_UNIFORM_SIZE);
+    const words = new Uint32Array(buffer);
+    words[0] = layerIndex;
+    words[2] = stateChangedAtUs >>> 0;
+    words[3] = Math.floor(stateChangedAtUs / 0x1_0000_0000) >>> 0;
+    words[4] = parameters.n1_animation_continuous ? 1 : 0;
+    new Float32Array(buffer)[5] = parameters.n1_animation_layer_switch_time;
+    return new Uint8Array(buffer);
+}

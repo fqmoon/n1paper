@@ -319,6 +319,28 @@ test('shows persisted fallback diagnostics without treating the applied source a
   expect(document.querySelector('[data-apply-state="fallback"]')?.textContent).toContain('已应用');
 });
 
+test('shows parameter warnings for an applied Shader independently of Fallback', () => {
+  renderEditor({
+    shaderParameterWarnings: [{ kind: 'warning', line: 4, message: 'Unknown shader parameter "n1_future"; declaration ignored.' }],
+  });
+  const warning = document.querySelector('[data-slot="shader-parameter-warnings"]');
+  expect(warning?.textContent).toContain('第 4 行');
+  expect(warning?.textContent).toContain('n1_future');
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
+  expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+});
+
+test('keeps parameter warnings visible alongside compilation errors', () => {
+  renderEditor({
+    dirty: true,
+    usingFallbackPipeline: true,
+    shaderParameterWarnings: [{ kind: 'warning', line: 3, message: 'Unknown shader parameter "future"; declaration ignored.' }],
+    shaderCompilationDiagnostics: [{ line: 7, column: 1, message: 'invalid WGSL' }],
+  });
+  expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('第 3 行');
+  expect(document.querySelector('[data-slot="shader-fallback-warning"]')?.textContent).toContain('invalid WGSL');
+});
+
 test('keeps fallback context visible while its applied source is edited', () => {
   renderEditor({ draft: 'edited source', dirty: true, usingFallbackPipeline: true });
 

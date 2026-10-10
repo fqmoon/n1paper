@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
+import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
 import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
+
+import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 
 /** Stable SDK diagnostics for a GPU device loss. */
 export interface DeviceLostInfo {
@@ -299,10 +301,10 @@ export class WebGPURenderer {
         );
         this._defaultStageIndexBuffer = this.device.createBuffer({
             label: 'rendererDefaultStageIndex',
-            size: 16,
+            size: SHADER_STAGE_UNIFORM_SIZE,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
-        this.device.queue.writeBuffer(this._defaultStageIndexBuffer, 0, new Uint32Array(4));
+        this.device.queue.writeBuffer(this._defaultStageIndexBuffer, 0, encodeShaderStageUniform(0, 0, DEFAULT_SHADER_PARAMETERS));
         this._defaultStageBindGroup = this._createStageBindGroup(this._baseTexture, this._defaultStageIndexBuffer);
 
         const pipelineLayout = this.device.createPipelineLayout({

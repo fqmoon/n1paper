@@ -7,7 +7,7 @@ import { Brush } from './brush.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
-import { scanShaderAnimationDirective, ShaderCompilationError } from './shader-abi.ts';
+import { scanShaderParameters, ShaderCompilationError } from './shader-abi.ts';
 
 let device;
 let mockWasmModule;
@@ -46,7 +46,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 // Exercises stale API metadata with source that still compiles against the current ABI.
 const STORED_ANIMATED_SHADER = `// @n1paper param begin
-// animation on
+// n1_animation_continuous 1
 // @n1paper param end
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -333,53 +333,6 @@ test('Layer 非法 Erase 输入不 mark、不更新 GPU，也不改变已有 seg
     }
 });
 
-test('参数区间支持任意位置并逐行校验声明与边界', () => {
-    const begin = '// @n1paper param begin';
-    const end = '// @n1paper param end';
-    const block = (body) => `${begin}\n${body}\n${end}`;
-    const cases = [
-        [block('// animation on'), true, 0],
-        [block('// animation off'), false, 0],
-        ['fn main() {}', false, 0],
-        [block(''), false, 0],
-        [`// license\nfn main() {}\n${block('// animation on')}\n// ordinary comment`, true, 0],
-        [block('\n \t\n//\n// \t\n// animation on\n'), true, 0],
-        [block('// animation on').replaceAll('\n', '\r\n'), true, 0],
-        [block('// animation ON'), false, 1],
-        [block('// animation maybe'), false, 1],
-        [block('// unknown on'), false, 1],
-        [block('// ordinary comment'), false, 1],
-        [block('fn main() {}'), false, 1],
-        [block('// animation on\n// animation off'), false, 1],
-        [block('// animation on\n// animation on'), false, 1],
-        [block('// animation on\n// ordinary comment\n// unknown on'), false, 2],
-        [`${begin}\n// animation on`, false, 1],
-        [end, false, 1],
-        [`${block('')}\n${block('')}`, false, 1],
-        [`${begin}\n${begin}\n${end}\n${end}`, false, 2],
-        [block('// animation on '), false, 1],
-        [block(' // animation on'), false, 1],
-        [` ${begin}\n${end}`, false, 2],
-        [`${begin}\n${end} `, false, 2],
-        ['// @n1paper animation on', false, 1],
-        ['// @n1paper animation off', false, 1],
-        [`// animation on\n${block('')}`, false, 0],
-    ];
-
-    for (const [source, animationEnabled, diagnosticCount] of cases) {
-        const result = scanShaderAnimationDirective(source);
-        expect(result.animationEnabled).toBe(animationEnabled);
-        expect(result.diagnostics).toHaveLength(diagnosticCount);
-    }
-
-    expect(scanShaderAnimationDirective(block('// animation on\n// animation off')).diagnostics[0].message)
-        .toContain('Duplicate');
-    expect(scanShaderAnimationDirective(`// license\n${block('// animation on\n// invalid')}`).diagnostics[0])
-        .toMatchObject({ line: 4, column: 1 });
-    expect(scanShaderAnimationDirective(`// license\n${begin}\n// animation on`).diagnostics[0])
-        .toMatchObject({ line: 2, column: 1 });
-});
-
 test('Layer Color validates u32, updates its uniform, and notifies Paper', () => {
     const onColorChange = vi.fn();
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule, undefined, undefined, undefined, onColorChange);
@@ -474,16 +427,16 @@ test('Layer BrushMaterial 更新以 pipeline 编译成功为提交条件', async
     expect(oldSource).toContain('@fragment');
 });
 
-test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终关闭', async () => {
+test('Layer 只在 candidate 提交时更新 animation marker，fallback 使用默认 Shader 配置', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const material = layer.getBrushMaterial();
 
-    await material.setShaderSource('// @n1paper param begin\n// animation on\n// @n1paper param end\nvalid shader');
+    await material.setShaderSource('// @n1paper param begin\n// n1_animation_continuous 1\n// @n1paper param end\nvalid shader');
     expect(layer._isAnimationEnabled()).toBe(true);
 
     let releaseCandidate;
     mockRenderer.getStrokePipeline = () => new Promise((resolve) => { releaseCandidate = resolve; });
-    const pending = material.setShaderSource('// @n1paper param begin\n// animation off\n// @n1paper param end\npending shader');
+    const pending = material.setShaderSource('// @n1paper param begin\n// n1_animation_continuous 0\n// @n1paper param end\npending shader');
     await Promise.resolve();
     expect(layer._isAnimationEnabled()).toBe(true);
     releaseCandidate({ shaderSource: 'pending shader' });
@@ -492,24 +445,24 @@ test('Layer 只在 candidate 提交时更新 animation marker，fallback 始终�
 
     const gpuDiagnostics = [{ line: null, column: null, message: 'pipeline rejected' }];
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(gpuDiagnostics); };
-    await expect(material.setShaderSource('// @n1paper param begin\n// animation on\n// @n1paper param end\ngpu fallback')).resolves.toBeUndefined();
-    expect(layer._isAnimationEnabled()).toBe(false);
+    await expect(material.setShaderSource('// @n1paper param begin\n// n1_animation_continuous 1\n// @n1paper param end\ngpu fallback')).resolves.toBeUndefined();
+    expect(layer._isAnimationEnabled()).toBe(true);
     expect(material.isUsingFallbackPipeline()).toBe(true);
     expect(material.getShaderCompilationDiagnostics()).toEqual(gpuDiagnostics);
 
     layer.destroy();
 });
 
-test('Layer 将无效 animation directive 作为可恢复 fallback，并保留诊断', async () => {
+test('Layer 将无效已知参数 作为可恢复 fallback，并保留诊断', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const material = layer.getBrushMaterial();
-    const invalidSource = '// @n1paper param begin\n// animation on\n// animation off\n// @n1paper param end\nshader';
+    const invalidSource = '// @n1paper param begin\n// n1_animation_continuous 1\n// n1_animation_continuous 0\n// @n1paper param end\nshader';
 
     await expect(material.setShaderSource(invalidSource)).resolves.toBeUndefined();
     expect(material.getShaderSource()).toBe(invalidSource);
     expect(material.isUsingFallbackPipeline()).toBe(true);
     expect(material.getShaderCompilationDiagnostics()[0].message).toContain('Duplicate');
-    expect(layer._isAnimationEnabled()).toBe(false);
+    expect(layer._isAnimationEnabled()).toBe(true);
     expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
 
     layer.destroy();
@@ -630,13 +583,15 @@ test('Layer 将 stage input/index 传入 RenderPass，并按 input texture 缓�
         expect(stageBindGroupRequests[0]).toMatchObject({ texture: input, indexBuffer: layer._stageIndexBuf });
         expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
         const indexWrite = writeBuffer.mock.calls.find(([buffer]) => buffer === layer._stageIndexBuf);
-        expect(indexWrite[2]).toEqual(new Uint32Array([3, 0, 17, 1]));
+        expect(new Uint32Array(indexWrite[2].buffer).slice(0, 5)).toEqual(new Uint32Array([3, 0, 17, 1, 1]));
+        expect(new Float32Array(indexWrite[2].buffer)[5]).toBe(Math.fround(0.3));
+        expect(indexWrite[2].byteLength).toBe(32);
 
         expect(layer._renderFullRebuild(input, 4)).toBe(true);
         expect(stageBindGroupRequests).toHaveLength(1);
         expect(renderPasses.at(-1)[4]).toBe(stageBindGroupRequests[0].bindGroup);
         const latestIndexWrite = writeBuffer.mock.calls.filter(([buffer]) => buffer === layer._stageIndexBuf).at(-1);
-        expect(latestIndexWrite[2]).toEqual(new Uint32Array([4, 0, 0, 0]));
+        expect(new Uint32Array(latestIndexWrite[2].buffer).slice(0, 4)).toEqual(new Uint32Array([4, 0, 0, 0]));
 
         expect(layer._renderFullRebuild(replacementInput, 5)).toBe(true);
         expect(stageBindGroupRequests).toHaveLength(2);
@@ -718,7 +673,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).points).toEqual({ chunk: 1, version: 4 });
     expect(decodeJsonPayload(decodeContainer(file).payloads[0]).brush).toEqual({ version: 2, baseWidth: 0.025 });
     expect(decodeLayerFile(file).brushMaterial).toEqual({
-        type: 'wgsl', version: 3, shaderApiVersion: 8, shaderSource: 'persisted layer shader',
+        type: 'wgsl', version: 3, shaderApiVersion: 9, shaderSource: 'persisted layer shader',
     });
 
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -849,7 +804,7 @@ test('Layer 文件没有 Brush 时导入默认 Brush', async () => {
         view: { left: 0, top: 0, zoom: 1 },
         timeline: { pos: 0, end: 0 },
         brushMaterial: {
-            type: 'wgsl', version: 3, shaderApiVersion: 8, shaderSource: '@fragment fn main() {}',
+            type: 'wgsl', version: 3, shaderApiVersion: 9, shaderSource: '@fragment fn main() {}',
         },
         pointsData: new Uint8Array(),
         strokesData: new Uint8Array(),
@@ -867,7 +822,7 @@ test('Layer legacy 文件因缺少 BrushMaterial 被拒绝', async () => {
         brushMaterial: {
             type: 'wgsl',
             version: 3,
-            shaderApiVersion: 8,
+            shaderApiVersion: 9,
             shaderSource: '@vertex fn vertex() {}',
         },
         pointsData: new Uint8Array(),
@@ -952,18 +907,18 @@ test('旧 Shader API 文件按 v8 编译成功并保留版本 warning', async ()
     try {
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 8 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 9 },
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
         expect(pipelineFactory).toHaveBeenCalledOnce();
         expect(pipelineFactory.mock.calls[0][0]).toBe(descriptor.brushMaterial.shaderSource);
-        expect(pipelineFactory.mock.calls[0][1]).toBe(8);
-        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(8);
+        expect(pipelineFactory.mock.calls[0][1]).toBe(9);
+        expect(target.getBrushMaterial().getShaderApiVersion()).toBe(9);
         expect(target.getBrushMaterial().getShaderSource()).toBe(STORED_ANIMATED_SHADER);
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         expect(target._strokePipeline).not.toBe(realRenderer.sdfPipeline);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(8);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(9);
     } finally {
         pipelineFactory.mockRestore();
         source.destroy();
@@ -973,7 +928,7 @@ test('旧 Shader API 文件按 v8 编译成功并保留版本 warning', async ()
 
 test('旧 n1_time 不提供 alias，旧版本仍尝试编译并保留源码与 fallback', async () => {
     const shader = `// @n1paper param begin
-// animation on
+// n1_animation_continuous 1
 // @n1paper param end
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(f32(n1_time().x % 256u) / 255.0, 0.0, 0.0, 1.0);
@@ -987,12 +942,12 @@ test('旧 n1_time 不提供 alias，旧版本仍尝试编译并保留源码与 f
     const target = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
     try {
         const result = await target.importLayerFile(file);
-        expect(result.shaderVersionWarning).toEqual({ fileShaderApiVersion: 7, materialShaderApiVersion: 8 });
+        expect(result.shaderVersionWarning).toEqual({ fileShaderApiVersion: 7, materialShaderApiVersion: 9 });
         const material = target.getBrushMaterial();
         expect(material.getShaderSource()).toBe(shader);
         expect(material.isUsingFallbackPipeline()).toBe(true);
         expect(material.getShaderCompilationDiagnostics().some(({ message }) => message.includes('n1_time'))).toBe(true);
-        expect(target._isAnimationEnabled()).toBe(false);
+        expect(target._isAnimationEnabled()).toBe(true);
     } finally { source.destroy(); target.destroy(); }
 });
 
@@ -1010,7 +965,7 @@ test('旧 Shader API 文件编译失败时保留源码、fallback 并保留 warn
     mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
     try {
         await expect(target.importLayerFile(file)).resolves.toEqual({
-            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 8 },
+            shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: 9 },
         });
         expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
         expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
@@ -1455,7 +1410,43 @@ test('Layer full-rebuild 无 active drawing 时使用 history，失败后仍可�
 test('默认笔画 Material 声明动画，使新建 Layer 参与持续刷新', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        expect(scanShaderAnimationDirective(layer.getBrushMaterial().getShaderSource()).animationEnabled).toBe(true);
+        expect(scanShaderParameters(layer.getBrushMaterial().getShaderSource()).parameters.n1_animation_continuous).toBe(true);
         expect(layer._isAnimationEnabled()).toBe(true);
     } finally { layer.destroy(); }
+});
+
+test('未知参数随提交和导入保存为 Warning，Fallback 使用默认配置', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const copy = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const material = layer.getBrushMaterial();
+    const source = '// @n1paper param begin\n// animation on\n// n1_future 42\n// n1_animation_layer_switch_time 0.75\n// @n1paper param end\nvalid shader';
+    try {
+        await material.setShaderSource(source);
+        expect(material.isUsingFallbackPipeline()).toBe(false);
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        expect(material.getShaderParameterWarnings()).toMatchObject([{ line: 2 }, { line: 3 }]);
+        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0.75 });
+        await copy.importLayerFile(layer.exportLayerFile());
+        expect(copy.getBrushMaterial().getShaderSource()).toBe(source);
+        expect(copy.getBrushMaterial().getShaderParameterWarnings()).toEqual(material.getShaderParameterWarnings());
+        expect(copy._getShaderParameters()).toEqual(layer._getShaderParameters());
+
+        const oldParameters = layer._getShaderParameters();
+        const oldWarnings = material.getShaderParameterWarnings();
+        mockRenderer.getStrokePipeline = () => { throw new Error('device failure'); };
+        await expect(material.setShaderSource('rejected shader')).rejects.toThrow('device failure');
+        expect(layer._getShaderParameters()).toBe(oldParameters);
+        expect(material.getShaderParameterWarnings()).toBe(oldWarnings);
+
+        mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError([{ line: 6, column: 1, message: 'WGSL failed' }]); };
+        await material.setShaderSource(source + '\ninvalid');
+        expect(material.isUsingFallbackPipeline()).toBe(true);
+        expect(material.getShaderParameterWarnings()).toHaveLength(2);
+        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3) });
+
+        mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        await material.setShaderSource('recovered shader');
+        expect(material.getShaderParameterWarnings()).toEqual([]);
+        expect(material.isUsingFallbackPipeline()).toBe(false);
+    } finally { layer.destroy(); copy.destroy(); }
 });

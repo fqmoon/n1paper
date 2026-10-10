@@ -33,6 +33,7 @@ const declarationFiles = [
   'render-scheduler.d.ts',
   'runtime-types.d.ts',
   'shader-abi.d.ts',
+  'shader-stage-uniform.d.ts',
   'spatial-gpu-object.d.ts',
   'strokes-gpu-object.d.ts',
   'viewer.d.ts',

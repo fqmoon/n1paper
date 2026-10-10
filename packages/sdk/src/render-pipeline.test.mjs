@@ -3,6 +3,8 @@
 
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
+import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.ts';
+import { scanShaderParameters } from './shader-abi.ts';
 import { LayerManager } from './layer-manager.ts';
 import {
     createHarness,
@@ -21,6 +23,31 @@ const WHITE_STAGE = `
 fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(1.0);
 }`;
+
+test('Shader parameter APIs read per-Layer bool and f32 values from the stage Uniform', async () => {
+    const harness = await createHarness();
+    try {
+        const body = `
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let previous = n1_previous_color(position.xy);
+    let enabled = select(0.0, 1.0, n1_animation_continuous());
+    let duration = n1_animation_layer_switch_time();
+    if (n1_layer_index() == 0u) { return vec4f(enabled, duration, 0.0, 1.0); }
+    return vec4f(previous.rg, duration * (1.0 - enabled), 1.0);
+}`;
+        const { images, validationError } = await renderLayers(harness, [
+            '// @n1paper param begin\n// n1_animation_continuous 1\n// n1_animation_layer_switch_time 0.25\n// @n1paper param end\n' + body,
+            '// @n1paper param begin\n// n1_animation_layer_switch_time 0.75\n// @n1paper param end\n' + body,
+        ], 4, 4);
+        expect(validationError).toBeNull();
+        const color = rgbaAt(images[1], 4, 1, 1);
+        expectNearByte(color[0], 255);
+        expectNearByte(color[1], 64);
+        expectNearByte(color[2], 191);
+        expect(color[3]).toBe(255);
+    } finally { harness.destroy(); }
+});
 
 const GRAY_STAGE = `
 @fragment
@@ -143,11 +170,11 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
     });
     const persistTex = createLayerTexture(device, width, height, format);
-    const stageIndex = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const stageIndex = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const layer = {
         persistTex,
         _renderFullRebuild(previous, index) {
-            device.queue.writeBuffer(stageIndex, 0, new Uint32Array([index]));
+            device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters));
             const stage = renderer.createStageBindGroup(previous, stageIndex);
             renderer.beginRenderPass(persistTex, harness.uniforms, true, this.pipeline, stage);
             renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -270,14 +297,14 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
         renderer.resize(width, height);
         for (const source of [WHITE_STAGE, PATTERN_STAGE, REMAP_STAGE]) {
             const persistTex = createLayerTexture(device, width, height, format);
-            const stageIndex = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            const stageIndex = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
             const layer = {
                 persistTex, stageIndex,
                 pipeline: await renderer.getStrokePipeline(source),
                 calls: 0,
                 _renderFullRebuild(previous, index) {
                     this.calls += 1;
-                    device.queue.writeBuffer(stageIndex, 0, new Uint32Array([index]));
+                    device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters));
                     const stage = renderer.createStageBindGroup(previous, stageIndex);
                     renderer.beginRenderPass(persistTex, harness.uniforms, true, this.pipeline, stage);
                     renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -368,14 +395,12 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     if (n1_layer_index() == 1u) { return vec4f(previous.rg, value, 1.0); }
     return previous;
 }`);
-            const stageIndex = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            const stageIndex = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
             const persistTex = createLayerTexture(device, width, height, format);
             layers.push({
                 persistTex,
                 _renderFullRebuild(previous, layerIndex, timeUs) {
-                    device.queue.writeBuffer(stageIndex, 0, new Uint32Array([
-                        layerIndex, 0, timeUs >>> 0, Math.floor(timeUs / 0x1_0000_0000) >>> 0,
-                    ]));
+                    device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(layerIndex, timeUs, scanShaderParameters('').parameters));
                     const stage = renderer.createStageBindGroup(previous, stageIndex);
                     renderer.beginRenderPass(persistTex, harness.uniforms, true, pipeline, stage);
                     renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -452,5 +477,21 @@ test('默认 Stroke 非激活态只将当前笔画 alpha 乘 0.4', async () => {
         expect(active.images[0][center + 3]).toBe(255);
         expectNearByte(inactive.images[0][center + 3], 102, 1);
         expect(pixelAt(inactive.images[0], width, 0, 8)).toBe(0);
+    } finally { harness.destroy(); }
+});
+
+test('默认 Stroke 从参数读取时长，duration=0 或暂停时直接输出稳定透明度', async () => {
+    const harness = await createHarness();
+    try {
+        const width = 32;
+        setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
+        for (const [duration, rate, expected] of [[1, 30, 179], [0.3, 30, 255], [0, 30, 255], [1, 0, 255]]) {
+            const source = DEFAULT_WGSL_SOURCE.replace('// n1_animation_layer_switch_time 0.3', `// n1_animation_layer_switch_time ${duration}`);
+            const { images, validationError } = await renderLayers(harness, [source], width, 16, 0, {
+                stateChangedAtUs: 1000000, realTime: [1500000, 0], animationRate: rate,
+            });
+            expect(validationError).toBeNull();
+            expectNearByte(rgbaAt(images[0], width, 8, 8)[3], expected, 1);
+        }
     } finally { harness.destroy(); }
 });

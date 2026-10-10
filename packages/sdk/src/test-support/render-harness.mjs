@@ -2,6 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect } from 'vitest';
+import { scanShaderParameters } from '../shader-abi.ts';
+import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from '../shader-stage-uniform.ts';
 import { SpatialGpuObject } from '../spatial-gpu-object.ts';
 import { WebGPURenderer } from '../webgpu-renderer.ts';
 
@@ -88,7 +90,8 @@ export async function readTexture(device, texture, width, height) {
     }
 }
 
-export async function renderLayers(harness, shaderSources, width, height, activeLayerIndex = shaderSources.length - 1) {
+export async function renderLayers(harness, shaderSources, width, height, activeLayerIndex = shaderSources.length - 1,
+    { stateChangedAtUs = 0, realTime = [0, 0], animationRate = 0 } = {}) {
     const { renderer, device } = harness;
     const format = navigator.gpu.getPreferredCanvasFormat();
     renderer.resize(width, height);
@@ -100,8 +103,8 @@ export async function renderLayers(harness, shaderSources, width, height, active
         const stages = [];
         for (let index = 0; index < shaderSources.length; index += 1) {
             const output = createLayerTexture(device, width, height, format);
-            const indexBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-            device.queue.writeBuffer(indexBuffer, 0, new Uint32Array([index]));
+            const indexBuffer = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(index, stateChangedAtUs, scanShaderParameters(shaderSources[index]).parameters));
             const input = index === 0 ? renderer.getBaseTexture() : textures[index - 1];
             const stageBindGroup = renderer.createStageBindGroup(input, indexBuffer);
             const pipeline = await renderer.getStrokePipeline(shaderSources[index]);
@@ -112,7 +115,7 @@ export async function renderLayers(harness, shaderSources, width, height, active
 
         device.pushErrorScope('validation');
         validationScopeOpen = true;
-        renderer.beginFrame([0, 0], [0, 0], activeLayerIndex);
+        renderer.beginFrame(realTime, [0, 0], activeLayerIndex, animationRate);
         for (const stage of stages) {
             renderer.beginRenderPass(stage.output, harness.uniforms, true, stage.pipeline, stage.stageBindGroup);
             renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
