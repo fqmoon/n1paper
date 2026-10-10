@@ -174,7 +174,7 @@ function layerFile(left, top = -left, zoom = 1) {
     brushMaterial: {
       type: 'wgsl',
       version: 3,
-      shaderApiVersion: 9,
+      shaderApiVersion: 10,
       shaderSource: '@vertex fn vertex() {}',
     },
     pointsData: new Uint8Array(),
@@ -1770,7 +1770,7 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
     timeline: { pos: 1, end: 2 },
     color: 0x123456ff,
     brush: { version: 2, baseWidth: 0.02 },
-    brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: 9, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
+    brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: 10, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
     pointsData: new Uint8Array(12),
     strokesData: new Uint8Array(16),
   });

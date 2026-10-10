@@ -71,5 +71,5 @@ test('parameter blocks retain structural validation and source locations', () =>
     expect(scanShaderParameters(`// license\n${begin}\n// n1_animation_continuous 1`).diagnostics[0]).toMatchObject({ line: 2, column: 1 });
     expect(scanShaderParameters(block('\n \t\n//\n// \t\n// n1_animation_continuous 1')).diagnostics).toEqual([]);
     expect(scanShaderParameters('// n1_animation_continuous 1').parameters.n1_animation_continuous).toBe(false);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:9;runtime:8;source');
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:10;runtime:9;source');
 });

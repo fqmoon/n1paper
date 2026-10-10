@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v9）
+# Shader 编写指南（API v10）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -146,7 +146,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 ```
 
-这个教学示例保留 Point 原有半径。内置默认笔画 Shader 还会将渲染半径限制为至少 `0.5 * pixel_size`，使最小几何宽度为 1px；自定义 Shader 不会自动获得这个下限。如需相同效果，可对读取到的 Point 构造局部副本 `N1Point(point.position, max(point.radius, 0.5 * pixel_size))`，再传入距离函数。
+这个教学示例保留 Point 原有半径。如需让笔画的最小几何宽度为 1px，可对读取到的 Point 构造局部副本 `N1Point(point.position, max(point.radius, 0.5 * pixel_size))`，再传入距离函数。
 
 `fwidth` 使用相邻 fragment 的导数，调用前不要根据像素位置提前 return 或 discard。AA 会让几何边界外的像素也获得部分 coverage；裁剪时需要留出边缘空间。
 
@@ -189,7 +189,7 @@ previous image 只含前面图层的本次累计结果，不是当前图层上�
 
 时长可以使用十进制或科学记数法，例如 `0.3` 或 `3e-1`，数值必须能表示为有限的 f32；非零值不能小到转换后变成 0。只有表中的参数可以配置，其他 API 不支持通过参数块赋值。
 
-参数格式或数值错误会显示错误信息，在修正前使用默认 Shader；未知参数会显示 Warning，并被忽略。旧的 `animation on/off` 写法请替换为上面的参数块。
+参数格式或数值错误会显示错误信息，在修正前使用默认 Shader；未知参数会显示 Warning，并被忽略。
 
 `n1_animation_continuous()` 读取持续动画声明；判断是否暂停应使用 `n1_animation_rate()`。持续动画与切层过渡可以同时声明。若效果只在切层时变化，只需声明过渡时长，详见后面的“激活状态与过渡效果”。
 
@@ -234,7 +234,7 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 | `n1_resolution()` | `vec2f`，渲染目标像素宽高 |
 | `n1_viewer()` | `N1Viewer`，文稿视图原点与缩放 |
 | `n1_layer_color()` | `vec4f`，当前图层的非预乘 RGBA |
-| `n1_active_layer_index()` | `u32`，当前激活图层在绘制顺序中的零基序号 |
+| `n1_layer_is_active()` | `bool`，当前图层是否为激活图层 |
 | `n1_layer_state_changed_at()` | `vec2u`，当前层最近一次激活/失活时间，Unix epoch 微秒低/高位 |
 | `n1_animation_continuous()` | `bool`，当前 Shader 声明的持续动画配置 |
 | `n1_animation_layer_switch_time()` | `f32`，当前 Shader 声明的切层时长，单位秒 |
@@ -260,7 +260,7 @@ struct N1Viewer { x: f32, y: f32, zoom: f32 }
 
 ## 激活状态与过渡效果
 
-用 `n1_layer_index() == n1_active_layer_index()` 判断当前图层是否激活，`n1_layer_state_changed_at()` 读取它最近一次激活或失活的时间。重复激活当前图层不会重新计时；快速切层时，以最近一次变化为准。重排后图层序号会改变，状态变化时间仍属于原图层。新建或导入的图层时间为 0，应直接显示稳定外观。
+用 `n1_layer_is_active()` 判断当前图层是否激活，`n1_layer_state_changed_at()` 读取它最近一次激活或失活的时间。重复激活当前图层不会重新计时；快速切层时，以最近一次变化为准。重排后图层序号会改变，状态变化时间仍属于原图层。新建或导入的图层时间为 0，应直接显示稳定外观。
 
 切层过渡使用 `n1_real_time()` 计算经过的时间。声明 `n1_animation_layer_switch_time` 后，SDK 会在切层后的指定时长内刷新画面；Shader 仍需自行计算并绘制过渡效果。默认笔画 Shader 使用 0.3 秒的过渡。
 
@@ -286,7 +286,7 @@ fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
 
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let is_active = n1_layer_index() == n1_active_layer_index();
+    let is_active = n1_layer_is_active();
     var opacity = select(0.4, 1.0, is_active);
     let changed_at = n1_layer_state_changed_at();
     let duration = n1_animation_layer_switch_time();

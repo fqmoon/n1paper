@@ -19,7 +19,7 @@ fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
 }
 
 fn layer_opacity() -> f32 {
-    let is_active = n1_layer_index() == n1_active_layer_index();
+    let is_active = n1_layer_is_active();
     let stable = select(INACTIVE_LAYER_OPACITY, 1.0, is_active);
     let duration = n1_animation_layer_switch_time();
     if (n1_animation_rate() == 0.0 || duration == 0.0) { return stable; }

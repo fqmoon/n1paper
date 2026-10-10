@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader API v9 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v10 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -29,11 +29,12 @@ struct N1InternalSceneUniforms {
     real_time: vec2<u32>,
     animation_time: vec2<u32>,
     animation_rate: f32,
-    active_layer_index: u32,
+    _padding: u32,
 };
 
 struct N1InternalStageUniforms {
     layer_index: u32,
+    is_active: u32,
     state_changed_at: vec2u,
     animation_continuous: u32,
     animation_layer_switch_time: f32,
@@ -120,7 +121,7 @@ fn n1_internal_fullscreen_vertex_main(@builtin(vertex_index) vertex_index: u32) 
     return vec4f(1.0, 1.0, 0.0, 1.0);
 }
 
-fn n1_active_layer_index() -> u32 { return n1_internal_scene.active_layer_index; }
+fn n1_layer_is_active() -> bool { return n1_internal_stage.is_active != 0u; }
 fn n1_layer_state_changed_at() -> vec2u { return n1_internal_stage.state_changed_at; }
 fn n1_animation_continuous() -> bool { return n1_internal_stage.animation_continuous != 0u; }
 fn n1_animation_layer_switch_time() -> f32 { return n1_internal_stage.animation_layer_switch_time; }

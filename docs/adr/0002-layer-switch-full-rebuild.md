@@ -1,20 +1,34 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# ADR：切层从第 0 层开始重建
+# ADR：Layer-local 激活状态与切层后缀重建
 
-切换激活 Layer 时，SDK 从物理下标 0 开始重建合成链，绘制时仍跳过 disabled Layer。任意 Layer 的 Shader 都可以读取全局 `n1_active_layer_index()`，因此切层可能改变所有 enabled Layer 的输出；当前没有描述或追踪 Shader 对激活下标的依赖，不能证明旧层、新层之前的缓存仍然有效。
+## 状态
 
-## 原因与取舍
+本决策修订并取代本 ADR 原先的“切层从第 0 层开始重建”决定，自 Shader API v10 起适用。
 
-默认 Stroke Shader 只比较当前 Layer 与激活 Layer 的下标，切层时仅旧层和新层的自身外观变化。对于这种已知依赖，可以从两者下标的较小值开始重建。但自定义 Shader 可以直接根据激活下标改变背景颜色：即使在第 5、6 层之间切换，第 0 层的输出也可能变化。切层过渡时长声明只决定刷新需求，不限制 Shader 对激活下标的使用；未声明切层动画也不能作为复用缓存的依据。
+## 背景
 
-每层 `persistTex` 保存截至该层的累计图像，后续 Layer 可以读取 previous color。一旦较低层输出变化，它之后的累计缓存也必须重建。因此选择从 0 开始，以额外绘制成本保证任意合法 Shader 的结果正确。
+API v9 公开 `n1_active_layer_index()`，任意 Layer 的 Shader 都能根据全局激活下标改变输出。即使只切换上层，低层也可能受影响，因此原先必须从物理下标 0 重建，并在成功采样中记录全局 active index。动画时长声明仅描述调度需求，不能证明 Shader 不依赖全局激活状态。
 
-## 当前实现与优化边界
+## 决定
 
-切层入口调用 `invalidateFrom(0)`；重复激活当前 Layer 不触发这项失效。LayerCompositor 的成功提交采样记录也包含 `activeLayerIndex`，判断切层稳定状态时要求它与当前值一致，因此未参与切换的较低层也可能进入后续过渡帧的重建范围。这是当前保守缓存策略的成本。
+API v10 移除 `n1_active_layer_index()`，使用 `n1_layer_is_active() -> bool`，只公开当前 Layer 的激活状态。不保留等价 alias，也不引入 Shader 依赖分析或声明系统。GPU 不再接收全局 active index，Stage Uniform 在原 byte 4 空位携带当前 Layer 的 0/1 激活值，大小及其它字段 offset 不变。
 
-若要缩小重建范围，需要先建立可靠的 Shader 依赖声明或分析机制，证明可复用前缀不受激活下标变化影响，并同步调整稳定状态的缓存判断。仅把切层入口改成 `min(旧层下标, 新层下标)` 会破坏上述自定义 Shader 的行为。
+LayerManager 继续以 activeId 为唯一激活状态来源，切层只更新旧、新激活 Layer 的 stateChangedAtUs；重复激活不重新计时或产生内容失效。切层内容失效起点为 `min(oldIndex, newIndex)`。LayerCompositor 的成功采样改为记录各 Layer 的 isActive，并继续验证参数 identity、时间戳、物理下标与稳定时间窗口。
 
-相关依据：[Layer 级 full-rebuild](full-layer-rebuild.md)、[Shader 激活状态 API](../../packages/sdk/src/shader-api.md#激活状态与过渡效果)、[切层入口](../../packages/sdk/src/n1paper.ts)、[合成缓存判断](../../packages/sdk/src/layer-compositor.ts)。现有回归测试见 [n1paper-full-rebuild.test.mjs](../../packages/sdk/src/n1paper-full-rebuild.test.mjs) 中的“激活切换和激活下标变化使底层缓存失效，重复激活保留时间”。
+保留 `n1_layer_index()`，因为物理下标变化可由结构操作确定；重排从移动前后下标的较小值失效，无须因 active index 改变退回 0。添加、删除和复制沿用现有正确且可能保守的失效范围，本次不全面优化。
+
+## 合成与动画边界
+
+每层 persistTex 保存截至该层的累计图像，后续 Shader 可读取 previous color。因此从失效起点到末尾仍按顺序重建 enabled Layer，仅复用有效前缀，不能只重绘旧、新两个 Layer。
+
+保留全 enabled Layer 的动画需求扫描。实际重绘起点为内容失效与动画需求中更早者；低层仍有 continuous、未结束过渡或待提交稳定帧时，仍会从低层重建。只有完整合成且 endFrame 提交成功才记录采样；渲染失败保留需求，快速切层以最新本地状态和时间戳为准。最终稳定帧成功且无其它需求后释放连续调度。
+
+## 兼容性
+
+这是有意的 Shader API 不兼容变更。旧表达式 `n1_layer_index() == n1_active_layer_index()` 应迁移为 `n1_layer_is_active()`，其它依赖全局激活身份的 Shader 需重新设计。
+
+PAPER / LAYER 格式不变。旧文件仍保留源码、报告 Shader API 版本差异，并按当前 ABI 编译；调用已移除函数时沿用编译诊断和默认 Shader fallback，不自动重写源码。runtime 私有命名空间不属于兼容 contract。
+
+相关依据：[Layer 级 full-rebuild](full-layer-rebuild.md)、[Shader 激活状态 API](../../packages/sdk/src/shader-api.md#激活状态与过渡效果)、[切层入口](../../packages/sdk/src/n1paper.ts)、[合成缓存判断](../../packages/sdk/src/layer-compositor.ts)。回归覆盖位于 n1paper-full-rebuild、layer-switch-animation、render-pipeline 与 layer 测试。

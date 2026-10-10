@@ -176,8 +176,8 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
     const layer = {
         persistTex,
         _getShaderParameters() { return staticParameters; },
-        _renderFullRebuild(previous, index) {
-            device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters));
+        _renderFullRebuild(previous, index, _timeUs, isActive) {
+            device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters, isActive));
             const stage = renderer.createStageBindGroup(previous, stageIndex);
             renderer.beginRenderPass(persistTex, harness.uniforms, true, this.pipeline, stage);
             renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -306,9 +306,9 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
                 pipeline: await renderer.getStrokePipeline(source),
                 calls: 0,
                 _getShaderParameters() { return staticParameters; },
-                _renderFullRebuild(previous, index) {
+                _renderFullRebuild(previous, index, _timeUs, isActive) {
                     this.calls += 1;
-                    device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters));
+                    device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(index, 0, scanShaderParameters('').parameters, isActive));
                     const stage = renderer.createStageBindGroup(previous, stageIndex);
                     renderer.beginRenderPass(persistTex, harness.uniforms, true, this.pipeline, stage);
                     renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -370,7 +370,7 @@ test('反转自定义 Shader stage 顺序会改变真实累计图像', async () 
 });
 
 
-test('GPU Layer 状态 Uniform 独立，激活切换重建前缀，暂停提交稳定像素', async () => {
+test('GPU Layer 本地状态 Uniform 独立，激活切换复用稳定前缀，暂停提交稳定像素', async () => {
     const harness = await createHarness();
     const { renderer, device } = harness;
     const width = 4;
@@ -395,8 +395,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let time = n1_layer_state_changed_at();
     let elapsed = elapsed_seconds(n1_real_time(), time);
     let value = select(1.0, clamp(elapsed, 0.0, 1.0), n1_animation_rate() != 0.0);
-    if (n1_layer_index() == 0u) { return vec4f(f32(n1_active_layer_index()) * 0.25, value, 0.0, 1.0); }
-    if (n1_layer_index() == 1u) { return vec4f(previous.rg, value, 1.0); }
+    if (n1_layer_index() == 0u) { return vec4f(select(0.0, 0.25, n1_layer_is_active()), value, 0.0, 1.0); }
+    if (n1_layer_index() == 1u) { return vec4f(previous.r, select(0.0, 1.0, n1_layer_is_active()), value, 1.0); }
     return previous;
 }`);
             const stageIndex = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -404,8 +404,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             layers.push({
                 persistTex,
                 _getShaderParameters() { return staticParameters; },
-                _renderFullRebuild(previous, layerIndex, timeUs) {
-                    device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(layerIndex, timeUs, scanShaderParameters('').parameters));
+                _renderFullRebuild(previous, layerIndex, timeUs, isActive) {
+                    device.queue.writeBuffer(stageIndex, 0, encodeShaderStageUniform(layerIndex, timeUs, scanShaderParameters('').parameters, isActive));
                     const stage = renderer.createStageBindGroup(previous, stageIndex);
                     renderer.beginRenderPass(persistTex, harness.uniforms, true, pipeline, stage);
                     renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -435,28 +435,28 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             paper._renderOnce(100, RenderFrameReason.Ordinary);
             const pixels = await readTexture(device, layers[2].persistTex, width, height);
             const color = rgbaAt(pixels, width, 0);
-            expectNearByte(color[0], 128, 1);
-            expectNearByte(color[1], 128, 1);
+            expectNearByte(color[0], 0, 1);
+            expectNearByte(color[1], 0, 1);
             expectNearByte(color[2], 64, 1);
-            // A switch between upper Layers must update the bottom shader too.
+            // Switching upper Layers preserves the bottom Layer local state and cached red channel.
             paper.layers.activate(paper.layers.items[1]);
             paper._renderOnce(101, RenderFrameReason.Ordinary);
             const switched = rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0);
-            expectNearByte(switched[0], 64, 1);
-            expectNearByte(switched[1], 128, 1);
+            expectNearByte(switched[0], 0, 1);
+            expectNearByte(switched[1], 255, 1);
             expectNearByte(switched[2], 0, 1);
             paper.animation.pause();
             paper._renderOnce(102, RenderFrameReason.Ordinary);
             const paused = rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0);
-            expect(paused).toEqual([64, 255, 255, 255]);
+            expect(paused).toEqual([0, 255, 255, 255]);
             paper.animation.resume();
             now.mockReturnValue((boundary + 2250000) / 1000);
             paper._renderOnce(103, RenderFrameReason.Ordinary);
             const resumed = rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0);
-            expect(resumed).toEqual([64, 255, 255, 255]);
+            expect(resumed).toEqual([0, 255, 255, 255]);
             paper.animation.setFrameRate(0);
             paper._renderOnce(104, RenderFrameReason.Ordinary);
-            expect(rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0)).toEqual([64, 255, 255, 255]);
+            expect(rgbaAt(await readTexture(device, layers[2].persistTex, width, height), width, 0)).toEqual([0, 255, 255, 255]);
             expect(await device.popErrorScope()).toBeNull();
         } finally { now.mockRestore(); }
     } finally {

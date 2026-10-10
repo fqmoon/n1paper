@@ -65,6 +65,31 @@ function clearCalls(layers) {
   renderer.endFrame.mockClear();
 }
 
+test.each([[5, 8], [8, 5]])('激活 %i → %i 复用 L0..L4，重建完整 enabled 后缀', (oldIndex, newIndex) => {
+  const { paper, layers } = paperWithLayers(Array.from({ length: 10 }, (_, index) => `L${index}`));
+  paper._layerManager.setActiveId(`L${oldIndex}`, 0);
+  paper.layers.items[6].setEnabled(false);
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  clearCalls(layers);
+  const before = paper._layerManager.entries.map(({ stateChangedAtUs }) => stateChangedAtUs);
+  paper.layers.activate(paper.layers.items[newIndex]);
+  expect(paper._compositor.contentDirtyFrom).toBe(5);
+  expect(paper._layerManager.entries.map(({ stateChangedAtUs }, index) =>
+    stateChangedAtUs !== before[index])).toEqual(layers.map((_, index) => index === oldIndex || index === newIndex));
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+  expect(layers.slice(0, 5).every((layer) => layer.fullCalls.length === 0)).toBe(true);
+  expect(layers[5].fullCalls).toEqual([[layers[4].persistTex, 5]]);
+  expect(layers[6].fullCalls).toEqual([]);
+  expect(layers[7].fullCalls).toEqual([[layers[5].persistTex, 7]]);
+  expect(layers[8].fullCalls).toEqual([[layers[7].persistTex, 8]]);
+  expect(layers[9].fullCalls).toEqual([[layers[8].persistTex, 9]]);
+  expect(renderer.endFrame).toHaveBeenLastCalledWith(layers[9].persistTex);
+  clearCalls(layers);
+  paper.layers.activate(paper.layers.active);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(renderer.beginFrame).not.toHaveBeenCalled();
+});
+
 test('首次全链重建后，任意 frame reason 的无 dirty 请求均不创建 GPU frame', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
   paper._renderOnce(100, RenderFrameReason.Ordinary);
@@ -389,7 +414,7 @@ test('真实时间与零起点动画独立，定位保留旧输出', () => {
   expect(paper._compositor.getOutput()).toBe(output);
   expect(output.animationTimeUs).not.toBe(frozen);
   paper._renderOnce(200, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1], 0, 0);
+  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1], 0);
   expect(frames.at(-1).animationTimeUs).toBe(frozen);
   paper.invalidateFrom(0);
   realNow.mockReturnValue(1700000000999);
@@ -620,7 +645,7 @@ test('resume 保留零 FPS，非动画 Layer 不创建持续 source，播放时�
 });
 
 
-test('激活切换和激活下标变化使底层缓存失效，重复激活保留时间', () => {
+test('激活切换按旧新下标失效，重排从受影响区间起点重建', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
   paper._renderOnce(100, RenderFrameReason.Ordinary);
   clearCalls(layers);
@@ -628,13 +653,13 @@ test('激活切换和激活下标变化使底层缓存失效，重复激活保�
   const timestamp = paper._layerManager.entries[2].stateChangedAtUs;
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers.every((layer) => layer.fullCalls.length === 1)).toBe(true);
-  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([2, 0]);
+  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0]);
   clearCalls(layers);
   paper.layers.activate(paper.layers.active);
   expect(paper._layerManager.entries[2].stateChangedAtUs).toBe(timestamp);
   expect(paper._compositor.contentDirtyFrom).toBeNull();
   paper.layers.move(paper.layers.items[1], 2);
-  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(paper._compositor.contentDirtyFrom).toBe(1);
   paper._renderOnce(102, RenderFrameReason.Ordinary);
   paper.layers.add(1);
   expect(paper._compositor.contentDirtyFrom).toBe(0);
@@ -650,16 +675,16 @@ test('暂停与零帧率提交静态状态，正帧率和不限帧率不依赖�
     paper.animation.setFrameRate(fps);
     expect(paper._compositor.contentDirtyFrom).toBe(0);
     paper._renderOnce(101, RenderFrameReason.Ordinary);
-    expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0, expected]);
+    expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([expected]);
     expect(paper._continuousRenderSource).toBeNull();
   }
   paper.animation.pause();
   paper._renderOnce(102, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0, 0]);
+  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0]);
   const requests = paper.requestRender.mock.calls.length;
   paper.animation.pause();
   expect(paper.requestRender).toHaveBeenCalledTimes(requests);
   paper.animation.resume();
   paper._renderOnce(103, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0, 24]);
+  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([24]);
 });

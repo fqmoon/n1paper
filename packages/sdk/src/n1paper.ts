@@ -776,10 +776,9 @@ export class N1Paper {
     this._assertIdle();
     const id = this._requireCurrentPaperLayer(layer);
     const oldIndex = this._layerManager.ids.indexOf(id);
-    const previousActiveIndex = this._layerManager.activeIndex;
     const changed = this._layerManager.move(id, index);
     if (!changed) return false;
-    this.invalidateFrom(previousActiveIndex === this._layerManager.activeIndex ? Math.min(oldIndex, index) : 0);
+    this.invalidateFrom(Math.min(oldIndex, index));
     this._syncDynamicLayerState();
     this.requestRender(); this._dispatchEvent('contentchange', 'layerreorder'); return true;
   }
@@ -787,8 +786,9 @@ export class N1Paper {
     this._assertIdle();
     const id = this._requireCurrentPaperLayer(layer);
     const previousId = this._layerManager.activeId;
+    const previousIndex = this._layerManager.activeIndex;
     this._layerManager.setActiveId(id);
-    if (previousId !== id) this.invalidateFrom(0);
+    if (previousId !== id) this.invalidateFrom(Math.min(previousIndex, this._layerManager.activeIndex));
     this._syncDynamicLayerState();
     if (previousId !== id) this._logAnimation('layer_switched', {
       previousLayerId: previousId,

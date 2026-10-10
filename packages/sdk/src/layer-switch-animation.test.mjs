@@ -13,6 +13,40 @@ const parameters = (duration = Math.fround(0.3), continuous = false) => Object.f
   n1_animation_continuous: continuous, n1_animation_layer_switch_time: duration,
 });
 
+test('上层切换保留已稳定低层采样，最终稳定帧后释放 RAF', () => {
+  scheduledPaper(({ paper, layers, activate, tick, pending }) => {
+    activate(1); tick(1); tick(450);
+    expect(pending.size).toBe(0);
+    const prefixCalls = layers[0]._renderFullRebuild.mock.calls.length;
+    activate(2, 500);
+    expect(paper._compositor.contentDirtyFrom).toBe(1);
+    expect(paper._compositor.animationDirtyFrom).toBe(1);
+    tick(500); tick(950);
+    expect(layers[0]._renderFullRebuild).toHaveBeenCalledTimes(prefixCalls);
+    expect(layers[1]._renderFullRebuild.mock.calls.at(-1)[3]).toBe(false);
+    expect(layers[2]._renderFullRebuild.mock.calls.at(-1)[3]).toBe(true);
+    expect(pending.size).toBe(0);
+  }, [parameters(), parameters(), parameters()]);
+});
+
+test('低层未结束过渡仍拉低上层切换起点，continuous 需求继续保留', () => {
+  scheduledPaper(({ paper, layers, activate, tick, pending }) => {
+    activate(1); tick(1);
+    activate(2, 100);
+    expect(paper._compositor.contentDirtyFrom).toBe(1);
+    expect(paper._compositor.animationDirtyFrom).toBe(0);
+    tick(100); tick(450);
+    expect(paper._compositor.animationDirtyFrom).toBe(0);
+    tick(1200);
+    expect(paper._compositor.animationDirtyFrom).toBe(2);
+    expect(pending.size).toBe(1);
+    paper.layers.items[2].setEnabled(false);
+    tick(1300);
+    expect(pending.size).toBe(0);
+    expect(layers[0]._renderFullRebuild).toHaveBeenCalled();
+  }, [parameters(1), parameters(), parameters(0, true)]);
+});
+
 /** Run the actual Paper/scheduler chain with deterministic Unix time and RAF delivery. */
 function scheduledPaper(run, configs = [parameters(), parameters()], fps = 15) {
   let nowMs = 1000;
@@ -128,7 +162,7 @@ test.each(['pause', 'zero'])('%s 输出 rate=0 稳定状态，失败自动 ordin
     else paper.animation.setFrameRate(0);
     layers[1].succeeds = false;
     tick(2);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toBe(0);
+    expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(0);
     expect(paper._continuousRenderSource).toBeNull();
     expect(pending.size).toBe(1);
     layers[1].succeeds = true;
@@ -141,7 +175,7 @@ test.each(['pause', 'zero'])('%s 输出 rate=0 稳定状态，失败自动 ordin
 test('初始 FPS=0 切层立即稳定，恢复不重放过期事件', () => {
   scheduledPaper(({ paper, renderer, activate, tick, pending, at }) => {
     activate(1); tick(1);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toBe(0);
+    expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(0);
     expect(pending.size).toBe(0);
     at(500);
     paper.animation.setFrameRate(15);
@@ -273,7 +307,7 @@ test('Infinity 使用 display-rate；删除/全禁用 Layer 后无遗留需求',
   scheduledPaper(({ paper, activate, tick, pending, renderer }) => {
     activate(1); tick(1);
     expect(paper._continuousRenderSource.frameRate).toBe(0);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toBe(-1);
+    expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(-1);
     paper.layers.items.forEach((layer) => layer.setEnabled(false));
     tick(2);
     expect(renderer.clearCanvasTransparent).toHaveBeenCalledOnce();

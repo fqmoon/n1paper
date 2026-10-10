@@ -304,7 +304,7 @@ export class WebGPURenderer {
             size: SHADER_STAGE_UNIFORM_SIZE,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
-        this.device.queue.writeBuffer(this._defaultStageIndexBuffer, 0, encodeShaderStageUniform(0, 0, DEFAULT_SHADER_PARAMETERS));
+        this.device.queue.writeBuffer(this._defaultStageIndexBuffer, 0, encodeShaderStageUniform(0, 0, DEFAULT_SHADER_PARAMETERS, true));
         this._defaultStageBindGroup = this._createStageBindGroup(this._baseTexture, this._defaultStageIndexBuffer);
 
         const pipelineLayout = this.device.createPipelineLayout({
@@ -542,7 +542,7 @@ export class WebGPURenderer {
         });
     }
 
-    beginFrame(realTime: readonly [low: number, high: number] = [0, 0], animationTime: readonly [low: number, high: number] = [0, 0], activeLayerIndex = 0, animationRate = 0): void {
+    beginFrame(realTime: readonly [low: number, high: number] = [0, 0], animationTime: readonly [low: number, high: number] = [0, 0], animationRate = 0): void {
         this._assertReady();
         if (this.currentEncoder) {
             throw new Error('A render frame is already active');
@@ -552,7 +552,7 @@ export class WebGPURenderer {
         const playback = new ArrayBuffer(8);
         const playbackView = new DataView(playback);
         playbackView.setFloat32(0, animationRate, true);
-        playbackView.setUint32(4, activeLayerIndex, true);
+        playbackView.setUint32(4, 0, true);
         this.device.queue.writeBuffer(this._sceneUniBuf, 24, playback);
         this.currentEncoder = encoder;
     }

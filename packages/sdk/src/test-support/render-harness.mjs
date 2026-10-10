@@ -104,7 +104,7 @@ export async function renderLayers(harness, shaderSources, width, height, active
         for (let index = 0; index < shaderSources.length; index += 1) {
             const output = createLayerTexture(device, width, height, format);
             const indexBuffer = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-            device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(index, stateChangedAtUs, scanShaderParameters(shaderSources[index]).parameters));
+            device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(index, stateChangedAtUs, scanShaderParameters(shaderSources[index]).parameters, index === activeLayerIndex));
             const input = index === 0 ? renderer.getBaseTexture() : textures[index - 1];
             const stageBindGroup = renderer.createStageBindGroup(input, indexBuffer);
             const pipeline = await renderer.getStrokePipeline(shaderSources[index]);
@@ -115,7 +115,7 @@ export async function renderLayers(harness, shaderSources, width, height, active
 
         device.pushErrorScope('validation');
         validationScopeOpen = true;
-        renderer.beginFrame(realTime, [0, 0], activeLayerIndex, animationRate);
+        renderer.beginFrame(realTime, [0, 0], animationRate);
         for (const stage of stages) {
             renderer.beginRenderPass(stage.output, harness.uniforms, true, stage.pipeline, stage.stageBindGroup);
             renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());

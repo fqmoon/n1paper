@@ -185,7 +185,7 @@ test('writes independent real and animation times at the Scene Uniform 8-byte of
   const renderer = createRenderer();
   await renderer.init();
 
-  renderer.beginFrame([0x89abcdef, 0x01234567], [127, 1], 3, -1);
+  renderer.beginFrame([0x89abcdef, 0x01234567], [127, 1], -1);
   const write = device.queue.writeBuffer.mock.calls.at(-2);
   expect(write[0]).toBe(renderer._sceneUniBuf);
   expect(write[1]).toBe(8);
@@ -194,7 +194,7 @@ test('writes independent real and animation times at the Scene Uniform 8-byte of
   expect(playbackWrite.slice(0, 2)).toEqual([renderer._sceneUniBuf, 24]);
   const playback = new DataView(playbackWrite[2]);
   expect(playback.getFloat32(0, true)).toBe(-1);
-  expect(playback.getUint32(4, true)).toBe(3);
+  expect(playback.getUint32(4, true)).toBe(0);
   renderer.endFrame();
   renderer.destroy();
 });

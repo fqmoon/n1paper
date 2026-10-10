@@ -10,10 +10,12 @@ export function encodeShaderStageUniform(
     layerIndex: number,
     stateChangedAtUs: number,
     parameters: ShaderParameters,
+    isActive: boolean,
 ): Uint8Array<ArrayBuffer> {
     const buffer = new ArrayBuffer(SHADER_STAGE_UNIFORM_SIZE);
     const words = new Uint32Array(buffer);
     words[0] = layerIndex;
+    words[1] = isActive ? 1 : 0;
     words[2] = stateChangedAtUs >>> 0;
     words[3] = Math.floor(stateChangedAtUs / 0x1_0000_0000) >>> 0;
     words[4] = parameters.n1_animation_continuous ? 1 : 0;

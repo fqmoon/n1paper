@@ -11,7 +11,7 @@ interface LayerSample {
   readonly parameters: ShaderParameters;
   readonly stateChangedAtUs: number;
   readonly index: number;
-  readonly activeLayerIndex: number;
+  readonly isActive: boolean;
   readonly realTimeUs: number;
   readonly staticPlayback: boolean;
 }
@@ -85,7 +85,7 @@ export class LayerCompositor {
       const sample = this.samples.get(layer);
       const stable = sample && sample.parameters === parameters
         && sample.stateChangedAtUs === stateChangedAtUs
-        && sample.index === index && sample.activeLayerIndex === activeLayerIndex
+        && sample.index === index && sample.isActive === (index === activeLayerIndex)
         && (sample.staticPlayback || switchExpired(sample.realTimeUs, stateChangedAtUs, duration));
       const pending = hasSwitch && !stable;
       this.pendingStable ||= pending;
@@ -111,7 +111,7 @@ export class LayerCompositor {
     // A failed frame may already have overwritten caches in this suffix.
     this.invalidateFrom(renderFrom);
     this.invalidateOutput();
-    renderer.beginFrame(realTime, animationTime, activeLayerIndex, animationRate);
+    renderer.beginFrame(realTime, animationTime, animationRate);
     let finalTexture: GPUTexture | null = null;
     let completed = false;
     const samples: [Layer, LayerSample][] = [];
@@ -129,13 +129,14 @@ export class LayerCompositor {
         const { layer, enabled, stateChangedAtUs } = entries[index];
         if (!enabled) continue;
         this.samples.delete(layer);
-        if (!layer._renderFullRebuild(previous, index, stateChangedAtUs) || !layer.persistTex) {
+        const isActive = index === activeLayerIndex;
+        if (!layer._renderFullRebuild(previous, index, stateChangedAtUs, isActive) || !layer.persistTex) {
           completed = false;
           break;
         }
         previous = layer.persistTex;
         samples.push([layer, {
-          parameters: layer._getShaderParameters(), stateChangedAtUs, index, activeLayerIndex,
+          parameters: layer._getShaderParameters(), stateChangedAtUs, index, isActive,
           realTimeUs, staticPlayback: animationRate === 0,
         }]);
       }

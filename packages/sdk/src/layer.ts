@@ -854,7 +854,7 @@ export class Layer {
     }
 
     /** Encode the complete accumulation through this Layer into persistTex. */
-    _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0, stateChangedAtUs = 0): boolean {
+    _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0, stateChangedAtUs = 0, isActive = true): boolean {
         this._assertAlive();
         if (!this.persistTex) return false;
 
@@ -873,7 +873,7 @@ export class Layer {
             this._stageBindGroup = this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf);
             this._stageInputTexture = previousTexture;
         }
-        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters()));
+        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters(), isActive));
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
         renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup);
         try {
