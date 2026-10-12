@@ -5,7 +5,7 @@ import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { Brush, hexToU32RGBA, type ToolType } from 'n1paper';
+import { Brush, type ToolType } from 'n1paper';
 import '../style.css';
 
 import { Toolbar } from './toolbar';
@@ -15,19 +15,24 @@ import { LayerRail } from './layer-rail';
 
 let reactRoot: Root | undefined;
 
-function createFakeLayer(id: string, color: number) {
+function createFakeLayer(id: string) {
+  let parameterValues: Readonly<Record<string, number>> = Object.freeze({ n1_param_size: 1 });
+  const parameterDefinitions = Object.freeze([{ name: 'n1_param_size', line: 1, type: 'f32' as const, defaultValue: 1, control: 'slider' as const, min: 0, max: 5 }]);
+  const material = {
+    getParameterDefinitions: () => parameterDefinitions,
+    getParameterValues: () => parameterValues,
+    setParameter(_name: string, value: string | number | boolean) { if (typeof value === 'number') parameterValues = Object.freeze({ n1_param_size: value }); emitPaperEvent('contentchange'); },
+  };
   return {
     id,
-    color,
     enabled: true,
     canUndo: false,
     canRedo: false,
     setEnabled(enabled: boolean) { this.enabled = enabled; emitPaperEvent('contentchange'); },
-    getColor() { return this.color; },
-    setColor(nextColor: number) { this.color = nextColor; emitPaperEvent('contentchange'); },
+    getBrushMaterial() { return material; },
   };
 }
-const fakeLayers = [createFakeLayer('layer-1', hexToU32RGBA('#000000')), createFakeLayer('layer-2', hexToU32RGBA('#00ff00'))];
+const fakeLayers = [createFakeLayer('layer-1'), createFakeLayer('layer-2')];
 const brushByLayer = new Map([
   ['layer-1', new Brush({ baseWidth: 0.005 })],
   ['layer-2', new Brush({ baseWidth: 0.008 })],
@@ -42,7 +47,7 @@ const paper = {
   layers: {
     get items() { return fakeLayers; },
     get active() { return activeLayer; },
-    add: () => createFakeLayer('layer-3', hexToU32RGBA('#000000')),
+    add: () => createFakeLayer('layer-3'),
     duplicate: async (layer: typeof fakeLayers[number]) => layer,
     remove: () => {},
     move: () => false,
@@ -189,8 +194,6 @@ afterEach(async () => {
   activeLayer = fakeLayers[0];
   viewLinked = true;
   for (const layer of fakeLayers) { layer.canUndo = false; layer.canRedo = false; }
-  fakeLayers[0].color = hexToU32RGBA('#000000');
-  fakeLayers[1].color = hexToU32RGBA('#00ff00');
   brushByLayer.set('layer-1', new Brush({ baseWidth: 0.005 }));
   brushByLayer.set('layer-2', new Brush({ baseWidth: 0.008 }));
   vi.restoreAllMocks();
@@ -868,7 +871,7 @@ test('Brush selection, panel toggling, Erase selection and Layer panels share on
   expect(layerPanel.textContent).not.toContain('模板库');
 });
 
-test.each([360, 1024])('Brush and color panels remain reachable without resizing the %spx Toolbar', async (width) => {
+test.each([360, 1024])('Brush parameters remain reachable without resizing the %spx Toolbar', async (width) => {
   await page.viewport(width, 800);
   createToolbar();
   const toolbar = document.querySelector<HTMLElement>('[role="toolbar"]')!;
@@ -881,14 +884,12 @@ test.each([360, 1024])('Brush and color panels remain reachable without resizing
   expect(toolbar.getBoundingClientRect().width).toBe(before.width);
   expect(toolbar.getBoundingClientRect().height).toBe(before.height);
   for (const button of popup.querySelectorAll<HTMLButtonElement>('button')) expectHitTarget(button);
-  act(() => popup.querySelector<HTMLButtonElement>('[aria-label="编辑图层颜色"]')!.click());
-  const color = document.querySelector<HTMLElement>('[data-slot="layer-color-popover"][data-open]')!;
-  await vi.waitFor(() => expect(color.getBoundingClientRect().width).toBeGreaterThan(0));
-  const rect = color.getBoundingClientRect();
+  const slider = popup.querySelector<HTMLInputElement>('[type="range"]')!;
+  expect(slider).not.toBeNull();
+  expectHitTarget(slider);
+  const rect = popup.getBoundingClientRect();
   expect(rect.left).toBeGreaterThanOrEqual(0);
   expect(rect.right).toBeLessThanOrEqual(width);
   expect(rect.top).toBeGreaterThanOrEqual(0);
   expect(rect.bottom).toBeLessThanOrEqual(800);
-  expectHitTarget(color.querySelector<HTMLInputElement>('[aria-label="Layer Color"]')!);
-  expectHitTarget(color.querySelector<HTMLElement>('[aria-label="Alpha"]')!);
 });

@@ -14,18 +14,21 @@ type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
 
 const mocks = vi.hoisted(() => {
   const deviceLostListeners = new Set<(event: unknown) => void>();
+  const parameterDefinitions: never[] = [];
+  const parameterValues: Record<string, never> = {};
   const material = {
     getShaderApiVersion: vi.fn(() => 3 as const),
     getShaderSource: vi.fn(() => 'committed shader'),
     setShaderSource: vi.fn(async () => undefined),
+    getParameterDefinitions: vi.fn(() => parameterDefinitions),
+    getParameterValues: vi.fn(() => parameterValues),
+    setParameter: vi.fn(),
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: vi.fn(() => [] as ShaderCompilationDiagnostic[]),
     getShaderParameterWarnings: () => [] as ShaderDiagnostic[],
   };
   const makeLayer = (id: string) => ({
     id,
-    getColor: () => 0x000000ff,
-    setColor: vi.fn(),
     getBrushMaterial: () => material,
   });
   const firstLayer = makeLayer('layer-1');
@@ -395,7 +398,7 @@ test('creates the first runtime Paper from the App description when the Workspac
   await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
   const options = create.mock.calls[0][0] as unknown as { layers?: unknown[]; activeLayerIndex?: number };
   expect(options.layers).toHaveLength(2);
-  expect(options.layers?.[0]).toMatchObject({ shaderSource: expect.any(String), color: expect.any(Number) });
+  expect(options.layers?.[0]).toMatchObject({ shaderSource: expect.any(String), parameterValues: { n1_param_color: '#6B859EFF' } });
   expect(options.layers?.[1]).toEqual({});
   expect(options.activeLayerIndex).toBe(1);
   // The described Layer 0 is what the blank Paper persists.

@@ -9,9 +9,9 @@ import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-fil
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
-import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
+import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS, DEFAULT_WGSL_SOURCE, normalizeShaderParameterValue } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
-import { scanShaderParameters, ShaderCompilationError } from './shader-abi.js';
+import { scanShaderParameters, ShaderCompilationError, SHADER_PARAMETER_UNIFORM_CAPACITY } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 
@@ -23,6 +23,8 @@ interface BrushMaterialWithCommit extends BrushMaterial {
         diagnostics?: readonly ShaderCompilationDiagnostic[],
         parameters?: ShaderParameters,
         warnings?: readonly ShaderDiagnostic[],
+        parameterValues?: Readonly<Record<string, string | number | boolean>>,
+        definitions?: readonly import('./shader-abi.js').ShaderParamDefinition[],
     ): void;
     _isAnimationEnabled(): boolean;
     _getShaderParameters(): ShaderParameters;
@@ -33,10 +35,14 @@ interface PreparedStrokePipeline {
     diagnostics: readonly ShaderCompilationDiagnostic[];
     parameters: ShaderParameters;
     warnings: readonly ShaderDiagnostic[];
+    definitions: readonly import('./shader-abi.js').ShaderParamDefinition[];
+    parameterValues: Readonly<Record<string, string | number | boolean>>;
 }
 
 interface PreparedStrokePipelineCandidate {
     pipeline: GPURenderPipeline;
+    definitions: readonly import('./shader-abi.js').ShaderParamDefinition[];
+    parameterValues: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface LayerShaderVersionWarning {
@@ -65,7 +71,7 @@ export class Layer {
     readonly wasmModule: WasmModule;
     renderContext!: RenderContext;
     private _viewUniBuf!: GPUBuffer;
-    private _layerColorBuf!: GPUBuffer;
+    private _parameterBuf!: GPUBuffer;
     private _uniformBindGroup!: GPUBindGroup;
     private _stageIndexBuf!: GPUBuffer;
     private _stageBindGroup: GPUBindGroup | null = null;
@@ -77,7 +83,7 @@ export class Layer {
     private _currentDrawingStrokeId: number | null = null;
     private _lastEraserPoint: { x: number; y: number } | null = null;
     private _brush: Brush;
-    private _color = 0x000000ff;
+
     private _sizeofStroke!: number;
     private _sizeofPoint!: number;
     private _strokeStartHistoryPointCount = 0;
@@ -89,7 +95,6 @@ export class Layer {
     private readonly _assertCanModify?: () => void;
     private readonly _onMaterialChange?: () => void;
     private readonly _onBrushChange?: () => void;
-    private readonly _onLayerColorChange?: () => void;
     private readonly _brushMaterial: BrushMaterialWithCommit;
     private _strokePipeline!: GPURenderPipeline;
 
@@ -101,7 +106,6 @@ export class Layer {
         isPaperStrokeActive?: () => boolean,
         onMaterialChange?: () => void,
         onBrushChange?: () => void,
-        onLayerColorChange?: () => void,
         assertCanModify?: () => void,
     ) {
         this.renderer = renderer;
@@ -111,7 +115,6 @@ export class Layer {
         this._assertCanModify = assertCanModify;
         this._onMaterialChange = onMaterialChange;
         this._onBrushChange = onBrushChange;
-        this._onLayerColorChange = onLayerColorChange;
         this._isPaperStrokeActive = isPaperStrokeActive ?? (() => (
             this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null
         ));
@@ -124,6 +127,8 @@ export class Layer {
                 return {
                     candidate: {
                         pipeline: prepared.pipeline,
+                        definitions: prepared.definitions,
+                        parameterValues: prepared.parameterValues,
                     } satisfies PreparedStrokePipelineCandidate,
                     diagnostics: prepared.diagnostics,
                     parameters: prepared.parameters,
@@ -132,16 +137,18 @@ export class Layer {
             },
             commitShaderSource: (_source, candidate) => {
                 const prepared = candidate as PreparedStrokePipelineCandidate;
+                this._writeParameterUniform(prepared.parameterValues, prepared.definitions);
                 this._strokePipeline = prepared.pipeline;
             },
             onMaterialChange: () => {
                 this._onMaterialChange?.();
             },
+            onParameterValuesChange: (values) => this._writeCurrentParameterUniform(values),
         });
 
         let renderContext: RenderContext | null = null;
         let viewUniBuf: GPUBuffer | null = null;
-        let layerColorBuf: GPUBuffer | null = null;
+        let parameterBuf: GPUBuffer | null = null;
         let stageIndexBuf: GPUBuffer | null = null;
         let persistTex: GPUTexture | null = null;
         let wasmCtx = 0;
@@ -162,13 +169,17 @@ export class Layer {
             });
             this._viewUniBuf = viewUniBuf;
 
-            layerColorBuf = this.device.createBuffer({
-                size: 16,
+            const parameterUniformSize = 16 * SHADER_PARAMETER_UNIFORM_CAPACITY;
+            if (this.device.limits && this.device.limits.maxUniformBufferBindingSize < parameterUniformSize) {
+                throw new Error(`Shader parameter uniform requires ${parameterUniformSize} bytes, exceeding maxUniformBufferBindingSize (${this.device.limits.maxUniformBufferBindingSize}).`);
+            }
+            parameterBuf = this.device.createBuffer({
+                size: parameterUniformSize,
                 usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
             });
-            this._layerColorBuf = layerColorBuf;
-            this._writeLayerColorUniform();
-            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf, layerColorBuf);
+            this._parameterBuf = parameterBuf;
+            this._uniformBindGroup = this.renderer.createLayerUniformBindGroup(viewUniBuf, parameterBuf);
+            this._writeParameterUniform(this._brushMaterial.getParameterValues());
 
             stageIndexBuf = this.device.createBuffer({
                 size: SHADER_STAGE_UNIFORM_SIZE,
@@ -202,7 +213,7 @@ export class Layer {
         } catch (error) {
             try { renderContext?.cleanup(); } catch {}
             try { viewUniBuf?.destroy(); } catch {}
-            try { layerColorBuf?.destroy(); } catch {}
+            try { parameterBuf?.destroy(); } catch {}
             try { stageIndexBuf?.destroy(); } catch {}
             try { persistTex?.destroy(); } catch {}
             try { if (wasmCtx) exports.sd_delete_strokecontext(wasmCtx); } catch {}
@@ -215,27 +226,11 @@ export class Layer {
         return this._viewer;
     }
 
-    getColor(): number {
-        this._assertAlive();
-        return this._color;
-    }
-
-    setColor(color: number): void {
-        this._assertAlive();
-        if (!Number.isSafeInteger(color) || color < 0 || color > 0xffffffff) {
-            throw new TypeError('Layer color must be a u32');
-        }
-        this._assertCanModify?.();
-        if (color === this._color) return;
-        this._writeLayerColorUniform(color);
-        this._color = color;
-        this._onLayerColorChange?.();
-    }
-
     getBrushMaterial(): BrushMaterial {
         this._assertAlive();
         return this._brushMaterial;
     }
+
 
     /** Internal Paper hook; animation is derived from the committed Material only. */
     _isAnimationEnabled(): boolean {
@@ -460,7 +455,6 @@ export class Layer {
                     pos: exports.sd_timeline_get_pos(this._wasmCtx),
                     end: exports.sd_timeline_get_end(this._wasmCtx),
                 },
-                color: this._color,
                 brush: {
                     version: 2,
                     baseWidth: this._brush.baseWidth,
@@ -472,6 +466,7 @@ export class Layer {
                     version: this._brushMaterial.getVersion(),
                     shaderApiVersion: this._brushMaterial.getShaderApiVersion(),
                     shaderSource: this._brushMaterial.getShaderSource(),
+                    parameterValues: this._brushMaterial.getParameterValues(),
                 },
             };
             return encodeLayerFile(layerFileInput);
@@ -533,10 +528,20 @@ export class Layer {
             // candidate Layer with the default pipeline. Other import failures remain
             // transactional and only tear down these candidates.
             const materialShaderApiVersion = this._brushMaterial.getShaderApiVersion();
-            // A file's Shader API version is compatibility metadata. Compile
-            // against this runtime Material's ABI rather than forwarding a
-            // legacy file version to composeShaderModule().
-            const preparedPipeline = await this._prepareStrokePipeline(shaderSource, materialShaderApiVersion);
+            // Only compile sources declared for this ABI. Older schemas remain diagnostic source and use fallback rendering.
+            const preparedPipeline = shaderApiVersion === materialShaderApiVersion
+                ? await this._prepareStrokePipeline(shaderSource, materialShaderApiVersion)
+                : { pipeline: this.renderer.sdfPipeline, diagnostics: [{ line: null, column: null, message: `Shader API v${shaderApiVersion} is incompatible with v${materialShaderApiVersion}.` }], parameters: DEFAULT_SHADER_PARAMETERS, warnings: [], definitions: scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions, parameterValues: Object.freeze(Object.fromEntries(scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions.map(definition => [definition.name, definition.defaultValue]))) };
+            const schemaCompatible = shaderApiVersion === materialShaderApiVersion;
+            const persistedSchema = schemaCompatible ? scanShaderParameters(shaderSource) : null;
+            const parameterDefinitions = persistedSchema && persistedSchema.diagnostics.length === 0 ? persistedSchema.definitions : [];
+            const parameterValues: Record<string, string | number | boolean> = Object.fromEntries(parameterDefinitions.map(definition => [definition.name, definition.defaultValue]));
+            if (schemaCompatible) for (const [name, value] of Object.entries(decoded.brushMaterial.parameterValues ?? {})) {
+                const definition = parameterDefinitions.find(item => item.name === name);
+                if (!definition) throw new TypeError(`Unknown persisted shader parameter "${name}"`);
+                try { parameterValues[name] = normalizeShaderParameterValue(definition, value); }
+                catch { throw new TypeError(`Invalid persisted shader parameter "${name}"`); }
+            }
             this._assertAlive();
             if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
                 throw new Error('Cannot import a layer while a gesture is active');
@@ -544,8 +549,9 @@ export class Layer {
 
             const oldCtx = this._wasmCtx;
             const oldRenderContext = this.renderContext;
-            // Perform the only fallible GPU state update before committing candidate state.
-            this._writeLayerColorUniform(decoded.color);
+            // Upload the candidate's complete parameter layout before committing any live state.
+            const committedValues = preparedPipeline.diagnostics.length === 0 ? parameterValues : preparedPipeline.parameterValues;
+            this._writeParameterUniform(committedValues, preparedPipeline.definitions);
             this._wasmCtx = candidateCtx;
             this.renderContext = candidateRenderContext;
             this._strokePipeline = preparedPipeline.pipeline;
@@ -554,9 +560,10 @@ export class Layer {
                 preparedPipeline.diagnostics,
                 preparedPipeline.parameters,
                 preparedPipeline.warnings,
+                schemaCompatible ? parameterValues : Object.freeze({}),
+                schemaCompatible ? parameterDefinitions : Object.freeze([]),
             );
             this._brush = importedBrush;
-            this._color = decoded.color;
             candidateCtx = 0;
             candidateRenderContext = null;
             this._viewer.left = decoded.view.left;
@@ -922,7 +929,7 @@ export class Layer {
         this._stageBindGroup = null;
         this._stageInputTexture = null;
         attempt(() => this._viewUniBuf.destroy());
-        attempt(() => this._layerColorBuf.destroy());
+        attempt(() => this._parameterBuf.destroy());
         attempt(() => this._stageIndexBuf.destroy());
 
         if (hasDestroyError) throw destroyError;
@@ -942,6 +949,8 @@ export class Layer {
                 diagnostics: [],
                 parameters: scanned.parameters,
                 warnings: scanned.warnings,
+                definitions: scanned.definitions,
+                parameterValues: Object.freeze(Object.fromEntries(scanned.definitions.map(definition => [definition.name, definition.defaultValue]))),
             };
         } catch (error) {
             if (!(error instanceof ShaderCompilationError)) throw error;
@@ -950,17 +959,31 @@ export class Layer {
                 diagnostics: error.diagnostics,
                 parameters: DEFAULT_SHADER_PARAMETERS,
                 warnings: scanned.warnings,
+                definitions: scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions,
+                parameterValues: Object.freeze(Object.fromEntries(scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions.map(definition => [definition.name, definition.defaultValue]))),
             };
         }
     }
 
-    private _writeLayerColorUniform(color = this._color): void {
-        this.device.queue.writeBuffer(this._layerColorBuf, 0, new Float32Array([
-            ((color >>> 24) & 0xff) / 255,
-            ((color >>> 16) & 0xff) / 255,
-            ((color >>> 8) & 0xff) / 255,
-            (color & 0xff) / 255,
-        ]));
+    private _writeCurrentParameterUniform(values: Readonly<Record<string, string | number | boolean>>): void {
+        if (this._brushMaterial.isUsingFallbackPipeline()) {
+            const definitions = scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions;
+            const defaults = Object.freeze(Object.fromEntries(definitions.map(definition => [definition.name, definition.defaultValue])));
+            this._writeParameterUniform(defaults, definitions);
+        } else this._writeParameterUniform(values);
+    }
+
+    private _writeParameterUniform(values: Readonly<Record<string, string | number | boolean>>, definitions = this._brushMaterial.getParameterDefinitions()): void {
+        const slots = new Uint32Array(SHADER_PARAMETER_UNIFORM_CAPACITY * 4);
+        for (let index = 0; index < definitions.length; index++) {
+            const definition = definitions[index];
+            const value = values[definition.name];
+            if (definition.type === 'color') slots[index * 4] = Number.parseInt((value as string).slice(1), 16) >>> 0;
+            else if (definition.type === 'bool') slots[index * 4] = value ? 1 : 0;
+            else if (definition.type === 'i32') new DataView(slots.buffer).setInt32(index * 16, value as number, true);
+            else new DataView(slots.buffer).setFloat32(index * 16, value as number, true);
+        }
+        this.device.queue.writeBuffer(this._parameterBuf, 0, slots);
     }
 
     private _assertPointInput(x: number, y: number, radius: number): void {

@@ -33,23 +33,23 @@ export async function createHarness() {
     });
     const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
     const viewBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const layerColorBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const parameterBuffer = device.createBuffer({ size: 16 * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(viewBuffer, 0, new Float32Array([0, 0, 1, 0]));
-    device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([1, 1, 1, 1]));
-    const uniforms = renderer.createLayerUniformBindGroup(viewBuffer, layerColorBuffer);
+    device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0xffffffff]));
+    const uniforms = renderer.createLayerUniformBindGroup(viewBuffer, parameterBuffer);
 
     return {
         renderer,
         device,
         strokeBuffers,
         viewBuffer,
-        layerColorBuffer,
+        parameterBuffer,
         strokeBindGroup,
         spatial,
         uniforms,
         destroy() {
             spatial.destroy();
-            for (const buffer of [...strokeBuffers, viewBuffer, layerColorBuffer]) buffer.destroy();
+            for (const buffer of [...strokeBuffers, viewBuffer, parameterBuffer]) buffer.destroy();
             renderer.destroy();
         },
     };

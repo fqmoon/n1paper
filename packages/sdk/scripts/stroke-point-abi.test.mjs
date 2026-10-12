@@ -11,7 +11,7 @@ const abiPrelude = source('../src/shader-abi-prelude.wgsl');
 const layerCodec = source('../src/paper-file/layer-file.ts');
 const shaderAbi = source('../src/shader-abi.ts');
 
-test('StrokePoint C layout, PNTS v4 stride, and Shader API v11 fields agree', () => {
+test('StrokePoint C layout, PNTS v4 stride, and Shader API v12 fields agree', () => {
   expect(pointHeader).toContain('offsetof(StrokePoint, radius) == 8');
   expect(pointHeader).toContain('sizeof(StrokePoint) == 12');
 
@@ -25,7 +25,7 @@ test('StrokePoint C layout, PNTS v4 stride, and Shader API v11 fields agree', ()
   const internalPoint = abiPrelude.slice(internalPointStart, abiPrelude.indexOf('\n}', internalPointStart) + 2);
   expect([...internalPoint.matchAll(/^\s*([A-Za-z_]\w*):/gm)].map((match) => match[1]))
     .toEqual(['x', 'y', 'radius']);
-  expect(abiPrelude).toContain('fn n1_layer_color() -> vec4f');
+  expect(abiPrelude).not.toContain('n1_layer_color');
   expect(abiPrelude).toContain('fn n1_real_time() -> vec2<u32>');
   expect(abiPrelude).toContain('fn n1_animation_time() -> vec2<u32>');
   expect(abiPrelude).not.toContain('fn n1_time()');
@@ -35,5 +35,5 @@ test('StrokePoint C layout, PNTS v4 stride, and Shader API v11 fields agree', ()
 
   expect(layerCodec).toContain('const POINTS_STRIDE = 12;');
   expect(layerCodec).toContain('const POINTS_VERSION = 4;');
-  expect(shaderAbi).toContain('export const SHADER_API_VERSION = 11 as const;');
+  expect(shaderAbi).toContain('export const SHADER_API_VERSION = 12 as const;');
 });

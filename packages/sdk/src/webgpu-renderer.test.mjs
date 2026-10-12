@@ -163,20 +163,20 @@ test('creates stage bind groups with previous texture, sampler, and layer index 
   renderer.destroy();
 });
 
-test('binds each Layer color buffer at group 1 binding 2', async () => {
+test('binds the parameter buffer at group 1 binding 2', async () => {
   const renderer = createRenderer();
   await renderer.init();
   const view = { view: true };
-  const layerColor = { color: true };
+  const parameterBuffer = { parameters: true };
 
-  renderer.createLayerUniformBindGroup(view, layerColor);
+  renderer.createLayerUniformBindGroup(view, parameterBuffer);
 
   const [descriptor] = device.createBindGroup.mock.calls.at(-1);
   expect(descriptor.layout).toBe(renderer._uniformLayout);
   expect(descriptor.entries).toEqual([
     { binding: 0, resource: { buffer: renderer._sceneUniBuf } },
     { binding: 1, resource: { buffer: view } },
-    { binding: 2, resource: { buffer: layerColor } },
+    { binding: 2, resource: { buffer: parameterBuffer } },
   ]);
   renderer.destroy();
 });

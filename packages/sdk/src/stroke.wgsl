@@ -3,6 +3,7 @@
 
 /* @n1paper params
 n1_animation_layer_switch_time f32 0.3
+n1_param_color color #000000FF
 */
 
 const INACTIVE_LAYER_OPACITY: f32 = 0.4;
@@ -237,7 +238,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let coverage = clamp(0.5 - min_distance / (2.0 * aa_width), 0.0, 1.0);
     if (coverage <= 0.0) { return previous_color; }
 
-    let color = n1_layer_color();
+    let color = n1_param_color();
     let source_alpha = color.a * coverage * layer_opacity();
     if (source_alpha <= 0.0) { return previous_color; }
     let source_rgb = color.rgb * source_alpha;

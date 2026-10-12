@@ -55,13 +55,12 @@ vi.mock('./webgpu-renderer.ts', () => ({
 
 vi.mock('./layer.ts', () => ({
   Layer: class {
-    constructor(renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, onBrushChange, onLayerColorChange, assertCanModify) {
+    constructor(renderer, _device, _context, _wasmModule, _isPaperStrokeActive, onMaterialChange, onBrushChange, assertCanModify) {
       if (runtime.createdLayers.length + 1 === runtime.layerCreateErrorAt) throw new Error('candidate creation failed');
       runtime.createdLayers.push(this);
       this.persistTex = { index: runtime.createdLayers.length - 1, width: renderer.canvas?.width ?? 64, height: renderer.canvas?.height ?? 64 };
       this.onMaterialChange = onMaterialChange;
       this.onBrushChange = onBrushChange;
-      this.onLayerColorChange = onLayerColorChange;
       this.assertCanModify = assertCanModify;
       this.file = layerFile(0);
       this.destroyCalls = 0;
@@ -70,7 +69,6 @@ vi.mock('./layer.ts', () => ({
       this.brush = { baseWidth: 0.01 };
       this.usesFallbackPipeline = false;
       this.animationEnabled = false;
-      this.color = 0x000000ff;
       this.fullRebuildSucceeds = true;
       this.fullRebuildCalls = [];
       this.fullRebuildInputs = [];
@@ -102,13 +100,6 @@ vi.mock('./layer.ts', () => ({
     _getShaderParameters() { return this.shaderParameters ?? (this.animationEnabled ? continuousParameters : staticParameters); }
     getBrush() { return this.brush; }
     setBrush(brush) { this.assertCanModify?.(); this.brush = brush; this.onBrushChange?.(); }
-    getColor() { return this.color; }
-    setColor(color) {
-      this.assertCanModify?.();
-      if (this.color === color) return;
-      this.color = color;
-      this.onLayerColorChange?.();
-    }
     async importLayerFile(file) {
       runtime.layerImportCalls += 1;
       if (runtime.layerImportCalls === runtime.layerImportErrorAt) throw new Error('candidate import failed');
@@ -175,9 +166,10 @@ function layerFile(left, top = -left, zoom = 1) {
     timeline: { pos: 0, end: 0 },
     brushMaterial: {
       type: 'wgsl',
-      version: 3,
+      version: 4,
       shaderApiVersion: SHADER_API_VERSION,
       shaderSource: '@vertex fn vertex() {}',
+      parameterValues: {},
     },
     pointsData: new Uint8Array(),
     strokesData: new Uint8Array(),
@@ -294,7 +286,7 @@ function gatedReplacement(paper, kind) {
   let pending;
   if (kind === 'new') {
     runtime.shaderSourceGate = gate.promise;
-    pending = paper.newPaper({ layers: [{ shaderSource: 'animated grid shader', color: 0x6b859eff }, {}], activeLayerIndex: 1 });
+    pending = paper.newPaper({ layers: [{ shaderSource: 'animated grid shader' }, {}], activeLayerIndex: 1 });
   } else {
     runtime.layerImportGate = gate.promise;
     pending = paper.importPaperFile(encodePaperFile({ layers: [
@@ -366,7 +358,6 @@ for (const kind of ['new', 'import']) {
     expect(events).toEqual([]);
     expect(paper._replacement).toBeNull();
     expect(() => paper.exportPaperFile()).not.toThrow();
-    expect(() => handles[0].setColor(0x0000ffff)).not.toThrow();
     paper.destroy();
   });
 
@@ -383,7 +374,7 @@ for (const kind of ['new', 'import']) {
       () => paper.pan(1, 1), () => paper.zoomAt(2, 0.5, 0.5), () => paper.setViewLinked(false),
       () => paper.layers.add(), () => paper.layers.remove(top), () => paper.layers.move(top, 0),
       () => paper.layers.activate(top), () => bottom.setEnabled(false),
-      () => bottom.setColor(bottom.getColor()), () => bottom.setBrush({ baseWidth: 0.02 }),
+      () => bottom.setBrush({ baseWidth: 0.02 }),
       () => paper.setBrush({ baseWidth: 0.02 }), () => { paper.activeBrush = { baseWidth: 0.02 }; },
       () => paper.exportPaperFile(), () => paper.newPaper(),
       () => paper.newPaper({ layers: [{}] }),
@@ -392,7 +383,6 @@ for (const kind of ['new', 'import']) {
     await expect(paper.importPaperFile(encodePaperFile({ layers: [{ id: 'other', file: layerFile(0) }] }))).rejects.toThrow(blocked);
     await expect(material.setShaderSource('blocked shader')).rejects.toThrow(blocked);
     expect(paper.layers.items).toEqual([bottom, top]);
-    expect(bottom.getColor()).toBe(0x000000ff);
     expect(paper.isStrokeActive).toBe(false);
     expect(paper.getView()).toEqual({ left: 0, top: 0, zoom: 1 });
     expect(() => paper.animation.setFrameRate(30)).not.toThrow();
@@ -400,7 +390,6 @@ for (const kind of ['new', 'import']) {
     operation.release();
     await operation.pending;
     expect(paper._replacement).toBeNull();
-    expect(() => paper.layers.active.setColor(0x0000ffff)).not.toThrow();
     paper.destroy();
   });
 
@@ -454,7 +443,7 @@ test('描述式新建后续层构建失败，不提前改变事件、dirty 或�
   paper.requestRender.mockClear();
   runtime.shaderSourceErrorAt = runtime.shaderSourceCalls + 2;
   await expect(paper.newPaper({ layers: [
-    { shaderSource: 'animated grid shader', color: 0x6b859eff }, { shaderSource: 'failing shader' },
+    { shaderSource: 'animated grid shader' }, { shaderSource: 'failing shader' },
   ] })).rejects.toThrow('shader source failed');
   expect(paper.layers.items).toEqual(handles);
   expect(paper._compositor.contentDirtyFrom).toBeNull();
@@ -527,7 +516,7 @@ test('初始化描述不会提前通知；失败释放候选与 renderer', async
   runtime.shaderSourceGate = gate.promise;
   const paper = new N1Paper({
     canvas: { width: 64, height: 64, clientWidth: 64, clientHeight: 64 }, wasmUrl: '/n1paper-core.wasm',
-    layers: [{ shaderSource: 'animated grid shader', color: 0x6b859eff }, { shaderSource: 'failing shader' }],
+    layers: [{ shaderSource: 'animated grid shader' }, { shaderSource: 'failing shader' }],
   });
   runtime.shaderSourceErrorAt = 2;
   const events = [];
@@ -692,7 +681,6 @@ test('新 Paper 与 newPaper 默认创建一层默认笔刷 Layer，并选中它
     if (reset) expect(paper.newPaper()).toBeUndefined();
     expect(paper.layers.items).toHaveLength(1);
     expect(paper.layers.active).toBe(paper.layers.items[0]);
-    expect(paper.layers.items[0].getColor()).toBe(0x000000ff);
     expect(paper.layers.items[0].getBrushMaterial().getShaderSource()).toBeUndefined();
     expect(paper.layers.items[0].getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
     const added = paper.layers.add();
@@ -706,12 +694,11 @@ test('创建时可携带层描述与激活层序号', async () => {
   const paper = await N1Paper.create({
     canvas: { clientWidth: 1, clientHeight: 1 },
     wasmUrl: '/n1paper-core.wasm',
-    layers: [{ shaderSource: 'grid shader', color: 0x6b859eff }, {}],
+    layers: [{ shaderSource: 'grid shader' }, {}],
     activeLayerIndex: 1,
   });
 
   expect(paper.layers.items).toHaveLength(2);
-  expect(paper.layers.items.map((layer) => layer.getColor())).toEqual([0x6b859eff, 0x000000ff]);
   expect(paper.layers.items.map((layer) => layer.getBrushMaterial().getShaderSource())).toEqual(['grid shader', undefined]);
   expect(paper.layers.items[0].getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
   expect(paper.layers.active).toBe(paper.layers.items[1]);
@@ -722,11 +709,10 @@ test('层描述的激活层序号缺省为第一层', async () => {
   const paper = await N1Paper.create({
     canvas: { clientWidth: 1, clientHeight: 1 },
     wasmUrl: '/n1paper-core.wasm',
-    layers: [{ color: 0x0000ffff }, {}],
+    layers: [{ }, {}],
   });
 
   expect(paper.layers.active).toBe(paper.layers.items[0]);
-  expect(paper.layers.items[0].getColor()).toBe(0x0000ffff);
   paper.destroy();
 });
 
@@ -786,7 +772,7 @@ test('拒绝非法的层描述且不创建任何 Layer', async () => {
   await expect(N1Paper.create({ ...options, layers: [] })).rejects.toThrow(/at least one Layer/);
   await expect(N1Paper.create({ ...options, layers: [null] })).rejects.toThrow(/layers\[0\] must be an object/);
   await expect(N1Paper.create({ ...options, layers: [{ shaderSource: ' ' }] })).rejects.toThrow(/shaderSource/);
-  await expect(N1Paper.create({ ...options, layers: [{ color: -1 }] })).rejects.toThrow(/color/);
+  await expect(N1Paper.create({ ...options, layers: [{ parameterValues: null }] })).rejects.toThrow(/parameterValues/);
   await expect(N1Paper.create({ ...options, layers: [{}], activeLayerIndex: 1 })).rejects.toThrow(/activeLayerIndex/);
   await expect(N1Paper.create({ ...options, layers: [{}], activeLayerIndex: -1 })).rejects.toThrow(/activeLayerIndex/);
   await expect(N1Paper.create({ ...options, layers: [{ strokes: [] }] })).rejects.toThrow(/not supported/);
@@ -1770,9 +1756,8 @@ test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、�
   const file = encodeLayerFile({
     view: { left: 3, top: -4, zoom: 2 },
     timeline: { pos: 1, end: 2 },
-    color: 0x123456ff,
     brush: { version: 2, baseWidth: 0.02 },
-    brushMaterial: { type: 'wgsl', version: 3, shaderApiVersion: SHADER_API_VERSION, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }' },
+    brushMaterial: { type: 'wgsl', version: 4, shaderApiVersion: SHADER_API_VERSION, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }', parameterValues: {} },
     pointsData: new Uint8Array(12),
     strokesData: new Uint8Array(16),
   });
@@ -2095,7 +2080,7 @@ test('N1Paper 重排不重建图层，且笔画进行中拒绝生命周期变更
   paper.cancelStroke();
 });
 
-test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebuild', () => {
+test('PaperLayer Material change emits a Paper change and selects a dirty Layer rebuild', () => {
   const paper = importEditor();
   const activeLayer = paper.layers.active;
   const events = [];
@@ -2108,12 +2093,9 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
     endFrame: vi.fn(),
   };
   const runtimeLayer = paper._layerManager.activeLayer;
-
-  expect(activeLayer.getColor()).toBe(0x000000ff);
-  activeLayer.setColor(0x123456ff);
-  expect(activeLayer.getColor()).toBe(0x123456ff);
+  activeLayer.getBrushMaterial().setShaderSource('material shader');
   expect(paper.requestRender).toHaveBeenCalledOnce();
-  expect(events).toEqual([{ type: 'contentchange', source: 'layer-color' }]);
+  expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
 
   paper._renderOnce(0, RenderFrameReason.Ordinary);
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full']);
@@ -2125,7 +2107,7 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   paper._renderOnce(0, RenderFrameReason.Continuous);
   expect(runtimeLayer.fullRebuildCalls).toEqual(['full', 'full']);
 
-  activeLayer.setColor(0xabcdefFF);
+  activeLayer.getBrushMaterial().setShaderSource('next material shader');
   runtimeLayer.fullRebuildSucceeds = false;
   paper._renderOnce(0, RenderFrameReason.Ordinary);
   expect(paper._compositor.contentDirtyFrom).toBe(0);
@@ -2134,7 +2116,7 @@ test('PaperLayer Layer Color emits a Paper change and selects a dirty Layer rebu
   expect(paper._compositor.contentDirtyFrom).toBeNull();
 });
 
-test('禁用 Layer 的公开 SDK 颜色编辑仍重建其后的可见 Layer', async () => {
+test('禁用 Layer 的 Material 编辑仍重建其后的可见 Layer', async () => {
   const paper = importEditor();
   await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0) },
@@ -2154,7 +2136,7 @@ test('禁用 Layer 的公开 SDK 颜色编辑仍重建其后的可见 Layer', as
   middleHandle.setEnabled(false);
   paper._renderOnce(1, RenderFrameReason.Ordinary);
   const previousTopCalls = top.fullRebuildCalls.length;
-  middleHandle.setColor(0xaabbccff);
+  middleHandle.getBrushMaterial().setShaderSource('middle material shader');
 
   expect(paper._compositor.contentDirtyFrom).toBe(1);
   paper._renderOnce(2, RenderFrameReason.Ordinary);
@@ -2164,11 +2146,11 @@ test('禁用 Layer 的公开 SDK 颜色编辑仍重建其后的可见 Layer', as
   expect(top.fullRebuildInputs.at(-1)[0]).toBe(bottom.persistTex);
 });
 
-test('Layer 颜色及 Material 改变按当前位置失效，关闭 Material 动画不留下持续 dirty', () => {
+test('Material 改变按当前位置失效，关闭动画不留下持续 dirty', () => {
   const paper = importEditor();
   const [, top] = paper._layerManager.layers;
   paper._compositor.contentDirtyFrom = null;
-  paper.layers.items[1].setColor(0xaabbccdd);
+  paper.layers.items[1].getBrushMaterial().setShaderSource('material change');
   expect(paper._compositor.contentDirtyFrom).toBe(1);
   paper._compositor.contentDirtyFrom = null;
   top.animationEnabled = true;

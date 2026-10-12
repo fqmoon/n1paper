@@ -5,6 +5,7 @@ import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 
@@ -12,14 +13,18 @@ import { LayerPopover } from './layer-popover';
 import styles from './toolbar.module.css';
 
 type PaperEventType = 'contentchange' | 'viewchange';
+export interface LayerBrushMaterial {
+  getParameterDefinitions(): readonly ShaderParamDefinition[];
+  getParameterValues(): Readonly<Record<string, ShaderParamValue>>;
+  setParameter(name: string, value: ShaderParamValue): void;
+}
 
 /** The part of the SDK Paper contract needed by the LayerRail. */
 export interface LayerStripLayer {
   readonly id: string;
   readonly enabled: boolean;
   setEnabled(enabled: boolean): void;
-  getColor(): number;
-  setColor(color: number): void;
+  getBrushMaterial(): LayerBrushMaterial;
 }
 
 export interface LayerStripPaper {

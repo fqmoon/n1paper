@@ -9,10 +9,15 @@ import { N1Paper, type PaperImportResult, type ToolType } from 'n1paper';
 const mocks = vi.hoisted(() => {
   const eventLog: string[] = [];
   const listeners = new Map<string, Set<(event: { source?: string }) => void>>();
+  const parameterDefinitions: never[] = [];
+  const parameterValues: Record<string, never> = {};
   const material = {
     getShaderApiVersion: vi.fn(() => 3 as const),
     getShaderSource: vi.fn(() => 'shader'),
     setShaderSource: vi.fn(async () => undefined),
+    getParameterDefinitions: vi.fn(() => parameterDefinitions),
+    getParameterValues: vi.fn(() => parameterValues),
+    setParameter: vi.fn(),
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: vi.fn(() => []),
     getShaderParameterWarnings: () => [],
@@ -21,8 +26,6 @@ const mocks = vi.hoisted(() => {
     id,
     enabled: true,
     brush: { baseWidth },
-    getColor: () => 0x000000ff,
-    setColor: vi.fn(),
     getBrushMaterial: () => material,
   });
   const firstLayer = makeLayer('layer-1', 0.02);

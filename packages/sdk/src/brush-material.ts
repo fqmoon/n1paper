@@ -3,7 +3,7 @@
 
 import defaultWgslSource from './stroke.wgsl?raw';
 import { scanShaderParameters, SHADER_API_VERSION } from './shader-abi.js';
-import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
+import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters, ShaderParamDefinition, ShaderParamValue } from './shader-abi.js';
 
 export interface BrushMaterialDefinitionUpdate {
     shaderSource?: string;
@@ -12,9 +12,12 @@ export interface BrushMaterialDefinitionUpdate {
 /** The runtime material owned by a single Layer. */
 export interface BrushMaterial {
     getType(): 'wgsl';
-    getVersion(): 3;
+    getVersion(): 4;
     getShaderApiVersion(): typeof SHADER_API_VERSION;
     getShaderSource(): string;
+    getParameterDefinitions(): readonly ShaderParamDefinition[];
+    getParameterValues(): Readonly<Record<string, ShaderParamValue>>;
+    setParameter(name: string, value: ShaderParamValue): void;
     /** True when the applied source could not compile and default rendering is active. */
     isUsingFallbackPipeline(): boolean;
     /** Diagnostics for the applied source, empty when its pipeline is active. */
@@ -28,7 +31,7 @@ export interface BrushMaterial {
 /** The complete built-in stroke shader used by the default renderer. */
 export const DEFAULT_WGSL_SOURCE = defaultWgslSource;
 export const DEFAULT_SHADER_PARAMETERS = scanShaderParameters(DEFAULT_WGSL_SOURCE).parameters;
-const MATERIAL_VERSION = 3 as const;
+const MATERIAL_VERSION = 4 as const;
 
 interface PreparedShaderSource {
     candidate: unknown;
@@ -46,16 +49,19 @@ interface BrushMaterialOwner {
     /** Compatibility hook for owners that only provide candidate compilation. */
     updateShaderSource?(source: string): void | Promise<void>;
     onMaterialChange?(): void;
+    onParameterValuesChange?(values: Readonly<Record<string, ShaderParamValue>>): void;
 }
 
 interface BrushMaterialState {
     type: 'wgsl';
-    version: 3;
+    version: 4;
     shaderApiVersion: typeof SHADER_API_VERSION;
     shaderSource: string;
     shaderCompilationDiagnostics: readonly ShaderCompilationDiagnostic[];
     parameters: ShaderParameters;
     warnings: readonly ShaderDiagnostic[];
+    definitions: readonly ShaderParamDefinition[];
+    parameterValues: Readonly<Record<string, ShaderParamValue>>;
 }
 
 interface RuntimeBrushMaterialInternals {
@@ -64,6 +70,8 @@ interface RuntimeBrushMaterialInternals {
         diagnostics?: readonly ShaderCompilationDiagnostic[],
         parameters?: ShaderParameters,
         warnings?: readonly ShaderDiagnostic[],
+        parameterValues?: Readonly<Record<string, ShaderParamValue>>,
+        definitions?: readonly ShaderParamDefinition[],
     ): void;
     _isAnimationEnabled(): boolean;
     _getShaderParameters(): ShaderParameters;
@@ -77,6 +85,22 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function fail(message: string): never { throw new TypeError(`Invalid BrushMaterial: ${message}`); }
 
+export function normalizeShaderParameterValue(definition: ShaderParamDefinition, value: unknown): ShaderParamValue {
+    if (definition.type === 'color') {
+        if (typeof value !== 'string' || !/^#[0-9a-fA-F]{8}$/.test(value)) fail(`parameter ${definition.name} must be #RRGGBBAA`);
+        return value.toUpperCase();
+    }
+    if (definition.type === 'bool') {
+        if (typeof value !== 'boolean') fail(`parameter ${definition.name} must be boolean`);
+        return value;
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) fail(`parameter ${definition.name} must be a finite number`);
+    if (definition.type === 'i32' ? !Number.isInteger(value) || value < -2147483648 || value > 2147483647 : !Number.isFinite(Math.fround(value)) || (value !== 0 && Math.fround(value) === 0)) fail(`parameter ${definition.name} is outside its ${definition.type} range`);
+    if (definition.type === 'f32') value = Math.fround(value);
+    if ('min' in definition && definition.min !== undefined && definition.max !== undefined && ((value as number) < definition.min || (value as number) > definition.max)) fail(`parameter ${definition.name} must be within [${definition.min}, ${definition.max}]`);
+    return value as number;
+}
+
 class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInternals {
     private readonly _owner: BrushMaterialOwner;
     private readonly _state: BrushMaterialState = {
@@ -87,14 +111,31 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         shaderCompilationDiagnostics: Object.freeze([]),
         parameters: DEFAULT_SHADER_PARAMETERS,
         warnings: Object.freeze([]),
+        definitions: scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions,
+        parameterValues: Object.freeze(Object.fromEntries(scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions.map(definition => [definition.name, definition.defaultValue]))),
     };
     private _pendingDefinition: Promise<void> = Promise.resolve();
 
     constructor(owner: BrushMaterialOwner) { this._owner = owner; }
     getType(): 'wgsl' { this._owner.assertAlive(); return this._state.type; }
-    getVersion(): 3 { this._owner.assertAlive(); return this._state.version; }
+    getVersion(): 4 { this._owner.assertAlive(); return this._state.version; }
     getShaderApiVersion(): typeof SHADER_API_VERSION { this._owner.assertAlive(); return this._state.shaderApiVersion; }
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
+    getParameterDefinitions(): readonly ShaderParamDefinition[] { this._owner.assertAlive(); return this._state.definitions; }
+    getParameterValues(): Readonly<Record<string, ShaderParamValue>> { this._owner.assertAlive(); return this._state.parameterValues; }
+    setParameter(name: string, value: ShaderParamValue): void {
+        this._owner.assertAlive();
+        this._owner.assertCanModify?.();
+        if (this._owner.isStrokeActive()) throw new Error('Cannot modify BrushMaterial while a stroke is active');
+        const definition = this._state.definitions.find(item => item.name === name);
+        if (!definition) throw new TypeError(`Unknown shader parameter "${name}"`);
+        const normalized = normalizeShaderParameterValue(definition, value);
+        if (this._state.parameterValues[name] === normalized) return;
+        const values = Object.freeze({ ...this._state.parameterValues, [name]: normalized });
+        this._owner.onParameterValuesChange?.(values);
+        this._state.parameterValues = values;
+        this._owner.onMaterialChange?.();
+    }
     isUsingFallbackPipeline(): boolean { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics.length > 0; }
     getShaderCompilationDiagnostics(): readonly ShaderCompilationDiagnostic[] { this._owner.assertAlive(); return this._state.shaderCompilationDiagnostics; }
     getShaderParameterWarnings(): readonly ShaderDiagnostic[] { this._owner.assertAlive(); return this._state.warnings; }
@@ -103,9 +144,19 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         diagnostics: readonly ShaderCompilationDiagnostic[] = [],
         parameters?: ShaderParameters,
         warnings?: readonly ShaderDiagnostic[],
+        parameterValues?: Readonly<Record<string, ShaderParamValue>>,
+        definitions?: readonly ShaderParamDefinition[],
     ): void {
-        const scanned = parameters === undefined || warnings === undefined ? scanShaderParameters(source) : null;
+        const scanned = scanShaderParameters(source);
         this._state.shaderSource = source;
+        const hasUsableShader = diagnostics.length === 0 && scanned.diagnostics.length === 0;
+        this._state.definitions = hasUsableShader ? definitions ?? scanned.definitions : Object.freeze([]);
+        // Fallback uniforms are internal rendering state, not editable parameters
+        // of the failed source. Do not expose controls that cannot affect rendering.
+        this._state.parameterValues = Object.freeze(!hasUsableShader ? {}
+            : parameterValues === undefined
+                ? Object.fromEntries(this._state.definitions.map(definition => [definition.name, definition.defaultValue]))
+                : { ...parameterValues });
         this._state.shaderCompilationDiagnostics = Object.freeze(diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
         this._state.parameters = parameters ?? (diagnostics.length > 0 ? DEFAULT_SHADER_PARAMETERS : scanned!.parameters);
         this._state.warnings = Object.freeze((warnings ?? scanned!.warnings).map((warning) => Object.freeze({ ...warning })));

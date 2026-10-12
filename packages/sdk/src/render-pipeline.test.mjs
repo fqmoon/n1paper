@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test, vi } from 'vitest';
-import { DEFAULT_WGSL_SOURCE } from './brush-material.ts';
+import { DEFAULT_WGSL_SOURCE, createBrushMaterial } from './brush-material.ts';
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.ts';
 import { scanShaderParameters } from './shader-abi.ts';
 import { LayerManager } from './layer-manager.ts';
@@ -19,6 +19,63 @@ import { N1Paper } from './n1paper.ts';
 import { RenderFrameReason } from './render-scheduler.ts';
 
 const staticParameters = scanShaderParameters('').parameters;
+
+test('generated custom parameter accessors render four types and live setParameter updates values without recompilation', async () => {
+    const harness = await createHarness();
+    const parameterBuffer = harness.parameterBuffer;
+    let pipelineCompiles = 0;
+    const material = createBrushMaterial({
+        assertAlive() {}, isStrokeActive() { return false; },
+        async prepareShaderSource(source) {
+            pipelineCompiles++;
+            const pipeline = await harness.renderer.getStrokePipeline(source);
+            return { candidate: pipeline, diagnostics: [], parameters: scanShaderParameters(source).parameters, warnings: [] };
+        },
+        commitShaderSource(_source, pipeline) { this.pipeline = pipeline; },
+        onParameterValuesChange(values) {
+            const definitions = material.getParameterDefinitions();
+            const bytes = new ArrayBuffer(4096);
+            const view = new DataView(bytes);
+            definitions.forEach((definition, index) => {
+                const value = values[definition.name];
+                if (definition.type === 'f32') view.setFloat32(index * 16, value, true);
+                else if (definition.type === 'i32') view.setInt32(index * 16, value, true);
+                else if (definition.type === 'bool') view.setUint32(index * 16, value ? 1 : 0, true);
+                else view.setUint32(index * 16, Number.parseInt(value.slice(1), 16), true);
+            });
+            harness.device.queue.writeBuffer(parameterBuffer, 0, bytes);
+        },
+    });
+    const source = `/* @n1paper params\nn1_param_float f32 0.25\nn1_param_integer i32 -2\nn1_param_enabled bool true\nn1_param_tint color #11223344\n*/
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+    return vec4f(n1_param_float(), f32(n1_param_integer()) / 10.0, select(0.0, 1.0, n1_param_enabled()), n1_param_tint().a);
+}`;
+    try {
+        const noColor = await renderLayers(harness, [WHITE_STAGE], 2, 2);
+        expect(noColor.validationError).toBeNull();
+        expect(rgbaAt(noColor.images[0], 2, 0)).toEqual([255, 255, 255, 255]);
+        await material.setShaderSource(source);
+        const defaults = new ArrayBuffer(4096);
+        const defaultView = new DataView(defaults);
+        defaultView.setFloat32(0, 0.25, true);
+        defaultView.setInt32(16, -2, true);
+        defaultView.setUint32(32, 1, true);
+        defaultView.setUint32(48, 0x11223344, true);
+        harness.device.queue.writeBuffer(parameterBuffer, 0, defaults);
+        const first = await renderLayers(harness, [source], 2, 2);
+        expect(first.validationError).toBeNull();
+        [64, 0, 255, 68].forEach((value, index) => expectNearByte(rgbaAt(first.images[0], 2, 0)[index], value, 2));
+        const compileCount = pipelineCompiles;
+        material.setParameter('n1_param_float', 0.75);
+        material.setParameter('n1_param_integer', 4);
+        material.setParameter('n1_param_enabled', false);
+        material.setParameter('n1_param_tint', '#AABBCCDD');
+        const updated = await renderLayers(harness, [source], 2, 2);
+        expect(updated.validationError).toBeNull();
+        [191, 102, 0, 221].forEach((value, index) => expectNearByte(rgbaAt(updated.images[0], 2, 0)[index], value, 2));
+        expect(pipelineCompiles).toBe(compileCount);
+    } finally { harness.destroy(); }
+});
 
 const WHITE_STAGE = `
 @fragment
@@ -102,7 +159,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }`;
 
 function setSinglePointStroke(harness, x, y, radius) {
-    const { device, strokeBuffers, layerColorBuffer } = harness;
+    const { device, strokeBuffers, parameterBuffer } = harness;
     device.queue.writeBuffer(strokeBuffers[0], 0, new Float32Array([x, y, radius]));
     const stroke = new ArrayBuffer(32);
     const view = new DataView(stroke);
@@ -115,7 +172,7 @@ function setSinglePointStroke(harness, x, y, radius) {
     device.queue.writeBuffer(strokeBuffers[1], 0, new Uint32Array([1, 0]));
     device.queue.writeBuffer(strokeBuffers[1], 8, stroke);
     device.queue.writeBuffer(strokeBuffers[2], 0, new Float32Array([x - radius, y - radius, x + radius, y + radius]));
-    device.queue.writeBuffer(layerColorBuffer, 0, new Float32Array([0, 0, 0, 1]));
+    device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x000000ff]));
 }
 
 test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变换并在 resize 后 present', async () => {
@@ -233,7 +290,7 @@ test('透传型 Shader 不被 layer color 填充：透明底保持全零，前�
         const transparent = await renderLayers(harness, [TRANSPARENT_STAGE, DEFAULT_WGSL_SOURCE], 4, 2);
         expect(transparent.validationError).toBeNull();
         for (const image of transparent.images) expect(image.every((value) => value === 0)).toBe(true);
-        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xCC331980]));
         const overGray = await renderLayers(harness, [GRAY_STAGE, TRANSPARENT_STAGE], 4, 2);
         expect(overGray.validationError).toBeNull();
         expect(overGray.images[1]).toEqual(overGray.images[0]);
@@ -247,8 +304,8 @@ test('默认 Stroke 在透明底输出预乘颜色，AA 边缘无 straight-alpha
     try {
         const width = 32;
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
-        // Layer color stays straight; the Shader premultiplies using alpha and coverage.
-        harness.device.queue.writeBuffer(harness.layerColorBuffer, 0, new Float32Array([0.8, 0.2, 0.1, 0.5]));
+        // The color custom parameter stays straight; the Shader premultiplies using alpha and coverage.
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xCC331980]));
         const { images, validationError } = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16);
         expect(validationError).toBeNull();
         expect(rgbaAt(images[0], width, 0, 8)).toEqual([0, 0, 0, 0]);

@@ -185,7 +185,7 @@ export class WebGPURenderer {
         }
     }
 
-    createLayerUniformBindGroup(viewBuffer: GPUBuffer, layerColorBuffer: GPUBuffer): GPUBindGroup {
+    createLayerUniformBindGroup(viewBuffer: GPUBuffer, parameterBuffer: GPUBuffer): GPUBindGroup {
         this._assertReady();
         return this.device.createBindGroup({
             layout: this._uniformLayout,
@@ -197,7 +197,7 @@ export class WebGPURenderer {
                 resource: { buffer: viewBuffer }
             }, {
                 binding: 2,
-                resource: { buffer: layerColorBuffer }
+                resource: { buffer: parameterBuffer }
             }]
         });
     }

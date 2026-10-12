@@ -3,7 +3,8 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 11 as const;
+export const SHADER_API_VERSION = 12 as const;
+export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
 export interface ShaderCompilationDiagnostic {
@@ -66,7 +67,7 @@ function moduleDeclarationNames(source: string): Set<string> {
     return names;
 }
 
-/** Reads API v11 declarations without creating GPU resources or parameter instances. */
+/** Reads API v12 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0 };
     const definitions: ShaderParamDefinition[] = [];
@@ -180,6 +181,9 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             }
         } else { if (source[index] === '\n') line++; index++; }
     }
+    if (definitions.length > SHADER_PARAMETER_UNIFORM_CAPACITY) {
+        report(1, `Shader declares ${definitions.length} custom parameters; the runtime limit is ${SHADER_PARAMETER_UNIFORM_CAPACITY}.`);
+    }
     return {
         parameters: Object.freeze(parameters),
         definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
@@ -276,8 +280,16 @@ export function composeShaderModule(source: string, shaderApiVersion: number): S
     }
     const { prefix, body, bodyLine } = splitLeadingDirectives(source);
     const prefixLines = prefix === '' ? 0 : bodyLine - (prefix.endsWith('\n') ? 1 : 0);
-    const runtimeLines = RUNTIME_PRELUDE.split('\n').length;
-    const composed = `${prefix}${prefix === '' || prefix.endsWith('\n') ? '' : '\n'}${RUNTIME_PRELUDE}\n${body}`;
+    const scanned = scanShaderParameters(source);
+    const generated = scanned.diagnostics.length === 0 ? scanned.definitions.map((definition, index) => {
+        const slot = `n1_internal_parameters.values[${index}]`;
+        if (definition.type === 'f32') return `fn ${definition.name}() -> f32 { return bitcast<f32>(${slot}.x); }`;
+        if (definition.type === 'i32') return `fn ${definition.name}() -> i32 { return bitcast<i32>(${slot}.x); }`;
+        if (definition.type === 'bool') return `fn ${definition.name}() -> bool { return ${slot}.x != 0u; }`;
+        return `fn ${definition.name}() -> vec4f { let c = ${slot}.x; return vec4f(f32((c >> 24u) & 255u), f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0; }`;
+    }).join('\n') : '';
+    const runtimeLines = RUNTIME_PRELUDE.split('\n').length + (generated ? generated.split('\n').length : 0);
+    const composed = `${prefix}${prefix === '' || prefix.endsWith('\n') ? '' : '\n'}${RUNTIME_PRELUDE}\n${generated}${generated ? '\n' : ''}${body}`;
     return {
         source: composed,
         userLineForComposedLine(line: number): number | null {
@@ -293,5 +305,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:10;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:12;${source}`;
 }

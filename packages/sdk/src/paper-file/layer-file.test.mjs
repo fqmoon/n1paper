@@ -13,7 +13,8 @@ const points = new Uint8Array(12).fill(3);
 const strokes = new Uint8Array(32).fill(4);
 const material = {
     type: 'wgsl',
-    version: 3,
+    version: 4,
+    parameterValues: {},
     shaderApiVersion: SHADER_API_VERSION,
     shaderSource: '\n\tlet source = "kept exactly";  \n',
 };
@@ -22,11 +23,10 @@ const brush = {
     baseWidth: 0.025,
 };
 
-function validFile(brushMaterial = material, brushData, color = 0x000000ff) {
+function validFile(brushMaterial = material, brushData) {
     return encodeLayerFile({
         view,
         timeline,
-        color,
         ...(brushData === undefined ? {} : { brush: brushData }),
         brushMaterial,
         pointsData: points,
@@ -44,12 +44,11 @@ function rewriteDescriptor(input, mutate) {
 }
 
 describe('standalone layer file', () => {
-    test('round-trips view, timeline, Layer color, material, and independent data copies', () => {
-        const encoded = validFile(material, undefined, 0x12345678);
+    test('round-trips view, timeline, material, and independent data copies', () => {
+        const encoded = validFile(material);
         const decoded = decodeLayerFile(encoded);
         expect(decoded.view).toEqual(view);
         expect(decoded.timeline).toEqual(timeline);
-        expect(decoded.color).toBe(0x12345678);
         expect(decoded.brushMaterial).toEqual(material);
         expect(decoded.pointsData).toEqual(points);
         expect(decoded.strokesData).toEqual(strokes);
@@ -97,7 +96,6 @@ describe('standalone layer file', () => {
 
     test('writes only the known semantic mapping and version fields', () => {
         const descriptor = decodeJsonPayload(decodeContainer(validFile()).payloads[0]);
-        expect(descriptor.color).toBe(0x000000ff);
         expect(descriptor.points).toEqual({ chunk: 1, version: 4 });
         expect(descriptor.strokes).toEqual({ chunk: 2, version: 1 });
         expect(descriptor).not.toHaveProperty('chunks');
@@ -105,16 +103,19 @@ describe('standalone layer file', () => {
         expect(descriptor.strokes).not.toHaveProperty('stride');
     });
 
-    test('uses default black when a legacy Layer descriptor has no color', () => {
-        const legacy = rewriteDescriptor(validFile(), (json) => { delete json.color; });
-        expect(decodeLayerFile(legacy).color).toBe(0x000000ff);
-    });
-
-    test.each([-1, 0x1_0000_0000, 1.5, '255'])('rejects invalid Layer color %s', (color) => {
-        expect(() => encodeLayerFile({ view, timeline, color, brushMaterial: material, pointsData: points, strokesData: strokes }))
-            .toThrow(/Invalid layer file/);
-        expect(() => decodeLayerFile(rewriteDescriptor(validFile(), (json) => { json.color = color; })))
-            .toThrow(/Invalid layer file/);
+    test.each([null, -1, 0x1_0000_0000, 1.5, 'not a color', { malformed: true }])('ignores legacy top-level color %s without persisting it', (color) => {
+        const legacy = rewriteDescriptor(validFile(), (json) => { json.color = color; });
+        const decoded = decodeLayerFile(legacy);
+        expect(decoded).not.toHaveProperty('color');
+        const reencoded = encodeLayerFile({
+            view: decoded.view,
+            timeline: decoded.timeline,
+            brushMaterial: decoded.brushMaterial,
+            pointsData: decoded.pointsData,
+            strokesData: decoded.strokesData,
+            color,
+        });
+        expect(decodeJsonPayload(decodeContainer(reencoded).payloads[0])).not.toHaveProperty('color');
     });
 
     test('ignores unknown fields at every JSON object level', () => {
@@ -227,10 +228,24 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
-    test.each([1, 2, 4])('rejects material schema v%s as incompatible', (version) => {
+    test.each([1, 2])('rejects material schema v%s as incompatible', (version) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
             json.brushMaterial.version = version;
         }))).toThrow(/Incompatible layer file/);
+    });
+
+    test('decodes legacy Material v3 with mismatched API as source metadata without changing source or parameter values', () => {
+        const shaderSource = '/* legacy shader source */\nfn old_shader() { }';
+        const decoded = decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
+            json.brushMaterial.version = 3;
+            json.brushMaterial.shaderApiVersion = SHADER_API_VERSION - 1;
+            json.brushMaterial.shaderSource = shaderSource;
+            json.brushMaterial.parameterValues = { n1_param_old: '#123456FF' };
+        }));
+        expect(decoded.brushMaterial.version).toBe(3);
+        expect(decoded.brushMaterial.shaderApiVersion).toBe(SHADER_API_VERSION - 1);
+        expect(decoded.brushMaterial.shaderSource).toBe(shaderSource);
+        expect(decoded.brushMaterial.parameterValues).toEqual({ n1_param_old: '#123456FF' });
     });
 
     test('accepts a legacy Shader API version as decode metadata', () => {

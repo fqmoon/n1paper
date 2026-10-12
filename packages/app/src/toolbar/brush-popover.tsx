@@ -2,13 +2,22 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
-import { SquarePenIcon, XIcon } from 'lucide-react';
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { hexToU32RGBA } from 'n1paper';
-import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
+import { SquarePenIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { ShaderParamValue } from 'n1paper';
 
-import type { LayerStripPaper } from './layer-rail';
+import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './layer-rail';
+import { ShaderParamsPanel } from './shader-params-panel';
 import styles from './toolbar.module.css';
+
+interface BrushParametersSnapshot {
+  readonly paper: LayerStripPaper;
+  readonly layer: LayerStripLayer;
+  readonly material: LayerBrushMaterial;
+  readonly definitions: ReturnType<LayerBrushMaterial['getParameterDefinitions']>;
+  readonly values: ReturnType<LayerBrushMaterial['getParameterValues']>;
+  readonly revision: number;
+}
 
 export interface BrushPopoverProps {
   paper: LayerStripPaper;
@@ -30,23 +39,42 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
       paper.removeEventListener('viewchange', notify);
     };
   }, [paper]);
-  const getSnapshot = useCallback(() => `${paper.layers.active.id}:${paper.layers.active.getColor()}`, [paper]);
-  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const activeLayerId = paper.layers.active.id;
-  const color = `#${paper.layers.active.getColor().toString(16).padStart(8, '0')}`;
+  const snapshotRef = useRef<BrushParametersSnapshot | undefined>(undefined);
+  const getSnapshot = useCallback((): BrushParametersSnapshot => {
+    const layer = paper.layers.active;
+    const material = layer.getBrushMaterial();
+    const definitions = material.getParameterDefinitions();
+    const values = material.getParameterValues();
+    const previous = snapshotRef.current;
+    const samePanel = previous?.paper === paper && previous.layer === layer && previous.material === material
+      && previous.definitions === definitions;
+    if (samePanel && previous.values === values) return previous;
+    const next = { paper, layer, material, definitions, values, revision: (previous?.revision ?? 0) + (samePanel ? 0 : 1) };
+    snapshotRef.current = next;
+    return next;
+  }, [paper]);
+  const { layer: activeLayer, material, definitions, values, revision: panelKey } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const pending = !canInteract();
   const [error, setError] = useState('');
-  useEffect(() => { setError(''); }, [paper, activeLayerId]);
-  const changeColor = (hex: string) => {
-    // A detached picker must not write its previous layer's color to a new target.
-    if (!open || !canInteract() || paper.layers.active.id !== activeLayerId) return;
-    const digits = hex.replace(/^#/, '');
-    const expanded = digits.length === 3 || digits.length === 4
-      ? Array.from(digits, (digit) => digit + digit).join('') : digits;
+  useEffect(() => { setError(''); }, [paper, activeLayer, definitions]);
+
+  const changeParameter = (name: string, value: ShaderParamValue) => {
+    if (!open || !canInteract()) return;
     setError('');
     try {
+      // A detached control must not write through a material from its former target.
+      const isCurrentTarget = () => {
+        const currentLayer = paper.layers.active;
+        const currentMaterial = currentLayer.getBrushMaterial();
+        return open && canInteract()
+          && currentLayer === activeLayer
+          && currentMaterial === material
+          && currentMaterial.getParameterDefinitions() === definitions;
+      };
+      if (!isCurrentTarget()) return;
       onBeforeMaterialMutation?.();
-      paper.layers.active.setColor(hexToU32RGBA(`#${expanded.length === 6 ? `${expanded}ff` : expanded}`));
+      if (!isCurrentTarget()) return;
+      material.setParameter(name, value);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }
@@ -58,45 +86,9 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
       <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="top" align="center" sideOffset={12}>
         <PopoverPrimitive.Popup data-slot="brush-popover" className={styles.layerPopover} aria-label="画笔面板">
           <PopoverPrimitive.Title className={styles.layerPopoverTitle}>画笔</PopoverPrimitive.Title>
-          {/* Keep the color row during exit; changing the key resets the nested popup. */}
-          <PopoverPrimitive.Root key={`${open}:${activeLayerId}`}>
-            <PopoverPrimitive.Trigger className={styles.layerColorTrigger} disabled={pending} aria-label="编辑图层颜色">
-              <span>颜色</span>
-              <span className={styles.layerColorSwatch} style={{ borderColor: color.slice(0, 7) }} aria-hidden="true">
-                <span style={{ backgroundColor: color }} />
-              </span>
-            </PopoverPrimitive.Trigger>
-            <PopoverPrimitive.Portal>
-              <PopoverPrimitive.Positioner className={styles.layerColorPositioner} side="top" align="start" sideOffset={12}>
-                <PopoverPrimitive.Popup data-slot="layer-color-popover" className={styles.layerColorPopover} aria-label="图层颜色面板">
-                  <div className={styles.layerColorHeader}>
-                    <PopoverPrimitive.Title className={styles.layerColorTitle}>颜色</PopoverPrimitive.Title>
-                    <PopoverPrimitive.Close className={styles.layerColorClose} aria-label="关闭颜色面板">
-                      <XIcon size={16} aria-hidden="true" />
-                    </PopoverPrimitive.Close>
-                  </div>
-                  <div className={styles.layerColorControl} role="group" aria-label="图层颜色" aria-disabled={pending} inert={pending}>
-                    <HexAlphaColorPicker
-                      className={styles.layerColorPicker}
-                      color={color}
-                      onChange={changeColor}
-                      onPointerDown={(event) => {
-                        // Keep the release and click inside the picker when dragging outside its Portal.
-                        // Capture is released automatically on pointerup/pointercancel.
-                        if (event.button === 0 && event.isPrimary) {
-                          event.currentTarget.setPointerCapture(event.pointerId);
-                        }
-                      }}
-                    />
-                    <label className={styles.brushControl}>
-                      <span>HEX</span>
-                      <HexColorInput className={styles.layerColorInput} aria-label="Layer Color" color={color} onChange={changeColor} alpha prefixed disabled={pending} />
-                    </label>
-                  </div>
-                </PopoverPrimitive.Popup>
-              </PopoverPrimitive.Positioner>
-            </PopoverPrimitive.Portal>
-          </PopoverPrimitive.Root>
+          <div className={styles.shaderParamsViewport}>
+            <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} onChange={changeParameter} disabled={pending} />
+          </div>
           <div className={styles.shaderActions}>
             <button
               className={styles.shaderTemplateButton}

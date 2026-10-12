@@ -7,9 +7,9 @@ import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_AP
 const block = (body) => `/* @n1paper params\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v11 and built-in animation defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(11);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:11;runtime:10;source');
+test('API v12 and built-in animation defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(12);
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:12;runtime:12;source');
     expect(scanShaderParameters('').parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
     for (const source of [
         block('n1_animation_continuous bool true\nn1_animation_layer_switch_time f32 0.3'),
@@ -121,11 +121,11 @@ test('unknown names, invalid attributes, incomplete and multiline declarations f
     expect(scanShaderParameters(block('n1_param_x f32 1') + '\nfn n1_param_x() -> f32 { return 1.; }').diagnostics).toHaveLength(1);
 });
 
-test('obsolete blocks are errors and custom metadata never creates accessors', () => {
+test('obsolete blocks are errors and custom declarations create typed accessors', () => {
     expect(scanShaderParameters('// @n1paper param begin\n// n1_animation_continuous 1\n// @n1paper param end').diagnostics.length).toBeGreaterThan(0);
     const source = block('n1_param_x f32 1') + '\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.); }';
     expect(scanShaderParameters(source).diagnostics).toEqual([]);
-    expect(composeShaderModule(source, SHADER_API_VERSION).source).not.toContain('fn n1_param_x(');
+    expect(composeShaderModule(source, SHADER_API_VERSION).source).toContain('fn n1_param_x() -> f32');
 });
 
 test('composition preserves leading directives and user diagnostic locations', () => {

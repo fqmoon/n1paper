@@ -24,14 +24,12 @@ function createPaper(count = 2): FakePaper {
   let nextId = count + 1;
   const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
   const emit = (type: 'contentchange' | 'viewchange') => listeners.get(type)?.forEach((listener) => listener());
-  const makeLayer = (id: string): LayerStripLayer & { color: number; isEnabled: boolean } => ({
+  const makeLayer = (id: string): LayerStripLayer & { isEnabled: boolean } => ({
     id,
-    color: 0x000000ff,
     isEnabled: true,
     get enabled() { return this.isEnabled; },
     setEnabled(enabled) { this.isEnabled = enabled; emit('contentchange'); },
-    getColor() { return this.color; },
-    setColor(color) { this.color = color; emit('contentchange'); },
+    getBrushMaterial() { return { getParameterDefinitions: () => [], getParameterValues: () => ({}), setParameter() {} }; },
   });
   layers = Array.from({ length: count }, (_, index) => makeLayer(`layer-${index + 1}`));
   active = layers[0];

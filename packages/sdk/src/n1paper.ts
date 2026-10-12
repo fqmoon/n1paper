@@ -21,8 +21,8 @@ import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
 export interface PaperLayerOptions {
   /** WGSL source applied to the Layer's Brush Material. */
   shaderSource?: string;
-  /** Non-premultiplied Layer color as u32 RGBA; the Layer ink color once it renders strokes. */
-  color?: number;
+  /** Initial custom Shader parameter values. Omitted parameters use their schema defaults. */
+  parameterValues?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /**
@@ -51,18 +51,16 @@ function copyLayerOptions(value: unknown, index: number): PaperLayerOptions {
     failOptions(`layers[${index}] must be an object`);
   }
   for (const key of Object.keys(value)) {
-    if (key !== 'shaderSource' && key !== 'color') failOptions(`layers[${index}].${key} is not supported`);
+    if (key !== 'shaderSource' && key !== 'parameterValues') failOptions(`layers[${index}].${key} is not supported`);
   }
-  const { shaderSource, color } = value as PaperLayerOptions;
+  const { shaderSource, parameterValues } = value as PaperLayerOptions;
   if (shaderSource !== undefined && (typeof shaderSource !== 'string' || shaderSource.trim() === '')) {
     failOptions(`layers[${index}].shaderSource must be a non-blank string`);
   }
-  if (color !== undefined && (!Number.isSafeInteger(color) || color < 0 || color > 0xffffffff)) {
-    failOptions(`layers[${index}].color must be a u32`);
-  }
+  if (parameterValues !== undefined && (parameterValues === null || typeof parameterValues !== 'object' || Array.isArray(parameterValues))) failOptions(`layers[${index}].parameterValues must be an object`);
   return Object.freeze({
     ...(shaderSource === undefined ? {} : { shaderSource }),
-    ...(color === undefined ? {} : { color }),
+    ...(parameterValues === undefined ? {} : { parameterValues: Object.freeze({ ...parameterValues }) }),
   });
 }
 
@@ -344,12 +342,6 @@ export class N1Paper {
         this._dispatchEvent('contentchange', 'brush');
       },
       () => {
-        if (!this._isCommittedLayer(layer)) return;
-        this._invalidateLayer(layer);
-        this.requestRender();
-        this._dispatchEvent('contentchange', 'layer-color');
-      },
-      () => {
         this._assertNotDestroyed();
         if (this._isCommittedLayer(layer)) this._assertNoReplacement();
       },
@@ -477,12 +469,12 @@ export class N1Paper {
     const layers = manager.layers;
     for (let index = 0; index < specs.length; index += 1) {
       this._assertReplacement(replacement);
-      const { color, shaderSource } = specs[index];
-      if (color !== undefined) layers[index].setColor(color);
+      const { parameterValues, shaderSource } = specs[index];
       if (shaderSource !== undefined) {
         await layers[index].getBrushMaterial().setShaderSource(shaderSource);
         this._assertReplacement(replacement);
       }
+      if (parameterValues !== undefined) for (const [name, value] of Object.entries(parameterValues)) layers[index].getBrushMaterial().setParameter(name, value);
     }
     manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0], 0);
   }

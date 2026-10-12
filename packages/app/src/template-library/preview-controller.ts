@@ -337,5 +337,5 @@ export class TemplatePreviewController {
 }
 
 export function previewPaperFactory(wasmUrl: string): PreviewPaperFactory {
-  return (canvas) => N1Paper.create({ canvas, wasmUrl, layers: [{ color: 0x24354bff }] });
+  return (canvas) => N1Paper.create({ canvas, wasmUrl, layers: [{ parameterValues: { n1_param_color: '#24354BFF' } }] });
 }

@@ -33,7 +33,7 @@ vi.mock('./layer.ts', () => ({
   Layer: class {
     constructor(
       _renderer, _device, _context, _wasmModule, isPaperStrokeActive,
-      onMaterialChange, _onBrushChange, _onLayerColorChange, assertCanModify,
+      onMaterialChange, _onBrushChange, assertCanModify,
     ) {
       this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
       this.assertCanModify = assertCanModify;
@@ -68,6 +68,9 @@ vi.mock('./layer.ts', () => ({
         await this.brushMaterial.updateDefinition({
           shaderSource: decoded.brushMaterial.shaderSource,
         });
+        for (const [name, value] of Object.entries(decoded.brushMaterial.parameterValues ?? {})) {
+          this.brushMaterial.setParameter(name, value);
+        }
       }
     }
 
@@ -84,6 +87,7 @@ vi.mock('./layer.ts', () => ({
           version: this.brushMaterial.getVersion(),
           shaderApiVersion: this.brushMaterial.getShaderApiVersion(),
           shaderSource: this.brushMaterial.getShaderSource(),
+          parameterValues: this.brushMaterial.getParameterValues(),
         },
       });
     }
@@ -120,9 +124,10 @@ function layerFile(left = 0, top = 0, zoom = 1) {
     strokesData: new Uint8Array(),
     brushMaterial: {
       type: 'wgsl',
-      version: 3,
+      version: 4,
       shaderApiVersion: SHADER_API_VERSION,
       shaderSource: defaultWgslSource,
+      parameterValues: {},
     },
   });
 }
@@ -282,7 +287,7 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   const secondMaterial = second.getBrushMaterial();
 
   expect(firstMaterial.getType()).toBe('wgsl');
-  expect(firstMaterial.getVersion()).toBe(3);
+  expect(firstMaterial.getVersion()).toBe(4);
   expect(firstMaterial.getShaderApiVersion()).toBe(SHADER_API_VERSION);
   expect(firstMaterial.getShaderSource()).toBe(defaultWgslSource);
   expect(secondMaterial.getShaderSource()).toBe(defaultWgslSource);
@@ -313,6 +318,65 @@ test('新建和新增 Layer 都拥有完整且独立的默认 BrushMaterial', as
   expect(added.getBrushMaterial().getShaderSource()).toBe(defaultWgslSource);
 });
 
+test('编译失败 fallback 不公开默认 shader 参数或隐式颜色控制', async () => {
+  const material = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async (source) => ({
+      candidate: null,
+      diagnostics: [{ line: 1, column: 1, message: 'compile failed' }],
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0 },
+      warnings: [],
+    }),
+  });
+  await material.setShaderSource('/* @n1paper params\\nn1_param_ink color #123456FF\\n*/\\nbroken');
+  expect(material.isUsingFallbackPipeline()).toBe(true);
+  expect(material.getParameterDefinitions()).toEqual([]);
+  expect(material.getParameterValues()).toEqual({});
+});
+
+test('自定义参数验证类型、范围与规范化，并在定义提交时重置为声明默认值', async () => {
+  const changes = [];
+  const material = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    onParameterValuesChange: (values) => changes.push(values),
+  });
+  const declaration = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 -2\nn1_param_enabled bool false\nn1_param_tint color #abcdef80\n*/\nshader';
+  await material.setShaderSource(declaration);
+  expect(material.getParameterDefinitions().map(({ name, type }) => ({ name, type }))).toEqual([
+    { name: 'n1_param_gain', type: 'f32' },
+    { name: 'n1_param_count', type: 'i32' },
+    { name: 'n1_param_enabled', type: 'bool' },
+    { name: 'n1_param_tint', type: 'color' },
+  ]);
+  expect(material.getParameterValues()).toEqual({
+    n1_param_gain: 0.25,
+    n1_param_count: -2,
+    n1_param_enabled: false,
+    n1_param_tint: '#ABCDEF80',
+  });
+  expect(Object.isFrozen(material.getParameterValues())).toBe(true);
+  for (const [name, value] of [
+    ['n1_param_gain', 1.01], ['n1_param_gain', Infinity], ['n1_param_gain', Number.MIN_VALUE],
+    ['n1_param_count', 1.5], ['n1_param_count', 2147483648],
+    ['n1_param_enabled', 1], ['n1_param_tint', '#abcdef'], ['missing', 1],
+  ]) expect(() => material.setParameter(name, value)).toThrow();
+  expect(material.getParameterValues()).toEqual({
+    n1_param_gain: 0.25, n1_param_count: -2, n1_param_enabled: false, n1_param_tint: '#ABCDEF80',
+  });
+  material.setParameter('n1_param_gain', 0.5);
+  material.setParameter('n1_param_count', 12);
+  material.setParameter('n1_param_enabled', true);
+  material.setParameter('n1_param_tint', '#123456ab');
+  expect(material.getParameterValues()).toEqual({
+    n1_param_gain: 0.5, n1_param_count: 12, n1_param_enabled: true, n1_param_tint: '#123456AB',
+  });
+  expect(changes.at(-1)).toBe(material.getParameterValues());
+  await material.setShaderSource('next shader');
+  expect(material.getParameterValues()).toEqual({});
+});
+
 test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', async () => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
@@ -321,7 +385,7 @@ test('BrushMaterial 逐字保存包括空白在内的任意字符串源码', asy
   await material.setShaderSource(source);
   expect(material.getShaderSource()).toBe(source);
   expect(material.getType()).toBe('wgsl');
-  expect(material.getVersion()).toBe(3);
+  expect(material.getVersion()).toBe(4);
   expect(material.getShaderApiVersion()).toBe(SHADER_API_VERSION);
 
   for (const blank of ['', ' ', '\n', '\t\r\n']) {
@@ -384,15 +448,18 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
 test('export/import 持久化 BrushMaterial，且导出不清除当前 runtime 状态', async () => {
   const sourcePaper = createPaper();
   const sourceMaterial = sourcePaper.layers.active.getBrushMaterial();
-  const shader = 'runtime shader persisted in PAPER';
+  const shader = '/* @n1paper params\nn1_param_ink color #000000FF\n*/\nruntime shader persisted in PAPER';
   await sourceMaterial.setShaderSource(shader);
+  sourceMaterial.setParameter('n1_param_ink', '#12345678');
   const events = [];
   sourcePaper.addEventListener('contentchange', (event) => events.push(event));
 
   const exported = sourcePaper.exportPaperFile();
   const paperContainer = decodeContainer(exported);
   const layerDescriptor = decodeJsonPayload(decodeContainer(paperContainer.payloads[1]).payloads[0]);
-  expect(JSON.stringify(layerDescriptor)).toContain(shader);
+  expect(layerDescriptor.brushMaterial.shaderSource).toBe(shader);
+  expect(layerDescriptor.brushMaterial.version).toBe(4);
+  expect(layerDescriptor.brushMaterial.parameterValues).toEqual({ n1_param_ink: '#12345678' });
   expect(sourceMaterial.getShaderSource()).toBe(shader);
   expect(events).toEqual([]);
 
@@ -400,5 +467,7 @@ test('export/import 持久化 BrushMaterial，且导出不清除当前 runtime �
   await targetPaper.importPaperFile(exported);
   expect(decodePaperFile(exported).layers).toHaveLength(2);
   expect(targetPaper.layers.items[0].getBrushMaterial().getShaderSource()).toBe(shader);
+  expect(targetPaper.layers.items[0].getBrushMaterial().getParameterValues()).toEqual({ n1_param_ink: '#12345678' });
   expect(targetPaper.layers.items[1].getBrushMaterial().getShaderSource()).toBe(defaultWgslSource);
+  expect(targetPaper.layers.items[1].getBrushMaterial().getParameterValues()).not.toHaveProperty('n1_param_ink');
 });

@@ -172,8 +172,8 @@ async function compareScene(paths, benchmark = false, indexedCount = paths.lengt
   raw.writeAllStrokes(scene.strokes, paths.length);
   raw.writeAabb(new Float32Array(aabb));
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array(viewer));
-  const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
-  const uniforms = renderer.createLayerUniformBindGroup(view, layerColor); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
+  const parameterBuffer = renderer.device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x4080bfff]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, parameterBuffer); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
   spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1); const bvh = await pixels(renderer, raw, spatial, uniforms);
   const bvhStart = performance.now();
   if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
@@ -183,7 +183,7 @@ async function compareScene(paths, benchmark = false, indexedCount = paths.lengt
   if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
   const bruteMs = performance.now() - bruteStart;
   if (benchmark) console.info(`[bvh benchmark] long/self-crossing/multi-stroke: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
-  spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy(); return { bvh, brute };
+  spatial.destroy(); raw.destroy(); view.destroy(); parameterBuffer.destroy(); renderer.destroy(); return { bvh, brute };
 }
 
 function alphaAtPixel(pixels, x, y) {
@@ -258,9 +258,9 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   raw.writeAabb(new Float32Array([0.2, -0.6, 0.8, -0.4]));
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   renderer.device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  const layerColor = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  renderer.device.queue.writeBuffer(layerColor, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
-  const uniforms = renderer.createLayerUniformBindGroup(view, layerColor);
+  const parameterBuffer = renderer.device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  renderer.device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x4080bfff]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, parameterBuffer);
   const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
   const exports = spatialExports();
   spatial.sync(exports, 1); spatial.setQueryStrokeCount(exports, 1);
@@ -280,7 +280,7 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   const bruteMs = performance.now() - bruteStart;
   console.info(`[bvh benchmark] normal single-segment: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
   expect(bvh).toEqual(brute);
-  spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy();
+  spatial.destroy(); raw.destroy(); view.destroy(); parameterBuffer.destroy(); renderer.destroy();
 });
 
 test('长笔画、回折自交、多 Stroke 与 timeline hidden 的 BVH 输出等同 brute-force', async () => {
@@ -440,9 +440,9 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   const raw = new StrokesGpuObject(device, 24, 32);
   const view = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  const layerColor = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(layerColor, 0, new Float32Array([0, 0, 0, 1]));
-  const uniforms = renderer.createLayerUniformBindGroup(view, layerColor);
+  const parameterBuffer = device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x000000ff]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, parameterBuffer);
   const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
   // 空文档、clear 后、只有单点笔画、索引回退时，group 2 的所有数组都为空：
   // 占位 buffer 必须至少满足各自 WGSL runtime 数组元素的 stride（8/48/48/4/4），
@@ -483,7 +483,7 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   const error = await device.popErrorScope();
   texture.destroy();
   expect(error ? error.message : null).toBeNull();
-  spatial.destroy(); raw.destroy(); view.destroy(); layerColor.destroy(); renderer.destroy();
+  spatial.destroy(); raw.destroy(); view.destroy(); parameterBuffer.destroy(); renderer.destroy();
 });
 
 
@@ -495,10 +495,10 @@ test('同一 SpatialGpuObject 增长、缩短、清空及 fallback 恢复后与�
   const raw = new StrokesGpuObject(device, 24, 32);
   const spatial = new SpatialGpuObject(device, renderer.getSpatialLayout());
   const view = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const color = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const parameterBuffer = device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(view, 0, new Float32Array([0, 0, 1, 0]));
-  device.queue.writeBuffer(color, 0, new Float32Array([0.25, 0.5, 0.75, 1]));
-  const uniforms = renderer.createLayerUniformBindGroup(view, color);
+  device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x4080bfff]));
+  const uniforms = renderer.createLayerUniformBindGroup(view, parameterBuffer);
   const small = [{ points: [[0.2, -0.3, 0.03], [0.8, -0.3, 0.03]] }];
   const large = Array.from({ length: 9 }, (_, index) => ({
     points: Array.from({ length: 8 }, (_, point) => [0.15 + point * 0.1, -0.1 - index * 0.1, 0.025]),
@@ -527,7 +527,7 @@ test('同一 SpatialGpuObject 增长、缩短、清空及 fallback 恢复后与�
       else expect(visiblePixelCount(bvh)).toBe(0);
     }
   } finally {
-    spatial.destroy(); raw.destroy(); view.destroy(); color.destroy(); renderer.destroy();
+    spatial.destroy(); raw.destroy(); view.destroy(); parameterBuffer.destroy(); renderer.destroy();
   }
 });
 

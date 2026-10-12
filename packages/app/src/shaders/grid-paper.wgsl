@@ -2,6 +2,9 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 // Graph paper: world-space cells with screen-space line widths.
+/* @n1paper params
+n1_param_color color #000000FF
+*/
 const MINOR_SPACING: f32 = 0.01;
 const MAJOR_SPACING: f32 = 0.10;
 const MINOR_WIDTH_PX: f32 = 0.7;
@@ -48,7 +51,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     );
 
     // Only grid lines contribute; the space between them preserves the previous image.
-    let color = n1_layer_color();
+    let color = n1_param_color();
     let source_alpha = color.a * grid_alpha;
     let previous = n1_previous_color(position.xy);
     return vec4f(color.rgb * source_alpha, source_alpha) + previous * (1.0 - source_alpha);
