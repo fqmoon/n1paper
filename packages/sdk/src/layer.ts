@@ -531,7 +531,9 @@ export class Layer {
             // Only compile sources declared for this ABI. Older schemas remain diagnostic source and use fallback rendering.
             const preparedPipeline = shaderApiVersion === materialShaderApiVersion
                 ? await this._prepareStrokePipeline(shaderSource, materialShaderApiVersion)
-                : { pipeline: this.renderer.sdfPipeline, diagnostics: [{ line: null, column: null, message: `Shader API v${shaderApiVersion} is incompatible with v${materialShaderApiVersion}.` }], parameters: DEFAULT_SHADER_PARAMETERS, warnings: [], definitions: scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions, parameterValues: Object.freeze(Object.fromEntries(scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions.map(definition => [definition.name, definition.defaultValue]))) };
+                : this._prepareFallbackStrokePipeline([
+                    { line: null, column: null, message: `Shader API v${shaderApiVersion} is incompatible with v${materialShaderApiVersion}.` },
+                ], []);
             const schemaCompatible = shaderApiVersion === materialShaderApiVersion;
             const persistedSchema = schemaCompatible ? scanShaderParameters(shaderSource) : null;
             const parameterDefinitions = persistedSchema && persistedSchema.diagnostics.length === 0 ? persistedSchema.definitions : [];
@@ -940,6 +942,21 @@ export class Layer {
             .getStrokePipeline(shaderSource, shaderApiVersion);
     }
 
+    private _prepareFallbackStrokePipeline(
+        diagnostics: readonly ShaderCompilationDiagnostic[],
+        warnings: readonly ShaderDiagnostic[],
+    ): PreparedStrokePipeline {
+        const definitions = scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions;
+        return {
+            pipeline: this.renderer.sdfPipeline,
+            diagnostics,
+            parameters: DEFAULT_SHADER_PARAMETERS,
+            warnings,
+            definitions,
+            parameterValues: Object.freeze(Object.fromEntries(definitions.map(definition => [definition.name, definition.defaultValue]))),
+        };
+    }
+
     private async _prepareStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<PreparedStrokePipeline> {
         const scanned = scanShaderParameters(shaderSource);
         try {
@@ -954,14 +971,7 @@ export class Layer {
             };
         } catch (error) {
             if (!(error instanceof ShaderCompilationError)) throw error;
-            return {
-                pipeline: this.renderer.sdfPipeline,
-                diagnostics: error.diagnostics,
-                parameters: DEFAULT_SHADER_PARAMETERS,
-                warnings: scanned.warnings,
-                definitions: scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions,
-                parameterValues: Object.freeze(Object.fromEntries(scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions.map(definition => [definition.name, definition.defaultValue]))),
-            };
+            return this._prepareFallbackStrokePipeline(error.diagnostics, scanned.warnings);
         }
     }
 

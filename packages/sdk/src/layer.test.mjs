@@ -432,25 +432,39 @@ test('Layer 将可恢复 shader 编译失败提交为默认 pipeline fallback', 
     const onMaterialChange = vi.fn();
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule, undefined, onMaterialChange);
     const material = layer.getBrushMaterial();
-    const diagnostics = [{ line: 4, column: 7, message: 'expected expression' }];
+    const diagnostics = [{ line: 7, column: 7, message: 'expected expression' }];
+    const source = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75\nn1_param_color color #12345678\n*/\ninvalid shader';
+    const writeBuffer = vi.spyOn(device.queue, 'writeBuffer');
+    try {
+        mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
+        await expect(material.setShaderSource(source)).resolves.toBeUndefined();
 
-    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
-    await expect(material.setShaderSource('invalid shader')).resolves.toBeUndefined();
+        expect(material.getShaderSource()).toBe(source);
+        expect(material.isUsingFallbackPipeline()).toBe(true);
+        expect(material.getShaderCompilationDiagnostics()).toEqual(diagnostics);
+        expect(material.getShaderParameterWarnings()).toEqual(scanShaderParameters(source).warnings);
+        expect(material.getParameterDefinitions()).toEqual([]);
+        expect(material.getParameterValues()).toEqual({});
+        expect(decodeLayerFile(layer.exportLayerFile()).brushMaterial.shaderSource).toBe(source);
+        expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
+        expect(layer._isAnimationEnabled()).toBe(false);
+        expect(onMaterialChange).toHaveBeenCalledOnce();
+        const parameterWrite = writeBuffer.mock.calls.filter(([buffer]) => buffer === layer._parameterBuf).at(-1);
+        expect(parameterWrite).toBeDefined();
+        const slots = parameterWrite[2];
+        expect(slots[0]).toBe(0x000000FF);
+        expect(slots.subarray(1).every(value => value === 0)).toBe(true);
 
-    expect(material.getShaderSource()).toBe('invalid shader');
-    expect(material.isUsingFallbackPipeline()).toBe(true);
-    expect(material.getShaderCompilationDiagnostics()).toEqual(diagnostics);
-    expect(decodeLayerFile(layer.exportLayerFile()).brushMaterial.shaderSource).toBe('invalid shader');
-    expect(layer._strokePipeline).toBe(mockRenderer.sdfPipeline);
-    expect(onMaterialChange).toHaveBeenCalledOnce();
-
-    mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
-    await material.setShaderSource('recovered shader');
-    expect(material.isUsingFallbackPipeline()).toBe(false);
-    expect(material.getShaderCompilationDiagnostics()).toEqual([]);
-    expect(layer._strokePipeline).toEqual({ shaderSource: 'recovered shader' });
-
-    layer.destroy();
+        mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        await material.setShaderSource('recovered shader');
+        expect(material.isUsingFallbackPipeline()).toBe(false);
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        expect(layer._strokePipeline).toEqual({ shaderSource: 'recovered shader' });
+    } finally {
+        writeBuffer.mockRestore();
+        mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        layer.destroy();
+    }
 });
 
 test('Layer strokeCancel 应该正确放弃当前正在绘制的笔画', () => {
@@ -1047,7 +1061,8 @@ n1_animation_continuous bool true
 
 test('旧 Shader API 文件不尝试编译，保留源码并记录 incompatibility fallback', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    await source.getBrushMaterial().setShaderSource('persisted invalid shader');
+    const shaderSource = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75\nn1_param_color color #12345678\n*/\npersisted invalid shader';
+    await source.getBrushMaterial().setShaderSource(shaderSource);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
     descriptor.brushMaterial.shaderApiVersion = 2;
@@ -1055,21 +1070,34 @@ test('旧 Shader API 文件不尝试编译，保留源码并记录 incompatibili
         payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)],
     });
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    await target.getBrushMaterial().setShaderSource(shaderSource);
     const compile = vi.fn(() => { throw new Error('old API source must not be compiled'); });
+    const writeBuffer = vi.spyOn(device.queue, 'writeBuffer');
     mockRenderer.getStrokePipeline = compile;
     try {
         await expect(target.importLayerFile(file)).resolves.toEqual({
             shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
         });
+        const material = target.getBrushMaterial();
         expect(compile).not.toHaveBeenCalled();
-        expect(target.getBrushMaterial().getShaderSource()).toBe('persisted invalid shader');
-        expect(target.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
-        expect(target.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual([
+        expect(material.getShaderSource()).toBe(shaderSource);
+        expect(material.isUsingFallbackPipeline()).toBe(true);
+        expect(material.getShaderCompilationDiagnostics()).toEqual([
             expect.objectContaining({ line: null, column: null, message: expect.stringContaining('incompatible') }),
         ]);
+        expect(material.getShaderParameterWarnings()).toEqual([]);
+        expect(material.getParameterDefinitions()).toEqual([]);
+        expect(material.getParameterValues()).toEqual({});
         expect(target._strokePipeline).toBe(mockRenderer.sdfPipeline);
-        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderSource).toBe('persisted invalid shader');
+        expect(target._isAnimationEnabled()).toBe(false);
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderSource).toBe(shaderSource);
+        const parameterWrite = writeBuffer.mock.calls.filter(([buffer]) => buffer === target._parameterBuf).at(-1);
+        expect(parameterWrite).toBeDefined();
+        const slots = parameterWrite[2];
+        expect(slots[0]).toBe(0x000000FF);
+        expect(slots.subarray(1).every(value => value === 0)).toBe(true);
     } finally {
+        writeBuffer.mockRestore();
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
         source.destroy();
         target.destroy();
