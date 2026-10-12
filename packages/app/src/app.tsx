@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { hexToU32RGBA, N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning } from 'n1paper';
+import { N1Paper, type BrushMaterial, type PaperEvent, type PaperImportResult, type PaperShaderVersionWarning } from 'n1paper';
 
 import { finishBoot, setBootStatus, showBootError } from './boot';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';

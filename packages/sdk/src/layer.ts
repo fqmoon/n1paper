@@ -143,7 +143,7 @@ export class Layer {
             onMaterialChange: () => {
                 this._onMaterialChange?.();
             },
-            onParameterValuesChange: (values) => this._writeCurrentParameterUniform(values),
+            onParameterValuesChange: (values) => this._writeParameterUniform(values),
         });
 
         let renderContext: RenderContext | null = null;
@@ -963,14 +963,6 @@ export class Layer {
                 parameterValues: Object.freeze(Object.fromEntries(scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions.map(definition => [definition.name, definition.defaultValue]))),
             };
         }
-    }
-
-    private _writeCurrentParameterUniform(values: Readonly<Record<string, string | number | boolean>>): void {
-        if (this._brushMaterial.isUsingFallbackPipeline()) {
-            const definitions = scanShaderParameters(DEFAULT_WGSL_SOURCE).definitions;
-            const defaults = Object.freeze(Object.fromEntries(definitions.map(definition => [definition.name, definition.defaultValue])));
-            this._writeParameterUniform(defaults, definitions);
-        } else this._writeParameterUniform(values);
     }
 
     private _writeParameterUniform(values: Readonly<Record<string, string | number | boolean>>, definitions = this._brushMaterial.getParameterDefinitions()): void {

@@ -87,7 +87,6 @@ vi.mock('n1paper', () => ({
     version: 'test',
     create: vi.fn(async () => mocks.paper),
   },
-  hexToU32RGBA: vi.fn(() => 0),
 }));
 
 vi.mock('./components/paper-canvas', async () => {

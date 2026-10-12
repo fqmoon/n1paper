@@ -158,8 +158,8 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
                 ? Object.fromEntries(this._state.definitions.map(definition => [definition.name, definition.defaultValue]))
                 : { ...parameterValues });
         this._state.shaderCompilationDiagnostics = Object.freeze(diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })));
-        this._state.parameters = parameters ?? (diagnostics.length > 0 ? DEFAULT_SHADER_PARAMETERS : scanned!.parameters);
-        this._state.warnings = Object.freeze((warnings ?? scanned!.warnings).map((warning) => Object.freeze({ ...warning })));
+        this._state.parameters = parameters ?? (diagnostics.length > 0 ? DEFAULT_SHADER_PARAMETERS : scanned.parameters);
+        this._state.warnings = Object.freeze((warnings ?? scanned.warnings).map((warning) => Object.freeze({ ...warning })));
     }
 
     _isAnimationEnabled(): boolean {
