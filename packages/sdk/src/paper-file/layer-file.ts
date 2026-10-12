@@ -13,7 +13,7 @@ export interface LayerView { left: number; top: number; zoom: number; }
 export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
     type: 'wgsl';
-    version: 3 | 4;
+    version: 4;
     parameterValues?: Readonly<Record<string, ShaderParamValue>>;
     /** The source file's declared Shader API version; it may be legacy on decode. */
     shaderApiVersion: number;
@@ -121,14 +121,14 @@ function validateBrushMaterial(value: unknown, allowLegacyShaderApiVersion = fal
     requireFields(value, ['type', 'version', 'shaderApiVersion', 'shaderSource'], 'brushMaterial');
     if (value.type !== 'wgsl') fail('brushMaterial.type must be wgsl');
     const version = positiveU32(value.version, 'brushMaterial.version');
-    if (version !== BRUSH_MATERIAL_VERSION && !(allowLegacyShaderApiVersion && version === 3)) incompatible(`brushMaterial.version ${version} is not supported; version ${BRUSH_MATERIAL_VERSION} is required`);
+    if (version !== BRUSH_MATERIAL_VERSION) incompatible(`brushMaterial.version ${version} is not supported; version ${BRUSH_MATERIAL_VERSION} is required`);
     const shaderApiVersion = positiveU32(value.shaderApiVersion, 'brushMaterial.shaderApiVersion');
     if (!allowLegacyShaderApiVersion && shaderApiVersion !== SHADER_API_VERSION) {
         incompatible(`brushMaterial.shaderApiVersion ${shaderApiVersion} is not supported for encoding; version ${SHADER_API_VERSION} is required`);
     }
     if (typeof value.shaderSource !== 'string' || value.shaderSource.trim() === '') fail('brushMaterial.shaderSource must be a non-blank string');
     const parameterValues = value.parameterValues === undefined ? undefined : validatePersistedParameterValues(value.parameterValues);
-    return { type: 'wgsl', version: version as 3 | 4, shaderApiVersion, shaderSource: value.shaderSource, ...(parameterValues === undefined ? {} : { parameterValues }) };
+    return { type: 'wgsl', version: BRUSH_MATERIAL_VERSION, shaderApiVersion, shaderSource: value.shaderSource, ...(parameterValues === undefined ? {} : { parameterValues }) };
 }
 function validateDataDescriptor(value: unknown, name: string, supportedVersion: number, exactVersion = false): DataDescriptor {
     requireFields(value, ['chunk', 'version'], name);

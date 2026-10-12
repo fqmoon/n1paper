@@ -6,6 +6,16 @@
 ## 状态
 已批准 (Approved)
 
+## Material v4 读取边界更新
+
+项目尚未发布，当前只接受 Material v4，不继续维护 Material v3 的读取兼容，也不提供旧 Material 或旧 Layer 顶层颜色的迁移。以当前协议的清晰、一致为优先，接受开发期间保存的 v3 文件无法打开。
+
+独立 LAYER 读取和编码均要求 `brushMaterial.version` 为 4；PAPER 读取逐层校验内嵌 LAYER，任一图层包含其他 Material 版本时拒绝整份文稿，并保留当前文稿不变。Workspace 中保存的原始文件字节遵循相同读取边界，不自动迁移或删除已有记录。PAPER 编码仍只包装传入的 LAYER 字节，不承担 Material 迁移或读取校验。
+
+Material 格式版本与 Shader API 版本是独立维度：v4 文件可以声明不同的 Shader API 版本。版本不匹配时保留源码、报告差异，直接使用默认 Shader，不尝试编译或恢复保存的参数值；正常导出仍记录当前 Shader API 版本、保留源码及当前公开参数值。API 元数据更新不代表源码已经迁移或成功编译。
+
+本次仅收紧 Material 读取边界，不改变 PAPER / LAYER 容器、PNTS、STRK、Brush 或 IndexedDB 的版本，也不改变 v4 参数值的严格校验和恢复规则。此处的跨 Shader API 行为取代 [Layer-local 激活状态与切层后缀重建](0002-layer-switch-full-rebuild.md#兼容性)和 [Shader 参数命名约定](shader-configurable-parameter-naming.md)中沿用当前 ABI 编译路径的旧兼容性说明，其余决策不变。
+
 ## 背景
 文稿同时包含 WASM 管理的笔画与时间线数据，以及 JavaScript 管理的图层视图状态。协议需要支持完整文稿和单个图层的独立导入、导出，并能在未来扩展图层和数据类型。
 

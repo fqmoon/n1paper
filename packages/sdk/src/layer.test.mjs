@@ -895,13 +895,46 @@ test.each([
     } finally { source.destroy(); target.destroy(); }
 });
 
-test('legacy Material schema and mismatched Shader API preserve source but fall back without restoring old parameter values', async () => {
+test.each([SHADER_API_VERSION, SHADER_API_VERSION - 1])('Layer 拒绝 Shader API v%s 的 Material v3 并保留旧状态', async (shaderApiVersion) => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    layer.viewer.left = 7;
+    const oldContext = layer._wasmCtx;
+    const oldRenderContext = layer.renderContext;
+    const oldPipeline = layer._strokePipeline;
+    const oldSource = layer.getBrushMaterial().getShaderSource();
+    const oldValues = layer.getBrushMaterial().getParameterValues();
+    const container = decodeContainer(layer.exportLayerFile());
+    const descriptor = decodeJsonPayload(container.payloads[0]);
+    descriptor.brushMaterial.version = 3;
+    descriptor.brushMaterial.shaderApiVersion = shaderApiVersion;
+    descriptor.view.left = 99;
+    const file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+    const allocateContext = vi.spyOn(mockWasmModule.instance.exports, 'sd_new_strokecontext');
+    const compile = vi.spyOn(mockRenderer, 'getStrokePipeline');
+    try {
+        await expect(layer.importLayerFile(file)).rejects.toThrow(/Incompatible layer file: brushMaterial\.version 3/);
+        expect(allocateContext).not.toHaveBeenCalled();
+        expect(compile).not.toHaveBeenCalled();
+        expect(layer._wasmCtx).toBe(oldContext);
+        expect(layer.renderContext).toBe(oldRenderContext);
+        expect(layer._strokePipeline).toBe(oldPipeline);
+        expect(layer.viewer.left).toBe(7);
+        expect(layer.getBrushMaterial().getShaderSource()).toBe(oldSource);
+        expect(layer.getBrushMaterial().getParameterValues()).toBe(oldValues);
+    } finally {
+        allocateContext.mockRestore();
+        compile.mockRestore();
+        layer.destroy();
+    }
+});
+
+test('Material v4 with mismatched Shader API preserves source but falls back without restoring saved parameter values', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const legacySource = '/* @n1paper params\nn1_param_ink color #000000FF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
-    descriptor.brushMaterial.version = 3;
+    descriptor.brushMaterial.version = 4;
     descriptor.brushMaterial.shaderApiVersion = SHADER_API_VERSION - 1;
     descriptor.brushMaterial.shaderSource = legacySource;
     descriptor.brushMaterial.parameterValues = { n1_param_ink: '#123456FF' };

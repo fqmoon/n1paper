@@ -79,6 +79,15 @@ describe('PAPER root file', () => {
         expect(() => decodePaperFile(malformedPaper)).toThrow(/Incompatible layer file/);
     });
 
+    test.each([SHADER_API_VERSION, SHADER_API_VERSION - 1])('rejects an entire PAPER containing Material v3 with Shader API v%s', (shaderApiVersion) => {
+        const legacyLayer = rewriteDescriptor(emptyLayer(2), (json) => {
+            json.brushMaterial.version = 3;
+            json.brushMaterial.shaderApiVersion = shaderApiVersion;
+        });
+        const paper = encodePaperFile({ layers: layers(emptyLayer(1), legacyLayer) });
+        expect(() => decodePaperFile(paper)).toThrow(/Invalid PAPER layer 1: Incompatible layer file: brushMaterial\.version 3/);
+    });
+
     test('round-trips stable IDs, enabled state, active layer, and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);

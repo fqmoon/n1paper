@@ -228,24 +228,19 @@ describe('standalone layer file', () => {
             .toThrow(/Invalid layer file/);
     });
 
-    test.each([1, 2])('rejects material schema v%s as incompatible', (version) => {
+    test.each([1, 2, 3, 5])('rejects material schema v%s as incompatible', (version) => {
         expect(() => decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
             json.brushMaterial.version = version;
         }))).toThrow(/Incompatible layer file/);
     });
 
-    test('decodes legacy Material v3 with mismatched API as source metadata without changing source or parameter values', () => {
-        const shaderSource = '/* legacy shader source */\nfn old_shader() { }';
-        const decoded = decodeLayerFile(rewriteDescriptor(validFile(), (json) => {
+    test.each([SHADER_API_VERSION, SHADER_API_VERSION - 1])('rejects Material v3 even with Shader API v%s and valid parameter values', (shaderApiVersion) => {
+        const file = rewriteDescriptor(validFile(), (json) => {
             json.brushMaterial.version = 3;
-            json.brushMaterial.shaderApiVersion = SHADER_API_VERSION - 1;
-            json.brushMaterial.shaderSource = shaderSource;
-            json.brushMaterial.parameterValues = { n1_param_old: '#123456FF' };
-        }));
-        expect(decoded.brushMaterial.version).toBe(3);
-        expect(decoded.brushMaterial.shaderApiVersion).toBe(SHADER_API_VERSION - 1);
-        expect(decoded.brushMaterial.shaderSource).toBe(shaderSource);
-        expect(decoded.brushMaterial.parameterValues).toEqual({ n1_param_old: '#123456FF' });
+            json.brushMaterial.shaderApiVersion = shaderApiVersion;
+            json.brushMaterial.parameterValues = { n1_param_ink: '#123456FF' };
+        });
+        expect(() => decodeLayerFile(file)).toThrow(/Incompatible layer file: brushMaterial\.version 3 is not supported; version 4 is required/);
     });
 
     test('accepts a legacy Shader API version as decode metadata', () => {
@@ -287,6 +282,11 @@ describe('standalone layer file', () => {
             pointsData: points,
             strokesData: strokes,
         })).toThrow(/Incompatible layer file/);
+    });
+
+    test.each([1, 2, 3, 5])('rejects material schema v%s as incompatible on encode', (version) => {
+        expect(() => validFile({ ...material, version }))
+            .toThrow(/Incompatible layer file: brushMaterial\.version/);
     });
 
     test('rejects a legacy Shader API version on encode', () => {
