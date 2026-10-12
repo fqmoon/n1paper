@@ -201,9 +201,9 @@ n1_animation_continuous bool true
 
 两个内建动画配置不接受 `control/min/max`。时长支持十进制及科学记数法，数值规范化为有限 f32；拒绝溢出及非零下溢到 0。
 
-### 自定义参数声明（Schema）
+### 自定义参数
 
-API v12 支持解析 `n1_param_*` 自定义声明，通过 SDK 的 `scanShaderParameters(source)` 获得只读 `definitions`、内建动画 `parameters`、带原始源码行号的 `diagnostics` 及预留的 `warnings`。定义包含 `name`、`line`、`type`、`defaultValue`、`control`，数值类型可带 `min/max`。
+在参数块中声明 `n1_param_*` 参数，可让用户在画笔面板中调整数值、开关或颜色。每行指定参数名称、类型和默认值，也可指定控件与数值范围：
 
 ```wgsl
 /* @n1paper params
@@ -223,11 +223,11 @@ API v12 支持解析 `n1_param_*` 自定义声明，通过 SDK 的 `scanShaderPa
 
 `control` 决定生成式参数面板的控件选择，不改变值类型。`min/max` 仅适用于数值，必须成对出现且满足 `min <= default <= max`；`slider` 必须带范围，`i32` 范围也必须是有效 i32。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、字符串、表达式、label、group 或 step。
 
-自定义参数由 BrushMaterial 持有：`getParameterDefinitions()` 返回声明，`getParameterValues()` 返回当前值，`setParameter(name, value)` 只更新该 Layer 的 Uniform，不触发 Shader 编译。每个 Layer 独立保存参数；切换 Shader 会重置为新 Schema 的默认值。`f32`、`i32`、`bool`、`color` 分别生成同名的 WGSL 无参访问函数。`color` 是普通可选参数；默认 stroke shader 声明 `n1_param_color color #000000FF`。参数 Uniform 每项占 16 字节，运行时最多支持 256 项；超过上限会给出 Shader 诊断。
+声明后，通过同名的 WGSL 无参函数读取当前值。例如上面的参数可用 `n1_param_ink()`、`n1_param_opacity()`、`n1_param_count()` 和 `n1_param_enabled()` 读取；返回类型分别为 `vec4f`、`f32`、`i32` 和 `bool`。颜色返回非预乘 RGBA，各分量在 `[0, 1]` 内。
 
-参数值随 Layer 文件中的 `brushMaterial.parameterValues` 保存，Material 数据格式为 v4；参数定义仍由 Shader 源码提供。加载时恢复已保存值，缺失项使用声明默认值。旧顶层 `color` 字段完全忽略，新文件不再写入。Shader API 版本不匹配时保留源码并使用默认渲染，不兼容解释或迁移旧 Shader。
+颜色与其他参数一样，默认值由 Shader 自身声明。可以声明多个不同名称的颜色参数，也可以完全不声明颜色。每个图层的参数值独立；切换不同 Shader 源码后采用新声明的默认值，重复应用相同源码不会重置用户当前值。
 
-参数结构、类型或值错误都会保留源码并提供诊断，在修正前使用默认 Shader。编译失败时面板不暴露参数控件；默认渲染的参数是内部状态，不属于失败 Shader 的正式参数实例。未知参数也作为错误处理，不静默忽略。旧 `// @n1paper param begin/end` 块和省略类型的声明不兼容，不自动迁移；无参数块时采用内建默认配置。Editor 在应用后沿现有 Material 诊断路径显示错误。
+每份 Shader 最多声明 256 个自定义参数。非法声明或编译错误会在 Editor 中显示行号和原因；修正前使用默认 Shader，画笔面板不显示失败 Shader 的参数控件。
 
 `n1_animation_continuous()` 读取持续动画声明；判断是否暂停应使用 `n1_animation_rate()`。持续动画与切层过渡可以同时声明。若效果只在切层时变化，只需声明过渡时长，详见后面的“激活状态与过渡效果”。
 

@@ -3,7 +3,7 @@
 
 // Graph paper: world-space cells with screen-space line widths.
 /* @n1paper params
-n1_param_color color #000000FF
+n1_param_color color #6B859EFF
 */
 const MINOR_SPACING: f32 = 0.01;
 const MAJOR_SPACING: f32 = 0.10;

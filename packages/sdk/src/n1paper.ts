@@ -19,10 +19,8 @@ import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
 
 /** Appearance of one Layer of a fresh Paper. Every field is optional. */
 export interface PaperLayerOptions {
-  /** WGSL source applied to the Layer's Brush Material. */
+  /** WGSL source applied to the Layer's Brush Material; parameters use its declared defaults. */
   shaderSource?: string;
-  /** Initial custom Shader parameter values. Omitted parameters use their schema defaults. */
-  parameterValues?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /**
@@ -51,16 +49,14 @@ function copyLayerOptions(value: unknown, index: number): PaperLayerOptions {
     failOptions(`layers[${index}] must be an object`);
   }
   for (const key of Object.keys(value)) {
-    if (key !== 'shaderSource' && key !== 'parameterValues') failOptions(`layers[${index}].${key} is not supported`);
+    if (key !== 'shaderSource') failOptions(`layers[${index}].${key} is not supported`);
   }
-  const { shaderSource, parameterValues } = value as PaperLayerOptions;
+  const { shaderSource } = value as PaperLayerOptions;
   if (shaderSource !== undefined && (typeof shaderSource !== 'string' || shaderSource.trim() === '')) {
     failOptions(`layers[${index}].shaderSource must be a non-blank string`);
   }
-  if (parameterValues !== undefined && (parameterValues === null || typeof parameterValues !== 'object' || Array.isArray(parameterValues))) failOptions(`layers[${index}].parameterValues must be an object`);
   return Object.freeze({
     ...(shaderSource === undefined ? {} : { shaderSource }),
-    ...(parameterValues === undefined ? {} : { parameterValues: Object.freeze({ ...parameterValues }) }),
   });
 }
 
@@ -469,12 +465,11 @@ export class N1Paper {
     const layers = manager.layers;
     for (let index = 0; index < specs.length; index += 1) {
       this._assertReplacement(replacement);
-      const { parameterValues, shaderSource } = specs[index];
+      const { shaderSource } = specs[index];
       if (shaderSource !== undefined) {
         await layers[index].getBrushMaterial().setShaderSource(shaderSource);
         this._assertReplacement(replacement);
       }
-      if (parameterValues !== undefined) for (const [name, value] of Object.entries(parameterValues)) layers[index].getBrushMaterial().setParameter(name, value);
     }
     manager.setActiveId(manager.ids[options.activeLayerIndex ?? 0], 0);
   }

@@ -2,20 +2,83 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { DEFAULT_WGSL_SOURCE } from '../../sdk/src/brush-material.ts';
+import { DEFAULT_WGSL_SOURCE, N1Paper } from 'n1paper';
+import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import {
   createHarness,
   expectNearByte,
   renderLayers,
   rgbaAt,
 } from '../../sdk/src/test-support/render-harness.mjs';
-import { PAPER_BACKGROUND_SHADER_SOURCE } from './paper-background';
+import { newPaperOptions, PAPER_BACKGROUND_SHADER_SOURCE } from './paper-background';
 
 const GRAY_STAGE = `
 @fragment
 fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(0.25, 0.25, 0.25, 1.0);
 }`;
+
+test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留用户颜色', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.style.width = '1000px';
+    canvas.style.height = '20px';
+    document.body.append(canvas);
+    let paper;
+    try {
+        paper = await N1Paper.create({ canvas, wasmUrl, ...newPaperOptions() });
+        paper.resize(1000, 20);
+        const material = paper.layers.items[0].getBrushMaterial();
+        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859EFF' });
+
+        const renderSample = async () => {
+            const bitmap = await new Promise((resolve, reject) => {
+                const cleanup = () => {
+                    paper.removeEventListener('frame', frame);
+                    paper.removeEventListener('rendererror', error);
+                };
+                const frame = () => {
+                    cleanup();
+                    try { resolve(paper.captureImage()); } catch (caught) { reject(caught); }
+                };
+                const error = (event) => { cleanup(); reject(event.error); };
+                paper.addEventListener('frame', frame);
+                paper.addEventListener('rendererror', error);
+                paper.requestRender();
+            });
+            try {
+                const image = document.createElement('canvas');
+                image.width = bitmap.width;
+                image.height = bitmap.height;
+                const context = image.getContext('2d');
+                context.drawImage(bitmap, 0, 0);
+                const rgba = Array.from(context.getImageData(100, 5, 1, 1).data);
+                // captureImage returns straight alpha; compare in GPU premultiplied space.
+                return rgba.map((value, index) => index === 3 ? value : value * rgba[3] / 255);
+            } finally { bitmap.close(); }
+        };
+        const initial = await renderSample();
+        [7, 9, 11, 17].forEach((value, index) => expectNearByte(initial[index], value, 1));
+
+        material.setParameter('n1_param_color', '#FF0000FF');
+        await material.setShaderSource(DEFAULT_WGSL_SOURCE);
+        expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
+        await material.setShaderSource(PAPER_BACKGROUND_SHADER_SOURCE);
+        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859EFF' });
+        expect(await renderSample()).toEqual(initial);
+
+        material.setParameter('n1_param_color', '#FF0000FF');
+        const saved = paper.exportPaperFile();
+        await paper.newPaper(newPaperOptions());
+        expect(paper.layers.items[0].getBrushMaterial().getParameterValues()).toEqual({ n1_param_color: '#6B859EFF' });
+        await paper.importPaperFile(saved);
+        expect(paper.layers.items[0].getBrushMaterial().getParameterValues()).toEqual({ n1_param_color: '#FF0000FF' });
+        const restored = await renderSample();
+        [17, 0, 0, 17].forEach((value, index) => expectNearByte(restored[index], value, 1));
+    } finally {
+        paper?.destroy();
+        canvas.remove();
+    }
+});
 
 test('网格纸 Shader 区分主次网格，随视图移动缩放并在远景渐隐', async () => {
     const harness = await createHarness();

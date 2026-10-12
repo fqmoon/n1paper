@@ -437,8 +437,8 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
   const create = vi.spyOn(N1Paper, 'create');
   const previewTemplates: ShaderTemplate[] = [
-    { ...templates[0], shaderApiVersion: 8, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0, 0.0, 0.0, 1.0); }' },
-    { ...templates[1], shaderApiVersion: 8, shaderSource: '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }' },
+    { ...templates[0], shaderApiVersion: 8, shaderSource: '/* @n1paper params\nn1_param_color color #FF0000FF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_color(); }' },
+    { ...templates[1], shaderApiVersion: 8, shaderSource: '/* @n1paper params\nn1_param_tint color #0000FFFF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_tint(); }' },
     { ...templates[0], uuid: 'strokes', name: '笔迹', shaderApiVersion: 8, shaderSource: DEFAULT_WGSL_SOURCE },
   ];
   const container = document.createElement('div');
@@ -451,6 +451,7 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   render(true);
   await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
   const paper = await create.mock.results[0].value;
+  expect(create.mock.calls[0][0]).toEqual({ canvas: paper.canvas, wasmUrl });
   const destroy = vi.spyOn(paper, 'destroy');
   const configure = vi.spyOn(paper.renderer!.context, 'configure');
   const color = (uuid: string) => {

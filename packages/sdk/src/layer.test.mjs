@@ -1552,3 +1552,46 @@ test('Material 自定义颜色参数提供 WGSL accessor，定义变更恢复默
         expect(material.getParameterValues()).toEqual({ n1_param_ink: '#12345678' });
     } finally { layer.destroy(); }
 });
+
+test('Material 多个颜色参数保留各自默认值，切换源码恢复默认且无颜色源码不产生颜色参数', async () => {
+    const layer = new Layer(realRenderer, realRenderer.device, realRenderer.context, mockWasmModule);
+    const material = layer.getBrushMaterial();
+    const multipleColors = '/* @n1paper params\nn1_param_ink color #11223344\nn1_param_glow color #AABBCCDD\n*/\n'
+        + '@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_ink() + n1_param_glow(); }';
+    const noColor = '/* @n1paper params\nn1_param_gain f32 0.25\n*/\n'
+        + '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(n1_param_gain()); }';
+    const noParameters = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+    try {
+        await material.setShaderSource(multipleColors);
+        expect(material.isUsingFallbackPipeline()).toBe(false);
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        expect(material.getParameterDefinitions()).toMatchObject([
+            { name: 'n1_param_ink', type: 'color', defaultValue: '#11223344' },
+            { name: 'n1_param_glow', type: 'color', defaultValue: '#AABBCCDD' },
+        ]);
+        expect(material.getParameterValues()).toEqual({ n1_param_ink: '#11223344', n1_param_glow: '#AABBCCDD' });
+
+        material.setParameter('n1_param_ink', '#0a0b0c0d');
+        material.setParameter('n1_param_glow', '#05060708');
+        expect(material.getParameterValues()).toEqual({ n1_param_ink: '#0A0B0C0D', n1_param_glow: '#05060708' });
+
+        // 相同源码应保持用户值
+        await material.setShaderSource(multipleColors);
+        expect(material.getParameterValues()).toEqual({ n1_param_ink: '#0A0B0C0D', n1_param_glow: '#05060708' });
+
+        // 切换为无颜色源码：不产生颜色参数，普通非颜色参数照常出现
+        await material.setShaderSource(noColor);
+        expect(material.isUsingFallbackPipeline()).toBe(false);
+        expect(material.getParameterDefinitions().some(definition => definition.type === 'color')).toBe(false);
+        expect(material.getParameterValues()).toEqual({ n1_param_gain: 0.25 });
+
+        // 切回原源码：恢复声明默认值，而不是上一次的用户值
+        await material.setShaderSource(multipleColors);
+        expect(material.getParameterValues()).toEqual({ n1_param_ink: '#11223344', n1_param_glow: '#AABBCCDD' });
+
+        // 完全无参数源码同样不产生颜色参数
+        await material.setShaderSource(noParameters);
+        expect(material.getParameterDefinitions()).toEqual([]);
+        expect(material.getParameterValues()).toEqual({});
+    } finally { layer.destroy(); }
+});

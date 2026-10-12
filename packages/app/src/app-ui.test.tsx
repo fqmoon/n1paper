@@ -398,7 +398,7 @@ test('creates the first runtime Paper from the App description when the Workspac
   await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
   const options = create.mock.calls[0][0] as unknown as { layers?: unknown[]; activeLayerIndex?: number };
   expect(options.layers).toHaveLength(2);
-  expect(options.layers?.[0]).toMatchObject({ shaderSource: expect.any(String), parameterValues: { n1_param_color: '#6B859EFF' } });
+  expect(options.layers?.[0]).toEqual({ shaderSource: expect.any(String) });
   expect(options.layers?.[1]).toEqual({});
   expect(options.activeLayerIndex).toBe(1);
   // The described Layer 0 is what the blank Paper persists.

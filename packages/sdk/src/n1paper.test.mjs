@@ -772,7 +772,6 @@ test('拒绝非法的层描述且不创建任何 Layer', async () => {
   await expect(N1Paper.create({ ...options, layers: [] })).rejects.toThrow(/at least one Layer/);
   await expect(N1Paper.create({ ...options, layers: [null] })).rejects.toThrow(/layers\[0\] must be an object/);
   await expect(N1Paper.create({ ...options, layers: [{ shaderSource: ' ' }] })).rejects.toThrow(/shaderSource/);
-  await expect(N1Paper.create({ ...options, layers: [{ parameterValues: null }] })).rejects.toThrow(/parameterValues/);
   await expect(N1Paper.create({ ...options, layers: [{}], activeLayerIndex: 1 })).rejects.toThrow(/activeLayerIndex/);
   await expect(N1Paper.create({ ...options, layers: [{}], activeLayerIndex: -1 })).rejects.toThrow(/activeLayerIndex/);
   await expect(N1Paper.create({ ...options, layers: [{ strokes: [] }] })).rejects.toThrow(/not supported/);
@@ -783,6 +782,39 @@ test('拒绝非法的层描述且不创建任何 Layer', async () => {
   expect(() => paper.newPaper({ layers: [{}], activeLayerIndex: 2 })).toThrow(/activeLayerIndex/);
   expect(paper.layers.items).toHaveLength(1);
   paper.destroy();
+});
+
+test.each([undefined, null, {}, { n1_param_color: '#123456FF' }])('新建入口拒绝已删除的 parameterValues 选项 %j，且不创建资源或替换现有 Paper', async (parameterValues) => {
+  const options = { canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' };
+  const layers = [{ parameterValues }];
+
+  await expect(N1Paper.create({ ...options, layers })).rejects.toThrow('layers[0].parameterValues is not supported');
+  expect(runtime.createdLayers).toEqual([]);
+  expect(runtime.rendererInit).not.toHaveBeenCalled();
+
+  const paper = await N1Paper.create({ ...options, layers: [{ shaderSource: 'existing shader' }] });
+  try {
+    const previousRuntimeLayers = paper._layerManager.layers;
+    const previousHandles = paper.layers.items;
+    const previousActive = paper.layers.active;
+    previousActive.setEnabled(false);
+    const previousContents = paper.exportPaperFile();
+    const createdCount = runtime.createdLayers.length;
+    const notify = vi.fn();
+    paper.addEventListener('contentchange', notify);
+    paper.addEventListener('viewchange', notify);
+
+    expect(() => paper.newPaper({ layers })).toThrow('layers[0].parameterValues is not supported');
+    expect(runtime.createdLayers).toHaveLength(createdCount);
+    expect(paper._layerManager.layers).toEqual(previousRuntimeLayers);
+    expect(paper.layers.items).toEqual(previousHandles);
+    expect(paper.layers.active).toBe(previousActive);
+    expect(previousActive.getBrushMaterial().getShaderSource()).toBe('existing shader');
+    expect(previousActive.enabled).toBe(false);
+    expect(previousRuntimeLayers.every((layer) => !layer.cleaned)).toBe(true);
+    expect(paper.exportPaperFile()).toEqual(previousContents);
+    expect(notify).not.toHaveBeenCalled();
+  } finally { paper.destroy(); }
 });
 
 test('N1Paper 初始化时记录一致的 SDK 与 WASM 版本', async () => {

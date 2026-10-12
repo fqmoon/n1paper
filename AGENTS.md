@@ -14,6 +14,13 @@
   - JS/C/H/WGSL 用 `//` 注释：`// SPDX-License-Identifier: MIT` + `// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)`
   - Markdown 用 `[//]: # (...)` 注释：`[//]: # (SPDX-License-Identifier: MIT)` + `[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon)`
 
+# 文档约定
+
+- `packages/sdk/src/shader-api.md` 是面向用户编写 Shader 的指南，不是 SDK 内部设计或变更记录。
+- 内容仅围绕 Shader 编写：WGSL 入口、可用类型与函数、参数声明与读取、默认值、渲染语义、编译诊断及可直接使用的示例。
+- 不加入无关的 App 初始化或预览实现、SDK JavaScript 接口、内部状态与资源布局、持久化格式、迁移策略或历史实现说明。
+- 需要说明行为时，使用 Shader 作者可观察和使用的语义，不展开内部实现。
+
 # 构建与开发
 
 见根目录、SDK与App各自的 npm 脚本
