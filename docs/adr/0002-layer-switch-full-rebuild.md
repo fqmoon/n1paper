@@ -29,6 +29,8 @@ LayerManager 继续以 activeId 为唯一激活状态来源，切层只更新旧
 
 这是有意的 Shader API 不兼容变更。旧表达式 `n1_layer_index() == n1_active_layer_index()` 应迁移为 `n1_layer_is_active()`，其它依赖全局激活身份的 Shader 需重新设计。
 
-PAPER / LAYER 格式不变。旧文件仍保留源码、报告 Shader API 版本差异，并按当前 ABI 编译；调用已移除函数时沿用编译诊断和默认 Shader fallback，不自动重写源码。runtime 私有命名空间不属于兼容 contract。
+PAPER / LAYER 容器格式不变。v10 当时采用保留源码、报告 Shader API 版本差异并按当前 ABI 编译的路径；该路径已被 [v12 参数运行时决定](shader-configurable-parameter-naming.md#api-v12-更新参数运行时与持久化)及 [Material v4 读取边界](paper-file-format.md#material-v4-读取边界更新)取代。
+
+当前只接受 Material v4。格式被接受的文件若 Shader API 版本不匹配，保留源码、报告差异，直接使用默认 Shader，不尝试编译或恢复保存的参数值；API 一致时才按当前 ABI 编译，调用已移除函数则产生编译诊断并 fallback。不自动重写源码或迁移旧颜色，runtime 私有命名空间不属于兼容 contract。
 
 相关依据：[Layer 级 full-rebuild](full-layer-rebuild.md)、[Shader 激活状态 API](../../packages/sdk/src/shader-api.md#激活状态与过渡效果)、[切层入口](../../packages/sdk/src/n1paper.ts)、[合成缓存判断](../../packages/sdk/src/layer-compositor.ts)。回归覆盖位于 n1paper-full-rebuild、layer-switch-animation、render-pipeline 与 layer 测试。

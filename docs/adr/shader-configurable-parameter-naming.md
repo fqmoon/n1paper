@@ -3,9 +3,39 @@
 
 # ADR：Shader Configurable Parameter Naming Convention
 
-## API v11 更新
+## API v12 更新：参数运行时与持久化
 
-以下原决定描述 API v9 阶段；声明语法、未知参数行为已由本节取代，原 CPU/GPU 动画调度、Pipeline 原子提交与 Fallback 配置语义继续沿用。
+v12 将 v11 预留的自定义声明接入实际渲染和 App 参数面板，Material 升为 v4。为避免固定 Layer Color 与通用参数形成两套状态，颜色与数值、开关统一由 Shader 声明；源码是参数定义和默认值的唯一来源，Layer 拥有的 Material 保存当前值。本节取代 v11 中“不实现 Panel、GPU 访问器或 Uniform、参数值持久化、Toolbar 接入”及“Material v3”的阶段性范围；v11 声明语法、严格校验和内建动画配置继续沿用。旧 Layer Color 不迁移，Editor 不引入独立参数草稿模型。
+
+### 参数读取与状态边界
+
+每个 `n1_param_*` 声明生成同名 WGSL 无参访问函数，f32/i32/bool/color 分别返回 f32/i32/bool/vec4f；颜色值为大写 `#RRGGBBAA`，Shader 读取非预乘 RGBA。`control/min/max` 用于面板生成和值校验，不另建一份 App 参数定义；两个内建动画配置仍由源码确定，不进入可编辑的自定义参数值集合。未知名称、非法声明或名称冲突仍是错误，不恢复 v9 的忽略未知参数策略。
+
+每 Layer 使用 4KB Uniform，最多承载 256 个自定义参数，按声明顺序分配 16 字节槽位，绑定于 group(1) binding(2)。每槽首个 u32 保存数值位模式、0/1 布尔值或打包 RGBA，其余空间保留；同名访问器按类型解码。槽位是运行时派生布局，不写入文件。Shader API 与 Pipeline key runtime revision 均为 12，内建动画 Stage Uniform 和既有调度语义不变。
+
+Material 公开只读定义和值；修改参数由 SDK 按声明类型与范围校验、规范化，f32 拒绝溢出和非零下溢到 0，i32 要求有符号 32-bit 整数。有效值变化更新 Uniform 并触发内容失效，无须重新编译；规范化后值相同则不更新。
+
+应用不同源码时，所有参数重新采用新声明的默认值，不按同名保留旧值；重复应用完全相同源码不重置当前值。异步准备期间继续使用已提交状态，候选 Pipeline、动画配置、参数布局与初始值一起提交；Uniform 上传或不可恢复准备失败不提交候选。可恢复的声明或编译错误保留用户源码和诊断，使用默认 Shader 的 Pipeline、动画配置与默认 Uniform，但公开定义和值为空，不显示不能影响渲染的参数控件。
+
+### App 与默认颜色
+
+App 的画笔面板直接依据 active Layer Material 的定义和值生成控件，合法输入经 SDK 提交；输入文本草稿仅用于控件编辑，不作为另一份持久化参数状态。切层或定义变化后重建参数控件，并拒绝旧控件向已失效的目标写入。Shader Editor 继续只编辑源码与展示应用后的诊断，不维护参数值草稿。
+
+默认笔画颜色、背景颜色分别由各自 Shader 的颜色声明提供；颜色参数可以有多个，也可以没有，SDK 不再提供独立 Layer 固定颜色。模板和不同 Shader 的默认值随源码生效，不由 App 额外覆盖。
+
+### Material v4 与导入、导出
+
+Material v4 保存类型、Material 版本、Shader API 版本、源码及按名称索引的 `parameterValues`；参数定义、默认值和槽位由源码重建，不持久化 GPU 布局、诊断或 Fallback 状态。Layer 正常导出保存当前公开值和当前 API 版本；Material 版本与 Shader API 版本互相独立。
+
+文件解码先校验参数值对象、名称及基本值形态，即使 Shader API 不匹配也不绕过格式校验。API 一致时，再按源码声明严格恢复：缺省值采用声明默认值，未知参数、类型错误或范围错误拒绝导入，不静默丢弃或夹取。参数声明非法时没有可恢复定义，因此非空保存值也会因未知参数而拒绝；声明合法但 WGSL 编译失败时，保存值仍须通过声明校验，随后以默认渲染提交，公开定义和值为空。格式、数据或资源准备失败保留导入前状态。
+
+只接受 Material v4，不读取 v3，不迁移旧 Material 或旧顶层颜色，也不自动删除或迁移 Workspace 原始字节。对格式被接受的 v4 文件，Shader API 不匹配时保留源码和版本诊断，直接 Fallback，不尝试按当前 ABI 编译，也不恢复保存值。此政策取代下文 v9/v11 及 [Layer 切换 ADR](0002-layer-switch-full-rebuild.md#兼容性)中的旧源码编译路径；读取边界的完整决定见 [文稿文件的数据协议](paper-file-format.md#material-v4-读取边界更新)。
+
+Fallback 后正常导出仍保留源码，但写当前 API 版本和空参数值；再次加载会按当前 API 尝试编译，成功时采用声明默认值，失败则继续 Fallback。这不是源码迁移，不保证恢复旧视觉效果；App 仅保存导入原始字节不属于重新导出。
+
+## API v11 更新（历史范围）
+
+以下原决定描述 API v9 阶段；声明语法、未知参数行为在 v11 由本节取代，原 CPU/GPU 动画调度、Pipeline 原子提交与 Fallback 配置语义继续沿用。本节未实现项、Material 版本与旧文件编译路径的现行取代关系见上文 v12 更新。
 
 API v11 使用单个 `/* @n1paper params` 块，以 `*/` 结束。声明为 `name type default [key=value ...]`；支持缩进、多空白和 `//` 注释，嵌套块注释明确报错。两个内建动画配置分别要求 `bool true/false` 和非负有限 `f32`，不接受属性；缺省仍为 false/0。旧 begin/end 块及旧数值布尔声明报错，不兼容或迁移。
 
