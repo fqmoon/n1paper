@@ -127,8 +127,8 @@ vi.mock('./toolbar/toolbar', () => ({
   ),
 }));
 vi.mock('./toolbar/layer-rail', () => ({ LayerRail: () => null }));
-vi.mock('./sidebar/sidebar', () => ({
-  Sidebar: vi.fn(({
+vi.mock('./paper-workspace/workspace-area', () => ({
+  WorkspaceArea: vi.fn(({
     onOpenSettings,
     onPaperLoadFailed,
     onPaperLoaded,
@@ -187,7 +187,7 @@ vi.mock('./paper-status-panel', () => ({
 }));
 
 import { App, type AppTemplateStore } from './app';
-import { Sidebar } from './sidebar/sidebar';
+import { WorkspaceArea as Sidebar } from './paper-workspace/workspace-area';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

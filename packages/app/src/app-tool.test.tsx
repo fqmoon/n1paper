@@ -219,10 +219,10 @@ vi.mock('./toolbar/layer-rail', () => ({
   },
 }));
 
-vi.mock('./sidebar/sidebar', async () => {
+vi.mock('./paper-workspace/workspace-area', async () => {
   const React = await import('react');
   return {
-    Sidebar: ({
+    WorkspaceArea: ({
       currentPaper,
       onPaperLoadFailed,
       onPaperLoaded,
@@ -522,7 +522,7 @@ test('keeps drawing tool state independent of brushes and Paper operations', asy
   expectActiveTool('erase');
 
   // Keep the real CurrentPaperSession transition and App operation wrapper in the path,
-  // while the Sidebar mock supplies the actual load/import and completion callbacks.
+  // while the WorkspaceArea mock supplies the actual load/import and completion callbacks.
   let resolveLoadedBytes!: (bytes: Uint8Array) => void;
   const loadedBytes = new Promise<Uint8Array>((resolve) => { resolveLoadedBytes = resolve; });
   mocks.workspace.loadPaper.mockImplementationOnce(async () => loadedBytes);

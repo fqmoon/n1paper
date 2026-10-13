@@ -2,52 +2,32 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PaperImportResult } from 'n1paper';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
-
-import type { AutosaveScheduler } from '@/autosave-scheduler';
-import { PaperListPanel } from '@/paper-list-panel/paper-list-panel';
-import type { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
-import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
-import { usePaperWorkspace, type PaperLoadState } from '@/paper-workspace/use-paper-workspace';
 
 export const NARROW_MEDIA_QUERY = '(max-width: 899px)';
 export const SIDEBAR_STATE_STORAGE_KEY = 'n1paper.app.sidebar-open';
 
 type SidebarMode = 'narrow' | 'wide';
 type FocusTarget = 'close' | 'toggle' | null;
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
-interface MediaQueryListLike {
+
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+export interface MediaQueryListLike {
   matches: boolean;
   addEventListener(type: 'change', listener: (event: MediaQueryListEvent) => void): void;
   removeEventListener(type: 'change', listener: (event: MediaQueryListEvent) => void): void;
 }
 
-interface EditablePaper {
-  readonly animation: { getTime(): number; setTime(timeUs: number): void };
-  exportPaperFile(): Uint8Array;
-  importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
-  /** May resolve asynchronously after installing a fresh Paper background. */
-  newPaper(): void | Promise<void>;
-}
-
 export interface SidebarProps {
-  autosave: AutosaveScheduler;
+  children?: ReactNode;
   canvas: HTMLCanvasElement;
-  currentPaper: CurrentPaperSession;
-  onPaperLoadFailed?(): void;
-  onOpenSettings(): void;
   documentTarget?: Document;
   layoutRoot: HTMLElement;
   mediaQueryList?: MediaQueryListLike;
-  onPaperLoaded?(result?: PaperImportResult): void;
-  onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
-  paper: EditablePaper;
-  paperLoadState?: PaperLoadState;
+  onOpenSettings(): void;
   storage?: StorageLike | null;
   triggerRoot: HTMLElement;
-  workspace: PaperWorkspace;
 }
 
 function getLocalStorage(windowTarget: Window): StorageLike | null {
@@ -70,22 +50,17 @@ function readStoredWideOpen(storage: StorageLike | null) {
 }
 
 export function Sidebar({
-  autosave,
+  children,
   canvas,
-  currentPaper,
-  onPaperLoadFailed,
-  onOpenSettings,
   documentTarget = document,
   layoutRoot,
-  mediaQueryList = window.matchMedia(NARROW_MEDIA_QUERY),
-  onPaperLoaded,
-  onWorkspaceOperation,
-  paper,
-  paperLoadState = 'ready',
+  mediaQueryList: suppliedMediaQueryList,
+  onOpenSettings,
   storage = getLocalStorage(window),
   triggerRoot,
-  workspace,
 }: SidebarProps) {
+  const [defaultMediaQueryList] = useState(() => suppliedMediaQueryList ?? window.matchMedia(NARROW_MEDIA_QUERY));
+  const mediaQueryList = suppliedMediaQueryList ?? defaultMediaQueryList;
   const [mode, setMode] = useState<SidebarMode>(mediaQueryList.matches ? 'narrow' : 'wide');
   const [wideOpen, setWideOpen] = useState(() => readStoredWideOpen(storage));
   const [narrowOpen, setNarrowOpen] = useState(false);
@@ -95,16 +70,6 @@ export function Sidebar({
   const root = useRef<HTMLElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
   const isOpen = mode === 'wide' ? wideOpen : narrowOpen;
-  const paperWorkspace = usePaperWorkspace({
-    autosave,
-    currentPaper,
-    onPaperLoaded,
-    onPaperLoadFailed,
-    onWorkspaceOperation,
-    paper,
-    paperLoadState,
-    workspace,
-  });
 
   const setOpen = (open: boolean) => {
     if (mode === 'wide') {
@@ -197,26 +162,7 @@ export function Sidebar({
             <PanelLeftClose aria-hidden="true" />
           </button>
         </div>
-        <div className="sidebar-content">
-          <div className="paper-list-panel">
-            <PaperListPanel
-              actionsDisabled={paperLoadState !== 'ready'}
-              navigationDisabled={paperLoadState === 'loading'}
-              papers={paperWorkspace.papers}
-              currentPaperId={paperWorkspace.currentPaperId}
-              onSelect={paperWorkspace.selectPaper}
-              onCreate={paperWorkspace.createPaper}
-              onImport={paperWorkspace.importPaper}
-              onClearWorkspace={paperWorkspace.clearWorkspace}
-              onRename={paperWorkspace.renamePaper}
-              onDuplicate={paperWorkspace.duplicatePaper}
-              onMoveToTop={paperWorkspace.movePaperToTop}
-              onExport={paperWorkspace.exportPaper}
-              onExportWorkspace={paperWorkspace.exportWorkspace}
-              onDelete={paperWorkspace.deletePaper}
-            />
-          </div>
-        </div>
+        <div className="sidebar-content">{children}</div>
         <div className="sidebar-footer">
           <a
             href="https://github.com/fqmoon/n1paper"

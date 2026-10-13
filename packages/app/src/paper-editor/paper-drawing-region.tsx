@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { memo, useEffect, useState, type RefObject } from 'react';
+import type { N1Paper } from 'n1paper';
+import { DrawingSurface } from '../components/drawing-surface';
+import type { PaperCanvasController } from '../components/paper-canvas';
+import { LayerRail } from '../toolbar/layer-rail';
+import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
+
+interface PaperDrawingRegionProps {
+  canvas: HTMLCanvasElement | null;
+  onCanvasReady(canvas: HTMLCanvasElement): void;
+  paper: N1Paper | null;
+  paperLoadState: PaperLoadState;
+  deviceLost: boolean;
+  inputRef: RefObject<PaperCanvasController | null>;
+  resolutionScale: number;
+  speedWindowMs: number;
+  positionWindowMs: number;
+  canInteract(): boolean;
+  onEditShader(): void;
+  onOpenTemplateLibrary(): void;
+}
+
+/** The nearest common owner of tool/layer panels and their Canvas dismissal. */
+export const PaperDrawingRegion = memo(function PaperDrawingRegion({
+  canvas, onCanvasReady, paper, paperLoadState, deviceLost, inputRef,
+  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary,
+}: PaperDrawingRegionProps) {
+  const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'brush' | 'eraser' | null>(null);
+  useEffect(() => { setOpenToolPopover(null); }, [paper, paperLoadState, deviceLost]);
+  useEffect(() => {
+    if (!canvas || !openToolPopover) return;
+    const onCanvasPointerDown = (event: PointerEvent) => {
+      setOpenToolPopover(null);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+    return () => canvas.removeEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+  }, [canvas, openToolPopover]);
+  const endActiveStroke = () => inputRef.current?.endActiveStroke();
+  return <>
+    <DrawingSurface
+      ref={inputRef}
+      onCanvasReady={onCanvasReady}
+      paper={paperLoadState === 'ready' && !deviceLost ? paper ?? undefined : undefined}
+      resolutionScale={resolutionScale}
+      positionWindowMs={positionWindowMs}
+      speedWindowMs={speedWindowMs}
+      canInteract={canInteract}
+      onBeforeMaterialMutation={endActiveStroke}
+      eraserPopoverOpen={openToolPopover === 'eraser'}
+      onEraserPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'eraser' : current === 'eraser' ? null : current)}
+      onBeforeLayerMutation={endActiveStroke}
+      onClearLayer={() => { paper?.clearLayer(); }}
+      brushPopoverOpen={openToolPopover === 'brush'}
+      onBrushPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'brush' : current === 'brush' ? null : current)}
+      onEditShader={onEditShader}
+      onOpenTemplateLibrary={onOpenTemplateLibrary}
+    />
+    {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
+      paper={paper}
+      popoverOpen={openToolPopover === 'layer'}
+      onPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
+      onBeforeLayerMutation={endActiveStroke}
+    />}
+  </>;
+});

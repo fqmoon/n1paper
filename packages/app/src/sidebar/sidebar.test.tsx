@@ -10,6 +10,7 @@ import '../style.css';
 import { AutosaveScheduler } from '@/autosave-scheduler';
 import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
+import { WorkspaceArea } from '@/paper-workspace/workspace-area';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,7 +43,7 @@ function createStorage(initialValue: string | null = null) {
   };
 }
 
-function createSidebar({ narrow = false, storage = createStorage(), onOpenSettings = vi.fn() } = {}) {
+function mountLayoutTree() {
   document.body.innerHTML = `
     <div id="root" class="app-shell">
       <div id="sidebar-react-root" style="display: contents"></div>
@@ -52,35 +53,12 @@ function createSidebar({ narrow = false, storage = createStorage(), onOpenSettin
       </main>
     </div>
   `;
-  const mediaQueryList = createMediaQueryList(narrow);
-  const workspace = {
-    getCurrentPaperId: () => null,
-    listPapers: () => new Promise<never[]>(() => {}),
-  } as unknown as PaperWorkspace;
-  const autosave = new AutosaveScheduler({
-    saveCurrentPaper: async () => {},
-    showError: () => {},
-  });
-  const currentPaper = new CurrentPaperSession({
-    paper: { exportPaperFile: () => new Uint8Array(), isStrokeActive: false },
-    persistence: workspace,
-  });
-  act(() => {
-    reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
-    reactRoot.render(<Sidebar
-      layoutRoot={document.querySelector('#root')!}
-      triggerRoot={document.querySelector('#trigger-root')!}
-      canvas={document.querySelector('#canvas')!}
-      mediaQueryList={mediaQueryList}
-      storage={storage}
-      paper={{ animation: { getTime: () => 0, setTime: () => {} }, exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {} }}
-      workspace={workspace}
-      autosave={autosave}
-      currentPaper={currentPaper}
-      onOpenSettings={onOpenSettings}
-      onWorkspaceOperation={(operation) => { void operation(); }}
-    />);
-  });
+}
+
+function collectHandles(
+  mediaQueryList: ReturnType<typeof createMediaQueryList>,
+  storage: ReturnType<typeof createStorage>,
+) {
   return {
     root: document.querySelector<HTMLElement>('#root')!,
     sidebarRoot: document.querySelector<HTMLElement>('#sidebar')!,
@@ -90,6 +68,87 @@ function createSidebar({ narrow = false, storage = createStorage(), onOpenSettin
     mediaQueryList,
     storage,
   };
+}
+
+function createSidebar({ narrow = false, storage = createStorage(), onOpenSettings = vi.fn() } = {}) {
+  mountLayoutTree();
+  const mediaQueryList = createMediaQueryList(narrow);
+  act(() => {
+    reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
+    reactRoot.render(
+      <Sidebar
+        layoutRoot={document.querySelector('#root')!}
+        triggerRoot={document.querySelector('#trigger-root')!}
+        canvas={document.querySelector('#canvas')!}
+        mediaQueryList={mediaQueryList}
+        storage={storage}
+        onOpenSettings={onOpenSettings}
+      >
+        <div data-testid="sidebar-children" />
+      </Sidebar>,
+    );
+  });
+  return collectHandles(mediaQueryList, storage);
+}
+
+function createDefaultBusiness() {
+  const workspace = {
+    getCurrentPaperId: () => null,
+    listPapers: () => new Promise<never[]>(() => {}),
+  } as unknown as PaperWorkspace;
+  const autosave = new AutosaveScheduler({
+    saveCurrentPaper: async () => {},
+    showError: () => {},
+  });
+  const paper = {
+    animation: { getTime: () => 0, setTime: () => {} },
+    exportPaperFile: () => new Uint8Array(),
+    importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }),
+    newPaper: () => {},
+    isStrokeActive: false,
+  };
+  const currentPaper = new CurrentPaperSession({ paper, persistence: workspace });
+  return {
+    workspace,
+    autosave,
+    paper,
+    currentPaper,
+    onWorkspaceOperation: (operation: () => Promise<void>) => { void operation(); },
+  };
+}
+
+function createWorkspaceArea({
+  narrow = false,
+  storage = createStorage(),
+  onOpenSettings = vi.fn(),
+  business = createDefaultBusiness(),
+}: {
+  narrow?: boolean;
+  storage?: ReturnType<typeof createStorage>;
+  onOpenSettings?: () => void;
+  business?: ReturnType<typeof createDefaultBusiness>;
+} = {}) {
+  mountLayoutTree();
+  const mediaQueryList = createMediaQueryList(narrow);
+  act(() => {
+    reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
+    reactRoot.render(
+      <WorkspaceArea
+        layoutRoot={document.querySelector('#root')!}
+        triggerRoot={document.querySelector('#trigger-root')!}
+        canvas={document.querySelector('#canvas')!}
+        mediaQueryList={mediaQueryList}
+        storage={storage}
+        onOpenSettings={onOpenSettings}
+        autosave={business.autosave}
+        currentPaper={business.currentPaper}
+        onWorkspaceOperation={business.onWorkspaceOperation}
+        paper={business.paper}
+        workspace={business.workspace}
+      />,
+    );
+  });
+  return { ...collectHandles(mediaQueryList, storage), business };
 }
 
 function expectHitTarget(element: HTMLElement) {
@@ -157,7 +216,7 @@ test('cleans layout state when the Sidebar unmounts', () => {
 });
 
 test('renders the branded three-section sidebar and GitHub repository link', () => {
-  createSidebar();
+  createWorkspaceArea();
 
   expect(document.querySelector('.sidebar-header h2')?.textContent).toBe('-1paper');
   expect(document.querySelector('.sidebar-content .paper-list-panel')).not.toBeNull();
@@ -167,6 +226,12 @@ test('renders the branded three-section sidebar and GitHub repository link', () 
   expect(repositoryLink.rel).toBe('noreferrer');
   expect(repositoryLink.getAttribute('aria-label')).toBe('在 GitHub 查看 -1paper 仓库');
   expect(repositoryLink.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('renders the Sidebar children inside the content section', () => {
+  createSidebar();
+
+  expect(document.querySelector('.sidebar-content [data-testid="sidebar-children"]')).not.toBeNull();
 });
 
 test('renders icon-only controls with accessible labels', () => {
@@ -289,7 +354,7 @@ test('fits the open narrow Sidebar and its controls inside the 360px app layout'
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
   try {
     await page.viewport(360, 800);
-    const { root, sidebarRoot, toggle, close } = createSidebar({ narrow: true });
+    const { root, sidebarRoot, toggle, close } = createWorkspaceArea({ narrow: true });
     const shellRect = root.getBoundingClientRect();
     expect(shellRect.width).toBe(360);
     expect(shellRect.height).toBe(800);
@@ -316,7 +381,7 @@ test('fits the open narrow Sidebar and its controls inside the 360px app layout'
   }
 });
 
-test('loads and operates on Papers through the Sidebar', async () => {
+test('loads and operates on Papers through the WorkspaceArea', async () => {
   let currentPaperId = 'one';
   const papers = [
     { id: 'one', name: 'One', bytes: new Uint8Array([1]) },
@@ -341,33 +406,19 @@ test('loads and operates on Papers through the Sidebar', async () => {
       return currentPaperId;
     },
   } as unknown as PaperWorkspace;
-  document.body.innerHTML = `
-    <div id="root" class="app-shell">
-      <div id="sidebar-react-root"></div>
-      <main class="main"><header class="topbar"><div id="trigger-root"></div></header></main>
-      <canvas id="canvas"></canvas>
-    </div>
-  `;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const paper = { animation: { getTime: () => 0, setTime: () => {} }, exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {}, isStrokeActive: false };
   const currentPaper = new CurrentPaperSession({ paper, persistence: workspace });
   currentPaper.bind('one');
   const flush = vi.spyOn(autosave, 'flush');
-  act(() => {
-    reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
-    reactRoot.render(<Sidebar
-      layoutRoot={document.querySelector('#root')!}
-      triggerRoot={document.querySelector('#trigger-root')!}
-      canvas={document.querySelector('#canvas')!}
-      mediaQueryList={createMediaQueryList(false)}
-      storage={createStorage()}
-      paper={paper}
-      workspace={workspace}
-      autosave={autosave}
-      currentPaper={currentPaper}
-      onOpenSettings={vi.fn()}
-      onWorkspaceOperation={(operation) => { void operation(); }}
-    />);
+  createWorkspaceArea({
+    business: {
+      workspace,
+      autosave,
+      paper,
+      currentPaper,
+      onWorkspaceOperation: (operation: () => Promise<void>) => { void operation(); },
+    },
   });
 
   await act(async () => { await Promise.resolve(); });

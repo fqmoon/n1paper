@@ -162,11 +162,11 @@ export class ShaderEditorSession {
 
 }
 
-export function useShaderEditorSession(options: ShaderEditorSessionOptions) {
+export function useShaderEditorSession(options: ShaderEditorSessionOptions, suppliedSession?: ShaderEditorSession) {
   const sessionRef = useRef<ShaderEditorSession | null>(null);
-  if (!sessionRef.current) sessionRef.current = new ShaderEditorSession(options);
-  else sessionRef.current.updateOptions(options);
-  const session = sessionRef.current;
+  if (!suppliedSession && !sessionRef.current) sessionRef.current = new ShaderEditorSession(options);
+  const session = suppliedSession ?? sessionRef.current!;
+  session.updateOptions(options);
   // The host tracks only session opening/closing; draft subscriptions belong
   // to the editor so keystrokes cannot render the rest of the application.
   const target = useSyncExternalStore(session.subscribe, session.getTarget, session.getTarget);
