@@ -3,16 +3,19 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { XIcon } from 'lucide-react';
-import { useEffect, useId, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type ChangeEvent } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
+import { NumericControl } from '../components/numeric-control/NumericControl';
 import styles from './shader-params-panel.module.css';
 
 export interface ShaderParamsPanelProps {
   definitions: readonly ShaderParamDefinition[];
   values: Readonly<Record<string, ShaderParamValue>>;
   onChange(name: string, value: ShaderParamValue): void;
+  /** Synchronous, guarded read; null means the original target is unavailable. */
+  getCurrentValue(name: string): ShaderParamValue | null;
   disabled?: boolean;
   parentOpen?: boolean;
 }
@@ -102,6 +105,39 @@ interface NumericParameterProps {
   onChange(name: string, value: number): void;
 }
 
+function SliderParameter({ definition, value, controlId, disabled, onChange, getCurrentValue }: NumericParameterProps & {
+  getCurrentValue: ShaderParamsPanelProps['getCurrentValue'];
+}) {
+  // Keep the policy stable across accepted value updates, retaining drag fractions.
+  const normalize = useCallback((candidate: number): number | null => {
+    if (!Number.isFinite(candidate)) return null;
+    const next = definition.type === 'i32' ? Math.round(candidate) : Math.fround(candidate);
+    if (definition.type === 'f32' && candidate !== 0 && next === 0) return null;
+    return numericValueIsValid(definition, next) ? next : null;
+  }, [definition]);
+  const min = definition.min!;
+  const max = definition.max!;
+  return <NumericControl
+    id={controlId}
+    className={styles.slider}
+    value={value}
+    min={min}
+    max={max}
+    normalize={normalize}
+    dragMode="linear"
+    dragSensitivity={200}
+    step={definition.type === 'i32' ? 1 : (max - min) / 100}
+    formatValue={definition.type === 'i32' ? String : undefined}
+    label={parameterDisplayName(definition.name)}
+    disabled={disabled}
+    getCurrentValue={() => {
+      const current = getCurrentValue(definition.name);
+      return typeof current === 'number' && numericValueIsValid(definition, current) ? current : null;
+    }}
+    onChange={(next) => onChange(definition.name, next)}
+  />;
+}
+
 function NumericParameter({ definition, value, controlId, disabled, onChange }: NumericParameterProps) {
   const [draft, setDraft] = useState(String(value));
   const [editing, setEditing] = useState(false);
@@ -111,24 +147,6 @@ function NumericParameter({ definition, value, controlId, disabled, onChange }: 
   useEffect(() => {
     if (!editing) setDraft(String(value));
   }, [editing, value]);
-
-  if (definition.control === 'slider') return <>
-    <input
-      id={controlId}
-      className={styles.slider}
-      type="range"
-      min={definition.min}
-      max={definition.max}
-      step={definition.type === 'i32' ? 1 : 'any'}
-      value={value}
-      disabled={disabled}
-      onChange={(event) => {
-        const next = event.currentTarget.valueAsNumber;
-        if (numericValueIsValid(definition, next)) onChange(definition.name, next);
-      }}
-    />
-    <output htmlFor={controlId}>{definition.type === 'f32' ? value.toFixed(2) : value}</output>
-  </>;
 
   return <>
     <input
@@ -212,7 +230,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
   </div>;
 }
 
-export function ShaderParamsPanel({ definitions, values, onChange, disabled = false, parentOpen = true }: ShaderParamsPanelProps) {
+export function ShaderParamsPanel({ definitions, values, onChange, getCurrentValue, disabled = false, parentOpen = true }: ShaderParamsPanelProps) {
   const id = useId();
   const usable: ShaderParamDefinition[] = [];
   const seen = new Set<string>();
@@ -241,6 +259,10 @@ export function ShaderParamsPanel({ definitions, values, onChange, disabled = fa
         <input className={styles.boolean} id={controlId} type="checkbox" role={definition.control === 'switch' ? 'switch' : undefined} checked={value as boolean} disabled={disabled} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
+      if (definition.control === 'slider') return <div className={`${styles.parameterRow} ${styles.sliderRow}`} key={definition.name}>
+        {label}
+        <SliderParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled || !parentOpen} onChange={onChange} getCurrentValue={getCurrentValue} />
+      </div>;
       return <div className={styles.parameterRow} key={definition.name}>
         {label}
         <NumericParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled} onChange={onChange} />

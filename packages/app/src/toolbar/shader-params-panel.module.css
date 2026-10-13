@@ -22,7 +22,8 @@
 
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
 .number { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.4rem; border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 6px; font: inherit; }
-.slider { width: 100%; min-width: 0; accent-color: #6f7fc7; touch-action: pan-y; }
+.sliderRow { grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); }
+.slider { width: 100%; min-width: 0; justify-self: end; }
 .boolean { width: 1.25rem; height: 1.25rem; justify-self: end; accent-color: #6f7fc7; }
 .parameterRow output { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .invalid { grid-column: 2 / -1; color: #b42318; font-size: 0.75rem; overflow-wrap: anywhere; }
@@ -93,7 +94,6 @@
 .colorInput { width: 7rem; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 0.35rem; border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 6px; font: inherit; }
 
 .number:focus-visible,
-.slider:focus-visible,
 .boolean:focus-visible,
 .colorTrigger:focus-visible,
 .colorClose:focus-visible,

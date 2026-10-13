@@ -30,10 +30,13 @@ const values: Readonly<Record<string, ShaderParamValue>> = {
   n1_param_hex: '#123456FF',
   n1_param_picker: '#654321FF',
 };
-function render(props: ComponentProps<typeof ShaderParamsPanel>) {
+type PanelProps = ComponentProps<typeof ShaderParamsPanel>;
+type TestPanelProps = Omit<PanelProps, 'getCurrentValue'> & Partial<Pick<PanelProps, 'getCurrentValue'>>;
+function render(props: TestPanelProps) {
   const container = document.createElement('div');
   document.body.append(container);
-  act(() => { root = createRoot(container); root.render(<ShaderParamsPanel {...props} />); });
+  const getCurrentValue = props.getCurrentValue ?? ((name: string) => props.values[name] ?? null);
+  act(() => { root = createRoot(container); root.render(<ShaderParamsPanel {...props} getCurrentValue={getCurrentValue} />); });
   return container;
 }
 // The UI shows only the tail after the shared n1_param_ prefix, while data, ids
@@ -41,9 +44,38 @@ function render(props: ComponentProps<typeof ShaderParamsPanel>) {
 function tail(name: string) {
   return name.replace(/^n1_param_/, '');
 }
-function inputFor(container: HTMLElement, name: string) {
+function inputFor<T extends HTMLElement = HTMLInputElement>(container: HTMLElement, name: string) {
   const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
-  return label ? container.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`) : null;
+  return label ? container.querySelector<T>(`#${CSS.escape(label.htmlFor)}`) : null;
+}
+function key(control: HTMLElement, keyName: string) {
+  act(() => control.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true })));
+}
+function wheel(control: HTMLElement, deltaY: number) {
+  const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+  act(() => control.dispatchEvent(event));
+  return event;
+}
+function pointer(control: HTMLElement, type: string, x: number) {
+  control.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'mouse', button: 0, isPrimary: true, clientX: x }));
+}
+function startDrag(control: HTMLElement, x = 0) {
+  const captures = new Set<number>();
+  vi.spyOn(control, 'setPointerCapture').mockImplementation((id) => { captures.add(id); });
+  vi.spyOn(control, 'hasPointerCapture').mockImplementation((id) => captures.has(id));
+  vi.spyOn(control, 'releasePointerCapture').mockImplementation((id) => { captures.delete(id); });
+  pointer(control, 'pointerdown', x);
+}
+function renderSliders(sliderDefinitions: readonly ShaderParamDefinition[]) {
+  let current: Readonly<Record<string, ShaderParamValue>> = Object.fromEntries(sliderDefinitions.map((definition) => [definition.name, definition.defaultValue]));
+  const getCurrentValue = vi.fn<(name: string) => ShaderParamValue | null>((name) => current[name] ?? null);
+  const onChange = vi.fn((name: string, value: ShaderParamValue) => { current = { ...current, [name]: value }; });
+  const container = render({ definitions: sliderDefinitions, values: current, getCurrentValue, onChange });
+  return {
+    container, getCurrentValue, onChange,
+    value: (name: string) => current[name],
+    rerender: (extra: Partial<PanelProps> = {}) => act(() => root!.render(<ShaderParamsPanel definitions={sliderDefinitions} values={current} getCurrentValue={getCurrentValue} onChange={onChange} {...extra} />)),
+  };
 }
 function outputFor(input: HTMLInputElement) {
   return input.parentElement?.querySelector<HTMLOutputElement>('output') ?? null;
@@ -74,7 +106,8 @@ afterEach(async () => {
 test('renders distinct numeric, slider, switch, hex-only, and picker controls with unique label targets', () => {
   const container = render({ definitions, values, onChange: vi.fn() });
   expect(container.querySelectorAll('input[type="number"]')).toHaveLength(3);
-  expect(container.querySelector('input[type="range"]')?.getAttribute('min')).toBe('0');
+  expect(container.querySelector('button[role="slider"]')?.getAttribute('aria-valuemin')).toBe('0');
+  expect(container.querySelector('input[type="range"]')).toBeNull();
   expect(container.querySelector('[role="switch"]')).not.toBeNull();
 
   expect(container.querySelector('[aria-label="编辑 hex"]')).not.toBeNull();
@@ -133,8 +166,8 @@ test('enforces numeric bounds, integer and f32 representability without rounding
   });
   expect(bounded.value).toBe('0.5');
 
-  const integer = container.querySelector<HTMLInputElement>('input[type="range"]')!;
-  expect(integer.step).toBe('1');
+  const integer = container.querySelector<HTMLButtonElement>('button[role="slider"]')!;
+  expect(integer.getAttribute('aria-valuemax')).toBe('5');
   const integerInput = inputFor(container, 'n1_param_integer')!;
   inputValue(integerInput, '2.5');
   inputValue(integerInput, '2147483648');
@@ -200,7 +233,7 @@ test.each([
   { disabled: true },
 ])('resets the color popup and prevents reopening when unavailable: %j', (unavailable) => {
   const onChange = vi.fn();
-  const props = { definitions: [definitions[6]], values, onChange };
+  const props = { definitions: [definitions[6]], values, onChange, getCurrentValue: (name: string) => values[name] ?? null };
   const container = render(props);
   openColor(container, 'n1_param_picker');
   expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).not.toBeNull();
@@ -217,7 +250,7 @@ test.each([
 });
 
 test('color entry displays RGBA and follows value updates without closing its popup', () => {
-  const props = { definitions: [definitions[6]], values: { n1_param_picker: '#65432100' }, onChange: vi.fn() };
+  const props = { definitions: [definitions[6]], values: { n1_param_picker: '#65432100' }, onChange: vi.fn(), getCurrentValue: () => '#65432100' };
   const container = render(props);
   const entry = container.querySelector<HTMLButtonElement>('[aria-label="编辑 picker"]')!;
   const popup = openColor(container, 'n1_param_picker');
@@ -286,25 +319,209 @@ test('shows the full tail after the n1_param_ prefix while keeping full names fo
   closeColor(inkColor.name);
 });
 
-test('renders f32 slider values with two decimals and unrounded changes, and i32 sliders as integers', () => {
-  const onChange = vi.fn();
-  const ratio = { name: 'n1_param_ratio_value', line: 1, type: 'f32', defaultValue: Math.fround(1.5), control: 'slider', min: 0, max: 10 } as const;
-  const steps = { name: 'n1_param_step_count', line: 2, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 } as const;
-  const container = render({ definitions: [ratio, steps], values: { [ratio.name]: ratio.defaultValue, [steps.name]: steps.defaultValue }, onChange });
+test('uses compact accessible sliders, normalized f32 percentage steps and integer steps', () => {
+  const ratio = { name: 'n1_param_ratio_value', line: 1, type: 'f32', defaultValue: Math.fround(-0.5), control: 'slider', min: -1, max: 1 } as const;
+  const steps = { name: 'n1_param_step_count', line: 2, type: 'i32', defaultValue: -2, control: 'slider', min: -5, max: 5 } as const;
+  const panel = renderSliders([ratio, steps]);
+  const floatSlider = inputFor<HTMLButtonElement>(panel.container, ratio.name)!;
+  const integerSlider = inputFor<HTMLButtonElement>(panel.container, steps.name)!;
+  expect(floatSlider.tagName).toBe('BUTTON');
+  expect(floatSlider.getAttribute('role')).toBe('slider');
+  expect(floatSlider.getAttribute('aria-label')).toBe('ratio_value');
+  expect(floatSlider.getAttribute('aria-valuemin')).toBe('-1');
+  expect(floatSlider.getAttribute('aria-valuemax')).toBe('1');
+  expect(floatSlider.getAttribute('aria-valuenow')).toBe('-0.5');
+  expect(floatSlider.textContent).toBe('-0.50');
+  expect(integerSlider.textContent).toBe('-2');
+  expect(panel.container.querySelector('output')).toBeNull();
+  expect(floatSlider.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
-  const floatSlider = inputFor(container, ratio.name)!;
-  const integerSlider = inputFor(container, steps.name)!;
-  expect(floatSlider.type).toBe('range');
-  expect(floatSlider.step).toBe('any');
-  expect(integerSlider.step).toBe('1');
-  expect(outputFor(floatSlider)?.textContent).toBe('1.50');
-  expect(outputFor(integerSlider)?.textContent).toBe('2');
+  key(floatSlider, 'ArrowRight');
+  expect(panel.onChange).toHaveBeenLastCalledWith(ratio.name, Math.fround(-0.5 + 0.02));
+  // No render yet: the next event must use the business read, not the old props.
+  wheel(floatSlider, -40);
+  expect(panel.value(ratio.name)).toBe(Math.fround(Math.fround(-0.48) + 0.02));
+  key(integerSlider, 'ArrowUp');
+  wheel(integerSlider, 40);
+  expect(panel.value(steps.name)).toBe(-2);
+  key(floatSlider, 'Home');
+  expect(panel.value(ratio.name)).toBe(-1);
+  key(floatSlider, 'End');
+  expect(panel.value(ratio.name)).toBe(1);
+  const writes = panel.onChange.mock.calls.length;
+  key(floatSlider, 'ArrowRight');
+  expect(panel.onChange).toHaveBeenCalledTimes(writes);
+  panel.rerender();
+  expect(floatSlider.getAttribute('aria-valuenow')).toBe('1');
+});
 
-  inputValue(floatSlider, '1.234');
-  expect(onChange).toHaveBeenLastCalledWith(ratio.name, 1.234);
+test('f32 steps preserve decimals even when the percentage increment is an integer, and clamp near endpoints', () => {
+  const definition = { name: 'n1_param_percent', line: 1, type: 'f32', defaultValue: 0.5, control: 'slider', min: 0, max: 100 } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  key(slider, 'ArrowRight');
+  expect(panel.value(definition.name)).toBe(1.5);
+  panel.rerender();
+  expect(slider.textContent).toBe('1.50');
+  wheel(slider, 40);
+  expect(panel.value(definition.name)).toBe(0.5);
+  key(slider, 'ArrowLeft');
+  expect(panel.value(definition.name)).toBe(0);
+  key(slider, 'End');
+  act(() => {
+    startDrag(slider);
+    pointer(slider, 'pointermove', -1);
+    pointer(slider, 'pointerup', -1);
+  });
+  expect(panel.value(definition.name)).toBe(99.5);
+  key(slider, 'ArrowRight');
+  expect(panel.value(definition.name)).toBe(100);
+});
 
-  act(() => root!.render(<ShaderParamsPanel definitions={[ratio, steps]} values={{ [ratio.name]: 1.234, [steps.name]: 2 }} onChange={onChange} />));
-  expect(outputFor(floatSlider)?.textContent).toBe('1.23');
+test('retains continuous drag fractions across f32 normalization and accepted renders', () => {
+  const ratio = { name: 'n1_param_ratio', line: 1, type: 'f32', defaultValue: Math.fround(0.1), control: 'slider', min: -1, max: 1 } as const;
+  const panel = renderSliders([ratio]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, ratio.name)!;
+  act(() => {
+    startDrag(slider);
+    pointer(slider, 'pointermove', 0.1);
+  });
+  expect(panel.value(ratio.name)).toBe(Math.fround(ratio.defaultValue + 0.001));
+  panel.rerender();
+  act(() => pointer(slider, 'pointermove', 0.2));
+  expect(panel.value(ratio.name)).toBe(Math.fround(ratio.defaultValue + 0.002));
+  expect(panel.onChange).toHaveBeenCalledTimes(2);
+  expect(panel.onChange.mock.calls.every(([, value]) => Math.fround(value as number) === value)).toBe(true);
+  // The pointer increment is smaller than the 0.02 keyboard/wheel increment.
+  act(() => {
+    pointer(slider, 'pointermove', -20);
+    pointer(slider, 'pointerup', -20);
+  });
+  expect(panel.value(ratio.name)).toBeCloseTo(-0.1);
+});
+
+test('integer drag accumulates substeps and discards boundary overshoot', () => {
+  const definition = { name: 'n1_param_count', line: 1, type: 'i32', defaultValue: 0, control: 'slider', min: -5, max: 5 } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  act(() => {
+    startDrag(slider);
+    for (let x = 1; x <= 20; x++) pointer(slider, 'pointermove', x);
+  });
+  expect(panel.value(definition.name)).toBe(1);
+  act(() => {
+    pointer(slider, 'pointermove', 500);
+    pointer(slider, 'pointermove', 480);
+    pointer(slider, 'pointerup', 480);
+  });
+  expect(panel.value(definition.name)).toBe(4);
+});
+
+test.each([
+  [Math.fround(0.1), Math.fround(0.2)],
+  [-Math.fround(3.4e38), Math.fround(3.4e38)],
+  [-Math.fround(1e-40), Math.fround(1e-40)],
+])('normalizes f32 endpoint and percentage writes within [%s, %s]', (min, max) => {
+  const definition = { name: 'n1_param_extreme', line: 1, type: 'f32', defaultValue: min, control: 'slider', min, max } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  expect(slider).not.toBeNull();
+  key(slider, 'ArrowRight');
+  expect(panel.value(definition.name)).toBe(Math.fround(min + (max - min) / 100));
+  key(slider, 'End');
+  expect(panel.value(definition.name)).toBe(max);
+  key(slider, 'Home');
+  expect(panel.value(definition.name)).toBe(min);
+  expect(panel.onChange.mock.calls.every(([, value]) => Number.isFinite(value) && (value as number) >= min && (value as number) <= max)).toBe(true);
+});
+
+test('rejects nonzero f32 underflow candidates instead of writing zero', () => {
+  const definition = { name: 'n1_param_subnormal', line: 1, type: 'f32', defaultValue: 0, control: 'slider', min: 0, max: Math.fround(1e-45) } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  key(slider, 'ArrowRight');
+  act(() => {
+    startDrag(slider);
+    pointer(slider, 'pointermove', 1);
+  });
+  expect(panel.onChange).not.toHaveBeenCalled();
+  key(slider, 'End');
+  expect(panel.value(definition.name)).toBe(definition.max);
+});
+
+test('fixed ranges remain readable without writing or swallowing wheel scroll', () => {
+  const definition = { name: 'n1_param_fixed', line: 1, type: 'f32', defaultValue: -0.5, control: 'slider', min: -0.5, max: -0.5 } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  key(slider, 'ArrowRight');
+  key(slider, 'Home');
+  expect(wheel(slider, -40).defaultPrevented).toBe(false);
+  act(() => {
+    startDrag(slider);
+    pointer(slider, 'pointermove', 200);
+  });
+  expect(panel.onChange).not.toHaveBeenCalled();
+  expect(slider.getAttribute('aria-valuenow')).toBe('-0.5');
+});
+
+test.each([null, true, NaN, 20])('unavailable or invalid synchronous values do not fall back to props: %s', (current) => {
+  const panel = renderSliders([definitions[2]]);
+  panel.getCurrentValue.mockReturnValue(current);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definitions[2].name)!;
+  key(slider, 'ArrowRight');
+  expect(wheel(slider, -40).defaultPrevented).toBe(false);
+  act(() => {
+    startDrag(slider);
+    pointer(slider, 'pointermove', 40);
+  });
+  expect(panel.onChange).not.toHaveBeenCalled();
+  expect(slider.getAttribute('aria-valuenow')).toBe('2');
+});
+
+test.each([{ disabled: true }, { parentOpen: false }])('unavailability clears slider drag and wheel accumulation: %j', (unavailable) => {
+  const panel = renderSliders([definitions[2]]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definitions[2].name)!;
+  wheel(slider, -39);
+  panel.rerender(unavailable);
+  expect(slider.disabled).toBe(true);
+  expect(wheel(slider, -40).defaultPrevented).toBe(false);
+  panel.rerender();
+  wheel(slider, -1);
+  expect(panel.onChange).not.toHaveBeenCalled();
+  act(() => startDrag(slider));
+  panel.rerender(unavailable);
+  panel.rerender();
+  act(() => pointer(slider, 'pointermove', 40));
+  expect(panel.onChange).not.toHaveBeenCalled();
+});
+
+test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('compact scientific display retains a nonzero value and full precision hint: %s', (value) => {
+  const definition = { name: 'n1_param_scientific', line: 1, type: 'f32', defaultValue: value, control: 'slider', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  expect(Number(slider.textContent)).not.toBe(0);
+  expect(slider.textContent).toBe(value.toExponential(2));
+  expect(slider.title).toContain(String(value));
+  expect(slider.getAttribute('aria-valuetext')).toBe(String(value));
+});
+
+test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('slider label and value stay in one bounded row at 360px: %s', async (value) => {
+  await page.viewport(360, 640);
+  const name = 'n1_param_a_very_long_slider_parameter_name_that_cannot_fit_on_one_line';
+  const definition = { name, line: 1, type: 'f32', defaultValue: value, control: 'slider', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
+  const panel = renderSliders([definition]);
+  const label = [...panel.container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name))!;
+  const slider = inputFor<HTMLButtonElement>(panel.container, name)!;
+  const row = slider.parentElement!;
+  const labelRect = label.getBoundingClientRect();
+  const controlRect = slider.getBoundingClientRect();
+  expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+  expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  expect(Math.abs((labelRect.top + labelRect.height / 2) - (controlRect.top + controlRect.height / 2))).toBeLessThan(1);
+  expect(controlRect.right).toBeLessThanOrEqual(panel.container.getBoundingClientRect().right + 1);
+  expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  expect(slider.scrollWidth).toBeLessThanOrEqual(slider.clientWidth);
 });
 
 test('truncates long parameter names with ellipsis at a narrow width without wrapping or overflow', async () => {

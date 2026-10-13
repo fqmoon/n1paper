@@ -26,21 +26,32 @@ const definitions = [
   { name: COLOR_PARAMETER, line: 3, type: 'color', defaultValue: '#000000FF', control: 'picker' },
 ] as const;
 
-function createPaper(count = 2): FakePaper {
+interface PaperLayout {
+  readonly definitions: readonly ShaderParamDefinition[];
+  initialValues(id: string): Record<string, ShaderParamValue>;
+  /** Mirrors the SDK's write normalization so read-back can be exercised. */
+  normalize?(name: string, value: ShaderParamValue): ShaderParamValue;
+}
+
+function createPaper(count = 2, layout?: PaperLayout): FakePaper {
   let layers: LayerStripLayer[] = [];
   let active!: LayerStripLayer;
   let nextId = count + 1;
   const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
   const emit = (type: 'contentchange' | 'viewchange') => listeners.get(type)?.forEach((listener) => listener());
+  const activeDefinitions: readonly ShaderParamDefinition[] = layout?.definitions ?? definitions;
   const makeLayer = (id: string): LayerStripLayer & { material: LayerBrushMaterial } => {
-    let values: Readonly<Record<string, string | number | boolean>> = Object.freeze({
+    let values: Readonly<Record<string, ShaderParamValue>> = Object.freeze(layout?.initialValues(id) ?? {
       n1_param_size: id === 'layer-2' ? 7 : 2,
       [COLOR_PARAMETER]: '#000000FF',
     });
     const material: LayerBrushMaterial = {
-      getParameterDefinitions: () => definitions,
+      getParameterDefinitions: () => activeDefinitions,
       getParameterValues: () => values,
-      setParameter(name, value) { values = Object.freeze({ ...values, [name]: value }); emit('contentchange'); },
+      setParameter(name, value) {
+        values = Object.freeze({ ...values, [name]: layout?.normalize ? layout.normalize(name, value) : value });
+        emit('contentchange');
+      },
     };
     return {
       id,
@@ -104,6 +115,42 @@ function enter(inputElement: HTMLInputElement, value: string) {
     setter?.call(inputElement, value);
     inputElement.dispatchEvent(new Event('input', { bubbles: true }));
   });
+}
+
+// Slider parameters are a button role=slider linked to the row label.
+function slider(name: string) {
+  const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
+  return label?.parentElement?.querySelector<HTMLButtonElement>('button[role="slider"]') ?? null;
+}
+
+function pointerEvent(type: string, options: PointerEventInit = {}) {
+  return new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true, ...options });
+}
+function startSliderDrag(control: HTMLButtonElement, x: number, pointerId = 1, pointerType = 'mouse') {
+  const captured = new Set<number>();
+  control.setPointerCapture = vi.fn((id: number) => { captured.add(id); });
+  control.hasPointerCapture = vi.fn((id: number) => captured.has(id));
+  control.releasePointerCapture = vi.fn((id: number) => { captured.delete(id); });
+  control.dispatchEvent(pointerEvent('pointerdown', { pointerId, pointerType, button: 0, clientX: x }));
+  return captured;
+}
+function moveSlider(control: HTMLButtonElement, x: number, pointerId = 1, pointerType = 'mouse') {
+  control.dispatchEvent(pointerEvent('pointermove', { pointerId, pointerType, button: 0, clientX: x }));
+}
+function endSlider(control: HTMLButtonElement, type: 'pointerup' | 'pointercancel' | 'lostpointercapture' = 'pointerup', pointerId = 1) {
+  control.dispatchEvent(pointerEvent(type, { pointerId }));
+}
+
+const FLOW_PARAMETER = 'n1_param_flow';
+function sliderDefinitions(): readonly ShaderParamDefinition[] {
+  return [{ name: FLOW_PARAMETER, line: 1, type: 'f32', defaultValue: 0.5, control: 'slider', min: 0, max: 1 }];
+}
+function sliderLayout(): PaperLayout {
+  return {
+    definitions: sliderDefinitions(),
+    initialValues: (id) => ({ [FLOW_PARAMETER]: id === 'layer-2' ? 0.8 : 0.5 }),
+    normalize: (name, value) => name === FLOW_PARAMETER ? Math.fround(value as number) : value,
+  };
 }
 
 function colorEntry(name = COLOR_PARAMETER) {
@@ -203,9 +250,11 @@ test('remounts parameter controls and closes the nested color panel when Materia
   act(() => { paper.layers.add(); });
   expect(colorPopover()).toBeNull();
   expect(anyColorPopover()).toBeNull();
-  const changedControl = input('n1_param_size');
-  expect(changedControl.type).toBe('range');
-  expect(changedControl.value).toBe('2');
+  const changedControl = slider('n1_param_size')!;
+  expect(changedControl.getAttribute('role')).toBe('slider');
+  expect(changedControl.getAttribute('aria-valuemin')).toBe('0');
+  expect(changedControl.getAttribute('aria-valuemax')).toBe('10');
+  expect(changedControl.getAttribute('aria-valuenow')).toBe('2');
   expect(setParameter).not.toHaveBeenCalled();
 });
 
@@ -547,4 +596,359 @@ test('truncates long parameter names and keeps each numeric row on a single line
   const outputRect = output.getBoundingClientRect();
   expect(Math.abs(labelRect.top - outputRect.top)).toBeLessThan(labelRect.height);
   expect(numericInput.parentElement!.getBoundingClientRect().right).toBeLessThanOrEqual(popupElement.getBoundingClientRect().right + 1);
+});
+
+test('writes f32 slider changes through Math.fround without aborting a continuous multi-segment drag', () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 1);
+    moveSlider(control, rect.left + 2);
+    moveSlider(control, rect.left + 3);
+    endSlider(control);
+  });
+  // Every segment must survive the synchronous read-back, not just the first.
+  expect(write).toHaveBeenCalledTimes(3);
+  const stored = material.getParameterValues()[FLOW_PARAMETER] as number;
+  expect(stored).toBe(Math.fround(stored));
+  for (const [, value] of write.mock.calls) expect(value).toBe(Math.fround(value as number));
+  expect(Number(control.getAttribute('aria-valuenow'))).toBeCloseTo(stored, 4);
+});
+
+test('ends a slider drag when the active Layer changes and never writes through the old control', () => {
+  const paper = createPaper(2, sliderLayout());
+  const first = paper.layers.active;
+  const second = paper.layers.items[1];
+  const firstWrite = vi.spyOn(first.getBrushMaterial(), 'setParameter');
+  const secondWrite = vi.spyOn(second.getBrushMaterial(), 'setParameter');
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const oldControl = slider(FLOW_PARAMETER)!;
+  const oldRect = oldControl.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(oldControl, oldRect.left);
+    moveSlider(oldControl, oldRect.left + 20);
+  });
+  expect(firstWrite).toHaveBeenCalledOnce();
+
+  act(() => paper.layers.activate(second));
+  const newControl = slider(FLOW_PARAMETER)!;
+  expect(newControl).not.toBe(oldControl);
+  act(() => moveSlider(oldControl, oldRect.left + 40));
+  expect(firstWrite).toHaveBeenCalledOnce();
+  expect(secondWrite).not.toHaveBeenCalled();
+
+  const newRect = newControl.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(newControl, newRect.left);
+    moveSlider(newControl, newRect.left + 20);
+    endSlider(newControl);
+  });
+  expect(secondWrite).toHaveBeenCalledOnce();
+  expect(firstWrite).toHaveBeenCalledOnce();
+});
+
+test('ends a slider drag when the Material definitions change', () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  let currentDefinitions: readonly ShaderParamDefinition[] = sliderDefinitions();
+  vi.spyOn(material, 'getParameterDefinitions').mockImplementation(() => currentDefinitions);
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const oldControl = slider(FLOW_PARAMETER)!;
+  const oldRect = oldControl.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(oldControl, oldRect.left);
+    moveSlider(oldControl, oldRect.left + 20);
+  });
+  expect(write).toHaveBeenCalledOnce();
+
+  currentDefinitions = [...currentDefinitions];
+  act(() => { paper.layers.add(); });
+  const newControl = slider(FLOW_PARAMETER)!;
+  expect(newControl).not.toBe(oldControl);
+  act(() => moveSlider(oldControl, oldRect.left + 40));
+  expect(write).toHaveBeenCalledOnce();
+});
+
+test('ends a slider drag when the Material is replaced and cannot write through either target', () => {
+  const paper = createPaper(1, sliderLayout());
+  const originalWrite = vi.spyOn(paper.layers.active.getBrushMaterial(), 'setParameter');
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const oldControl = slider(FLOW_PARAMETER)!;
+  const oldRect = oldControl.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(oldControl, oldRect.left);
+    moveSlider(oldControl, oldRect.left + 20);
+  });
+  expect(originalWrite).toHaveBeenCalledOnce();
+
+  const replacementDefinitions = sliderDefinitions();
+  const replacementValues = Object.freeze({ [FLOW_PARAMETER]: 0.25 });
+  const replacementWrite = vi.fn();
+  const replacement: LayerBrushMaterial = {
+    getParameterDefinitions: () => replacementDefinitions,
+    getParameterValues: () => replacementValues,
+    setParameter: replacementWrite,
+  };
+  vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(replacement);
+  act(() => { paper.layers.add(); });
+  const newControl = slider(FLOW_PARAMETER)!;
+  expect(newControl).not.toBe(oldControl);
+
+  act(() => moveSlider(oldControl, oldRect.left + 40));
+  expect(replacementWrite).not.toHaveBeenCalled();
+  expect(originalWrite).toHaveBeenCalledOnce();
+});
+
+test('a target change inside beforeMutation blocks the stale slider write', () => {
+  const paper = createPaper(2, sliderLayout());
+  const oldWrite = vi.spyOn(paper.layers.active.getBrushMaterial(), 'setParameter');
+  const nextLayer = paper.layers.items[1];
+  const { root } = mount(paper, { beforeMutation: () => { paper.layers.activate(nextLayer); } });
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 20);
+    endSlider(control);
+  });
+  expect(oldWrite).not.toHaveBeenCalled();
+  expect(nextLayer.getBrushMaterial().getParameterValues()[FLOW_PARAMETER]).toBe(0.8);
+});
+
+test('a definitions change inside beforeMutation blocks the stale slider write', () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  let currentDefinitions: readonly ShaderParamDefinition[] = sliderDefinitions();
+  vi.spyOn(material, 'getParameterDefinitions').mockImplementation(() => currentDefinitions);
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper, { beforeMutation: () => { currentDefinitions = [...currentDefinitions]; } });
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 20);
+    endSlider(control);
+  });
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('closing the popover ends a slider drag and an immediate reopen never resumes it', async () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper);
+  const brush = trigger(root);
+  act(() => brush.click());
+  const popupElement = popup()!;
+  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 20);
+  });
+  expect(write).toHaveBeenCalledOnce();
+
+  act(() => brush.click());
+  expect(popup()).toBeNull();
+  expect(popupElement.isConnected).toBe(true);
+  // The exit animation keeps the control mounted; moves must read null and stop.
+  act(() => moveSlider(control, rect.left + 40));
+  expect(write).toHaveBeenCalledOnce();
+
+  act(() => brush.click());
+  expect(popup()).toBe(popupElement);
+  act(() => moveSlider(control, rect.left + 60));
+  expect(write).toHaveBeenCalledOnce();
+
+  const reopened = slider(FLOW_PARAMETER)!;
+  const reopenedRect = reopened.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(reopened, reopenedRect.left);
+    moveSlider(reopened, reopenedRect.left + 20);
+    endSlider(reopened);
+  });
+  expect(write).toHaveBeenCalledTimes(2);
+});
+
+test('an interaction lock ends a slider drag and blocks restarting it', () => {
+  let allowed = true;
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper, { canInteract: () => allowed });
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 20);
+  });
+  expect(write).toHaveBeenCalledOnce();
+
+  allowed = false;
+  act(() => moveSlider(control, rect.left + 40));
+  expect(write).toHaveBeenCalledOnce();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 60);
+    endSlider(control);
+  });
+  expect(write).toHaveBeenCalledOnce();
+});
+
+test('a missing or throwing current-value read leaves the slider inert without a fallback write', () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter');
+  const reads = vi.spyOn(material, 'getParameterValues');
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+
+  reads.mockReturnValue(Object.freeze({}));
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 40);
+    endSlider(control);
+  });
+  expect(write).not.toHaveBeenCalled();
+
+  reads.mockImplementation(() => { throw new Error('Material is no longer available'); });
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 40);
+    endSlider(control);
+  });
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('a rejected slider write ends the drag instead of retrying a stale value', () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter').mockImplementation(() => undefined);
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 20);
+    moveSlider(control, rect.left + 40);
+    moveSlider(control, rect.left + 60);
+    endSlider(control);
+  });
+  expect(write).toHaveBeenCalledOnce();
+  expect(material.getParameterValues()[FLOW_PARAMETER]).toBe(0.5);
+});
+
+test('a failing slider write reports in the existing popover error region', () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  vi.spyOn(material, 'setParameter').mockImplementation(() => { throw new Error('Material is no longer available'); });
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 20);
+    endSlider(control);
+  });
+  expect(popup()?.querySelector('[role="alert"]')?.textContent).toBe('Material is no longer available');
+});
+
+test('a replaced paper prop redirects reads and writes without touching the still-usable old paper', () => {
+  const paperA = createPaper(1, sliderLayout());
+  const paperB = createPaper(1, sliderLayout());
+  const materialA = paperA.layers.active.getBrushMaterial();
+  const materialB = paperB.layers.active.getBrushMaterial();
+  const writeA = vi.spyOn(materialA, 'setParameter');
+  const writeB = vi.spyOn(materialB, 'setParameter');
+  const { root } = mount(paperA);
+  act(() => trigger(root).click());
+  const oldControl = slider(FLOW_PARAMETER)!;
+  const oldRect = oldControl.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(oldControl, oldRect.left);
+    moveSlider(oldControl, oldRect.left + 20);
+  });
+  expect(writeA).toHaveBeenCalledOnce();
+  const valueAfterFirst = materialA.getParameterValues()[FLOW_PARAMETER];
+
+  act(() => { reactRoot!.render(<ControlledBrush paper={paperB} />); });
+  const newControl = slider(FLOW_PARAMETER)!;
+  expect(newControl).not.toBe(oldControl);
+  // Only the popover props changed; the old paper stays active and usable.
+  expect(paperA.layers.active.getBrushMaterial()).toBe(materialA);
+  act(() => moveSlider(oldControl, oldRect.left + 40));
+  expect(writeA).toHaveBeenCalledOnce();
+  expect(writeB).not.toHaveBeenCalled();
+
+  const newRect = newControl.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(newControl, newRect.left);
+    moveSlider(newControl, newRect.left + 20);
+    endSlider(newControl);
+  });
+  expect(writeB).toHaveBeenCalledOnce();
+  expect(writeA).toHaveBeenCalledOnce();
+  expect(materialA.getParameterValues()[FLOW_PARAMETER]).toBe(valueAfterFirst);
+
+  // Returning to the original paper starts a fresh lifecycle, not the old session.
+  act(() => { reactRoot!.render(<ControlledBrush paper={paperA} />); });
+  const reopened = slider(FLOW_PARAMETER)!;
+  const reopenedRect = reopened.getBoundingClientRect();
+  act(() => {
+    startSliderDrag(reopened, reopenedRect.left);
+    moveSlider(reopened, reopenedRect.left + 30);
+    endSlider(reopened);
+  });
+  expect(writeA).toHaveBeenCalledTimes(2);
+});
+
+test('a throwing target getter makes the slider inert instead of escaping to the event source', () => {
+  const paper = createPaper(1, sliderLayout());
+  const layer = paper.layers.active;
+  const material = layer.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper);
+  act(() => trigger(root).click());
+  const control = slider(FLOW_PARAMETER)!;
+  const rect = control.getBoundingClientRect();
+
+  const getBrushMaterial = vi.spyOn(layer, 'getBrushMaterial').mockImplementation(() => {
+    throw new Error('Layer is no longer available');
+  });
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 40);
+    endSlider(control);
+  });
+  expect(write).not.toHaveBeenCalled();
+  getBrushMaterial.mockRestore();
+
+  const getParameterDefinitions = vi.spyOn(material, 'getParameterDefinitions').mockImplementation(() => {
+    throw new Error('Material is no longer available');
+  });
+  act(() => {
+    startSliderDrag(control, rect.left);
+    moveSlider(control, rect.left + 40);
+    endSlider(control);
+  });
+  expect(write).not.toHaveBeenCalled();
+  getParameterDefinitions.mockRestore();
 });

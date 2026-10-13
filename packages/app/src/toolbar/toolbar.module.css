@@ -111,33 +111,11 @@
   overflow: visible;
 }
 
-.widthControl {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+/* Adapts the shared numeric control to the fixed-width Toolbar slot. */
+.contextSlot .widthControl {
   width: 100%;
   height: 36px;
-  box-sizing: border-box;
-  padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: transparent;
-  color: #555555;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  cursor: ew-resize;
-  user-select: none;
-  touch-action: none;
 }
-
-.widthControl svg { flex: none; }
-.widthControl span { min-width: 3ch; text-align: right; }
-.widthControl:hover { background: rgba(255, 255, 255, 0.5); color: #111111; }
-.widthControl:focus-visible { outline: 2px solid #6f7fc7; outline-offset: 1px; }
 
 .layerRail {
   position: absolute;
@@ -446,10 +424,11 @@
 
   .iconButton,
   .switchButton,
-  .contextSlot,
-  .widthControl {
+  .contextSlot {
     height: 40px;
   }
+
+  .contextSlot .widthControl { height: 40px; }
 
   .switchButton { font-size: 12px; letter-spacing: 0; }
 }

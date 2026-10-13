@@ -3,7 +3,7 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { SquarePenIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ShaderParamValue } from 'n1paper';
 
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './layer-rail';
@@ -58,20 +58,49 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
   const [error, setError] = useState('');
   useEffect(() => { setError(''); }, [paper, activeLayer, definitions]);
 
-  const changeParameter = (name: string, value: ShaderParamValue) => {
-    if (!open || !canInteract()) return;
-    setError('');
+  // A detached control may fire from a render that already ended, so the guard
+  // must observe the latest interaction context. Only context lives here; no
+  // business values are copied.
+  const interactionRef = useRef({ open, canInteract, paper, revision: panelKey });
+  // Layout timing invalidates a closed or retargeted popover before any event.
+  useLayoutEffect(() => { interactionRef.current = { open, canInteract, paper, revision: panelKey }; }, [open, canInteract, paper, panelKey]);
+
+  // A detached control must neither read nor write through a former target. The
+  // captured paper and revision must still match the latest popover context,
+  // which also prevents a target that left and returned from reviving an old
+  // lifecycle.
+  const isCurrentTarget = useCallback(() => {
+    const interaction = interactionRef.current;
+    if (!interaction.open || !interaction.canInteract()) return false;
+    if (interaction.paper !== paper || interaction.revision !== panelKey) return false;
+    if (snapshotRef.current?.revision !== panelKey) return false;
+    const currentLayer = paper.layers.active;
+    const currentMaterial = currentLayer.getBrushMaterial();
+    return currentLayer === activeLayer
+      && currentMaterial === material
+      && currentMaterial.getParameterDefinitions() === definitions;
+  }, [paper, panelKey, activeLayer, material, definitions]);
+
+  // Synchronous read of the captured target. It deliberately reads the Material
+  // instead of the possibly-stale values prop, and never falls back to a
+  // default or to a replaced target's data. The guard is inside the try so a
+  // throwing getter still fails closed.
+  const getCurrentValue = useCallback((name: string): ShaderParamValue | null => {
     try {
-      // A detached control must not write through a material from its former target.
-      const isCurrentTarget = () => {
-        const currentLayer = paper.layers.active;
-        const currentMaterial = currentLayer.getBrushMaterial();
-        return open && canInteract()
-          && currentLayer === activeLayer
-          && currentMaterial === material
-          && currentMaterial.getParameterDefinitions() === definitions;
-      };
+      if (!isCurrentTarget()) return null;
+      const value = material.getParameterValues()[name];
+      return value === undefined ? null : value;
+    } catch {
+      return null;
+    }
+  }, [isCurrentTarget, material]);
+
+  const changeParameter = (name: string, value: ShaderParamValue) => {
+    // The target check may itself read Material getters, so it stays inside the
+    // try and must never let an exception escape to the event source.
+    try {
       if (!isCurrentTarget()) return;
+      setError('');
       onBeforeMaterialMutation?.();
       if (!isCurrentTarget()) return;
       material.setParameter(name, value);
@@ -87,7 +116,7 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
         <PopoverPrimitive.Popup data-slot="brush-popover" className={`${styles.layerPopover} ${styles.brushPopover}`} aria-label="画笔面板">
           <PopoverPrimitive.Title className={styles.layerPopoverTitle}>画笔</PopoverPrimitive.Title>
           <div className={styles.shaderParamsViewport}>
-            <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} onChange={changeParameter} disabled={pending} parentOpen={open} />
+            <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} getCurrentValue={getCurrentValue} onChange={changeParameter} disabled={pending} parentOpen={open} />
           </div>
           <div className={styles.shaderActions}>
             <button

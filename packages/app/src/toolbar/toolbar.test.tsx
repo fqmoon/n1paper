@@ -884,7 +884,7 @@ test.each([360, 1024])('Brush parameters remain reachable without resizing the %
   expect(toolbar.getBoundingClientRect().width).toBe(before.width);
   expect(toolbar.getBoundingClientRect().height).toBe(before.height);
   for (const button of popup.querySelectorAll<HTMLButtonElement>('button')) expectHitTarget(button);
-  const slider = popup.querySelector<HTMLInputElement>('[type="range"]')!;
+  const slider = popup.querySelector<HTMLButtonElement>('button[role="slider"]')!;
   expect(slider).not.toBeNull();
   expectHitTarget(slider);
   const rect = popup.getBoundingClientRect();
