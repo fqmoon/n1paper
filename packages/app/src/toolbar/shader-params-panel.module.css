@@ -61,6 +61,7 @@
 .colorClose:hover:not(:disabled) { background: var(--control-quiet-bg); }
 .colorTrigger:disabled { cursor: not-allowed; }
 .colorSwatch {
+  position: relative;
   flex: none;
   width: 1.5rem;
   height: 1.5rem;
@@ -71,7 +72,9 @@
   background-image: conic-gradient(#ddd 25%, transparent 0 50%, #ddd 0 75%, transparent 0);
   background-size: 0.75rem 0.75rem;
 }
-.colorSwatch > span { display: block; width: 100%; height: 100%; }
+.colorSwatch > span { position: absolute; inset: 0; }
+.colorSwatch > span:first-child { clip-path: polygon(0 0, 100% 0, 0 100%); }
+.colorSwatch > span:last-child { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .colorPositioner { z-index: 450; outline: none; }
 .colorPopover {
   box-sizing: border-box;

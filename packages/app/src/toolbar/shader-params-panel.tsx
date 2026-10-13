@@ -195,6 +195,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
     }}>
       <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
+          <span style={{ backgroundColor: value.slice(0, 7) }} />
           <span style={{ backgroundColor: value }} />
         </span>
       </PopoverPrimitive.Trigger>

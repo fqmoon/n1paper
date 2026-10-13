@@ -247,21 +247,38 @@ test.each([
   expect(openColor(container, 'n1_param_picker')).not.toBeNull();
 });
 
-test('color entry displays RGBA and follows value updates without closing its popup', () => {
-  const props = { definitions: [definitions[6]], values: { n1_param_picker: '#65432100' }, onChange: vi.fn(), getCurrentValue: () => '#65432100' };
+test.each(['n1_param_hex', 'n1_param_picker'])('color entry %s displays opaque and alpha diagonal halves and updates without closing its popup', (name) => {
+  const props = { definitions: definitions.filter((definition) => definition.name === name), values: { [name]: '#65432100' }, onChange: vi.fn(), getCurrentValue: () => '#65432100' };
   const container = render(props);
-  const entry = container.querySelector<HTMLButtonElement>('[aria-label="编辑 picker"]')!;
-  const popup = openColor(container, 'n1_param_picker');
-  const initialSwatch = document.createElement('span');
-  initialSwatch.style.backgroundColor = '#65432100';
-  expect(entry.querySelector<HTMLElement>('[aria-hidden] > span')!.style.backgroundColor).toBe(initialSwatch.style.backgroundColor);
-  act(() => root!.render(<ShaderParamsPanel {...props} values={{ n1_param_picker: '#12345680' }} />));
-  expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBe(popup);
-  expect(popup.querySelector<HTMLInputElement>('input[aria-label="picker HEX"]')!.value).toBe('#12345680');
-  const updatedSwatch = document.createElement('span');
-  updatedSwatch.style.backgroundColor = '#12345680';
-  expect(entry.querySelector<HTMLElement>('[aria-hidden] > span')!.style.backgroundColor).toBe(updatedSwatch.style.backgroundColor);
-  expect(entry.querySelector<HTMLElement>('[aria-hidden]')!.style.borderColor).toBe('rgb(18, 52, 86)');
+  const entry = inputFor<HTMLButtonElement>(container, name)!;
+  const popup = openColor(container, name);
+  const swatch = entry.querySelector<HTMLElement>('[aria-hidden]')!;
+  const halves = [...swatch.children] as HTMLElement[];
+  expect(halves).toHaveLength(2);
+  expect(getComputedStyle(swatch).backgroundImage).toContain('conic-gradient');
+  for (const value of ['#65432100', '#12345680', '#123456FF']) {
+    act(() => root!.render(<ShaderParamsPanel {...props} values={{ [name]: value }} />));
+    expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBe(popup);
+    expect(popup.querySelector<HTMLInputElement>(`input[aria-label="${tail(name)} HEX"]`)!.value).toBe(value);
+    const expected = document.createElement('span');
+    expected.style.backgroundColor = value.slice(0, 7);
+    expect(getComputedStyle(halves[0]).backgroundColor).toBe(expected.style.backgroundColor);
+    expected.style.backgroundColor = value;
+    expect(getComputedStyle(halves[1]).backgroundColor).toBe(expected.style.backgroundColor);
+    expect(swatch.style.borderColor).toBe(halves[0].style.backgroundColor);
+    expect(getComputedStyle(halves[0]).clipPath).toBe('polygon(0px 0px, 100% 0px, 0px 100%)');
+    expect(getComputedStyle(halves[1]).clipPath).toBe('polygon(100% 0px, 100% 100%, 0px 100%)');
+    const opaque = halves[0].getBoundingClientRect();
+    const alpha = halves[1].getBoundingClientRect();
+    expect(opaque.width).toBeGreaterThan(0);
+    expect(opaque.width).toBeCloseTo(swatch.clientWidth);
+    expect(alpha.width).toBeCloseTo(opaque.width);
+    expect(alpha.left).toBeCloseTo(opaque.left);
+    expect(alpha.top).toBeCloseTo(opaque.top);
+    expect(opaque.height).toBe(swatch.clientHeight);
+    expect(alpha.height).toBe(opaque.height);
+  }
+  expect(props.onChange).not.toHaveBeenCalled();
 });
 
 test('submits explicit opaque alpha when the picker reaches full opacity', () => {
