@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { XIcon } from 'lucide-react';
 import { useEffect, useId, useState, type ChangeEvent } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
@@ -12,6 +14,7 @@ export interface ShaderParamsPanelProps {
   values: Readonly<Record<string, ShaderParamValue>>;
   onChange(name: string, value: ShaderParamValue): void;
   disabled?: boolean;
+  parentOpen?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -151,7 +154,60 @@ function NumericParameter({ definition, value, controlId, disabled, onChange }: 
   </>;
 }
 
-export function ShaderParamsPanel({ definitions, values, onChange, disabled = false }: ShaderParamsPanelProps) {
+interface ColorParameterProps {
+  definition: Extract<ShaderParamDefinition, { type: 'color' }>;
+  value: string;
+  controlId: string;
+  disabled: boolean;
+  parentOpen: boolean;
+  onChange(name: string, value: string): void;
+}
+
+function ColorParameter({ definition, value, controlId, disabled, parentOpen, onChange }: ColorParameterProps) {
+  const changeColor = (color: string) => {
+    if (parentOpen && !disabled) onChange(definition.name, normalizeControlColor(color));
+  };
+  return <div className={styles.colorParameter} role="group" aria-label={definition.name}>
+    {/* Keep the entry during parent exit, but reset the nested popup on close or lock. */}
+    <PopoverPrimitive.Root key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
+      if (open && (!parentOpen || disabled)) details.cancel();
+    }}>
+      <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${definition.name}`}>
+        <span className={styles.label}>{definition.name}</span>
+        <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
+          <span style={{ backgroundColor: value }} />
+        </span>
+      </PopoverPrimitive.Trigger>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Positioner className={styles.colorPositioner} side="top" align="start" sideOffset={12}>
+          <PopoverPrimitive.Popup data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${definition.name} 颜色面板`}>
+            <div className={styles.colorHeader}>
+              <PopoverPrimitive.Title className={styles.colorTitle}>{definition.name}</PopoverPrimitive.Title>
+              <PopoverPrimitive.Close className={styles.colorClose} aria-label={`关闭 ${definition.name} 颜色面板`}>
+                <XIcon size={16} aria-hidden="true" />
+              </PopoverPrimitive.Close>
+            </div>
+            <div className={styles.colorControl} role="group" aria-label={`${definition.name} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
+              {definition.control === 'picker' && <HexAlphaColorPicker
+                className={styles.picker}
+                color={value}
+                onChange={changeColor}
+                onPointerDown={(event) => {
+                  // Preserve pointerup/click during drags that leave this portal/control.
+                  if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+              />}
+              <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
+              <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${definition.name} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
+            </div>
+          </PopoverPrimitive.Popup>
+        </PopoverPrimitive.Positioner>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
+  </div>;
+}
+
+export function ShaderParamsPanel({ definitions, values, onChange, disabled = false, parentOpen = true }: ShaderParamsPanelProps) {
   const id = useId();
   const usable: ShaderParamDefinition[] = [];
   const seen = new Set<string>();
@@ -178,19 +234,7 @@ export function ShaderParamsPanel({ definitions, values, onChange, disabled = fa
         {label}
         <input className={styles.boolean} id={controlId} type="checkbox" role={definition.control === 'switch' ? 'switch' : undefined} checked={value as boolean} disabled={disabled} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
-      if (definition.type === 'color') return <div className={styles.colorParameter} key={definition.name} role="group" aria-label={definition.name}>
-        {label}
-        {definition.control === 'picker' && <HexAlphaColorPicker
-          className={styles.picker}
-          color={value as string}
-          onChange={(color) => onChange(definition.name, normalizeControlColor(color))}
-          onPointerDown={(event) => {
-            // Preserve pointerup/click during drags that leave this portal/control.
-            if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-        />}
-        <HexColorInput id={controlId} className={styles.colorInput} aria-label={`${definition.name} HEX`} color={value as string} onChange={(color) => onChange(definition.name, normalizeControlColor(color))} alpha prefixed disabled={disabled} />
-      </div>;
+      if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
       return <div className={styles.parameterRow} key={definition.name}>
         {label}
         <NumericParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled} onChange={onChange} />

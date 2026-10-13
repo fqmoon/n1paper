@@ -40,6 +40,13 @@ function inputFor(container: HTMLElement, name: string) {
   const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === name);
   return label ? container.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`) : null;
 }
+function openColor(container: HTMLElement, name: string) {
+  act(() => container.querySelector<HTMLButtonElement>(`[aria-label="编辑 ${name}"]`)!.click());
+  return document.querySelector<HTMLElement>(`[data-slot="shader-color-popover"][data-open][aria-label="${name} 颜色面板"]`)!;
+}
+function closeColor(name: string) {
+  act(() => document.querySelector<HTMLButtonElement>(`[aria-label="关闭 ${name} 颜色面板"]`)!.click());
+}
 function inputValue(input: HTMLInputElement, value: string) {
   act(() => {
     input.focus();
@@ -62,17 +69,25 @@ test('renders distinct numeric, slider, switch, hex-only, and picker controls wi
   expect(container.querySelector('input[type="range"]')?.getAttribute('min')).toBe('0');
   expect(container.querySelector('[role="switch"]')).not.toBeNull();
 
-  const hexGroup = container.querySelector<HTMLElement>('[role="group"][aria-label="n1_param_hex"]')!;
-  expect(hexGroup.querySelector('.react-colorful')).toBeNull();
-  expect(hexGroup.querySelector('input[aria-label="n1_param_hex HEX"]')).not.toBeNull();
-  const pickerGroup = container.querySelector<HTMLElement>('[role="group"][aria-label="n1_param_picker"]')!;
-  expect(pickerGroup.querySelector('.react-colorful')).not.toBeNull();
-  expect(pickerGroup.querySelector('input[aria-label="n1_param_picker HEX"]')).not.toBeNull();
-  expect(pickerGroup.querySelector('[role="slider"][aria-label="Alpha"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="编辑 n1_param_hex"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="编辑 n1_param_picker"]')).not.toBeNull();
+  expect(container.querySelector('.react-colorful')).toBeNull();
+  expect(document.querySelector('[data-slot="shader-color-popover"]')).toBeNull();
 
-  const labelTargets = [...container.querySelectorAll<HTMLLabelElement>('label')].map((label) => label.htmlFor);
+  const hexPopup = openColor(container, 'n1_param_hex');
+  expect(container.contains(hexPopup)).toBe(false);
+  expect(hexPopup.querySelector('.react-colorful')).toBeNull();
+  expect(hexPopup.querySelector('input[aria-label="n1_param_hex HEX"]')).not.toBeNull();
+  closeColor('n1_param_hex');
+  const pickerPopup = openColor(container, 'n1_param_picker');
+  expect(container.contains(pickerPopup)).toBe(false);
+  expect(pickerPopup.querySelector('.react-colorful')).not.toBeNull();
+  expect(pickerPopup.querySelector('input[aria-label="n1_param_picker HEX"]')).not.toBeNull();
+  expect(pickerPopup.querySelector('[role="slider"][aria-label="Alpha"]')).not.toBeNull();
+
+  const labelTargets = [...document.querySelectorAll<HTMLLabelElement>('label')].map((label) => label.htmlFor);
   expect(new Set(labelTargets).size).toBe(labelTargets.length);
-  expect(labelTargets.every((target) => container.querySelector(`#${CSS.escape(target)}`))).toBe(true);
+  expect(labelTargets.every((target) => document.getElementById(target))).toBe(true);
 });
 
 test('renders an empty state and safely ignores malformed, duplicate, or non-custom definitions', () => {
@@ -165,15 +180,56 @@ test.each([
   const onChange = vi.fn();
   const container = render({ definitions, values, onChange });
   for (const name of ['n1_param_hex', 'n1_param_picker']) {
-    inputValue(inputFor(container, name)!, input);
+    const popup = openColor(container, name);
+    inputValue(popup.querySelector<HTMLInputElement>(`input[aria-label="${name} HEX"]`)!, input);
     expect(onChange).toHaveBeenLastCalledWith(name, expected);
+    closeColor(name);
   }
+});
+
+test.each([
+  { parentOpen: false },
+  { disabled: true },
+])('resets the color popup and prevents reopening when unavailable: %j', (unavailable) => {
+  const onChange = vi.fn();
+  const props = { definitions: [definitions[6]], values, onChange };
+  const container = render(props);
+  openColor(container, 'n1_param_picker');
+  expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).not.toBeNull();
+
+  act(() => root!.render(<ShaderParamsPanel {...props} {...unavailable} />));
+  expect(document.querySelector('[data-slot="shader-color-popover"]')).toBeNull();
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="编辑 n1_param_picker"]')!.click());
+  expect(document.querySelector('[data-slot="shader-color-popover"]')).toBeNull();
+  expect(onChange).not.toHaveBeenCalled();
+
+  act(() => root!.render(<ShaderParamsPanel {...props} />));
+  expect(document.querySelector('[data-slot="shader-color-popover"]')).toBeNull();
+  expect(openColor(container, 'n1_param_picker')).not.toBeNull();
+});
+
+test('color entry displays RGBA and follows value updates without closing its popup', () => {
+  const props = { definitions: [definitions[6]], values: { n1_param_picker: '#65432100' }, onChange: vi.fn() };
+  const container = render(props);
+  const entry = container.querySelector<HTMLButtonElement>('[aria-label="编辑 n1_param_picker"]')!;
+  const popup = openColor(container, 'n1_param_picker');
+  const initialSwatch = document.createElement('span');
+  initialSwatch.style.backgroundColor = '#65432100';
+  expect(entry.querySelector<HTMLElement>('[aria-hidden] > span')!.style.backgroundColor).toBe(initialSwatch.style.backgroundColor);
+  act(() => root!.render(<ShaderParamsPanel {...props} values={{ n1_param_picker: '#12345680' }} />));
+  expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBe(popup);
+  expect(popup.querySelector<HTMLInputElement>('input[aria-label="n1_param_picker HEX"]')!.value).toBe('#12345680');
+  const updatedSwatch = document.createElement('span');
+  updatedSwatch.style.backgroundColor = '#12345680';
+  expect(entry.querySelector<HTMLElement>('[aria-hidden] > span')!.style.backgroundColor).toBe(updatedSwatch.style.backgroundColor);
+  expect(entry.querySelector<HTMLElement>('[aria-hidden]')!.style.borderColor).toBe('rgb(18, 52, 86)');
 });
 
 test('submits explicit opaque alpha when the picker reaches full opacity', () => {
   const onChange = vi.fn();
   const container = render({ definitions: [definitions[6]], values: { n1_param_picker: '#65432180' }, onChange });
-  const alpha = container.querySelector<HTMLElement>('[role="slider"][aria-label="Alpha"]')!;
+  const popup = openColor(container, 'n1_param_picker');
+  const alpha = popup.querySelector<HTMLElement>('[role="slider"][aria-label="Alpha"]')!;
   for (let step = 0; step < 10; step++) {
     act(() => {
       alpha.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight', keyCode: 39 }));
@@ -184,7 +240,8 @@ test('submits explicit opaque alpha when the picker reaches full opacity', () =>
 
 test('captures primary pointer while manipulating the picker control', () => {
   const container = render({ definitions: [definitions[6]], values: { n1_param_picker: '#654321FF' }, onChange: vi.fn() });
-  const picker = container.querySelector<HTMLElement>('.react-colorful')!;
+  const popup = openColor(container, 'n1_param_picker');
+  const picker = popup.querySelector<HTMLElement>('.react-colorful')!;
   const capture = vi.spyOn(picker, 'setPointerCapture').mockImplementation(() => undefined);
   act(() => picker.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 9, button: 0, isPrimary: true })));
   expect(capture).toHaveBeenCalledWith(9);

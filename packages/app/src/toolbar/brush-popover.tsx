@@ -87,7 +87,7 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
         <PopoverPrimitive.Popup data-slot="brush-popover" className={styles.layerPopover} aria-label="画笔面板">
           <PopoverPrimitive.Title className={styles.layerPopoverTitle}>画笔</PopoverPrimitive.Title>
           <div className={styles.shaderParamsViewport}>
-            <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} onChange={changeParameter} disabled={pending} />
+            <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} onChange={changeParameter} disabled={pending} parentOpen={open} />
           </div>
           <div className={styles.shaderActions}>
             <button
