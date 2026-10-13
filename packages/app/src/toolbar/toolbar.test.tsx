@@ -536,7 +536,7 @@ test('opens the shared Shader template library from the Layer Params header and 
   expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).toBeNull();
 });
 
-test('opens the active Layer Shader Editor from the Layer Params header and closes the panel first', () => {
+test('opens the active Layer Shader Editor from the effect actions and closes the panel first', () => {
   const callbacks = createToolbar();
   const draw = document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!;
 
@@ -562,6 +562,7 @@ test('shares popup appearance and the header divider with Eraser and Layer popov
   const appearance = (element: HTMLElement) => {
     const style = getComputedStyle(element);
     return {
+      width: style.width,
       background: style.backgroundColor,
       border: style.border,
       radius: style.borderRadius,
@@ -589,19 +590,24 @@ test('shares popup appearance and the header divider with Eraser and Layer popov
   const header = params.querySelector<HTMLElement>(`.${styles.layerParamsHeader}`)!;
   const divider = params.querySelector<HTMLElement>(`.${styles.layerPopoverDivider}`)!;
   expect(header.nextElementSibling).toBe(divider);
-  expect(divider.nextElementSibling?.classList.contains(styles.shaderParamsViewport)).toBe(true);
+  const title = params.querySelector<HTMLElement>(`.${styles.layerParamsTitle}`)!;
+  const actions = params.querySelector<HTMLElement>(`.${styles.layerParamsActions}`)!;
+  expect(header.contains(title)).toBe(true);
+  expect(title.textContent).toBe('渲染效果');
+  expect(divider.nextElementSibling).toBe(actions);
+  expect(actions.nextElementSibling?.classList.contains(styles.shaderParamsViewport)).toBe(true);
   expect(getComputedStyle(divider).backgroundColor).toBe(expectedDividerColor);
   expect(getComputedStyle(divider).height).toBe(expectedDividerHeight);
   expect(Math.abs(divider.getBoundingClientRect().width - params.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('renders the Layer Params header entries as icon-only accessible controls that respect the interaction lock', () => {
+test('renders template and icon-only editor actions as accessible controls that respect the interaction lock', () => {
   const callbacks = createToolbar();
   act(() => document.querySelector<HTMLButtonElement>('button[aria-label="画笔"]')!.click());
   const templateButton = document.querySelector<HTMLButtonElement>('button[aria-label="打开模板库"]')!;
   const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="打开 Shader Editor"]')!;
 
-  expect(templateButton.textContent?.trim()).toBe('');
+  expect(templateButton.textContent?.trim()).toBe('模板库');
   expect(editButton.textContent?.trim()).toBe('');
   expect(templateButton.title).toBe('打开模板库');
   expect(editButton.title).toBe('打开 Shader Editor');

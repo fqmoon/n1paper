@@ -114,41 +114,42 @@ export function LayerParamsPopover({ paper, children, open, onOpenChange, canInt
     {children}
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="top" align="center" sideOffset={12}>
-        <PopoverPrimitive.Popup data-slot="layer-params-popover" className={`${styles.layerPopover} ${styles.layerParamsPopover}`} aria-label="图层参数">
+        <PopoverPrimitive.Popup data-slot="layer-params-popover" className={`${styles.layerPopover} ${styles.layerParamsPopover}`} aria-label="渲染效果">
           <div className={styles.layerParamsHeader}>
-            <PopoverPrimitive.Title className={styles.layerParamsTitle}>图层参数</PopoverPrimitive.Title>
-            <div className={styles.layerParamsActions}>
-              <Button
-                size="icon"
-                variant="ghost"
-                type="button"
-                aria-label="打开模板库"
-                title="打开模板库"
-                disabled={pending}
-                onClick={() => {
-                  onOpenChange(false);
-                  onOpenTemplateLibrary?.();
-                }}
-              >
-                <LibraryBig aria-hidden="true" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                type="button"
-                aria-label="打开 Shader Editor"
-                title="打开 Shader Editor"
-                disabled={pending}
-                onClick={() => {
-                  onOpenChange(false);
-                  onEditShader?.();
-                }}
-              >
-                <SquarePenIcon aria-hidden="true" />
-              </Button>
-            </div>
+            <PopoverPrimitive.Title className={styles.layerParamsTitle}>渲染效果</PopoverPrimitive.Title>
           </div>
           <div className={styles.layerPopoverDivider} aria-hidden="true" />
+          <div className={styles.layerParamsActions}>
+            <Button
+              variant="outline"
+              type="button"
+              aria-label="打开模板库"
+              title="打开模板库"
+              disabled={pending}
+              onClick={() => {
+                onOpenChange(false);
+                onOpenTemplateLibrary?.();
+              }}
+            >
+              <LibraryBig aria-hidden="true" />
+              模板库
+            </Button>
+            <Button
+              className={styles.layerParamsEditorAction}
+              size="icon"
+              variant="outline"
+              type="button"
+              aria-label="打开 Shader Editor"
+              title="打开 Shader Editor"
+              disabled={pending}
+              onClick={() => {
+                onOpenChange(false);
+                onEditShader?.();
+              }}
+            >
+              <SquarePenIcon aria-hidden="true" />
+            </Button>
+          </div>
           <div className={styles.shaderParamsViewport}>
             <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} getCurrentValue={getCurrentValue} onChange={changeParameter} disabled={pending} parentOpen={open} />
           </div>

@@ -297,9 +297,31 @@ test.each([320, 640])('keeps only parameters scrollable with a fixed header and 
   const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
   const header = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsHeader}`)!;
   const divider = popupElement.querySelector<HTMLElement>(`.${styles.layerPopoverDivider}`)!;
+  const title = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsTitle}`)!;
+  const actions = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsActions}`)!;
+  const templateButton = actions.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!;
+  const editorButton = actions.querySelector<HTMLButtonElement>('[aria-label="打开 Shader Editor"]')!;
+  expect(title.textContent).toBe('渲染效果');
+  expect(popupElement.getAttribute('aria-label')).toBe('渲染效果');
+  expect(templateButton.textContent).toBe('模板库');
+  expect(editorButton.textContent).toBe('');
+  const templateBounds = templateButton.getBoundingClientRect();
+  const editorBounds = editorButton.getBoundingClientRect();
+  expect(templateBounds.height).toBe(44);
+  expect(editorBounds.height).toBe(44);
+  expect(editorBounds.width).toBe(44);
+  expect(templateBounds.width).toBeGreaterThan(editorBounds.width);
+  expect(templateBounds.right).toBeLessThan(editorBounds.left);
+  expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(divider.getBoundingClientRect().top);
+  expect(divider.getBoundingClientRect().bottom).toBeLessThanOrEqual(templateBounds.top);
+  expect(editorBounds.bottom).toBeLessThanOrEqual(viewport.getBoundingClientRect().top);
+  expect(getComputedStyle(templateButton).backgroundColor).toBe(getComputedStyle(editorButton).backgroundColor);
+  expect(getComputedStyle(templateButton).border).toBe(getComputedStyle(editorButton).border);
+  expect(getComputedStyle(templateButton, '::after').content).toBe('none');
   const error = popupElement.querySelector<HTMLElement>('[role="alert"]')!;
   expect(error.textContent).toContain('Material write failed');
   expect(viewport.contains(header)).toBe(false);
+  expect(viewport.contains(actions)).toBe(false);
   expect(viewport.contains(error)).toBe(false);
   expect(getComputedStyle(popupElement).overflowY).toBe('hidden');
   expect(popupElement.scrollHeight).toBeLessThanOrEqual(popupElement.clientHeight + 1);
@@ -316,11 +338,15 @@ test.each([320, 640])('keeps only parameters scrollable with a fixed header and 
 
   const headerTop = header.getBoundingClientRect().top;
   const dividerTop = divider.getBoundingClientRect().top;
+  const titleTop = title.getBoundingClientRect().top;
+  const actionsTop = actions.getBoundingClientRect().top;
   const errorTop = error.getBoundingClientRect().top;
   viewport.scrollTop = viewport.scrollHeight;
   expect(viewport.scrollTop).toBeGreaterThan(0);
   expect(header.getBoundingClientRect().top).toBe(headerTop);
   expect(divider.getBoundingClientRect().top).toBe(dividerTop);
+  expect(title.getBoundingClientRect().top).toBe(titleTop);
+  expect(actions.getBoundingClientRect().top).toBe(actionsTop);
   expect(error.getBoundingClientRect().top).toBe(errorTop);
   openColorPanel();
   const inner = colorPopover()!;
@@ -567,16 +593,16 @@ test('a target change during beforeMutation blocks the stale color write', () =>
   expect(nextLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#000000FF');
 });
 
-test('widens the brush parameter panel to 22rem without horizontal overflow', async () => {
+test('keeps the brush parameter panel at 15rem without horizontal overflow', async () => {
   await page.viewport(800, 896);
   const { root } = mount();
   act(() => trigger(root).click());
   const popupElement = popup()!;
   await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
   // Assert on the rendered popup size rather than a specific CSS class name.
   const width = popupElement.getBoundingClientRect().width;
-  expect(width).toBeGreaterThan(15 * 16);
-  expect(Math.abs(width - 22 * 16)).toBeLessThanOrEqual(1);
+  expect(Math.abs(width - 15 * 16)).toBeLessThanOrEqual(1);
   const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
   expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
   expect(popupElement.scrollWidth).toBeLessThanOrEqual(popupElement.clientWidth + 1);
