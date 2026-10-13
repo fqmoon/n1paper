@@ -77,9 +77,6 @@ function renderSliders(sliderDefinitions: readonly ShaderParamDefinition[]) {
     rerender: (extra: Partial<PanelProps> = {}) => act(() => root!.render(<ShaderParamsPanel definitions={sliderDefinitions} values={current} getCurrentValue={getCurrentValue} onChange={onChange} {...extra} />)),
   };
 }
-function outputFor(input: HTMLInputElement) {
-  return input.parentElement?.querySelector<HTMLOutputElement>('output') ?? null;
-}
 function openColor(container: HTMLElement, name: string) {
   act(() => container.querySelector<HTMLButtonElement>(`[aria-label="编辑 ${tail(name)}"]`)!.click());
   return document.querySelector<HTMLElement>(`[data-slot="shader-color-popover"][data-open][aria-label="${tail(name)} 颜色面板"]`)!;
@@ -105,6 +102,7 @@ afterEach(async () => {
 
 test('renders distinct numeric, slider, switch, hex-only, and picker controls with unique label targets', () => {
   const container = render({ definitions, values, onChange: vi.fn() });
+  expect(container.querySelector('[role="group"][aria-label="Shader 参数"]')).not.toBeNull();
   expect(container.querySelectorAll('input[type="number"]')).toHaveLength(3);
   expect(container.querySelector('button[role="slider"]')?.getAttribute('aria-valuemin')).toBe('0');
   expect(container.querySelector('input[type="range"]')).toBeNull();
@@ -133,7 +131,7 @@ test('renders distinct numeric, slider, switch, hex-only, and picker controls wi
 
 test('renders an empty state and safely ignores malformed, duplicate, or non-custom definitions', () => {
   const empty = render({ definitions: [], values: {}, onChange: vi.fn() });
-  expect(empty.textContent).toContain('此画笔没有可调参数');
+  expect(empty.textContent).toContain('此 Shader 没有可调参数');
   act(() => root?.unmount());
   root = undefined;
   const malformed = [
@@ -306,8 +304,15 @@ test('shows the full tail after the n1_param_ prefix while keeping full names fo
 
   const entry = container.querySelector<HTMLButtonElement>('[aria-label="编辑 ink_color"]')!;
   expect(entry).not.toBeNull();
-  expect(entry.querySelector('span')?.textContent).toBe('ink_color');
-  expect(entry.getAttribute('title') ?? entry.querySelector('[title]')?.getAttribute('title')).toBe('ink_color');
+  // The name moved out of the button and is linked to it by the row label.
+  const colorLabel = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === 'ink_color')!;
+  expect(colorLabel).not.toBeUndefined();
+  expect(colorLabel.htmlFor).toBe(entry.id);
+  expect(colorLabel.getAttribute('title')).toBe('ink_color');
+  const entryTitle = entry.getAttribute('title') ?? '';
+  expect(entryTitle).toContain('ink_color');
+  expect(entryTitle.toLowerCase()).toContain('#112233ff');
+  expect((entry.getAttribute('aria-description') ?? '').toLowerCase()).toContain('#112233ff');
   const popup = openColor(container, inkColor.name);
   expect(popup.getAttribute('aria-label')).toBe('ink_color 颜色面板');
   expect(popup.textContent).toContain('ink_color');
@@ -519,6 +524,7 @@ test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('slider label and value st
   expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
   expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   expect(Math.abs((labelRect.top + labelRect.height / 2) - (controlRect.top + controlRect.height / 2))).toBeLessThan(1);
+  expect(Math.abs(row.getBoundingClientRect().right - controlRect.right)).toBeLessThanOrEqual(1);
   expect(controlRect.right).toBeLessThanOrEqual(panel.container.getBoundingClientRect().right + 1);
   expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   expect(slider.scrollWidth).toBeLessThanOrEqual(slider.clientWidth);
@@ -540,10 +546,75 @@ test('truncates long parameter names with ellipsis at a narrow width without wra
   expect(labelStyle.overflow).not.toBe('visible');
 
   const input = inputFor(container, longName)!;
-  const output = outputFor(input)!;
-  expect(getComputedStyle(output).whiteSpace).toBe('nowrap');
+  const row = input.parentElement!;
   const labelRect = label.getBoundingClientRect();
-  const outputRect = output.getBoundingClientRect();
-  expect(Math.abs(labelRect.top - outputRect.top)).toBeLessThan(labelRect.height);
-  expect(input.parentElement!.getBoundingClientRect().right).toBeLessThanOrEqual(container.getBoundingClientRect().right + 1);
+  const inputRect = input.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  expect(Math.abs((labelRect.top + labelRect.height / 2) - (inputRect.top + inputRect.height / 2))).toBeLessThan(1);
+  expect(Math.abs(rowRect.right - inputRect.right)).toBeLessThanOrEqual(1);
+  expect(inputRect.right).toBeLessThanOrEqual(container.getBoundingClientRect().right + 1);
+  expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test('keeps mixed parameter rows right-aligned, truncated and free of horizontal overflow at 360px', async () => {
+  await page.viewport(360, 640);
+  const longNumber = 'n1_param_layer_alpha_number_value_that_is_far_too_long_to_fit';
+  const longSlider = 'n1_param_layer_beta_slider_value_that_is_far_too_long_to_fit';
+  const longCheckbox = 'n1_param_layer_gamma_checkbox_value_that_is_far_too_long_to_fit';
+  const longSwitch = 'n1_param_layer_delta_switch_value_that_is_far_too_long_to_fit';
+  const longColor = 'n1_param_layer_epsilon_color_value_that_is_far_too_long_to_fit';
+  const longInvalid = 'n1_param_layer_zeta_invalid_value_that_is_far_too_long_to_fit';
+  const mixed = [
+    { name: longNumber, line: 1, type: 'f32', defaultValue: 1.5, control: 'number' },
+    { name: longSlider, line: 2, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
+    { name: longCheckbox, line: 3, type: 'bool', defaultValue: true, control: 'checkbox' },
+    { name: longSwitch, line: 4, type: 'bool', defaultValue: false, control: 'switch' },
+    { name: longColor, line: 5, type: 'color', defaultValue: '#123456FF', control: 'picker' },
+    { name: longInvalid, line: 6, type: 'f32', defaultValue: 1, control: 'number' },
+  ] as const;
+  // The last value is intentionally absent so the row renders the invalid state.
+  const mixedValues = {
+    [longNumber]: 1.5,
+    [longSlider]: 2,
+    [longCheckbox]: true,
+    [longSwitch]: false,
+    [longColor]: '#123456FF',
+  };
+  const container = render({ definitions: mixed, values: mixedValues, onChange: vi.fn() });
+
+  const panel = container.querySelector<HTMLElement>('[role="group"][aria-label="Shader 参数"]')!;
+  expect(panel).not.toBeNull();
+  expect(container.querySelectorAll('input[type="number"]')).toHaveLength(1);
+  expect(container.querySelectorAll('button[role="slider"]')).toHaveLength(1);
+  expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+  expect(container.querySelector(`[aria-label="编辑 ${tail(longColor)}"]`)).not.toBeNull();
+  expect(container.querySelector('[role="status"]')!.textContent).toContain('参数值不可用');
+
+  const rows = [...panel.children] as HTMLElement[];
+  expect(rows).toHaveLength(mixed.length);
+  const panelRect = panel.getBoundingClientRect();
+  const rightEdges: number[] = [];
+  for (const row of rows) {
+    const label = row.firstElementChild as HTMLElement;
+    const control = row.lastElementChild as HTMLElement;
+    const rowRect = row.getBoundingClientRect();
+    const controlRect = control.getBoundingClientRect();
+    const labelRect = label.getBoundingClientRect();
+
+    const labelStyle = getComputedStyle(label);
+    expect(labelStyle.whiteSpace).toBe('nowrap');
+    expect(labelStyle.textOverflow).toBe('ellipsis');
+    expect(labelStyle.overflow).not.toBe('visible');
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    expect(labelRect.right).toBeLessThanOrEqual(controlRect.left + 1);
+
+    expect(Math.abs(rowRect.right - controlRect.right)).toBeLessThanOrEqual(1);
+    expect(controlRect.right).toBeLessThanOrEqual(panelRect.right + 1);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    rightEdges.push(controlRect.right);
+  }
+  expect(Math.max(...rightEdges) - Math.min(...rightEdges)).toBeLessThanOrEqual(1);
+  expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+  expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });

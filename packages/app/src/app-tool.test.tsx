@@ -175,8 +175,8 @@ vi.mock('./toolbar/toolbar', () => ({
     activeTool,
     eraserPopoverOpen,
     onEraserPopoverOpenChange,
-    brushPopoverOpen,
-    onBrushPopoverOpenChange,
+    layerParamsPopoverOpen,
+    onLayerParamsPopoverOpenChange,
     eraserWidth,
     onEraserWidthChange,
     onBrushWidthChange,
@@ -185,17 +185,17 @@ vi.mock('./toolbar/toolbar', () => ({
     activeTool: ToolType;
     eraserPopoverOpen: boolean;
     onEraserPopoverOpenChange(open: boolean): void;
-    brushPopoverOpen: boolean;
-    onBrushPopoverOpenChange(open: boolean): void;
+    layerParamsPopoverOpen: boolean;
+    onLayerParamsPopoverOpenChange(open: boolean): void;
     eraserWidth: number;
     onEraserWidthChange(width: number): void;
     onBrushWidthChange(width: number): void;
     onSelectTool(tool: ToolType): void;
   }) => (
-    <div data-testid="toolbar" data-popover-open={String(brushPopoverOpen || eraserPopoverOpen)} data-active-tool={activeTool} data-eraser-width={eraserWidth}>
+    <div data-testid="toolbar" data-popover-open={String(layerParamsPopoverOpen || eraserPopoverOpen)} data-active-tool={activeTool} data-eraser-width={eraserWidth}>
       <button type="button" data-testid="open-eraser-popover" onClick={() => onEraserPopoverOpenChange(true)}>Open eraser popover</button>
-      <button type="button" data-testid="open-brush-popover" onClick={() => onBrushPopoverOpenChange(true)}>Open brush popover</button>
-      <button type="button" data-testid="close-brush-popover" onClick={() => onBrushPopoverOpenChange(false)}>Close brush popover</button>
+      <button type="button" data-testid="open-layer-params-popover" onClick={() => onLayerParamsPopoverOpenChange(true)}>Open layer params popover</button>
+      <button type="button" data-testid="close-layer-params-popover" onClick={() => onLayerParamsPopoverOpenChange(false)}>Close layer params popover</button>
       <button type="button" data-testid="select-draw" onClick={() => onSelectTool('draw')}>Draw</button>
       <button type="button" data-testid="select-erase" onClick={() => onSelectTool('erase')}>Erase</button>
       <button type="button" data-testid="set-brush-width" onClick={() => onBrushWidthChange(36)}>Set width</button>
@@ -365,7 +365,7 @@ function expectActiveTool(tool: ToolType) {
   if (toolbar) expect(toolbar.getAttribute('data-active-tool')).toBe(tool);
 }
 
-test.each(['layer', 'brush', 'eraser'].flatMap((panel) => ['touch', 'pen', 'mouse'].map((pointerType) => ({ panel, pointerType }))))('consumes the Canvas $pointerType press that closes the $panel Popover', async ({ panel, pointerType }) => {
+test.each(['layer', 'layer-params', 'eraser'].flatMap((panel) => ['touch', 'pen', 'mouse'].map((pointerType) => ({ panel, pointerType }))))('consumes the Canvas $pointerType press that closes the $panel Panel', async ({ panel, pointerType }) => {
   await renderReadyApp();
   const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
   const canvasInput = vi.fn();
@@ -556,13 +556,13 @@ test('keeps drawing tool state independent of brushes and Paper operations', asy
   expectActiveTool('erase');
 });
 
-test('closing Brush through Toolbar leaves the next Canvas press available', async () => {
+test('closing Layer Params through Toolbar leaves the next Canvas press available', async () => {
   await renderReadyApp();
   const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
   const canvasInput = vi.fn();
   canvas.addEventListener('pointerdown', canvasInput);
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-brush-popover"]')!.click());
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="close-brush-popover"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-layer-params-popover"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="close-layer-params-popover"]')!.click());
   const press = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'pen', pointerId: 9 });
   act(() => canvas.dispatchEvent(press));
   expect(press.defaultPrevented).toBe(false);

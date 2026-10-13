@@ -2,15 +2,16 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
-import { SquarePenIcon } from 'lucide-react';
+import { LibraryBig, SquarePenIcon } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ShaderParamValue } from 'n1paper';
 
+import { Button } from '../components/button/Button';
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './layer-rail';
 import { ShaderParamsPanel } from './shader-params-panel';
 import styles from './toolbar.module.css';
 
-interface BrushParametersSnapshot {
+interface LayerParametersSnapshot {
   readonly paper: LayerStripPaper;
   readonly layer: LayerStripLayer;
   readonly material: LayerBrushMaterial;
@@ -19,7 +20,7 @@ interface BrushParametersSnapshot {
   readonly revision: number;
 }
 
-export interface BrushPopoverProps {
+export interface LayerParamsPopoverProps {
   paper: LayerStripPaper;
   children: ReactNode;
   open: boolean;
@@ -30,7 +31,7 @@ export interface BrushPopoverProps {
   onOpenTemplateLibrary?(): void;
 }
 
-export function BrushPopover({ paper, children, open, onOpenChange, canInteract, onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary }: BrushPopoverProps) {
+export function LayerParamsPopover({ paper, children, open, onOpenChange, canInteract, onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary }: LayerParamsPopoverProps) {
   const subscribe = useCallback((notify: () => void) => {
     paper.addEventListener('contentchange', notify);
     paper.addEventListener('viewchange', notify);
@@ -39,8 +40,8 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
       paper.removeEventListener('viewchange', notify);
     };
   }, [paper]);
-  const snapshotRef = useRef<BrushParametersSnapshot | undefined>(undefined);
-  const getSnapshot = useCallback((): BrushParametersSnapshot => {
+  const snapshotRef = useRef<LayerParametersSnapshot | undefined>(undefined);
+  const getSnapshot = useCallback((): LayerParametersSnapshot => {
     const layer = paper.layers.active;
     const material = layer.getBrushMaterial();
     const definitions = material.getParameterDefinitions();
@@ -113,38 +114,45 @@ export function BrushPopover({ paper, children, open, onOpenChange, canInteract,
     {children}
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="top" align="center" sideOffset={12}>
-        <PopoverPrimitive.Popup data-slot="brush-popover" className={`${styles.layerPopover} ${styles.brushPopover}`} aria-label="画笔面板">
-          <PopoverPrimitive.Title className={styles.layerPopoverTitle}>画笔</PopoverPrimitive.Title>
+        <PopoverPrimitive.Popup data-slot="layer-params-popover" className={`${styles.layerPopover} ${styles.layerParamsPopover}`} aria-label="图层参数">
+          <div className={styles.layerParamsHeader}>
+            <PopoverPrimitive.Title className={styles.layerParamsTitle}>图层参数</PopoverPrimitive.Title>
+            <div className={styles.layerParamsActions}>
+              <Button
+                size="icon"
+                variant="ghost"
+                type="button"
+                aria-label="打开模板库"
+                title="打开模板库"
+                disabled={pending}
+                onClick={() => {
+                  onOpenChange(false);
+                  onOpenTemplateLibrary?.();
+                }}
+              >
+                <LibraryBig aria-hidden="true" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                type="button"
+                aria-label="打开 Shader Editor"
+                title="打开 Shader Editor"
+                disabled={pending}
+                onClick={() => {
+                  onOpenChange(false);
+                  onEditShader?.();
+                }}
+              >
+                <SquarePenIcon aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+          <div className={styles.layerPopoverDivider} aria-hidden="true" />
           <div className={styles.shaderParamsViewport}>
             <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} getCurrentValue={getCurrentValue} onChange={changeParameter} disabled={pending} parentOpen={open} />
           </div>
-          <div className={styles.shaderActions}>
-            <button
-              className={styles.shaderTemplateButton}
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                onOpenChange(false);
-                onOpenTemplateLibrary?.();
-              }}
-            >
-              模板库
-            </button>
-            <button
-              className={styles.shaderEditButton}
-              type="button"
-              aria-label="Edit WGSL"
-              title="Edit WGSL"
-              disabled={pending}
-              onClick={() => {
-                onOpenChange(false);
-                onEditShader?.();
-              }}
-            >
-              <SquarePenIcon size={16} aria-hidden="true" />
-            </button>
-          </div>
-          {error && <div className={styles.layerPopoverError} role="alert">{error}</div>}
+          {error && <div className={styles.layerParamsError} role="alert">{error}</div>}
         </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>

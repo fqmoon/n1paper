@@ -175,7 +175,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const openTemplateLibrary = useCallback(() => {
     if (!isPaperReady()) return;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    templateLibraryFocusRef.current = origin?.closest('[data-slot="brush-popover"]') ? brushTrigger() : origin;
+    templateLibraryFocusRef.current = origin?.closest('[data-slot="layer-params-popover"]') ? brushTrigger() : origin;
     setTemplateLibraryOpen(true);
   }, [isPaperReady, brushTrigger]);
 

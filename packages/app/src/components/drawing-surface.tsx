@@ -19,14 +19,14 @@ interface DrawingSurfaceProps {
   onEraserPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation(): void;
   onClearLayer(): void;
-  brushPopoverOpen: boolean;
-  onBrushPopoverOpenChange(open: boolean): void;
+  layerParamsPopoverOpen: boolean;
+  onLayerParamsPopoverOpenChange(open: boolean): void;
   onEditShader(): void;
   onOpenTemplateLibrary(): void;
 }
 
 /** Keep mounted across Paper transitions so the selected tool survives them. */
-export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract, onBeforeMaterialMutation, eraserPopoverOpen, onEraserPopoverOpenChange, onBeforeLayerMutation, onClearLayer, brushPopoverOpen, onBrushPopoverOpenChange, onEditShader, onOpenTemplateLibrary }, ref) {
+export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract, onBeforeMaterialMutation, eraserPopoverOpen, onEraserPopoverOpenChange, onBeforeLayerMutation, onClearLayer, layerParamsPopoverOpen, onLayerParamsPopoverOpenChange, onEditShader, onOpenTemplateLibrary }, ref) {
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [eraserWidth, setEraserWidth] = useState(() => new Brush().baseWidth * 1000);
   // WidthControl reads accepted writes synchronously, before React renders them.
@@ -49,8 +49,8 @@ export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfacePr
       onEraserPopoverOpenChange={onEraserPopoverOpenChange}
       onBeforeLayerMutation={onBeforeLayerMutation}
       onClearLayer={onClearLayer}
-      brushPopoverOpen={brushPopoverOpen}
-      onBrushPopoverOpenChange={onBrushPopoverOpenChange}
+      layerParamsPopoverOpen={layerParamsPopoverOpen}
+      onLayerParamsPopoverOpenChange={onLayerParamsPopoverOpenChange}
       canInteract={canInteract}
       onBeforeMaterialMutation={onBeforeMaterialMutation}
       onEditShader={onEditShader}

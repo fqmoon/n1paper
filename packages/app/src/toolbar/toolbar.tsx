@@ -10,7 +10,7 @@ import type { Brush, ToolType } from 'n1paper';
 import type { LayerStripPaper } from './layer-rail';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
-import { BrushPopover } from './brush-popover';
+import { LayerParamsPopover } from './layer-params-popover';
 import { EraserPopover } from './eraser-popover';
 
 /**
@@ -29,8 +29,8 @@ export interface ToolbarProps {
   onEraserPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation?(): void;
   onClearLayer?(): void;
-  brushPopoverOpen: boolean;
-  onBrushPopoverOpenChange(open: boolean): void;
+  layerParamsPopoverOpen: boolean;
+  onLayerParamsPopoverOpenChange(open: boolean): void;
   canInteract(): boolean;
   onBeforeMaterialMutation?(): void;
   onEditShader?(): void;
@@ -79,8 +79,8 @@ export function Toolbar({
   onEraserPopoverOpenChange,
   onBeforeLayerMutation,
   onClearLayer,
-  brushPopoverOpen,
-  onBrushPopoverOpenChange,
+  layerParamsPopoverOpen,
+  onLayerParamsPopoverOpenChange,
   canInteract,
   onBeforeMaterialMutation,
   onEditShader,
@@ -99,7 +99,7 @@ export function Toolbar({
   const activeLayerId = paper.layers.active.id;
   const eraserTriggerRef = useRef<HTMLButtonElement>(null);
   const EraserChevron = eraserPopoverOpen ? ChevronUp : ChevronDown;
-  const BrushChevron = brushPopoverOpen ? ChevronUp : ChevronDown;
+  const LayerParamsChevron = layerParamsPopoverOpen ? ChevronUp : ChevronDown;
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
@@ -115,7 +115,7 @@ export function Toolbar({
       <div className={styles.separator} aria-hidden="true" />
 
       <div className={styles.switchGroup} role="group" aria-label="绘图模式切换">
-        <BrushPopover paper={paper} open={brushPopoverOpen} onOpenChange={onBrushPopoverOpenChange} canInteract={canInteract} onBeforeMaterialMutation={onBeforeMaterialMutation} onEditShader={onEditShader} onOpenTemplateLibrary={onOpenTemplateLibrary}>
+        <LayerParamsPopover paper={paper} open={layerParamsPopoverOpen} onOpenChange={onLayerParamsPopoverOpenChange} canInteract={canInteract} onBeforeMaterialMutation={onBeforeMaterialMutation} onEditShader={onEditShader} onOpenTemplateLibrary={onOpenTemplateLibrary}>
           <PopoverPrimitive.Trigger
             className={clsx(styles.switchButton, activeTool === 'draw' && styles.switchActive)}
             type="button"
@@ -133,9 +133,9 @@ export function Toolbar({
             }}
           >
             <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
-            <BrushChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
+            <LayerParamsChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
           </PopoverPrimitive.Trigger>
-        </BrushPopover>
+        </LayerParamsPopover>
         <EraserPopover paper={paper} open={eraserPopoverOpen} onOpenChange={onEraserPopoverOpenChange} canInteract={canInteract} triggerRef={eraserTriggerRef} onBeforeLayerMutation={onBeforeLayerMutation} onClearLayer={onClearLayer}>
           <PopoverPrimitive.Trigger
             ref={eraserTriggerRef}
@@ -148,7 +148,7 @@ export function Toolbar({
               if (!canInteract() || activeTool !== 'erase') {
                 event.preventBaseUIHandler();
                 if (canInteract()) {
-                  onBrushPopoverOpenChange(false);
+                  onLayerParamsPopoverOpenChange(false);
                   onSelectTool('erase');
                 }
               }

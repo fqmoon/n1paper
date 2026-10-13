@@ -28,7 +28,7 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
   canvas, onCanvasReady, paper, paperLoadState, deviceLost, inputRef,
   resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary,
 }: PaperDrawingRegionProps) {
-  const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'brush' | 'eraser' | null>(null);
+  const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'layer-params' | 'eraser' | null>(null);
   useEffect(() => { setOpenToolPopover(null); }, [paper, paperLoadState, deviceLost]);
   useEffect(() => {
     if (!canvas || !openToolPopover) return;
@@ -55,8 +55,8 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       onEraserPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'eraser' : current === 'eraser' ? null : current)}
       onBeforeLayerMutation={endActiveStroke}
       onClearLayer={() => { paper?.clearLayer(); }}
-      brushPopoverOpen={openToolPopover === 'brush'}
-      onBrushPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'brush' : current === 'brush' ? null : current)}
+      layerParamsPopoverOpen={openToolPopover === 'layer-params'}
+      onLayerParamsPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer-params' : current === 'layer-params' ? null : current)}
       onEditShader={onEditShader}
       onOpenTemplateLibrary={onOpenTemplateLibrary}
     />

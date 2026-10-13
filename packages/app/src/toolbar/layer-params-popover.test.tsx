@@ -12,7 +12,7 @@ import '../style.css';
 import { OverlayStackProvider } from '../components/dialog/OverlayStack';
 
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './layer-rail';
-import { BrushPopover } from './brush-popover';
+import { LayerParamsPopover } from './layer-params-popover';
 import styles from './toolbar.module.css';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,21 +82,21 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
   return paper;
 }
 
-function ControlledBrush({ paper, canInteract = () => true, beforeMutation }: { paper: LayerStripPaper; canInteract?: () => boolean; beforeMutation?: () => void }) {
+function ControlledLayerParams({ paper, canInteract = () => true, beforeMutation }: { paper: LayerStripPaper; canInteract?: () => boolean; beforeMutation?: () => void }) {
   const [open, setOpen] = useState(false);
-  return <OverlayStackProvider><BrushPopover paper={paper} open={open} onOpenChange={setOpen} canInteract={canInteract} onBeforeMaterialMutation={beforeMutation}>
+  return <OverlayStackProvider><LayerParamsPopover paper={paper} open={open} onOpenChange={setOpen} canInteract={canInteract} onBeforeMaterialMutation={beforeMutation}>
     <PopoverPrimitive.Trigger aria-label="画笔">画笔</PopoverPrimitive.Trigger>
-  </BrushPopover></OverlayStackProvider>;
+  </LayerParamsPopover></OverlayStackProvider>;
 }
 
 function mount(paper = createPaper(), options: { canInteract?: () => boolean; beforeMutation?: () => void } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
-  act(() => { reactRoot = createRoot(root); reactRoot.render(<ControlledBrush paper={paper} {...options} />); });
+  act(() => { reactRoot = createRoot(root); reactRoot.render(<ControlledLayerParams paper={paper} {...options} />); });
   return { paper, root };
 }
 function trigger(root: HTMLElement) { return root.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!; }
-function popup() { return document.querySelector<HTMLElement>('[data-slot="brush-popover"][data-open]'); }
+function popup() { return document.querySelector<HTMLElement>('[data-slot="layer-params-popover"][data-open]'); }
 // The UI shows only the tail after the shared n1_param_ prefix; data, ids and
 // writes keep the full parameter name.
 function tail(name: string) {
@@ -183,7 +183,8 @@ test('renders shader parameters and updates the active Material through guarded 
   act(() => trigger(root).click());
   expect(input('n1_param_size')).not.toBeNull();
   expect(colorEntry()).not.toBeNull();
-  expect(colorEntry()!.textContent).toContain(tail(COLOR_PARAMETER));
+  expect(colorEntry()!.textContent).toBe('');
+  expect(colorEntry()!.labels?.[0].textContent).toBe(tail(COLOR_PARAMETER));
   expect(input(`${COLOR_PARAMETER} HEX`)).toBeNull();
 
   openColorPanel();
@@ -269,8 +270,8 @@ test('reports material failures and clears errors when active target changes', (
   expect(popup()?.querySelector('[role="alert"]')).toBeNull();
 });
 
-test('bounds a many-parameter panel to a narrow viewport and portals the nested color panel without clipping', async () => {
-  await page.viewport(360, 640);
+test.each([320, 640])('keeps only parameters scrollable with a fixed header and error at 360 × %spx, and portals colors without clipping', async (height) => {
+  await page.viewport(360, height);
   const { paper, root } = mount();
   const panelDefinitions: ShaderParamDefinition[] = Array.from({ length: 24 }, (_, index) => ({
     name: `n1_param_value_${index}`,
@@ -286,22 +287,41 @@ test('bounds a many-parameter panel to a narrow viewport and portals the nested 
   const material: LayerBrushMaterial = {
     getParameterDefinitions: () => panelDefinitions,
     getParameterValues: () => panelValues,
-    setParameter: vi.fn(),
+    setParameter: vi.fn(() => { throw new Error(`Material write failed: ${'unavailable_target_'.repeat(12)}`); }),
   };
   vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(material);
   act(() => trigger(root).click());
   const popupElement = popup()!;
-  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  enter(input('n1_param_value_0'), '1');
+  await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
   const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
+  const header = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsHeader}`)!;
+  const divider = popupElement.querySelector<HTMLElement>(`.${styles.layerPopoverDivider}`)!;
+  const error = popupElement.querySelector<HTMLElement>('[role="alert"]')!;
+  expect(error.textContent).toContain('Material write failed');
+  expect(viewport.contains(header)).toBe(false);
+  expect(viewport.contains(error)).toBe(false);
+  expect(getComputedStyle(popupElement).overflowY).toBe('hidden');
+  expect(popupElement.scrollHeight).toBeLessThanOrEqual(popupElement.clientHeight + 1);
+  const popupBounds = popupElement.getBoundingClientRect();
+  expect(popupBounds.top).toBeGreaterThanOrEqual(0);
+  expect(popupBounds.bottom).toBeLessThanOrEqual(height);
   const bounds = viewport.getBoundingClientRect();
   expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
   expect(bounds.left).toBeGreaterThanOrEqual(0);
   expect(bounds.right).toBeLessThanOrEqual(360);
-  expect(bounds.bottom).toBeLessThanOrEqual(640);
+  expect(bounds.bottom).toBeLessThanOrEqual(height);
   expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
   expect(popupElement.scrollWidth).toBeLessThanOrEqual(popupElement.clientWidth + 1);
 
+  const headerTop = header.getBoundingClientRect().top;
+  const dividerTop = divider.getBoundingClientRect().top;
+  const errorTop = error.getBoundingClientRect().top;
   viewport.scrollTop = viewport.scrollHeight;
+  expect(viewport.scrollTop).toBeGreaterThan(0);
+  expect(header.getBoundingClientRect().top).toBe(headerTop);
+  expect(divider.getBoundingClientRect().top).toBe(dividerTop);
+  expect(error.getBoundingClientRect().top).toBe(errorTop);
   openColorPanel();
   const inner = colorPopover()!;
   expect(viewport.contains(inner)).toBe(false);
@@ -310,41 +330,41 @@ test('bounds a many-parameter panel to a narrow viewport and portals the nested 
   expect(innerBounds.left).toBeGreaterThanOrEqual(0);
   expect(innerBounds.right).toBeLessThanOrEqual(360);
   expect(innerBounds.top).toBeGreaterThanOrEqual(0);
-  expect(innerBounds.bottom).toBeLessThanOrEqual(640);
+  expect(innerBounds.bottom).toBeLessThanOrEqual(height);
 });
 
-test('keeps the empty-parameter view accessible and template/editor actions available', () => {
+test.each([{ definitions: [] }, { definitions: [null, { name: 'not_custom' }] }])('keeps an empty or malformed parameter view accessible and template/editor actions available: %j', ({ definitions: rawDefinitions }) => {
   const { paper, root } = mount();
   const layer = paper.layers.active;
-  const emptyDefinitions: readonly ShaderParamDefinition[] = [];
+  const emptyDefinitions = rawDefinitions as unknown as readonly ShaderParamDefinition[];
   const emptyValues: Readonly<Record<string, ShaderParamValue>> = {};
   const material: LayerBrushMaterial = { getParameterDefinitions: () => emptyDefinitions, getParameterValues: () => emptyValues, setParameter: vi.fn() };
   vi.spyOn(layer, 'getBrushMaterial').mockReturnValue(material);
   const openTemplate = vi.fn();
   const openEditor = vi.fn();
-  act(() => reactRoot!.render(<OverlayStackProvider><BrushPopover paper={paper} open onOpenChange={vi.fn()} canInteract={() => true} onOpenTemplateLibrary={openTemplate} onEditShader={openEditor}>
+  act(() => reactRoot!.render(<OverlayStackProvider><LayerParamsPopover paper={paper} open onOpenChange={vi.fn()} canInteract={() => true} onOpenTemplateLibrary={openTemplate} onEditShader={openEditor}>
     <PopoverPrimitive.Trigger aria-label="画笔">画笔</PopoverPrimitive.Trigger>
-  </BrushPopover></OverlayStackProvider>));
-  expect(popup()?.textContent).toContain('此画笔没有可调参数');
-  act(() => document.querySelector<HTMLButtonElement>(`.${styles.shaderTemplateButton}`)!.click());
+  </LayerParamsPopover></OverlayStackProvider>));
+  expect(popup()?.textContent).toContain('此 Shader 没有可调参数');
+  act(() => popup()!.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!.click());
   expect(openTemplate).toHaveBeenCalledOnce();
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Edit WGSL"]')!.click());
+  act(() => popup()!.querySelector<HTMLButtonElement>('[aria-label="打开 Shader Editor"]')!.click());
   expect(openEditor).toHaveBeenCalledOnce();
 });
 
-test('removes the nested color panel when the Brush Popover is closed by its owner', () => {
+test('removes the nested color panel when the Layer Params Popover is closed by its owner', () => {
   const { paper } = mount();
-  const renderBrush = (open: boolean) => act(() => reactRoot!.render(<OverlayStackProvider>
-    <BrushPopover paper={paper} open={open} onOpenChange={vi.fn()} canInteract={() => true}>
+  const renderPanel = (open: boolean) => act(() => reactRoot!.render(<OverlayStackProvider>
+    <LayerParamsPopover paper={paper} open={open} onOpenChange={vi.fn()} canInteract={() => true}>
       <PopoverPrimitive.Trigger aria-label="画笔">画笔</PopoverPrimitive.Trigger>
-    </BrushPopover>
+    </LayerParamsPopover>
   </OverlayStackProvider>));
-  renderBrush(true);
+  renderPanel(true);
   openColorPanel();
   expect(popup()).not.toBeNull();
   expect(colorPopover()).not.toBeNull();
 
-  renderBrush(false);
+  renderPanel(false);
   expect(popup()).toBeNull();
   expect(colorPopover()).toBeNull();
   expect(anyColorPopover()).toBeNull();
@@ -590,11 +610,10 @@ test('truncates long parameter names and keeps each numeric row on a single line
   expect(labelStyle.overflow).not.toBe('visible');
 
   const numericInput = input(longName)!;
-  const output = numericInput.parentElement!.querySelector('output')!;
-  expect(getComputedStyle(output).whiteSpace).toBe('nowrap');
+  expect(numericInput.parentElement!.querySelector('output')).toBeNull();
   const labelRect = label.getBoundingClientRect();
-  const outputRect = output.getBoundingClientRect();
-  expect(Math.abs(labelRect.top - outputRect.top)).toBeLessThan(labelRect.height);
+  const controlRect = numericInput.getBoundingClientRect();
+  expect(Math.abs((labelRect.top + labelRect.height / 2) - (controlRect.top + controlRect.height / 2))).toBeLessThan(1);
   expect(numericInput.parentElement!.getBoundingClientRect().right).toBeLessThanOrEqual(popupElement.getBoundingClientRect().right + 1);
 });
 
@@ -889,7 +908,7 @@ test('a replaced paper prop redirects reads and writes without touching the stil
   expect(writeA).toHaveBeenCalledOnce();
   const valueAfterFirst = materialA.getParameterValues()[FLOW_PARAMETER];
 
-  act(() => { reactRoot!.render(<ControlledBrush paper={paperB} />); });
+  act(() => { reactRoot!.render(<ControlledLayerParams paper={paperB} />); });
   const newControl = slider(FLOW_PARAMETER)!;
   expect(newControl).not.toBe(oldControl);
   // Only the popover props changed; the old paper stays active and usable.
@@ -909,7 +928,7 @@ test('a replaced paper prop redirects reads and writes without touching the stil
   expect(materialA.getParameterValues()[FLOW_PARAMETER]).toBe(valueAfterFirst);
 
   // Returning to the original paper starts a fresh lifecycle, not the old session.
-  act(() => { reactRoot!.render(<ControlledBrush paper={paperA} />); });
+  act(() => { reactRoot!.render(<ControlledLayerParams paper={paperA} />); });
   const reopened = slider(FLOW_PARAMETER)!;
   const reopenedRect = reopened.getBoundingClientRect();
   act(() => {

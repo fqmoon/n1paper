@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act } from 'react';
+import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper } from 'n1paper';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
+import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
 
 const mocks = vi.hoisted(() => {
   const counters = {
@@ -234,13 +235,13 @@ async function clickButton(element: Element | null | undefined) {
   await act(async () => { (element as HTMLElement).click(); });
 }
 
-async function renderReadyApp() {
+async function renderReadyApp(TemplateLibrary: ComponentType<ShaderTemplateLibraryDialogProps> = () => null) {
   const container = document.createElement('div');
   document.body.append(container);
   appStore = makeStore();
   await act(async () => {
     root = createRoot(container);
-    root.render(<App templateStore={appStore} TemplateLibrary={() => null} />);
+    root.render(<App templateStore={appStore} TemplateLibrary={TemplateLibrary} />);
     await Promise.resolve();
   });
   await vi.waitFor(() => expect(document.querySelector('#sidebar')).not.toBeNull());
@@ -263,17 +264,17 @@ test('tool and layer popovers stay local to the drawing region', async () => {
   const canvas = document.querySelector('[data-testid="paper-canvas"]');
   const sidebar = document.querySelector('#sidebar');
 
-  const brushPopover = () => document.querySelector('[data-slot="brush-popover"][data-open]');
+  const layerParamsPopover = () => document.querySelector('[data-slot="layer-params-popover"][data-open]');
   const eraserPopover = () => document.querySelector('[data-slot="eraser-popover"][data-open]');
   const layerPopover = () => document.querySelector('[data-slot="layer-popover"][data-open]');
 
   await clickButton(document.querySelector('[aria-label="画笔"]'));
-  await vi.waitFor(() => expect(brushPopover()).not.toBeNull());
+  await vi.waitFor(() => expect(layerParamsPopover()).not.toBeNull());
   expect(eraserPopover()).toBeNull();
 
-  // Choosing the eraser is mutually exclusive with the open Brush popover.
+  // Choosing the eraser is mutually exclusive with the open Layer Params panel.
   await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
-  await vi.waitFor(() => expect(brushPopover()).toBeNull());
+  await vi.waitFor(() => expect(layerParamsPopover()).toBeNull());
   expect(eraserPopover()).toBeNull();
 
   await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
@@ -299,13 +300,32 @@ test('tool and layer popovers stay local to the drawing region', async () => {
   expect(mocks.counters.canvasRenders).toBeGreaterThan(baseline.canvasRenders);
 });
 
+test('Template library opening from the Layer Params panel restores the drawing tool focus after closing', async () => {
+  // Exercise the real dialog while skipping its WASM preview session.
+  await renderReadyApp((props) => <ShaderTemplateLibraryDialog {...props} wasmUrl={undefined} />);
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  await clickButton(draw);
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
+
+  await clickButton(document.querySelector('[aria-label="打开模板库"]'));
+  // Opening the library closes the Layer Params panel.
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull());
+
+  await clickButton(document.querySelector('[aria-label="关闭模板库"]'));
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
+  await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('画笔');
+});
+
 test('Shader opening, draft editing, and closing do not update the Workspace or Canvas', async () => {
   await renderReadyApp();
   await clickButton(document.querySelector('[aria-label="画笔"]'));
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="brush-popover"][data-open]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
   const baseline = { ...mocks.counters };
   const listCalls = mocks.workspace.listPapers.mock.calls.length;
-  await clickButton(document.querySelector('[aria-label="Edit WGSL"]'));
+  await clickButton(document.querySelector('[aria-label="打开 Shader Editor"]'));
+  // Opening the Shader Editor closes the Layer Params panel.
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).toBeNull());
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
   const canvasRendersAfterOpening = mocks.counters.canvasRenders;
   const input = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
@@ -321,12 +341,26 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
   expect(mocks.counters.useAppRuntime).toBe(baseline.useAppRuntime);
   expect(mocks.counters.panelRenders).toBe(baseline.panelRenders);
-  // Opening Shader also closes Brush; only that panel update may render Canvas.
+  // Opening Shader also closes the Layer Params panel; only that panel update may render Canvas.
   expect(mocks.counters.canvasRenders).toBe(canvasRendersAfterOpening);
   expect(mocks.counters.canvasMounts).toBe(baseline.canvasMounts);
   expect(mocks.counters.canvasUnmounts).toBe(0);
   expect(mocks.workspace.listPapers).toHaveBeenCalledTimes(listCalls);
   expect(appStore?.initialize).toHaveBeenCalledTimes(1);
+});
+
+test('closing a clean Shader Editor restores focus to the drawing tool that opened its panel', async () => {
+  await renderReadyApp();
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  await clickButton(draw);
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
+
+  await clickButton(document.querySelector('[aria-label="打开 Shader Editor"]'));
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+  // A clean draft has no discard confirmation, so closing the dialog alone restores focus.
+  await clickButton(document.querySelector('[aria-label="关闭 Shader Editor"]'));
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
+  await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('画笔');
 });
 
 test('sidebar and Paper list interactions keep the drawing region and SDK idle', async () => {

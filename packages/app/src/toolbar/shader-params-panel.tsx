@@ -148,32 +148,29 @@ function NumericParameter({ definition, value, controlId, disabled, onChange }: 
     if (!editing) setDraft(String(value));
   }, [editing, value]);
 
-  return <>
-    <input
-      id={controlId}
-      className={styles.number}
-      type="number"
-      inputMode={definition.type === 'i32' ? 'numeric' : 'decimal'}
-      min={'min' in definition ? definition.min : undefined}
-      max={'max' in definition ? definition.max : undefined}
-      step={definition.type === 'i32' ? 1 : 'any'}
-      value={draft}
-      disabled={disabled}
-      aria-invalid={draft !== '' && !draftIsValid}
-      onFocus={() => setEditing(true)}
-      onChange={(event: ChangeEvent<HTMLInputElement>) => {
-        const text = event.currentTarget.value;
-        setDraft(text);
-        const next = parseNumericInput(text);
-        if (next !== null && numericValueIsValid(definition, next)) onChange(definition.name, next);
-      }}
-      onBlur={() => {
-        setEditing(false);
-        setDraft(String(value));
-      }}
-    />
-    <output htmlFor={controlId}>{value}</output>
-  </>;
+  return <input
+    id={controlId}
+    className={styles.number}
+    type="number"
+    inputMode={definition.type === 'i32' ? 'numeric' : 'decimal'}
+    min={'min' in definition ? definition.min : undefined}
+    max={'max' in definition ? definition.max : undefined}
+    step={definition.type === 'i32' ? 1 : 'any'}
+    value={draft}
+    disabled={disabled}
+    aria-invalid={draft !== '' && !draftIsValid}
+    onFocus={() => setEditing(true)}
+    onChange={(event: ChangeEvent<HTMLInputElement>) => {
+      const text = event.currentTarget.value;
+      setDraft(text);
+      const next = parseNumericInput(text);
+      if (next !== null && numericValueIsValid(definition, next)) onChange(definition.name, next);
+    }}
+    onBlur={() => {
+      setEditing(false);
+      setDraft(String(value));
+    }}
+  />;
 }
 
 interface ColorParameterProps {
@@ -190,13 +187,13 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
   const changeColor = (color: string) => {
     if (parentOpen && !disabled) onChange(definition.name, normalizeControlColor(color));
   };
-  return <div className={styles.colorParameter} role="group" aria-label={displayName}>
+  return <div className={styles.parameterRow} role="group" aria-label={displayName}>
+    <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>
     {/* Keep the entry during parent exit, but reset the nested popup on close or lock. */}
     <PopoverPrimitive.Root key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
       if (open && (!parentOpen || disabled)) details.cancel();
     }}>
-      <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`}>
-        <span className={styles.label} title={displayName}>{displayName}</span>
+      <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
           <span style={{ backgroundColor: value }} />
         </span>
@@ -242,9 +239,9 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       }
     }
   }
-  if (usable.length === 0) return <p className={styles.empty}>此画笔没有可调参数</p>;
+  if (usable.length === 0) return <p className={styles.empty}>此 Shader 没有可调参数</p>;
 
-  return <div className={styles.panel} role="group" aria-label="画笔参数" aria-disabled={disabled} inert={disabled}>
+  return <div className={styles.panel} role="group" aria-label="Shader 参数" aria-disabled={disabled} inert={disabled}>
     {usable.map((definition) => {
       const value = isRecord(values) ? values[definition.name] : undefined;
       const controlId = `${id}-${definition.name}`;
@@ -259,7 +256,7 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
         <input className={styles.boolean} id={controlId} type="checkbox" role={definition.control === 'switch' ? 'switch' : undefined} checked={value as boolean} disabled={disabled} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
-      if (definition.control === 'slider') return <div className={`${styles.parameterRow} ${styles.sliderRow}`} key={definition.name}>
+      if (definition.control === 'slider') return <div className={styles.parameterRow} key={definition.name}>
         {label}
         <SliderParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled || !parentOpen} onChange={onChange} getCurrentValue={getCurrentValue} />
       </div>;
