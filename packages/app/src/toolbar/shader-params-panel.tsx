@@ -84,6 +84,10 @@ function normalizeControlColor(color: string): string {
   return `#${hex.length === 6 ? hex + 'FF' : hex}`;
 }
 
+function parameterDisplayName(name: string): string {
+  return name.slice('n1_param_'.length);
+}
+
 function parseNumericInput(text: string): number | null {
   if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(text)) return null;
   const value = Number(text);
@@ -123,7 +127,7 @@ function NumericParameter({ definition, value, controlId, disabled, onChange }: 
         if (numericValueIsValid(definition, next)) onChange(definition.name, next);
       }}
     />
-    <output htmlFor={controlId}>{value}</output>
+    <output htmlFor={controlId}>{definition.type === 'f32' ? value.toFixed(2) : value}</output>
   </>;
 
   return <>
@@ -164,30 +168,31 @@ interface ColorParameterProps {
 }
 
 function ColorParameter({ definition, value, controlId, disabled, parentOpen, onChange }: ColorParameterProps) {
+  const displayName = parameterDisplayName(definition.name);
   const changeColor = (color: string) => {
     if (parentOpen && !disabled) onChange(definition.name, normalizeControlColor(color));
   };
-  return <div className={styles.colorParameter} role="group" aria-label={definition.name}>
+  return <div className={styles.colorParameter} role="group" aria-label={displayName}>
     {/* Keep the entry during parent exit, but reset the nested popup on close or lock. */}
     <PopoverPrimitive.Root key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
       if (open && (!parentOpen || disabled)) details.cancel();
     }}>
-      <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${definition.name}`}>
-        <span className={styles.label}>{definition.name}</span>
+      <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`}>
+        <span className={styles.label} title={displayName}>{displayName}</span>
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
           <span style={{ backgroundColor: value }} />
         </span>
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner className={styles.colorPositioner} side="top" align="start" sideOffset={12}>
-          <PopoverPrimitive.Popup data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${definition.name} 颜色面板`}>
+          <PopoverPrimitive.Popup data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${displayName} 颜色面板`}>
             <div className={styles.colorHeader}>
-              <PopoverPrimitive.Title className={styles.colorTitle}>{definition.name}</PopoverPrimitive.Title>
-              <PopoverPrimitive.Close className={styles.colorClose} aria-label={`关闭 ${definition.name} 颜色面板`}>
+              <PopoverPrimitive.Title className={styles.colorTitle}>{displayName}</PopoverPrimitive.Title>
+              <PopoverPrimitive.Close className={styles.colorClose} aria-label={`关闭 ${displayName} 颜色面板`}>
                 <XIcon size={16} aria-hidden="true" />
               </PopoverPrimitive.Close>
             </div>
-            <div className={styles.colorControl} role="group" aria-label={`${definition.name} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
+            <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
               {definition.control === 'picker' && <HexAlphaColorPicker
                 className={styles.picker}
                 color={value}
@@ -198,7 +203,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
                 }}
               />}
               <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
-              <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${definition.name} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
+              <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
             </div>
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>
@@ -225,9 +230,10 @@ export function ShaderParamsPanel({ definitions, values, onChange, disabled = fa
     {usable.map((definition) => {
       const value = isRecord(values) ? values[definition.name] : undefined;
       const controlId = `${id}-${definition.name}`;
-      const label = <label className={styles.label} htmlFor={controlId}>{definition.name}</label>;
+      const displayName = parameterDisplayName(definition.name);
+      const label = <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>;
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
-        <span className={styles.label}>{definition.name}</span>
+        <span className={styles.label} title={displayName}>{displayName}</span>
         <span className={styles.invalid} role="status">参数值不可用</span>
       </div>;
       if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name}>

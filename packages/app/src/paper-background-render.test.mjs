@@ -18,7 +18,13 @@ fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(0.25, 0.25, 0.25, 1.0);
 }`;
 
-test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留用户颜色', async () => {
+// The grid shader's second parameter slot holds an integer subdivision count;
+// the shared harness only writes the colour slot, so prime it explicitly.
+function writeSubdivisions(harness, value) {
+    harness.device.queue.writeBuffer(harness.parameterBuffer, 16, new Int32Array([value]));
+}
+
+test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留用户颜色与细分数', async () => {
     const canvas = document.createElement('canvas');
     canvas.style.width = '1000px';
     canvas.style.height = '20px';
@@ -28,7 +34,11 @@ test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留�
         paper = await N1Paper.create({ canvas, wasmUrl, ...newPaperOptions() });
         paper.resize(1000, 20);
         const material = paper.layers.items[0].getBrushMaterial();
-        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859EFF' });
+        // The grid default colour itself carries the old 0.095 look as its alpha.
+        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859E18', n1_param_subdivisions: 10 });
+        for (const value of [0, 21, 2.5]) {
+            expect(() => material.setParameter('n1_param_subdivisions', value)).toThrow();
+        }
 
         const renderSample = async () => {
             const bitmap = await new Promise((resolve, reject) => {
@@ -60,20 +70,25 @@ test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留�
         [7, 9, 11, 17].forEach((value, index) => expectNearByte(initial[index], value, 1));
 
         material.setParameter('n1_param_color', '#FF0000FF');
+        material.setParameter('n1_param_subdivisions', 5);
         await material.setShaderSource(DEFAULT_WGSL_SOURCE);
         expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
         await material.setShaderSource(PAPER_BACKGROUND_SHADER_SOURCE);
-        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859EFF' });
+        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859E18', n1_param_subdivisions: 10 });
         expect(await renderSample()).toEqual(initial);
 
         material.setParameter('n1_param_color', '#FF0000FF');
+        material.setParameter('n1_param_subdivisions', 5);
         const saved = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());
-        expect(paper.layers.items[0].getBrushMaterial().getParameterValues()).toEqual({ n1_param_color: '#6B859EFF' });
+        expect(paper.layers.items[0].getBrushMaterial().getParameterValues())
+            .toEqual({ n1_param_color: '#6B859E18', n1_param_subdivisions: 10 });
         await paper.importPaperFile(saved);
-        expect(paper.layers.items[0].getBrushMaterial().getParameterValues()).toEqual({ n1_param_color: '#FF0000FF' });
+        expect(paper.layers.items[0].getBrushMaterial().getParameterValues())
+            .toEqual({ n1_param_color: '#FF0000FF', n1_param_subdivisions: 5 });
+        // Removing the major line's 0.095 fold makes a fully opaque colour much stronger.
         const restored = await renderSample();
-        [17, 0, 0, 17].forEach((value, index) => expectNearByte(restored[index], value, 1));
+        [178, 0, 0, 178].forEach((value, index) => expectNearByte(restored[index], value, 1));
     } finally {
         paper?.destroy();
         canvas.remove();
@@ -84,13 +99,16 @@ test('网格纸 Shader 区分主次网格，随视图移动缩放并在远景渐
     const harness = await createHarness();
     const width = 1000;
     try {
+        writeSubdivisions(harness, 10);
         const initial = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE, DEFAULT_WGSL_SOURCE], width, 20);
         expect(initial.validationError).toBeNull();
+        // Opaque white: the pixel centre sits 0.0005 world units off a line, so
+        // the 1.25px major line covers ~0.7 of it while the 0.7px minor line covers less.
         const major = rgbaAt(initial.images[0], width, 100, 5);
         const minor = rgbaAt(initial.images[0], width, 10, 5);
         expect(rgbaAt(initial.images[0], width, 55, 5)).toEqual([0, 0, 0, 0]);
-        [17, 17, 17, 17].forEach((value, index) => expectNearByte(major[index], value, 1));
-        [7, 7, 7, 7].forEach((value, index) => expectNearByte(minor[index], value, 1));
+        [178, 178, 178, 178].forEach((value, index) => expectNearByte(major[index], value, 1));
+        [69, 69, 69, 69].forEach((value, index) => expectNearByte(minor[index], value, 1));
         expect(major[3]).toBeGreaterThan(minor[3]);
         expect(rgbaAt(initial.images[0], width, 55, 0)).toEqual(major);
         expect(rgbaAt(initial.images[0], width, 55, 10)).toEqual(minor);
@@ -122,23 +140,38 @@ test('颜色参数控制网格颜色与透明度，并以预乘颜色合成前�
     const harness = await createHarness();
     const width = 1000;
     try {
+        // Shift the view so a major grid line sits exactly on the centre of pixel
+        // 100; its coverage is then 1 and its output is the raw premultiplied colour.
+        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([-0.1005, 0, 1, 0]));
+        writeSubdivisions(harness, 10);
+
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xffffffff]));
+        const opaque = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(opaque.validationError).toBeNull();
+        // No hidden alpha fold on the major line: fully covered white stays white.
+        expect(rgbaAt(opaque.images[0], width, 100, 5)).toEqual([255, 255, 255, 255]);
+        // Pixel 90 is the minor line at world x = -0.01, also fully covered.
+        const minor = rgbaAt(opaque.images[0], width, 90, 5);
+        [121, 121, 121, 121].forEach((value, index) => expectNearByte(minor[index], value, 1));
+        expectNearByte(minor[3] / 255, 0.045 / 0.095, 0.01);
+        expect(rgbaAt(opaque.images[0], width, 55, 5)).toEqual([0, 0, 0, 0]);
+
         harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xcc331980]));
         const transparentBase = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
         expect(transparentBase.validationError).toBeNull();
-        [7, 2, 1, 8].forEach((value, index) =>
+        [102, 26, 13, 128].forEach((value, index) =>
             expectNearByte(rgbaAt(transparentBase.images[0], width, 100, 5)[index], value, 1));
-        expect(rgbaAt(transparentBase.images[0], width, 55, 5)).toEqual([0, 0, 0, 0]);
 
         const overGray = await renderLayers(harness, [GRAY_STAGE, PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
         expect(overGray.validationError).toBeNull();
-        [69, 64, 63, 255].forEach((value, index) =>
+        [134, 57, 44, 255].forEach((value, index) =>
             expectNearByte(rgbaAt(overGray.images[1], width, 100, 5)[index], value, 1));
         expect(rgbaAt(overGray.images[1], width, 55, 5)).toEqual(rgbaAt(overGray.images[0], width, 55, 5));
 
         harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xcc3319ff]));
         const fullAlpha = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
         expect(fullAlpha.validationError).toBeNull();
-        [14, 3, 2, 17].forEach((value, index) =>
+        [204, 51, 25, 255].forEach((value, index) =>
             expectNearByte(rgbaAt(fullAlpha.images[0], width, 100, 5)[index], value, 1));
 
         harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0x0000ff80]));
@@ -146,13 +179,71 @@ test('颜色参数控制网格颜色与透明度，并以预乘颜色合成前�
         expect(blue.validationError).toBeNull();
         const blueLine = rgbaAt(blue.images[0], width, 100, 5);
         expect(blueLine.slice(0, 2)).toEqual([0, 0]);
-        expectNearByte(blueLine[2], 8, 1);
+        expectNearByte(blueLine[2], 128, 1);
         expect(blueLine[3]).toBe(rgbaAt(transparentBase.images[0], width, 100, 5)[3]);
+
+        // Crossing major lines take the max coverage instead of stacking opacity.
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xcc331980]));
+        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([-0.1005, 0.0055, 1, 0]));
+        const crossing = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(crossing.validationError).toBeNull();
+        [102, 26, 13, 128].forEach((value, index) =>
+            expectNearByte(rgbaAt(crossing.images[0], width, 100, 5)[index], value, 1));
+        // Pixel 100/8 is on the same vertical line but clear of the horizontal one.
+        expect(rgbaAt(crossing.images[0], width, 100, 5))
+            .toEqual(rgbaAt(crossing.images[0], width, 100, 8));
 
         harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xcc331900]));
         const invisible = await renderLayers(harness, [GRAY_STAGE, PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
         expect(invisible.validationError).toBeNull();
         expect(invisible.images[1]).toEqual(invisible.images[0]);
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('细分数只改变大格内部的小格，主线位置固定，1 表示不细分', async () => {
+    const harness = await createHarness();
+    const width = 1000;
+    try {
+        // Align world x = 0 with pixel 100; major lines remain 100px apart.
+        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([-0.1005, 0, 1, 0]));
+
+        writeSubdivisions(harness, 10);
+        const standard = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(standard.validationError).toBeNull();
+        [121, 121, 121, 121].forEach((value, index) =>
+            expectNearByte(rgbaAt(standard.images[0], width, 110, 5)[index], value, 1));
+
+        writeSubdivisions(harness, 5);
+        const fewer = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(fewer.validationError).toBeNull();
+        // Five cells per side: internal lines every 20px, not every 10px.
+        expect(rgbaAt(fewer.images[0], width, 110, 5)).toEqual([0, 0, 0, 0]);
+        [121, 121, 121, 121].forEach((value, index) =>
+            expectNearByte(rgbaAt(fewer.images[0], width, 120, 5)[index], value, 1));
+
+        writeSubdivisions(harness, 20);
+        const more = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(more.validationError).toBeNull();
+        // Twenty cells per side: 5px spacing enters the preserved 4–8px LOD band.
+        // smoothstep(4, 8, 5) = 0.15625; full minor alpha rounds to 19/255.
+        [19, 19, 19, 19].forEach((value, index) =>
+            expectNearByte(rgbaAt(more.images[0], width, 105, 5)[index], value, 1));
+
+        writeSubdivisions(harness, 1);
+        const undivided = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(undivided.validationError).toBeNull();
+        for (const x of [105, 110, 120, 150]) {
+            expect(rgbaAt(undivided.images[0], width, x, 5)).toEqual([0, 0, 0, 0]);
+        }
+        // All subdivision counts keep the same major lines and major opacity.
+        for (const rendered of [standard, fewer, more, undivided]) {
+            for (const x of [100, 200, 300]) {
+                expect(rgbaAt(rendered.images[0], width, x, 5)).toEqual([255, 255, 255, 255]);
+            }
+            expect(rgbaAt(rendered.images[0], width, 150, 5)[3]).toBeLessThan(255);
+        }
     } finally {
         harness.destroy();
     }

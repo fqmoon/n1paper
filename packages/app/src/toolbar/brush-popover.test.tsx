@@ -86,10 +86,15 @@ function mount(paper = createPaper(), options: { canInteract?: () => boolean; be
 }
 function trigger(root: HTMLElement) { return root.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!; }
 function popup() { return document.querySelector<HTMLElement>('[data-slot="brush-popover"][data-open]'); }
+// The UI shows only the tail after the shared n1_param_ prefix; data, ids and
+// writes keep the full parameter name.
+function tail(name: string) {
+  return name.replace(/^n1_param_/, '');
+}
 function input(name: string) {
-  const ariaInput = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+  const ariaInput = document.querySelector<HTMLInputElement>(`input[aria-label="${tail(name)}"]`);
   if (ariaInput) return ariaInput;
-  const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === name);
+  const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
   return label ? document.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`)! : null!;
 }
 function enter(inputElement: HTMLInputElement, value: string) {
@@ -102,15 +107,15 @@ function enter(inputElement: HTMLInputElement, value: string) {
 }
 
 function colorEntry(name = COLOR_PARAMETER) {
-  return document.querySelector<HTMLButtonElement>(`button[aria-label="编辑 ${name}"]`);
+  return document.querySelector<HTMLButtonElement>(`button[aria-label="编辑 ${tail(name)}"]`);
 }
 function colorPopover(name = COLOR_PARAMETER) {
-  return document.querySelector<HTMLElement>(`[data-slot="shader-color-popover"][data-open][aria-label="${name} 颜色面板"]`);
+  return document.querySelector<HTMLElement>(`[data-slot="shader-color-popover"][data-open][aria-label="${tail(name)} 颜色面板"]`);
 }
 function anyColorPopover() { return document.querySelector<HTMLElement>('[data-slot="shader-color-popover"]'); }
 function openColorPanel(name = COLOR_PARAMETER) { act(() => { colorEntry(name)!.click(); }); }
 function closeColorPanel(name = COLOR_PARAMETER) {
-  const close = colorPopover(name)?.querySelector<HTMLButtonElement>(`[aria-label="关闭 ${name} 颜色面板"]`);
+  const close = colorPopover(name)?.querySelector<HTMLButtonElement>(`[aria-label="关闭 ${tail(name)} 颜色面板"]`);
   act(() => { close!.click(); });
 }
 function alphaSlider(name = COLOR_PARAMETER) {
@@ -131,7 +136,7 @@ test('renders shader parameters and updates the active Material through guarded 
   act(() => trigger(root).click());
   expect(input('n1_param_size')).not.toBeNull();
   expect(colorEntry()).not.toBeNull();
-  expect(colorEntry()!.textContent).toContain(COLOR_PARAMETER);
+  expect(colorEntry()!.textContent).toContain(tail(COLOR_PARAMETER));
   expect(input(`${COLOR_PARAMETER} HEX`)).toBeNull();
 
   openColorPanel();
@@ -244,6 +249,8 @@ test('bounds a many-parameter panel to a narrow viewport and portals the nested 
   expect(bounds.left).toBeGreaterThanOrEqual(0);
   expect(bounds.right).toBeLessThanOrEqual(360);
   expect(bounds.bottom).toBeLessThanOrEqual(640);
+  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
+  expect(popupElement.scrollWidth).toBeLessThanOrEqual(popupElement.clientWidth + 1);
 
   viewport.scrollTop = viewport.scrollHeight;
   openColorPanel();
@@ -307,7 +314,7 @@ test('preserves the brush panel height during exit and resets the nested color p
   act(() => brushTrigger.click());
   expect(popup()).toBeNull();
   expect(popupElement.isConnected).toBe(true);
-  expect(popupElement.querySelector('[aria-label="编辑 n1_param_color"]')).not.toBeNull();
+  expect(popupElement.querySelector('[aria-label="编辑 color"]')).not.toBeNull();
   expect(popupElement.offsetHeight).toBe(height);
   expect(colorPopover()).toBeNull();
   expect(anyColorPopover()).toBeNull();
@@ -489,4 +496,55 @@ test('a target change during beforeMutation blocks the stale color write', () =>
   enter(input(`${COLOR_PARAMETER} HEX`), '#123456');
   expect(oldWrite).not.toHaveBeenCalled();
   expect(nextLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#000000FF');
+});
+
+test('widens the brush parameter panel to 22rem without horizontal overflow', async () => {
+  await page.viewport(800, 896);
+  const { root } = mount();
+  act(() => trigger(root).click());
+  const popupElement = popup()!;
+  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  // Assert on the rendered popup size rather than a specific CSS class name.
+  const width = popupElement.getBoundingClientRect().width;
+  expect(width).toBeGreaterThan(15 * 16);
+  expect(Math.abs(width - 22 * 16)).toBeLessThanOrEqual(1);
+  const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
+  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
+  expect(popupElement.scrollWidth).toBeLessThanOrEqual(popupElement.clientWidth + 1);
+});
+
+test('truncates long parameter names and keeps each numeric row on a single line inside the narrow brush panel', async () => {
+  await page.viewport(360, 640);
+  const { paper, root } = mount();
+  const longName = 'n1_param_ink_width_px_that_is_far_too_long_to_fit_inside_the_brush_panel';
+  const longDefinitions: readonly ShaderParamDefinition[] = [
+    { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number' },
+  ];
+  const longValues: Readonly<Record<string, ShaderParamValue>> = Object.freeze({ [longName]: 1.25 });
+  const material: LayerBrushMaterial = {
+    getParameterDefinitions: () => longDefinitions,
+    getParameterValues: () => longValues,
+    setParameter: vi.fn(),
+  };
+  vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(material);
+  act(() => trigger(root).click());
+  const popupElement = popup()!;
+  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  const label = [...popupElement.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(longName))!;
+  await vi.waitFor(() => {
+    expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  });
+  const labelStyle = getComputedStyle(label);
+  expect(label.getAttribute('title')).toBe(tail(longName));
+  expect(labelStyle.textOverflow).toBe('ellipsis');
+  expect(labelStyle.overflow).not.toBe('visible');
+
+  const numericInput = input(longName)!;
+  const output = numericInput.parentElement!.querySelector('output')!;
+  expect(getComputedStyle(output).whiteSpace).toBe('nowrap');
+  const labelRect = label.getBoundingClientRect();
+  const outputRect = output.getBoundingClientRect();
+  expect(Math.abs(labelRect.top - outputRect.top)).toBeLessThan(labelRect.height);
+  expect(numericInput.parentElement!.getBoundingClientRect().right).toBeLessThanOrEqual(popupElement.getBoundingClientRect().right + 1);
 });
