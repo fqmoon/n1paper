@@ -49,5 +49,5 @@
 }
 
 .control:hover:not(:disabled) { background: rgba(255, 255, 255, 0.5); color: #111111; }
-.control:focus-visible { outline: 2px solid #6f7fc7; outline-offset: 1px; }
+.control:focus-visible:not([aria-invalid='true']) { outline: 2px solid #6f7fc7; outline-offset: 1px; }
 .control:disabled { cursor: not-allowed; opacity: 0.45; }

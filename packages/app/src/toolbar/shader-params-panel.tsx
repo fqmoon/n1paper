@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState, type ChangeEvent } from 'react
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
+import { Input } from '../components/input/Input';
 import { NumericControl } from '../components/numeric-control/NumericControl';
 import styles from './shader-params-panel.module.css';
 
@@ -154,7 +155,7 @@ function NumericParameter({ definition, value, controlId, disabled, onChange }: 
     if (!editing) setDraft(String(value));
   }, [editing, value]);
 
-  return <input
+  return <Input
     id={controlId}
     className={styles.number}
     type="number"

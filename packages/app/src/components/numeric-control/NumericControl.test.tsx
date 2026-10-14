@@ -348,10 +348,17 @@ test('marks an unusable draft as invalid without writing', () => {
   const { container, store, control } = setup(5, { normalizeInput: identity });
   const editor = openEditor(container, control());
   expect(editor.getAttribute('aria-invalid')).toBe('false');
+  expect(editor.matches(':focus-visible')).toBe(true);
+  const focusColor = getComputedStyle(editor).outlineColor;
   setInputText(editor, '1e3');
   expect(editor.getAttribute('aria-invalid')).toBe('true');
+  expect(editor.matches(':focus-visible')).toBe(true);
+  expect(getComputedStyle(editor).outlineColor).toBe('rgb(179, 38, 30)');
+  expect(getComputedStyle(editor).outlineStyle).toBe('solid');
+  expect(getComputedStyle(editor).outlineWidth).toBe('2px');
   setInputText(editor, '42');
   expect(editor.getAttribute('aria-invalid')).toBe('false');
+  expect(getComputedStyle(editor).outlineColor).toBe(focusColor);
   expect(store.calls).toEqual([]);
 });
 

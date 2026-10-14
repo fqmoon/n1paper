@@ -252,6 +252,30 @@ test('enforces numeric bounds, integer and f32 representability without rounding
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test.each([
+  { name: 'n1_param_bounded', invalid: '2', valid: '0.25' },
+  { name: 'n1_param_integer', invalid: '2.5', valid: '3' },
+])('number parameter $name shows its own error border while focused and restores it after correction', async ({ name, invalid, valid }) => {
+  const onChange = vi.fn();
+  const container = render({ definitions, values, onChange });
+  const input = inputFor(container, name)!;
+  act(() => input.focus());
+  expect(input.matches(':focus-visible')).toBe(true);
+  await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(154, 167, 222)'));
+
+  inputValue(input, invalid);
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect(input.matches(':focus-visible')).toBe(true);
+  expect(input.value).toBe(invalid);
+  expect(onChange).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(207, 80, 87)'));
+
+  inputValue(input, valid);
+  expect(input.getAttribute('aria-invalid')).toBe('false');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(name, Number(valid));
+  await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(154, 167, 222)'));
+});
+
 test('accepts decimal endpoints after the same f32 normalization used by Material', () => {
   const onChange = vi.fn();
   const definition = {
@@ -642,6 +666,32 @@ test('edits an f32 slider in place, commits the Math.fround encoding, and reject
   expect(committed.tagName).toBe('BUTTON');
   expect(committed.textContent).toBe('0.10');
   expect(committed.getAttribute('aria-valuenow')).toBe(String(Math.fround(0.1)));
+});
+
+test.each([
+  { type: 'f32', invalid: '6', valid: '1.5' },
+  { type: 'i32', invalid: '2.5', valid: '3' },
+] as const)('$type slider editor keeps its error outline while focused inside the parameter panel', ({ type, invalid, valid }) => {
+  const definition = { name: 'n1_param_edit_error', line: 1, type, defaultValue: 2, control: 'slider', min: 0, max: 5 } as const;
+  const panel = renderSliders([definition]);
+  doubleClick(inputFor<HTMLButtonElement>(panel.container, definition.name)!);
+  const editor = inputFor(panel.container, definition.name)!;
+  expect(editor.matches(':focus-visible')).toBe(true);
+  const focusColor = getComputedStyle(editor).outlineColor;
+
+  inputValue(editor, invalid);
+  expect(editor.getAttribute('aria-invalid')).toBe('true');
+  expect(editor.matches(':focus-visible')).toBe(true);
+  expect(editor.value).toBe(invalid);
+  expect(getComputedStyle(editor).outlineColor).toBe('rgb(179, 38, 30)');
+  expect(getComputedStyle(editor).outlineStyle).toBe('solid');
+  expect(getComputedStyle(editor).outlineWidth).toBe('2px');
+  expect(panel.onChange).not.toHaveBeenCalled();
+
+  inputValue(editor, valid);
+  expect(editor.getAttribute('aria-invalid')).toBe('false');
+  expect(getComputedStyle(editor).outlineColor).toBe(focusColor);
+  expect(panel.onChange).not.toHaveBeenCalled();
 });
 
 test('edits an i32 slider in place and rejects fractions and out-of-range integers', () => {
