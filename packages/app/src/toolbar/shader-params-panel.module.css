@@ -84,16 +84,23 @@
   width: 2rem;
   height: 2rem;
   padding: 0;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-control);
+  border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.colorTrigger:hover:not(:disabled),
 .colorClose:hover:not(:disabled) { background: var(--control-quiet-bg); }
+.colorTrigger:focus-visible { outline: none; }
+.colorTrigger:hover:not(:disabled) .colorSwatch {
+  outline: 1px solid var(--surface-border);
+  outline-offset: 2px;
+}
+.colorTrigger:focus-visible .colorSwatch {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+}
 .colorTrigger:disabled { cursor: not-allowed; }
 .colorSwatch {
   position: relative;
@@ -144,7 +151,6 @@
 .number:focus-visible,
 .parameterRow .slider:focus-visible,
 .switch:focus-visible,
-.colorTrigger:focus-visible,
 .colorClose:focus-visible,
 .colorInput:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 
