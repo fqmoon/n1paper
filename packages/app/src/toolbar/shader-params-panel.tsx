@@ -46,12 +46,12 @@ function isValidDefinition(candidate: unknown): candidate is ShaderParamDefiniti
     || (candidate.line as number) < 1) return false;
 
   if (candidate.type === 'bool') {
-    return (candidate.control === 'checkbox' || candidate.control === 'switch')
+    return candidate.control === 'switch'
       && typeof candidate.defaultValue === 'boolean'
       && !('min' in candidate) && !('max' in candidate);
   }
   if (candidate.type === 'color') {
-    return (candidate.control === 'picker' || candidate.control === 'hex')
+    return candidate.control === 'color_picker'
       && typeof candidate.defaultValue === 'string'
       && /^#[\da-f]{8}$/i.test(candidate.defaultValue)
       && !('min' in candidate) && !('max' in candidate);
@@ -209,7 +209,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
               </PopoverPrimitive.Close>
             </div>
             <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
-              {definition.control === 'picker' && <HexAlphaColorPicker
+              <HexAlphaColorPicker
                 className={styles.picker}
                 color={value}
                 onChange={changeColor}
@@ -217,7 +217,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
                   // Preserve pointerup/click during drags that leave this portal/control.
                   if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
                 }}
-              />}
+              />
               <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
               <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
             </div>
@@ -254,7 +254,7 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       </div>;
       if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name}>
         {label}
-        <input className={styles.boolean} id={controlId} type="checkbox" role={definition.control === 'switch' ? 'switch' : undefined} checked={value as boolean} disabled={disabled} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
+        <input className={styles.switch} id={controlId} type="checkbox" role="switch" checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
       if (definition.control === 'slider') return <div className={styles.parameterRow} key={definition.name}>

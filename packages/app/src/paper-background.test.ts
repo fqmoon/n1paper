@@ -27,7 +27,7 @@ test('网格纸只声明主线颜色和大格细分数两个用户参数', () =>
     name: 'n1_param_color',
     type: 'color',
     defaultValue: '#6B859E18',
-    control: 'picker',
+    control: 'color_picker',
   });
   expect(scanned.definitions[1]).toMatchObject({
     name: 'n1_param_subdivisions',

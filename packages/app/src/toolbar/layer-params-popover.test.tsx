@@ -23,7 +23,7 @@ type FakePaper = LayerStripPaper & { replaceLayers(ids: string[], activeId?: str
 const COLOR_PARAMETER = 'n1_param_color';
 const definitions = [
   { name: 'n1_param_size', line: 2, type: 'f32', defaultValue: 2, control: 'number', min: 0, max: 10 },
-  { name: COLOR_PARAMETER, line: 3, type: 'color', defaultValue: '#000000FF', control: 'picker' },
+  { name: COLOR_PARAMETER, line: 3, type: 'color', defaultValue: '#000000FF', control: 'color_picker' },
 ] as const;
 
 interface PaperLayout {
@@ -270,6 +270,62 @@ test('reports material failures and clears errors when active target changes', (
   expect(popup()?.querySelector('[role="alert"]')).toBeNull();
 });
 
+test.each([320, 360, 1024])('sizes and aligns mixed controls inside the real parameter popover at %spx viewport width', async (width) => {
+  await page.viewport(width, 640);
+  const mixed: readonly ShaderParamDefinition[] = [
+    { name: 'n1_param_number_value_with_a_long_label', line: 1, type: 'f32', defaultValue: 1.5, control: 'number' },
+    { name: 'n1_param_slider_value_with_a_long_label', line: 2, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
+    { name: 'n1_param_switch_on_with_a_long_label', line: 3, type: 'bool', defaultValue: true, control: 'switch' },
+    { name: 'n1_param_switch_off_with_a_long_label', line: 4, type: 'bool', defaultValue: false, control: 'switch' },
+    { name: 'n1_param_color_value_with_a_long_label', line: 5, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
+  ];
+  const { root } = mount(createPaper(1, {
+    definitions: mixed,
+    initialValues: () => Object.fromEntries(mixed.map((definition) => [definition.name, definition.defaultValue])),
+  }));
+  act(() => trigger(root).click());
+  const popupElement = popup()!;
+  // Wait for the opening transform to finish before measuring physical widths.
+  await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
+  const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
+  const panel = viewport.querySelector<HTMLElement>('[role="group"][aria-label="Shader 参数"]')!;
+  const panelBounds = panel.getBoundingClientRect();
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  expect(popupElement.getBoundingClientRect().width).toBeCloseTo(15 * rem);
+  // The real popover's padding leaves less than 16rem for the two columns.
+  // Numeric inputs shrink to half that content width; sliders retain their 6rem cap.
+  expect(panelBounds.width).toBeGreaterThan(12 * rem);
+  expect(panelBounds.width).toBeLessThan(16 * rem);
+  expect(input(mixed[0].name).getBoundingClientRect().width).toBeCloseTo(panelBounds.width / 2, 1);
+  expect(slider(mixed[1].name)!.getBoundingClientRect().width).toBeCloseTo(6 * rem);
+  for (const definition of mixed.filter((definition) => definition.type === 'bool')) {
+    const control = input(definition.name);
+    expect(control.getAttribute('role')).toBe('switch');
+    expect(control.getBoundingClientRect().width).toBeCloseTo(2.5 * rem);
+  }
+  expect(colorEntry(mixed[4].name)!.getBoundingClientRect().width).toBeCloseTo(2 * rem);
+
+  expect(panel.children).toHaveLength(mixed.length);
+  for (const row of Array.from(panel.children) as HTMLElement[]) {
+    const label = row.firstElementChild as HTMLElement;
+    const control = row.lastElementChild as HTMLElement;
+    const labelStyle = getComputedStyle(label);
+    expect(labelStyle.whiteSpace).toBe('nowrap');
+    expect(labelStyle.textOverflow).toBe('ellipsis');
+    expect(labelStyle.overflow).toBe('hidden');
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(control.getBoundingClientRect().left + 1);
+    expect(control.getBoundingClientRect().right).toBeCloseTo(panelBounds.right, 1);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+  }
+  for (const element of [panel, viewport, popupElement]) {
+    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1);
+  }
+  const popupBounds = popupElement.getBoundingClientRect();
+  expect(popupBounds.left).toBeGreaterThanOrEqual(0);
+  expect(popupBounds.right).toBeLessThanOrEqual(width);
+});
+
 test.each([320, 640])('keeps only parameters scrollable with a fixed header and error at 360 × %spx, and portals colors without clipping', async (height) => {
   await page.viewport(360, height);
   const { paper, root } = mount();
@@ -282,7 +338,7 @@ test.each([320, 640])('keeps only parameters scrollable with a fixed header and 
     min: 0,
     max: 30,
   }));
-  panelDefinitions.push({ name: COLOR_PARAMETER, line: 25, type: 'color', defaultValue: '#112233FF', control: 'picker' });
+  panelDefinitions.push({ name: COLOR_PARAMETER, line: 25, type: 'color', defaultValue: '#112233FF', control: 'color_picker' });
   const panelValues: Readonly<Record<string, ShaderParamValue>> = Object.freeze(Object.fromEntries(panelDefinitions.map((definition) => [definition.name, definition.defaultValue])));
   const material: LayerBrushMaterial = {
     getParameterDefinitions: () => panelDefinitions,

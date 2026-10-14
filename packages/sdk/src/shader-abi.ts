@@ -29,8 +29,8 @@ type NumericControl =
 type ParamLocation = { readonly name: string; readonly line: number };
 export type ShaderParamDefinition = ParamLocation & (
     | ({ readonly type: 'f32' | 'i32'; readonly defaultValue: number } & NumericControl)
-    | { readonly type: 'bool'; readonly defaultValue: boolean; readonly control: 'checkbox' | 'switch' }
-    | { readonly type: 'color'; readonly defaultValue: string; readonly control: 'picker' | 'hex' }
+    | { readonly type: 'bool'; readonly defaultValue: boolean; readonly control: 'switch' }
+    | { readonly type: 'color'; readonly defaultValue: string; readonly control: 'color_picker' }
 );
 
 export interface ShaderParameterScan {
@@ -133,15 +133,15 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
                 definitions.push({ name, line, type, defaultValue, control: control ?? 'number', min, max });
             } else definitions.push({ name, line, type, defaultValue, control: 'number' });
         } else if (type === 'bool') {
-            if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'checkbox' && control !== 'switch')) {
+            if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'switch')) {
                 report(line, `Invalid bool declaration for "${name}".`); return;
             }
-            definitions.push({ name, line, type, defaultValue: value === 'true', control: control ?? 'checkbox' });
+            definitions.push({ name, line, type, defaultValue: value === 'true', control: 'switch' });
         } else if (type === 'color') {
-            if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'picker' && control !== 'hex')) {
+            if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'color_picker')) {
                 report(line, `Invalid color declaration for "${name}"; expected #RRGGBBAA.`); return;
             }
-            definitions.push({ name, line, type, defaultValue: value.toUpperCase(), control: control ?? 'picker' });
+            definitions.push({ name, line, type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
         } else report(line, `Unknown shader parameter type "${type}".`);
     };
 

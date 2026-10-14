@@ -39,8 +39,8 @@ test('four custom types produce immutable definitions with default controls', ()
     expect(result.definitions).toEqual([
         { name: 'n1_param_float', line: 2, type: 'f32', defaultValue: Math.fround(-0.3), control: 'number' },
         { name: 'n1_param_int', line: 3, type: 'i32', defaultValue: -2147483648, control: 'number' },
-        { name: 'n1_param_bool', line: 4, type: 'bool', defaultValue: false, control: 'checkbox' },
-        { name: 'n1_param_color', line: 5, type: 'color', defaultValue: '#ABCDEF80', control: 'picker' },
+        { name: 'n1_param_bool', line: 4, type: 'bool', defaultValue: false, control: 'switch' },
+        { name: 'n1_param_color', line: 5, type: 'color', defaultValue: '#ABCDEF80', control: 'color_picker' },
     ]);
     expect(Object.isFrozen(result.definitions)).toBe(true);
     expect(result.definitions.every(Object.isFrozen)).toBe(true);
@@ -52,8 +52,8 @@ test('control choices and attribute order preserve storage types', () => {
             expect(scan(`n1_param_x ${type} 1 max=2 control=${control} min=-1`).definitions[0]).toMatchObject({ type, defaultValue: 1, min: -1, max: 2, control });
         }
     }
-    for (const control of ['checkbox', 'switch']) expect(scan(`n1_param_x bool true control=${control}`).definitions[0]).toMatchObject({ defaultValue: true, control });
-    for (const control of ['picker', 'hex']) expect(scan(`n1_param_x color #12345600 control=${control}`).definitions[0]).toMatchObject({ defaultValue: '#12345600', control });
+    expect(scan('n1_param_x bool true control=switch').definitions[0]).toMatchObject({ defaultValue: true, control: 'switch' });
+    expect(scan('n1_param_x color #12345600 control=color_picker').definitions[0]).toMatchObject({ defaultValue: '#12345600', control: 'color_picker' });
     expect(scan('n1_param_x f32 .25 control=number').diagnostics).toEqual([]);
 });
 
@@ -75,9 +75,9 @@ test('numeric defaults and ranges enforce finite f32 and signed i32 boundaries',
 
 test('non-numeric types reject ranges, invalid defaults and incompatible controls', () => {
     for (const declaration of [
-        'bool 1', 'bool TRUE', 'bool true min=0 max=1', 'bool true control=slider',
+        'bool 1', 'bool TRUE', 'bool true min=0 max=1', 'bool true control=slider', 'bool true control=checkbox',
         'color #123456', 'color #123456789', 'color #123456zz', 'color red', 'color #123456ff min=0 max=1',
-        'color #123456ff control=number', 'f32 1 control=picker', 'i32 1 control=switch',
+        'color #123456ff control=number', 'color #123456ff control=hex', 'color #123456ff control=picker', 'color #123456ff control=color-picker', 'f32 1 control=picker', 'i32 1 control=switch',
     ]) expect(scan(`n1_param_x ${declaration}`).diagnostics, declaration).toHaveLength(1);
 });
 

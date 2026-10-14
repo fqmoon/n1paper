@@ -207,7 +207,7 @@ n1_animation_continuous bool true
 
 ```wgsl
 /* @n1paper params
-    n1_param_ink color #000000FF control=picker
+    n1_param_ink color #000000FF control=color_picker
     n1_param_opacity f32 0.8 min=0 max=1 control=slider
     n1_param_count i32 8 min=1 max=64
     n1_param_enabled bool true control=switch
@@ -218,8 +218,8 @@ n1_animation_continuous bool true
 |---|---|---|---|
 | `f32` | 有限 f32，允许负数和科学记数法 | `number`、`slider` | `number` |
 | `i32` | 十进制有符号 32-bit 整数 | `number`、`slider` | `number` |
-| `bool` | `true` / `false` | `checkbox`、`switch` | `checkbox` |
-| `color` | 严格 `#RRGGBBAA`，规范化为大写字符串 | `picker`、`hex` | `picker` |
+| `bool` | `true` / `false` | `switch` | `switch` |
+| `color` | 严格 `#RRGGBBAA`，规范化为大写字符串 | `color_picker` | `color_picker` |
 
 `control` 决定生成式参数面板的控件选择，不改变值类型。`min/max` 仅适用于数值，必须成对出现且满足 `min <= default <= max`；`slider` 必须带范围，`i32` 范围也必须是有效 i32。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、字符串、表达式、label、group 或 step。
 

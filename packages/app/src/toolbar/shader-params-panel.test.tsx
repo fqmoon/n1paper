@@ -4,7 +4,7 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import '../style.css';
 
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
@@ -18,8 +18,8 @@ const definitions: readonly ShaderParamDefinition[] = [
   { name: 'n1_param_count', line: 3, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
   { name: 'n1_param_integer', line: 4, type: 'i32', defaultValue: 4, control: 'number' },
   { name: 'n1_param_enabled', line: 5, type: 'bool', defaultValue: false, control: 'switch' },
-  { name: 'n1_param_hex', line: 6, type: 'color', defaultValue: '#123456FF', control: 'hex' },
-  { name: 'n1_param_picker', line: 7, type: 'color', defaultValue: '#654321FF', control: 'picker' },
+  { name: 'n1_param_color', line: 6, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
+  { name: 'n1_param_picker', line: 7, type: 'color', defaultValue: '#654321FF', control: 'color_picker' },
 ];
 const values: Readonly<Record<string, ShaderParamValue>> = {
   n1_param_float: 1.5,
@@ -27,7 +27,7 @@ const values: Readonly<Record<string, ShaderParamValue>> = {
   n1_param_count: 2,
   n1_param_integer: 4,
   n1_param_enabled: false,
-  n1_param_hex: '#123456FF',
+  n1_param_color: '#123456FF',
   n1_param_picker: '#654321FF',
 };
 type PanelProps = ComponentProps<typeof ShaderParamsPanel>;
@@ -100,7 +100,7 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-test('renders distinct numeric, slider, switch, hex-only, and picker controls with unique label targets', () => {
+test('renders distinct numeric, slider, switch, and color picker controls with unique label targets', () => {
   const container = render({ definitions, values, onChange: vi.fn() });
   expect(container.querySelector('[role="group"][aria-label="Shader 参数"]')).not.toBeNull();
   expect(container.querySelectorAll('input[type="number"]')).toHaveLength(3);
@@ -108,16 +108,16 @@ test('renders distinct numeric, slider, switch, hex-only, and picker controls wi
   expect(container.querySelector('input[type="range"]')).toBeNull();
   expect(container.querySelector('[role="switch"]')).not.toBeNull();
 
-  expect(container.querySelector('[aria-label="编辑 hex"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="编辑 color"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="编辑 picker"]')).not.toBeNull();
   expect(container.querySelector('.react-colorful')).toBeNull();
   expect(document.querySelector('[data-slot="shader-color-popover"]')).toBeNull();
 
-  const hexPopup = openColor(container, 'n1_param_hex');
-  expect(container.contains(hexPopup)).toBe(false);
-  expect(hexPopup.querySelector('.react-colorful')).toBeNull();
-  expect(hexPopup.querySelector('input[aria-label="hex HEX"]')).not.toBeNull();
-  closeColor('n1_param_hex');
+  const colorPopup = openColor(container, 'n1_param_color');
+  expect(container.contains(colorPopup)).toBe(false);
+  expect(colorPopup.querySelector('.react-colorful')).not.toBeNull();
+  expect(colorPopup.querySelector('input[aria-label="color HEX"]')).not.toBeNull();
+  closeColor('n1_param_color');
   const pickerPopup = openColor(container, 'n1_param_picker');
   expect(container.contains(pickerPopup)).toBe(false);
   expect(pickerPopup.querySelector('.react-colorful')).not.toBeNull();
@@ -127,6 +127,59 @@ test('renders distinct numeric, slider, switch, hex-only, and picker controls wi
   const labelTargets = [...document.querySelectorAll<HTMLLabelElement>('label')].map((label) => label.htmlFor);
   expect(new Set(labelTargets).size).toBe(labelTargets.length);
   expect(labelTargets.every((target) => document.getElementById(target))).toBe(true);
+});
+
+test('switch uses a pill track and moving thumb, and supports label clicks and Space', async () => {
+  const onChange = vi.fn();
+  const props = { definitions: [definitions[4]], values, onChange, getCurrentValue: (name: string) => values[name] ?? null };
+  const container = render(props);
+  const control = inputFor(container, 'n1_param_enabled')!;
+  const label = container.querySelector<HTMLLabelElement>('label')!;
+  expect(control.getAttribute('role')).toBe('switch');
+  expect(control.checked).toBe(false);
+  const offStyle = getComputedStyle(control);
+  const offBackground = offStyle.backgroundColor;
+  const offThumb = getComputedStyle(control, '::before');
+  expect(offStyle.appearance).toBe('none');
+  expect(offStyle.borderRadius).toBe('999px');
+  expect(control.getBoundingClientRect().width).toBeGreaterThan(control.getBoundingClientRect().height);
+  expect(offThumb.content).not.toBe('none');
+  expect(offThumb.borderRadius).toBe('50%');
+  expect(new DOMMatrix(offThumb.transform).m41).toBe(0);
+
+  act(() => label.click());
+  expect(onChange).toHaveBeenLastCalledWith('n1_param_enabled', true);
+  act(() => root!.render(<ShaderParamsPanel {...props} values={{ ...values, n1_param_enabled: true }} />));
+  expect(control.checked).toBe(true);
+  expect(getComputedStyle(control).backgroundColor).not.toBe(offBackground);
+  await vi.waitFor(() => {
+    expect(new DOMMatrix(getComputedStyle(control, '::before').transform).m41).toBeCloseTo(parseFloat(getComputedStyle(control, '::before').width));
+  });
+
+  act(() => control.focus());
+  expect(document.activeElement).toBe(control);
+  // The preview provider's userEvent advances mocked timers even with zero delay.
+  vi.useFakeTimers();
+  try {
+    await act(async () => { await userEvent.keyboard('[Space]'); });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(onChange).toHaveBeenLastCalledWith('n1_param_enabled', false);
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test.each([{ disabled: true }, { parentOpen: false }])('switch cannot toggle while unavailable: %j', (unavailable) => {
+  const onChange = vi.fn();
+  const container = render({ definitions: [definitions[4]], values, onChange, ...unavailable });
+  const control = inputFor(container, 'n1_param_enabled')!;
+  expect(control.disabled).toBe(true);
+  act(() => {
+    container.querySelector<HTMLLabelElement>('label')!.click();
+    control.click();
+  });
+  expect(control.checked).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 test('renders an empty state and safely ignores malformed, duplicate, or non-custom definitions', () => {
@@ -142,9 +195,23 @@ test('renders an empty state and safely ignores malformed, duplicate, or non-cus
     { name: 'n1_param_supported', line: 1, type: 'i32', defaultValue: 1, control: 'number' },
     { name: 'n1_param_supported', line: 1, type: 'i32', defaultValue: 1, control: 'number' },
     { name: 'n1_param_unsupported', line: 1, type: 'i32', defaultValue: 1, control: 'unknown' },
+    { name: 'n1_param_removed', line: 1, type: 'bool', defaultValue: true, control: 'checkbox' },
+    { name: 'n1_param_removed_color', line: 1, type: 'color', defaultValue: '#123456FF', control: 'hex' },
+    { name: 'n1_param_old_picker', line: 1, type: 'color', defaultValue: '#123456FF', control: 'picker' },
+    { name: 'n1_param_hyphen_picker', line: 1, type: 'color', defaultValue: '#123456FF', control: 'color-picker' },
   ] as unknown as readonly ShaderParamDefinition[];
-  const container = render({ definitions: malformed, values: { n1_param_supported: 1 }, onChange: vi.fn() });
+  const container = render({ definitions: malformed, values: {
+    n1_param_supported: 1,
+    n1_param_removed_color: '#123456FF',
+    n1_param_old_picker: '#123456FF',
+    n1_param_hyphen_picker: '#123456FF',
+  }, onChange: vi.fn() });
   expect(container.querySelectorAll('input[type="number"]')).toHaveLength(1);
+  expect(container.querySelector('[role="switch"]')).toBeNull();
+  expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(container.querySelector('[aria-label="编辑 removed_color"]')).toBeNull();
+  expect(container.querySelector('[aria-label="编辑 old_picker"]')).toBeNull();
+  expect(container.querySelector('[aria-label="编辑 hyphen_picker"]')).toBeNull();
 });
 
 test('enforces numeric bounds, integer and f32 representability without rounding invalid input', () => {
@@ -218,7 +285,7 @@ test.each([
 ])('normalizes HEX input %s to eight-digit RGBA', (input, expected) => {
   const onChange = vi.fn();
   const container = render({ definitions, values, onChange });
-  for (const name of ['n1_param_hex', 'n1_param_picker']) {
+  for (const name of ['n1_param_color', 'n1_param_picker']) {
     const popup = openColor(container, name);
     inputValue(popup.querySelector<HTMLInputElement>(`input[aria-label="${tail(name)} HEX"]`)!, input);
     expect(onChange).toHaveBeenLastCalledWith(name, expected);
@@ -247,7 +314,7 @@ test.each([
   expect(openColor(container, 'n1_param_picker')).not.toBeNull();
 });
 
-test.each(['n1_param_hex', 'n1_param_picker'])('color entry %s displays opaque and alpha diagonal halves and updates without closing its popup', (name) => {
+test.each(['n1_param_color', 'n1_param_picker'])('color entry %s displays opaque and alpha diagonal halves and updates without closing its popup', (name) => {
   const props = { definitions: definitions.filter((definition) => definition.name === name), values: { [name]: '#65432100' }, onChange: vi.fn(), getCurrentValue: () => '#65432100' };
   const container = render(props);
   const entry = inputFor<HTMLButtonElement>(container, name)!;
@@ -306,7 +373,7 @@ test('captures primary pointer while manipulating the picker control', () => {
 test('shows the full tail after the n1_param_ prefix while keeping full names for ids and onChange', () => {
   const onChange = vi.fn();
   const inkWidth = { name: 'n1_param_ink_width_px', line: 1, type: 'f32', defaultValue: 1.5, control: 'number' } as const;
-  const inkColor = { name: 'n1_param_ink_color', line: 2, type: 'color', defaultValue: '#112233FF', control: 'picker' } as const;
+  const inkColor = { name: 'n1_param_ink_color', line: 2, type: 'color', defaultValue: '#112233FF', control: 'color_picker' } as const;
   const container = render({ definitions: [inkWidth, inkColor], values: { [inkWidth.name]: 1.5, [inkColor.name]: '#112233FF' }, onChange });
 
   const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === 'ink_width_px')!;
@@ -574,27 +641,27 @@ test('truncates long parameter names with ellipsis at a narrow width without wra
   expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });
 
-test('keeps mixed parameter rows right-aligned, truncated and free of horizontal overflow at 360px', async () => {
+test('caps control widths in a wide standalone panel and keeps mixed rows aligned without overflow at 360px', async () => {
   await page.viewport(360, 640);
   const longNumber = 'n1_param_layer_alpha_number_value_that_is_far_too_long_to_fit';
   const longSlider = 'n1_param_layer_beta_slider_value_that_is_far_too_long_to_fit';
-  const longCheckbox = 'n1_param_layer_gamma_checkbox_value_that_is_far_too_long_to_fit';
+  const longSwitchOn = 'n1_param_layer_gamma_switch_on_value_that_is_far_too_long_to_fit';
   const longSwitch = 'n1_param_layer_delta_switch_value_that_is_far_too_long_to_fit';
   const longColor = 'n1_param_layer_epsilon_color_value_that_is_far_too_long_to_fit';
   const longInvalid = 'n1_param_layer_zeta_invalid_value_that_is_far_too_long_to_fit';
   const mixed = [
     { name: longNumber, line: 1, type: 'f32', defaultValue: 1.5, control: 'number' },
     { name: longSlider, line: 2, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
-    { name: longCheckbox, line: 3, type: 'bool', defaultValue: true, control: 'checkbox' },
+    { name: longSwitchOn, line: 3, type: 'bool', defaultValue: true, control: 'switch' },
     { name: longSwitch, line: 4, type: 'bool', defaultValue: false, control: 'switch' },
-    { name: longColor, line: 5, type: 'color', defaultValue: '#123456FF', control: 'picker' },
+    { name: longColor, line: 5, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
     { name: longInvalid, line: 6, type: 'f32', defaultValue: 1, control: 'number' },
   ] as const;
   // The last value is intentionally absent so the row renders the invalid state.
   const mixedValues = {
     [longNumber]: 1.5,
     [longSlider]: 2,
-    [longCheckbox]: true,
+    [longSwitchOn]: true,
     [longSwitch]: false,
     [longColor]: '#123456FF',
   };
@@ -604,7 +671,12 @@ test('keeps mixed parameter rows right-aligned, truncated and free of horizontal
   expect(panel).not.toBeNull();
   expect(container.querySelectorAll('input[type="number"]')).toHaveLength(1);
   expect(container.querySelectorAll('button[role="slider"]')).toHaveLength(1);
-  expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+  expect(container.querySelectorAll('input[role="switch"]')).toHaveLength(2);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  // This standalone host exercises the width caps, not the narrower real popover.
+  expect(panel.getBoundingClientRect().width).toBeGreaterThan(16 * rem);
+  expect(inputFor<HTMLButtonElement>(container, longSlider)!.getBoundingClientRect().width).toBeCloseTo(6 * rem);
+  expect(inputFor(container, longNumber)!.getBoundingClientRect().width).toBeCloseTo(8 * rem);
   expect(container.querySelector(`[aria-label="编辑 ${tail(longColor)}"]`)).not.toBeNull();
   expect(container.querySelector('[role="status"]')!.textContent).toContain('参数值不可用');
 
