@@ -122,6 +122,41 @@ function wheel(control: HTMLButtonElement, deltaY: number, deltaMode = 0, timeSt
   return event;
 }
 
+function doubleClick(element: HTMLElement) {
+  act(() => element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+}
+
+function pressKey(element: HTMLElement, keyName: string) {
+  const event = new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true });
+  act(() => element.dispatchEvent(event));
+  return event;
+}
+
+function widthEditor() {
+  return document.querySelector<HTMLInputElement>('input[type="text"][aria-label="Width"]');
+}
+
+function openWidthEditor() {
+  doubleClick(getWidthControl());
+  return widthEditor()!;
+}
+
+function typeText(input: HTMLInputElement, value: string) {
+  act(() => {
+    input.focus();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function blurEditor(input: HTMLInputElement) {
+  act(() => {
+    input.blur();
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  });
+}
+
 function createToolbarCallbacks() {
   return {
     paper,
@@ -225,7 +260,7 @@ test('renders Draw as the initially pressed tool and renders Draw Context with w
   expect(width.getAttribute('aria-valuemin')).toBe('1');
   expect(width.getAttribute('aria-valuemax')).toBe('100');
   expect(width.getAttribute('aria-valuenow')).toBe('5');
-  expect(width.title).toBe('左右拖动调整粗细');
+  expect(width.title).toBe('左右拖动调整粗细，双击编辑');
   expect(width.querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
   expect(width.textContent).toContain('5');
   expect(contextSlot.querySelector('input[aria-label="Color"]')).toBeNull();
@@ -483,6 +518,76 @@ test('rejected width callback does not bypass the callback or change displayed w
   expect(callbacks.onBrushWidthChange).toHaveBeenCalledWith(10);
   expect(widthValue()).toBe(5);
   expect(paper.activeBrush.baseWidth).toBe(0.005);
+});
+
+test('double-clicking the Width control opens an exact integer editor that commits on Enter', () => {
+  const callbacks = createToolbar();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const control = getWidthControl();
+  const editor = openWidthEditor();
+  // The editor replaces the whole control and keeps the accessible name.
+  expect(widthEditor()).toBe(editor);
+  expect(document.querySelector('button[role="slider"][aria-label="Width"]')).toBeNull();
+  expect(editor.getAttribute('aria-label')).toBe('Width');
+  expect(editor.value).toBe('5');
+
+  typeText(editor, '37');
+  pressKey(editor, 'Enter');
+  expect(change).toHaveBeenCalledExactlyOnceWith(37);
+  expect(widthValue()).toBe(37);
+  expect(paper.activeBrush.baseWidth).toBeCloseTo(0.037);
+  expect(widthEditor()).toBeNull();
+  // The remounted slider is a real control again, not a leftover editor.
+  expect(getWidthControl()).not.toBe(control);
+  expect(getWidthControl().querySelector('svg.lucide-move-horizontal[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('Width editing rejects fractions and out-of-range text on Enter and blur without rounding or clamping', () => {
+  const callbacks = createToolbar();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const editor = openWidthEditor();
+  for (const rejected of ['2.5', '0', '100.5', '101', '150', '-3', 'abc', '']) {
+    typeText(editor, rejected);
+    pressKey(editor, 'Enter');
+    expect(change).not.toHaveBeenCalled();
+    // An invalid submission keeps the draft open for correction.
+    expect(widthEditor()).toBe(editor);
+  }
+
+  // Losing focus with an invalid draft discards it and restores the business value.
+  blurEditor(editor);
+  expect(change).not.toHaveBeenCalled();
+  expect(widthEditor()).toBeNull();
+  expect(widthValue()).toBe(5);
+
+  // A valid draft still commits through the same blur path.
+  const reopened = openWidthEditor();
+  typeText(reopened, '100');
+  blurEditor(reopened);
+  expect(change).toHaveBeenCalledExactlyOnceWith(100);
+  expect(widthValue()).toBe(100);
+});
+
+test('Escape cancels Width editing and an open editor ignores wheel gestures', () => {
+  const callbacks = createToolbar();
+  const change = vi.spyOn(callbacks, 'onBrushWidthChange');
+  act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} />));
+  const editor = openWidthEditor();
+  typeText(editor, '42');
+
+  const wheelEvent = new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true });
+  act(() => editor.dispatchEvent(wheelEvent));
+  expect(wheelEvent.defaultPrevented).toBe(false);
+  expect(change).not.toHaveBeenCalled();
+  expect(widthEditor()).toBe(editor);
+
+  const escape = pressKey(editor, 'Escape');
+  expect(escape.defaultPrevented).toBe(true);
+  expect(widthEditor()).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  expect(widthValue()).toBe(5);
 });
 
 test('selects inactive Draw without side effects', () => {

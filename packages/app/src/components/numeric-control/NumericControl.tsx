@@ -3,8 +3,9 @@
 
 import clsx from 'clsx';
 import { MoveHorizontal } from 'lucide-react';
-import { useCallback, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
+import { formatNumericValue, fullDecimalValue, parseDecimalInput } from './numeric-format';
 import styles from './NumericControl.module.css';
 
 export interface NumericControlProps {
@@ -19,8 +20,10 @@ export interface NumericControlProps {
   dragSensitivity: number;
   /** Increment applied by the keyboard and the wheel. Pointer drags stay continuous. */
   step: number;
-  /** Displayed text only; defaults to two decimal places for fractions. The accessible value stays full precision. */
-  formatValue?(value: number): string;
+  /** Fractional display precision, from 0 to 100; defaults to 2. Integers have no decimal suffix. */
+  decimalPlaces?: number;
+  /** Validates and encodes typed values without the drag policy's rounding or range clamping. */
+  normalizeInput(value: number): number | null;
   label: string;
   /** Keeps the caller title when provided; otherwise the value and the interaction hints are shown. */
   title?: string;
@@ -54,13 +57,6 @@ const WHEEL_IDLE_MS = 200;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const steppedValue = (current: number, step: number, steps: number) => current + steps * step;
 
-function formatNumericValue(value: number): string {
-  const magnitude = Math.abs(value);
-  // Keep tiny nonzero values visible and large values compact, with a fixed two-place mantissa.
-  if (magnitude !== 0 && (magnitude < 0.01 || magnitude >= 1e6)) return value.toExponential(2);
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
-
 export function NumericControl({
   value,
   min,
@@ -69,7 +65,8 @@ export function NumericControl({
   dragMode,
   dragSensitivity,
   step,
-  formatValue = formatNumericValue,
+  decimalPlaces = 2,
+  normalizeInput,
   label,
   title,
   id,
@@ -79,6 +76,11 @@ export function NumericControl({
   onChange,
 }: NumericControlProps) {
   const controlRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const editRef = useRef<{ initialValue: number; width: number } | null>(null);
+  const restoreFocusRef = useRef(false);
+  const editing = draft !== null;
   const dragRef = useRef<DragSession | null>(null);
   const wheelRef = useRef<WheelSession>({ amount: 0, time: 0, value: Number.NaN });
 
@@ -100,22 +102,43 @@ export function NumericControl({
     wheelRef.current = { amount: 0, time: 0, value: Number.NaN };
   }, []);
 
+  const endEdit = useCallback((restoreFocus = false) => {
+    editRef.current = null;
+    restoreFocusRef.current = restoreFocus;
+    setDraft(null);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (editing && editRef.current) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    } else if (restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      controlRef.current?.focus();
+    }
+  }, [editing]);
+
   // A value change this control did not write must not be overwritten by an older drag session.
   // Wheel accumulation only survives a value change that this control produced itself.
   useLayoutEffect(() => {
     const drag = dragRef.current;
     if (drag && drag.expectedValue !== value) endDrag();
     if (wheelRef.current.value !== value) resetWheel();
-  }, [value, endDrag, resetWheel]);
+    if (editRef.current && editRef.current.initialValue !== value) endEdit();
+  }, [value, endDrag, resetWheel, endEdit]);
 
   // Numeric configuration changes, including the normalization rule, invalidate the running interaction.
   // A plain re-render with new onChange or getCurrentValue identities does not.
   useLayoutEffect(() => {
     endDrag();
     resetWheel();
-  }, [min, max, step, dragMode, dragSensitivity, normalize, disabled, endDrag, resetWheel]);
+    endEdit();
+  }, [min, max, step, dragMode, dragSensitivity, normalize, normalizeInput, disabled, endDrag, resetWheel, endEdit]);
 
-  useLayoutEffect(() => endDrag, [endDrag]);
+  useLayoutEffect(() => () => {
+    editRef.current = null;
+    endDrag();
+  }, [endDrag]);
 
   const write = useCallback((next: number): number | null => {
     const current = getCurrentValue();
@@ -143,8 +166,9 @@ export function NumericControl({
   // replaces the listener synchronously, instead of leaving a stale closure until passive effects run.
   useLayoutEffect(() => {
     const control = controlRef.current;
-    if (!control) return;
+    if (!control || editing) return;
     const onWheel = (event: WheelEvent) => {
+      if (editRef.current || controlRef.current !== control) return;
       // Leave browser zoom gestures alone.
       if (event.ctrlKey || event.metaKey || event.deltaY === 0) return;
       const current = getCurrentValue();
@@ -189,10 +213,11 @@ export function NumericControl({
     };
     control.addEventListener('wheel', onWheel, { passive: false });
     return () => control.removeEventListener('wheel', onWheel);
-  }, [canStep, endDrag, getCurrentValue, normalizeCandidate, resetWheel, step, write]);
+  }, [canStep, editing, endDrag, getCurrentValue, normalizeCandidate, resetWheel, step, write]);
 
   const startDrag = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 || !event.isPrimary || dragRef.current || !canDrag) return;
+    if (editRef.current || event.currentTarget !== controlRef.current
+      || event.button !== 0 || !event.isPrimary || dragRef.current || !canDrag) return;
     const current = getCurrentValue();
     if (current === null || !Number.isFinite(current)) return;
     event.preventDefault();
@@ -211,7 +236,7 @@ export function NumericControl({
 
   const moveDrag = (event: PointerEvent<HTMLButtonElement>) => {
     const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (editRef.current || event.currentTarget !== controlRef.current || !drag || drag.pointerId !== event.pointerId) return;
     const current = getCurrentValue();
     if (current === null || current !== drag.expectedValue) {
       endDrag();
@@ -241,7 +266,8 @@ export function NumericControl({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || !canStep) return;
+    if (editRef.current || event.currentTarget !== controlRef.current
+      || event.ctrlKey || event.metaKey || event.altKey || !canStep) return;
     const current = getCurrentValue();
     if (current === null || !Number.isFinite(current)) {
       endDrag();
@@ -264,6 +290,77 @@ export function NumericControl({
     commit(next);
   };
 
+  const startEdit = () => {
+    if (disabled || editRef.current || !controlRef.current) return;
+    const current = getCurrentValue();
+    if (current === null || !Number.isFinite(current)) return;
+    const width = controlRef.current.getBoundingClientRect().width;
+    endDrag();
+    resetWheel();
+    editRef.current = { initialValue: current, width };
+    setDraft(fullDecimalValue(current));
+  };
+
+  const inputCandidate = (text: string): number | null => {
+    const parsed = parseDecimalInput(text);
+    if (parsed === null || parsed < sliderMin || parsed > sliderMax) return null;
+    const next = normalizeInput(parsed);
+    return next !== null && Number.isFinite(next) && next >= sliderMin && next <= sliderMax ? next : null;
+  };
+
+  const submitEdit = (input: HTMLInputElement, fromBlur: boolean) => {
+    const session = editRef.current;
+    if (!session || inputRef.current !== input) return;
+    const current = getCurrentValue();
+    if (disabled || current === null || current !== session.initialValue) {
+      endEdit(!fromBlur);
+      return;
+    }
+    // Confirming untouched text must not encode, round or clamp the business value.
+    if (input.value === fullDecimalValue(session.initialValue)) {
+      endEdit(!fromBlur);
+      return;
+    }
+    const next = inputCandidate(input.value);
+    if (next === null) {
+      if (fromBlur) endEdit();
+      return;
+    }
+    // End the session first: a synchronous write or a subsequent blur cannot submit it twice.
+    endEdit(!fromBlur);
+    write(next);
+  };
+
+  if (editing) return <input
+    ref={inputRef}
+    id={id}
+    type="text"
+    inputMode="decimal"
+    aria-label={label}
+    aria-invalid={draft !== fullDecimalValue(editRef.current?.initialValue ?? value) && inputCandidate(draft) === null}
+    title={title ?? '输入数字，Enter 确认，Escape 取消'}
+    className={clsx(styles.control, styles.editor, className)}
+    style={{ width: editRef.current?.width }}
+    disabled={disabled}
+    value={draft}
+    onChange={(event) => {
+      if (editRef.current && event.currentTarget === inputRef.current) setDraft(event.currentTarget.value);
+    }}
+    onBlur={(event) => submitEdit(event.currentTarget, true)}
+    onKeyDown={(event) => {
+      if (!editRef.current || event.currentTarget !== inputRef.current || event.nativeEvent.isComposing) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        submitEdit(event.currentTarget, false);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        endEdit(true);
+      }
+    }}
+  />;
+
   return (
     <button
       ref={controlRef}
@@ -275,8 +372,8 @@ export function NumericControl({
       aria-valuemin={sliderMin}
       aria-valuemax={sliderMax}
       aria-valuenow={value}
-      aria-valuetext={String(value)}
-      title={title ?? `${String(value)}（左右拖动调整，滚轮或方向键微调）`}
+      aria-valuetext={fullDecimalValue(value)}
+      title={title ?? `${fullDecimalValue(value)}（左右拖动调整，滚轮或方向键微调，双击编辑）`}
       className={clsx(styles.control, className)}
       disabled={disabled}
       onPointerDown={startDrag}
@@ -285,9 +382,10 @@ export function NumericControl({
       onPointerCancel={finishPointer}
       onLostPointerCapture={finishPointer}
       onKeyDown={onKeyDown}
+      onDoubleClick={startEdit}
     >
       <MoveHorizontal size={16} strokeWidth={2.25} aria-hidden="true" />
-      <span className={styles.value}>{formatValue(value)}</span>
+      <span className={styles.value}>{formatNumericValue(value, decimalPlaces)}</span>
     </button>
   );
 }

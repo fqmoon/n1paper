@@ -29,6 +29,17 @@
 
 .control svg { flex: none; }
 
+.control.editor {
+  display: block;
+  text-align: right;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+
+.control.editor[aria-invalid='true'] { outline: 2px solid #b3261e; outline-offset: 1px; }
+
 .value {
   min-width: 3ch;
   overflow: hidden;

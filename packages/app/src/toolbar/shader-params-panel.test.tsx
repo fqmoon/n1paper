@@ -51,6 +51,14 @@ function inputFor<T extends HTMLElement = HTMLInputElement>(container: HTMLEleme
 function key(control: HTMLElement, keyName: string) {
   act(() => control.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true })));
 }
+function doubleClick(control: HTMLElement) {
+  act(() => control.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+}
+function pressKey(control: HTMLElement, keyName: string) {
+  const event = new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true });
+  act(() => control.dispatchEvent(event));
+  return event;
+}
 function wheel(control: HTMLElement, deltaY: number) {
   const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
   act(() => control.dispatchEvent(event));
@@ -584,14 +592,79 @@ test.each([{ disabled: true }, { parentOpen: false }])('unavailability clears sl
   expect(panel.onChange).not.toHaveBeenCalled();
 });
 
-test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('compact scientific display retains a nonzero value and full precision hint: %s', (value) => {
+test.each([
+  // The two-decimal display collapses the tiny value, while the accessible text and
+  // the title must still spell out the exact underlying Number without an exponent.
+  { value: Math.fround(1e-40), display: '0.00', plain: '0.0000000000000000000000000000000000000000999994610111476' },
+  // A very large f32 is an integer, so its display expands the exponent too.
+  { value: Math.fround(-3.4e38), display: '-339999995214436420000000000000000000000', plain: '-339999995214436420000000000000000000000' },
+])('renders $value as a plain decimal without scientific notation', ({ value, display, plain }) => {
   const definition = { name: 'n1_param_scientific', line: 1, type: 'f32', defaultValue: value, control: 'slider', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
   const panel = renderSliders([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
-  expect(Number(slider.textContent)).not.toBe(0);
-  expect(slider.textContent).toBe(value.toExponential(2));
-  expect(slider.title).toContain(String(value));
-  expect(slider.getAttribute('aria-valuetext')).toBe(String(value));
+  expect(slider.textContent).toBe(display);
+  expect(slider.textContent).not.toContain('e');
+  expect(slider.getAttribute('aria-valuetext')).toBe(plain);
+  expect(slider.title).toContain(plain);
+  // The accessible numeric value keeps the raw Number even when the display rounds it away.
+  expect(slider.getAttribute('aria-valuenow')).toBe(String(value));
+  expect(slider.getAttribute('aria-valuenow')).not.toBe('0');
+});
+
+test('edits an f32 slider in place, commits the Math.fround encoding, and rejects underflow and out-of-range text', () => {
+  const definition = { name: 'n1_param_edit_float', line: 1, type: 'f32', defaultValue: 0, control: 'slider', min: 0, max: 1 } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  doubleClick(slider);
+  const editor = inputFor<HTMLInputElement>(panel.container, definition.name)!;
+  // The editor replaces the whole button, inheriting its label and id without an icon.
+  expect(panel.container.querySelector('button[role="slider"]')).toBeNull();
+  expect(editor.tagName).toBe('INPUT');
+  expect(editor.type).toBe('text');
+  expect(editor.getAttribute('aria-label')).toBe(tail(definition.name));
+  expect(editor.id).toBe(slider.id);
+  expect(editor.value).toBe('0');
+
+  // An out-of-range magnitude and a nonzero value below f32 subnormal precision are both refused.
+  for (const rejected of ['2', `0.${'0'.repeat(49)}1`]) {
+    inputValue(editor, rejected);
+    pressKey(editor, 'Enter');
+    expect(panel.onChange).not.toHaveBeenCalled();
+    expect(inputFor(panel.container, definition.name)).toBe(editor);
+  }
+
+  inputValue(editor, '0.1');
+  pressKey(editor, 'Enter');
+  expect(panel.onChange).toHaveBeenCalledExactlyOnceWith(definition.name, Math.fround(0.1));
+  expect(panel.value(definition.name)).toBe(Math.fround(0.1));
+  panel.rerender();
+  const committed = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  expect(committed.tagName).toBe('BUTTON');
+  expect(committed.textContent).toBe('0.10');
+  expect(committed.getAttribute('aria-valuenow')).toBe(String(Math.fround(0.1)));
+});
+
+test('edits an i32 slider in place and rejects fractions and out-of-range integers', () => {
+  const definition = { name: 'n1_param_edit_int', line: 1, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 } as const;
+  const panel = renderSliders([definition]);
+  const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
+  doubleClick(slider);
+  const editor = inputFor<HTMLInputElement>(panel.container, definition.name)!;
+  expect(editor.value).toBe('2');
+
+  for (const rejected of ['2.5', '6', '-1']) {
+    inputValue(editor, rejected);
+    pressKey(editor, 'Enter');
+    expect(panel.onChange).not.toHaveBeenCalled();
+    expect(inputFor(panel.container, definition.name)).toBe(editor);
+  }
+
+  inputValue(editor, '5');
+  pressKey(editor, 'Enter');
+  expect(panel.onChange).toHaveBeenCalledExactlyOnceWith(definition.name, 5);
+  expect(panel.value(definition.name)).toBe(5);
+  panel.rerender();
+  expect(inputFor<HTMLButtonElement>(panel.container, definition.name)!.textContent).toBe('5');
 });
 
 test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('slider label and value stay in one bounded row at 360px: %s', async (value) => {

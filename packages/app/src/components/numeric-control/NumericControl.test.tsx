@@ -4,6 +4,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import { NumericControl, type NumericControlProps } from './NumericControl';
 import '../../style.css';
@@ -33,8 +34,11 @@ interface HarnessProps extends ControlConfig {
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 // A stable rule keeps ordinary re-renders from looking like a configuration change.
 const defaultNormalize = (candidate: number) => Math.round(clamp(candidate, 0, 100));
+// The default typed-input policy only accepts integers inside the adjustable range.
+const integersInRange = (candidate: number) => (Number.isInteger(candidate) && candidate >= 0 && candidate <= 100 ? candidate : null);
+const identity = (candidate: number) => candidate;
 
-function Harness({ store, sync = true, ...props }: HarnessProps) {
+function Harness({ store, sync = true, normalizeInput = integersInRange, ...props }: HarnessProps) {
   const [, forceRerender] = useState(0);
   return <NumericControl
     value={store.value}
@@ -44,6 +48,7 @@ function Harness({ store, sync = true, ...props }: HarnessProps) {
     dragMode="linear"
     dragSensitivity={100}
     normalize={defaultNormalize}
+    normalizeInput={normalizeInput}
     label="Value"
     getCurrentValue={() => (store.stale ? null : store.value)}
     onChange={(next) => {
@@ -69,9 +74,11 @@ function setup(initial: number, config: ControlConfig = {}) {
   });
   render();
   return {
+    container,
     store,
     render,
     control: () => container.querySelector<HTMLButtonElement>('button[role="slider"]')!,
+    editor: () => container.querySelector<HTMLInputElement>('input[type="text"]'),
     unmount: () => act(() => { reactRoot?.unmount(); reactRoot = undefined; }),
   };
 }
@@ -110,20 +117,51 @@ function wheel(control: HTMLButtonElement, deltaY: number, deltaMode = 0, timeSt
   return event;
 }
 
+function openEditor(container: HTMLElement, button: HTMLButtonElement) {
+  act(() => button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })));
+  const editor = container.querySelector<HTMLInputElement>('input[type="text"]');
+  if (!editor) throw new Error('the numeric editor did not open');
+  return editor;
+}
+
+function setInputText(input: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    setter.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function pressInputKey(input: HTMLInputElement, key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  act(() => input.dispatchEvent(event));
+  return event;
+}
+
+function blurEditor(input: HTMLInputElement) {
+  act(() => {
+    input.blur();
+    // The preview tab may be inactive while other browser projects run.
+    // Dispatch the bubbling event React uses, as in the Toolbar harness.
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  });
+}
+
 afterEach(() => {
   if (reactRoot) act(() => reactRoot?.unmount());
   reactRoot = undefined;
   vi.restoreAllMocks();
+  vi.useRealTimers();
   document.body.replaceChildren();
 });
 
-test('renders an accessible slider with the full value while the display may be formatted', () => {
+test('renders an accessible slider with the raw value while the display honours decimalPlaces', () => {
   const { control } = setup(1.5, {
     label: 'Size',
     id: 'size-control',
     title: '自定义提示',
     className: 'custom',
-    formatValue: (current) => current.toFixed(3),
+    decimalPlaces: 3,
   });
   const element = control();
   expect(element.getAttribute('role')).toBe('slider');
@@ -146,23 +184,405 @@ test.each([
   [1.234, '1.23'],
   [1.236, '1.24'],
   [0.01, '0.01'],
-  [0.001, '1.00e-3'],
-  [Math.fround(1e-40), '1.00e-40'],
-  [1e8, '1.00e+8'],
+  [0.001, '0.00'],
+  [Math.fround(1e-40), '0.00'],
+  [1e8, '100000000'],
   [0, '0'],
   [5, '5'],
-])('defaults the displayed value %s to %s without changing precision or writing', (value, displayed) => {
+])('renders %s as the ordinary decimal %s while the accessible value stays exact', (value, displayed) => {
   const { control, store } = setup(value);
-  expect(control().textContent).toBe(displayed);
-  expect(control().getAttribute('aria-valuenow')).toBe(String(value));
-  expect(control().getAttribute('aria-valuetext')).toBe(String(value));
-  expect(control().title).toContain(String(value));
+  const element = control();
+  expect(element.textContent).toBe(displayed);
+  expect(element.getAttribute('aria-valuenow')).toBe(String(value));
+  const valuetext = element.getAttribute('aria-valuetext')!;
+  expect(valuetext).not.toMatch(/[eE]/);
+  expect(Number(valuetext)).toBe(value);
+  expect(element.title).toContain(valuetext);
+  expect(element.title).toContain('双击');
   expect(store.calls).toEqual([]);
 });
 
 test('defaults the title to the full value and the interaction hints', () => {
   const { control } = setup(1.5);
-  expect(control().title).toBe('1.5（左右拖动调整，滚轮或方向键微调）');
+  expect(control().title).toBe('1.5（左右拖动调整，滚轮或方向键微调，双击编辑）');
+});
+
+test('keeps the accessible value at full precision while the display rounds', () => {
+  const { control } = setup(Math.fround(1e-40));
+  const element = control();
+  expect(element.textContent).toBe('0.00');
+  // String(value) would be scientific here, so the raw number stays only on aria-valuenow.
+  expect(element.getAttribute('aria-valuenow')).toBe(String(Math.fround(1e-40)));
+  const valuetext = element.getAttribute('aria-valuetext')!;
+  expect(valuetext).not.toMatch(/[eE]/);
+  expect(Number(valuetext)).toBe(Math.fround(1e-40));
+  expect(element.title).toContain(valuetext);
+});
+
+test.each([
+  [0, 1.6, '2'],
+  [0, -1.6, '-2'],
+  [0, 5.4, '5'],
+  [3, 1.5, '1.500'],
+  [3, 1.23456, '1.235'],
+  [3, 0.375, '0.375'],
+  [3, 2, '2'],
+  [100, 1.5, (1.5).toFixed(100)],
+  [100, 5, '5'],
+])('renders %s decimal places for %s as %s and leaves integers untouched', (decimalPlaces, value, displayed) => {
+  const { control } = setup(value, { decimalPlaces });
+  expect(control().textContent).toBe(displayed);
+});
+
+test.each([1e21, 1e30, -1e21, 1.5e21])('renders the very large value %s without scientific notation', (value) => {
+  const { control } = setup(value);
+  const element = control();
+  expect(element.textContent).not.toMatch(/[eE]/);
+  expect(Number(element.textContent)).toBe(value);
+  expect(element.getAttribute('aria-valuetext')).not.toMatch(/[eE]/);
+  expect(Number(element.getAttribute('aria-valuetext'))).toBe(value);
+});
+
+test('double-click replaces the slider with a focused, fully selected plain-decimal editor', () => {
+  const { container, control } = setup(0.001, { normalizeInput: identity });
+  const button = control();
+  const width = button.getBoundingClientRect().width;
+  const editor = openEditor(container, button);
+  expect(container.querySelector('button[role="slider"]')).toBeNull();
+  expect(container.querySelector('svg')).toBeNull();
+  expect(editor.getAttribute('type')).toBe('text');
+  expect(editor.getAttribute('aria-label')).toBe('Value');
+  expect(editor.value).toBe('0.001');
+  expect(editor.value).not.toMatch(/[eE]/);
+  expect(editor.getBoundingClientRect().width).toBeCloseTo(width, 0);
+  expect(document.activeElement).toBe(editor);
+  expect(editor.selectionStart).toBe(0);
+  expect(editor.selectionEnd).toBe('0.001'.length);
+});
+
+test.each([
+  [1.5, '1.5'],
+  [0.001, '0.001'],
+  [Math.fround(0.1), '0.10000000149011612'],
+  [-2.5, '-2.5'],
+  [0, '0'],
+])('seeds the editor with the full plain decimal value %s', (value, draft) => {
+  const { container, control } = setup(value, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  expect(editor.value).toBe(draft);
+  expect(editor.value).not.toMatch(/[eE]/);
+});
+
+test('a real double-click gesture opens the editor even though the drag cancels pointerdown', async () => {
+  const { container, control } = setup(1.5, { normalizeInput: identity });
+  const button = control();
+  // The preview provider's userEvent advances timers even with zero delay.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => { await userEvent.dblClick(button); });
+  } finally {
+    vi.useRealTimers();
+  }
+  const editor = container.querySelector<HTMLInputElement>('input[type="text"]');
+  expect(editor).not.toBeNull();
+  expect(document.activeElement).toBe(editor);
+});
+
+test('commits a valid draft on Enter and restores focus to the slider', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  const event = pressInputKey(editor, 'Enter');
+  expect(event.defaultPrevented).toBe(true);
+  expect(store.calls).toEqual([42]);
+  expect(store.value).toBe(42);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  expect(document.activeElement).toBe(control());
+  expect(control().textContent).toBe('42');
+});
+
+test.each(['', ' ', 'abc', '1e3', '0x10', '1+2', '1,5', '1.2.3'])('keeps editing after the invalid draft %j', (text) => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, text);
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([]);
+  expect(container.querySelector('input[type="text"]')).toBe(editor);
+  expect(editor.value).toBe(text);
+});
+
+test('the default input policy accepts only integers inside the range', () => {
+  const { container, store, control } = setup(5);
+  let editor = openEditor(container, control());
+  setInputText(editor, '42');
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([42]);
+  expect(store.value).toBe(42);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+
+  editor = openEditor(container, control());
+  for (const text of ['150', '1.5', '0x10', '']) {
+    setInputText(editor, text);
+    pressInputKey(editor, 'Enter');
+    expect(container.querySelector('input[type="text"]')).toBe(editor);
+    expect(editor.value).toBe(text);
+  }
+  expect(store.calls).toEqual([42]);
+});
+
+test.each([
+  ['+1.5', 1.5],
+  ['.5', 0.5],
+  ['1.', 1],
+  ['007', 7],
+  ['-0.25', -0.25],
+])('parses the decimal draft %s as %s', (text, expected) => {
+  const { container, store, control } = setup(5, { min: -10, max: 100, normalize: identity, normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, text);
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([expected]);
+});
+
+test('marks an unusable draft as invalid without writing', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  expect(editor.getAttribute('aria-invalid')).toBe('false');
+  setInputText(editor, '1e3');
+  expect(editor.getAttribute('aria-invalid')).toBe('true');
+  setInputText(editor, '42');
+  expect(editor.getAttribute('aria-invalid')).toBe('false');
+  expect(store.calls).toEqual([]);
+});
+
+test('rejects decimal text that underflows to Number zero', () => {
+  const { container, store, control } = setup(5, { min: 0, max: 100, normalize: identity, normalizeInput: identity });
+  const editor = openEditor(container, control());
+  const underflow = `0.${'0'.repeat(400)}1`;
+  setInputText(editor, underflow);
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([]);
+  expect(container.querySelector('input[type="text"]')).toBe(editor);
+  expect(editor.value).toBe(underflow);
+
+  // Zero itself stays representable and valid.
+  setInputText(editor, '0');
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([0]);
+});
+
+test('Escape cancels the edit, stops propagation, and restores the real value', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  const onKeyDown = vi.fn();
+  document.addEventListener('keydown', onKeyDown);
+  try {
+    const event = pressInputKey(editor, 'Escape');
+    expect(event.defaultPrevented).toBe(true);
+  } finally {
+    document.removeEventListener('keydown', onKeyDown);
+  }
+  expect(onKeyDown).not.toHaveBeenCalled();
+  expect(store.calls).toEqual([]);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  expect(document.activeElement).toBe(control());
+  expect(control().textContent).toBe('5');
+});
+
+test('blur commits a valid draft and discards an invalid one', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  let editor = openEditor(container, control());
+  setInputText(editor, '42');
+  blurEditor(editor);
+  expect(store.calls).toEqual([42]);
+  expect(store.value).toBe(42);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+
+  editor = openEditor(container, control());
+  setInputText(editor, 'not a number');
+  blurEditor(editor);
+  expect(store.calls).toEqual([42]);
+  expect(store.value).toBe(42);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  expect(control().textContent).toBe('42');
+});
+
+test('an untouched confirmation neither normalizes nor writes an out-of-range value', () => {
+  const { container, store, control } = setup(150, { normalize: identity, normalizeInput: identity });
+  const editor = openEditor(container, control());
+  expect(editor.value).toBe('150');
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([]);
+  expect(store.value).toBe(150);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+});
+
+test('refuses to write when the target is no longer valid', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  store.stale = true;
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([]);
+  expect(store.value).toBe(5);
+});
+
+test('refuses to write when the value changed since the edit started', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity, sync: false });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  store.value = 7;
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([]);
+  expect(store.value).toBe(7);
+});
+
+test('a rejected write reads back the real value', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  store.reject = true;
+  setInputText(editor, '42');
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([42]);
+  expect(store.value).toBe(5);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  expect(control().textContent).toBe('5');
+});
+
+test('a confirmation is not repeated by a following blur', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([42]);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  blurEditor(editor);
+  expect(store.calls).toEqual([42]);
+});
+
+test('exiting the edit restores wheel, key, and drag stepping with a fresh wheel accumulation', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  let button = control();
+  // Accumulate 39px without stepping, then enter and leave the editor.
+  wheel(button, 39, 0, 1000);
+  expect(store.calls).toEqual([]);
+  const editor = openEditor(container, button);
+  setInputText(editor, '42');
+  pressInputKey(editor, 'Enter');
+  expect(store.value).toBe(42);
+
+  button = control();
+  // One more pixel would complete the pre-edit spell; after the edit it starts a fresh one.
+  wheel(button, 1, 0, 1100);
+  expect(store.calls).toEqual([42]);
+  wheel(button, 40, 0, 1200);
+  expect(store.value).toBe(41);
+
+  pressKey(button, 'ArrowRight');
+  expect(store.value).toBe(42);
+  act(() => { startPointer(button, 0); movePointer(button, 50); endPointer(button); });
+  expect(store.value).toBe(92);
+  expect(store.calls).toEqual([42, 41, 42, 92]);
+});
+
+test('editing blocks slider interactions and stale slider events', () => {
+  const { container, store, control } = setup(5, { normalizeInput: identity });
+  const button = control();
+  const editor = openEditor(container, button);
+  setInputText(editor, '42');
+
+  act(() => {
+    button.dispatchEvent(pointerEvent('pointerdown', { clientX: 0 }));
+    button.dispatchEvent(pointerEvent('pointermove', { clientX: 60 }));
+    button.dispatchEvent(pointerEvent('pointerup'));
+  });
+  act(() => button.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true })));
+  act(() => button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+  act(() => editor.dispatchEvent(pointerEvent('pointerdown', { clientX: 0 })));
+  const editorWheel = new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true });
+  act(() => editor.dispatchEvent(editorWheel));
+  act(() => editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+
+  expect(editorWheel.defaultPrevented).toBe(false);
+  expect(store.calls).toEqual([]);
+  expect(container.querySelector('input[type="text"]')).toBe(editor);
+});
+
+test('disabling the control ends the edit', () => {
+  const { container, render, control, store } = setup(5, { normalizeInput: identity });
+  openEditor(container, control());
+  render({ disabled: true });
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  expect(control().disabled).toBe(true);
+  expect(store.calls).toEqual([]);
+});
+
+test('numeric configuration changes end the edit while a plain re-render keeps the draft', () => {
+  const { container, render, control } = setup(5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  render();
+  expect(container.querySelector('input[type="text"]')).toBe(editor);
+  expect(editor.value).toBe('42');
+  render({ step: 5 });
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+});
+
+test('a changed input policy ends the edit', () => {
+  const { container, render, control } = setup(5, { normalizeInput: identity });
+  openEditor(container, control());
+  render({ normalizeInput: (candidate: number) => candidate });
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+});
+
+test('a display-only decimalPlaces change keeps the editor open', () => {
+  const { container, render, control } = setup(1.5, { normalizeInput: identity });
+  const editor = openEditor(container, control());
+  setInputText(editor, '42');
+  render({ decimalPlaces: 5 });
+  expect(container.querySelector('input[type="text"]')).toBe(editor);
+  expect(editor.value).toBe('42');
+});
+
+test('an external value change ends the edit and shows the new value', () => {
+  const { container, store, render, control } = setup(5, { normalizeInput: identity });
+  openEditor(container, control());
+  store.value = 7;
+  render();
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+  expect(control().textContent).toBe('7');
+});
+
+test('unmounting clears the edit session', () => {
+  const { container, control, unmount } = setup(5, { normalizeInput: identity });
+  openEditor(container, control());
+  unmount();
+  expect(container.querySelector('input[type="text"]')).toBeNull();
+});
+
+test.each([Math.fround(1e-40), 1e-7, Number.MIN_VALUE, Math.fround(0.1)])(
+  'round-trips the tiny value %s losslessly with an identity input policy',
+  (value) => {
+    const { container, store, control } = setup(value, { normalize: identity, normalizeInput: identity });
+    const editor = openEditor(container, control());
+    expect(editor.value).not.toMatch(/[eE]/);
+    expect(Number(editor.value)).toBe(value);
+    pressInputKey(editor, 'Enter');
+    expect(store.calls).toEqual([]);
+    expect(store.value).toBe(value);
+    expect(container.querySelector('input[type="text"]')).toBeNull();
+  },
+);
+
+test('commits a changed tiny value exactly through an identity input policy', () => {
+  const { container, store, control } = setup(Math.fround(0.1), { normalize: identity, normalizeInput: identity });
+  const editor = openEditor(container, control());
+  const next = Math.fround(0.2);
+  setInputText(editor, '0.20000000298023224');
+  pressInputKey(editor, 'Enter');
+  expect(store.calls).toEqual([next]);
+  expect(store.value).toBe(next);
 });
 
 test('maps the configured pixel span to the full linear range and discards boundary overshoot', () => {

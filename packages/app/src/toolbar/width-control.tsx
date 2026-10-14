@@ -17,6 +17,7 @@ const PIXELS_PER_DOUBLING = 80;
 
 // A stable reference keeps the shared control from treating a re-render as a configuration change.
 const normalizeWidth = (next: number) => Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, next)));
+const normalizeInputWidth = (next: number) => Number.isInteger(next) && next >= MIN_WIDTH && next <= MAX_WIDTH ? next : null;
 
 export function WidthControl({ value, getCurrentValue, onChange }: WidthControlProps) {
   return <NumericControl
@@ -24,11 +25,13 @@ export function WidthControl({ value, getCurrentValue, onChange }: WidthControlP
     min={MIN_WIDTH}
     max={MAX_WIDTH}
     normalize={normalizeWidth}
+    normalizeInput={normalizeInputWidth}
+    decimalPlaces={0}
     dragMode="logarithmic"
     dragSensitivity={PIXELS_PER_DOUBLING}
     step={1}
     label="Width"
-    title="左右拖动调整粗细"
+    title="左右拖动调整粗细，双击编辑"
     className={styles.widthControl}
     getCurrentValue={getCurrentValue}
     onChange={onChange}

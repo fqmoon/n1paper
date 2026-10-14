@@ -1053,3 +1053,51 @@ test('a throwing target getter makes the slider inert instead of escaping to the
   expect(write).not.toHaveBeenCalled();
   getParameterDefinitions.mockRestore();
 });
+
+test('a slider edit cancels on Escape without closing the popover and is discarded when the popover closes', async () => {
+  const paper = createPaper(1, sliderLayout());
+  const material = paper.layers.active.getBrushMaterial();
+  const write = vi.spyOn(material, 'setParameter');
+  const { root } = mount(paper);
+  const brush = trigger(root);
+  act(() => brush.click());
+  const popupElement = popup()!;
+  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+
+  // The editor replaces the whole slider button while keeping the accessible name and id.
+  const control = slider(FLOW_PARAMETER)!;
+  act(() => control.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  const editor = input(FLOW_PARAMETER)!;
+  expect(editor.tagName).toBe('INPUT');
+  expect(editor.type).toBe('text');
+  expect(editor.getAttribute('aria-label')).toBe(tail(FLOW_PARAMETER));
+  expect(editor.id).toBe(control.id);
+  expect(slider(FLOW_PARAMETER)).toBeNull();
+
+  // Escape cancels the valid draft without bubbling out to dismiss the outer popover.
+  enter(editor, '0.75');
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  act(() => editor.dispatchEvent(escape));
+  expect(escape.defaultPrevented).toBe(true);
+  expect(input(FLOW_PARAMETER).tagName).toBe('BUTTON');
+  expect(popup()).toBe(popupElement);
+  expect(write).not.toHaveBeenCalled();
+
+  // Closing the popover abandons the open draft instead of committing it.
+  act(() => slider(FLOW_PARAMETER)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  enter(input(FLOW_PARAMETER), '0.75');
+  act(() => brush.click());
+  expect(popup()).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+
+  // Reopening starts a fresh control, and a valid edit still commits exactly once.
+  act(() => brush.click());
+  expect(popup()).not.toBeNull();
+  expect(input(FLOW_PARAMETER).tagName).toBe('BUTTON');
+  act(() => slider(FLOW_PARAMETER)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  enter(input(FLOW_PARAMETER), '0.75');
+  const commit = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => input(FLOW_PARAMETER).dispatchEvent(commit));
+  expect(write).toHaveBeenCalledExactlyOnceWith(FLOW_PARAMETER, 0.75);
+  expect(material.getParameterValues()[FLOW_PARAMETER]).toBe(0.75);
+});

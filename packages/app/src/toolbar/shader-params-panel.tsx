@@ -115,6 +115,11 @@ function SliderParameter({ definition, value, controlId, disabled, onChange, get
     if (definition.type === 'f32' && candidate !== 0 && next === 0) return null;
     return numericValueIsValid(definition, next) ? next : null;
   }, [definition]);
+  const normalizeInput = useCallback((candidate: number): number | null => {
+    if (!numericValueIsValid(definition, candidate)) return null;
+    const next = definition.type === 'f32' ? Math.fround(candidate) : candidate;
+    return numericValueIsValid(definition, next) ? next : null;
+  }, [definition]);
   const min = definition.min!;
   const max = definition.max!;
   return <NumericControl
@@ -124,10 +129,11 @@ function SliderParameter({ definition, value, controlId, disabled, onChange, get
     min={min}
     max={max}
     normalize={normalize}
+    normalizeInput={normalizeInput}
     dragMode="linear"
     dragSensitivity={200}
     step={definition.type === 'i32' ? 1 : (max - min) / 100}
-    formatValue={definition.type === 'i32' ? String : undefined}
+    decimalPlaces={definition.type === 'i32' ? 0 : 2}
     label={parameterDisplayName(definition.name)}
     disabled={disabled}
     getCurrentValue={() => {
