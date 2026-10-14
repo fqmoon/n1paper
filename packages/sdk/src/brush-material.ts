@@ -97,7 +97,7 @@ export function normalizeShaderParameterValue(definition: ShaderParamDefinition,
     if (typeof value !== 'number' || !Number.isFinite(value)) fail(`parameter ${definition.name} must be a finite number`);
     if (definition.type === 'i32' ? !Number.isInteger(value) || value < -2147483648 || value > 2147483647 : !Number.isFinite(Math.fround(value)) || (value !== 0 && Math.fround(value) === 0)) fail(`parameter ${definition.name} is outside its ${definition.type} range`);
     if (definition.type === 'f32') value = Math.fround(value);
-    if ('min' in definition && definition.min !== undefined && definition.max !== undefined && ((value as number) < definition.min || (value as number) > definition.max)) fail(`parameter ${definition.name} must be within [${definition.min}, ${definition.max}]`);
+    if ((value as number) < definition.min || (value as number) > definition.max) fail(`parameter ${definition.name} must be within [${definition.min}, ${definition.max}]`);
     return value as number;
 }
 

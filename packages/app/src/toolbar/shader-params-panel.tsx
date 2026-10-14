@@ -3,12 +3,10 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { XIcon } from 'lucide-react';
-import { useCallback, useEffect, useId, useState, type ChangeEvent } from 'react';
+import { useCallback, useId } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
-import { Input } from '../components/input/Input';
-import { shakeInvalidInput } from '../components/input/invalid-input-feedback';
 import { NumericControl } from '../components/numeric-control/NumericControl';
 import styles from './shader-params-panel.module.css';
 
@@ -26,7 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function numericValueIsValid(definition: ShaderParamDefinition, value: number): boolean {
+function numericValueIsValid(definition: Extract<ShaderParamDefinition, { type: 'f32' | 'i32' }>, value: number): boolean {
   if (!Number.isFinite(value)) return false;
   if (definition.type === 'i32') {
     if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) return false;
@@ -35,9 +33,7 @@ function numericValueIsValid(definition: ShaderParamDefinition, value: number): 
     if (!Number.isFinite(encoded) || (value !== 0 && encoded === 0)) return false;
     value = encoded;
   }
-  if ('min' in definition && definition.min !== undefined && value < definition.min) return false;
-  if ('max' in definition && definition.max !== undefined && value > definition.max) return false;
-  return true;
+  return value >= definition.min && value <= definition.max;
 }
 
 function isValidDefinition(candidate: unknown): candidate is ShaderParamDefinition {
@@ -60,18 +56,15 @@ function isValidDefinition(candidate: unknown): candidate is ShaderParamDefiniti
   }
   if (candidate.type !== 'f32' && candidate.type !== 'i32') return false;
   if (typeof candidate.defaultValue !== 'number') return false;
-  const hasMin = 'min' in candidate;
-  const hasMax = 'max' in candidate;
-  if (hasMin !== hasMax) return false;
-  if (hasMin && (typeof candidate.min !== 'number' || !Number.isFinite(candidate.min)
-      || typeof candidate.max !== 'number' || !Number.isFinite(candidate.max) || candidate.min > candidate.max)) return false;
-  if (candidate.control === 'slider' && !hasMin) return false;
-  if (candidate.control !== 'number' && candidate.control !== 'slider') return false;
+  if (candidate.control !== 'number'
+    || typeof candidate.min !== 'number' || !Number.isFinite(candidate.min)
+    || typeof candidate.max !== 'number' || !Number.isFinite(candidate.max)
+    || candidate.min > candidate.max) return false;
   const numericDefinition = candidate as unknown as Extract<ShaderParamDefinition, { type: 'f32' | 'i32' }>;
-  if (hasMin && (!numericValueIsValid(numericDefinition, candidate.min as number)
-      || !numericValueIsValid(numericDefinition, candidate.max as number))) return false;
+  if (!numericValueIsValid(numericDefinition, candidate.min)
+      || !numericValueIsValid(numericDefinition, candidate.max)) return false;
   return numericValueIsValid(numericDefinition, candidate.defaultValue)
-    && (!hasMin || (candidate.defaultValue >= (candidate.min as number) && candidate.defaultValue <= (candidate.max as number)));
+    && candidate.defaultValue >= candidate.min && candidate.defaultValue <= candidate.max;
 }
 
 function isValidValue(definition: ShaderParamDefinition, value: unknown): value is ShaderParamValue {
@@ -93,12 +86,6 @@ function parameterDisplayName(name: string): string {
   return name.slice('n1_param_'.length);
 }
 
-function parseNumericInput(text: string): number | null {
-  if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(text)) return null;
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
-}
-
 interface NumericParameterProps {
   definition: Extract<ShaderParamDefinition, { type: 'f32' | 'i32' }>;
   value: number;
@@ -107,7 +94,7 @@ interface NumericParameterProps {
   onChange(name: string, value: number): void;
 }
 
-function SliderParameter({ definition, value, controlId, disabled, onChange, getCurrentValue }: NumericParameterProps & {
+function NumericParameter({ definition, value, controlId, disabled, onChange, getCurrentValue }: NumericParameterProps & {
   getCurrentValue: ShaderParamsPanelProps['getCurrentValue'];
 }) {
   // Keep the policy stable across accepted value updates, retaining drag fractions.
@@ -122,11 +109,10 @@ function SliderParameter({ definition, value, controlId, disabled, onChange, get
     const next = definition.type === 'f32' ? Math.fround(candidate) : candidate;
     return numericValueIsValid(definition, next) ? next : null;
   }, [definition]);
-  const min = definition.min!;
-  const max = definition.max!;
+  const { min, max } = definition;
   return <NumericControl
     id={controlId}
-    className={styles.slider}
+    className={styles.number}
     value={value}
     min={min}
     max={max}
@@ -143,47 +129,6 @@ function SliderParameter({ definition, value, controlId, disabled, onChange, get
       return typeof current === 'number' && numericValueIsValid(definition, current) ? current : null;
     }}
     onChange={(next) => onChange(definition.name, next)}
-  />;
-}
-
-function NumericParameter({ definition, value, controlId, disabled, onChange }: NumericParameterProps) {
-  const [draft, setDraft] = useState(String(value));
-  const [editing, setEditing] = useState(false);
-  const candidate = parseNumericInput(draft);
-  const draftIsValid = candidate !== null && numericValueIsValid(definition, candidate);
-
-  useEffect(() => {
-    if (!editing) setDraft(String(value));
-  }, [editing, value]);
-
-  return <Input
-    id={controlId}
-    className={styles.number}
-    type="number"
-    inputMode={definition.type === 'i32' ? 'numeric' : 'decimal'}
-    min={'min' in definition ? definition.min : undefined}
-    max={'max' in definition ? definition.max : undefined}
-    step={definition.type === 'i32' ? 1 : 'any'}
-    value={draft}
-    disabled={disabled}
-    aria-invalid={draft !== '' && !draftIsValid}
-    onFocus={() => setEditing(true)}
-    onChange={(event: ChangeEvent<HTMLInputElement>) => {
-      const text = event.currentTarget.value;
-      setDraft(text);
-      const next = parseNumericInput(text);
-      if (next !== null && numericValueIsValid(definition, next)) onChange(definition.name, next);
-    }}
-    onKeyDown={(event) => {
-      if (event.key !== 'Enter' || event.nativeEvent.isComposing || draftIsValid) return;
-      event.preventDefault();
-      event.stopPropagation();
-      shakeInvalidInput(event.currentTarget);
-    }}
-    onBlur={() => {
-      setEditing(false);
-      setDraft(String(value));
-    }}
   />;
 }
 
@@ -271,13 +216,9 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
         <input className={styles.switch} id={controlId} type="checkbox" role="switch" checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
-      if (definition.control === 'slider') return <div className={styles.parameterRow} key={definition.name}>
-        {label}
-        <SliderParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled || !parentOpen} onChange={onChange} getCurrentValue={getCurrentValue} />
-      </div>;
       return <div className={styles.parameterRow} key={definition.name}>
         {label}
-        <NumericParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled} onChange={onChange} />
+        <NumericParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled || !parentOpen} onChange={onChange} getCurrentValue={getCurrentValue} />
       </div>;
     })}
   </div>;

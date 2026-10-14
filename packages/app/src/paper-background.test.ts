@@ -33,7 +33,7 @@ test('网格纸只声明主线颜色和大格细分数两个用户参数', () =>
     name: 'n1_param_subdivisions',
     type: 'i32',
     defaultValue: 10,
-    control: 'slider',
+    control: 'number',
     min: 1,
     max: 20,
   });

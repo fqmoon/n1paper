@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 12 as const;
+export const SHADER_API_VERSION = 13 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
@@ -23,12 +23,9 @@ export interface ShaderParameters {
 
 export type ShaderParamValue = string | number | boolean;
 
-type NumericControl =
-    | { readonly control: 'number'; readonly min?: never; readonly max?: never }
-    | { readonly control: 'number' | 'slider'; readonly min: number; readonly max: number };
 type ParamLocation = { readonly name: string; readonly line: number };
 export type ShaderParamDefinition = ParamLocation & (
-    | ({ readonly type: 'f32' | 'i32'; readonly defaultValue: number } & NumericControl)
+    | { readonly type: 'f32' | 'i32'; readonly defaultValue: number; readonly control: 'number'; readonly min: number; readonly max: number }
     | { readonly type: 'bool'; readonly defaultValue: boolean; readonly control: 'switch' }
     | { readonly type: 'color'; readonly defaultValue: string; readonly control: 'color_picker' }
 );
@@ -67,7 +64,7 @@ function moduleDeclarationNames(source: string): Set<string> {
     return names;
 }
 
-/** Reads API v12 declarations without creating GPU resources or parameter instances. */
+/** Reads API v13 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0 };
     const definitions: ShaderParamDefinition[] = [];
@@ -121,17 +118,18 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             const parse = type === 'f32' ? parseF32 : parseI32;
             const defaultValue = parse(value);
             if (defaultValue === null) { report(line, `Invalid ${type} default for "${name}".`); return; }
-            if (control !== undefined && control !== 'number' && control !== 'slider') {
-                report(line, `Invalid control for ${type} parameter "${name}".`); return;
+            if (control !== undefined && control !== 'number') {
+                report(line, `Invalid control for ${type} parameter "${name}"; expected number.`); return;
             }
-            if (hasRange || control === 'slider') {
-                const min = parse(attributes.get('min') ?? '');
-                const max = parse(attributes.get('max') ?? '');
-                if (min === null || max === null || min > defaultValue || defaultValue > max) {
-                    report(line, `Expected valid min <= default <= max for "${name}".`); return;
-                }
-                definitions.push({ name, line, type, defaultValue, control: control ?? 'number', min, max });
-            } else definitions.push({ name, line, type, defaultValue, control: 'number' });
+            if (!attributes.has('min') || !attributes.has('max')) {
+                report(line, `Expected min and max for ${type} parameter "${name}".`); return;
+            }
+            const min = parse(attributes.get('min') ?? '');
+            const max = parse(attributes.get('max') ?? '');
+            if (min === null || max === null || min > defaultValue || defaultValue > max) {
+                report(line, `Expected valid min <= default <= max for "${name}".`); return;
+            }
+            definitions.push({ name, line, type, defaultValue, control: 'number', min, max });
         } else if (type === 'bool') {
             if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'switch')) {
                 report(line, `Invalid bool declaration for "${name}".`); return;
@@ -305,5 +303,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:12;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:13;${source}`;
 }

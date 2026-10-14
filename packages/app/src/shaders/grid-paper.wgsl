@@ -4,7 +4,7 @@
 // Graph paper: world-space cells with screen-space line widths.
 /* @n1paper params
 n1_param_color color #6B859E18 control=color_picker
-n1_param_subdivisions i32 10 min=1 max=20 control=slider
+n1_param_subdivisions i32 10 min=1 max=20 control=number
 */
 const MINOR_WIDTH_PX: f32 = 0.7;
 const MAJOR_WIDTH_PX: f32 = 1.25;

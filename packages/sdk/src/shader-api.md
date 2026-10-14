@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v12）
+# Shader 编写指南（API v13）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -203,12 +203,12 @@ n1_animation_continuous bool true
 
 ### 自定义参数
 
-在参数块中声明 `n1_param_*` 参数，可让用户在画笔面板中调整数值、开关或颜色。每行指定参数名称、类型和默认值，也可指定控件与数值范围：
+在参数块中声明 `n1_param_*` 参数，可让用户在画笔面板中调整数值、开关或颜色。每行指定参数名称、类型和默认值。数值参数必须指定 `min` 和 `max`，`control` 可选：
 
 ```wgsl
 /* @n1paper params
     n1_param_ink color #000000FF control=color_picker
-    n1_param_opacity f32 0.8 min=0 max=1 control=slider
+    n1_param_opacity f32 0.8 min=0 max=1 control=number
     n1_param_count i32 8 min=1 max=64
     n1_param_enabled bool true control=switch
 */
@@ -216,12 +216,12 @@ n1_animation_continuous bool true
 
 | 类型 | 默认值 | 可选 control | 缺省 control |
 |---|---|---|---|
-| `f32` | 有限 f32，允许负数和科学记数法 | `number`、`slider` | `number` |
-| `i32` | 十进制有符号 32-bit 整数 | `number`、`slider` | `number` |
+| `f32` | 有限 f32，允许负数和科学记数法 | `number` | `number` |
+| `i32` | 十进制有符号 32-bit 整数 | `number` | `number` |
 | `bool` | `true` / `false` | `switch` | `switch` |
 | `color` | 严格 `#RRGGBBAA`，规范化为大写字符串 | `color_picker` | `color_picker` |
 
-`control` 决定生成式参数面板的控件选择，不改变值类型。`min/max` 仅适用于数值，必须成对出现且满足 `min <= default <= max`；`slider` 必须带范围，`i32` 范围也必须是有效 i32。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、字符串、表达式、label、group 或 step。
+数值参数必须同时声明 `min` 和 `max`，并满足 `min <= default <= max`；`i32` 范围也必须是有效 i32。`control` 只决定生成式参数面板的控件选择，数值参数仅支持 `number` 且可省略，不改变值类型。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、字符串、表达式、label、group 或 step。
 
 声明后，通过同名的 WGSL 无参函数读取当前值。例如上面的参数可用 `n1_param_ink()`、`n1_param_opacity()`、`n1_param_count()` 和 `n1_param_enabled()` 读取；返回类型分别为 `vec4f`、`f32`、`i32` 和 `bool`。颜色返回非预乘 RGBA，各分量在 `[0, 1]` 内。
 

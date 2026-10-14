@@ -13,10 +13,10 @@ import { ShaderParamsPanel } from './shader-params-panel';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
 const definitions: readonly ShaderParamDefinition[] = [
-  { name: 'n1_param_float', line: 1, type: 'f32', defaultValue: 1.5, control: 'number' },
+  { name: 'n1_param_float', line: 1, type: 'f32', defaultValue: 1.5, control: 'number', min: -10, max: 10 },
   { name: 'n1_param_bounded', line: 2, type: 'f32', defaultValue: 0.5, control: 'number', min: -1, max: 1 },
-  { name: 'n1_param_count', line: 3, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
-  { name: 'n1_param_integer', line: 4, type: 'i32', defaultValue: 4, control: 'number' },
+  { name: 'n1_param_count', line: 3, type: 'i32', defaultValue: 2, control: 'number', min: 0, max: 5 },
+  { name: 'n1_param_integer', line: 4, type: 'i32', defaultValue: 4, control: 'number', min: 0, max: 10 },
   { name: 'n1_param_enabled', line: 5, type: 'bool', defaultValue: false, control: 'switch' },
   { name: 'n1_param_color', line: 6, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
   { name: 'n1_param_picker', line: 7, type: 'color', defaultValue: '#654321FF', control: 'color_picker' },
@@ -74,16 +74,20 @@ function startDrag(control: HTMLElement, x = 0) {
   vi.spyOn(control, 'releasePointerCapture').mockImplementation((id) => { captures.delete(id); });
   pointer(control, 'pointerdown', x);
 }
-function renderSliders(sliderDefinitions: readonly ShaderParamDefinition[]) {
-  let current: Readonly<Record<string, ShaderParamValue>> = Object.fromEntries(sliderDefinitions.map((definition) => [definition.name, definition.defaultValue]));
+function renderNumerics(numericDefinitions: readonly ShaderParamDefinition[]) {
+  let current: Readonly<Record<string, ShaderParamValue>> = Object.fromEntries(numericDefinitions.map((definition) => [definition.name, definition.defaultValue]));
   const getCurrentValue = vi.fn<(name: string) => ShaderParamValue | null>((name) => current[name] ?? null);
   const onChange = vi.fn((name: string, value: ShaderParamValue) => { current = { ...current, [name]: value }; });
-  const container = render({ definitions: sliderDefinitions, values: current, getCurrentValue, onChange });
+  const container = render({ definitions: numericDefinitions, values: current, getCurrentValue, onChange });
   return {
     container, getCurrentValue, onChange,
     value: (name: string) => current[name],
-    rerender: (extra: Partial<PanelProps> = {}) => act(() => root!.render(<ShaderParamsPanel definitions={sliderDefinitions} values={current} getCurrentValue={getCurrentValue} onChange={onChange} {...extra} />)),
+    rerender: (extra: Partial<PanelProps> = {}) => act(() => root!.render(<ShaderParamsPanel definitions={numericDefinitions} values={current} getCurrentValue={getCurrentValue} onChange={onChange} {...extra} />)),
   };
+}
+function openEditor(container: HTMLElement, name: string) {
+  doubleClick(inputFor<HTMLButtonElement>(container, name)!);
+  return inputFor<HTMLInputElement>(container, name)!;
 }
 function openColor(container: HTMLElement, name: string) {
   act(() => container.querySelector<HTMLButtonElement>(`[aria-label="编辑 ${tail(name)}"]`)!.click());
@@ -108,12 +112,17 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-test('renders distinct numeric, slider, switch, and color picker controls with unique label targets', () => {
+test('renders numeric, switch, and color picker controls with unique label targets', () => {
   const container = render({ definitions, values, onChange: vi.fn() });
   expect(container.querySelector('[role="group"][aria-label="Shader 参数"]')).not.toBeNull();
-  expect(container.querySelectorAll('input[type="number"]')).toHaveLength(3);
-  expect(container.querySelector('button[role="slider"]')?.getAttribute('aria-valuemin')).toBe('0');
+  // Every numeric parameter now uses the same button slider control.
+  expect(container.querySelectorAll('button[role="slider"]')).toHaveLength(4);
+  expect(container.querySelector('input[type="number"]')).toBeNull();
   expect(container.querySelector('input[type="range"]')).toBeNull();
+  const countControl = inputFor<HTMLButtonElement>(container, 'n1_param_count')!;
+  expect(countControl.getAttribute('aria-valuemin')).toBe('0');
+  expect(countControl.getAttribute('aria-valuemax')).toBe('5');
+  expect(countControl.getAttribute('aria-valuenow')).toBe('2');
   expect(container.querySelector('[role="switch"]')).not.toBeNull();
 
   expect(container.querySelector('[aria-label="编辑 color"]')).not.toBeNull();
@@ -197,12 +206,17 @@ test('renders an empty state and safely ignores malformed, duplicate, or non-cus
   root = undefined;
   const malformed = [
     null,
-    { name: 'not_custom', line: 1, type: 'f32', defaultValue: 1, control: 'number' },
-    { name: 'n1_param_bad', line: 0, type: 'f32', defaultValue: 1, control: 'number' },
+    { name: 'not_custom', line: 1, type: 'f32', defaultValue: 1, control: 'number', min: 0, max: 2 },
+    { name: 'n1_param_bad', line: 0, type: 'f32', defaultValue: 1, control: 'number', min: 0, max: 2 },
     { name: 'n1_param_range', line: 1, type: 'f32', defaultValue: 2, control: 'number', min: 0, max: 1 },
-    { name: 'n1_param_supported', line: 1, type: 'i32', defaultValue: 1, control: 'number' },
-    { name: 'n1_param_supported', line: 1, type: 'i32', defaultValue: 1, control: 'number' },
-    { name: 'n1_param_unsupported', line: 1, type: 'i32', defaultValue: 1, control: 'unknown' },
+    // Numeric definitions must declare both ends of the range.
+    { name: 'n1_param_missing_max', line: 1, type: 'f32', defaultValue: 1, control: 'number', min: 0 },
+    { name: 'n1_param_missing_min', line: 1, type: 'f32', defaultValue: 1, control: 'number', max: 2 },
+    // The removed slider control is no longer a valid numeric definition.
+    { name: 'n1_param_legacy_slider', line: 1, type: 'i32', defaultValue: 1, control: 'slider', min: 0, max: 2 },
+    { name: 'n1_param_supported', line: 1, type: 'i32', defaultValue: 1, control: 'number', min: 0, max: 2 },
+    { name: 'n1_param_supported', line: 1, type: 'i32', defaultValue: 1, control: 'number', min: 0, max: 2 },
+    { name: 'n1_param_unsupported', line: 1, type: 'i32', defaultValue: 1, control: 'unknown', min: 0, max: 2 },
     { name: 'n1_param_removed', line: 1, type: 'bool', defaultValue: true, control: 'checkbox' },
     { name: 'n1_param_removed_color', line: 1, type: 'color', defaultValue: '#123456FF', control: 'hex' },
     { name: 'n1_param_old_picker', line: 1, type: 'color', defaultValue: '#123456FF', control: 'picker' },
@@ -214,7 +228,11 @@ test('renders an empty state and safely ignores malformed, duplicate, or non-cus
     n1_param_old_picker: '#123456FF',
     n1_param_hyphen_picker: '#123456FF',
   }, onChange: vi.fn() });
-  expect(container.querySelectorAll('input[type="number"]')).toHaveLength(1);
+  expect(container.querySelectorAll('button[role="slider"]')).toHaveLength(1);
+  expect(container.querySelector('input[type="number"]')).toBeNull();
+  expect(container.querySelector('[aria-label="legacy_slider"]')).toBeNull();
+  expect(container.querySelector('[aria-label="missing_max"]')).toBeNull();
+  expect(container.querySelector('[aria-label="missing_min"]')).toBeNull();
   expect(container.querySelector('[role="switch"]')).toBeNull();
   expect(container.querySelector('input[type="checkbox"]')).toBeNull();
   expect(container.querySelector('[aria-label="编辑 removed_color"]')).toBeNull();
@@ -222,144 +240,137 @@ test('renders an empty state and safely ignores malformed, duplicate, or non-cus
   expect(container.querySelector('[aria-label="编辑 hyphen_picker"]')).toBeNull();
 });
 
-test('enforces numeric bounds, integer and f32 representability without rounding invalid input', () => {
+test('numeric editors reject out-of-range, non-integer, and unrepresentable input without writing', () => {
   const onChange = vi.fn();
   const container = render({ definitions, values, onChange });
-  const bounded = container.querySelector<HTMLInputElement>('input[type="number"][max="1"]')!;
-  act(() => bounded.focus());
-  expect(document.activeElement).toBe(bounded);
+
+  const bounded = openEditor(container, 'n1_param_bounded');
   inputValue(bounded, '2');
+  pressKey(bounded, 'Enter');
   expect(onChange).not.toHaveBeenCalled();
   expect(bounded.getAttribute('aria-invalid')).toBe('true');
-  // Explicitly drive the bubbling focus boundary, as with the synthetic
-  // input event above, so the reset handler is exercised deterministically.
+  // Losing focus discards the invalid draft and restores the business value.
   act(() => {
     bounded.blur();
     bounded.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   });
-  expect(bounded.value).toBe('0.5');
+  expect(inputFor(container, 'n1_param_bounded')!.textContent).toBe('0.50');
 
-  const integer = container.querySelector<HTMLButtonElement>('button[role="slider"]')!;
-  expect(integer.getAttribute('aria-valuemax')).toBe('5');
-  const integerInput = inputFor(container, 'n1_param_integer')!;
-  inputValue(integerInput, '2.5');
-  inputValue(integerInput, '2147483648');
+  const integer = openEditor(container, 'n1_param_integer');
+  inputValue(integer, '2.5');
+  inputValue(integer, '2147483648');
   expect(onChange).not.toHaveBeenCalled();
+  expect(integer.getAttribute('aria-invalid')).toBe('true');
 
-  const floatInput = inputFor(container, 'n1_param_float')!;
-  inputValue(floatInput, '1e-50');
-  inputValue(floatInput, '3.5e38');
+  const float = openEditor(container, 'n1_param_float');
+  inputValue(float, '1e-50');
+  inputValue(float, '3.5e38');
   expect(onChange).not.toHaveBeenCalled();
-});
-
-test.each([
-  { name: 'n1_param_bounded', invalid: '2', valid: '0.25' },
-  { name: 'n1_param_integer', invalid: '2.5', valid: '3' },
-])('number parameter $name shows its own error border while focused and restores it after correction', async ({ name, invalid, valid }) => {
-  const onChange = vi.fn();
-  const container = render({ definitions, values, onChange });
-  const input = inputFor(container, name)!;
-  act(() => input.focus());
-  expect(input.matches(':focus-visible')).toBe(true);
-  await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(154, 167, 222)'));
-
-  inputValue(input, invalid);
-  expect(input.getAttribute('aria-invalid')).toBe('true');
-  expect(input.matches(':focus-visible')).toBe(true);
-  expect(input.value).toBe(invalid);
-  expect(onChange).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(207, 80, 87)'));
-
-  inputValue(input, valid);
-  expect(input.getAttribute('aria-invalid')).toBe('false');
-  expect(onChange).toHaveBeenCalledExactlyOnceWith(name, Number(valid));
-  await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(154, 167, 222)'));
+  expect(float.getAttribute('aria-invalid')).toBe('true');
 });
 
 test.skipIf(window.matchMedia('(prefers-reduced-motion: reduce)').matches).each([
   { name: 'n1_param_bounded', invalid: '2', valid: '0.25' },
   { name: 'n1_param_integer', invalid: '2.5', valid: '3' },
   { name: 'n1_param_bounded', invalid: '', valid: '0.25' },
-])('number parameter $name shakes only on invalid Enter for $invalid and retains live updates', ({ name, invalid, valid }) => {
+])('numeric editor $name shakes only on invalid Enter for $invalid and commits valid input on Enter', ({ name, invalid, valid }) => {
   const onChange = vi.fn();
   const container = render({ definitions, values, onChange });
-  const input = inputFor(container, name)!;
-  inputValue(input, invalid);
-  const cssAnimations = () => input.getAnimations().filter((animation) => animation instanceof CSSAnimation);
+  const editor = openEditor(container, name);
+  inputValue(editor, invalid);
+  const cssAnimations = () => editor.getAnimations().filter((animation) => animation instanceof CSSAnimation);
   expect(cssAnimations()).toHaveLength(0);
 
-  act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true })));
+  act(() => editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true })));
   expect(cssAnimations()).toHaveLength(0);
-  const event = pressKey(input, 'Enter');
+  const event = pressKey(editor, 'Enter');
   expect(event.defaultPrevented).toBe(true);
   const [first] = cssAnimations();
   expect(first).toBeDefined();
   first.pause();
   first.currentTime = 48;
-  expect(getComputedStyle(input).translate).toBe('-2px');
-  expect(input.value).toBe(invalid);
-  expect(document.activeElement).toBe(input);
+  expect(getComputedStyle(editor).translate).toBe('-2px');
+  expect(editor.value).toBe(invalid);
+  expect(document.activeElement).toBe(editor);
   expect(onChange).not.toHaveBeenCalled();
 
-  pressKey(input, 'Enter');
+  pressKey(editor, 'Enter');
   const [second] = cssAnimations();
   expect(second).toBeDefined();
   expect(second).not.toBe(first);
   second.finish();
-  expect(getComputedStyle(input).translate).toBe('none');
+  expect(getComputedStyle(editor).translate).toBe('none');
 
-  inputValue(input, valid);
+  // Typing alone never commits; the editor only writes on confirmation.
+  inputValue(editor, valid);
+  expect(onChange).not.toHaveBeenCalled();
+  pressKey(editor, 'Enter');
   expect(onChange).toHaveBeenCalledExactlyOnceWith(name, Number(valid));
-  pressKey(input, 'Enter');
   expect(cssAnimations()).toHaveLength(0);
-  expect(onChange).toHaveBeenCalledTimes(1);
 });
 
-test('number parameter refuses invalid Enter without shaking when reduced motion is requested', () => {
+test('numeric editor refuses invalid Enter without shaking when reduced motion is requested', () => {
   const onChange = vi.fn();
   const container = render({ definitions, values, onChange });
-  const input = inputFor(container, 'n1_param_bounded')!;
-  inputValue(input, '2');
+  const editor = openEditor(container, 'n1_param_bounded');
+  inputValue(editor, '2');
   vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
-  const event = pressKey(input, 'Enter');
+  const event = pressKey(editor, 'Enter');
   expect(event.defaultPrevented).toBe(true);
-  expect(input.getAnimations().filter((animation) => animation instanceof CSSAnimation)).toHaveLength(0);
-  expect(input.getAttribute('aria-invalid')).toBe('true');
-  expect(input.value).toBe('2');
-  expect(document.activeElement).toBe(input);
+  expect(editor.getAnimations().filter((animation) => animation instanceof CSSAnimation)).toHaveLength(0);
+  expect(editor.getAttribute('aria-invalid')).toBe('true');
+  expect(editor.value).toBe('2');
+  expect(document.activeElement).toBe(editor);
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test('accepts decimal endpoints after the same f32 normalization used by Material', () => {
-  const onChange = vi.fn();
+test('commits the exact f32 endpoint spelling and rejects a raw decimal below the minimum', () => {
   const definition = {
     name: 'n1_param_decimal', line: 1, type: 'f32', control: 'number',
     defaultValue: Math.fround(0.1), min: Math.fround(0.1), max: Math.fround(0.2),
   } as const;
-  const container = render({ definitions: [definition], values: { n1_param_decimal: definition.defaultValue }, onChange });
-  const input = inputFor(container, definition.name)!;
-  inputValue(input, '0.1');
-  inputValue(input, '0.2');
-  expect(onChange.mock.calls).toEqual([[definition.name, 0.1], [definition.name, 0.2]]);
+  const panel = renderNumerics([definition]);
+  // 0.1 is below fround(0.1), so the raw range check rejects it before normalization.
+  const rejected = openEditor(panel.container, definition.name);
+  inputValue(rejected, '0.1');
+  pressKey(rejected, 'Enter');
+  expect(panel.onChange).not.toHaveBeenCalled();
+  expect(inputFor(panel.container, definition.name)).toBe(rejected);
+
+  inputValue(rejected, '0.20000000298023224');
+  pressKey(rejected, 'Enter');
+  expect(panel.onChange).toHaveBeenLastCalledWith(definition.name, Math.fround(0.2));
+  expect(panel.value(definition.name)).toBe(Math.fround(0.2));
+  panel.rerender();
+
+  const second = openEditor(panel.container, definition.name);
+  inputValue(second, '0.10000000149011612');
+  pressKey(second, 'Enter');
+  expect(panel.onChange).toHaveBeenLastCalledWith(definition.name, Math.fround(0.1));
+  expect(panel.value(definition.name)).toBe(Math.fround(0.1));
+  expect(panel.onChange).toHaveBeenCalledTimes(2);
 });
 
-test('preserves editable negative decimals and commits only valid values', () => {
+test('numeric editor preserves negative decimals and commits only valid values', () => {
   const onChange = vi.fn();
   const container = render({ definitions: [definitions[1]], values: { n1_param_bounded: 0.5 }, onChange });
-  const input = container.querySelector<HTMLInputElement>('input[type="number"]')!;
-  inputValue(input, '-0.25');
-  expect(input.value).toBe('-0.25');
-  expect(onChange).toHaveBeenCalledWith('n1_param_bounded', -0.25);
-  inputValue(input, '');
-  expect(input.value).toBe('');
-  expect(onChange).toHaveBeenCalledTimes(1);
+  const editor = openEditor(container, 'n1_param_bounded');
+  inputValue(editor, '-0.25');
+  expect(editor.value).toBe('-0.25');
+  expect(onChange).not.toHaveBeenCalled();
+  pressKey(editor, 'Enter');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('n1_param_bounded', -0.25);
 });
 
 test('invalid values are reported without mutation and disabled controls stay unavailable', () => {
   const onChange = vi.fn();
   const container = render({ definitions, values: { ...values, n1_param_count: 10 }, onChange, disabled: true });
   expect(container.textContent).toContain('参数值不可用');
-  expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.disabled).toBe(true);
+  const bounded = inputFor<HTMLButtonElement>(container, 'n1_param_bounded')!;
+  expect(bounded.disabled).toBe(true);
+  pressKey(bounded, 'ArrowRight');
+  doubleClick(bounded);
+  expect(container.querySelector('input[type="text"]')).toBeNull();
   expect(onChange).not.toHaveBeenCalled();
 });
 
@@ -458,18 +469,20 @@ test('captures primary pointer while manipulating the picker control', () => {
 
 test('shows the full tail after the n1_param_ prefix while keeping full names for ids and onChange', () => {
   const onChange = vi.fn();
-  const inkWidth = { name: 'n1_param_ink_width_px', line: 1, type: 'f32', defaultValue: 1.5, control: 'number' } as const;
+  const inkWidth = { name: 'n1_param_ink_width_px', line: 1, type: 'f32', defaultValue: 1.5, control: 'number', min: 0, max: 5 } as const;
   const inkColor = { name: 'n1_param_ink_color', line: 2, type: 'color', defaultValue: '#112233FF', control: 'color_picker' } as const;
   const container = render({ definitions: [inkWidth, inkColor], values: { [inkWidth.name]: 1.5, [inkColor.name]: '#112233FF' }, onChange });
 
   const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === 'ink_width_px')!;
   expect(label).not.toBeUndefined();
   expect(label.getAttribute('title')).toBe('ink_width_px');
-  const input = inputFor(container, inkWidth.name)!;
-  expect(input).not.toBeNull();
-  expect(label.htmlFor).toBe(input.id);
-  expect(input.id).toContain(inkWidth.name);
-  inputValue(input, '2.5');
+  const control = inputFor<HTMLButtonElement>(container, inkWidth.name)!;
+  expect(control).not.toBeNull();
+  expect(label.htmlFor).toBe(control.id);
+  expect(control.id).toContain(inkWidth.name);
+  const editor = openEditor(container, inkWidth.name);
+  inputValue(editor, '2.5');
+  pressKey(editor, 'Enter');
   expect(onChange).toHaveBeenLastCalledWith(inkWidth.name, 2.5);
 
   const entry = container.querySelector<HTMLButtonElement>('[aria-label="编辑 ink_color"]')!;
@@ -495,9 +508,9 @@ test('shows the full tail after the n1_param_ prefix while keeping full names fo
 });
 
 test('uses compact accessible sliders, normalized f32 percentage steps and integer steps', () => {
-  const ratio = { name: 'n1_param_ratio_value', line: 1, type: 'f32', defaultValue: Math.fround(-0.5), control: 'slider', min: -1, max: 1 } as const;
-  const steps = { name: 'n1_param_step_count', line: 2, type: 'i32', defaultValue: -2, control: 'slider', min: -5, max: 5 } as const;
-  const panel = renderSliders([ratio, steps]);
+  const ratio = { name: 'n1_param_ratio_value', line: 1, type: 'f32', defaultValue: Math.fround(-0.5), control: 'number', min: -1, max: 1 } as const;
+  const steps = { name: 'n1_param_step_count', line: 2, type: 'i32', defaultValue: -2, control: 'number', min: -5, max: 5 } as const;
+  const panel = renderNumerics([ratio, steps]);
   const floatSlider = inputFor<HTMLButtonElement>(panel.container, ratio.name)!;
   const integerSlider = inputFor<HTMLButtonElement>(panel.container, steps.name)!;
   expect(floatSlider.tagName).toBe('BUTTON');
@@ -531,8 +544,8 @@ test('uses compact accessible sliders, normalized f32 percentage steps and integ
 });
 
 test('f32 steps preserve decimals even when the percentage increment is an integer, and clamp near endpoints', () => {
-  const definition = { name: 'n1_param_percent', line: 1, type: 'f32', defaultValue: 0.5, control: 'slider', min: 0, max: 100 } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name: 'n1_param_percent', line: 1, type: 'f32', defaultValue: 0.5, control: 'number', min: 0, max: 100 } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   key(slider, 'ArrowRight');
   expect(panel.value(definition.name)).toBe(1.5);
@@ -554,8 +567,8 @@ test('f32 steps preserve decimals even when the percentage increment is an integ
 });
 
 test('retains continuous drag fractions across f32 normalization and accepted renders', () => {
-  const ratio = { name: 'n1_param_ratio', line: 1, type: 'f32', defaultValue: Math.fround(0.1), control: 'slider', min: -1, max: 1 } as const;
-  const panel = renderSliders([ratio]);
+  const ratio = { name: 'n1_param_ratio', line: 1, type: 'f32', defaultValue: Math.fround(0.1), control: 'number', min: -1, max: 1 } as const;
+  const panel = renderNumerics([ratio]);
   const slider = inputFor<HTMLButtonElement>(panel.container, ratio.name)!;
   act(() => {
     startDrag(slider);
@@ -576,8 +589,8 @@ test('retains continuous drag fractions across f32 normalization and accepted re
 });
 
 test('integer drag accumulates substeps and discards boundary overshoot', () => {
-  const definition = { name: 'n1_param_count', line: 1, type: 'i32', defaultValue: 0, control: 'slider', min: -5, max: 5 } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name: 'n1_param_count', line: 1, type: 'i32', defaultValue: 0, control: 'number', min: -5, max: 5 } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   act(() => {
     startDrag(slider);
@@ -597,8 +610,8 @@ test.each([
   [-Math.fround(3.4e38), Math.fround(3.4e38)],
   [-Math.fround(1e-40), Math.fround(1e-40)],
 ])('normalizes f32 endpoint and percentage writes within [%s, %s]', (min, max) => {
-  const definition = { name: 'n1_param_extreme', line: 1, type: 'f32', defaultValue: min, control: 'slider', min, max } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name: 'n1_param_extreme', line: 1, type: 'f32', defaultValue: min, control: 'number', min, max } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   expect(slider).not.toBeNull();
   key(slider, 'ArrowRight');
@@ -611,8 +624,8 @@ test.each([
 });
 
 test('rejects nonzero f32 underflow candidates instead of writing zero', () => {
-  const definition = { name: 'n1_param_subnormal', line: 1, type: 'f32', defaultValue: 0, control: 'slider', min: 0, max: Math.fround(1e-45) } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name: 'n1_param_subnormal', line: 1, type: 'f32', defaultValue: 0, control: 'number', min: 0, max: Math.fround(1e-45) } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   key(slider, 'ArrowRight');
   act(() => {
@@ -625,8 +638,8 @@ test('rejects nonzero f32 underflow candidates instead of writing zero', () => {
 });
 
 test('fixed ranges remain readable without writing or swallowing wheel scroll', () => {
-  const definition = { name: 'n1_param_fixed', line: 1, type: 'f32', defaultValue: -0.5, control: 'slider', min: -0.5, max: -0.5 } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name: 'n1_param_fixed', line: 1, type: 'f32', defaultValue: -0.5, control: 'number', min: -0.5, max: -0.5 } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   key(slider, 'ArrowRight');
   key(slider, 'Home');
@@ -640,7 +653,7 @@ test('fixed ranges remain readable without writing or swallowing wheel scroll', 
 });
 
 test.each([null, true, NaN, 20])('unavailable or invalid synchronous values do not fall back to props: %s', (current) => {
-  const panel = renderSliders([definitions[2]]);
+  const panel = renderNumerics([definitions[2]]);
   panel.getCurrentValue.mockReturnValue(current);
   const slider = inputFor<HTMLButtonElement>(panel.container, definitions[2].name)!;
   key(slider, 'ArrowRight');
@@ -654,7 +667,7 @@ test.each([null, true, NaN, 20])('unavailable or invalid synchronous values do n
 });
 
 test.each([{ disabled: true }, { parentOpen: false }])('unavailability clears slider drag and wheel accumulation: %j', (unavailable) => {
-  const panel = renderSliders([definitions[2]]);
+  const panel = renderNumerics([definitions[2]]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definitions[2].name)!;
   wheel(slider, -39);
   panel.rerender(unavailable);
@@ -677,8 +690,8 @@ test.each([
   // A very large f32 is an integer, so its display expands the exponent too.
   { value: Math.fround(-3.4e38), display: '-339999995214436420000000000000000000000', plain: '-339999995214436420000000000000000000000' },
 ])('renders $value as a plain decimal without scientific notation', ({ value, display, plain }) => {
-  const definition = { name: 'n1_param_scientific', line: 1, type: 'f32', defaultValue: value, control: 'slider', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name: 'n1_param_scientific', line: 1, type: 'f32', defaultValue: value, control: 'number', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   expect(slider.textContent).toBe(display);
   expect(slider.textContent).not.toContain('e');
@@ -689,9 +702,9 @@ test.each([
   expect(slider.getAttribute('aria-valuenow')).not.toBe('0');
 });
 
-test('edits an f32 slider in place, commits the Math.fround encoding, and rejects underflow and out-of-range text', () => {
-  const definition = { name: 'n1_param_edit_float', line: 1, type: 'f32', defaultValue: 0, control: 'slider', min: 0, max: 1 } as const;
-  const panel = renderSliders([definition]);
+test('edits an f32 numeric control in place, commits the Math.fround encoding, and rejects underflow and out-of-range text', () => {
+  const definition = { name: 'n1_param_edit_float', line: 1, type: 'f32', defaultValue: 0, control: 'number', min: 0, max: 1 } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   doubleClick(slider);
   const editor = inputFor<HTMLInputElement>(panel.container, definition.name)!;
@@ -725,9 +738,9 @@ test('edits an f32 slider in place, commits the Math.fround encoding, and reject
 test.each([
   { type: 'f32', invalid: '6', valid: '1.5' },
   { type: 'i32', invalid: '2.5', valid: '3' },
-] as const)('$type slider editor keeps its error outline while focused inside the parameter panel', ({ type, invalid, valid }) => {
-  const definition = { name: 'n1_param_edit_error', line: 1, type, defaultValue: 2, control: 'slider', min: 0, max: 5 } as const;
-  const panel = renderSliders([definition]);
+] as const)('$type numeric editor keeps its error outline while focused inside the parameter panel', ({ type, invalid, valid }) => {
+  const definition = { name: 'n1_param_edit_error', line: 1, type, defaultValue: 2, control: 'number', min: 0, max: 5 } as const;
+  const panel = renderNumerics([definition]);
   doubleClick(inputFor<HTMLButtonElement>(panel.container, definition.name)!);
   const editor = inputFor(panel.container, definition.name)!;
   expect(editor.matches(':focus-visible')).toBe(true);
@@ -748,9 +761,9 @@ test.each([
   expect(panel.onChange).not.toHaveBeenCalled();
 });
 
-test('edits an i32 slider in place and rejects fractions and out-of-range integers', () => {
-  const definition = { name: 'n1_param_edit_int', line: 1, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 } as const;
-  const panel = renderSliders([definition]);
+test('edits an i32 numeric control in place and rejects fractions and out-of-range integers', () => {
+  const definition = { name: 'n1_param_edit_int', line: 1, type: 'i32', defaultValue: 2, control: 'number', min: 0, max: 5 } as const;
+  const panel = renderNumerics([definition]);
   const slider = inputFor<HTMLButtonElement>(panel.container, definition.name)!;
   doubleClick(slider);
   const editor = inputFor<HTMLInputElement>(panel.container, definition.name)!;
@@ -771,11 +784,11 @@ test('edits an i32 slider in place and rejects fractions and out-of-range intege
   expect(inputFor<HTMLButtonElement>(panel.container, definition.name)!.textContent).toBe('5');
 });
 
-test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('slider label and value stay in one bounded row at 360px: %s', async (value) => {
+test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('numeric label and value stay in one bounded row at 360px: %s', async (value) => {
   await page.viewport(360, 640);
   const name = 'n1_param_a_very_long_slider_parameter_name_that_cannot_fit_on_one_line';
-  const definition = { name, line: 1, type: 'f32', defaultValue: value, control: 'slider', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
-  const panel = renderSliders([definition]);
+  const definition = { name, line: 1, type: 'f32', defaultValue: value, control: 'number', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
+  const panel = renderNumerics([definition]);
   const label = [...panel.container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name))!;
   const slider = inputFor<HTMLButtonElement>(panel.container, name)!;
   const row = slider.parentElement!;
@@ -794,7 +807,7 @@ test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('slider label and value st
 test('truncates long parameter names with ellipsis at a narrow width without wrapping or overflow', async () => {
   await page.viewport(360, 640);
   const longName = 'n1_param_ink_width_px_that_is_far_too_long_to_fit_inside_even_a_full_width_row';
-  const longDefinition = { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number' } as const;
+  const longDefinition = { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number', min: 0, max: 5 } as const;
   const container = render({ definitions: [longDefinition], values: { [longName]: 1.25 }, onChange: vi.fn() });
   const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(longName))!;
   await vi.waitFor(() => {
@@ -827,12 +840,12 @@ test('caps control widths in a wide standalone panel and keeps mixed rows aligne
   const longColor = 'n1_param_layer_epsilon_color_value_that_is_far_too_long_to_fit';
   const longInvalid = 'n1_param_layer_zeta_invalid_value_that_is_far_too_long_to_fit';
   const mixed = [
-    { name: longNumber, line: 1, type: 'f32', defaultValue: 1.5, control: 'number' },
-    { name: longSlider, line: 2, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
+    { name: longNumber, line: 1, type: 'f32', defaultValue: 1.5, control: 'number', min: 0, max: 5 },
+    { name: longSlider, line: 2, type: 'i32', defaultValue: 2, control: 'number', min: 0, max: 5 },
     { name: longSwitchOn, line: 3, type: 'bool', defaultValue: true, control: 'switch' },
     { name: longSwitch, line: 4, type: 'bool', defaultValue: false, control: 'switch' },
     { name: longColor, line: 5, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
-    { name: longInvalid, line: 6, type: 'f32', defaultValue: 1, control: 'number' },
+    { name: longInvalid, line: 6, type: 'f32', defaultValue: 1, control: 'number', min: 0, max: 5 },
   ] as const;
   // The last value is intentionally absent so the row renders the invalid state.
   const mixedValues = {
@@ -846,14 +859,14 @@ test('caps control widths in a wide standalone panel and keeps mixed rows aligne
 
   const panel = container.querySelector<HTMLElement>('[role="group"][aria-label="Shader 参数"]')!;
   expect(panel).not.toBeNull();
-  expect(container.querySelectorAll('input[type="number"]')).toHaveLength(1);
-  expect(container.querySelectorAll('button[role="slider"]')).toHaveLength(1);
+  expect(container.querySelectorAll('input[type="number"]')).toHaveLength(0);
+  expect(container.querySelectorAll('button[role="slider"]')).toHaveLength(2);
   expect(container.querySelectorAll('input[role="switch"]')).toHaveLength(2);
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   // This standalone host exercises the width caps, not the narrower real popover.
   expect(panel.getBoundingClientRect().width).toBeGreaterThan(16 * rem);
   expect(inputFor<HTMLButtonElement>(container, longSlider)!.getBoundingClientRect().width).toBeCloseTo(6 * rem);
-  expect(inputFor(container, longNumber)!.getBoundingClientRect().width).toBeCloseTo(8 * rem);
+  expect(inputFor<HTMLButtonElement>(container, longNumber)!.getBoundingClientRect().width).toBeCloseTo(6 * rem);
   expect(container.querySelector(`[aria-label="编辑 ${tail(longColor)}"]`)).not.toBeNull();
   expect(container.querySelector('[role="status"]')!.textContent).toContain('参数值不可用');
 

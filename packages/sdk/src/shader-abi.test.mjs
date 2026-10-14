@@ -7,9 +7,9 @@ import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_AP
 const block = (body) => `/* @n1paper params\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v12 and built-in animation defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(12);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:12;runtime:12;source');
+test('API v13 and built-in animation defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(13);
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:13;runtime:13;source');
     expect(scanShaderParameters('').parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
     for (const source of [
         block('n1_animation_continuous bool true\nn1_animation_layer_switch_time f32 0.3'),
@@ -34,11 +34,11 @@ test('built-ins reject old signatures, wrong types, attributes and unsafe second
 });
 
 test('four custom types produce immutable definitions with default controls', () => {
-    const result = scan('n1_param_float f32 -0.3\nn1_param_int i32 -2147483648\nn1_param_bool bool false\nn1_param_color color #abcdef80');
+    const result = scan('n1_param_float f32 -0.3 min=-1 max=1\nn1_param_int i32 -2147483648 min=-2147483648 max=2147483647\nn1_param_bool bool false\nn1_param_color color #abcdef80');
     expect(result.diagnostics).toEqual([]);
     expect(result.definitions).toEqual([
-        { name: 'n1_param_float', line: 2, type: 'f32', defaultValue: Math.fround(-0.3), control: 'number' },
-        { name: 'n1_param_int', line: 3, type: 'i32', defaultValue: -2147483648, control: 'number' },
+        { name: 'n1_param_float', line: 2, type: 'f32', defaultValue: Math.fround(-0.3), control: 'number', min: -1, max: 1 },
+        { name: 'n1_param_int', line: 3, type: 'i32', defaultValue: -2147483648, control: 'number', min: -2147483648, max: 2147483647 },
         { name: 'n1_param_bool', line: 4, type: 'bool', defaultValue: false, control: 'switch' },
         { name: 'n1_param_color', line: 5, type: 'color', defaultValue: '#ABCDEF80', control: 'color_picker' },
     ]);
@@ -48,28 +48,38 @@ test('four custom types produce immutable definitions with default controls', ()
 
 test('control choices and attribute order preserve storage types', () => {
     for (const type of ['f32', 'i32']) {
-        for (const control of ['number', 'slider']) {
-            expect(scan(`n1_param_x ${type} 1 max=2 control=${control} min=-1`).definitions[0]).toMatchObject({ type, defaultValue: 1, min: -1, max: 2, control });
-        }
+        expect(scan(`n1_param_x ${type} 1 max=2 min=-1`).definitions[0]).toMatchObject({ type, defaultValue: 1, min: -1, max: 2, control: 'number' });
+        expect(scan(`n1_param_x ${type} 1 max=2 control=number min=-1`).definitions[0]).toMatchObject({ type, defaultValue: 1, min: -1, max: 2, control: 'number' });
     }
     expect(scan('n1_param_x bool true control=switch').definitions[0]).toMatchObject({ defaultValue: true, control: 'switch' });
     expect(scan('n1_param_x color #12345600 control=color_picker').definitions[0]).toMatchObject({ defaultValue: '#12345600', control: 'color_picker' });
-    expect(scan('n1_param_x f32 .25 control=number').diagnostics).toEqual([]);
+    expect(scan('n1_param_x f32 .25 control=number min=0 max=1').diagnostics).toEqual([]);
+});
+
+test('numeric parameters require min/max and reject the slider control', () => {
+    for (const declaration of [
+        'n1_param_x f32 1', 'n1_param_x i32 1', 'n1_param_x f32 1 min=0', 'n1_param_x f32 1 max=1',
+        'n1_param_x i32 1 min=0', 'n1_param_x i32 1 max=1',
+        'n1_param_x f32 1 control=slider min=0 max=1', 'n1_param_x i32 1 control=slider min=0 max=2',
+    ]) expect(scan(declaration).diagnostics, declaration).toHaveLength(1);
+    expect(scan('n1_param_x f32 1 min=0 max=1').definitions[0]).toMatchObject({ control: 'number', min: 0, max: 1 });
+    expect(scan('n1_param_x i32 1 min=0 max=2 control=number').definitions[0]).toMatchObject({ control: 'number', min: 0, max: 2 });
 });
 
 test('numeric defaults and ranges enforce finite f32 and signed i32 boundaries', () => {
     for (const value of ['NaN', 'Infinity', '0x10', '1e40', '1e-50', '1e-999', '-1e-999']) {
-        expect(scan(`n1_param_x f32 ${value}`).diagnostics, value).toHaveLength(1);
+        expect(scan(`n1_param_x f32 ${value} min=0 max=1`).diagnostics, value).toHaveLength(1);
     }
     for (const value of ['2147483648', '-2147483649', '1.5', '1e1', 'NaN', 'Infinity']) {
-        expect(scan(`n1_param_x i32 ${value}`).diagnostics, value).toHaveLength(1);
+        expect(scan(`n1_param_x i32 ${value} min=0 max=1`).diagnostics, value).toHaveLength(1);
     }
-    expect(scan('n1_param_x i32 2147483647').diagnostics).toEqual([]);
-    expect(scan('n1_param_x f32 0e-999').diagnostics).toEqual([]);
+    expect(scan('n1_param_x i32 2147483647 min=-2147483648 max=2147483647').diagnostics).toEqual([]);
+    expect(scan('n1_param_x f32 0e-999 min=0 max=1').diagnostics).toEqual([]);
     for (const declaration of [
-        'f32 1 min=0', 'f32 1 max=2', 'f32 1 control=slider', 'f32 1 min=2 max=0',
+        'f32 1', 'f32 1 min=0', 'f32 1 max=2', 'f32 1 min=2 max=0',
+        'f32 1 min=0 max=1 control=slider',
         'f32 3 min=0 max=2', 'f32 1 min=0 max=1e40', 'f32 0 min=-1e-999 max=1',
-        'i32 1 min=0.5 max=2', 'i32 1 min=0 max=2147483648',
+        'i32 1', 'i32 1 min=0 max=2 control=slider', 'i32 1 min=0.5 max=2', 'i32 1 min=0 max=2147483648',
     ]) expect(scan(`n1_param_x ${declaration}`).diagnostics, declaration).toHaveLength(1);
 });
 
@@ -116,20 +126,20 @@ test('unknown names, invalid attributes, incomplete and multiline declarations f
         'n1_param_x vec4f 1', 'n1_layer_color color #123456ff', 'n1_internal_x f32 1',
         'ggg f32 1', 'n1_param_ f32 1', 'n1_param_bad-name f32 1',
     ]) expect(scan(declaration).diagnostics.length, declaration).toBeGreaterThan(0);
-    expect(scan('n1_param_x f32 1\nn1_param_x bool true').diagnostics).toMatchObject([{ line: 3 }]);
+    expect(scan('n1_param_x f32 1 min=0 max=1\nn1_param_x bool true').diagnostics).toMatchObject([{ line: 3 }]);
     expect(scan('n1_animation_continuous bool false\nn1_animation_continuous bool true').diagnostics).toMatchObject([{ line: 3 }]);
-    expect(scanShaderParameters(block('n1_param_x f32 1') + '\nfn n1_param_x() -> f32 { return 1.; }').diagnostics).toHaveLength(1);
+    expect(scanShaderParameters(block('n1_param_x f32 1 min=0 max=1') + '\nfn n1_param_x() -> f32 { return 1.; }').diagnostics).toHaveLength(1);
 });
 
 test('obsolete blocks are errors and custom declarations create typed accessors', () => {
     expect(scanShaderParameters('// @n1paper param begin\n// n1_animation_continuous 1\n// @n1paper param end').diagnostics.length).toBeGreaterThan(0);
-    const source = block('n1_param_x f32 1') + '\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.); }';
+    const source = block('n1_param_x f32 1 min=0 max=1') + '\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.); }';
     expect(scanShaderParameters(source).diagnostics).toEqual([]);
     expect(composeShaderModule(source, SHADER_API_VERSION).source).toContain('fn n1_param_x() -> f32');
 });
 
 test('composition preserves leading directives and user diagnostic locations', () => {
-    const source = '/* ordinary\n/* nested */\n*/\nenable f16;\n' + block('n1_param_x f32 1') + '\ninvalid body';
+    const source = '/* ordinary\n/* nested */\n*/\nenable f16;\n' + block('n1_param_x f32 1 min=0 max=1') + '\ninvalid body';
     const composed = composeShaderModule(source, SHADER_API_VERSION);
     expect(composed.source.indexOf('enable f16;')).toBeLessThan(composed.source.indexOf('struct N1Internal'));
     const bodyLine = composed.source.split('\n').findIndex(line => line === 'invalid body') + 1;
@@ -139,9 +149,9 @@ test('composition preserves leading directives and user diagnostic locations', (
 
 test('accessor conflicts include module declarations and exclude local variables', () => {
     for (const declaration of ['const n1_param_x = 1.;', 'var<private> n1_param_x: f32;', 'alias n1_param_x = f32;', 'struct n1_param_x { value: f32 }']) {
-        expect(scanShaderParameters(block('n1_param_x f32 1') + '\n' + declaration).diagnostics).toHaveLength(1);
+        expect(scanShaderParameters(block('n1_param_x f32 1 min=0 max=1') + '\n' + declaration).diagnostics).toHaveLength(1);
     }
-    expect(scanShaderParameters(block('n1_param_x f32 1') + '\nfn helper() { let n1_param_x = 1.; }').diagnostics).toEqual([]);
+    expect(scanShaderParameters(block('n1_param_x f32 1 min=0 max=1') + '\nfn helper() { let n1_param_x = 1.; }').diagnostics).toEqual([]);
 });
 
 test('a single leading blank line and a comment sharing the body line preserve source mapping', () => {
@@ -155,14 +165,14 @@ test('a single leading blank line and a comment sharing the body line preserve s
 
 test('custom identifiers follow WGSL Unicode rules without normalizing names', () => {
     for (const name of ['n1_param_颜色', 'n1_param_Δέλτα', 'n1_param_réflexion', 'n1_param_1']) {
-        const declaration = block(`${name} f32 1`);
+        const declaration = block(`${name} f32 1 min=0 max=1`);
         expect(scanShaderParameters(declaration).definitions[0].name).toBe(name);
         expect(scanShaderParameters(declaration + `\nfn ${name}() -> f32 { return 1.; }`).diagnostics).toHaveLength(1);
     }
     for (const name of ['n1_param_😀', 'n1_param_x-y', '__n1_param_x', '_']) {
         expect(scan(`${name} f32 1`).diagnostics).toHaveLength(1);
     }
-    expect(scan('n1_param_é f32 1\nn1_param_e\u0301 f32 2').definitions).toHaveLength(2);
+    expect(scan('n1_param_é f32 1 min=0 max=2\nn1_param_e\u0301 f32 2 min=0 max=2').definitions).toHaveLength(2);
 });
 
 

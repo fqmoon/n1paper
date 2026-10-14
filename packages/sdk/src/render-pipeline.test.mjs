@@ -46,7 +46,7 @@ test('generated custom parameter accessors render four types and live setParamet
             harness.device.queue.writeBuffer(parameterBuffer, 0, bytes);
         },
     });
-    const source = `/* @n1paper params\nn1_param_float f32 0.25\nn1_param_integer i32 -2\nn1_param_enabled bool true\nn1_param_tint color #11223344\n*/
+    const source = `/* @n1paper params\nn1_param_float f32 0.25 min=0 max=1\nn1_param_integer i32 -2 min=-10 max=10\nn1_param_enabled bool true\nn1_param_tint color #11223344\n*/
 @fragment fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(n1_param_float(), f32(n1_param_integer()) / 10.0, select(0.0, 1.0, n1_param_enabled()), n1_param_tint().a);
 }`;

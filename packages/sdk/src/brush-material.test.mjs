@@ -342,7 +342,7 @@ test('自定义参数验证类型、范围与规范化，并在定义提交时�
     isStrokeActive: () => false,
     onParameterValuesChange: (values) => changes.push(values),
   });
-  const declaration = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 -2\nn1_param_enabled bool false\nn1_param_tint color #abcdef80\n*/\nshader';
+  const declaration = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 -2 min=-100 max=100\nn1_param_enabled bool false\nn1_param_tint color #abcdef80\n*/\nshader';
   await material.setShaderSource(declaration);
   expect(material.getParameterDefinitions().map(({ name, type }) => ({ name, type }))).toEqual([
     { name: 'n1_param_gain', type: 'f32' },

@@ -122,6 +122,16 @@ function slider(name: string) {
   const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
   return label?.parentElement?.querySelector<HTMLButtonElement>('button[role="slider"]') ?? null;
 }
+// All numeric parameters use the same button, so typed input happens in its in-place editor.
+function numericEditor(name: string) {
+  act(() => slider(name)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  return input(name);
+}
+function pressKey(element: HTMLElement, key: string) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  act(() => element.dispatchEvent(event));
+  return event;
+}
 
 function pointerEvent(type: string, options: PointerEventInit = {}) {
   return new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true, ...options });
@@ -143,7 +153,7 @@ function endSlider(control: HTMLButtonElement, type: 'pointerup' | 'pointercance
 
 const FLOW_PARAMETER = 'n1_param_flow';
 function sliderDefinitions(): readonly ShaderParamDefinition[] {
-  return [{ name: FLOW_PARAMETER, line: 1, type: 'f32', defaultValue: 0.5, control: 'slider', min: 0, max: 1 }];
+  return [{ name: FLOW_PARAMETER, line: 1, type: 'f32', defaultValue: 0.5, control: 'number', min: 0, max: 1 }];
 }
 function sliderLayout(): PaperLayout {
   return {
@@ -206,15 +216,19 @@ test('subscribes to active material changes and rejects stale targets and intera
   const staleWrite = vi.spyOn(oldMaterial, 'setParameter');
   const nextLayer = paper.layers.items[1];
   act(() => paper.layers.activate(nextLayer));
-  enter(input('n1_param_size'), '4');
+  // The panel remounts for the new Layer; a typed edit writes only through the new Material.
+  const editor = numericEditor('n1_param_size');
+  enter(editor, '4');
+  pressKey(editor, 'Enter');
   expect(staleWrite).not.toHaveBeenCalled();
+  expect(nextLayer.getBrushMaterial().getParameterValues().n1_param_size).toBe(4);
   openColorPanel();
   enter(input(`${COLOR_PARAMETER} HEX`), '#ABCDEF80');
   expect(nextLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#ABCDEF80');
   allowed = false;
   act(() => paper.layers.activate(paper.layers.items[0]));
   expect(colorPopover()).toBeNull();
-  expect(input('n1_param_size').disabled).toBe(true);
+  expect(slider('n1_param_size')!.disabled).toBe(true);
 });
 
 test('discards an invalid focused numeric draft when switching active Layers', () => {
@@ -222,15 +236,19 @@ test('discards an invalid focused numeric draft when switching active Layers', (
   act(() => trigger(root).click());
   const oldMaterial = paper.layers.active.getBrushMaterial();
   const oldWrite = vi.spyOn(oldMaterial, 'setParameter');
-  enter(input('n1_param_size'), '12');
-  expect(input('n1_param_size').value).toBe('12');
+  const editor = numericEditor('n1_param_size');
+  enter(editor, '12');
+  expect(editor.value).toBe('12');
   expect(oldWrite).not.toHaveBeenCalled();
 
   const nextLayer = paper.layers.items[1];
   act(() => paper.layers.activate(nextLayer));
-  expect(input('n1_param_size').value).toBe('7');
+  // The remounted control shows the new Layer's value and the invalid draft is gone.
+  expect(slider('n1_param_size')!.textContent).toBe('7');
   expect(oldWrite).not.toHaveBeenCalled();
-  enter(input('n1_param_size'), '8');
+  const nextEditor = numericEditor('n1_param_size');
+  enter(nextEditor, '8');
+  pressKey(nextEditor, 'Enter');
   expect(nextLayer.getBrushMaterial().getParameterValues().n1_param_size).toBe(8);
 });
 
@@ -241,13 +259,14 @@ test('remounts parameter controls and closes the nested color panel when Materia
   vi.spyOn(material, 'getParameterDefinitions').mockImplementation(() => currentDefinitions);
   const setParameter = vi.spyOn(material, 'setParameter');
   act(() => trigger(root).click());
-  enter(input('n1_param_size'), '12');
-  expect(input('n1_param_size').value).toBe('12');
+  const editor = numericEditor('n1_param_size');
+  enter(editor, '12');
+  expect(editor.value).toBe('12');
   expect(setParameter).not.toHaveBeenCalled();
   openColorPanel();
   expect(colorPopover()).not.toBeNull();
 
-  currentDefinitions = [{ name: 'n1_param_size', line: 1, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 10 }];
+  currentDefinitions = [{ name: 'n1_param_size', line: 1, type: 'i32', defaultValue: 2, control: 'number', min: 0, max: 10 }];
   act(() => { paper.layers.add(); });
   expect(colorPopover()).toBeNull();
   expect(anyColorPopover()).toBeNull();
@@ -264,7 +283,9 @@ test('reports material failures and clears errors when active target changes', (
   act(() => trigger(root).click());
   const material = paper.layers.active.getBrushMaterial();
   vi.spyOn(material, 'setParameter').mockImplementation(() => { throw new Error('Material is no longer available'); });
-  enter(input('n1_param_size'), '5');
+  const editor = numericEditor('n1_param_size');
+  enter(editor, '5');
+  pressKey(editor, 'Enter');
   expect(popup()?.querySelector('[role="alert"]')?.textContent).toBe('Material is no longer available');
   act(() => paper.layers.activate(paper.layers.items[1]));
   expect(popup()?.querySelector('[role="alert"]')).toBeNull();
@@ -273,8 +294,8 @@ test('reports material failures and clears errors when active target changes', (
 test.each([320, 360, 1024])('sizes and aligns mixed controls inside the real parameter popover at %spx viewport width', async (width) => {
   await page.viewport(width, 640);
   const mixed: readonly ShaderParamDefinition[] = [
-    { name: 'n1_param_number_value_with_a_long_label', line: 1, type: 'f32', defaultValue: 1.5, control: 'number' },
-    { name: 'n1_param_slider_value_with_a_long_label', line: 2, type: 'i32', defaultValue: 2, control: 'slider', min: 0, max: 5 },
+    { name: 'n1_param_number_value_with_a_long_label', line: 1, type: 'f32', defaultValue: 1.5, control: 'number', min: 0, max: 3 },
+    { name: 'n1_param_slider_value_with_a_long_label', line: 2, type: 'i32', defaultValue: 2, control: 'number', min: 0, max: 5 },
     { name: 'n1_param_switch_on_with_a_long_label', line: 3, type: 'bool', defaultValue: true, control: 'switch' },
     { name: 'n1_param_switch_off_with_a_long_label', line: 4, type: 'bool', defaultValue: false, control: 'switch' },
     { name: 'n1_param_color_value_with_a_long_label', line: 5, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
@@ -293,10 +314,10 @@ test.each([320, 360, 1024])('sizes and aligns mixed controls inside the real par
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   expect(popupElement.getBoundingClientRect().width).toBeCloseTo(15 * rem);
   // The real popover's padding leaves less than 16rem for the two columns.
-  // Numeric inputs shrink to half that content width; sliders retain their 6rem cap.
+  // Every numeric control keeps the same 6rem cap; sliders and numbers are one control now.
   expect(panelBounds.width).toBeGreaterThan(12 * rem);
   expect(panelBounds.width).toBeLessThan(16 * rem);
-  expect(input(mixed[0].name).getBoundingClientRect().width).toBeCloseTo(panelBounds.width / 2, 1);
+  expect(input(mixed[0].name).getBoundingClientRect().width).toBeCloseTo(6 * rem, 1);
   expect(slider(mixed[1].name)!.getBoundingClientRect().width).toBeCloseTo(6 * rem);
   for (const definition of mixed.filter((definition) => definition.type === 'bool')) {
     const control = input(definition.name);
@@ -348,7 +369,9 @@ test.each([320, 640])('keeps only parameters scrollable with a fixed header and 
   vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(material);
   act(() => trigger(root).click());
   const popupElement = popup()!;
-  enter(input('n1_param_value_0'), '1');
+  const editor = numericEditor('n1_param_value_0');
+  enter(editor, '1');
+  pressKey(editor, 'Enter');
   await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
   const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
   const header = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsHeader}`)!;
@@ -557,8 +580,11 @@ test('interaction lock closes the nested color panel and blocks further writes',
   write.mockClear();
   expect(colorPopover()).toBeNull();
   expect(anyColorPopover()).toBeNull();
-  expect(input('n1_param_size').disabled).toBe(true);
-  enter(input('n1_param_size'), '4');
+  expect(slider('n1_param_size')!.disabled).toBe(true);
+  const lockedControl = slider('n1_param_size')!;
+  pressKey(lockedControl, 'ArrowRight');
+  act(() => lockedControl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  expect(slider('n1_param_size')).toBe(lockedControl);
   expect(write).not.toHaveBeenCalled();
 });
 
@@ -669,7 +695,7 @@ test('truncates long parameter names and keeps each numeric row on a single line
   const { paper, root } = mount();
   const longName = 'n1_param_ink_width_px_that_is_far_too_long_to_fit_inside_the_brush_panel';
   const longDefinitions: readonly ShaderParamDefinition[] = [
-    { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number' },
+    { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number', min: 0, max: 5 },
   ];
   const longValues: Readonly<Record<string, ShaderParamValue>> = Object.freeze({ [longName]: 1.25 });
   const material: LayerBrushMaterial = {

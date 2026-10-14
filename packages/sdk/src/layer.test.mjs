@@ -433,7 +433,7 @@ test('Layer 将可恢复 shader 编译失败提交为默认 pipeline fallback', 
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule, undefined, onMaterialChange);
     const material = layer.getBrushMaterial();
     const diagnostics = [{ line: 7, column: 7, message: 'expected expression' }];
-    const source = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75\nn1_param_color color #12345678\n*/\ninvalid shader';
+    const source = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75 min=0 max=1\nn1_param_color color #12345678\n*/\ninvalid shader';
     const writeBuffer = vi.spyOn(device.queue, 'writeBuffer');
     try {
         mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
@@ -639,7 +639,7 @@ test('Layer 能够独立导出并事务性导入 LAYER 文件及 BrushMaterial',
     source.viewer.zoom = 2;
     const sourceBrush = new Brush({ baseWidth: 0.025 });
     source.setBrush(sourceBrush);
-    const parameterSource = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 1\nn1_param_enabled bool false\nn1_param_ink color #000000FF\n*/\npersisted layer shader';
+    const parameterSource = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 1 min=-100 max=100\nn1_param_enabled bool false\nn1_param_ink color #000000FF\n*/\npersisted layer shader';
     await source.getBrushMaterial().setShaderSource(parameterSource);
     source.getBrushMaterial().setParameter('n1_param_gain', 0.75);
     source.getBrushMaterial().setParameter('n1_param_count', -12);
@@ -881,7 +881,7 @@ test.each([
 ])('Layer 导入拒绝 %s 参数值并原子保留旧状态', async (_name, parameterName, invalidValue) => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const sourceMaterial = source.getBrushMaterial();
-    const shader = '/* @n1paper params\nn1_param_gain f32 0.5\nn1_param_count i32 1\nn1_param_enabled bool false\nn1_param_ink color #000000FF\n*/\nimport candidate';
+    const shader = '/* @n1paper params\nn1_param_gain f32 0.5 min=0 max=1\nn1_param_count i32 1 min=-2147483648 max=2147483647\nn1_param_enabled bool false\nn1_param_ink color #000000FF\n*/\nimport candidate';
     await sourceMaterial.setShaderSource(shader);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
@@ -1061,7 +1061,7 @@ n1_animation_continuous bool true
 
 test('旧 Shader API 文件不尝试编译，保留源码并记录 incompatibility fallback', async () => {
     const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    const shaderSource = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75\nn1_param_color color #12345678\n*/\npersisted invalid shader';
+    const shaderSource = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75 min=0 max=1\nn1_param_color color #12345678\n*/\npersisted invalid shader';
     await source.getBrushMaterial().setShaderSource(shaderSource);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
@@ -1619,7 +1619,7 @@ test('Material 多个颜色参数保留各自默认值，切换源码恢复默�
     const material = layer.getBrushMaterial();
     const multipleColors = '/* @n1paper params\nn1_param_ink color #11223344\nn1_param_glow color #AABBCCDD\n*/\n'
         + '@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_ink() + n1_param_glow(); }';
-    const noColor = '/* @n1paper params\nn1_param_gain f32 0.25\n*/\n'
+    const noColor = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\n*/\n'
         + '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(n1_param_gain()); }';
     const noParameters = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
     try {
