@@ -4,6 +4,7 @@
 import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { N1Paper } from 'n1paper';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
@@ -235,6 +236,18 @@ async function clickButton(element: Element | null | undefined) {
   await act(async () => { (element as HTMLElement).click(); });
 }
 
+async function clickAsUser(element: Element | null | undefined) {
+  expect(element).toBeTruthy();
+  // The preview provider's userEvent advances timers even with zero delay.
+  // Keep animation frames real for the popup's asynchronous focus handling.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => { await userEvent.click(element!); });
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 async function renderReadyApp(TemplateLibrary: ComponentType<ShaderTemplateLibraryDialogProps> = () => null) {
   const container = document.createElement('div');
   document.body.append(container);
@@ -304,17 +317,23 @@ test('Template library opening from the Layer Params panel restores the drawing 
   // Exercise the real dialog while skipping its WASM preview session.
   await renderReadyApp((props) => <ShaderTemplateLibraryDialog {...props} wasmUrl={undefined} />);
   const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
-  await clickButton(draw);
+  await clickAsUser(draw);
   await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
 
-  await clickButton(document.querySelector('[aria-label="打开模板库"]'));
+  const openLibrary = document.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!;
+  // Opening the popover schedules its initial focus on an animation frame.
+  // Establish the panel-origin focus before exercising the return-focus contract.
+  await expect.poll(() => document.activeElement).toBe(openLibrary);
+  await clickAsUser(openLibrary);
   // Opening the library closes the Layer Params panel.
   await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).toBeNull());
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull());
+  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
+  await expect.poll(() => library.contains(document.activeElement)).toBe(true);
 
-  await clickButton(document.querySelector('[aria-label="关闭模板库"]'));
+  await clickAsUser(library.querySelector('[aria-label="关闭模板库"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
-  await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('画笔');
+  await expect.poll(() => document.activeElement).toBe(draw);
 });
 
 test('Shader opening, draft editing, and closing do not update the Workspace or Canvas', async () => {
