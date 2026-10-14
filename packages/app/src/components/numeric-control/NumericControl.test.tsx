@@ -311,6 +311,53 @@ test.each(['', ' ', 'abc', '1e3', '0x10', '1+2', '1,5', '1.2.3'])('keeps editing
   expect(editor.value).toBe(text);
 });
 
+test.skipIf(window.matchMedia('(prefers-reduced-motion: reduce)').matches).each(['abc', '150'])('shakes on invalid confirmation of %j and restarts feedback without losing the draft', (text) => {
+  const { container, store, control } = setup(5);
+  const editor = openEditor(container, control());
+  setInputText(editor, text);
+  expect(editor.getAnimations()).toHaveLength(0);
+
+  pressInputKey(editor, 'Enter', { isComposing: true });
+  expect(editor.getAnimations()).toHaveLength(0);
+  const event = pressInputKey(editor, 'Enter');
+  expect(event.defaultPrevented).toBe(true);
+  const [first] = editor.getAnimations();
+  expect(first).toBeDefined();
+  first.pause();
+  first.currentTime = 48;
+  expect(getComputedStyle(editor).translate).toBe('-2px');
+
+  pressInputKey(editor, 'Enter');
+  const [second] = editor.getAnimations();
+  expect(second).toBeDefined();
+  expect(second).not.toBe(first);
+  expect(first.playState).toBe('idle');
+  second.finish();
+  expect(getComputedStyle(editor).translate).toBe('none');
+
+  pressInputKey(editor, 'Enter');
+  const [third] = editor.getAnimations();
+  expect(third).toBeDefined();
+  expect(third).not.toBe(second);
+  expect(document.activeElement).toBe(editor);
+  expect(editor.value).toBe(text);
+  expect(store.calls).toEqual([]);
+  expect(store.value).toBe(5);
+});
+
+test('invalid confirmation keeps the error but skips shaking when reduced motion is requested', () => {
+  const { container, store, control } = setup(5);
+  const editor = openEditor(container, control());
+  setInputText(editor, '150');
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+  pressInputKey(editor, 'Enter');
+  expect(editor.getAnimations()).toHaveLength(0);
+  expect(editor.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(editor);
+  expect(editor.value).toBe('150');
+  expect(store.calls).toEqual([]);
+});
+
 test('the default input policy accepts only integers inside the range', () => {
   const { container, store, control } = setup(5);
   let editor = openEditor(container, control());

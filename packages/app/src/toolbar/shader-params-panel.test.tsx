@@ -276,6 +276,60 @@ test.each([
   await vi.waitFor(() => expect(getComputedStyle(input).borderTopColor).toBe('rgb(154, 167, 222)'));
 });
 
+test.skipIf(window.matchMedia('(prefers-reduced-motion: reduce)').matches).each([
+  { name: 'n1_param_bounded', invalid: '2', valid: '0.25' },
+  { name: 'n1_param_integer', invalid: '2.5', valid: '3' },
+  { name: 'n1_param_bounded', invalid: '', valid: '0.25' },
+])('number parameter $name shakes only on invalid Enter for $invalid and retains live updates', ({ name, invalid, valid }) => {
+  const onChange = vi.fn();
+  const container = render({ definitions, values, onChange });
+  const input = inputFor(container, name)!;
+  inputValue(input, invalid);
+  const cssAnimations = () => input.getAnimations().filter((animation) => animation instanceof CSSAnimation);
+  expect(cssAnimations()).toHaveLength(0);
+
+  act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true })));
+  expect(cssAnimations()).toHaveLength(0);
+  const event = pressKey(input, 'Enter');
+  expect(event.defaultPrevented).toBe(true);
+  const [first] = cssAnimations();
+  expect(first).toBeDefined();
+  first.pause();
+  first.currentTime = 48;
+  expect(getComputedStyle(input).translate).toBe('-2px');
+  expect(input.value).toBe(invalid);
+  expect(document.activeElement).toBe(input);
+  expect(onChange).not.toHaveBeenCalled();
+
+  pressKey(input, 'Enter');
+  const [second] = cssAnimations();
+  expect(second).toBeDefined();
+  expect(second).not.toBe(first);
+  second.finish();
+  expect(getComputedStyle(input).translate).toBe('none');
+
+  inputValue(input, valid);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(name, Number(valid));
+  pressKey(input, 'Enter');
+  expect(cssAnimations()).toHaveLength(0);
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+test('number parameter refuses invalid Enter without shaking when reduced motion is requested', () => {
+  const onChange = vi.fn();
+  const container = render({ definitions, values, onChange });
+  const input = inputFor(container, 'n1_param_bounded')!;
+  inputValue(input, '2');
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+  const event = pressKey(input, 'Enter');
+  expect(event.defaultPrevented).toBe(true);
+  expect(input.getAnimations().filter((animation) => animation instanceof CSSAnimation)).toHaveLength(0);
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect(input.value).toBe('2');
+  expect(document.activeElement).toBe(input);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 test('accepts decimal endpoints after the same f32 normalization used by Material', () => {
   const onChange = vi.fn();
   const definition = {

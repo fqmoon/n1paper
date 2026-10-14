@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { MoveHorizontal } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
+import { shakeInvalidInput } from '../input/invalid-input-feedback';
 import { formatNumericValue, fullDecimalValue, parseDecimalInput } from './numeric-format';
 import styles from './NumericControl.module.css';
 
@@ -324,6 +325,7 @@ export function NumericControl({
     const next = inputCandidate(input.value);
     if (next === null) {
       if (fromBlur) endEdit();
+      else shakeInvalidInput(input);
       return;
     }
     // End the session first: a synchronous write or a subsequent blur cannot submit it twice.

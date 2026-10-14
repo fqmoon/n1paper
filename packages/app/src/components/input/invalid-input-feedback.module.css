@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.shake { animation: shake 240ms ease-out; }
+
+@keyframes shake {
+  0%, 100% { translate: 0; }
+  20%, 60% { translate: -2px; }
+  40%, 80% { translate: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake { animation: none; }
+}

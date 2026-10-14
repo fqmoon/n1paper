@@ -8,6 +8,7 @@ import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import { Input } from '../components/input/Input';
+import { shakeInvalidInput } from '../components/input/invalid-input-feedback';
 import { NumericControl } from '../components/numeric-control/NumericControl';
 import styles from './shader-params-panel.module.css';
 
@@ -172,6 +173,12 @@ function NumericParameter({ definition, value, controlId, disabled, onChange }: 
       setDraft(text);
       const next = parseNumericInput(text);
       if (next !== null && numericValueIsValid(definition, next)) onChange(definition.name, next);
+    }}
+    onKeyDown={(event) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || draftIsValid) return;
+      event.preventDefault();
+      event.stopPropagation();
+      shakeInvalidInput(event.currentTarget);
     }}
     onBlur={() => {
       setEditing(false);
