@@ -57,14 +57,12 @@
 .parametersViewport { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
 .parametersNotice { margin: 0; padding: 0.55rem 0.65rem; border: 1px solid rgb(180 112 0 / 42%); border-radius: 8px; background: rgb(255 241 207 / 76%); color: #704400; font-size: 0.74rem; line-height: 1.45; }
 .parametersEmpty { margin: 0; color: var(--text-secondary); font-size: 0.78rem; }
-.editorField, .parametersViewport { border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 64%); }
+.parametersViewport { border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 64%); }
+/* Positioning shell only: TextEditor owns the input frame, its gutter, and focus styling. */
 .editorField { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.editorField:has(textarea:focus) { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 .helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; color: inherit; }
 .helpLink:hover { color: var(--control-bg-hover); }
 .helpLink:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
-.editorField textarea { flex: 1; min-width: 0; min-height: 0; resize: none; padding: 0.75rem; border: 0; border-radius: 9px; outline: none; background: transparent; color: #202631; font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
-.editorField textarea:disabled { cursor: wait; opacity: 0.75; }
 .status { min-width: 0; font-size: 0.75rem; overflow-wrap: anywhere; }
 .status[data-apply-state='applied'] { color: #19734a; }
 .status[data-apply-state='error'] { color: #b42318; }

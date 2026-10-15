@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.editor {
+  position: relative;
+  display: flex;
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 64%);
+  /* Single typography source: the gutter inherits it and the textarea restates it via inherit. */
+  font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.editor:has(textarea:focus) { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+
+/* The gutter width is set inline from the widest line number's digit count. */
+.gutter {
+  flex: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-right: 1px solid var(--surface-border);
+  background: rgb(34 40 51 / 4%);
+  color: var(--text-secondary);
+  user-select: none;
+  -webkit-user-select: none;
+  text-align: right;
+}
+.gutterContent { padding: 0.75rem 0.5rem; white-space: pre; will-change: transform; }
+
+.textarea {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 9px;
+  outline: none;
+  background: transparent;
+  color: #202631;
+  font: inherit;
+}
+.textarea:disabled { cursor: wait; opacity: 0.75; }

@@ -27,6 +27,7 @@ import {
   type ShaderEditorParameterMaterial,
   type ShaderEditorParameterPaper,
 } from './shader-editor-parameters';
+import { TextEditor } from './text-editor';
 import styles from './shader-editor-window.module.css';
 
 export interface ShaderTarget { paperId: string; layerId: string; }
@@ -315,14 +316,13 @@ export function ShaderEditorWindow({
                 >
                   <CircleHelp size={18} aria-hidden="true" />
                 </a>
-                <textarea
-                  aria-label="WGSL 草稿"
+                <TextEditor
+                  ariaLabel="WGSL 草稿"
                   value={draft}
-                  onChange={(event) => {
+                  onValueChange={(nextDraft) => {
                     setApplyError(null);
-                    onDraftChange(event.target.value);
+                    onDraftChange(nextDraft);
                   }}
-                  spellCheck={false}
                   disabled={isApplying}
                 />
               </div>

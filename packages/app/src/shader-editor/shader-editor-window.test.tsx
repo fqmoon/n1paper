@@ -12,6 +12,7 @@ import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
 import { ShaderParamsPanel } from '../toolbar/shader-params-panel';
+import { expectGutterTracksTextarea } from './text-line-geometry.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,6 +66,16 @@ function expectCenterHit(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
   const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   expect(hit === element || (hit !== null && element.contains(hit))).toBe(true);
+}
+
+/**
+ * Integration check for the window layout: the gutter must match the textarea's
+ * rendered content height and be translated by its current scroll offset.
+ */
+function expectLineNumbersAlignedWithCode(textarea: HTMLTextAreaElement) {
+  const gutter = textarea.closest<HTMLElement>('[data-slot="text-editor"]')!
+    .querySelector<HTMLElement>('[data-slot="text-editor-gutter"]')!;
+  expectGutterTracksTextarea(textarea, gutter);
 }
 
 async function with360pxViewport(run: () => Promise<void>) {
@@ -439,7 +450,8 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     const helpLink = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
     const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
     const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
-    const editorField = textarea.parentElement as HTMLElement;
+    const textEditor = textarea.closest<HTMLElement>('[data-slot="text-editor"]')!;
+    const editorField = textEditor.parentElement as HTMLElement;
     const codePane = editorField.parentElement as HTMLElement;
     const status = modal.querySelector<HTMLElement>('[data-apply-state]')!;
     const fallbackWarning = modal.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
@@ -456,7 +468,8 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     expectContained(editorBody, modal);
     expectContained(codePane, editorBody);
     expectContained(editorField, codePane);
-    expectContained(textarea, editorField);
+    expectContained(textEditor, editorField);
+    expectContained(textarea, textEditor);
     expectContained(helpLink, editorField);
     expectCenterHit(helpLink);
     expectContained(status, footer);
@@ -481,7 +494,7 @@ function expectFixedHelpWhileScrolling() {
   renderEditor({ draft: Array.from({ length: 200 }, (_, index) => `// shader line ${index}`).join('\n') });
   const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
   const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
-  const editorField = textarea.parentElement as HTMLElement;
+  const editorField = textarea.closest<HTMLElement>('[data-slot="text-editor"]')!.parentElement as HTMLElement;
   const help = editorField.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
   const fieldRect = editorField.getBoundingClientRect();
   const helpRect = help.getBoundingClientRect();
@@ -644,6 +657,8 @@ test('switches mobile pages without losing code selection or either scroll posit
     expect(textarea.selectionStart).toBe(5);
     expect(textarea.selectionEnd).toBe(12);
     expect(textarea.scrollTop).toBe(codeScroll);
+    // Restoring the hidden pane must re-align the gutter with the kept scroll position.
+    await vi.waitFor(() => expectLineNumbersAlignedWithCode(textarea));
     act(() => editorTab('参数').click());
     expect(editorPane('parameters-viewport')).toBe(parameterViewport);
     expect(parameterViewport.scrollTop).toBe(parameterScroll);
@@ -706,7 +721,7 @@ test('keeps code and shared actions usable in a short mobile viewport', async ()
     const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
     const textarea = modal.querySelector<HTMLTextAreaElement>('textarea')!;
     const help = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
-    expectContained(help, textarea.parentElement!);
+    expectContained(help, textarea.closest<HTMLElement>('[data-slot="text-editor"]')!.parentElement!);
     expect(textarea.getBoundingClientRect().height).toBeGreaterThanOrEqual(60);
     const apply = [...modal.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === '应用')!;
     expectInViewport(apply);
