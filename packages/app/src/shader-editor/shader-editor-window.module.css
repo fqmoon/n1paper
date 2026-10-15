@@ -40,18 +40,18 @@
 .title { margin: 0; font-size: 0.95rem; font-weight: 650; }
 .target { margin-top: 0.2rem; color: var(--text-secondary); font-size: 0.72rem; }
 .headerActions { display: flex; align-items: center; gap: 0.25rem; }
-.helpButton, .closeButton { display: inline-flex; align-items: center; justify-content: center; height: 2rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
-.helpButton { gap: 0.3rem; padding: 0 0.55rem; font-size: 0.78rem; }
-.closeButton { width: 2rem; }
-.helpButton:hover, .closeButton:hover { background: var(--control-quiet-bg); }
+.closeButton { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
+.closeButton:hover { background: var(--control-quiet-bg); }
 .closeButton:disabled { cursor: wait; opacity: 0.6; }
 .editorBody { display: flex; flex: 1; min-height: 0; }
 .editorPane { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 0.5rem; padding: 0.9rem; }
-.editorPane textarea { flex: 1; min-height: 0; resize: none; padding: 0.75rem; border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 64%); color: #202631; font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
-.editorPane textarea:focus { outline: 2px solid var(--control-focus); outline-offset: 1px; }
-.editorPane textarea:disabled { cursor: wait; opacity: 0.75; }
-.helpPanel { flex: 0 1 34rem; min-width: 20rem; overflow: auto; box-sizing: border-box; padding: 0.9rem; border-left: 1px solid var(--border); background: rgb(255 255 255 / 42%); }
-.helpPanel pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #202631; font: 0.78rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.editorField { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 64%); }
+.editorField:has(textarea:focus) { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+.helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; color: inherit; }
+.helpLink:hover { color: var(--control-bg-hover); }
+.helpLink:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+.editorField textarea { flex: 1; min-width: 0; min-height: 0; resize: none; padding: 0.75rem; border: 0; border-radius: 9px; outline: none; background: transparent; color: #202631; font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.editorField textarea:disabled { cursor: wait; opacity: 0.75; }
 .status { font-size: 0.75rem; }
 .status[data-apply-state='applied'] { color: #19734a; }
 .status[data-apply-state='error'] { color: #b42318; }
@@ -79,11 +79,6 @@
 .footer button:hover { background: var(--control-focus); }
 .footer button:disabled { cursor: wait; opacity: 0.6; }
 .footerSpacer { flex: 1; }
-
-@media (max-width: 55.999rem) {
-  .helpOpen .editorPane { display: none; }
-  .helpPanel { flex: 1; min-width: 0; border-left: 0; }
-}
 
 @media (max-width: 40rem) {
   .modal { inset: 0; border-radius: 0; }

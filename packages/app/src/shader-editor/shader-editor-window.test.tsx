@@ -99,20 +99,58 @@ test('is a modal editor with a backdrop, fixed target, draft, and apply controls
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
-test('shows the Shader API documentation in a help panel', () => {
-  renderEditor();
-  const help = document.querySelector<HTMLElement>('[aria-label="Shader API 帮助"]')!;
-  expect(help.hidden).toBe(true);
+test('links to the standalone Shader API Markdown file in a new tab', async () => {
+  const values = renderEditor({ draft: '// shader line\n'.repeat(200) });
+  const help = document.querySelector<HTMLAnchorElement>('a[aria-label="Shader API 帮助（在新标签页打开）"]')!;
+  expect(help.textContent).toBe('');
+  expect(help.title).toBe('Shader API 帮助（在新标签页打开）');
+  expect(help.target).toBe('_blank');
+  expect(help.relList.contains('noopener')).toBe(true);
+  expect(help.relList.contains('noreferrer')).toBe(true);
+  expect(help.hasAttribute('download')).toBe(false);
+  expect(help.hasAttribute('aria-controls')).toBe(false);
+  expect(help.hasAttribute('aria-expanded')).toBe(false);
+  expect(document.querySelector('#shader-abi-help')).toBeNull();
 
-  const helpButton = document.querySelector<HTMLButtonElement>('button[aria-controls="shader-abi-help"]')!;
-  act(() => helpButton.click());
-
-  expect(help.hidden).toBe(false);
+  const helpUrl = new URL(help.href);
+  expect(helpUrl.protocol).toMatch(/^https?:$/);
+  expect(helpUrl.pathname.endsWith('.md')).toBe(true);
+  const response = await fetch(help.href);
+  expect(response.ok).toBe(true);
+  expect(response.headers.get('content-type')?.split(';')[0]).toBe('text/markdown');
   expect(shaderApiDocumentation.trim()).not.toBe('');
-  expect(help.querySelector('pre')?.textContent).toBe(shaderApiDocumentation);
+  expect(await response.text()).toBe(shaderApiDocumentation);
 
-  act(() => helpButton.click());
-  expect(help.hidden).toBe(true);
+  const textarea = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
+  act(() => {
+    textarea.focus();
+    textarea.setSelectionRange(5, 12);
+    textarea.scrollTop = 300;
+  });
+  const scrollTop = textarea.scrollTop;
+  expect(scrollTop).toBeGreaterThan(0);
+  // Keep the test in its runner; actual new-tab navigation is checked manually.
+  help.addEventListener('click', (event) => event.preventDefault(), { once: true });
+  act(() => help.click());
+  expect(document.querySelector('[aria-label="WGSL 草稿"]')).toBe(textarea);
+  expect(textarea.value).toBe(values.draft);
+  expect(textarea.selectionStart).toBe(5);
+  expect(textarea.selectionEnd).toBe(12);
+  expect(textarea.scrollTop).toBe(scrollTop);
+  expect(values.onDraftChange).not.toHaveBeenCalled();
+  expect(values.onRequestClose).not.toHaveBeenCalled();
+});
+
+test('keeps the help document available after the editor is closed and reopened', async () => {
+  renderEditor();
+  const helpUrl = document.querySelector<HTMLAnchorElement>('a[target="_blank"]')!.href;
+  act(() => root?.unmount());
+  root = undefined;
+  expect(await (await fetch(helpUrl)).text()).toBe(shaderApiDocumentation);
+
+  renderEditor();
+  expect(document.querySelector<HTMLAnchorElement>('a[target="_blank"]')!.href).toBe(helpUrl);
+  expect(await (await fetch(helpUrl)).text()).toBe(shaderApiDocumentation);
 });
 
 test('rejects outside presses with visual feedback instead of requesting a close', () => {
@@ -216,11 +254,12 @@ test('stacks a library opened after the editor above it and keeps the editor usa
   });
   expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
   expect(document.activeElement).toBe(editorTemplateTrigger);
-  const editorHelpButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-editor-modal"] button[aria-controls="shader-abi-help"]')!;
-  act(() => editorHelpButton.click());
-  expect(editorHelpButton.getAttribute('aria-expanded')).toBe('true');
-  expect(document.querySelector<HTMLElement>('[aria-label="Shader API 帮助"]')!.hidden).toBe(false);
-  expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
+  const editorHelpLink = editor.querySelector<HTMLAnchorElement>('a[aria-label="Shader API 帮助（在新标签页打开）"]')!;
+  act(() => editorHelpLink.focus());
+  expect(document.activeElement).toBe(editorHelpLink);
+  expectCenterHit(editorHelpLink);
+  expect(editor.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.disabled).toBe(false);
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBe(editor);
 });
 
 test('opens the shared template library without creating a local template resource', () => {
@@ -388,10 +427,11 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     const editorBody = modal.children[1] as HTMLElement;
     const footer = modal.children[2] as HTMLElement;
     const headerActions = header.lastElementChild as HTMLElement;
-    const helpButton = header.querySelector<HTMLButtonElement>('button[aria-controls="shader-abi-help"]')!;
+    const helpLink = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
     const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
     const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
-    const editorPane = textarea.parentElement as HTMLElement;
+    const editorField = textarea.parentElement as HTMLElement;
+    const editorPane = editorField.parentElement as HTMLElement;
     const status = modal.querySelector<HTMLElement>('[data-apply-state]')!;
     const fallbackWarning = modal.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
     const diagnostics = fallbackWarning.querySelector<HTMLElement>('[aria-label="Shader 编译诊断"]')!;
@@ -405,16 +445,18 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     expectContained(headerInfo.firstElementChild as HTMLElement, headerInfo);
     expectContained(headerInfo.lastElementChild as HTMLElement, headerInfo);
     expectContained(headerActions, header);
-    expectContained(helpButton, headerActions);
     expectContained(closeButton, headerActions);
     expectContained(editorBody, modal);
     expectContained(editorPane, editorBody);
-    expectContained(textarea, editorPane);
+    expectContained(editorField, editorPane);
+    expectContained(textarea, editorField);
+    expectContained(helpLink, editorField);
+    expectCenterHit(helpLink);
     expectContained(status, editorPane);
     expectContained(fallbackWarning, editorPane);
     expectContained(footer, modal);
-    for (const button of [helpButton, closeButton, libraryButton, saveButton, applyButton]) {
-      expectContained(button, button === helpButton || button === closeButton ? headerActions : footer);
+    for (const button of [closeButton, libraryButton, saveButton, applyButton]) {
+      expectContained(button, button === closeButton ? headerActions : footer);
       expectCenterHit(button);
     }
     expect(getComputedStyle(fallbackWarning).overflowY).toBe('auto');
@@ -427,48 +469,46 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
   });
 });
 
-test('keeps the help panel and its header/footer controls inside the 360px editor', async () => {
+function expectFixedHelpWhileScrolling() {
+  renderEditor({ draft: Array.from({ length: 200 }, (_, index) => `// shader line ${index}`).join('\n') });
+  const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+  const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
+  const editorField = textarea.parentElement as HTMLElement;
+  const help = editorField.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
+  const fieldRect = editorField.getBoundingClientRect();
+  const helpRect = help.getBoundingClientRect();
+  const textareaRect = textarea.getBoundingClientRect();
+
+  expectInViewport(modal);
+  expectContained(editorField, modal);
+  expectContained(textarea, editorField);
+  expectContained(help, editorField);
+  expectCenterHit(help);
+  expect(helpRect.width).toBeGreaterThanOrEqual(40);
+  expect(helpRect.height).toBeGreaterThanOrEqual(40);
+  expect(helpRect.top - fieldRect.top).toBeGreaterThanOrEqual(8);
+  expect(helpRect.top - fieldRect.top).toBeLessThanOrEqual(10);
+  expect(fieldRect.right - helpRect.right).toBeGreaterThanOrEqual(8);
+  expect(fieldRect.right - helpRect.right).toBeLessThanOrEqual(10);
+  expect(textareaRect.top - fieldRect.top).toBeLessThanOrEqual(1);
+  expectContained(help, textarea);
+  expect(textarea.scrollHeight).toBeGreaterThan(textarea.clientHeight);
+
+  textarea.scrollTop = 300;
+  expect(textarea.scrollTop).toBeGreaterThan(0);
+  const scrolledHelpRect = help.getBoundingClientRect();
+  expect(scrolledHelpRect.top).toBe(helpRect.top);
+  expect(scrolledHelpRect.right).toBe(helpRect.right);
+  expectCenterHit(help);
+}
+
+test('keeps the help link fixed over the scrolling code', () => {
+  expectFixedHelpWhileScrolling();
+});
+
+test('keeps the help link fixed over the scrolling code within 360px', async () => {
   await with360pxViewport(async () => {
-    renderEditor({
-      onOpenTemplateLibrary: vi.fn(),
-      onSaveTemplate: vi.fn(),
-      shaderApiVersion: 3,
-    });
-    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
-    const header = modal.children[0] as HTMLElement;
-    const headerInfo = header.firstElementChild as HTMLElement;
-    const editorBody = modal.children[1] as HTMLElement;
-    const footer = modal.children[2] as HTMLElement;
-    const helpButton = header.querySelector<HTMLButtonElement>('button[aria-controls="shader-abi-help"]')!;
-
-    act(() => helpButton.click());
-
-    const editorPane = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.parentElement as HTMLElement;
-    const helpPanel = modal.querySelector<HTMLElement>('[aria-label="Shader API 帮助"]')!;
-    const helpText = helpPanel.querySelector<HTMLElement>('pre')!;
-    const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
-    const applyButton = Array.from(footer.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!;
-
-    expectInViewport(modal);
-    expect(getComputedStyle(editorPane).display).toBe('none');
-    expect(helpPanel.hidden).toBe(false);
-    expectContained(helpPanel, editorBody);
-    // The documentation is intentionally taller than its scrolling panel.
-    const textRect = helpText.getBoundingClientRect();
-    const panelRect = helpPanel.getBoundingClientRect();
-    expect(textRect.width).toBeGreaterThan(0);
-    expect(textRect.left).toBeGreaterThanOrEqual(panelRect.left);
-    expect(textRect.right).toBeLessThanOrEqual(panelRect.right);
-    expect(helpPanel.scrollWidth).toBeLessThanOrEqual(helpPanel.clientWidth + 1);
-    expect(getComputedStyle(helpPanel).overflowY).toBe('auto');
-    expectContained(header, modal);
-    expectContained(headerInfo, header);
-    expectContained(headerInfo.firstElementChild as HTMLElement, headerInfo);
-    expectContained(headerInfo.lastElementChild as HTMLElement, headerInfo);
-    expectContained(footer, modal);
-    for (const button of [helpButton, closeButton, applyButton]) {
-      expectCenterHit(button);
-    }
+    expectFixedHelpWhileScrolling();
   });
 });
 
