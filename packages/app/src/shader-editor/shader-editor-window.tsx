@@ -255,10 +255,7 @@ export function ShaderEditorWindow({
         aria-label="Shader Editor"
       >
         <div className={styles.header} data-slot="shader-editor-header">
-          <div>
-            <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
-            <div className={styles.target}>Paper {target.paperId || '—'} · Layer {target.layerId}</div>
-          </div>
+          <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
           <div className={styles.headerActions}>
             <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
               <X size={18} aria-hidden="true" />

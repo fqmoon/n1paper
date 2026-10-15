@@ -81,13 +81,13 @@ async function with360pxViewport(run: () => Promise<void>) {
   }
 }
 
-test('is a modal editor with a backdrop, fixed target, draft, and apply controls', () => {
+test('is a modal editor with a backdrop, draft, and apply controls', () => {
   const values = renderEditor();
   const modal = document.querySelector('[data-slot="shader-editor-modal"]')!;
   expect(modal.getAttribute('role')).toBe('dialog');
   expect(document.querySelector('[data-slot="shader-editor-backdrop"]')).not.toBeNull();
-  expect(modal.textContent).toContain('paper-1');
-  expect(modal.textContent).toContain('layer-1');
+  expect(modal.textContent).not.toContain('paper-1');
+  expect(modal.textContent).not.toContain('layer-1');
   expect(modal.textContent).not.toContain('模拟编译');
   expect(modal.querySelector('[aria-label="调整 Shader Window 大小"]')).toBeNull();
   const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -432,7 +432,7 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
 
     const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
     const header = editorPane('header');
-    const headerInfo = header.firstElementChild as HTMLElement;
+    const title = header.querySelector<HTMLElement>('h2')!;
     const editorBody = editorPane('body');
     const footer = editorPane('footer');
     const headerActions = header.lastElementChild as HTMLElement;
@@ -450,9 +450,7 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
 
     expectInViewport(modal);
     expectContained(header, modal);
-    expectContained(headerInfo, header);
-    expectContained(headerInfo.firstElementChild as HTMLElement, headerInfo);
-    expectContained(headerInfo.lastElementChild as HTMLElement, headerInfo);
+    expectContained(title, header);
     expectContained(headerActions, header);
     expectContained(closeButton, headerActions);
     expectContained(editorBody, modal);

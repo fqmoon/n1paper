@@ -34,11 +34,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.8rem 0.9rem;
+  padding: 0.4rem 0.9rem;
   border-bottom: 1px solid var(--border);
 }
 .title { margin: 0; font-size: 0.95rem; font-weight: 650; }
-.target { margin-top: 0.2rem; color: var(--text-secondary); font-size: 0.72rem; }
 .headerActions { display: flex; align-items: center; gap: 0.25rem; }
 .closeButton { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
 .closeButton:hover { background: var(--control-quiet-bg); }
