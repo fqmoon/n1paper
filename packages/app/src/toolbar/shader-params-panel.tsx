@@ -3,11 +3,12 @@
 
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { XIcon } from 'lucide-react';
-import { useCallback, useId } from 'react';
+import { useCallback, useId, type ReactNode } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import { NumericControl } from '../components/numeric-control/NumericControl';
+import { useOverlayStackLayer } from '../components/dialog/OverlayStack';
 import styles from './shader-params-panel.module.css';
 
 export interface ShaderParamsPanelProps {
@@ -141,6 +142,14 @@ interface ColorParameterProps {
   onChange(name: string, value: string): void;
 }
 
+// Portal content registers above the dialog that owns this parameter control.
+function ColorPositioner({ children }: { children: ReactNode }) {
+  const layer = useOverlayStackLayer(true);
+  return <PopoverPrimitive.Positioner className={styles.colorPositioner} style={layer ? { zIndex: layer.popup } : undefined} side="top" align="start" sideOffset={12}>
+    {children}
+  </PopoverPrimitive.Positioner>;
+}
+
 function ColorParameter({ definition, value, controlId, disabled, parentOpen, onChange }: ColorParameterProps) {
   const displayName = parameterDisplayName(definition.name);
   const changeColor = (color: string) => {
@@ -159,7 +168,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
         </span>
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Positioner className={styles.colorPositioner} side="top" align="start" sideOffset={12}>
+        <ColorPositioner>
           <PopoverPrimitive.Popup data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${displayName} 颜色面板`}>
             <div className={styles.colorHeader}>
               <PopoverPrimitive.Title className={styles.colorTitle}>{displayName}</PopoverPrimitive.Title>
@@ -181,7 +190,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
               <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
             </div>
           </PopoverPrimitive.Popup>
-        </PopoverPrimitive.Positioner>
+        </ColorPositioner>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
   </div>;

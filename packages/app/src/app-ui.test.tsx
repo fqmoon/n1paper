@@ -6,7 +6,7 @@ import './style.css';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic } from 'n1paper';
+import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import indexHtml from '../index.html?raw';
 
@@ -14,8 +14,8 @@ type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
 
 const mocks = vi.hoisted(() => {
   const deviceLostListeners = new Set<(event: unknown) => void>();
-  const parameterDefinitions: never[] = [];
-  const parameterValues: Record<string, never> = {};
+  const parameterDefinitions: ShaderParamDefinition[] = [];
+  const parameterValues: Record<string, ShaderParamValue> = {};
   const material = {
     getShaderApiVersion: vi.fn(() => 3 as const),
     getShaderSource: vi.fn(() => 'committed shader'),
@@ -608,6 +608,98 @@ test('Shader typing updates the editor without rendering Sidebar and applies the
   await act(async () => { apply.click(); });
   expect(mocks.material.setShaderSource).toHaveBeenCalledWith(`${source}// latest`);
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+});
+
+test('writes applied parameters on the first wide opening and after reopening without selecting a tab', async () => {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  const definitions: ShaderParamDefinition[] = [
+    { name: 'n1_param_radius', line: 1, type: 'f32', control: 'number', defaultValue: 2, min: 0, max: 10 },
+    { name: 'n1_param_enabled', line: 2, type: 'bool', control: 'switch', defaultValue: false },
+    { name: 'n1_param_tint', line: 3, type: 'color', control: 'color_picker', defaultValue: '#123456FF' },
+  ];
+  let values: Record<string, ShaderParamValue> = Object.fromEntries(definitions.map((definition) => [definition.name, definition.defaultValue]));
+  vi.spyOn(mocks.material, 'getParameterDefinitions').mockImplementation(() => definitions);
+  vi.spyOn(mocks.material, 'getParameterValues').mockImplementation(() => values);
+  vi.spyOn(mocks.material, 'setParameter').mockImplementation((name: string, value: ShaderParamValue) => {
+    values = { ...values, [name]: value };
+  });
+  try {
+    await page.viewport(1280, 800);
+    await renderReadyApp(makeStore());
+    for (let opening = 0; opening < 2; opening += 1) {
+      const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+      expect(getComputedStyle(modal.querySelector('[role="tablist"]')!).display).toBe('none');
+      const number = modal.querySelector<HTMLButtonElement>('[role="slider"][aria-label="radius"]')!;
+      const toggle = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
+      expect(number.disabled).toBe(false);
+      expect(toggle.disabled).toBe(false);
+      expect(number.getAttribute('aria-valuenow')).toBe(opening === 0 ? '2' : '10');
+      expect(toggle.checked).toBe(opening === 1);
+      act(() => number.dispatchEvent(new KeyboardEvent('keydown', { key: opening === 0 ? 'End' : 'Home', bubbles: true, cancelable: true })));
+      expect(values.n1_param_radius).toBe(opening === 0 ? 10 : 0);
+      act(() => toggle.click());
+      expect(values.n1_param_enabled).toBe(opening === 0);
+      const color = modal.querySelector<HTMLButtonElement>('[aria-label="编辑 tint"]')!;
+      act(() => color.click());
+      await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).not.toBeNull());
+      expect(document.querySelector<HTMLInputElement>('[aria-label="tint HEX"]')!.disabled).toBe(false);
+      act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 tint 颜色面板"]')!.click());
+      expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+      expect(modal.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+      act(() => modal.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+      await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
+      if (opening === 0) {
+        act(() => document.querySelector<HTMLButtonElement>('[data-testid="edit-shader"]')!.click());
+        await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+      }
+    }
+    expect(mocks.material.setParameter.mock.calls).toEqual([
+      ['n1_param_radius', 10], ['n1_param_enabled', true],
+      ['n1_param_radius', 0], ['n1_param_enabled', false],
+    ]);
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(previous.width, previous.height);
+  }
+});
+
+test('edits committed parameters inside the Shader editor and refreshes declarations only after apply', async () => {
+  let definitions: ShaderParamDefinition[] = [{ name: 'n1_param_enabled', line: 1, type: 'bool', control: 'switch', defaultValue: false }];
+  let values: Record<string, ShaderParamValue> = { n1_param_enabled: false };
+  vi.spyOn(mocks.material, 'getParameterDefinitions').mockImplementation(() => definitions);
+  vi.spyOn(mocks.material, 'getParameterValues').mockImplementation(() => values);
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1280, 800);
+    await renderReadyApp(makeStore());
+    const toggle = document.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.labels?.[0].textContent).toBe('enabled');
+    act(() => toggle.click());
+    expect(mocks.material.setParameter).toHaveBeenCalledWith('n1_param_enabled', true);
+    expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+
+    changeEditorDraft('source declaring replacement parameter');
+    expect(document.querySelector('[role="switch"]')).toBe(toggle);
+    expect(document.querySelector('[data-slot="shader-editor-parameters-pane"]')?.textContent).toContain('已应用版本');
+    mocks.material.setShaderSource.mockImplementationOnce(async () => {
+      definitions = [{ name: 'n1_param_replacement', line: 1, type: 'bool', control: 'switch', defaultValue: true }];
+      values = { n1_param_replacement: true };
+    });
+    const apply = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-modal"] button')].find((button) => button.textContent === '应用')!;
+    await act(async () => { apply.click(); });
+    const replacement = document.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(replacement).not.toBe(toggle);
+    expect(replacement.labels?.[0].textContent).toBe('replacement');
+    expect(replacement.checked).toBe(true);
+    expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(previous.width, previous.height);
+  }
 });
 
 test('applying an unknown Shader parameter shows a diagnostic and a corrected apply clears it', async () => {

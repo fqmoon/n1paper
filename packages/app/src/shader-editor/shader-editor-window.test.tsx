@@ -11,6 +11,7 @@ import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
 import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
 import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
+import { ShaderParamsPanel } from '../toolbar/shader-params-panel';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,7 +38,7 @@ function renderEditor(overrides: Partial<React.ComponentProps<typeof ShaderEdito
   document.body.append(container);
   act(() => {
     root = createRoot(container);
-    root.render(<ShaderEditorWindow {...values} />);
+    root.render(<OverlayStackProvider><ShaderEditorWindow {...values} /></OverlayStackProvider>);
   });
   return values;
 }
@@ -271,16 +272,24 @@ test('opens the shared template library without creating a local template resour
   expect(onOpenTemplateLibrary).toHaveBeenCalledOnce();
 });
 
-test('places the template library button before Save as Template in the footer', () => {
-  renderEditor({ onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 3 });
+test('keeps template actions on the left and Apply on the right on desktop', async () => {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1280, 800);
+    renderEditor({ onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 3 });
 
-  const templateLibraryButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!;
-  const saveTemplateButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
-  expect(Array.from(templateLibraryButton.parentElement!.querySelectorAll('button'))).toEqual([
-    templateLibraryButton,
-    saveTemplateButton,
-    expect.any(HTMLButtonElement),
-  ]);
+    const templateLibraryButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!;
+    const saveTemplateButton = document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
+    const actions = editorPane('actions');
+    const buttons = Array.from(actions.querySelectorAll('button'));
+    expect(buttons).toEqual([templateLibraryButton, saveTemplateButton, expect.any(HTMLButtonElement)]);
+    expectFooterAlignment();
+    expect(buttons[2].getBoundingClientRect().left - saveTemplateButton.getBoundingClientRect().right).toBeGreaterThan(300);
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(previous.width, previous.height);
+  }
 });
 
 test('captures an independent draft and API-version snapshot when saving as a template', () => {
@@ -422,16 +431,16 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     });
 
     const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
-    const header = modal.children[0] as HTMLElement;
+    const header = editorPane('header');
     const headerInfo = header.firstElementChild as HTMLElement;
-    const editorBody = modal.children[1] as HTMLElement;
-    const footer = modal.children[2] as HTMLElement;
+    const editorBody = editorPane('body');
+    const footer = editorPane('footer');
     const headerActions = header.lastElementChild as HTMLElement;
     const helpLink = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
     const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
     const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
     const editorField = textarea.parentElement as HTMLElement;
-    const editorPane = editorField.parentElement as HTMLElement;
+    const codePane = editorField.parentElement as HTMLElement;
     const status = modal.querySelector<HTMLElement>('[data-apply-state]')!;
     const fallbackWarning = modal.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
     const diagnostics = fallbackWarning.querySelector<HTMLElement>('[aria-label="Shader 编译诊断"]')!;
@@ -447,13 +456,14 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     expectContained(headerActions, header);
     expectContained(closeButton, headerActions);
     expectContained(editorBody, modal);
-    expectContained(editorPane, editorBody);
-    expectContained(editorField, editorPane);
+    expectContained(codePane, editorBody);
+    expectContained(editorField, codePane);
     expectContained(textarea, editorField);
     expectContained(helpLink, editorField);
     expectCenterHit(helpLink);
-    expectContained(status, editorPane);
-    expectContained(fallbackWarning, editorPane);
+    expectContained(status, footer);
+    expectFooterAlignment();
+    expectContained(fallbackWarning, codePane);
     expectContained(footer, modal);
     for (const button of [closeButton, libraryButton, saveButton, applyButton]) {
       expectContained(button, button === closeButton ? headerActions : footer);
@@ -520,4 +530,214 @@ test('uses the header close button as the explicit close action', () => {
 
   expect(onRequestClose).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();
+});
+
+const layoutDefinitions = [
+  { name: 'n1_param_tint', line: 1, type: 'color', control: 'color_picker', defaultValue: '#123456FF' },
+  { name: 'n1_param_radius', line: 2, type: 'f32', control: 'number', defaultValue: 2, min: 0, max: 10 },
+  ...Array.from({ length: 35 }, (_, index) => ({
+    name: `n1_param_option_${index}`, line: index + 3, type: 'bool' as const,
+    control: 'switch' as const, defaultValue: false,
+  })),
+] as const;
+const layoutValues = Object.fromEntries(layoutDefinitions.map((definition) => [definition.name, definition.defaultValue]));
+const renderLayoutParameters: NonNullable<React.ComponentProps<typeof ShaderEditorWindow>['renderParameters']> = ({ disabled, active }) => (
+  <ShaderParamsPanel definitions={layoutDefinitions} values={layoutValues} getCurrentValue={(name) => layoutValues[name] ?? null} onChange={vi.fn()} disabled={disabled} parentOpen={active} />
+);
+
+function editorTab(name: string) {
+  return [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent?.startsWith(name))!;
+}
+
+function editorPane(slot: string) {
+  return document.querySelector<HTMLElement>(`[data-slot="shader-editor-${slot}"]`)!;
+}
+
+function expectFooterAlignment() {
+  const actions = editorPane('actions');
+  const status = document.querySelector<HTMLElement>('[data-apply-state]')!;
+  const [library, save, apply] = [...actions.querySelectorAll<HTMLButtonElement>('button')];
+  const actionsRect = actions.getBoundingClientRect();
+  const libraryRect = library.getBoundingClientRect();
+  const saveRect = save.getBoundingClientRect();
+  const applyRect = apply.getBoundingClientRect();
+  expect(libraryRect.left).toBeCloseTo(actionsRect.left, 0);
+  expect(saveRect.left).toBeGreaterThan(libraryRect.right);
+  expect(saveRect.left - libraryRect.right).toBeLessThanOrEqual(9);
+  expect(applyRect.left).toBeGreaterThan(saveRect.right);
+  expect(applyRect.right).toBeCloseTo(actionsRect.right, 0);
+  expect(libraryRect.top).toBeCloseTo(applyRect.top, 0);
+  expect(status.getBoundingClientRect().bottom).toBeLessThanOrEqual(actionsRect.top);
+  for (const button of [library, save, apply]) expectCenterHit(button);
+}
+
+test('allows numeric, switch, and color interaction on the first wide Portal mount and after reopening', async () => {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  const onChange = vi.fn();
+  try {
+    await page.viewport(1280, 800);
+    for (let opening = 0; opening < 2; opening += 1) {
+      let resolveApply!: () => void;
+      renderEditor({ onApply: () => new Promise<void>((resolve) => { resolveApply = resolve; }), renderParameters: ({ disabled, active }) => (
+        <ShaderParamsPanel definitions={layoutDefinitions} values={layoutValues} getCurrentValue={(name) => layoutValues[name] ?? null} onChange={onChange} disabled={disabled} parentOpen={active} />
+      ) });
+      expect(getComputedStyle(editorTab('参数').parentElement!).display).toBe('none');
+      const number = document.querySelector<HTMLButtonElement>('[role="slider"][aria-label="radius"]')!;
+      const toggle = document.querySelector<HTMLInputElement>('[role="switch"]')!;
+      const color = document.querySelector<HTMLButtonElement>('[aria-label="编辑 tint"]')!;
+      expect(number.disabled).toBe(false);
+      expect(toggle.disabled).toBe(false);
+      for (const control of [number, toggle, color]) expectCenterHit(control);
+      act(() => number.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })));
+      expect(onChange).toHaveBeenCalledWith('n1_param_radius', 10);
+      act(() => toggle.click());
+      expect(onChange).toHaveBeenCalledWith('n1_param_option_0', true);
+      act(() => color.click());
+      await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).not.toBeNull());
+      const hex = document.querySelector<HTMLInputElement>('[aria-label="tint HEX"]')!;
+      expect(hex.disabled).toBe(false);
+      expectCenterHit(hex);
+      const apply = [...editorPane('actions').querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === '应用')!;
+      act(() => apply.click());
+      expect(number.disabled).toBe(true);
+      expect(toggle.disabled).toBe(true);
+      expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBeNull();
+      await act(async () => { resolveApply(); });
+      expect(number.disabled).toBe(false);
+      expect(toggle.disabled).toBe(false);
+      act(() => root?.unmount());
+      root = undefined;
+      onChange.mockClear();
+    }
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(previous.width, previous.height);
+  }
+});
+
+test('switches mobile pages without losing code selection or either scroll position', async () => {
+  await with360pxViewport(async () => {
+    const values = renderEditor({ draft: '// shader line\n'.repeat(200), dirty: true, renderParameters: renderLayoutParameters });
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    const parameterViewport = editorPane('parameters-viewport');
+    expect(getComputedStyle(editorPane('parameters-pane')).display).toBe('none');
+    expect(editorPane('parameters-pane').querySelector<HTMLButtonElement>('[role="slider"]')!.disabled).toBe(true);
+    expect(editorPane('parameters-pane').querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(true);
+    act(() => {
+      textarea.focus();
+      textarea.setSelectionRange(5, 12);
+      textarea.scrollTop = 300;
+    });
+    const codeScroll = textarea.scrollTop;
+    act(() => editorTab('参数').click());
+    expect(getComputedStyle(editorPane('code-pane')).display).toBe('none');
+    expect(editorPane('parameters-pane').querySelector<HTMLButtonElement>('[role="slider"]')!.disabled).toBe(false);
+    expect(editorPane('parameters-pane').querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(false);
+    expectContained(parameterViewport, editorPane('parameters-pane'));
+    expect(parameterViewport.scrollHeight).toBeGreaterThan(parameterViewport.clientHeight);
+    parameterViewport.scrollTop = 200;
+    const parameterScroll = parameterViewport.scrollTop;
+    expect(editorPane('parameters-pane').textContent).toContain('已应用版本');
+    expectInViewport(document.querySelector<HTMLElement>('[data-apply-state]')!);
+    act(() => editorTab('代码').click());
+    expect(document.querySelector('textarea')).toBe(textarea);
+    expect(textarea.value).toBe(values.draft);
+    expect(textarea.selectionStart).toBe(5);
+    expect(textarea.selectionEnd).toBe(12);
+    expect(textarea.scrollTop).toBe(codeScroll);
+    act(() => editorTab('参数').click());
+    expect(editorPane('parameters-viewport')).toBe(parameterViewport);
+    expect(parameterViewport.scrollTop).toBe(parameterScroll);
+    expect(values.onDraftChange).not.toHaveBeenCalled();
+  });
+});
+
+test('shows both panes on wide screens and switches layout when the editor itself narrows', async () => {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1280, 800);
+    renderEditor({ renderParameters: renderLayoutParameters });
+    const code = editorPane('code-pane');
+    const parameters = editorPane('parameters-pane');
+    expect(code.getBoundingClientRect().right).toBeLessThanOrEqual(parameters.getBoundingClientRect().left + 1);
+    expect(parameters.getBoundingClientRect().width).toBeGreaterThanOrEqual(260);
+    expect(parameters.getBoundingClientRect().width).toBeLessThanOrEqual(300);
+    expectInViewport(parameters);
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    // The modal border leaves its content just below the CSS breakpoint; integer
+    // clientWidth rounding must not leave hidden parameter controls active.
+    modal.style.width = 'calc(46rem + 1.6px)';
+    await vi.waitFor(() => {
+      expect(getComputedStyle(parameters).display).toBe('none');
+      expect(parameters.querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(true);
+    });
+    modal.style.width = 'calc(46rem + 2.4px)';
+    await vi.waitFor(() => {
+      expect(getComputedStyle(parameters).display).not.toBe('none');
+      expect(parameters.querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(false);
+    });
+    modal.style.width = '520px';
+    await vi.waitFor(() => expect(getComputedStyle(parameters).display).toBe('none'));
+    expect(getComputedStyle(editorTab('参数').parentElement!).display).not.toBe('none');
+    act(() => editorTab('参数').click());
+    expectContained(parameters, modal);
+    expect(getComputedStyle(code).display).toBe('none');
+    modal.style.width = '';
+    await vi.waitFor(() => expect(getComputedStyle(code).display).not.toBe('none'));
+    expectContained(parameters, modal);
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+    await page.viewport(previous.width, previous.height);
+  }
+});
+
+test('keeps code and shared actions usable in a short mobile viewport', async () => {
+  await with360pxViewport(async () => {
+    await page.viewport(360, 400);
+    renderEditor({
+      dirty: true,
+      usingFallbackPipeline: true,
+      shaderParameterWarnings: [{ kind: 'warning', line: 1, message: 'unknown parameter' }],
+      shaderCompilationDiagnostics: Array.from({ length: 8 }, (_, index) => ({ line: index + 1, column: 1, message: 'expected expression' })),
+      onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 3,
+      renderParameters: renderLayoutParameters,
+    });
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    const textarea = modal.querySelector<HTMLTextAreaElement>('textarea')!;
+    const help = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
+    expectContained(help, textarea.parentElement!);
+    expect(textarea.getBoundingClientRect().height).toBeGreaterThanOrEqual(60);
+    const apply = [...modal.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === '应用')!;
+    expectInViewport(apply);
+    expectCenterHit(apply);
+    expectFooterAlignment();
+    act(() => editorTab('参数').click());
+    expect(editorPane('parameters-viewport').getBoundingClientRect().height).toBeGreaterThanOrEqual(100);
+    expect(editorPane('parameters-viewport').scrollHeight).toBeGreaterThan(editorPane('parameters-viewport').clientHeight);
+    const toggle = editorPane('parameters-pane').querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(toggle.disabled).toBe(false);
+    expectInViewport(document.querySelector<HTMLElement>('[data-apply-state]')!);
+    expectFooterAlignment();
+    expectInViewport(apply);
+  });
+});
+
+test('places the color popup above the editor and closes it when returning to mobile code', async () => {
+  await with360pxViewport(async () => {
+    renderEditor({ renderParameters: renderLayoutParameters });
+    act(() => editorTab('参数').click());
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑 tint"]')!.click());
+    const color = document.querySelector<HTMLElement>('[data-slot="shader-color-popover"][data-open]')!;
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    expect(color).not.toBeNull();
+    expect(Number(getComputedStyle(color.parentElement!).zIndex)).toBeGreaterThan(Number(getComputedStyle(modal).zIndex));
+    const hex = color.querySelector<HTMLInputElement>('input')!;
+    expectCenterHit(hex);
+    act(() => editorTab('代码').click());
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBeNull());
+    expect(getComputedStyle(editorPane('code-pane')).display).not.toBe('none');
+  });
 });

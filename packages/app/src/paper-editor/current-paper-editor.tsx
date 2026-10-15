@@ -322,6 +322,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     />}
     {paperLoadState === 'ready' && !deviceLost && shaderTarget && <ShaderEditorSessionWindow
       session={shaderSession} finalFocus={brushTrigger} material={shaderMaterial}
+      paper={paper} canInteract={isPaperReady} onBeforeParameterMutation={() => inputRef.current?.endActiveStroke()}
       onRequestClose={requestShaderClose} onOpenTemplateLibrary={openTemplateLibrary} onSaveTemplate={saveDraftAsTemplate}
     />}
     {paperLoadState === 'ready' && !deviceLost && saveTemplateDialogOpen && <SaveAsTemplateDialog
