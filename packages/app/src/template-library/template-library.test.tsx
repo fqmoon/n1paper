@@ -449,6 +449,8 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   });
   const started = performance.now();
   render(true);
+  // Keep the real pointer off cards so Hover does not interrupt static generation.
+  await page.getByRole('heading', { name: '模板库', exact: true }).hover();
   await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
   const paper = await create.mock.results[0].value;
   expect(create.mock.calls[0][0]).toEqual({ canvas: paper.canvas, wasmUrl });
