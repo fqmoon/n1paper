@@ -18,13 +18,23 @@ fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(0.25, 0.25, 0.25, 1.0);
 }`;
 
+const GRID_DEFAULT_VALUES = {
+    n1_param_color: '#6B859E18',
+    n1_param_subdivisions: 10,
+    n1_param_continuous: false,
+};
+
 // The grid shader's second parameter slot holds an integer subdivision count;
 // the shared harness only writes the colour slot, so prime it explicitly.
 function writeSubdivisions(harness, value) {
     harness.device.queue.writeBuffer(harness.parameterBuffer, 16, new Int32Array([value]));
 }
 
-test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留用户颜色与细分数', async () => {
+function writeContinuous(harness, enabled) {
+    harness.device.queue.writeBuffer(harness.parameterBuffer, 32, new Uint32Array([Number(enabled)]));
+}
+
+test('真实 Paper 默认使用二级网格，导入保留颜色、细分数和无级开关', async () => {
     const canvas = document.createElement('canvas');
     canvas.style.width = '1000px';
     canvas.style.height = '20px';
@@ -35,7 +45,7 @@ test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留�
         paper.resize(1000, 20);
         const material = paper.layers.items[0].getBrushMaterial();
         // The grid default colour itself carries the old 0.095 look as its alpha.
-        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859E18', n1_param_subdivisions: 10 });
+        expect(material.getParameterValues()).toEqual(GRID_DEFAULT_VALUES);
         for (const value of [0, 21, 2.5]) {
             expect(() => material.setParameter('n1_param_subdivisions', value)).toThrow();
         }
@@ -71,21 +81,27 @@ test('真实 Paper 新建与切回网格纸采用声明的蓝色，导入保留�
 
         material.setParameter('n1_param_color', '#FF0000FF');
         material.setParameter('n1_param_subdivisions', 5);
+        material.setParameter('n1_param_continuous', true);
         await material.setShaderSource(DEFAULT_WGSL_SOURCE);
         expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
         await material.setShaderSource(PAPER_BACKGROUND_SHADER_SOURCE);
-        expect(material.getParameterValues()).toEqual({ n1_param_color: '#6B859E18', n1_param_subdivisions: 10 });
+        expect(material.getParameterValues()).toEqual(GRID_DEFAULT_VALUES);
         expect(await renderSample()).toEqual(initial);
 
         material.setParameter('n1_param_color', '#FF0000FF');
         material.setParameter('n1_param_subdivisions', 5);
+        material.setParameter('n1_param_continuous', true);
+        const savedSample = await renderSample();
         const saved = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());
         expect(paper.layers.items[0].getBrushMaterial().getParameterValues())
-            .toEqual({ n1_param_color: '#6B859E18', n1_param_subdivisions: 10 });
+            .toEqual(GRID_DEFAULT_VALUES);
         await paper.importPaperFile(saved);
-        expect(paper.layers.items[0].getBrushMaterial().getParameterValues())
-            .toEqual({ n1_param_color: '#FF0000FF', n1_param_subdivisions: 5 });
+        const restoredMaterial = paper.layers.items[0].getBrushMaterial();
+        expect(restoredMaterial.getParameterValues())
+            .toEqual({ n1_param_color: '#FF0000FF', n1_param_subdivisions: 5, n1_param_continuous: true });
+        expect(await renderSample()).toEqual(savedSample);
+        restoredMaterial.setParameter('n1_param_continuous', false);
         // Removing the major line's 0.095 fold makes a fully opaque colour much stronger.
         const restored = await renderSample();
         [178, 0, 0, 178].forEach((value, index) => expectNearByte(restored[index], value, 1));
@@ -244,6 +260,177 @@ test('细分数只改变大格内部的小格，主线位置固定，1 表示不
             }
             expect(rgbaAt(rendered.images[0], width, 150, 5)[3]).toBeLessThan(255);
         }
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('无级网格随缩放保持屏幕密度，平移跟随世界坐标，关闭后恢复二级效果', async () => {
+    const harness = await createHarness();
+    const width = 1000;
+    try {
+        writeSubdivisions(harness, 10);
+        const fixed = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        writeContinuous(harness, true);
+        const adaptive = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(adaptive.validationError).toBeNull();
+        expect(adaptive.images[0]).not.toEqual(fixed.images[0]);
+        expect(rgbaAt(adaptive.images[0], width, 100, 7)[3])
+            .toBeGreaterThan(rgbaAt(adaptive.images[0], width, 10, 7)[3]);
+        expect(rgbaAt(adaptive.images[0], width, 10, 7)[3]).toBeGreaterThan(0);
+        expect(rgbaAt(adaptive.images[0], width, 55, 7)).toEqual([0, 0, 0, 0]);
+
+        // Scaling by powers of the subdivision count preserves screen geometry.
+        for (const zoom of [10 ** -3, 10 ** 3]) {
+            harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, zoom, 0]));
+            const scaled = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+            expect(scaled.validationError).toBeNull();
+            const maxDifference = scaled.images[0].reduce((maximum, value, index) =>
+                Math.max(maximum, Math.abs(value - adaptive.images[0][index])), 0);
+            expect(maxDifference).toBeLessThanOrEqual(1);
+        }
+
+        // Cross the point at which the adaptive algorithm selects another level.
+        const boundaryImages = [];
+        for (const zoom of [1.6 * (1 - 1e-6), 1.6 * (1 + 1e-6)]) {
+            harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, zoom, 0]));
+            const rendered = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+            expect(rendered.validationError).toBeNull();
+            boundaryImages.push(rendered.images[0]);
+        }
+        const boundaryDifference = boundaryImages[0].reduce((maximum, value, index) =>
+            Math.max(maximum, Math.abs(value - boundaryImages[1][index])), 0);
+        expect(boundaryDifference).toBeLessThanOrEqual(1);
+
+        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0.01, 0, 1, 0]));
+        const panned = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(panned.validationError).toBeNull();
+        expect(rgbaAt(panned.images[0], width, 0, 7)).toEqual(rgbaAt(adaptive.images[0], width, 10, 7));
+
+        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, 1, 0]));
+        writeContinuous(harness, false);
+        const restored = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(restored.validationError).toBeNull();
+        expect(restored.images[0]).toEqual(fixed.images[0]);
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('无级网格每隔 subdivisions 条细线形成一条主线，按相同倍率缩放后几何不变', async () => {
+    const harness = await createHarness();
+    const width = 1000;
+    try {
+        writeContinuous(harness, true);
+        for (const subdivisions of [2, 5, 10, 20]) {
+            writeSubdivisions(harness, subdivisions);
+            // At a completed handoff, minor lines are 16px apart and the
+            // base world grid supplies one major line every subdivisions cells.
+            const zoom = 0.16 * subdivisions;
+            const renderAtZoom = async (currentZoom) => {
+                const pixelWorldSize = 1 / (width * currentZoom);
+                // Align vertical lines with pixel centres; row 7 bisects a cell.
+                harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([
+                    -0.5 * pixelWorldSize, 15.5 * pixelWorldSize, currentZoom, 0,
+                ]));
+                const rendered = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+                expect(rendered.validationError).toBeNull();
+                return rendered.images[0];
+            };
+            const image = await renderAtZoom(zoom);
+            for (let cell = 0; cell <= subdivisions * 2; cell += 1) {
+                const alpha = rgbaAt(image, width, cell * 16, 7)[3];
+                expectNearByte(alpha, cell % subdivisions === 0 ? 255 : 64, 1);
+                expect(rgbaAt(image, width, cell * 16 + 8, 7)).toEqual([0, 0, 0, 0]);
+            }
+            for (const scaledZoom of [zoom / subdivisions, zoom * subdivisions]) {
+                const scaled = await renderAtZoom(scaledZoom);
+                const maxDifference = scaled.reduce((maximum, value, index) =>
+                    Math.max(maximum, Math.abs(value - image[index])), 0);
+                expect(maxDifference).toBeLessThanOrEqual(1);
+            }
+        }
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('无级网格过渡中疏层保持主线强调，当前层与新细层有明显强度差', async () => {
+    const harness = await createHarness();
+    const width = 1000;
+    try {
+        writeContinuous(harness, true);
+        writeSubdivisions(harness, 10);
+        // Halfway through a tenfold zoom, the base grid is the middle level.
+        const zoom = 0.16 * Math.sqrt(10);
+        const pixelWorldSize = 1 / (width * zoom);
+        harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([
+            -100.5 * pixelWorldSize, 0.005 + 7.5 * pixelWorldSize, zoom, 0,
+        ]));
+        const rendered = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(rendered.validationError).toBeNull();
+        const alphaAtWorldX = (worldX) => rgbaAt(
+            rendered.images[0], width, Math.round(100 + worldX / pixelWorldSize), 7,
+        )[3];
+        const coarse = alphaAtWorldX(0);
+        const middle = alphaAtWorldX(0.1);
+        const fine = alphaAtWorldX(0.01);
+        expect(coarse).toBe(255);
+        expect(coarse - middle).toBeGreaterThan(32);
+        expect(middle - fine).toBeGreaterThan(32);
+        expect(fine).toBeGreaterThan(0);
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('细分数为 1 时无级模式退化为原有单层网格', async () => {
+    const harness = await createHarness();
+    const width = 1000;
+    try {
+        writeSubdivisions(harness, 1);
+        for (const zoom of [0.001, 1, 1000]) {
+            harness.device.queue.writeBuffer(harness.viewBuffer, 0, new Float32Array([0, 0, zoom, 0]));
+            writeContinuous(harness, false);
+            const fixed = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+            writeContinuous(harness, true);
+            const adaptive = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+            expect(fixed.validationError).toBeNull();
+            expect(adaptive.validationError).toBeNull();
+            expect(adaptive.images[0]).toEqual(fixed.images[0]);
+        }
+    } finally {
+        harness.destroy();
+    }
+});
+
+test('无级模式复用颜色与透明度，并保留网格间隙中的前一层', async () => {
+    const harness = await createHarness();
+    const width = 1000;
+    try {
+        writeContinuous(harness, true);
+        writeSubdivisions(harness, 10);
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xff000080]));
+        const grid = await renderLayers(harness, [PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        const overGray = await renderLayers(harness, [GRAY_STAGE, PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(grid.validationError).toBeNull();
+        expect(overGray.validationError).toBeNull();
+        const line = rgbaAt(grid.images[0], width, 100, 7);
+        expect(line[0]).toBe(line[3]);
+        expect(line[1]).toBe(0);
+        expect(line[2]).toBe(0);
+        expect(line[3]).toBeGreaterThan(0);
+        expect(line[3]).toBeLessThanOrEqual(128);
+        const composited = rgbaAt(overGray.images[1], width, 100, 7);
+        const background = 64 * (1 - line[3] / 255);
+        [line[0] + background, background, background, 255].forEach((value, index) =>
+            expectNearByte(composited[index], value, 1));
+        expect(rgbaAt(overGray.images[1], width, 55, 7)).toEqual(rgbaAt(overGray.images[0], width, 55, 7));
+
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xff000000]));
+        const invisible = await renderLayers(harness, [GRAY_STAGE, PAPER_BACKGROUND_SHADER_SOURCE], width, 20);
+        expect(invisible.validationError).toBeNull();
+        expect(invisible.images[1]).toEqual(invisible.images[0]);
     } finally {
         harness.destroy();
     }

@@ -19,10 +19,10 @@ test('新 Paper 描述为网格背景层加默认笔刷层，并选中笔刷层'
   expect(options.activeLayerIndex).toBe(1);
 });
 
-test('网格纸只声明主线颜色和大格细分数两个用户参数', () => {
+test('网格纸只声明颜色、细分数和默认关闭的无级开关', () => {
   const scanned = scanShaderParameters(PAPER_BACKGROUND_SHADER_SOURCE);
   expect(scanned.diagnostics).toEqual([]);
-  expect(scanned.definitions).toHaveLength(2);
+  expect(scanned.definitions).toHaveLength(3);
   expect(scanned.definitions[0]).toMatchObject({
     name: 'n1_param_color',
     type: 'color',
@@ -36,6 +36,12 @@ test('网格纸只声明主线颜色和大格细分数两个用户参数', () =>
     control: 'number',
     min: 1,
     max: 20,
+  });
+  expect(scanned.definitions[2]).toMatchObject({
+    name: 'n1_param_continuous',
+    type: 'bool',
+    defaultValue: false,
+    control: 'switch',
   });
 });
 
