@@ -31,7 +31,6 @@ export function browserProvider() {
   }
   return playwright({
     launchOptions: {
-      headless: true,
       channel: 'chrome',
       args: ['--enable-unsafe-webgpu'],
     },

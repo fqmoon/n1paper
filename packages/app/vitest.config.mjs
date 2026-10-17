@@ -21,6 +21,7 @@ export default defineConfig({
     },
     browser: {
       enabled: true,
+      headless: process.env.N1PAPER_BROWSER_PROVIDER !== 'preview',
       instances: [{ browser: 'chromium' }],
       provider: browserProvider(),
     },
