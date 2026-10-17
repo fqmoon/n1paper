@@ -233,6 +233,7 @@ Status: awaiting-human
 Result:
 - Shader v14 文档及完整 GPU 集成用例已交付；按用户要求从 Shader 指南移除完整 Hover 光晕示例，保留 API 说明和简短用法，完整示例单独提供。另已按用户要求生成 `tmp/pointer-acceptance.wgsl`，用于直接应用后的真机验收：含跟随光环、Hover / 按钮反馈、设备与原始 32 位按钮指示；参数声明解析通过，该手工示例尚未单独做 GPU 编译验证。
 - 用户确认已进行鼠标真机测试，其他设备尚未测试；未提供鼠标测试的设备 / 系统 / 浏览器、具体覆盖场景及逐项结果。
+- 已补充 [Shader Pointer 的多指选择与捕获生命周期 ADR](../adr/0003-shader-pointer-selection-and-capture.md)，记录单快照选择、逐指捕获、释放与异常清理、双指手势及第三指边界。
 - 完整根测试 80 个文件 / 1497 项通过，日志 `/tmp/n1paper-pointer-tests.log`。之后补充真实 fallback 断言，并定向执行该集成用例与 App / SDK 能力测试：3 个文件 / 3 项通过，日志 `/tmp/n1paper-pointer-capability-integration.log`。
 - 两个 browser session 均确认 Windows Headless Chrome 155、Intel xe-2lpg 非 fallback adapter、安全上下文、bgra8unorm，实际 renderer 渲染 / submit / readback 得到 [255,0,0,255] 且 validationError=null。
 - SDK debug 构建、SDK / APP 类型检查、App 生产构建及 git diff --check 通过。App 构建保留既有 bundle 大小提示，未扩大优化范围。首轮构建曾因新增 pointer-state.d.ts 未在产物白名单停止，已同步新增声明产物。
