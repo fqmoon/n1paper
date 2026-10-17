@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     getSpeedWindowMs(): number;
     getPositionWindowMs(): number;
     endActiveStroke: ReturnType<typeof vi.fn>;
+    refreshPointer: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
   }[],
 }));
@@ -24,9 +25,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../input/canvas-input', () => ({
   CanvasInput: class {
     endActiveStroke = vi.fn();
+    refreshPointer = vi.fn();
     destroy = vi.fn();
     constructor({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs }: { getActiveTool(): ToolType; getEraserWidth(): number; getSpeedWindowMs(): number; getPositionWindowMs(): number }) {
-      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, endActiveStroke: this.endActiveStroke, destroy: this.destroy });
+      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, endActiveStroke: this.endActiveStroke, refreshPointer: this.refreshPointer, destroy: this.destroy });
     }
   },
 }));
@@ -68,14 +70,17 @@ test('resizes the render target on layout and scale changes without changing the
 
   act(() => root!.render(render(1)));
   expect((paper as { resize: ReturnType<typeof vi.fn> }).resize).toHaveBeenLastCalledWith(200, 100);
+  expect(mocks.inputs[0].refreshPointer).toHaveBeenCalled();
 
   act(() => root!.render(render(1.4)));
   expect((paper as { resize: ReturnType<typeof vi.fn> }).resize).toHaveBeenLastCalledWith(280, 140);
+  expect(mocks.inputs[0].refreshPointer).toHaveBeenCalledTimes(2);
 
   cssWidth = 101;
   cssHeight = 51;
   act(() => notifyResize?.());
   expect((paper as { resize: ReturnType<typeof vi.fn> }).resize).toHaveBeenLastCalledWith(141, 71);
+  expect(mocks.inputs[0].refreshPointer).toHaveBeenCalledTimes(3);
   expect(container.querySelector('canvas')?.style.width).toBe('');
 });
 

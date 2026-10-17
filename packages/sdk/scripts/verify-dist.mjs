@@ -29,6 +29,7 @@ const declarationFiles = [
   'paper-file/container.d.ts',
   'paper-file/layer-file.d.ts',
   'paper-file/paper-file.d.ts',
+  'pointer-state.d.ts',
   'render-context.d.ts',
   'render-scheduler.d.ts',
   'runtime-types.d.ts',

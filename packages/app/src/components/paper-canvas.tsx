@@ -72,6 +72,8 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
       const height = canvas.clientHeight;
       if (width > 0 && height > 0) {
         paper.resize(Math.max(1, Math.round(width * resolutionScale)), Math.max(1, Math.round(height * resolutionScale)));
+        // A stationary pointer must follow CSS / render-target size changes too.
+        inputRef.current?.refreshPointer();
       }
     };
     const resizeObserver = new ResizeObserver(resize);

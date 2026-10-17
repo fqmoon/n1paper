@@ -10,7 +10,7 @@ import { LayerManager } from './layer-manager.ts';
 import { N1Paper } from './n1paper.ts';
 
 const parameters = (duration = Math.fround(0.3), continuous = false) => Object.freeze({
-  n1_animation_continuous: continuous, n1_animation_layer_switch_time: duration,
+  n1_animation_continuous: continuous, n1_animation_layer_switch_time: duration, n1_animation_pointer: false,
 });
 
 test('上层切换保留已稳定低层采样，最终稳定帧后释放 RAF', () => {

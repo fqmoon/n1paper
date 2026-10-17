@@ -16,6 +16,8 @@ import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
 import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
+import { DEFAULT_POINTER_STATE, normalizePointerState } from './pointer-state.js';
+import type { N1PointerState } from './pointer-state.js';
 
 /** Appearance of one Layer of a fresh Paper. Every field is optional. */
 export interface PaperLayerOptions {
@@ -155,7 +157,7 @@ interface PaperReplacement {
  * While an asynchronous newPaper() or importPaperFile() replacement is pending,
  * drawing/erasing, history/view changes, Layer mutations (including Brush/Material
  * updates), export, and further new/import/duplicate requests are rejected.
- * Reads, resize(), animation frame-rate configuration, and destroy() remain
+ * Reads, resize(), pointer input, animation frame-rate configuration, and destroy() remain
  * available. Replacement notifications run after the new collection is fully
  * adopted and the protection is released, so listeners can export it.
  */
@@ -176,6 +178,7 @@ export class N1Paper {
   private _deviceLostInfo: N1PaperDeviceLostInfo | null;
   private readonly _renderScheduler: RenderScheduler;
   private readonly _compositor: LayerCompositor;
+  private _pointerState: Readonly<N1PointerState> = DEFAULT_POINTER_STATE;
   private _animationFrameRate = 0;
   private _animationClock: { paused: boolean; timeUs: number; startedAt: number | null }
     = { paused: false, timeUs: 0, startedAt: null };
@@ -500,6 +503,7 @@ export class N1Paper {
         this._replacement = null;
         this._syncContinuousRenderSource();
         this._requestPendingStableFrame();
+        this._requestPendingPointerFrame();
       }
     }
   }
@@ -642,6 +646,11 @@ export class N1Paper {
   private _requestPendingStableFrame(): void {
     if (!this.destroyed && !this._deviceLostInfo && !this._replacement && !this._document?.hidden
       && !this._continuousRenderSource && this._compositor.hasPendingStableFrame) this.requestRender();
+  }
+
+  private _requestPendingPointerFrame(): void {
+    if (!this.destroyed && !this._deviceLostInfo && !this._replacement
+      && this._compositor.hasPendingPointerFrame) this.requestRender();
   }
 
   private _getDynamicLayerCount(): number {
@@ -1103,6 +1112,28 @@ export class N1Paper {
     }
   }
 
+  /**
+   * Updates transient input in canvas rendering pixels. Legal during strokes or
+   * document replacement; this does not modify or persist document contents.
+   * Only committed, enabled pointer-dependent shaders request an ordinary frame.
+   */
+  setPointerState(state: N1PointerState): void {
+    this._assertNotDestroyed();
+    const next = normalizePointerState(state);
+    const previous = this._pointerState;
+    if (next.x === previous.x && next.y === previous.y && next.pointerType === previous.pointerType
+      && next.buttons === previous.buttons && next.flags === previous.flags) return;
+    this._pointerState = next;
+    if (this._compositor.invalidatePointer()) this.requestRender();
+  }
+
+  /** Ends tracking by clearing buttons and flags, retaining the last position and device type. */
+  clearPointerState(): void {
+    this._assertNotDestroyed();
+    if (this._pointerState.buttons === 0 && this._pointerState.flags === 0) return;
+    this.setPointerState({ ...this._pointerState, buttons: 0, flags: 0 });
+  }
+
   requestRender() {
     if (this.destroyed || this._deviceLostInfo) return;
     this._renderScheduler.requestFrame();
@@ -1133,7 +1164,7 @@ export class N1Paper {
       const animationTimeUs = this._getAnimationTime(rafTimestamp);
       const encodeTime = (timeUs: number): [number, number] => [timeUs >>> 0, Math.floor(timeUs / 0x1_0000_0000) >>> 0];
       const result = this._compositor.render(encodeTime(realTimeUs), encodeTime(animationTimeUs),
-        this._layerManager.activeIndex, this._getEffectiveAnimationRate());
+        this._layerManager.activeIndex, this._getEffectiveAnimationRate(), this._pointerState);
       if (result === 'incomplete') {
         this._syncContinuousRenderSource(realTimeUs);
         this._requestPendingStableFrame();

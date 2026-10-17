@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader API v13 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v14 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -17,6 +17,21 @@ struct N1Point {
 struct N1Stroke {
     index: u32,
 };
+
+// Transient canvas-space pointer snapshot. position.xy is in render-target pixels
+// with the origin at the top-left, and may leave the canvas during pointer capture.
+struct N1Pointer {
+    position: vec2f,
+    pointer_type: u32,
+    buttons: u32,
+    flags: u32,
+};
+const N1_POINTER_UNKNOWN: u32 = 0u;
+const N1_POINTER_MOUSE: u32 = 1u;
+const N1_POINTER_PEN: u32 = 2u;
+const N1_POINTER_TOUCH: u32 = 3u;
+// Bit 0 of N1Pointer.flags: tracked, non-contact hover.
+const N1_POINTER_HOVER: u32 = 1u << 0u;
 
 struct N1Viewer {
     x: f32,
@@ -48,6 +63,14 @@ struct N1InternalViewer {
 
 struct N1InternalParameterUniforms {
     values: array<vec4u, 256>,
+};
+
+// 32-byte allocation; only the first 20 bytes carry the pointer snapshot.
+struct N1InternalPointerUniforms {
+    position: vec2f,
+    pointer_type: u32,
+    buttons: u32,
+    flags: u32,
 };
 
 struct N1InternalStrokePoint {
@@ -103,6 +126,7 @@ const n1_internal_stroke_flag_pending_erase: u32 = 1u;
 @group(1) @binding(0) var<uniform> n1_internal_scene: N1InternalSceneUniforms;
 @group(1) @binding(1) var<uniform> n1_internal_viewer: N1InternalViewer;
 @group(1) @binding(2) var<uniform> n1_internal_parameters: N1InternalParameterUniforms;
+@group(1) @binding(3) var<uniform> n1_internal_pointer: N1InternalPointerUniforms;
 @group(2) @binding(0) var<storage, read> n1_internal_segments: array<vec2u>;
 @group(2) @binding(1) var<storage, read> n1_internal_stroke_bvh_nodes: array<N1InternalSpatialBvhNode>;
 @group(2) @binding(2) var<storage, read> n1_internal_segment_bvh_nodes: array<N1InternalSpatialBvhNode>;
@@ -172,4 +196,12 @@ fn n1_real_time() -> vec2<u32> { return n1_internal_scene.real_time; }
 fn n1_animation_time() -> vec2<u32> { return n1_internal_scene.animation_time; }
 fn n1_viewer() -> N1Viewer {
     return N1Viewer(n1_internal_viewer.x, n1_internal_viewer.y, n1_internal_viewer.zoom);
+}
+fn n1_pointer() -> N1Pointer {
+    return N1Pointer(
+        n1_internal_pointer.position,
+        n1_internal_pointer.pointer_type,
+        n1_internal_pointer.buttons,
+        n1_internal_pointer.flags,
+    );
 }

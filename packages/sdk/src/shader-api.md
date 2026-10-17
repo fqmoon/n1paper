@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v13）
+# Shader 编写指南（API v14）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -178,6 +178,71 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 previous image 只含前面图层的本次累计结果，不是当前图层上一帧的图像；不能用它保存跨帧状态。调整图层顺序会改变输入图像，也会改变 `n1_layer_index()` 返回的零基序号。这个序号不是永久图层标识。
 
+## 读取 Pointer 输入
+
+`n1_pointer()` 返回当前 Pointer 快照。Pointer 是与 Drawing 独立的实时输入，不是笔画、历史或文稿内容：它不进入撤销/重做、不随文稿保存，也不会改变画笔工具状态。
+
+```wgsl
+struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 }
+```
+
+`position` 是渲染目标的像素坐标，原点在左上角，X 向右、Y 向下，可直接与 fragment 的 `position.xy` 比较。指针捕获或移出画布时坐标仍会更新，可能落在画布之外；不要假设它始终位于 `[0, n1_resolution()]` 之内。
+
+`pointer_type` 使用设备常量：
+
+| 常量 | 值 | 设备 |
+| --- | --- | --- |
+| `N1_POINTER_UNKNOWN` | `0u` | 未提供或无法识别的设备 |
+| `N1_POINTER_MOUSE` | `1u` | 鼠标 |
+| `N1_POINTER_PEN` | `2u` | 手写笔 |
+| `N1_POINTER_TOUCH` | `3u` | 触摸 |
+
+`buttons` 原样传递浏览器的 `PointerEvent.buttons` 位域，不压缩、不屏蔽高位，也不等同于 Drawing 工具状态。常见位：
+
+| 位 | 值 | 含义 |
+| --- | --- | --- |
+| 0 | `1u` | 主按钮；笔尖接触 |
+| 1 | `2u` | 次按钮；笔侧键 |
+| 2 | `4u` | 辅助按钮（中键） |
+| 3 / 4 | `8u` / `16u` | 后退 / 前进 |
+| 5 | `32u` | 橡皮擦 |
+
+未出现的位为 0，不同设备支持的位不同。判断接触应检查具体位，不要用 `buttons != 0u` 概括：
+
+```wgsl
+let buttons = n1_pointer().buttons;
+let tip_down = (buttons & 1u) != 0u;
+let side_down = (buttons & 2u) != 0u;
+let eraser_down = (buttons & 32u) != 0u;
+```
+
+`flags` 是状态位域，目前只定义 HOVER：
+
+| 位 | 常量 | 含义 |
+| --- | --- | --- |
+| 0 | `N1_POINTER_HOVER` | 仍可跟踪、非接触的悬停 |
+
+HOVER 的精确语义：
+
+- 鼠标：指针仍在画布上、仍可跟踪，且未按下任何按键（`buttons == 0u`）时为 1；按住按键时不产生 HOVER。
+- 手写笔：指针仍在画布上、仍可跟踪，且主按钮位 `1u` 与橡皮擦位 `32u` 都未按下时为 1；侧键位 `2u` 不影响 HOVER，可与悬停共存。
+- 触摸与 UNKNOWN 设备不产生 HOVER。
+- 接触、移出画布、跟踪丢失或捕获意外结束时 HOVER 为 0。
+
+默认快照为 `(0, 0, UNKNOWN, 0, 0)`。输入被清除时，`buttons` 与 `flags` 归零，而最后一次的 `position` 与 `pointer_type` 会被保留；因此不能把“坐标看起来有效”当作“指针仍然存在”，应依据 `flags` / `buttons` 判断当前状态。画布渲染尺寸变化后，静止指针的坐标会按新尺寸重新换算，无需新的输入事件即可保持对齐。
+
+Pointer 只在声明依赖后驱动重绘。在参数块中声明内建依赖：
+
+```text
+/* @n1paper params
+n1_animation_pointer bool true
+*/
+```
+
+`n1_animation_pointer` 缺省为 false，只接受 `true` / `false`；只有声明并提交为 `true` 的图层才会在 Pointer 快照变化时参与重绘。调用 `n1_pointer()` 本身不会触发刷新。它不生成画笔面板控件，也不占用自定义参数名额。
+
+Pointer 更新合并到普通渲染帧：一帧使用最新快照，同一帧内所有图层读到同一个快照。暂停动画或帧率为 0 不会阻止 Pointer 触发重绘；Pointer 不是持续动画源，不增加持续刷新，也不会推进动画时间。输入停止后画面不再持续刷新。
+
 ## 编写动画
 
 持续变化的效果需要在 Shader 源码中声明持续动画；仅调用时间函数不会自动刷新画面。参数块可以放在源码任意位置，例如放在入口函数之前：
@@ -198,8 +263,9 @@ n1_animation_continuous bool true
 |---|---|
 | `n1_animation_continuous` / `n1_animation_continuous()` | 声明 `bool true` 或 `bool false`，缺省为 false；true 让效果在播放期间持续刷新 |
 | `n1_animation_layer_switch_time` / `n1_animation_layer_switch_time()` | 声明 `f32` 非负秒数，缺省为 0；0 禁用切层过渡刷新 |
+| `n1_animation_pointer` | 声明 `bool true` 或 `bool false`，缺省为 false；true 让图层在 Pointer 快照变化时参与重绘；没有同名读取函数 |
 
-两个内建动画配置不接受 `control/min/max`。时长支持十进制及科学记数法，数值规范化为有限 f32；拒绝溢出及非零下溢到 0。
+内建参数不接受 `control/min/max`。时长支持十进制及科学记数法，数值规范化为有限 f32；拒绝溢出及非零下溢到 0。
 
 ### 自定义参数
 
@@ -253,7 +319,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 ```
 
-动画暂停、帧率为 0、页面不可见或文稿无法渲染时，动画时间停止推进。恢复后从冻结位置继续，不补算停止期间；新建或成功加载文稿后从 0 开始。动画时间不随文稿文件保存。
+动画暂停、帧率为 0、页面不可见或文稿无法渲染时，动画时间停止推进。恢复后从冻结位置继续，不补算停止期间；新建或成功加载文稿后从 0 开始。动画时间不随文稿文件保存。Pointer 变化仍会在暂停或帧率为 0 时触发普通重绘，详见前面的“读取 Pointer 输入”。
 
 `n1_real_time()` 以相同的低/高位格式返回 Unix epoch 微秒时间，实际精度为毫秒，并随系统时钟调整。需要周期效果时应先对整数时间取模，避免把巨大的 epoch 值直接转换为 `f32` 而丢失短周期变化。真实时间独立于动画暂停，但 Shader 仍只在渲染时执行，不能靠真实时间函数触发刷新。
 
@@ -266,12 +332,14 @@ struct N1Point { position: vec2f, radius: f32 }
 struct N1Bounds { min: vec2f, max: vec2f }
 struct N1Stroke { index: u32 }
 struct N1Viewer { x: f32, y: f32, zoom: f32 }
+struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 }
 ```
 
 | 函数 | 返回值与用途 |
 | --- | --- |
 | `n1_resolution()` | `vec2f`，渲染目标像素宽高 |
 | `n1_viewer()` | `N1Viewer`，文稿视图原点与缩放 |
+| `n1_pointer()` | `N1Pointer`，当前 Pointer 快照（像素坐标、设备、按钮、flags） |
 | `n1_layer_is_active()` | `bool`，当前图层是否为激活图层 |
 | `n1_layer_state_changed_at()` | `vec2u`，当前层最近一次激活/失活时间，Unix epoch 微秒低/高位 |
 | `n1_animation_continuous()` | `bool`，当前 Shader 声明的持续动画配置 |

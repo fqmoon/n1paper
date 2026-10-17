@@ -325,7 +325,7 @@ test('编译失败 fallback 不公开默认 shader 参数或隐式颜色控制',
     prepareShaderSource: async (source) => ({
       candidate: null,
       diagnostics: [{ line: 1, column: 1, message: 'compile failed' }],
-      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0 },
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
       warnings: [],
     }),
   });

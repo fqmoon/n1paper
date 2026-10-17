@@ -25,6 +25,9 @@ function event(type: string, properties: Record<string, unknown> = {}): Event {
     pointerId: 1,
     pointerType: 'touch',
     button: 0,
+    buttons: 0,
+    clientX: 0,
+    clientY: 0,
     offsetX: 20,
     offsetY: 30,
     pressure: 0.4,
@@ -60,9 +63,13 @@ beforeEach(() => {
     zoomAt: vi.fn(),
     transformView: vi.fn(),
     getView: vi.fn(() => ({ left: 0, top: 0, zoom: 2 })),
+    setPointerState: vi.fn(),
+    clearPointerState: vi.fn(),
   };
   activeTool = 'draw';
   eraserWidth = 0.003;
+  canvas.width = 200;
+  canvas.height = 100;
   input = new CanvasInput({ canvas, paper, getActiveTool: () => activeTool, getEraserWidth: () => eraserWidth });
 });
 
@@ -622,4 +629,191 @@ test('a different pointer can draw while the consumed pointer finishes', () => {
   expect(paper.addStrokePoint).toHaveBeenCalledOnce();
   expect(paper.endStroke).toHaveBeenCalledOnce();
   expect(captured.size).toBe(0);
+});
+
+const publishedPointer = () => paper.setPointerState.mock.calls.at(-1)?.[0];
+
+test('publishes a mouse hover snapshot in canvas pixels with HOVER set', () => {
+  canvas.dispatchEvent(event('pointerenter', { pointerType: 'mouse', clientX: 50, clientY: 25 }));
+  expect(publishedPointer()).toEqual({ x: 50, y: 25, pointerType: 1, buttons: 0, flags: 1 });
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', clientX: 10, clientY: 40 }));
+  expect(publishedPointer()).toEqual({ x: 10, y: 40, pointerType: 1, buttons: 0, flags: 1 });
+  expect(paper.clearPointerState).not.toHaveBeenCalled();
+
+  canvas.dispatchEvent(event('pointerleave', { pointerType: 'mouse', clientX: 10, clientY: 40 }));
+  expect(paper.clearPointerState).toHaveBeenCalled();
+});
+
+test('tracks hover before Drawing early-returns and keeps mouse hover off while a button is held', () => {
+  // No pointerdown: Drawing would ignore this move, but the Pointer snapshot must not.
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', clientX: 30, clientY: 30 }));
+  expect(publishedPointer()).toEqual({ x: 30, y: 30, pointerType: 1, buttons: 0, flags: 1 });
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', clientX: 30, clientY: 30, buttons: 4 }));
+  expect(publishedPointer()).toEqual({ x: 30, y: 30, pointerType: 1, buttons: 4, flags: 0 });
+});
+
+test('allows a pen side button during hover and clears HOVER for tip or eraser contact', () => {
+  canvas.dispatchEvent(event('pointerenter', { pointerType: 'pen', clientX: 40, clientY: 20 }));
+  expect(publishedPointer()).toEqual({ x: 40, y: 20, pointerType: 2, buttons: 0, flags: 1 });
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 40, clientY: 20, buttons: 2 }));
+  expect(publishedPointer()).toEqual({ x: 40, y: 20, pointerType: 2, buttons: 2, flags: 1 });
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 40, clientY: 20, buttons: 3 }));
+  expect(publishedPointer()).toEqual({ x: 40, y: 20, pointerType: 2, buttons: 3, flags: 0 });
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 40, clientY: 20, buttons: 32 }));
+  expect(publishedPointer()).toEqual({ x: 40, y: 20, pointerType: 2, buttons: 32, flags: 0 });
+});
+
+test('never invents hover for touch or unknown devices and keeps the current candidate', () => {
+  // A touch that has only entered is not a valid snapshot until it contacts.
+  canvas.dispatchEvent(event('pointerenter', { pointerType: 'touch', pointerId: 5, clientX: 30, clientY: 30 }));
+  expect(paper.clearPointerState).toHaveBeenCalled();
+
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'touch', pointerId: 5, buttons: 1, clientX: 30, clientY: 30 }));
+  expect(publishedPointer()).toEqual({ x: 30, y: 30, pointerType: 3, buttons: 1, flags: 0 });
+
+  canvas.dispatchEvent(event('pointerenter', { pointerType: '', pointerId: 6, clientX: 60, clientY: 10 }));
+  // Unknown maps to UNKNOWN and has no contact yet, so the touch keeps the snapshot.
+  expect(publishedPointer()).toEqual({ x: 30, y: 30, pointerType: 3, buttons: 1, flags: 0 });
+});
+
+test('keeps the captured pen as the snapshot while another touch arrives', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', pointerId: 1, buttons: 1, clientX: 20, clientY: 20 }));
+  expect(publishedPointer()).toEqual({ x: 20, y: 20, pointerType: 2, buttons: 1, flags: 0 });
+
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'touch', pointerId: 2, buttons: 1, clientX: 120, clientY: 40 }));
+  expect(publishedPointer()).toEqual({ x: 20, y: 20, pointerType: 2, buttons: 1, flags: 0 });
+});
+
+test('reports captured out-of-canvas positions without hover', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', buttons: 1, clientX: 260, clientY: 140 }));
+  expect(publishedPointer()).toEqual({ x: 260, y: 140, pointerType: 1, buttons: 1, flags: 0 });
+});
+
+test('restores mouse hover after a normal release inside the canvas', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse', buttons: 0, clientX: 22, clientY: 24 }));
+  expect(publishedPointer()).toEqual({ x: 22, y: 24, pointerType: 1, buttons: 0, flags: 1 });
+});
+
+test('passes released pen buttons through and keeps HOVER for a held side button', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType: 'pen', buttons: 2, clientX: 20, clientY: 20 }));
+  expect(publishedPointer()).toEqual({ x: 20, y: 20, pointerType: 2, buttons: 2, flags: 1 });
+});
+
+test('drops a mouse release outside the canvas instead of retaining a hover', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType: 'mouse', buttons: 0, clientX: 300, clientY: 300 }));
+  expect(paper.setPointerState).not.toHaveBeenCalledWith(expect.objectContaining({ flags: 1 }));
+  expect(paper.clearPointerState).toHaveBeenCalled();
+});
+
+test('removes a canceled pointer without reviving hover', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('pointercancel', { pointerType: 'pen', clientX: 20, clientY: 20 }));
+  expect(paper.setPointerState).not.toHaveBeenCalledWith(expect.objectContaining({ flags: 1 }));
+  expect(paper.clearPointerState).toHaveBeenCalled();
+});
+
+test('treats an unexpected lost capture as a canceled interaction and drops the candidate', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('lostpointercapture', { pointerType: 'pen', clientX: 20, clientY: 20 }));
+  expect(paper.cancelStroke).toHaveBeenCalledOnce();
+  expect(paper.clearPointerState).toHaveBeenCalled();
+});
+
+test('keeps hover after the lost capture that follows a normal release', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', buttons: 1, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType: 'pen', buttons: 0, clientX: 20, clientY: 20 }));
+  canvas.dispatchEvent(event('lostpointercapture', { pointerType: 'pen', clientX: 20, clientY: 20 }));
+  expect(publishedPointer()).toEqual({ x: 20, y: 20, pointerType: 2, buttons: 0, flags: 1 });
+});
+
+test('uses only the latest event for the snapshot while Drawing consumes every coalesced sample', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', buttons: 1, clientX: 10, clientY: 10 }));
+  paper.setPointerState.mockClear();
+  const samples = [
+    event('pointermove', { pointerType: 'pen', buttons: 1, clientX: 12, clientY: 12 }),
+    event('pointermove', { pointerType: 'pen', buttons: 1, clientX: 16, clientY: 16 }),
+  ];
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', buttons: 1, clientX: 30, clientY: 30, getCoalescedEvents: () => samples }));
+
+  expect(paper.setPointerState).toHaveBeenCalledOnce();
+  expect(publishedPointer()).toEqual({ x: 30, y: 30, pointerType: 2, buttons: 1, flags: 0 });
+  expect(paper.addStrokePoint).toHaveBeenCalledTimes(2);
+});
+
+test('clears while the canvas has no size and republishes after a resize refresh', () => {
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 50, clientY: 25 }));
+  expect(publishedPointer()).toEqual({ x: 50, y: 25, pointerType: 2, buttons: 0, flags: 1 });
+
+  canvas.width = 0;
+  input.refreshPointer();
+  expect(paper.clearPointerState).toHaveBeenCalled();
+
+  canvas.width = 400;
+  canvas.height = 200;
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 50 } as DOMRect);
+  input.refreshPointer();
+  expect(publishedPointer()).toEqual({ x: 200, y: 100, pointerType: 2, buttons: 0, flags: 1 });
+});
+
+test('force-ending a stroke drops a still-pressed candidate instead of reviving hover', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'mouse', buttons: 1, clientX: 20, clientY: 20 }));
+  input.endActiveStroke();
+  expect(paper.clearPointerState).toHaveBeenCalled();
+  expect(paper.setPointerState).not.toHaveBeenCalledWith(expect.objectContaining({ flags: 1 }));
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', buttons: 0, clientX: 24, clientY: 26 }));
+  expect(publishedPointer()).toEqual({ x: 24, y: 26, pointerType: 1, buttons: 0, flags: 1 });
+});
+
+test('drops a hover candidate whose position is no longer inside after a resize', () => {
+  canvas.dispatchEvent(event('pointerenter', { pointerType: 'mouse', clientX: 180, clientY: 90 }));
+  expect(publishedPointer()).toEqual({ x: 180, y: 90, pointerType: 1, buttons: 0, flags: 1 });
+
+  // Shrinking the canvas leaves the stationary pointer outside the new rect.
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 50 } as DOMRect);
+  canvas.width = 100;
+  canvas.height = 50;
+  paper.setPointerState.mockClear();
+  paper.clearPointerState.mockClear();
+  input.refreshPointer();
+  expect(paper.clearPointerState).toHaveBeenCalled();
+  expect(paper.setPointerState).not.toHaveBeenCalled();
+});
+
+test('clears candidates on window blur and ignores a capture-loss event afterwards', () => {
+  canvas.dispatchEvent(event('pointerdown', { pointerType: 'pen', buttons: 1, clientX: 20, clientY: 20 }));
+  paper.setPointerState.mockClear();
+  paper.clearPointerState.mockClear();
+
+  window.dispatchEvent(new Event('blur'));
+  expect(paper.clearPointerState).toHaveBeenCalled();
+
+  canvas.dispatchEvent(event('lostpointercapture', { pointerType: 'pen', clientX: 20, clientY: 20 }));
+  expect(paper.setPointerState).not.toHaveBeenCalled();
+});
+
+test('does not call into a destroyed paper during cleanup', () => {
+  paper.destroyed = true;
+  paper.setPointerState.mockClear();
+  paper.clearPointerState.mockClear();
+
+  expect(() => input._reset()).not.toThrow();
+  expect(paper.setPointerState).not.toHaveBeenCalled();
+  expect(paper.clearPointerState).not.toHaveBeenCalled();
+  paper.destroyed = false;
+});
+
+test('stops tracking and unsubscribes after destroy', () => {
+  input.destroy();
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 50, clientY: 50 }));
+  expect(paper.setPointerState).not.toHaveBeenCalled();
 });

@@ -3,7 +3,7 @@
 
 import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports } from './runtime-types.js';
-import type { N1Paper, PaperAnimation } from './index.js';
+import type { N1Paper, N1PointerState, PaperAnimation } from './index.js';
 
 declare const core: N1PaperCoreModule;
 declare const runtime: N1PaperRuntimeExports;
@@ -35,3 +35,8 @@ type RemovedAnimationMethods = Assert<Equal<Extract<
   keyof N1Paper,
   'setAnimationFrameRate' | 'pauseAnimation' | 'resumeAnimation' | 'setAnimationTime' | 'getAnimationTime'
 >, never>>;
+
+type PointerInput = Assert<Equal<Parameters<N1Paper['setPointerState']>, [state: N1PointerState]>>;
+type PointerInputResult = Assert<Equal<ReturnType<N1Paper['setPointerState']>, void>>;
+type PointerClear = Assert<Equal<Parameters<N1Paper['clearPointerState']>, []>>;
+type PointerSnapshotFields = Assert<Equal<keyof N1PointerState, 'x' | 'y' | 'pointerType' | 'buttons' | 'flags'>>;

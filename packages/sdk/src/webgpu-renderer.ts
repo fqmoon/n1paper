@@ -5,6 +5,11 @@ import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material
 import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
+import { DEFAULT_POINTER_STATE } from './pointer-state.js';
+import type { N1PointerState } from './pointer-state.js';
+
+/** Allocated size of the shared pointer uniform; only the first 24 bytes are read by WGSL. */
+const POINTER_UNIFORM_SIZE = 32;
 
 /** Stable SDK diagnostics for a GPU device loss. */
 export interface DeviceLostInfo {
@@ -22,6 +27,7 @@ export class WebGPURenderer {
     private _uniformLayout!: GPUBindGroupLayout;
     private _spatialLayout!: GPUBindGroupLayout;
     private _sceneUniBuf!: GPUBuffer;
+    private _pointerUniBuf!: GPUBuffer;
     private _stageLayout!: GPUBindGroupLayout;
     private _strokePipelineLayout!: GPUPipelineLayout;
     private _strokeFormat!: GPUTextureFormat;
@@ -171,6 +177,7 @@ export class WebGPURenderer {
                 // 保留初始化失败的原始异常。
             }
             try { this._sceneUniBuf?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
+            try { this._pointerUniBuf?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
             try { this._defaultStageIndexBuffer?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
             try { this._baseTexture?.destroy(); } catch { /* 保留初始化失败的原始异常。 */ }
             try {
@@ -198,6 +205,9 @@ export class WebGPURenderer {
             }, {
                 binding: 2,
                 resource: { buffer: parameterBuffer }
+            }, {
+                binding: 3,
+                resource: { buffer: this._pointerUniBuf }
             }]
         });
     }
@@ -273,11 +283,21 @@ export class WebGPURenderer {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
                 buffer: { type: 'uniform' }
+            }, {
+                binding: 3,
+                visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX,
+                buffer: { type: 'uniform' }
             }]
         });
 
         this._sceneUniBuf = this.device.createBuffer({
             size: 32,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        // Shared by every Layer bind group; contents are refreshed once per rendered frame.
+        this._pointerUniBuf = this.device.createBuffer({
+            label: 'rendererPointerUniform',
+            size: POINTER_UNIFORM_SIZE,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
 
@@ -349,7 +369,7 @@ export class WebGPURenderer {
     }
 
     /** Return a cached Shader ABI pipeline for a user-owned WGSL module. */
-    async getStrokePipeline(shaderSource: string, shaderApiVersion = SHADER_API_VERSION): Promise<GPURenderPipeline> {
+    async getStrokePipeline(shaderSource: string, shaderApiVersion: number = SHADER_API_VERSION): Promise<GPURenderPipeline> {
         this._assertReady();
         if (typeof shaderSource !== 'string') {
             throw new TypeError('shaderSource must be a string');
@@ -438,6 +458,7 @@ export class WebGPURenderer {
             this.resources.forEach((resource) => attempt(() => resource.destroy?.()));
             if (wasReady) {
                 attempt(() => this._sceneUniBuf.destroy());
+                attempt(() => this._pointerUniBuf.destroy());
                 if (this._defaultStageIndexBuffer) attempt(() => this._defaultStageIndexBuffer?.destroy());
                 if (this._baseTexture) attempt(() => this._baseTexture?.destroy());
                 attempt(() => this.context.unconfigure());
@@ -542,7 +563,7 @@ export class WebGPURenderer {
         });
     }
 
-    beginFrame(realTime: readonly [low: number, high: number] = [0, 0], animationTime: readonly [low: number, high: number] = [0, 0], animationRate = 0): void {
+    beginFrame(realTime: readonly [low: number, high: number] = [0, 0], animationTime: readonly [low: number, high: number] = [0, 0], animationRate = 0, pointerState: Readonly<N1PointerState> = DEFAULT_POINTER_STATE): void {
         this._assertReady();
         if (this.currentEncoder) {
             throw new Error('A render frame is already active');
@@ -554,6 +575,15 @@ export class WebGPURenderer {
         playbackView.setFloat32(0, animationRate, true);
         playbackView.setUint32(4, 0, true);
         this.device.queue.writeBuffer(this._sceneUniBuf, 24, playback);
+        // One upload per frame; x/y are f32 and the three status fields stay exact u32.
+        const pointer = new ArrayBuffer(POINTER_UNIFORM_SIZE);
+        const pointerView = new DataView(pointer);
+        pointerView.setFloat32(0, pointerState.x, true);
+        pointerView.setFloat32(4, pointerState.y, true);
+        pointerView.setUint32(8, pointerState.pointerType, true);
+        pointerView.setUint32(12, pointerState.buttons, true);
+        pointerView.setUint32(16, pointerState.flags, true);
+        this.device.queue.writeBuffer(this._pointerUniBuf, 0, pointer);
         this.currentEncoder = encoder;
     }
 

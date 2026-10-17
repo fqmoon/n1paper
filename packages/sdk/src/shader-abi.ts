@@ -3,8 +3,15 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 13 as const;
+export const SHADER_API_VERSION = 14 as const;
+/** Oldest public Shader API version whose source still composes against the current runtime. */
+export const COMPATIBLE_SHADER_API_VERSION = 13 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
+
+/** True when source declared for this version composes against the current Shader runtime. */
+export function isCompatibleShaderApiVersion(shaderApiVersion: number): boolean {
+    return shaderApiVersion === SHADER_API_VERSION || shaderApiVersion === COMPATIBLE_SHADER_API_VERSION;
+}
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
 export interface ShaderCompilationDiagnostic {
@@ -19,6 +26,8 @@ export interface ShaderCompilationDiagnostic {
 export interface ShaderParameters {
     readonly n1_animation_continuous: boolean;
     readonly n1_animation_layer_switch_time: number;
+    /** Dependency declaration only; it produces no Material control or accessor. */
+    readonly n1_animation_pointer: boolean;
 }
 
 export type ShaderParamValue = string | number | boolean;
@@ -64,9 +73,9 @@ function moduleDeclarationNames(source: string): Set<string> {
     return names;
 }
 
-/** Reads API v13 declarations without creating GPU resources or parameter instances. */
+/** Reads API v14 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
-    const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0 };
+    const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
     const definitions: ShaderParamDefinition[] = [];
     const diagnostics: ShaderCompilationDiagnostic[] = [];
     const report = (line: number, message: string) => diagnostics.push({ line, column: 1, message });
@@ -93,9 +102,14 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (attributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
             attributes.set(attribute[1], attribute[2]);
         }
-        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time') {
-            if (attributes.size > 0) { report(line, 'Built-in animation parameters do not accept attributes.'); return; }
-            if (name === 'n1_animation_continuous') {
+        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer') {
+            if (attributes.size > 0) { report(line, 'Built-in parameters do not accept attributes.'); return; }
+            if (name === 'n1_animation_pointer') {
+                if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
+                    report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
+                }
+                parameters.n1_animation_pointer = value === 'true';
+            } else if (name === 'n1_animation_continuous') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
                     report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
                 }
@@ -273,7 +287,7 @@ function splitLeadingDirectives(source: string): { prefix: string; body: string;
 
 /** Composes a module while keeping WGSL directives before runtime declarations. */
 export function composeShaderModule(source: string, shaderApiVersion: number): ShaderComposition {
-    if (shaderApiVersion !== SHADER_API_VERSION) {
+    if (!isCompatibleShaderApiVersion(shaderApiVersion)) {
         throw new Error(`Unsupported Shader API version: ${shaderApiVersion}`);
     }
     const { prefix, body, bodyLine } = splitLeadingDirectives(source);
@@ -303,5 +317,5 @@ export function composeShaderSource(source: string, shaderApiVersion: number): s
 }
 
 export function shaderPipelineKey(source: string, shaderApiVersion: number): string {
-    return `shader-api:${shaderApiVersion};runtime:13;${source}`;
+    return `shader-api:${shaderApiVersion};runtime:${SHADER_API_VERSION};${source}`;
 }

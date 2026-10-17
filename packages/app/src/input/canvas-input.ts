@@ -1,18 +1,32 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import type { ToolType } from 'n1paper';
+import type { N1PointerState, ToolType } from 'n1paper';
 
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
+import { PointerTracker, type PointerSample } from './pointer-tracker';
 
-const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerenter', 'pointerleave', 'gotpointercapture', 'lostpointercapture'] as const;
+
+/**
+ * The subset of the Paper runtime CanvasInput needs to publish the Shader
+ * Pointer snapshot. Kept separate from InteractionMachine's InputPaper so the
+ * Drawing capability set does not grow a rendering concern.
+ */
+export interface PointerPaper {
+  readonly destroyed?: boolean;
+  setPointerState(state: N1PointerState): void;
+  clearPointerState(): void;
+}
 
 export class CanvasInput {
   private readonly _canvas: HTMLCanvasElement;
   private readonly _windowTarget: Window;
   private readonly _documentTarget: Document;
   private readonly _pointers: Map<number, InputPoint>;
+  private readonly _pointerTracker: PointerTracker;
+  private readonly _pointerPaper: PointerPaper;
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
   private readonly _listeners: {
@@ -20,6 +34,10 @@ export class CanvasInput {
     pointermove: (event: PointerEvent) => void;
     pointerup: (event: PointerEvent) => void;
     pointercancel: (event: PointerEvent) => void;
+    pointerenter: (event: PointerEvent) => void;
+    pointerleave: (event: PointerEvent) => void;
+    gotpointercapture: (event: PointerEvent) => void;
+    lostpointercapture: (event: PointerEvent) => void;
     wheel: (event: WheelEvent) => void;
     contextmenu: (event: MouseEvent) => void;
     touchstart: (event: TouchEvent) => void;
@@ -39,7 +57,7 @@ export class CanvasInput {
     documentTarget = document,
   }: {
     canvas: HTMLCanvasElement;
-    paper: InputPaper;
+    paper: InputPaper & PointerPaper;
     getActiveTool: () => ToolType;
     /** Final world-space eraser radius, sampled at gesture start. */
     getEraserWidth: () => number;
@@ -54,6 +72,8 @@ export class CanvasInput {
     this._windowTarget = windowTarget;
     this._documentTarget = documentTarget;
     this._pointers = new Map();
+    this._pointerTracker = new PointerTracker();
+    this._pointerPaper = paper;
     this._getActiveTool = getActiveTool;
     this._machine = new InteractionMachine({ paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
 
@@ -62,6 +82,10 @@ export class CanvasInput {
       pointermove: (event) => this._onPointerMove(event),
       pointerup: (event) => this._onPointerEnd(event, 'up'),
       pointercancel: (event) => this._onPointerEnd(event, 'cancel'),
+      pointerenter: (event) => this._onPointerEnter(event),
+      pointerleave: (event) => this._onPointerLeave(event),
+      gotpointercapture: (event) => this._onGotPointerCapture(event),
+      lostpointercapture: (event) => this._onLostPointerCapture(event),
       wheel: (event) => this._onWheel(event),
       contextmenu: (event) => event.preventDefault(),
       touchstart: (event) => event.preventDefault(),
@@ -107,25 +131,127 @@ export class CanvasInput {
     return null;
   }
 
+  _pointerSample(event: PointerEvent): PointerSample {
+    return {
+      id: event.pointerId,
+      pointerType: event.pointerType,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      buttons: event.buttons,
+    };
+  }
+
+  _isInside(clientX: number, clientY: number): boolean {
+    const rect = this._canvas.getBoundingClientRect();
+    return clientX >= rect.left && clientX < rect.left + rect.width
+      && clientY >= rect.top && clientY < rect.top + rect.height;
+  }
+
+  _syncPointerCapture(id: number): void {
+    this._pointerTracker.setCaptured(id, this._pointers.has(id) && this._canvas.hasPointerCapture?.(id) === true);
+  }
+
+  /**
+   * Publishes the selected candidate in canvas rendering pixels. No candidate,
+   * a zero-sized target, or non-finite coordinates clear the active state rather
+   * than inventing a position or hover.
+   */
+  _publishPointer(): void {
+    if (this._pointerPaper.destroyed === true) return;
+    const selected = this._pointerTracker.select((x, y) => this._isInside(x, y));
+    if (!selected) { this._pointerPaper.clearPointerState(); return; }
+    const rect = this._canvas.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    const backingWidth = this._canvas.width;
+    const backingHeight = this._canvas.height;
+    if (!(width > 0) || !(height > 0) || !(backingWidth > 0) || !(backingHeight > 0)) {
+      this._pointerPaper.clearPointerState();
+      return;
+    }
+    const x = (selected.clientX - rect.left) * backingWidth / width;
+    const y = (selected.clientY - rect.top) * backingHeight / height;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) { this._pointerPaper.clearPointerState(); return; }
+    this._pointerPaper.setPointerState({
+      x,
+      y,
+      pointerType: selected.device,
+      buttons: selected.buttons,
+      flags: selected.flags,
+    });
+  }
+
+  /** Recomputes the snapshot from stored candidate positions after a resize. */
+  refreshPointer(): void {
+    const rect = this._canvas.getBoundingClientRect();
+    // A zero-sized layout cannot confirm tracking; keep candidates until a real
+    // size is known, then drop anything that no longer has evidence.
+    if (rect.width > 0 && rect.height > 0) this._pointerTracker.prune((x, y) => this._isInside(x, y));
+    this._publishPointer();
+  }
+
+  _onPointerEnter(event: PointerEvent) {
+    const sample = this._pointerSample(event);
+    this._pointerTracker.enter(sample, this._isInside(sample.clientX, sample.clientY));
+    this._publishPointer();
+  }
+
+  _onPointerLeave(event: PointerEvent) {
+    this._pointerTracker.leave(event.pointerId);
+    this._publishPointer();
+  }
+
+  _onGotPointerCapture(event: PointerEvent) {
+    this._syncPointerCapture(event.pointerId);
+    this._publishPointer();
+  }
+
+  _onLostPointerCapture(event: PointerEvent) {
+    const id = event.pointerId;
+    if (this._pointers.has(id)) {
+      // An unexpected loss while still drawing also ends the Drawing interaction.
+      try {
+        this._pointers.delete(id);
+        this._machine.pointerEnd(this._getPoints(), 'cancel');
+      } catch (error) {
+        this._reset();
+        throw error;
+      }
+      this._pointerTracker.cancel(id);
+    } else {
+      this._pointerTracker.loseCapture(id);
+    }
+    this._publishPointer();
+  }
+
   _onPointerDown(event: PointerEvent) {
-    if (this._pointers.size >= 2) return;
-    const intent = this._pointerIntent(event);
-    if (!intent) return;
-    if (event.pointerType === 'mouse' && (event.button === 1 || event.button === 2)) event.preventDefault();
-    const point = this._pointFromEvent(event);
-    this._pointers.set(point.id, point);
+    const sample = this._pointerSample(event);
+    this._pointerTracker.down(sample, this._isInside(sample.clientX, sample.clientY));
     try {
-      this._canvas.setPointerCapture?.(point.id);
-      this._machine.pointerDown(this._getPoints(), intent);
-    } catch (error) {
-      this._reset();
-      throw error;
+      if (this._pointers.size >= 2) return;
+      const intent = this._pointerIntent(event);
+      if (!intent) return;
+      if (event.pointerType === 'mouse' && (event.button === 1 || event.button === 2)) event.preventDefault();
+      const point = this._pointFromEvent(event);
+      this._pointers.set(point.id, point);
+      try {
+        this._canvas.setPointerCapture?.(point.id);
+        this._machine.pointerDown(this._getPoints(), intent);
+      } catch (error) {
+        this._reset();
+        throw error;
+      }
+    } finally {
+      this._syncPointerCapture(event.pointerId);
+      this._publishPointer();
     }
   }
 
   _onPointerMove(event: PointerEvent) {
-    if (!this._pointers.has(event.pointerId)) return;
+    const sample = this._pointerSample(event);
+    this._pointerTracker.move(sample, this._isInside(sample.clientX, sample.clientY));
     try {
+      if (!this._pointers.has(event.pointerId)) return;
       const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
       for (const sample of samples) {
         const point = this._pointFromEvent(sample);
@@ -135,6 +261,8 @@ export class CanvasInput {
     } catch (error) {
       this._reset();
       throw error;
+    } finally {
+      this._publishPointer();
     }
   }
 
@@ -144,14 +272,19 @@ export class CanvasInput {
   }
 
   _onPointerEnd(event: PointerEvent, reason: 'up' | 'cancel') {
-    if (!this._pointers.has(event.pointerId)) return;
+    const sample = this._pointerSample(event);
+    if (reason === 'up') this._pointerTracker.up(sample, this._isInside(sample.clientX, sample.clientY));
+    else this._pointerTracker.cancel(event.pointerId);
     try {
+      if (!this._pointers.has(event.pointerId)) return;
       this._pointers.delete(event.pointerId);
       if (this._canvas.hasPointerCapture?.(event.pointerId)) this._canvas.releasePointerCapture(event.pointerId);
       this._machine.pointerEnd(this._getPoints(), reason);
     } catch (error) {
       this._reset();
       throw error;
+    } finally {
+      this._publishPointer();
     }
   }
 
@@ -185,6 +318,8 @@ export class CanvasInput {
         if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
       }
       this._pointers.clear();
+      this._pointerTracker.endInteractions();
+      this._publishPointer();
     }
   }
 
@@ -193,7 +328,9 @@ export class CanvasInput {
       if (this._canvas.hasPointerCapture?.(id)) this._canvas.releasePointerCapture(id);
     }
     this._pointers.clear();
+    this._pointerTracker.clear();
     this._machine.reset();
+    this._publishPointer();
   }
 
   destroy() {

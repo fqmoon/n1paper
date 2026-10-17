@@ -3,7 +3,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false });
 const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
 
 vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
@@ -414,7 +414,8 @@ test('真实时间与零起点动画独立，定位保留旧输出', () => {
   expect(paper._compositor.getOutput()).toBe(output);
   expect(output.animationTimeUs).not.toBe(frozen);
   paper._renderOnce(200, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1], 0);
+  expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1], 0,
+    { x: 0, y: 0, pointerType: 0, buttons: 0, flags: 0 });
   expect(frames.at(-1).animationTimeUs).toBe(frozen);
   paper.invalidateFrom(0);
   realNow.mockReturnValue(1700000000999);
@@ -653,7 +654,7 @@ test('激活切换按旧新下标失效，重排从受影响区间起点重建',
   const timestamp = paper._layerManager.entries[2].stateChangedAtUs;
   paper._renderOnce(101, RenderFrameReason.Ordinary);
   expect(layers.every((layer) => layer.fullCalls.length === 1)).toBe(true);
-  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0]);
+  expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(0);
   clearCalls(layers);
   paper.layers.activate(paper.layers.active);
   expect(paper._layerManager.entries[2].stateChangedAtUs).toBe(timestamp);
@@ -675,16 +676,16 @@ test('暂停与零帧率提交静态状态，正帧率和不限帧率不依赖�
     paper.animation.setFrameRate(fps);
     expect(paper._compositor.contentDirtyFrom).toBe(0);
     paper._renderOnce(101, RenderFrameReason.Ordinary);
-    expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([expected]);
+    expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(expected);
     expect(paper._continuousRenderSource).toBeNull();
   }
   paper.animation.pause();
   paper._renderOnce(102, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([0]);
+  expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(0);
   const requests = paper.requestRender.mock.calls.length;
   paper.animation.pause();
   expect(paper.requestRender).toHaveBeenCalledTimes(requests);
   paper.animation.resume();
   paper._renderOnce(103, RenderFrameReason.Ordinary);
-  expect(renderer.beginFrame.mock.calls.at(-1).slice(2)).toEqual([24]);
+  expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(24);
 });

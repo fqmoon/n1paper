@@ -11,7 +11,7 @@ import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
 import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS, DEFAULT_WGSL_SOURCE, normalizeShaderParameterValue } from './brush-material.js';
 import type { BrushMaterial } from './brush-material.js';
-import { scanShaderParameters, ShaderCompilationError, SHADER_PARAMETER_UNIFORM_CAPACITY } from './shader-abi.js';
+import { scanShaderParameters, ShaderCompilationError, SHADER_PARAMETER_UNIFORM_CAPACITY, isCompatibleShaderApiVersion } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 
@@ -528,13 +528,15 @@ export class Layer {
             // candidate Layer with the default pipeline. Other import failures remain
             // transactional and only tear down these candidates.
             const materialShaderApiVersion = this._brushMaterial.getShaderApiVersion();
-            // Only compile sources declared for this ABI. Older schemas remain diagnostic source and use fallback rendering.
-            const preparedPipeline = shaderApiVersion === materialShaderApiVersion
-                ? await this._prepareStrokePipeline(shaderSource, materialShaderApiVersion)
+            // Sources declared for the current ABI or its compatible predecessor compose against
+            // the same runtime and keep their parameter schema. Older schemas remain diagnostic
+            // source and use fallback rendering.
+            const schemaCompatible = isCompatibleShaderApiVersion(shaderApiVersion);
+            const preparedPipeline = schemaCompatible
+                ? await this._prepareStrokePipeline(shaderSource, shaderApiVersion)
                 : this._prepareFallbackStrokePipeline([
                     { line: null, column: null, message: `Shader API v${shaderApiVersion} is incompatible with v${materialShaderApiVersion}.` },
                 ], []);
-            const schemaCompatible = shaderApiVersion === materialShaderApiVersion;
             const persistedSchema = schemaCompatible ? scanShaderParameters(shaderSource) : null;
             const parameterDefinitions = persistedSchema && persistedSchema.diagnostics.length === 0 ? persistedSchema.definitions : [];
             const parameterValues: Record<string, string | number | boolean> = Object.fromEntries(parameterDefinitions.map(definition => [definition.name, definition.defaultValue]));
@@ -581,7 +583,7 @@ export class Layer {
             exports.sd_clear_strokecontext(this._wasmDrawingCtx);
             exports.sd_delete_strokecontext(oldCtx);
             oldRenderContext.cleanup();
-            const shaderVersionWarning = shaderApiVersion === materialShaderApiVersion
+            const shaderVersionWarning = schemaCompatible
                 ? null
                 : Object.freeze({ fileShaderApiVersion: shaderApiVersion, materialShaderApiVersion });
             return Object.freeze({ shaderVersionWarning });
@@ -937,7 +939,7 @@ export class Layer {
         if (hasDestroyError) throw destroyError;
     }
 
-    private _getStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<GPURenderPipeline> {
+    private _getStrokePipeline(shaderSource: string, shaderApiVersion: number = this._brushMaterial.getShaderApiVersion()): Promise<GPURenderPipeline> {
         return (this.renderer as WebGPURenderer & StrokePipelineRenderer)
             .getStrokePipeline(shaderSource, shaderApiVersion);
     }
@@ -957,7 +959,7 @@ export class Layer {
         };
     }
 
-    private async _prepareStrokePipeline(shaderSource: string, shaderApiVersion = this._brushMaterial.getShaderApiVersion()): Promise<PreparedStrokePipeline> {
+    private async _prepareStrokePipeline(shaderSource: string, shaderApiVersion: number = this._brushMaterial.getShaderApiVersion()): Promise<PreparedStrokePipeline> {
         const scanned = scanShaderParameters(shaderSource);
         try {
             if (scanned.diagnostics.length > 0) throw new ShaderCompilationError(scanned.diagnostics);

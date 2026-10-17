@@ -5,6 +5,8 @@ import type { Layer } from './layer.js';
 import type { ManagedLayer } from './layer-manager.js';
 import type { WebGPURenderer } from './webgpu-renderer.js';
 import type { ShaderParameters } from './shader-abi.js';
+import { DEFAULT_POINTER_STATE } from './pointer-state.js';
+import type { N1PointerState } from './pointer-state.js';
 
 /** Evidence about the last successfully submitted contents of a Layer cache. */
 interface LayerSample {
@@ -33,6 +35,7 @@ export interface PaperFrameOutput {
 export class LayerCompositor {
   private contentDirtyFrom: number | null = 0;
   private animationDirtyFrom: number | null = null;
+  private pointerDirtyFrom: number | null = null;
   private dynamicLayerCount = 0;
   private output: PaperFrameOutput | null = null;
   private samples = new WeakMap<Layer, LayerSample>();
@@ -45,6 +48,21 @@ export class LayerCompositor {
 
   get animatedLayerCount(): number { return this.dynamicLayerCount; }
   get hasPendingStableFrame(): boolean { return this.pendingStable; }
+  get hasPendingPointerFrame(): boolean {
+    return this.pointerDirtyFrom !== null && this.firstPointerLayerIndex() !== -1;
+  }
+
+  private firstPointerLayerIndex(): number {
+    return this.getEntries().findIndex(({ layer, enabled }) => enabled && layer._getShaderParameters().n1_animation_pointer);
+  }
+
+  /** Runtime input invalidation is independent of document edits and animation demand. */
+  invalidatePointer(): boolean {
+    const index = this.firstPointerLayerIndex();
+    if (index === -1) return false;
+    this.pointerDirtyFrom = this.pointerDirtyFrom === null ? index : Math.min(this.pointerDirtyFrom, index);
+    return true;
+  }
 
   /** Primitive snapshots for production logs; do not expose Layer or GPU resources. */
   getDiagnostics() {
@@ -53,6 +71,7 @@ export class LayerCompositor {
       pendingStableFrame: this.pendingStable,
       animationDirtyFrom: this.animationDirtyFrom,
       contentDirtyFrom: this.contentDirtyFrom,
+      pointerDirtyFrom: this.pointerDirtyFrom,
     };
   }
 
@@ -97,21 +116,20 @@ export class LayerCompositor {
     });
   }
 
-  render(realTime: readonly [low: number, high: number], animationTime: readonly [low: number, high: number], activeLayerIndex = 0, animationRate = 0): 'skipped' | 'rendered' | 'incomplete' {
+  render(realTime: readonly [low: number, high: number], animationTime: readonly [low: number, high: number], activeLayerIndex = 0, animationRate = 0, pointerState: Readonly<N1PointerState> = DEFAULT_POINTER_STATE): 'skipped' | 'rendered' | 'incomplete' {
     const renderer = this.getRenderer();
     if (!renderer) return 'skipped';
     const entries = this.getEntries();
-    const renderFrom = this.contentDirtyFrom === null
-      ? this.animationDirtyFrom
-      : this.animationDirtyFrom === null
-        ? this.contentDirtyFrom
-        : Math.min(this.contentDirtyFrom, this.animationDirtyFrom);
+    let renderFrom: number | null = null;
+    for (const index of [this.contentDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom]) {
+      if (index !== null) renderFrom = renderFrom === null ? index : Math.min(renderFrom, index);
+    }
     if (renderFrom === null) return 'skipped';
 
     // A failed frame may already have overwritten caches in this suffix.
     this.invalidateFrom(renderFrom);
     this.invalidateOutput();
-    renderer.beginFrame(realTime, animationTime, animationRate);
+    renderer.beginFrame(realTime, animationTime, animationRate, pointerState);
     let finalTexture: GPUTexture | null = null;
     let completed = false;
     const samples: [Layer, LayerSample][] = [];
@@ -151,6 +169,7 @@ export class LayerCompositor {
     if (!completed) return 'incomplete';
     for (const [layer, sample] of samples) this.samples.set(layer, sample);
     this.contentDirtyFrom = null;
+    this.pointerDirtyFrom = null;
     this.output = {
       texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height,
       realTimeUs,

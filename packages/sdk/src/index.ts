@@ -4,6 +4,7 @@
 /// <reference types="@webgpu/types" preserve="true" />
 
 export { N1Paper } from './n1paper.js';
+export type { N1PointerState } from './pointer-state.js';
 export type {
   N1PaperDeviceLostInfo,
   NewPaperOptions,

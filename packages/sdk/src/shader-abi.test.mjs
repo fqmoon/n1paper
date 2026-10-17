@@ -2,15 +2,18 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.ts';
+import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion } from './shader-abi.ts';
 
 const block = (body) => `/* @n1paper params\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v13 and built-in animation defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(13);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:13;runtime:13;source');
-    expect(scanShaderParameters('').parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0 });
+test('API v14 and built-in defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(14);
+    expect(COMPATIBLE_SHADER_API_VERSION).toBe(13);
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:14;runtime:14;source');
+    expect(shaderPipelineKey('source', COMPATIBLE_SHADER_API_VERSION)).toBe('shader-api:13;runtime:14;source');
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    expect(scanShaderParameters('').parameters).toEqual(defaults);
     for (const source of [
         block('n1_animation_continuous bool true\nn1_animation_layer_switch_time f32 0.3'),
         block('n1_animation_layer_switch_time f32 3e-1\nn1_animation_continuous bool true').replaceAll('\n', '\r\n'),
@@ -19,16 +22,61 @@ test('API v13 and built-in animation defaults use canonical f32 values', () => {
         expect(result.diagnostics).toEqual([]);
         expect(result.warnings).toEqual([]);
         expect(result.definitions).toEqual([]);
-        expect(result.parameters).toEqual({ n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3) });
+        expect(result.parameters).toEqual({ ...defaults, n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3) });
         expect(Object.isFrozen(result.parameters)).toBe(true);
     }
     expect(scan('n1_animation_layer_switch_time f32 0').parameters.n1_animation_layer_switch_time).toBe(0);
+});
+
+test('n1_animation_pointer is a built-in bool dependency without controls or definitions', () => {
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    const enabled = scan('n1_animation_pointer bool true');
+    expect(enabled.diagnostics).toEqual([]);
+    expect(enabled.warnings).toEqual([]);
+    expect(enabled.definitions).toEqual([]);
+    expect(enabled.parameters).toEqual({ ...defaults, n1_animation_pointer: true });
+    expect(Object.isFrozen(enabled.parameters)).toBe(true);
+
+    const disabled = scan('n1_animation_pointer bool false');
+    expect(disabled.diagnostics).toEqual([]);
+    expect(disabled.parameters).toEqual(defaults);
+
+    // Built-ins stay out of custom parameter definitions and values.
+    const mixed = scan('n1_animation_pointer bool true\nn1_param_ptr f32 1 min=0 max=2');
+    expect(mixed.diagnostics).toEqual([]);
+    expect(mixed.definitions).toMatchObject([{ name: 'n1_param_ptr' }]);
+
+    // The dependency declaration never generates an accessor of the same name.
+    const composed = composeShaderModule(block('n1_animation_pointer bool true'), SHADER_API_VERSION).source;
+    expect(composed).not.toContain('fn n1_animation_pointer()');
+    expect(composed).toContain('fn n1_pointer() -> N1Pointer');
+});
+
+test('compatible v13 source composes against the v14 runtime and exposes the pointer ABI', () => {
+    for (const version of [SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION]) expect(isCompatibleShaderApiVersion(version)).toBe(true);
+    for (const version of [0, 1, 2, 7, 10, 12, 15, 99]) expect(isCompatibleShaderApiVersion(version)).toBe(false);
+    expect(() => composeShaderModule('invalid body', COMPATIBLE_SHADER_API_VERSION)).not.toThrow();
+    expect(() => composeShaderModule('invalid body', 12)).toThrow('Unsupported Shader API version: 12');
+    expect(() => composeShaderModule('invalid body', 15)).toThrow('Unsupported Shader API version: 15');
+
+    const composed = composeShaderModule('@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_pointer().position.xyxy; }', COMPATIBLE_SHADER_API_VERSION);
+    expect(composed.source).toContain('struct N1Pointer');
+    expect(composed.source).toContain('const N1_POINTER_UNKNOWN: u32 = 0u;');
+    expect(composed.source).toContain('const N1_POINTER_MOUSE: u32 = 1u;');
+    expect(composed.source).toContain('const N1_POINTER_PEN: u32 = 2u;');
+    expect(composed.source).toContain('const N1_POINTER_TOUCH: u32 = 3u;');
+    expect(composed.source).toContain('const N1_POINTER_HOVER: u32 = 1u << 0u;');
+    expect(composed.source).toContain('@group(1) @binding(3) var<uniform> n1_internal_pointer: N1InternalPointerUniforms;');
+    expect(composed.source).toContain('fn n1_pointer() -> N1Pointer');
+    expect(composed.source.indexOf('struct N1Pointer')).toBeLessThan(composed.source.indexOf('@fragment fn n1_fragment_main'));
 });
 
 test('built-ins reject old signatures, wrong types, attributes and unsafe seconds', () => {
     for (const declaration of [
         'n1_animation_continuous 1', 'n1_animation_continuous bool 1', 'n1_animation_continuous f32 true',
         'n1_animation_continuous bool true control=switch', 'n1_animation_layer_switch_time i32 1',
+        'n1_animation_pointer 1', 'n1_animation_pointer bool 1', 'n1_animation_pointer f32 true',
+        'n1_animation_pointer bool true control=switch', 'n1_animation_pointer bool true min=0 max=1',
         ...['-0.3', '-0', 'NaN', 'Infinity', '0x10', '1e40', '1e-50', '1e-999', 'true'].map(value => `n1_animation_layer_switch_time f32 ${value}`),
     ]) expect(scan(declaration).diagnostics, declaration).toMatchObject([{ line: 2, column: 1 }]);
 });

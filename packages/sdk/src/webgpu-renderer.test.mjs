@@ -119,7 +119,7 @@ test('creates and releases a transparent base texture and default stage binding'
   );
   expect(device.createPipelineLayout.mock.calls[0][0].bindGroupLayouts).toHaveLength(4);
 
-  const defaultIndexBuffer = device.createBuffer.mock.results[1].value;
+  const defaultIndexBuffer = device.createBuffer.mock.results[2].value;
   renderer.destroy();
   expect(baseTexture.destroy).toHaveBeenCalledOnce();
   expect(defaultIndexBuffer.destroy).toHaveBeenCalledOnce();
@@ -177,6 +177,7 @@ test('binds the parameter buffer at group 1 binding 2', async () => {
     { binding: 0, resource: { buffer: renderer._sceneUniBuf } },
     { binding: 1, resource: { buffer: view } },
     { binding: 2, resource: { buffer: parameterBuffer } },
+    { binding: 3, resource: { buffer: renderer._pointerUniBuf } },
   ]);
   renderer.destroy();
 });
@@ -186,11 +187,11 @@ test('writes independent real and animation times at the Scene Uniform 8-byte of
   await renderer.init();
 
   renderer.beginFrame([0x89abcdef, 0x01234567], [127, 1], -1);
-  const write = device.queue.writeBuffer.mock.calls.at(-2);
+  const write = device.queue.writeBuffer.mock.calls.at(-3);
   expect(write[0]).toBe(renderer._sceneUniBuf);
   expect(write[1]).toBe(8);
   expect([...write[2]]).toEqual([0x89abcdef, 0x01234567, 127, 1]);
-  const playbackWrite = device.queue.writeBuffer.mock.calls.at(-1);
+  const playbackWrite = device.queue.writeBuffer.mock.calls.at(-2);
   expect(playbackWrite.slice(0, 2)).toEqual([renderer._sceneUniBuf, 24]);
   const playback = new DataView(playbackWrite[2]);
   expect(playback.getFloat32(0, true)).toBe(-1);
