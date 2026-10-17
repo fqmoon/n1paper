@@ -377,7 +377,7 @@ test('无级网格每隔 subdivisions 条细线形成一条主线，按相同倍
             const image = await renderAtZoom(zoom);
             for (let cell = 0; cell <= subdivisions * 2; cell += 1) {
                 const alpha = rgbaAt(image, width, cell * 16, 7)[3];
-                expectNearByte(alpha, cell % subdivisions === 0 ? 255 : 64, 1);
+                expectNearByte(alpha, cell % subdivisions === 0 ? 255 : 121, 1);
                 expect(rgbaAt(image, width, cell * 16 + 8, 7)).toEqual([0, 0, 0, 0]);
             }
             for (const scaledZoom of [zoom / subdivisions, zoom * subdivisions]) {

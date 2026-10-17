@@ -57,7 +57,7 @@ fn adaptive_grid_coverage(world_position: vec2f, pixel_world_size: f32) -> f32 {
     let spacing = BASE_SPACING * pow(subdivisions, level);
     let progress = log2(spacing / (16.0 * pixel_world_size)) / log2(subdivisions);
     let transition = smoothstep(0.0, 1.0, progress);
-    let minor_alpha = 0.25;
+    let minor_alpha = MINOR_ALPHA;
 
     // The fine level enters as a minor grid; suppress lines too dense to resolve.
     let fine_spacing = spacing / subdivisions;
