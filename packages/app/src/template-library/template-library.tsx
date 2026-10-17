@@ -197,10 +197,15 @@ function PreviewImage({ uuid, controller, preview, onSize, resolutionScale }: { 
     const element = area.current;
     if (!element || !onSize) return;
     const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
-      if (width > 0 && height > 0) onSize({
-        width: Math.max(1, Math.round(width * resolutionScale)),
-        height: Math.max(1, Math.round(height * resolutionScale)),
+      // Match the main Paper canvas: CSS size from the layout, render size
+      // from the same CSS-to-render-pixel scale, rounded independently per axis.
+      const cssWidth = element.clientWidth;
+      const cssHeight = element.clientHeight;
+      if (cssWidth > 0 && cssHeight > 0) onSize({
+        cssWidth,
+        cssHeight,
+        width: Math.max(1, Math.round(cssWidth * resolutionScale)),
+        height: Math.max(1, Math.round(cssHeight * resolutionScale)),
       });
     };
     const observer = new ResizeObserver(measure);

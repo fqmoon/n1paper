@@ -84,7 +84,7 @@ function expectPixel(image, x, y, expected, tolerance = 1) {
     actual.forEach((value, index) => expect(Math.abs(value - expected[index])).toBeLessThanOrEqual(tolerance));
 }
 
-async function createPaper(layers, activeLayerIndex = layers.length - 1) {
+async function createPaper(layers, activeLayerIndex = layers.length - 1, scaleX = 1, scaleY = scaleX) {
     const canvas = document.createElement('canvas');
     canvas.style.width = `${WIDTH}px`;
     canvas.style.height = `${HEIGHT}px`;
@@ -95,7 +95,7 @@ async function createPaper(layers, activeLayerIndex = layers.length - 1) {
         const material = paper.layers.items.at(-1).getBrushMaterial();
         expect(material.getShaderCompilationDiagnostics()).toEqual([]);
         expect(material.isUsingFallbackPipeline()).toBe(false);
-        const initial = await waitForImage(paper, () => paper.resize(WIDTH, HEIGHT));
+        const initial = await waitForImage(paper, () => paper.resize(Math.round(WIDTH * scaleX), Math.round(HEIGHT * scaleY)));
         return { paper, canvas, initial };
     } catch (error) {
         paper?.destroy();
@@ -123,6 +123,105 @@ function createInput(canvas, paper) {
         getEraserWidth: () => 0.01,
     });
 }
+
+// Measure visible widths in CSS px from actual GPU pixels, accounting for each
+// texel centre. A grey base isolates the ring and the much fainter glow.
+function cssProfile(image, cssWidth, cssHeight, axis) {
+    const scaleX = image.width / cssWidth;
+    const scaleY = image.height / cssHeight;
+    const scale = axis === 'x' ? scaleX : scaleY;
+    const centre = axis === 'x' ? X : Y;
+    const samples = [];
+    for (let pixel = Math.floor(centre * scale); (pixel + 0.5) / scale - centre < 60; pixel++) {
+        const x = axis === 'x' ? pixel : Math.floor(X * scaleX);
+        const y = axis === 'y' ? pixel : Math.floor(Y * scaleY);
+        samples.push({ distance: (pixel + 0.5) / scale - centre, blue: pixelAt(image, x, y)[2] });
+    }
+    const ring = samples.filter(({ blue }) => blue >= 160);
+    expect(ring.length).toBeGreaterThan(0);
+    const inner = ring[0].distance - 0.5 / scale;
+    const outer = ring.at(-1).distance + 0.5 / scale;
+    const glow = samples.filter(({ blue }) => blue >= 70).at(-1).distance;
+    return { radius: (inner + outer) / 2, thickness: outer - inner, glow };
+}
+
+function expectCssProfile(profile) {
+    expect(Math.abs(profile.radius - EXTENT)).toBeLessThanOrEqual(0.75);
+    expect(profile.thickness).toBeGreaterThanOrEqual(2);
+    expect(profile.thickness).toBeLessThanOrEqual(4.5);
+    expect(profile.glow).toBeGreaterThan(24);
+    expect(profile.glow).toBeLessThan(28);
+}
+
+test.for([[1, 1], [1.5, 1.5], [2, 2], [2, 1.5]])('CSS 圆环的半径、线厚和柔光在 backing 倍率 %j 下保持稳定', async ([scaleX, scaleY]) => {
+    const { paper, canvas } = await createPaper([
+        { shaderSource: GRAY_BASE },
+        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+    ], 1, scaleX, scaleY);
+    let input;
+    try {
+        input = createInput(canvas, paper);
+        const hovered = await waitForImage(paper, () => dispatchPointer(canvas, 'pointermove'));
+        const horizontal = cssProfile(hovered, WIDTH, HEIGHT, 'x');
+        const vertical = cssProfile(hovered, WIDTH, HEIGHT, 'y');
+        expectCssProfile(horizontal);
+        expectCssProfile(vertical);
+        for (const key of ['radius', 'thickness', 'glow']) {
+            expect(Math.abs(horizontal[key] - vertical[key])).toBeLessThanOrEqual(1);
+        }
+        // Changing the linked document views must leave all HUD pixels intact.
+        const zoomed = await waitForImage(paper, () => paper.zoomAt(3, 0.5, -0.3));
+        expect(zoomed.data).toEqual(hovered.data);
+    } finally {
+        input?.destroy();
+        paper.destroy();
+        canvas.remove();
+    }
+});
+
+test('静止 Pointer 在 backing resize 和仅 CSS resize 后保持落点、尺寸并清除缓存', async () => {
+    const { paper, canvas } = await createPaper([
+        { shaderSource: GRAY_BASE },
+        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+    ]);
+    let input;
+    try {
+        input = createInput(canvas, paper);
+        paper.animation.pause();
+        const initial = await waitForImage(paper, () => dispatchPointer(canvas, 'pointermove'));
+        const doubled = await waitForImage(paper, () => {
+            paper.resize(WIDTH * 2, HEIGHT * 2);
+            input.refreshPointer();
+        });
+        const originalProfile = cssProfile(initial, WIDTH, HEIGHT, 'x');
+        const doubledProfile = cssProfile(doubled, WIDTH, HEIGHT, 'x');
+        expectCssProfile(doubledProfile);
+        for (const key of ['radius', 'thickness', 'glow']) {
+            expect(Math.abs(originalProfile[key] - doubledProfile[key])).toBeLessThanOrEqual(1);
+        }
+        expectPixel(doubled, Math.floor((X + 60) * 2), Y * 2, GRAY);
+
+        // Keep backing and stored client pointer fixed. There is no pointermove,
+        // animation or shader change to refresh the cached HUD for this frame.
+        const cssOnly = await waitForImage(paper, () => {
+            canvas.style.width = `${WIDTH * 1.5}px`;
+            canvas.style.height = `${HEIGHT * 1.5}px`;
+            paper.resize(WIDTH * 2, HEIGHT * 2);
+            input.refreshPointer();
+        });
+        expect(cssOnly.width).toBe(doubled.width);
+        expect(cssOnly.height).toBe(doubled.height);
+        expectCssProfile(cssProfile(cssOnly, WIDTH * 1.5, HEIGHT * 1.5, 'x'));
+        expectCssProfile(cssProfile(cssOnly, WIDTH * 1.5, HEIGHT * 1.5, 'y'));
+        // The old rendered position now lies far outside the glow.
+        expectPixel(cssOnly, (X + EXTENT) * 2, Y * 2, GRAY);
+        expect(paper.animation.getTime()).toBe(0);
+    } finally {
+        input?.destroy();
+        paper.destroy();
+        canvas.remove();
+    }
+});
 
 test('Hover 时绘制发光空心圆环，未覆盖像素保留已知下层画面', async () => {
     const { paper, canvas, initial } = await createPaper([
@@ -226,9 +325,9 @@ test('真实 CanvasInput：鼠标与笔 Hover 颜色几何一致，笔侧键与 
     }
 });
 
-test('真实三层默认 Paper 与 CanvasInput：Hover → 接触隐藏 → 恢复 → 离开清除，暂停与零帧率仍刷新', async () => {
+test.for([1, 1.5, 2])('真实三层默认 Paper 与 CanvasInput：%s 倍 Hover → 接触隐藏 → 恢复 → 离开清除，暂停与零帧率仍刷新', async (scale) => {
     const options = newPaperOptions();
-    const { paper, canvas, initial } = await createPaper(options.layers, options.activeLayerIndex);
+    const { paper, canvas, initial } = await createPaper(options.layers, options.activeLayerIndex, scale);
     let input;
     try {
         expect(paper.layers.items).toHaveLength(3);
@@ -238,7 +337,7 @@ test('真实三层默认 Paper 与 CanvasInput：Hover → 接触隐藏 → 恢�
             paper.animation.pause();
             dispatchPointer(canvas, 'pointermove', { pointerType: 'pen', buttons: 0 });
         });
-        expect(pixelAt(hovering, X + EXTENT, Y)[2]).toBeGreaterThan(180);
+        expect(pixelAt(hovering, Math.floor((X + EXTENT) * scale), Math.floor(Y * scale))[2]).toBeGreaterThan(180);
         expect(paper.animation.getTime()).toBe(0);
 
         // Pen tip contact ends Hover; no pointerdown is dispatched, so no stroke or
@@ -264,9 +363,10 @@ test('真实三层默认 Paper 与 CanvasInput：Hover → 接触隐藏 → 恢�
             paper.animation.resume();
             dispatchPointer(canvas, 'pointermove', { pointerType: 'pen', x: 60, y: 40 });
         });
-        expect(pixelAt(moved, 60 + EXTENT, 40)[2]).toBeGreaterThan(180);
+        expect(pixelAt(moved, Math.floor((60 + EXTENT) * scale), Math.floor(40 * scale))[2]).toBeGreaterThan(180);
         // The previous ring position is cleared instead of keeping a stale glow.
-        expectPixel(moved, X + EXTENT, Y, pixelAt(initial, X + EXTENT, Y));
+        expectPixel(moved, Math.floor((X + EXTENT) * scale), Math.floor(Y * scale),
+            pixelAt(initial, Math.floor((X + EXTENT) * scale), Math.floor(Y * scale)));
         expect(paper.animation.getTime()).toBe(0);
     } finally {
         input?.destroy();

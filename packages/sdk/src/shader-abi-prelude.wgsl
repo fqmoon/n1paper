@@ -41,6 +41,8 @@ struct N1Viewer {
 
 struct N1InternalSceneUniforms {
     resolution: vec2f,
+    // Canvas CSS display size in CSS px; equals resolution when no layout size is available.
+    css_resolution: vec2f,
     real_time: vec2<u32>,
     animation_time: vec2<u32>,
     animation_rate: f32,
@@ -192,6 +194,7 @@ fn n1_stroke_erased_at(stroke: N1Stroke) -> u32 {
 fn n1_draw_bounds() -> N1Bounds { return N1Bounds(n1_internal_draw_bounds.xy, n1_internal_draw_bounds.zw); }
 fn n1_timeline_position() -> u32 { return n1_internal_timeline_position; }
 fn n1_resolution() -> vec2f { return n1_internal_scene.resolution; }
+fn n1_css_resolution() -> vec2f { return n1_internal_scene.css_resolution; }
 fn n1_real_time() -> vec2<u32> { return n1_internal_scene.real_time; }
 fn n1_animation_time() -> vec2<u32> { return n1_internal_scene.animation_time; }
 fn n1_viewer() -> N1Viewer {

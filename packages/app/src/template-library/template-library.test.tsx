@@ -471,9 +471,9 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   expect(create).toHaveBeenCalledOnce();
   expect(configure).not.toHaveBeenCalled();
   const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-template-uuid="strokes"] canvas')!;
-  const area = previewCanvas.parentElement!.getBoundingClientRect();
-  expect(paper.canvas.width).toBe(Math.round(area.width * 1.25));
-  expect(paper.canvas.height).toBe(Math.round(area.height * 1.25));
+  const area = previewCanvas.parentElement!;
+  expect(paper.canvas.width).toBe(Math.max(1, Math.round(area.clientWidth * 1.25)));
+  expect(paper.canvas.height).toBe(Math.max(1, Math.round(area.clientHeight * 1.25)));
   expect(previewCanvas.width).toBe(paper.canvas.width);
   expect(previewCanvas.height).toBe(paper.canvas.height);
   render(false);
@@ -491,6 +491,57 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
 });
 
 
+test.for([1, 1.5, 2])('真实预览 Shader 尺寸探针：%s 倍时 CSS 与渲染两组尺寸分别来自显示面积和倍率', async (scale) => {
+  const { N1Paper } = await import('n1paper');
+  const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
+  const create = vi.spyOn(N1Paper, 'create');
+  // Quadrants: top-left render width, top-right render height, bottom-left CSS
+  // width, bottom-right CSS height. Each channel pair is an exact 16-bit value.
+  const probe = `@fragment fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let size = n1_resolution();
+  let css = n1_css_resolution();
+  let right = position.x >= size.x * 0.5;
+  let bottom = position.y >= size.y * 0.5;
+  let x = select(size.x, css.x, bottom);
+  let y = select(size.y, css.y, bottom);
+  let value = u32(select(x, y, right));
+  return vec4f(f32(value & 255u) / 255.0, f32(value >> 8u) / 255.0, 0.0, 1.0);
+}`;
+  const value = { ...templates[0], shaderApiVersion: 14, shaderSource: probe };
+  const container = document.createElement('div');
+  document.body.append(container);
+  act(() => {
+    root = createRoot(container);
+    root.render(<OverlayStackProvider><ShaderTemplateLibraryDialog open onOpenChange={() => {}} templates={[value]} wasmUrl={wasmUrl} resolutionScale={scale} onApply={() => {}} /></OverlayStackProvider>);
+  });
+  await page.getByRole('heading', { name: '模板库', exact: true }).hover();
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  const paper = await create.mock.results[0].value;
+  const card = document.querySelector<HTMLElement>('[data-template-uuid="system-1"]')!;
+  const area = card.querySelector('canvas')!.parentElement!;
+  const cssWidth = area.clientWidth;
+  const cssHeight = area.clientHeight;
+  const renderWidth = Math.max(1, Math.round(cssWidth * scale));
+  const renderHeight = Math.max(1, Math.round(cssHeight * scale));
+  const sample = (fx: number, fy: number) => {
+    const canvas = card.querySelector('canvas')!;
+    const data = canvas.getContext('2d')!.getImageData(Math.floor(canvas.width * fx), Math.floor(canvas.height * fy), 1, 1).data;
+    return data[0] + data[1] * 256;
+  };
+  await vi.waitFor(() => {
+    expect(sample(0.25, 0.25)).toBe(renderWidth);
+    expect(sample(0.75, 0.25)).toBe(renderHeight);
+    expect(sample(0.25, 0.75)).toBe(cssWidth);
+    expect(sample(0.75, 0.75)).toBe(cssHeight);
+  });
+  expect(paper.canvas.width).toBe(renderWidth);
+  expect(paper.canvas.height).toBe(renderHeight);
+  expect(paper.canvas.clientWidth).toBe(cssWidth);
+  expect(paper.canvas.clientHeight).toBe(cssHeight);
+  expect(paper.canvas.parentElement?.style.width).toBe(`${cssWidth}px`);
+  expect(paper.canvas.parentElement?.style.height).toBe(`${cssHeight}px`);
+});
+
 test('预览尺寸跟随实际布局与宿主设置倍率，bitmap 的尺寸不影响卡片布局', async () => {
   vi.stubGlobal('devicePixelRatio', 2);
   const onPreviewSize = vi.fn();
@@ -498,8 +549,14 @@ test('预览尺寸跟随实际布局与宿主设置倍率，bitmap 的尺寸不�
   renderLibrary({ onPreviewSize, resolutionScale });
   const area = document.querySelector<HTMLCanvasElement>('[data-template-uuid="user-1"] canvas')!.parentElement!;
   const expectedSize = () => {
-    const { width, height } = area.getBoundingClientRect();
-    return { width: Math.round(width * resolutionScale), height: Math.round(height * resolutionScale) };
+    const cssWidth = area.clientWidth;
+    const cssHeight = area.clientHeight;
+    return {
+      cssWidth,
+      cssHeight,
+      width: Math.max(1, Math.round(cssWidth * resolutionScale)),
+      height: Math.max(1, Math.round(cssHeight * resolutionScale)),
+    };
   };
   expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
   const original = area.getBoundingClientRect();

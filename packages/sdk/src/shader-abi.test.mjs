@@ -71,6 +71,23 @@ test('compatible v13 source composes against the v14 runtime and exposes the poi
     expect(composed.source.indexOf('struct N1Pointer')).toBeLessThan(composed.source.indexOf('@fragment fn n1_fragment_main'));
 });
 
+test('v14 runtime exposes the CSS display size next to the render resolution', () => {
+    const composed = composeShaderModule(
+        '@fragment fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {\n'
+        + '    return vec4f(n1_css_resolution() / n1_resolution(), 0.0, 1.0);\n}',
+        SHADER_API_VERSION,
+    );
+    expect(composed.source).toContain('fn n1_css_resolution() -> vec2f { return n1_internal_scene.css_resolution; }');
+    expect(composed.source).toContain('fn n1_resolution() -> vec2f { return n1_internal_scene.resolution; }');
+
+    // Render and CSS resolutions are adjacent, followed by timing and playback fields.
+    const sceneStart = composed.source.indexOf('struct N1InternalSceneUniforms {');
+    const scene = composed.source.slice(sceneStart, composed.source.indexOf('\n};', sceneStart));
+    expect([...scene.matchAll(/^ {4}([A-Za-z_]\w*):/gm)].map((match) => match[1]))
+        .toEqual(['resolution', 'css_resolution', 'real_time', 'animation_time', 'animation_rate', '_padding']);
+    expect(sceneStart).toBeLessThan(composed.source.indexOf('@fragment fn n1_fragment_main'));
+});
+
 test('built-ins reject old signatures, wrong types, attributes and unsafe seconds', () => {
     for (const declaration of [
         'n1_animation_continuous 1', 'n1_animation_continuous bool 1', 'n1_animation_continuous f32 true',

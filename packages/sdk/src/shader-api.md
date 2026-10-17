@@ -22,7 +22,13 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 ## 像素、UV 与文稿坐标
 
-入口参数 `position.xy` 是渲染目标的像素坐标，原点在左上角，X 向右、Y 向下。`n1_resolution()` 返回像素宽高，UV 可用 `position.xy / n1_resolution()` 得到。
+Shader 会遇到三种尺寸空间：
+
+- **渲染像素**：渲染目标的实际像素尺寸，由 `n1_resolution()` 返回。入口参数 `position.xy` 与 `n1_pointer().position` 都使用这个空间，原点在左上角，X 向右、Y 向下。
+- **CSS 像素**：画布在页面中显示的尺寸，由 `n1_css_resolution()` 返回，同样按 X/Y 排列。两者的比例由渲染倍率决定；画布没有可用布局尺寸时（例如尚未挂载到页面），CSS 尺寸与渲染尺寸相同，按 1:1 处理。
+- **文稿坐标（world space）**：笔画位置与半径使用这个空间，由 `n1_viewer()` 描述。
+
+UV 可用 `position.xy / n1_resolution()` 得到。
 
 笔画位置与半径使用 world-space 坐标。`n1_viewer()` 的 `x`、`y` 是视图原点，`zoom` 是缩放倍率。像素坐标换算为文稿坐标：
 
@@ -34,7 +40,19 @@ let world_position = position.xy / vec2f(resolution.x, -resolution.x)
 let pixel_size = 1.0 / (resolution.x * viewer.zoom);
 ```
 
-X 和 Y 都按画面宽度归一化；world Y 向上。`pixel_size` 是一个渲染像素对应的 world-space 长度。使用 world-space 尺寸的图形随文稿缩放；使用 `pixel_size` 设置宽度，可以维持固定的屏幕像素宽度。
+X 和 Y 都按画面宽度归一化；world Y 向上。`pixel_size` 是一个渲染像素对应的 world-space 长度。使用 world-space 尺寸的图形随文稿缩放；使用 `pixel_size` 设置宽度，可以维持固定的渲染像素宽度，但会随渲染倍率变化。
+
+### 使用 CSS 像素保持显示尺寸
+
+希望图形在页面上的显示大小稳定时，改用 CSS 像素。渲染像素与 CSS 像素的比例可能在两轴上不同，因此先把偏移按轴分别换算，再求长度：
+
+```wgsl
+let delta_css = (position.xy - n1_pointer().position)
+    * n1_css_resolution() / n1_resolution();
+let distance_css = length(delta_css);
+```
+
+反向换算（CSS 像素换算为渲染像素）使用 `n1_resolution() / n1_css_resolution()`。半径、线条厚度、柔化范围都应在同一个空间内计算，否则图形会随渲染倍率变形。画布布局变化并完成尺寸更新后，新尺寸才对 Shader 可见。
 
 ## 颜色与叠加
 
@@ -338,6 +356,7 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 | 函数 | 返回值与用途 |
 | --- | --- |
 | `n1_resolution()` | `vec2f`，渲染目标像素宽高 |
+| `n1_css_resolution()` | `vec2f`，画布 CSS 像素宽高；无布局尺寸时与 `n1_resolution()` 相同 |
 | `n1_viewer()` | `N1Viewer`，文稿视图原点与缩放 |
 | `n1_pointer()` | `N1Pointer`，当前 Pointer 快照（像素坐标、设备、按钮、flags） |
 | `n1_layer_is_active()` | `bool`，当前图层是否为激活图层 |

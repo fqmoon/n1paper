@@ -3,7 +3,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import type { PaperEvent, PaperEventListener } from 'n1paper';
-import { TemplatePreviewController, type PreviewPaper } from './preview-controller';
+import { TemplatePreviewController, type PreviewPaper, type PreviewSize } from './preview-controller';
 import type { ShaderTemplate } from './types';
 
 const sessions: TemplatePreviewController[] = [];
@@ -71,8 +71,8 @@ function mockPaper() {
   return { paper, material, emit, images, captureImage, listeners };
 }
 
-function session(factory: (canvas: HTMLCanvasElement) => Promise<PreviewPaper>) {
-  const controller = new TemplatePreviewController(factory, { width: 278, height: 166 }, vi.fn());
+function session(factory: (canvas: HTMLCanvasElement) => Promise<PreviewPaper>, size: PreviewSize = { width: 278, height: 166, cssWidth: 222, cssHeight: 133 }) {
+  const controller = new TemplatePreviewController(factory, size, vi.fn());
   sessions.push(controller);
   return controller;
 }
@@ -84,7 +84,7 @@ async function ready(controller: TemplatePreviewController, value: ShaderTemplat
 
 test('单 Paper 串行生成，相同源码直接取现存帧，rename 保留 bitmap，删除/更新释放', async () => {
   const mock = mockPaper();
-  const create = vi.fn(async () => mock.paper);
+  const create = vi.fn(async (_canvas: HTMLCanvasElement) => mock.paper);
   const controller = session(create);
   const a = template('a', 'shared');
   const b = template('b', 'shared');
@@ -95,6 +95,12 @@ test('单 Paper 串行生成，相同源码直接取现存帧，rename 保留 bi
   expect(mock.paper.animation.setFrameRate).toHaveBeenCalledWith(Infinity);
   expect(mock.paper.animation.pause).toHaveBeenCalled();
   expect(mock.paper.resize).toHaveBeenCalledWith(278, 166);
+  // The offscreen host keeps the CSS size while backing/Paper use render pixels.
+  const canvas = create.mock.calls[0][0];
+  expect(canvas.width).toBe(278);
+  expect(canvas.height).toBe(166);
+  expect(canvas.parentElement?.style.width).toBe('222px');
+  expect(canvas.parentElement?.style.height).toBe('133px');
   expect(mock.paper.requestRender).toHaveBeenCalledOnce();
   expect(first.bitmap).not.toBe(second.bitmap);
   controller.sync([{ ...a, name: 'renamed' }, b]);
@@ -107,6 +113,22 @@ test('单 Paper 串行生成，相同源码直接取现存帧，rename 保留 bi
   controller.dispose();
   expect(mock.paper.destroy).toHaveBeenCalledOnce();
   mock.images.forEach((image) => expect(image.close).toHaveBeenCalledOnce());
+});
+
+test('倍率不为 1 时离屏宿主按 CSS 尺寸布局，backing 与 Paper resize 使用渲染尺寸', async () => {
+  const mock = mockPaper();
+  const create = vi.fn(async (_canvas: HTMLCanvasElement) => mock.paper);
+  const controller = session(create, { width: 417, height: 249, cssWidth: 278, cssHeight: 166 });
+  const a = template('a');
+  controller.sync([a]);
+  await ready(controller, a);
+  const canvas = create.mock.calls[0][0];
+  expect(mock.paper.resize).toHaveBeenCalledWith(417, 249);
+  expect(canvas.width).toBe(417);
+  expect(canvas.height).toBe(249);
+  expect(canvas.style.width).toBe('100%');
+  expect(canvas.parentElement?.style.width).toBe('278px');
+  expect(canvas.parentElement?.style.height).toBe('166px');
 });
 
 test('截图进行中内容 A → B → A，不提交旧 A，迟到 bitmap 关闭', async () => {

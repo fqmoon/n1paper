@@ -14,6 +14,13 @@ let encoder;
 let canvas;
 let resolveDeviceLost;
 
+/** Scene Uniform writes captured for one byte offset, as plain arrays. */
+function sceneWrites(renderer, offset) {
+  return device.queue.writeBuffer.mock.calls
+    .filter(([buffer, writeOffset]) => buffer === renderer._sceneUniBuf && writeOffset === offset)
+    .map(([, , data]) => [...data]);
+}
+
 function createRenderer(onDeviceLost) {
   const lost = new Promise((resolve) => { resolveDeviceLost = resolve; });
   texture = { createView: vi.fn(() => ({})) };
@@ -182,21 +189,114 @@ test('binds the parameter buffer at group 1 binding 2', async () => {
   renderer.destroy();
 });
 
-test('writes independent real and animation times at the Scene Uniform 8-byte offset', async () => {
+test('writes independent real and animation times at the Scene Uniform 16-byte offset', async () => {
   const renderer = createRenderer();
   await renderer.init();
 
   renderer.beginFrame([0x89abcdef, 0x01234567], [127, 1], -1);
   const write = device.queue.writeBuffer.mock.calls.at(-3);
   expect(write[0]).toBe(renderer._sceneUniBuf);
-  expect(write[1]).toBe(8);
+  expect(write[1]).toBe(16);
   expect([...write[2]]).toEqual([0x89abcdef, 0x01234567, 127, 1]);
   const playbackWrite = device.queue.writeBuffer.mock.calls.at(-2);
-  expect(playbackWrite.slice(0, 2)).toEqual([renderer._sceneUniBuf, 24]);
+  expect(playbackWrite.slice(0, 2)).toEqual([renderer._sceneUniBuf, 32]);
   const playback = new DataView(playbackWrite[2]);
   expect(playback.getFloat32(0, true)).toBe(-1);
   expect(playback.getUint32(4, true)).toBe(0);
   renderer.endFrame();
+  renderer.destroy();
+});
+
+test('allocates a 48-byte Scene Uniform with adjacent render and CSS sizes at offsets 0 and 8', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  const sceneAllocation = device.createBuffer.mock.calls.find(([descriptor]) => descriptor.label === 'rendererSceneUniform');
+  expect(sceneAllocation[0]).toEqual({
+    label: 'rendererSceneUniform',
+    size: 48,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+  // A canvas without layout size keeps the initial CSS size positive and 1:1 with the backing size.
+  expect(sceneWrites(renderer, 8)).toEqual([[100, 100]]);
+
+  // Detached canvas: the whole pair falls back to the new backing size.
+  renderer.resize(64, 48);
+  expect(sceneWrites(renderer, 0)).toEqual([[64, 48]]);
+  expect(sceneWrites(renderer, 8).at(-1)).toEqual([64, 48]);
+
+  // Sampled after the backing size is set, so the layout size wins when both axes are valid.
+  canvas.clientWidth = 320;
+  canvas.clientHeight = 160;
+  renderer.resize(64, 48);
+  expect(sceneWrites(renderer, 8).at(-1)).toEqual([320, 160]);
+
+  // Only the CSS size changed: resize still refreshes it instead of deduplicating by backing size.
+  canvas.clientWidth = 200;
+  canvas.clientHeight = 100;
+  renderer.resize(64, 48);
+  expect(sceneWrites(renderer, 0).at(-1)).toEqual([64, 48]);
+  expect(sceneWrites(renderer, 8).at(-1)).toEqual([200, 100]);
+  renderer.destroy();
+});
+
+test('samples the CSS display size after the backing size is applied', async () => {
+  const renderer = createRenderer();
+  // A canvas without explicit CSS size reports its intrinsic backing size, so a getter that
+  // follows width/height makes the sampling order observable: reading before assignment
+  // would report the previous 100x100.
+  Object.defineProperty(canvas, 'clientWidth', { configurable: true, get() { return this.width; } });
+  Object.defineProperty(canvas, 'clientHeight', { configurable: true, get() { return this.height; } });
+  await renderer.init();
+
+  renderer.resize(64, 48);
+  expect(canvas.width).toBe(64);
+  expect(canvas.height).toBe(48);
+  expect(sceneWrites(renderer, 8).at(-1)).toEqual([64, 48]);
+
+  renderer.resize(128, 96);
+  expect(sceneWrites(renderer, 8).at(-1)).toEqual([128, 96]);
+  renderer.destroy();
+});
+
+test('falls back to the backing pair when either CSS dimension is unusable', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+
+  const cases = [
+    [0, 160, [64, 48]],
+    [320, 0, [64, 48]],
+    [Number.NaN, 160, [64, 48]],
+    [320, Number.POSITIVE_INFINITY, [64, 48]],
+    [320, 160, [320, 160]],
+  ];
+  for (const [clientWidth, clientHeight, expected] of cases) {
+    canvas.clientWidth = clientWidth;
+    canvas.clientHeight = clientHeight;
+    renderer.resize(64, 48);
+    expect(sceneWrites(renderer, 8).at(-1), `${clientWidth}x${clientHeight}`).toEqual(expected);
+  }
+
+  // A zero-sized backing pair still produces a positive finite CSS size.
+  canvas.clientWidth = 0;
+  canvas.clientHeight = 0;
+  renderer.resize(0, 0);
+  expect(sceneWrites(renderer, 8).at(-1)).toEqual([1, 1]);
+  renderer.destroy();
+});
+
+test('uploads adjacent render and CSS sizes before the timing and playback fields', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  device.queue.writeBuffer.mockClear();
+
+  renderer.resize(64, 48);
+  renderer.beginFrame([1, 2], [3, 4], 0.5);
+  renderer.endFrame();
+
+  const writes = device.queue.writeBuffer.mock.calls.filter(([buffer]) => buffer === renderer._sceneUniBuf);
+  expect(writes.map(([, offset]) => offset)).toEqual([0, 8, 16, 32]);
+  expect(writes.map(([, , data]) => data.byteLength)).toEqual([8, 8, 16, 8]);
   renderer.destroy();
 });
 

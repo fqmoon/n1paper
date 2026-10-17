@@ -19,8 +19,11 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let hovering = (pointer.flags & N1_POINTER_HOVER) != 0u;
 
     if (n1_param_pointer() && hovering) {
+        // Radius, ring coverage and glow are all measured in CSS px.
         let radius = n1_param_pointer_radius();
-        let distance = length(position.xy - pointer.position);
+        let delta_css = (position.xy - pointer.position)
+            * n1_css_resolution() / n1_resolution();
+        let distance = length(delta_css);
         let color = n1_param_pointer_color();
         let glow = exp(-distance * distance / (radius * radius * 0.85));
         result = hud_over(result, color.rgb, color.a * glow * 0.30);

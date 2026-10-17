@@ -6,7 +6,14 @@ import type { ShaderTemplate } from './types';
 import { populatePreviewStrokes } from './preview-strokes';
 
 export type PreviewPaper = Pick<N1Paper, 'layers' | 'resize' | 'animation' | 'beginStroke' | 'addStrokePoint' | 'endStroke' | 'requestRender' | 'captureImage' | 'addEventListener' | 'removeEventListener' | 'destroy'>;
-export interface PreviewSize { readonly width: number; readonly height: number; }
+export interface PreviewSize {
+  /** Render-target pixels: Canvas backing size and Paper resize input. */
+  readonly width: number;
+  readonly height: number;
+  /** CSS px: the display area the preview canvas is laid out in. */
+  readonly cssWidth: number;
+  readonly cssHeight: number;
+}
 
 export type PreviewPaperFactory = (canvas: HTMLCanvasElement) => Promise<PreviewPaper>;
 
@@ -49,7 +56,9 @@ export class TemplatePreviewController {
     canvas.height = size.height;
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
     this.host.setAttribute('aria-hidden', 'true');
-    this.host.style.cssText = `position:fixed;left:-10000px;top:0;width:${size.width}px;height:${size.height}px;visibility:hidden;pointer-events:none`;
+    // The hidden host mirrors the card's CSS layout; only the Canvas backing
+    // and Paper use render pixels, so both sizes must stay separate.
+    this.host.style.cssText = `position:fixed;left:-10000px;top:0;width:${size.cssWidth}px;height:${size.cssHeight}px;visibility:hidden;pointer-events:none`;
     this.host.append(canvas);
     document.body.append(this.host);
     window.addEventListener('blur', this.blur);

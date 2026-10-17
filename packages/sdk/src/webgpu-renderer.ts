@@ -11,6 +11,27 @@ import type { N1PointerState } from './pointer-state.js';
 /** Allocated size of the shared pointer uniform; only the first 24 bytes are read by WGSL. */
 const POINTER_UNIFORM_SIZE = 32;
 
+/** Allocated size of the shared Scene Uniform; render and CSS sizes occupy the first 16 bytes. */
+const SCENE_UNIFORM_SIZE = 48;
+const SCENE_UNIFORM_CSS_RESOLUTION_OFFSET = 8;
+
+function positiveDimension(value: number): number {
+    return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+/**
+ * CSS display size sampled from the canvas layout. Falls back to the backing size
+ * as a whole pair, so a Shader conversion never divides by zero or NaN.
+ */
+function cssDisplayResolution(canvas: HTMLCanvasElement, width: number, height: number): [number, number] {
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
+    if (Number.isFinite(cssWidth) && Number.isFinite(cssHeight) && cssWidth > 0 && cssHeight > 0) {
+        return [cssWidth, cssHeight];
+    }
+    return [positiveDimension(width), positiveDimension(height)];
+}
+
 /** Stable SDK diagnostics for a GPU device loss. */
 export interface DeviceLostInfo {
     reason: GPUDeviceLostReason;
@@ -291,9 +312,12 @@ export class WebGPURenderer {
         });
 
         this._sceneUniBuf = this.device.createBuffer({
-            size: 32,
+            label: 'rendererSceneUniform',
+            size: SCENE_UNIFORM_SIZE,
             usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
+        // Positive initial CSS size covers canvases whose first resize is skipped by a collapsed layout.
+        this._uploadCssResolution(this.canvas.width, this.canvas.height);
         // Shared by every Layer bind group; contents are refreshed once per rendered frame.
         this._pointerUniBuf = this.device.createBuffer({
             label: 'rendererPointerUniform',
@@ -484,6 +508,14 @@ export class WebGPURenderer {
         console.log(`set uniform resolution=${width},${height}`);
         const resolution = new Float32Array([width, height]);
         this.device.queue.writeBuffer(this._sceneUniBuf, 0, resolution);
+        // Sampled after the backing size is set, so a canvas without CSS size reports the new size.
+        this._uploadCssResolution(width, height);
+    }
+
+    /** Uploads the canvas CSS display size; layout changes arrive through resize(). */
+    private _uploadCssResolution(backingWidth: number, backingHeight: number): void {
+        const css = cssDisplayResolution(this.canvas, backingWidth, backingHeight);
+        this.device.queue.writeBuffer(this._sceneUniBuf, SCENE_UNIFORM_CSS_RESOLUTION_OFFSET, new Float32Array(css));
     }
 
     private cancelCaptures(error: Error): void {
@@ -569,12 +601,12 @@ export class WebGPURenderer {
             throw new Error('A render frame is already active');
         }
         const encoder = this.device.createCommandEncoder();
-        this.device.queue.writeBuffer(this._sceneUniBuf, 8, new Uint32Array([...realTime, ...animationTime]));
+        this.device.queue.writeBuffer(this._sceneUniBuf, 16, new Uint32Array([...realTime, ...animationTime]));
         const playback = new ArrayBuffer(8);
         const playbackView = new DataView(playback);
         playbackView.setFloat32(0, animationRate, true);
         playbackView.setUint32(4, 0, true);
-        this.device.queue.writeBuffer(this._sceneUniBuf, 24, playback);
+        this.device.queue.writeBuffer(this._sceneUniBuf, 32, playback);
         // One upload per frame; x/y are f32 and the three status fields stay exact u32.
         const pointer = new ArrayBuffer(POINTER_UNIFORM_SIZE);
         const pointerView = new DataView(pointer);
