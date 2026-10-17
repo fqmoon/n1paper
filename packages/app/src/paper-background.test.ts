@@ -7,15 +7,17 @@ import {
   newPaperOptions,
   PAPER_BACKGROUND_SHADER_SOURCE,
 } from './paper-background';
+import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 
-test('新 Paper 描述为网格背景层加默认笔刷层，并选中笔刷层', () => {
+test('新 Paper 描述为网格背景、默认笔刷和顶层 HUD，并选中笔刷层', () => {
   const options = newPaperOptions();
 
-  expect(options.layers).toHaveLength(2);
+  expect(options.layers).toHaveLength(3);
   expect(options.layers?.[0]).toEqual({
     shaderSource: PAPER_BACKGROUND_SHADER_SOURCE,
   });
   expect(options.layers?.[1]).toEqual({});
+  expect(options.layers?.[2]).toEqual({ shaderSource: PAPER_HUD_SHADER_SOURCE });
   expect(options.activeLayerIndex).toBe(1);
 });
 
@@ -49,5 +51,5 @@ test('每次返回独立的描述，调用方修改不会影响下一次新建',
   const first = newPaperOptions();
   first.layers = [{ shaderSource: 'caller-owned shader' }];
 
-  expect(newPaperOptions().layers).toHaveLength(2);
+  expect(newPaperOptions().layers).toHaveLength(3);
 });

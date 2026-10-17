@@ -11,6 +11,7 @@ import {
   rgbaAt,
 } from '../../sdk/src/test-support/render-harness.mjs';
 import { newPaperOptions, PAPER_BACKGROUND_SHADER_SOURCE } from './paper-background';
+import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 
 const GRAY_STAGE = `
 @fragment
@@ -34,7 +35,7 @@ function writeContinuous(harness, enabled) {
     harness.device.queue.writeBuffer(harness.parameterBuffer, 32, new Uint32Array([Number(enabled)]));
 }
 
-test('真实 Paper 默认使用二级网格，导入保留颜色、细分数和无级开关', async () => {
+test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD 参数且不补层', async () => {
     const canvas = document.createElement('canvas');
     canvas.style.width = '1000px';
     canvas.style.height = '20px';
@@ -42,6 +43,21 @@ test('真实 Paper 默认使用二级网格，导入保留颜色、细分数和�
     let paper;
     try {
         paper = await N1Paper.create({ canvas, wasmUrl, ...newPaperOptions() });
+        const expectFreshLayers = () => {
+            expect(paper.layers.items).toHaveLength(3);
+            expect(paper.layers.active).toBe(paper.layers.items[1]);
+            expect(paper.layers.items.map((layer) => layer.getBrushMaterial().getShaderSource()))
+                .toEqual([PAPER_BACKGROUND_SHADER_SOURCE, DEFAULT_WGSL_SOURCE, PAPER_HUD_SHADER_SOURCE]);
+            const hud = paper.layers.items[2].getBrushMaterial();
+            expect(hud.getShaderCompilationDiagnostics()).toEqual([]);
+            expect(hud.isUsingFallbackPipeline()).toBe(false);
+            expect(hud.getParameterValues()).toEqual({
+                n1_param_pointer: true,
+                n1_param_pointer_radius: 20,
+                n1_param_pointer_color: '#1AC7FFB3',
+            });
+        };
+        expectFreshLayers();
         paper.resize(1000, 20);
         const material = paper.layers.items[0].getBrushMaterial();
         // The grid default colour itself carries the old 0.095 look as its alpha.
@@ -92,11 +108,21 @@ test('真实 Paper 默认使用二级网格，导入保留颜色、细分数和�
         material.setParameter('n1_param_subdivisions', 5);
         material.setParameter('n1_param_continuous', true);
         const savedSample = await renderSample();
+        const hud = paper.layers.items[2].getBrushMaterial();
+        hud.setParameter('n1_param_pointer', false);
+        hud.setParameter('n1_param_pointer_radius', 40);
+        hud.setParameter('n1_param_pointer_color', '#FF800080');
         const saved = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());
+        expectFreshLayers();
         expect(paper.layers.items[0].getBrushMaterial().getParameterValues())
             .toEqual(GRID_DEFAULT_VALUES);
         await paper.importPaperFile(saved);
+        expect(paper.layers.items).toHaveLength(3);
+        expect(paper.layers.active).toBe(paper.layers.items[1]);
+        expect(paper.layers.items[2].getBrushMaterial().getShaderSource()).toBe(PAPER_HUD_SHADER_SOURCE);
+        expect(paper.layers.items[2].getBrushMaterial().getParameterValues())
+            .toEqual({ n1_param_pointer: false, n1_param_pointer_radius: 40, n1_param_pointer_color: '#FF800080' });
         const restoredMaterial = paper.layers.items[0].getBrushMaterial();
         expect(restoredMaterial.getParameterValues())
             .toEqual({ n1_param_color: '#FF0000FF', n1_param_subdivisions: 5, n1_param_continuous: true });
@@ -105,6 +131,17 @@ test('真实 Paper 默认使用二级网格，导入保留颜色、细分数和�
         // Removing the major line's 0.095 fold makes a fully opaque colour much stronger.
         const restored = await renderSample();
         [178, 0, 0, 178].forEach((value, index) => expectNearByte(restored[index], value, 1));
+
+        // Import is authoritative: an existing two-Layer Paper receives no HUD.
+        await paper.newPaper({ layers: [{ shaderSource: PAPER_BACKGROUND_SHADER_SOURCE }, {}], activeLayerIndex: 1 });
+        const oldPaper = paper.exportPaperFile();
+        await paper.newPaper(newPaperOptions());
+        expectFreshLayers();
+        await paper.importPaperFile(oldPaper);
+        expect(paper.layers.items).toHaveLength(2);
+        expect(paper.layers.active).toBe(paper.layers.items[1]);
+        expect(paper.layers.items.map((layer) => layer.getBrushMaterial().getShaderSource()))
+            .toEqual([PAPER_BACKGROUND_SHADER_SOURCE, DEFAULT_WGSL_SOURCE]);
     } finally {
         paper?.destroy();
         canvas.remove();

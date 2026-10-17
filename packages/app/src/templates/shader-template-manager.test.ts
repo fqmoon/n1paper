@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 
 import {
     GRID_PAPER_SHADER_TEMPLATE_UUID,
+    HUD_SHADER_TEMPLATE_UUID,
     ShaderTemplateReadOnlyError,
     type ShaderTemplate,
     type ShaderTemplateRecord,
@@ -87,6 +88,10 @@ test('lists built-in templates in catalogue order before user initialization', (
         ...SYSTEM_SHADER_TEMPLATES[1],
         source: 'system',
     });
+    expect(manager.getTemplate(HUD_SHADER_TEMPLATE_UUID)).toEqual({
+        ...SYSTEM_SHADER_TEMPLATES[2],
+        source: 'system',
+    });
 });
 
 test('keeps systems visible when initialization fails and rejects the error', async () => {
@@ -166,15 +171,15 @@ test('manager owns system protection and UUID conflict checks', async () => {
         .rejects.toThrow(/already exists/);
 });
 
-test('protects the built-in grid paper template as read-only', async () => {
+test.each([GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID])('protects the built-in template %s as read-only', async (uuid) => {
     const manager = new ShaderTemplateManager({
         userStore: new UserShaderTemplateStore({ persistence: persistence() }),
     });
     await manager.initialize();
 
-    await expect(manager.renameTemplate(GRID_PAPER_SHADER_TEMPLATE_UUID, 'Changed'))
+    await expect(manager.renameTemplate(uuid, 'Changed'))
         .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
-    await expect(manager.deleteTemplate(GRID_PAPER_SHADER_TEMPLATE_UUID))
+    await expect(manager.deleteTemplate(uuid))
         .rejects.toBeInstanceOf(ShaderTemplateReadOnlyError);
 });
 
