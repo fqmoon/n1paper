@@ -138,6 +138,73 @@ test('keeps nested delete confirmation above the library and physically interact
   expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
 });
 
+for (const action of ['重命名', '删除']) {
+  test(`${action} 子弹窗遮罩阻挡模板库点击，关闭后恢复交互`, async () => {
+    const onOpenChange = vi.fn();
+    const onApply = vi.fn();
+    const onRenameTemplate = vi.fn();
+    const onDeleteTemplate = vi.fn();
+    const container = document.createElement('div');
+    document.body.append(container);
+    act(() => {
+      root = createRoot(container);
+      root.render(
+        <OverlayStackProvider>
+          <ShaderTemplateLibraryDialog open onOpenChange={onOpenChange} templates={templates} onApply={onApply} onRenameTemplate={onRenameTemplate} onDeleteTemplate={onDeleteTemplate} />
+        </OverlayStackProvider>,
+      );
+    });
+
+    const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
+    const userCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!;
+    const systemCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')!;
+    const closeLibrary = library.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!;
+    act(() => userCard.click());
+    act(() => menuItem(action).click());
+
+    const child = document.querySelector<HTMLElement>(action === '重命名' ? '[role="dialog"][aria-label="重命名模板"]' : '[role="alertdialog"]')!;
+    const backdrop = Array.from(child.parentElement!.querySelectorAll<HTMLElement>('[role="presentation"]'))
+      .find((element) => element.style.zIndex !== '')!;
+    expect(backdrop).toBeDefined();
+    expect(Number(getComputedStyle(backdrop).zIndex)).toBeGreaterThan(Number(getComputedStyle(library).zIndex));
+    expect(Number(getComputedStyle(child).zIndex)).toBe(Number(getComputedStyle(backdrop).zIndex) + 1);
+
+    // Hit testing must cover the parent's controls, not just the child's buttons.
+    for (const control of [userCard, systemCard, closeLibrary]) {
+      const rect = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      expect(hit === backdrop || (hit !== null && child.contains(hit))).toBe(true);
+    }
+    const closeRect = closeLibrary.getBoundingClientRect();
+    expect(document.elementFromPoint(closeRect.left + closeRect.width / 2, closeRect.top + closeRect.height / 2)).toBe(backdrop);
+    const backdropRect = backdrop.getBoundingClientRect();
+    await act(async () => {
+      await page.elementLocator(backdrop).click({ position: {
+        x: closeRect.left + closeRect.width / 2 - backdropRect.left,
+        y: closeRect.top + closeRect.height / 2 - backdropRect.top,
+      } });
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onRenameTemplate).not.toHaveBeenCalled();
+    expect(onDeleteTemplate).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    if (action === '删除') {
+      // Confirmation dialogs keep their existing refusal to dismiss outside.
+      expect(child.isConnected).toBe(true);
+      const cancel = Array.from(child.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '取消')!;
+      await act(async () => { await page.elementLocator(cancel).click(); });
+    }
+    await vi.waitFor(() => expect(child.isConnected).toBe(false));
+    await vi.waitFor(() => expect(document.activeElement).toBe(userCard));
+    expectCenterHit(userCard);
+    expectCenterHit(closeLibrary);
+    await act(async () => { await page.elementLocator(userCard).click(); });
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  });
+}
+
 test('groups templates by source with user templates first', () => {
   const { container } = renderLibrary();
   const groups = container.querySelectorAll('section[aria-label="我的模板"], section[aria-label="系统预置"]');

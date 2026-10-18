@@ -67,6 +67,9 @@ function DialogContent({
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
+        // Base UI omits nested backdrops by default; every modal needs its own
+        // stack layer to block pointer input to the parent dialog.
+        forceRender
         data-slot={backdropDataSlot}
         className={clsx(styles.backdrop, backdropTone === 'scrim' && styles.backdropScrim, backdropClassName)}
         style={{ zIndex: layer?.backdrop }}
