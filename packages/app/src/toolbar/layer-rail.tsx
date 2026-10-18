@@ -23,9 +23,11 @@ export interface LayerStripProps {
   popoverOpen: boolean;
   onPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation?(): void;
+  /** Leaves placement to an owning dock instead of the Rail's own Canvas edge position. */
+  docked?: boolean;
 }
 
-export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation }: LayerStripProps) {
+export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, docked = false }: LayerStripProps) {
   const popoverActionsRef = useRef<PopoverRootActions | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const duplicateRef = useRef(false);
@@ -152,7 +154,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
         onPopoverOpenChange(open);
       }}
     >
-      <div className={styles.layerRail} role="group" aria-label="图层列表">
+      <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
         <button
           className={styles.layerLinkButton}
           type="button"

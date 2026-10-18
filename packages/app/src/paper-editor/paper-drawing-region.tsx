@@ -5,7 +5,7 @@ import { memo, useEffect, useState, type RefObject } from 'react';
 import type { N1Paper } from 'n1paper';
 import { DrawingSurface } from './drawing-surface';
 import type { PaperCanvasController } from '../paper-editor/paper-canvas';
-import { LayerRail } from '../toolbar/layer-rail';
+import { LayerDock } from './layer-dock';
 import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
 
 interface PaperDrawingRegionProps {
@@ -60,11 +60,14 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       onEditShader={onEditShader}
       onOpenTemplateLibrary={onOpenTemplateLibrary}
     />
-    {paperLoadState === 'ready' && !deviceLost && paper && <LayerRail
+    {paperLoadState === 'ready' && !deviceLost && paper && <LayerDock
+      canvas={canvas}
       paper={paper}
-      popoverOpen={openToolPopover === 'layer'}
-      onPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
+      canInteract={canInteract}
+      railPopoverOpen={openToolPopover === 'layer'}
+      onRailPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
       onBeforeLayerMutation={endActiveStroke}
+      onBeforeMaterialMutation={endActiveStroke}
     />}
   </>;
 });

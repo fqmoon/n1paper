@@ -28,7 +28,8 @@ button,
 [data-slot='button'],
 [data-slot='dropdown-menu-trigger'],
 [data-slot='dropdown-menu-item'],
-.sidebar-header h2 {
+.sidebar-header h2,
+.layer-sidebar-header h2 {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -54,7 +55,8 @@ button,
   color: var(--sidebar-foreground);
 }
 
-.sidebar-header {
+.sidebar-header,
+.layer-sidebar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -64,7 +66,8 @@ button,
   box-sizing: border-box;
 }
 
-.sidebar-header h2 {
+.sidebar-header h2,
+.layer-sidebar-header h2 {
   margin: 0;
   font-size: 20px;
 }
@@ -139,6 +142,189 @@ button,
 .sidebar-footer a:focus-visible,
 .sidebar-footer button:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .sidebar-footer svg { width: 20px; height: 20px; }
+
+/* Layer editing dock: a toggle attached to the left edge of whichever panel is
+   showing. It never participates in the app shell's responsive layout. */
+.layer-dock {
+  position: absolute;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* Closed: the same vertical band and right inset the Rail uses, so the Rail keeps
+   its own centered position while the toggle hugs its left edge. */
+.layer-dock[data-open='false'] {
+  top: 82px;
+  right: 16px;
+  bottom: 82px;
+}
+
+/* Open: the Sidebar is a full-height Canvas overlay, so the dock spans the Canvas. */
+.layer-dock[data-open='true'] {
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.layer-dock > * { pointer-events: auto; }
+
+.layer-dock-toggle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 44px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--surface-border);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: var(--surface-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.layer-dock-toggle:hover { background: var(--control-neutral-bg-hover); color: var(--text-primary); }
+.layer-dock-toggle:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.layer-dock-toggle svg { flex: none; pointer-events: none; }
+
+/* Shares the Paper Sidebar's surface, header height, padding and scroll behavior,
+   but not its grid column or its 899px overlay mode. */
+.layer-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 280px;
+  max-width: calc(100vw - 48px);
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+  box-shadow: -8px 0 24px rgb(24 31 45 / 12%);
+  animation: layer-sidebar-in var(--motion-fast) ease-out;
+}
+
+@keyframes layer-sidebar-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.layer-sidebar-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+
+.layer-sidebar-actions button {
+  height: 28px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--surface-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.layer-sidebar-actions button:hover:not(:disabled) { background: var(--control-neutral-bg); color: var(--text-primary); }
+.layer-sidebar-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+.layer-sidebar-actions button:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+
+/* The single scroll container for all Layer sections. */
+.layer-sidebar-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.layer-sidebar-error { min-width: 0; overflow-wrap: anywhere; }
+
+.layer-section {
+  flex: none;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-bg-solid);
+}
+
+.layer-section[data-active='true'] {
+  border-color: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--control-bg);
+}
+
+.layer-section[data-disabled='true'] .layer-section-label {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.layer-section-header { display: flex; align-items: center; gap: 2px; padding: 4px; }
+
+.layer-section-activate {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.layer-section-activate:hover { background: var(--control-neutral-bg); }
+.layer-section-activate:focus-visible,
+.layer-section-toggle:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+
+.layer-section-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.layer-section-current {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--control-bg);
+}
+
+.layer-section-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.layer-section-toggle:hover { background: var(--control-neutral-bg); color: var(--text-primary); }
+
+.layer-section-body { padding: 0 10px 12px; }
+.layer-section-error { margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
 
 .workspace-loading {
   position: fixed;

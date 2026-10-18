@@ -141,6 +141,16 @@
   -webkit-backdrop-filter: blur(20px);
 }
 
+.layerRailDocked {
+  /* Inside the right-side dock the Rail is a flex item; the dock owns placement,
+     vertical centering and the height limit shared with the Layer Sidebar. */
+  position: static;
+  inset: auto;
+  transform: none;
+  flex: 0 1 auto;
+  max-height: 100%;
+}
+
 .layerRail button {
   display: flex;
   flex: none;
