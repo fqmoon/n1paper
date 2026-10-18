@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Link2, MoreHorizontal, Plus, Unlink2 } from 'lucide-react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
+import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
+import { PopoverTrigger } from '@/components/popover/Popover';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
+import { LayerMenu } from '../toolbar/layer-menu';
+import type { LayerActions } from '../toolbar/use-layer-actions';
 
 interface MaterialSnapshot {
   /** Null while the Layer no longer belongs to the Paper, or its Material is unreadable. */
@@ -28,22 +32,6 @@ const UNAVAILABLE_MATERIAL: MaterialSnapshot = Object.freeze({
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function usePaperLayers(paper: LayerStripPaper) {
-  const subscribe = useCallback((notify: () => void) => {
-    paper.addEventListener('contentchange', notify);
-    paper.addEventListener('viewchange', notify);
-    return () => {
-      paper.removeEventListener('contentchange', notify);
-      paper.removeEventListener('viewchange', notify);
-    };
-  }, [paper]);
-  const getSnapshot = useCallback(() => JSON.stringify({
-    activeId: paper.layers.active.id,
-    layers: paper.layers.items.map((layer) => [layer.id, layer.enabled]),
-  }), [paper]);
-  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /**
@@ -99,6 +87,7 @@ interface LayerSectionProps {
   active: boolean;
   enabled: boolean;
   collapsed: boolean;
+  menu: ReactNode;
   canInteract(): boolean;
   onActivate(): void;
   onToggleCollapsed(): void;
@@ -110,7 +99,7 @@ interface LayerSectionProps {
  * Material, so editing a Layer never depends on, or changes, the active Layer.
  */
 export function LayerSection({
-  paper, layer, number, active, enabled, collapsed,
+  paper, layer, number, active, enabled, collapsed, menu,
   canInteract, onActivate, onToggleCollapsed, onBeforeMaterialMutation,
 }: LayerSectionProps) {
   const { material, definitions, values, revision } = useLayerMaterial(paper, layer);
@@ -172,6 +161,7 @@ export function LayerSection({
         <span className="layer-section-label">{label}</span>
         {active && <span className="layer-section-current" aria-hidden="true" />}
       </button>
+      {menu}
       <button
         className="layer-section-toggle"
         type="button"
@@ -202,12 +192,12 @@ export function LayerSection({
 export interface LayerSidebarProps {
   id?: string;
   paper: LayerStripPaper;
+  actions: LayerActions;
   collapsedLayerIds: ReadonlySet<string>;
   canInteract(): boolean;
   onToggleCollapsed(layerId: string): void;
   onExpandAll(): void;
   onCollapseAll(): void;
-  onBeforeLayerMutation(): void;
   onBeforeMaterialMutation(): void;
 }
 
@@ -216,48 +206,74 @@ export interface LayerSidebarProps {
  * column and no responsive mode: the Canvas size never depends on it.
  */
 export function LayerSidebar({
-  id, paper, collapsedLayerIds, canInteract,
+  id, paper, actions, collapsedLayerIds, canInteract,
   onToggleCollapsed, onExpandAll, onCollapseAll,
-  onBeforeLayerMutation, onBeforeMaterialMutation,
+  onBeforeMaterialMutation,
 }: LayerSidebarProps) {
-  usePaperLayers(paper);
-  const [activationError, setActivationError] = useState('');
+  const [menuLayer, setMenuLayer] = useState<LayerStripLayer | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const revealLayerRef = useRef<LayerStripLayer | null>(null);
   const layers = paper.layers.items;
   const activeId = paper.layers.active.id;
+  const menuTarget = menuLayer ?? paper.layers.active;
+  const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
   // Keep display order and numbering consistent with the Layer Rail.
   const rows = layers.map((layer, index) => ({ layer, number: index + 1 }));
   const allCollapsed = rows.every((row) => collapsedLayerIds.has(row.layer.id));
   const toggleAllLabel = allCollapsed ? '全部展开' : '全部折叠';
 
-  const activateLayer = (layer: LayerStripLayer) => {
-    if (layer.id === activeId) return;
-    try {
-      setActivationError('');
-      onBeforeLayerMutation();
-      paper.layers.activate(layer);
-    } catch (caught) {
-      setActivationError(describeError(caught));
-    }
-  };
+  useLayoutEffect(() => {
+    const added = revealLayerRef.current;
+    if (!added) return;
+    revealLayerRef.current = null;
+    if (!layers.includes(added)) return;
+    const section = [...(contentRef.current?.querySelectorAll<HTMLElement>('.layer-section') ?? [])]
+      .find((entry) => entry.dataset.layerId === added.id);
+    section?.querySelector('.layer-section-header')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [layers]);
 
-  return <aside id={id} className="layer-sidebar" aria-label="图层侧栏">
+  return <LayerMenu
+    actions={actions}
+    target={menuTarget}
+    open={menuOpen}
+    triggerId={`layer-sidebar-menu-${menuTarget.id}`}
+    triggerRef={menuTriggerRef}
+    onOpenChange={setMenuOpen}
+  ><aside id={id} className="layer-sidebar" aria-label="图层侧栏">
     <div className="layer-sidebar-header">
       <h2>图层</h2>
-      <div className="layer-sidebar-actions">
+      <div className="layer-sidebar-controls">
         <button
+          className="layer-sidebar-link"
           type="button"
-          aria-label={toggleAllLabel}
-          title={toggleAllLabel}
-          onClick={allCollapsed ? onExpandAll : onCollapseAll}
+          aria-label={linkLabel}
+          aria-pressed={paper.viewLinked}
+          title={linkLabel}
+          disabled={actions.duplicating || !canInteract()}
+          onClick={() => actions.toggleLinked()}
         >
-          {allCollapsed
-            ? <ChevronsUpDown size={18} aria-hidden="true" />
-            : <ChevronsDownUp size={18} aria-hidden="true" />}
+          {paper.viewLinked
+            ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
+            : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
         </button>
+        <div className="layer-sidebar-actions">
+          <button
+            type="button"
+            aria-label={toggleAllLabel}
+            title={toggleAllLabel}
+            onClick={allCollapsed ? onExpandAll : onCollapseAll}
+          >
+            {allCollapsed
+              ? <ChevronsUpDown size={18} aria-hidden="true" />
+              : <ChevronsDownUp size={18} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
     </div>
-    <div className="layer-sidebar-content">
-      {activationError && <InlineFeedback tone="error" className="layer-sidebar-error">{activationError}</InlineFeedback>}
+    <div ref={contentRef} className="layer-sidebar-content">
+      {actions.error && !menuOpen && <InlineFeedback tone="error" className="layer-sidebar-error">{actions.error}</InlineFeedback>}
       {rows.map(({ layer, number }) => <LayerSection
         key={layer.id}
         paper={paper}
@@ -267,10 +283,36 @@ export function LayerSidebar({
         enabled={layer.enabled}
         collapsed={collapsedLayerIds.has(layer.id)}
         canInteract={canInteract}
-        onActivate={() => activateLayer(layer)}
+        onActivate={() => actions.activate(layer)}
         onToggleCollapsed={() => onToggleCollapsed(layer.id)}
         onBeforeMaterialMutation={onBeforeMaterialMutation}
+        menu={<PopoverTrigger
+          id={`layer-sidebar-menu-${layer.id}`}
+          ref={layer === menuTarget ? menuTriggerRef : undefined}
+          className="layer-section-menu"
+          type="button"
+          aria-label={`图层 ${number} 菜单`}
+          title={`图层 ${number} 菜单`}
+          disabled={!canInteract()}
+          onClick={(event) => {
+            event.preventBaseUIHandler();
+            if (menuLayer !== layer) actions.clearError();
+            setMenuLayer(layer);
+            setMenuOpen(!(menuOpen && menuLayer === layer));
+          }}
+        ><MoreHorizontal size={18} aria-hidden="true" /></PopoverTrigger>}
       />)}
+      <Button
+        type="button"
+        aria-label="添加图层"
+        disabled={actions.duplicating || !canInteract()}
+        onClick={() => {
+          const added = actions.add();
+          if (!added) return;
+          revealLayerRef.current = added;
+          setMenuOpen(false);
+        }}
+      ><Plus data-icon="inline-start" aria-hidden="true" />添加图层</Button>
     </div>
-  </aside>;
+  </aside></LayerMenu>;
 }

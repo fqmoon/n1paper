@@ -2,21 +2,16 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Link2, Unlink2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
+import { useEffect, useRef } from 'react';
 
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { InlineFeedback } from '@/components/feedback/Feedback';
-import { PopoverTrigger, type PopoverRootActions } from '@/components/popover/Popover';
+import { PopoverTrigger } from '@/components/popover/Popover';
 
-import { LayerPopover } from './layer-popover';
+import { LayerMenu } from './layer-menu';
+import { useLayerActions, type LayerActions } from './use-layer-actions';
 import styles from './toolbar.module.css';
 
-import type { LayerStripLayer, LayerStripPaper } from './contracts';
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+import type { LayerStripPaper } from './contracts';
 
 export interface LayerStripProps {
   paper: LayerStripPaper;
@@ -25,34 +20,26 @@ export interface LayerStripProps {
   onBeforeLayerMutation?(): void;
   /** Leaves placement to an owning dock instead of the Rail's own Canvas edge position. */
   docked?: boolean;
+  actions?: LayerActions;
 }
 
-export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation, docked = false }: LayerStripProps) {
-  const popoverActionsRef = useRef<PopoverRootActions | null>(null);
-  const activeButtonRef = useRef<HTMLButtonElement>(null);
-  const duplicateRef = useRef(false);
-  const [duplicating, setDuplicating] = useState(false);
-  const [error, setError] = useState('');
-  const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
+export function LayerRail(props: LayerStripProps) {
+  return props.actions
+    ? <LayerRailView {...props} actions={props.actions} />
+    : <StandaloneLayerRail {...props} />;
+}
 
-  const subscribe = useCallback((onStoreChange: () => void) => {
-    paper.addEventListener('contentchange', onStoreChange);
-    paper.addEventListener('viewchange', onStoreChange);
-    return () => {
-      paper.removeEventListener('contentchange', onStoreChange);
-      paper.removeEventListener('viewchange', onStoreChange);
-    };
-  }, [paper]);
-  const getSnapshot = useCallback(() => JSON.stringify({
-    viewLinked: paper.viewLinked,
-    layers: paper.layers.items.map((layer) => [layer.id, layer.enabled]),
-    activeId: paper.layers.active.id,
-  }), [paper]);
-  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+function StandaloneLayerRail(props: LayerStripProps) {
+  const actions = useLayerActions(props.paper, props.onBeforeLayerMutation);
+  return <LayerRailView {...props} actions={actions} />;
+}
+
+function LayerRailView({ paper, popoverOpen, onPopoverOpenChange, docked = false, actions }: LayerStripProps & { actions: LayerActions }) {
+  const activeButtonRef = useRef<HTMLButtonElement>(null);
+  const { duplicating, error } = actions;
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
   const activeLayerIndex = layers.indexOf(activeLayer);
-  const activeLayerName = String(activeLayerIndex + 1);
   const triggerId = `layer-popover-trigger-${activeLayer.id}`;
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
 
@@ -60,121 +47,36 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
     activeButtonRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeLayer, activeLayerIndex]);
 
-  useEffect(() => {
-    setError('');
-  }, [paper]);
-
-  const runMutation = (operation: () => void): boolean => {
-    if (duplicateRef.current) return false;
-    setError('');
-    try {
-      onBeforeLayerMutation?.();
-      operation();
-      return true;
-    } catch (caught) {
-      setError(describeError(caught));
-      return false;
-    }
-  };
-
-  const addLayer = () => {
-    runMutation(() => {
-      const layer = paper.layers.add();
-      onPopoverOpenChange(false);
-      paper.layers.activate(layer);
-    });
-  };
-
-  useEffect(() => {
-    if (confirmation && (confirmation.paper !== paper || confirmation.layer !== activeLayer || !layers.includes(confirmation.layer))) {
-      setConfirmation(null);
-    }
-  }, [confirmation, paper, activeLayer, layers]);
-
-  const confirmLayerAction = () => {
-    if (!confirmation) return;
-    setConfirmation(null);
-    if (confirmation.paper !== paper || paper.layers.active !== confirmation.layer
-      || !paper.layers.items.includes(confirmation.layer) || duplicateRef.current) return;
-    if (paper.layers.items.length <= 1) return;
-    runMutation(() => {
-      // Commit the closed state before forcing unmount; finish both before the next paint.
-      flushSync(() => {
-        paper.layers.remove(confirmation.layer);
-        onPopoverOpenChange(false);
-      });
-      flushSync(() => popoverActionsRef.current?.unmount());
-    });
-  };
-
-  const duplicateActiveLayer = async () => {
-    if (duplicateRef.current) return;
-    duplicateRef.current = true;
-    setDuplicating(true);
-    setError('');
-    try {
-      onBeforeLayerMutation?.();
-      await paper.layers.duplicate(activeLayer);
-      onPopoverOpenChange(false);
-    } catch (caught) {
-      setError(describeError(caught));
-    } finally {
-      duplicateRef.current = false;
-      setDuplicating(false);
-    }
-  };
-
-  const moveActiveLayer = (delta: number) => {
-    const index = paper.layers.items.indexOf(activeLayer);
-    const targetIndex = index + delta;
-    if (index < 0 || targetIndex < 0 || targetIndex >= paper.layers.items.length) return;
-    runMutation(() => paper.layers.move(activeLayer, targetIndex));
-  };
-
-  return (
-    <LayerPopover
-      actionsRef={popoverActionsRef}
-      layerName={activeLayerName}
-      open={popoverOpen}
-      triggerId={popoverOpen ? triggerId : null}
-      canDelete={layers.length > 1 && !duplicating}
-      canMoveUp={activeLayerIndex > 0}
-      canMoveDown={activeLayerIndex < layers.length - 1}
-      onMoveUp={() => moveActiveLayer(-1)}
-      onMoveDown={() => moveActiveLayer(1)}
-      enabled={activeLayer.enabled}
-      pending={duplicating}
-      error={error}
-      onToggleEnabled={() => runMutation(() => activeLayer.setEnabled(!activeLayer.enabled))}
-      onDuplicate={() => { void duplicateActiveLayer(); }}
-      onDelete={() => { if (layers.length > 1 && !duplicateRef.current) setConfirmation({ paper, layer: activeLayer }); }}
-      onOpenChange={(open) => {
-        // Focus moves into the confirmation without dismissing its originating panel.
-        if (!open && confirmation) return;
-        onPopoverOpenChange(open);
-      }}
-    >
-      <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
-        <button
-          className={styles.layerLinkButton}
-          type="button"
-          aria-label={linkLabel}
-          aria-pressed={paper.viewLinked}
-          title={linkLabel}
-          onClick={() => runMutation(() => paper.setViewLinked(!paper.viewLinked))}
-        >
-          {paper.viewLinked
-            ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
-            : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
-        </button>
-        <div className={styles.layerLinkDivider} aria-hidden="true" />
-        <div className={styles.layerScrollArea}>
-          {layers.map((layer, index) => {
-            const displayIndex = index + 1;
-            const isActive = layer === activeLayer;
-            const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
-            const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
-            const button = <PopoverTrigger
+  return <LayerMenu
+    actions={actions}
+    target={activeLayer}
+    open={popoverOpen}
+    triggerId={triggerId}
+    triggerRef={activeButtonRef}
+    onOpenChange={onPopoverOpenChange}
+  >
+    <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
+      <button
+        className={styles.layerLinkButton}
+        type="button"
+        aria-label={linkLabel}
+        aria-pressed={paper.viewLinked}
+        title={linkLabel}
+        onClick={() => actions.toggleLinked()}
+      >
+        {paper.viewLinked
+          ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
+          : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
+      </button>
+      <div className={styles.layerLinkDivider} aria-hidden="true" />
+      <div className={styles.layerScrollArea}>
+        {layers.map((layer, index) => {
+          const displayIndex = index + 1;
+          const isActive = layer === activeLayer;
+          const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
+          const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
+          return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
+            <PopoverTrigger
               id={`layer-popover-trigger-${layer.id}`}
               ref={isActive ? activeButtonRef : undefined}
               className={className}
@@ -184,34 +86,18 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
               onClick={(event) => {
                 if (isActive) return;
                 event.preventBaseUIHandler();
-                runMutation(() => {
-                  onPopoverOpenChange(false);
-                  paper.layers.activate(layer);
-                });
+                if (actions.activate(layer)) onPopoverOpenChange(false);
               }}
             >
               <span className={styles.layerIndex}>{displayIndex}</span>
-            </PopoverTrigger>;
-            return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
-              {button}
-            </div>;
-          })}
-          <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={addLayer}>+</button>
-        </div>
-        {error && !popoverOpen && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
+            </PopoverTrigger>
+          </div>;
+        })}
+        <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => {
+          if (actions.add()) onPopoverOpenChange(false);
+        }}>+</button>
       </div>
-      <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
-        <AlertDialogContent finalFocus={() => activeButtonRef.current}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除当前图层？</AlertDialogTitle>
-            <AlertDialogDescription>此操作不可撤销！</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel />
-            <AlertDialogAction variant="destructive" onClick={confirmLayerAction} />
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </LayerPopover>
-  );
+      {error && !popoverOpen && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
+    </div>
+  </LayerMenu>;
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { LayerStripPaper } from '../toolbar/contracts';
 import { LayerRail } from '../toolbar/layer-rail';
+import { useLayerActions } from '../toolbar/use-layer-actions';
 import { LayerSidebar } from './layer-sidebar';
 
 export interface LayerDockProps {
@@ -32,6 +33,7 @@ export function LayerDock({
   const [collapsedLayerIds, setCollapsedLayerIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   const dockRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const actions = useLayerActions(paper, onBeforeLayerMutation, canInteract);
 
   // A different Paper has different Layers; keep neither the overlay nor stale collapsed ids.
   useEffect(() => {
@@ -106,17 +108,18 @@ export function LayerDock({
       ? <LayerSidebar
         id="layer-sidebar"
         paper={paper}
+        actions={actions}
         collapsedLayerIds={collapsedLayerIds}
         canInteract={canInteract}
         onToggleCollapsed={toggleCollapsed}
         onExpandAll={() => setCollapsedLayerIds(new Set<string>())}
         onCollapseAll={() => setCollapsedLayerIds(new Set(paper.layers.items.map((layer) => layer.id)))}
-        onBeforeLayerMutation={onBeforeLayerMutation}
         onBeforeMaterialMutation={onBeforeMaterialMutation}
       />
       : <LayerRail
         docked
         paper={paper}
+        actions={actions}
         popoverOpen={railPopoverOpen}
         onPopoverOpenChange={onRailPopoverOpenChange}
         onBeforeLayerMutation={onBeforeLayerMutation}

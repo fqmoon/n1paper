@@ -352,7 +352,7 @@ test('rail stays against the Canvas right edge without occupying a sidebar colum
   const rail = strip.getBoundingClientRect();
   const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
   const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
-  expect(rail.right).toBeCloseTo(canvas.right - 16, 0);
+  expect(rail.right).toBeCloseTo(canvas.right, 0);
   expect(rail.width).toBeLessThan(60);
   expect(rail.top + rail.height / 2).toBeCloseTo(canvas.top + canvas.height / 2, 0);
   expect(link.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
@@ -372,7 +372,7 @@ test('LayerRail and LayerPopover fit and remain hittable on a 360px Canvas', asy
   const canvasRect = canvas.getBoundingClientRect();
   const rail = strip.getBoundingClientRect();
   expectWithinViewport(strip);
-  expect(rail.right).toBeCloseTo(canvasRect.right - 16, 0);
+  expect(rail.right).toBeCloseTo(canvasRect.right, 0);
   expect(rail.left).toBeGreaterThanOrEqual(canvasRect.left);
 
   const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
