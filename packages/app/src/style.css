@@ -251,6 +251,7 @@ button,
 .canvas-area > .ui-notice-region > .ui-notice {
   align-self: center;
   width: min(80%, 560px);
+  overflow-wrap: anywhere;
 }
 
 /* Save/load status keeps its right alignment and shares the message flow. Hidden
