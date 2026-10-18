@@ -44,7 +44,7 @@
 
 ### 当前观察
 
-`packages/app/src/toolbar/shader-params-panel.tsx` 自行检查参数定义、数值范围和当前值；SDK 在扫描器及 `packages/sdk/src/brush-material.ts` 的参数规范化逻辑中维护对应规则。
+[共享参数面板](../../packages/app/src/shared/shader-parameters/shader-params-panel.tsx)（历史路径为 `packages/app/src/toolbar/shader-params-panel.tsx`）自行检查参数定义、数值范围和当前值；SDK 在扫描器及 `packages/sdk/src/brush-material.ts` 的参数规范化逻辑中维护对应规则。
 
 运行时定义直接来自已校验的 Material，因此面板对定义的再次校验属于防御性冗余。用户输入仍需校验；此前比对 f32 下溢、i32 边界和范围检查，未发现当前合法定义下的实际数值规则漂移，但两套实现有后续分歧风险。这主要是维护性问题。
 
