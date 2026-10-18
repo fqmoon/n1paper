@@ -6,8 +6,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../style.css';
-import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
-import { PaperListPanel, type PaperListEntry } from './paper-list-panel';
+import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { PaperListPanel } from './paper-list-panel';
+import type { PaperListEntry } from '../paper-workspace/contracts';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

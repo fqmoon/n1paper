@@ -4,12 +4,14 @@
 import { memo, useCallback, useEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
 import type { BrushMaterial, N1Paper, PaperImportResult, PaperShaderVersionWarning } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
-import type { WorkspaceSession } from '../app-runtime';
+import type { WorkspaceSession } from '../paper-workspace/workspace-session';
 import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
-import type { PaperCanvasController } from '../components/paper-canvas';
+import type { PaperCanvasController } from './paper-canvas';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/dialog/AlertDialog';
+import { Notice, NoticeRegion } from '../components/feedback/Feedback';
 import { PaperStatusPanel } from '../paper-status-panel';
-import { ShaderEditorSessionWindow, type ShaderTarget } from '../shader-editor/shader-editor-window';
+import { ShaderEditorSessionWindow } from '../shader-editor/shader-editor-window';
+import type { ShaderTarget } from '../shader-editor/contracts';
 import { useShaderEditorSession, type ShaderEditorSession, type ShaderTemplateSnapshot } from '../shader-editor/shader-editor-session';
 import { applyShaderTemplateWithEditor, hasSameShaderTarget } from '../shader-editor/apply-shader-template';
 import type { AppTemplateStore } from '../templates/app-template-store';
@@ -25,6 +27,9 @@ interface ShaderEditBinding {
 interface DisplayedShaderVersionWarning extends PaperShaderVersionWarning {
   readonly layerNumber: number;
 }
+
+/** Template dialogs that can carry a template failure locally while they stay open. */
+type TemplateCarrier = 'library' | 'saveAs';
 
 interface CurrentPaperEditorProps {
   paper: N1Paper | null;
@@ -84,10 +89,19 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const templateLibraryFocusRef = useRef<HTMLElement | null>(null);
   const shaderConfirmationFocusRef = useRef<HTMLElement | null>(null);
   const statusElementRef = useRef<HTMLDivElement>(null);
+  // A late template failure can stay local only while the dialog session that
+  // started it is still showing. Tokens keep a reopened dialog from being
+  // mistaken for the original session that no longer exists.
+  const activeCarriersRef = useRef<Record<TemplateCarrier, object | null>>({ library: null, saveAs: null });
+
+  const carriesTemplateFailureLocally = (carrier: TemplateCarrier, token: object | null) =>
+    token !== null && activeCarriersRef.current[carrier] === token && isPaperReady();
 
   useEffect(() => {
     const element = statusElementRef.current;
-    if (element) new PaperStatusPanel(element, statusEvents);
+    if (!element) return;
+    const panel = new PaperStatusPanel(element, statusEvents);
+    return () => panel.destroy();
   }, [statusEvents]);
 
   useEffect(() => {
@@ -152,6 +166,8 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     shaderSession.discard();
     shaderBindingRef.current = null;
     pendingTemplateSnapshotRef.current = null;
+    activeCarriersRef.current.library = null;
+    activeCarriersRef.current.saveAs = null;
     setTemplateLibraryOpen(false);
     setSaveTemplateDialogOpen(false);
     setShaderFallbackLayerNumbers([]);
@@ -176,19 +192,23 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     if (!isPaperReady()) return;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     templateLibraryFocusRef.current = origin?.closest('[data-slot="layer-params-popover"]') ? brushTrigger() : origin;
+    activeCarriersRef.current.library = {};
     setTemplateLibraryOpen(true);
   }, [isPaperReady, brushTrigger]);
 
+  const refreshTemplates = () => setTemplates(templateStore.listTemplates());
+  const reportTemplateError = (caught: unknown) => setError(describeError(caught));
   const applyTemplate = async (template: LibraryShaderTemplate): Promise<ShaderTemplateApplyResult> => {
-    if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
-    const currentPaper = paper;
-    if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
-    const activeLayer = currentPaper.layers.active;
-    if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
-    const activeMaterial = activeLayer.getBrushMaterial();
-    const paperId = workspaceSession?.currentPaper.currentPaperId;
-    const activeTarget = paperId != null ? { paperId, layerId: activeLayer.id } : null;
+    const carrier = activeCarriersRef.current.library;
     try {
+      if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
+      const currentPaper = paper;
+      if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
+      const activeLayer = currentPaper.layers.active;
+      if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
+      const activeMaterial = activeLayer.getBrushMaterial();
+      const paperId = workspaceSession?.currentPaper.currentPaperId;
+      const activeTarget = paperId != null ? { paperId, layerId: activeLayer.id } : null;
       const applied = await applyShaderTemplateWithEditor(currentPaper, template, {
         session: shaderSession,
         beforeApply: () => inputRef.current?.endActiveStroke(),
@@ -203,37 +223,40 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
       });
       return { usingFallbackPipeline: applied && activeMaterial.isUsingFallbackPipeline() };
     } catch (caught) {
-      setError(describeError(caught));
+      // The library owns the failure while that session is still open; once it is
+      // gone (or was reopened) the area-level message is the only remaining carrier.
+      if (!carriesTemplateFailureLocally('library', carrier)) reportTemplateError(caught);
       throw caught;
     }
   };
 
-  const refreshTemplates = () => setTemplates(templateStore.listTemplates());
-  const reportTemplateError = (caught: unknown) => setError(describeError(caught));
-  const runTemplateMutation = async (mutation: () => Promise<void>) => {
-    setError('');
+  // A dialog that is still open shows the failure locally; a closed or reopened
+  // dialog session must not receive it, so the area message takes over instead.
+  const runTemplateMutation = async (carrier: TemplateCarrier, mutation: () => Promise<void>) => {
+    const token = activeCarriersRef.current[carrier];
     try {
       await templateInitializationRef.current;
       await mutation();
       refreshTemplates();
     } catch (caught) {
-      reportTemplateError(caught);
+      if (!carriesTemplateFailureLocally(carrier, token)) reportTemplateError(caught);
       throw caught;
     }
   };
-  const createTemplateFromSnapshot = (name: string) => runTemplateMutation(async () => {
+  const createTemplateFromSnapshot = (name: string) => runTemplateMutation('saveAs', async () => {
     const snapshot = pendingTemplateSnapshotRef.current;
     if (!snapshot) throw new Error('No shader template snapshot is pending');
     await templateStore.createTemplate({
       name, shaderSource: snapshot.shaderSource.slice(), shaderApiVersion: snapshot.shaderApiVersion,
     });
   });
-  const renameTemplate = (uuid: string, name: string) => runTemplateMutation(async () => { await templateStore.renameTemplate(uuid, name); });
-  const deleteTemplate = (uuid: string) => runTemplateMutation(async () => { await templateStore.deleteTemplate(uuid); });
+  const renameTemplate = (uuid: string, name: string) => runTemplateMutation('library', async () => { await templateStore.renameTemplate(uuid, name); });
+  const deleteTemplate = (uuid: string) => runTemplateMutation('library', async () => { await templateStore.deleteTemplate(uuid); });
   const saveDraftAsTemplate = (snapshot: ShaderTemplateSnapshot) => {
     if (!isPaperReady()) return;
     pendingTemplateSnapshotRef.current = Object.freeze({ shaderSource: snapshot.shaderSource.slice(), shaderApiVersion: snapshot.shaderApiVersion });
     setSaveTemplateDefaultName(defaultTemplateName());
+    activeCarriersRef.current.saveAs = {};
     setSaveTemplateDialogOpen(true);
   };
   const templateWarning = (template: LibraryShaderTemplate) => {
@@ -284,7 +307,6 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   };
   const shaderMaterial = shaderTarget !== null && shaderBindingRef.current !== null && hasSameShaderTarget(shaderTarget, shaderBindingRef.current.target)
     ? shaderBindingRef.current.material : null;
-  const displayedError = runtimeError;
 
   return <>
     <main className="main">
@@ -299,16 +321,24 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
         {paperLoadState === 'failed' && !deviceLost && <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
           <strong>当前 Paper 无法加载</strong><span>请从侧栏切换其他 Paper 或新建 Paper</span>
         </div>}
-        {!deviceLost && shaderVersionWarningVisible && shaderVersionWarnings.length > 0 && <div className="paper-shader-warning paper-shader-version-warning" data-slot="paper-shader-version-warning" role="alert">
-          <span>此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不一致，已按当前版本尝试加载。</span>
-          <button type="button" aria-label="关闭 Shader 版本警告" onClick={() => setShaderVersionWarningVisible(false)}>关闭</button>
-        </div>}
-        {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && <div className="paper-shader-warning" data-slot="paper-shader-fallback-warning" role="alert">
-          <span>此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。</span>
-          <button type="button" aria-label="关闭 Shader 警告" onClick={() => setShaderFallbackWarningVisible(false)}>关闭</button>
-        </div>}
-        {!deviceLost && <div id="error-message" role="alert" style={{ display: displayedError ? 'block' : undefined }}>{displayedError}</div>}
-        <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
+        <NoticeRegion label="画布提示">
+          <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
+          {!deviceLost && runtimeError && <Notice id="error-message" data-slot="paper-error" tone="error">
+            {runtimeError}
+          </Notice>}
+          {!deviceLost && shaderVersionWarningVisible && shaderVersionWarnings.length > 0 && <Notice
+            data-slot="paper-shader-version-warning" tone="warning" dismissAriaLabel="关闭 Shader 版本警告"
+            onDismiss={() => setShaderVersionWarningVisible(false)}
+          >
+            此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不一致，已按当前版本尝试加载。
+          </Notice>}
+          {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && <Notice
+            data-slot="paper-shader-fallback-warning" tone="warning" dismissAriaLabel="关闭 Shader 警告"
+            onDismiss={() => setShaderFallbackWarningVisible(false)}
+          >
+            此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。
+          </Notice>}
+        </NoticeRegion>
       </div>
     </main>
     {paperLoadState === 'ready' && !deviceLost && <TemplateLibraryView
@@ -316,9 +346,13 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
       wasmUrl={wasmUrl}
       open={templateLibraryOpen}
       finalFocus={() => templateLibraryFocusRef.current?.isConnected ? templateLibraryFocusRef.current : brushTrigger()}
-      onOpenChange={(open) => { if (!open) setTemplateLibraryOpen(false); }}
+      onOpenChange={(open) => {
+        if (open) return;
+        activeCarriersRef.current.library = null;
+        setTemplateLibraryOpen(false);
+      }}
       templates={templates} templateWarning={templateWarning} onApply={applyTemplate}
-      onRenameTemplate={renameTemplate} onDeleteTemplate={deleteTemplate} onError={reportTemplateError}
+      onRenameTemplate={renameTemplate} onDeleteTemplate={deleteTemplate}
     />}
     {paperLoadState === 'ready' && !deviceLost && shaderTarget && <ShaderEditorSessionWindow
       session={shaderSession} finalFocus={brushTrigger} material={shaderMaterial}
@@ -328,10 +362,13 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     {paperLoadState === 'ready' && !deviceLost && saveTemplateDialogOpen && <SaveAsTemplateDialog
       open defaultName={saveTemplateDefaultName}
       onOpenChange={(open) => {
-        if (!open) { pendingTemplateSnapshotRef.current = null; setSaveTemplateDialogOpen(false); }
+        if (open) return;
+        activeCarriersRef.current.saveAs = null;
+        pendingTemplateSnapshotRef.current = null;
+        setSaveTemplateDialogOpen(false);
       }}
       finalFocus={() => document.querySelector<HTMLElement>('[data-slot="shader-save-template-trigger"]')}
-      onCreateTemplate={createTemplateFromSnapshot} onError={reportTemplateError}
+      onCreateTemplate={createTemplateFromSnapshot}
     />}
     <AlertDialog open={shaderConfirmation !== null} onOpenChange={(open) => { if (!open) finishShaderConfirmation(false); }}>
       <AlertDialogContent finalFocus={() => shaderConfirmationFocusRef.current?.isConnected ? shaderConfirmationFocusRef.current : document.querySelector<HTMLElement>('[aria-pressed="true"][aria-label^="图层 "]')}>

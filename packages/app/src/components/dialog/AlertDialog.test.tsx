@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from './AlertDialog';
-import { OverlayStackProvider } from './OverlayStack';
+import { OverlayStackProvider } from '../overlay/OverlayStack';
 import '../../style.css';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

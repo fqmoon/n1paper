@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
+/* Business-shared Shader parameter rows. Common popover, switch and feedback visuals live in UI Foundation. */
+
 .panel {
   display: grid;
   gap: 0.75rem;
@@ -21,6 +23,7 @@
 }
 
 .parameterRow > :last-child { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.parameterRow > [data-slot='switch'] { justify-self: end; }
 
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
 .parameterRow .number {
@@ -39,40 +42,9 @@
   font-variant-numeric: tabular-nums;
 }
 .parameterRow .number:hover:not(:disabled) { background: var(--control-quiet-bg); }
-.switch {
-  appearance: none;
-  position: relative;
-  box-sizing: border-box;
-  width: 2.5rem;
-  height: 1.5rem;
-  margin: 0;
-  justify-self: end;
-  border: 1px solid var(--surface-border);
-  border-radius: 999px;
-  background: var(--control-quiet-bg);
-  cursor: pointer;
-}
-.switch::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0.1875rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--text-secondary);
-  transform: translate(0, -50%);
-  transition: transform var(--motion-fast) ease;
-}
-.switch:checked { border-color: var(--control-bg); background: var(--control-bg); }
-.switch:checked::before { background: var(--control-fg); transform: translate(1rem, -50%); }
-.switch:hover:not(:disabled) { border-color: var(--control-focus); }
-.switch:checked:hover:not(:disabled) { border-color: var(--control-bg-hover); background: var(--control-bg-hover); }
-.switch:disabled { opacity: 0.55; cursor: not-allowed; }
-@media (prefers-reduced-motion: reduce) {
-  .switch::before { transition: none; }
-}
-.invalid { min-width: 0; justify-self: end; color: var(--danger-fg); font-size: 0.75rem; overflow-wrap: anywhere; }
+
+.invalid { min-width: 0; justify-self: end; overflow-wrap: anywhere; }
+
 .colorTrigger {
   display: flex;
   align-items: center;
@@ -89,7 +61,6 @@
   text-align: left;
   cursor: pointer;
 }
-.colorClose:hover:not(:disabled) { background: var(--control-quiet-bg); }
 .colorTrigger:focus-visible { outline: none; }
 .colorTrigger:hover:not(:disabled) .colorSwatch {
   outline: 1px solid var(--surface-border);
@@ -115,28 +86,10 @@
 .colorSwatch > span { position: absolute; inset: 0; }
 .colorSwatch > span:first-child { clip-path: polygon(0 0, 100% 0, 0 100%); }
 .colorSwatch > span:last-child { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-.colorPositioner { z-index: 450; outline: none; }
-.colorPopover {
-  box-sizing: border-box;
-  width: 15rem;
-  max-width: var(--available-width);
-  max-height: var(--available-height);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-bg-solid);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
-  color: var(--text-primary);
-  transform-origin: var(--transform-origin);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-.colorPopover[data-closed] { opacity: 0; transform: scale(0.97) translateY(4px); }
-.colorPopover[data-open] { opacity: 1; transform: scale(1) translateY(0); }
-.colorHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
-.colorTitle { min-width: 0; margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
-.colorClose { display: flex; align-items: center; justify-content: center; flex: none; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--surface-border); border-radius: var(--radius-control); background: transparent; color: inherit; cursor: pointer; }
+
+/* The shared popover shell supplies the frame; this popup only fixes its width. */
+.colorPopover { width: 15rem; }
+.colorHeader { margin-bottom: 0.75rem; }
 .colorControl { display: grid; gap: 0.5rem; }
 .colorControl[aria-disabled='true'] { opacity: 0.55; }
 .colorInputLabel { font-size: 0.8125rem; }
@@ -145,9 +98,6 @@
 .picker :global(.react-colorful__alpha) { height: 1.75rem; flex-shrink: 0; }
 .picker :global(.react-colorful__interactive:focus-visible) { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .colorInput { width: 7rem; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 0.35rem; border: 1px solid var(--surface-border); border-radius: var(--radius-control); font: inherit; }
-
-.switch:focus-visible,
-.colorClose:focus-visible,
 .colorInput:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 
 .panel[aria-disabled='true'] { opacity: 0.55; }

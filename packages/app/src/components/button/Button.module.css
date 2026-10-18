@@ -38,3 +38,20 @@
 
 .default { height: 2rem; padding-inline: 0.625rem; }
 .icon { width: 2rem; height: 2rem; padding: 0; }
+
+/* Full-width row action inside a popover or panel. */
+.action {
+  width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding: 0.5rem;
+  justify-content: flex-start;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-align: left;
+}
+.action:hover:not(:disabled) { background: var(--control-quiet-bg); }
+.action[data-tone='danger'] { color: var(--danger-fg); font-weight: 600; }
+.action[data-tone='danger']:hover:not(:disabled) { background: var(--danger-quiet-bg); }

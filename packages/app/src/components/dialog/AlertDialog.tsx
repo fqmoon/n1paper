@@ -2,13 +2,15 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
+import type { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import clsx from 'clsx';
 import { createContext, useContext, useState } from 'react';
 import type * as React from 'react';
 
-import { DialogContent } from './Dialog';
+import { composeClassName, DialogContent } from './Dialog';
 
 import { Button } from '@/components/button/Button';
+import dialogStyles from './Dialog.module.css';
 import styles from './AlertDialog.module.css';
 
 const AlertDialogOpenContext = createContext(false);
@@ -46,29 +48,45 @@ function AlertDialogContent({ open, className, ...props }: AlertDialogContentPro
   return (
     <DialogContent
       open={currentOpen}
-      backdropClassName={styles.backdrop}
+      centered
       backdropDataSlot="alert-dialog-overlay"
       data-slot="alert-dialog-content"
-      className={clsx(styles.popup, className)}
+      className={composeClassName<DialogPrimitive.Popup.State>(styles.popup, className)}
       {...props}
     />
   );
 }
 
+/**
+ * Confirmation title region. It stacks the title over the description instead
+ * of the dialog header row, which only exists to hold a close button.
+ */
 function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return <div data-slot="alert-dialog-header" className={clsx(styles.header, className)} {...props} />;
 }
 
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="alert-dialog-footer" className={clsx(styles.footer, className)} {...props} />;
+  return <div data-slot="alert-dialog-footer" className={clsx(dialogStyles.footer, className)} {...props} />;
 }
 
-function AlertDialogTitle(props: AlertDialogPrimitive.Title.Props) {
-  return <AlertDialogPrimitive.Title data-slot="alert-dialog-title" className={styles.title} {...props} />;
+function AlertDialogTitle({ className, ...props }: AlertDialogPrimitive.Title.Props) {
+  return (
+    <AlertDialogPrimitive.Title
+      data-slot="alert-dialog-title"
+      className={composeClassName<DialogPrimitive.Title.State>(dialogStyles.title, className)}
+      {...props}
+    />
+  );
 }
 
-function AlertDialogDescription(props: AlertDialogPrimitive.Description.Props) {
-  return <AlertDialogPrimitive.Description data-slot="alert-dialog-description" className={styles.description} {...props} />;
+function AlertDialogDescription({ className, ...props }: AlertDialogPrimitive.Description.Props) {
+  return (
+    <AlertDialogPrimitive.Description
+      data-slot="alert-dialog-description"
+      className={composeClassName<DialogPrimitive.Description.State>(dialogStyles.description, className)}
+      {...props}
+    />
+  );
 }
 
 function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof Button>) {

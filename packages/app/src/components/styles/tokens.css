@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/* Application UI only. Paper backgrounds and user Shader output keep their own values. */
+:root {
+  --background: #f7f8fa;
+  --foreground: #222833;
+  --border: #e5e8ed;
+  --sidebar: #fbfcfd;
+  --sidebar-foreground: #222833;
+  --surface-bg: rgb(255 255 255 / 72%);
+  --surface-bg-solid: #fbfcfd;
+  --surface-border: rgb(34 40 51 / 12%);
+  --text-primary: rgb(34 40 51 / 92%);
+  --text-secondary: rgb(64 73 88 / 62%);
+  --control-bg: #6f7fc7;
+  --control-bg-hover: #5f6fb7;
+  --control-fg: #ffffff;
+  --control-quiet-bg: #eef0fa;
+  --control-neutral-bg: rgb(0 0 0 / 4%);
+  --control-neutral-bg-hover: rgb(0 0 0 / 10%);
+  --control-selected-bg: #ffffff;
+  --shadow-control: 0 2px 8px rgb(0 0 0 / 10%);
+  --control-focus: #9aa7de;
+  --danger-bg: rgb(198 50 54 / 14%);
+  --danger-bg-hover: rgb(198 50 54 / 22%);
+  --danger-fg: #b4232b;
+  --danger-border: #cf5057;
+  --danger-quiet-bg: rgb(198 50 54 / 10%);
+  --paper-selected-bg: #eef0fa;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --shadow-popover: 0 12px 32px rgb(24 31 45 / 16%);
+  --shadow-dialog: 0 24px 80px rgb(0 0 0 / 22%);
+  --overlay-backdrop: rgb(0 0 0 / 24%);
+  --warning-bg: rgb(255 241 207 / 96%);
+  --warning-fg: #704400;
+  --warning-border: rgb(180 112 0 / 42%);
+  --success-bg: #edf7ee;
+  --success-fg: #276b35;
+  --success-border: #b8d9bf;
+  --motion-fast: 120ms;
+}

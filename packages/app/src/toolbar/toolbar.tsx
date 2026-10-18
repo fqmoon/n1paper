@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import clsx from 'clsx';
 import { ChevronDown, ChevronUp, Eraser, PencilSparkles, Redo2, Undo2 } from 'lucide-react';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
-import type { LayerStripPaper } from './layer-rail';
+import { PopoverTrigger } from '@/components/popover/Popover';
+
+import type { LayerStripPaper } from './contracts';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
 import { LayerParamsPopover } from './layer-params-popover';
@@ -116,7 +117,7 @@ export function Toolbar({
 
       <div className={styles.switchGroup} role="group" aria-label="绘图模式切换">
         <LayerParamsPopover paper={paper} open={layerParamsPopoverOpen} onOpenChange={onLayerParamsPopoverOpenChange} canInteract={canInteract} onBeforeMaterialMutation={onBeforeMaterialMutation} onEditShader={onEditShader} onOpenTemplateLibrary={onOpenTemplateLibrary}>
-          <PopoverPrimitive.Trigger
+          <PopoverTrigger
             className={clsx(styles.switchButton, activeTool === 'draw' && styles.switchActive)}
             type="button"
             aria-label="画笔"
@@ -134,10 +135,10 @@ export function Toolbar({
           >
             <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
             <LayerParamsChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
-          </PopoverPrimitive.Trigger>
+          </PopoverTrigger>
         </LayerParamsPopover>
         <EraserPopover paper={paper} open={eraserPopoverOpen} onOpenChange={onEraserPopoverOpenChange} canInteract={canInteract} triggerRef={eraserTriggerRef} onBeforeLayerMutation={onBeforeLayerMutation} onClearLayer={onClearLayer}>
-          <PopoverPrimitive.Trigger
+          <PopoverTrigger
             ref={eraserTriggerRef}
             className={clsx(styles.switchButton, activeTool === 'erase' && styles.switchActive)}
             type="button"
@@ -156,7 +157,7 @@ export function Toolbar({
           >
             <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
             <EraserChevron className={styles.brushChevron} size={12} strokeWidth={2.25} aria-hidden="true" />
-          </PopoverPrimitive.Trigger>
+          </PopoverTrigger>
         </EraserPopover>
       </div>
 

@@ -1,12 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
-.libraryBackdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(22 28 40 / 18%);
-  backdrop-filter: blur(2px);
-}
+/* Dialog shell, backdrop, header row and close control come from UI Foundation. */
 
 .libraryModal {
   position: fixed;
@@ -16,28 +11,14 @@
   max-height: 84vh;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-bg-solid);
-  box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 25%);
-  color: var(--text-primary);
-  outline: none;
   transform: translateX(-50%);
 }
 
 .libraryHeader {
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
   padding: 0.75rem 0.9rem;
   border-bottom: 1px solid var(--surface-border);
 }
-
-.libraryTitle { margin: 0; font-size: 1rem; font-weight: 650; }
-.libraryClose { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
-.libraryClose:hover { background: var(--control-quiet-bg); }
-.libraryClose:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .libraryBody { min-height: 0; overflow: auto; padding: 0.9rem; }
 
 .root {
@@ -111,43 +92,22 @@
 }
 
 .menuMeta { margin: 0; padding: 0.45rem 0.5rem; color: var(--text-secondary); font-size: 0.75rem; line-height: 1.4; }
-.menuWarning { margin: 0; padding: 0.45rem 0.5rem; color: #704400; font-size: 0.78rem; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 10rem; overflow: auto; }
-.actionError { margin: 0 0 0.75rem; color: var(--danger-fg); font-size: 0.78rem; line-height: 1.4; }
-.fallbackWarning { margin: 0 0 0.75rem; padding: 0.55rem 0.65rem; border: 1px solid rgb(180 112 0 / 42%); border-radius: 8px; background: rgb(255 241 207 / 76%); color: #704400; font-size: 0.78rem; line-height: 1.4; }
+/* Tone visuals come from components/feedback; these rules only place the messages. */
+.menuWarning { margin: 0; padding: 0.45rem 0.5rem; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 10rem; overflow: auto; }
+.actionError { margin: 0 0 0.75rem; }
+.fallbackWarning { margin: 0 0 0.75rem; }
 
 .empty { padding: 1rem 0; color: var(--text-secondary); font-size: 0.8rem; }
 
-.nameBackdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(22 28 40 / 18%);
-  backdrop-filter: blur(2px);
-}
+/* Dialog shell, centering, title type and footer row come from UI Foundation. */
 
 .namePopup {
-  position: fixed;
-  top: 50%;
-  left: 50%;
   display: grid;
   width: min(calc(100vw - 2rem), 24rem);
   gap: 1rem;
   padding: 1rem;
-  box-sizing: border-box;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-bg-solid);
-  color: var(--text-primary);
-  box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 20%);
-  outline: none;
-  transform: translate(-50%, -50%);
 }
 
-.namePopup[data-closed] { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
-.namePopup[data-open] { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.nameBackdrop[data-closed] { opacity: 0; }
 .nameHeader { display: grid; gap: 0.35rem; }
-.nameTitle { margin: 0; font-size: 1rem; font-weight: 600; }
-.nameDescription { margin: 0; color: var(--text-secondary); font-size: 0.8rem; line-height: 1.4; }
-.nameError { margin: 0; color: var(--danger-fg); font-size: 0.78rem; }
-.nameFooter { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.nameError { margin: 0; }
 .nameFooter button { min-width: 4.5rem; }

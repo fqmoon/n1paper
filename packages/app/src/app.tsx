@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { N1Paper } from 'n1paper';
 import { useAppRuntime } from './app-runtime';
-import type { PaperCanvasController } from './components/paper-canvas';
-import { OverlayStackProvider } from './components/dialog/OverlayStack';
+import type { PaperCanvasController } from './paper-editor/paper-canvas';
+import { OverlayStackProvider } from './components/overlay/OverlayStack';
+import { BlockingFeedback } from './components/feedback/Feedback';
 import { newPaperOptions } from './paper-background';
 import { WorkspaceArea } from './paper-workspace/workspace-area';
 import { CurrentPaperEditor } from './paper-editor/current-paper-editor';
@@ -117,14 +118,13 @@ export function App({
         isPaperReady={runtime.isPaperReady} runtimeError={runtime.error} reportError={runtime.reportError} statusEvents={statusEvents}
       />
     </div>
-    {deviceLost && <div className="paper-device-lost-overlay" data-slot="paper-device-lost" role="alert">
-      <strong>WebGPU 设备已丢失</strong>
+    {deviceLost && <BlockingFeedback title="WebGPU 设备已丢失" data-slot="paper-device-lost">
       {deviceLostSaveState?.status === 'saving' && <span>正在自动保存当前 Paper…</span>}
       {deviceLostSaveState?.status === 'saved' && <span>当前 Paper 已自动保存。</span>}
       {deviceLostSaveState?.status === 'failed' && <span>当前 Paper 自动保存失败：{deviceLostSaveState.message}</span>}
       {deviceLostSaveState?.status === 'unavailable' && <span>{deviceLostSaveState.message}</span>}
       <span>请刷新页面后恢复</span>
-    </div>}
+    </BlockingFeedback>}
     {!deviceLost && paper && <SettingsDialogHost
       ref={settingsRef} value={animationFrameRateSetting} onValueChange={updateAnimationFrameRateSetting}
       renderResolution={renderResolutionSetting} onRenderResolutionChange={updateRenderResolutionSetting}

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import type { ReactNode, RefObject } from 'react';
+
+import { Button } from '@/components/button/Button';
+import { InlineFeedback } from '@/components/feedback/Feedback';
+import { PopoverContent, PopoverDivider, PopoverHeader, PopoverRoot, PopoverTitle, type PopoverRootActions } from '@/components/popover/Popover';
 
 import styles from './toolbar.module.css';
 
 interface LayerPopoverProps {
-  actionsRef: RefObject<PopoverPrimitive.Root.Actions | null>;
+  actionsRef: RefObject<PopoverRootActions | null>;
   children: ReactNode;
   layerName: string;
   open: boolean;
@@ -46,39 +49,47 @@ export function LayerPopover({
   onOpenChange,
 }: LayerPopoverProps) {
   return (
-    <PopoverPrimitive.Root actionsRef={actionsRef} open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
+    <PopoverRoot actionsRef={actionsRef} open={open} triggerId={triggerId} onOpenChange={onOpenChange}>
       {children}
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="left" align="center" sideOffset={12}>
-          <PopoverPrimitive.Popup data-slot="layer-popover" className={styles.layerPopover} aria-label={`图层 ${layerName} 面板`}>
-            <PopoverPrimitive.Title className={styles.layerPopoverTitle}>图层 {layerName}</PopoverPrimitive.Title>
-            <div className={styles.layerPopoverDivider} />
-            <button className={styles.layerPopoverAction} type="button" aria-label={enabled ? 'Disable Layer' : 'Enable Layer'} disabled={pending} onClick={onToggleEnabled}>
-              {enabled ? 'Disable Layer' : 'Enable Layer'}
-            </button>
-            <button className={styles.layerPopoverAction} type="button" aria-label="Duplicate Layer" disabled={pending} onClick={onDuplicate}>
-              {pending ? 'Duplicating…' : 'Duplicate Layer'}
-            </button>
-            <button className={styles.layerPopoverAction} type="button" disabled={pending || !canMoveUp} onClick={onMoveUp}>
-              上移一层
-            </button>
-            <button className={styles.layerPopoverAction} type="button" disabled={pending || !canMoveDown} onClick={onMoveDown}>
-              下移一层
-            </button>
-            {error && <div className={styles.layerPopoverError} role="alert">{error}</div>}
-            <div className={styles.layerPopoverDivider} />
-            <button
-              className={styles.layerPopoverDelete}
-              type="button"
-              disabled={!canDelete}
-              aria-label={`Delete Layer ${layerName}`}
-              onClick={onDelete}
-            >
-              Delete Layer
-            </button>
-          </PopoverPrimitive.Popup>
-        </PopoverPrimitive.Positioner>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
+      <PopoverContent
+        layer="tool"
+        data-slot="layer-popover"
+        className={styles.layerPopover}
+        aria-label={`图层 ${layerName} 面板`}
+        side="left"
+        align="center"
+        sideOffset={12}
+      >
+        <PopoverHeader>
+          <PopoverTitle>图层 {layerName}</PopoverTitle>
+        </PopoverHeader>
+        <PopoverDivider />
+        <Button className={styles.layerPopoverAction} variant="action" type="button" aria-label={enabled ? 'Disable Layer' : 'Enable Layer'} disabled={pending} onClick={onToggleEnabled}>
+          {enabled ? 'Disable Layer' : 'Enable Layer'}
+        </Button>
+        <Button className={styles.layerPopoverAction} variant="action" type="button" aria-label="Duplicate Layer" disabled={pending} onClick={onDuplicate}>
+          {pending ? 'Duplicating…' : 'Duplicate Layer'}
+        </Button>
+        <Button className={styles.layerPopoverAction} variant="action" type="button" disabled={pending || !canMoveUp} onClick={onMoveUp}>
+          上移一层
+        </Button>
+        <Button className={styles.layerPopoverAction} variant="action" type="button" disabled={pending || !canMoveDown} onClick={onMoveDown}>
+          下移一层
+        </Button>
+        {error && <InlineFeedback className={styles.layerPopoverError}>{error}</InlineFeedback>}
+        <PopoverDivider />
+        <Button
+          className={styles.layerPopoverAction}
+          variant="action"
+          data-tone="danger"
+          type="button"
+          disabled={!canDelete}
+          aria-label={`Delete Layer ${layerName}`}
+          onClick={onDelete}
+        >
+          Delete Layer
+        </Button>
+      </PopoverContent>
+    </PopoverRoot>
   );
 }

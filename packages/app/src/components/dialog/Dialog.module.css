@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/*
+ * Shared dialog shell: backdrop, surface, title/description type, and control rows.
+ * Feature modules keep size, spacing, placement and dialog-specific visuals, and are
+ * imported after this module so their values win when a dialog needs a different shell.
+ */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+}
+
+.backdropScrim {
+  background: var(--overlay-backdrop);
+  backdrop-filter: blur(2px);
+  transition: opacity var(--motion-fast) ease;
+}
+
+.backdropScrim[data-closed] { opacity: 0; }
+
+.popup {
+  box-sizing: border-box;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-bg-solid);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-dialog);
+  outline: none;
+}
+
+.centered {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
+}
+
+.centered[data-closed] { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+.centered[data-open] { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title { margin: 0; font-size: 1rem; font-weight: 650; }
+
+.description { margin: 0; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.45; }
+
+.body { min-width: 0; min-height: 0; }
+
+.footer { display: flex; justify-content: flex-end; gap: 0.5rem; }

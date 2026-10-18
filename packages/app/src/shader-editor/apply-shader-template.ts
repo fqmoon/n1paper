@@ -4,7 +4,7 @@
 import type { BrushMaterial } from 'n1paper';
 import type { ShaderTemplate } from '../templates/shader-template';
 import type { ShaderTemplateApplyResult } from '../template-library';
-import type { ShaderTarget } from './shader-editor-window';
+import type { ShaderTarget } from './contracts';
 
 export interface ActiveLayerShaderPaper {
   readonly layers: {

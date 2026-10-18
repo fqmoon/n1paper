@@ -679,7 +679,7 @@ test('shares popup appearance and the header divider with Eraser and Layer popov
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="橡皮擦"]')!.click());
   const eraser = document.querySelector<HTMLElement>('[data-slot="eraser-popover"][data-open]')!;
   const expectedAppearance = appearance(eraser);
-  const eraserDivider = eraser.querySelector<HTMLElement>(`.${styles.layerPopoverDivider}`)!;
+  const eraserDivider = eraser.querySelector<HTMLElement>('[data-slot="popover-divider"]')!;
   const expectedDividerColor = getComputedStyle(eraserDivider).backgroundColor;
   const expectedDividerHeight = getComputedStyle(eraserDivider).height;
 
@@ -692,10 +692,10 @@ test('shares popup appearance and the header divider with Eraser and Layer popov
   const params = document.querySelector<HTMLElement>('[data-slot="layer-params-popover"][data-open]')!;
   await vi.waitFor(() => expect(getComputedStyle(params).opacity).toBe('1'));
   expect(appearance(params)).toEqual(expectedAppearance);
-  const header = params.querySelector<HTMLElement>(`.${styles.layerParamsHeader}`)!;
-  const divider = params.querySelector<HTMLElement>(`.${styles.layerPopoverDivider}`)!;
+  const header = params.querySelector<HTMLElement>('[data-slot="popover-header"]')!;
+  const divider = params.querySelector<HTMLElement>('[data-slot="popover-divider"]')!;
   expect(header.nextElementSibling).toBe(divider);
-  const title = params.querySelector<HTMLElement>(`.${styles.layerParamsTitle}`)!;
+  const title = params.querySelector<HTMLElement>('[data-slot="popover-title"]')!;
   const actions = params.querySelector<HTMLElement>(`.${styles.layerParamsActions}`)!;
   expect(header.contains(title)).toBe(true);
   expect(title.textContent).toBe('渲染效果');
@@ -1002,7 +1002,7 @@ test('keeps the selected mode white and the Eraser clear command red', () => {
   act(() => reactRoot?.render(<ToolbarHarness callbacks={callbacks} activeTool="erase" />));
   act(() => document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!.click());
   const clear = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="eraser-popover"] button')).find((button) => button.textContent?.trim() === '清空图层')!;
-  expect(getComputedStyle(clear).color).toBe('rgb(180, 35, 24)');
+  expect(getComputedStyle(clear).color).toBe('rgb(180, 35, 43)');
 });
 
 test('renders drawing tools as icon-only accessible controls', () => {

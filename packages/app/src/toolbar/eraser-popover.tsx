@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 
+import { Button } from '@/components/button/Button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
+import { InlineFeedback } from '@/components/feedback/Feedback';
+import { PopoverContent, PopoverDivider, PopoverHeader, PopoverRoot, PopoverTitle } from '@/components/popover/Popover';
 
-import type { LayerStripLayer, LayerStripPaper } from './layer-rail';
+import type { LayerStripLayer, LayerStripPaper } from './contracts';
 import styles from './toolbar.module.css';
 
 interface EraserPopoverProps {
@@ -55,24 +57,22 @@ export function EraserPopover({ paper, children, open, onOpenChange, canInteract
     }
   };
 
-  return <PopoverPrimitive.Root open={open} onOpenChange={(nextOpen) => {
+  return <PopoverRoot open={open} onOpenChange={(nextOpen) => {
     // Keep the originating panel while focus moves into its confirmation.
     if (!nextOpen && confirmation) return;
     onOpenChange(nextOpen);
   }}>
     {children}
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="top" align="center" sideOffset={12}>
-        <PopoverPrimitive.Popup data-slot="eraser-popover" className={styles.layerPopover} aria-label="橡皮擦面板">
-          <PopoverPrimitive.Title className={styles.layerPopoverTitle}>橡皮擦</PopoverPrimitive.Title>
-          <div className={styles.layerPopoverDivider} />
-          {onClearLayer && <button className={styles.layerPopoverDelete} type="button" disabled={pending} onClick={() => {
-            if (open && canInteract()) setConfirmation({ paper, layer: paper.layers.active });
-          }}>清空图层</button>}
-          {error && <div className={styles.layerPopoverError} role="alert">{error}</div>}
-        </PopoverPrimitive.Popup>
-      </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
+    <PopoverContent layer="tool" data-slot="eraser-popover" className={styles.layerPopover} aria-label="橡皮擦面板" side="top" align="center" sideOffset={12}>
+      <PopoverHeader>
+        <PopoverTitle>橡皮擦</PopoverTitle>
+      </PopoverHeader>
+      <PopoverDivider />
+      {onClearLayer && <Button className={styles.layerPopoverAction} variant="action" data-tone="danger" type="button" disabled={pending} onClick={() => {
+        if (open && canInteract()) setConfirmation({ paper, layer: paper.layers.active });
+      }}>清空图层</Button>}
+      {error && <InlineFeedback className={styles.layerPopoverError}>{error}</InlineFeedback>}
+    </PopoverContent>
     <AlertDialog open={confirmation !== null} onOpenChange={(nextOpen) => { if (!nextOpen) setConfirmation(null); }}>
       <AlertDialogContent finalFocus={() => triggerRef.current}>
         <AlertDialogHeader>
@@ -85,5 +85,5 @@ export function EraserPopover({ paper, children, open, onOpenChange, canInteract
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </PopoverPrimitive.Root>;
+  </PopoverRoot>;
 }

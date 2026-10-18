@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/* App UI Foundation: shared popover shell. Business CSS only adds layout and size. */
+
+.positioner { outline: none; }
+
+.popup {
+  box-sizing: border-box;
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-bg-solid);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  outline: none;
+  transform-origin: var(--transform-origin);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.popup[data-closed] { opacity: 0; transform: scale(0.97) translateY(4px); }
+.popup[data-open] { opacity: 1; transform: scale(1) translateY(0); }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.close:hover:not(:disabled) { background: var(--control-quiet-bg); }
+.close:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.close:disabled { cursor: not-allowed; opacity: 0.5; }
+.close :global(svg) { flex: none; pointer-events: none; }
+
+.divider {
+  height: 1px;
+  margin: 0.75rem -1rem;
+  background: var(--surface-border);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}

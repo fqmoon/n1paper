@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -9,9 +8,10 @@ import { page } from 'vitest/browser';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import '../style.css';
 
-import { OverlayStackProvider } from '../components/dialog/OverlayStack';
+import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { PopoverTrigger } from '@/components/popover/Popover';
 
-import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './layer-rail';
+import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './contracts';
 import { LayerParamsPopover } from './layer-params-popover';
 import styles from './toolbar.module.css';
 
@@ -85,7 +85,7 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
 function ControlledLayerParams({ paper, canInteract = () => true, beforeMutation }: { paper: LayerStripPaper; canInteract?: () => boolean; beforeMutation?: () => void }) {
   const [open, setOpen] = useState(false);
   return <OverlayStackProvider><LayerParamsPopover paper={paper} open={open} onOpenChange={setOpen} canInteract={canInteract} onBeforeMaterialMutation={beforeMutation}>
-    <PopoverPrimitive.Trigger aria-label="画笔">画笔</PopoverPrimitive.Trigger>
+    <PopoverTrigger aria-label="画笔">画笔</PopoverTrigger>
   </LayerParamsPopover></OverlayStackProvider>;
 }
 
@@ -374,9 +374,9 @@ test.each([320, 640])('keeps only parameters scrollable with a fixed header and 
   pressKey(editor, 'Enter');
   await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
   const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
-  const header = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsHeader}`)!;
-  const divider = popupElement.querySelector<HTMLElement>(`.${styles.layerPopoverDivider}`)!;
-  const title = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsTitle}`)!;
+  const header = popupElement.querySelector<HTMLElement>('[data-slot="popover-header"]')!;
+  const divider = popupElement.querySelector<HTMLElement>('[data-slot="popover-divider"]')!;
+  const title = popupElement.querySelector<HTMLElement>('[data-slot="popover-title"]')!;
   const actions = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsActions}`)!;
   const templateButton = actions.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!;
   const editorButton = actions.querySelector<HTMLButtonElement>('[aria-label="打开 Shader Editor"]')!;
@@ -448,7 +448,7 @@ test.each([{ definitions: [] }, { definitions: [null, { name: 'not_custom' }] }]
   const openTemplate = vi.fn();
   const openEditor = vi.fn();
   act(() => reactRoot!.render(<OverlayStackProvider><LayerParamsPopover paper={paper} open onOpenChange={vi.fn()} canInteract={() => true} onOpenTemplateLibrary={openTemplate} onEditShader={openEditor}>
-    <PopoverPrimitive.Trigger aria-label="画笔">画笔</PopoverPrimitive.Trigger>
+    <PopoverTrigger aria-label="画笔">画笔</PopoverTrigger>
   </LayerParamsPopover></OverlayStackProvider>));
   expect(popup()?.textContent).toContain('此 Shader 没有可调参数');
   act(() => popup()!.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!.click());
@@ -461,7 +461,7 @@ test('removes the nested color panel when the Layer Params Popover is closed by 
   const { paper } = mount();
   const renderPanel = (open: boolean) => act(() => reactRoot!.render(<OverlayStackProvider>
     <LayerParamsPopover paper={paper} open={open} onOpenChange={vi.fn()} canInteract={() => true}>
-      <PopoverPrimitive.Trigger aria-label="画笔">画笔</PopoverPrimitive.Trigger>
+      <PopoverTrigger aria-label="画笔">画笔</PopoverTrigger>
     </LayerParamsPopover>
   </OverlayStackProvider>));
   renderPanel(true);

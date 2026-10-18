@@ -4,9 +4,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BrushMaterial, N1Paper, ShaderParamValue } from 'n1paper';
 
-import { ShaderParamsPanel } from '../toolbar/shader-params-panel';
+import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import type { ShaderEditorSession } from './shader-editor-session';
-import type { ShaderTarget } from './shader-editor-window';
+import type { ShaderTarget } from './contracts';
 
 export type ShaderEditorParameterMaterial = Pick<BrushMaterial,
   'getParameterDefinitions' | 'getParameterValues' | 'setParameter'>;

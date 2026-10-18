@@ -131,7 +131,7 @@ vi.mock('./app-runtime', () => ({
   }),
 }));
 
-vi.mock('./components/paper-canvas', async () => {
+vi.mock('./paper-editor/paper-canvas', async () => {
   const React = await import('react');
   return {
     PaperCanvas: React.forwardRef(function MockPaperCanvas(

@@ -3,7 +3,7 @@
 
 import { useRef, useSyncExternalStore } from 'react';
 
-import type { ShaderTarget } from './shader-editor-window';
+import type { ShaderTarget } from './contracts';
 
 export interface ShaderEditorSessionSnapshot {
   target: ShaderTarget | null;

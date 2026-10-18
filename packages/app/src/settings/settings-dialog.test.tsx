@@ -7,7 +7,7 @@ import { page } from 'vitest/browser';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 
-import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
+import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { SettingsDialog } from './settings-dialog';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

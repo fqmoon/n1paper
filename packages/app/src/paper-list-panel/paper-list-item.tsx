@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
-import type { PaperListEntry } from './paper-list-panel';
+import type { PaperListEntry } from '../paper-workspace/contracts';
 import { PaperListItemMenu } from './paper-list-item-menu';
 import styles from './PaperListPanel.module.css';
 

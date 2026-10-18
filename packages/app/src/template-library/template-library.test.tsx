@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { PaperEvent } from 'n1paper';
 
-import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
+import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
 import type { TemplatePreviewController } from './preview-controller';
@@ -237,6 +237,22 @@ test('shows a template warning without disabling application', async () => {
   expect(document.querySelector('[role="menu"]')!.textContent).toContain('模板版本不兼容，可能存在风险。');
   await act(async () => { apply.click(); await Promise.resolve(); });
   expect(values.onApply).toHaveBeenCalledWith(templates[1]);
+});
+
+test('keeps a late rename failure in the library after its name dialog has closed', async () => {
+  let rejectRename!: (error: Error) => void;
+  const pending = new Promise<void>((_resolve, reject) => { rejectRename = reject; });
+  const onRenameTemplate = vi.fn(() => pending);
+  const { container } = renderLibrary({ onRenameTemplate });
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!.click());
+  act(() => menuItem('重命名').click());
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
+  act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!.click());
+  expect(onRenameTemplate).toHaveBeenCalledOnce();
+  act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).toBeNull());
+  await act(async () => { rejectRename(new Error('迟到的重命名失败')); await Promise.resolve(); });
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe('迟到的重命名失败');
 });
 
 test('reports that a template was applied through the default pipeline', async () => {

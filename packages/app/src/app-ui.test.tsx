@@ -90,7 +90,7 @@ vi.mock('n1paper', () => ({
   },
 }));
 
-vi.mock('./components/paper-canvas', async () => {
+vi.mock('./paper-editor/paper-canvas', async () => {
   const React = await import('react');
   return {
     PaperCanvas: React.forwardRef(function MockPaperCanvas(
@@ -133,6 +133,7 @@ vi.mock('./paper-workspace/workspace-area', () => ({
     onOpenSettings,
     onPaperLoadFailed,
     onPaperLoaded,
+    onWorkspaceOperation,
     paper,
     paperLoadState,
     workspace,
@@ -140,6 +141,7 @@ vi.mock('./paper-workspace/workspace-area', () => ({
     onOpenSettings?: () => void;
     onPaperLoadFailed?: () => void;
     onPaperLoaded?: () => void;
+    onWorkspaceOperation?: (operation: () => Promise<void>) => Promise<void>;
     paper: { exportPaperFile(): Uint8Array };
     paperLoadState?: 'loading' | 'ready' | 'failed';
     workspace: {
@@ -167,6 +169,13 @@ vi.mock('./paper-workspace/workspace-area', () => ({
       </button>
       <button type="button" data-testid="paper-failed" onClick={() => onPaperLoadFailed?.()}>标记 Paper 加载失败</button>
       <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
+      <button
+        type="button"
+        data-testid="workspace-failing-operation"
+        onClick={() => void onWorkspaceOperation?.(async () => { throw new Error('操作失败示例'); })}
+      >
+        触发失败的 Workspace 操作
+      </button>
     </div>
   )),
 }));
@@ -183,7 +192,9 @@ vi.mock('./autosave-scheduler', () => ({
 }));
 vi.mock('./autosave-page-lifecycle', () => ({ installAutosavePageLifecycle: vi.fn(() => vi.fn()) }));
 vi.mock('./paper-status-panel', () => ({
-  PaperStatusPanel: class PaperStatusPanel {},
+  PaperStatusPanel: class PaperStatusPanel {
+    destroy = vi.fn();
+  },
   dispatchPaperStatus: vi.fn(),
 }));
 
@@ -287,6 +298,62 @@ test('keeps a long Shader warning and its close button within the 360px Canvas',
     const close = warning.querySelector<HTMLButtonElement>('button')!;
     const rect = close.getBoundingClientRect();
     expect(close.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true);
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('stacks the area error and Shader warnings in one normal-flow notice region', async () => {
+  mocks.paper.getShaderFallbackLayers.mockReturnValue([{ id: 'layer-1' }]);
+  await renderReadyApp(makeStore(), false);
+
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[data-testid="workspace-failing-operation"]')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-error"]')).not.toBeNull());
+
+  const region = document.querySelector<HTMLElement>('[data-slot="notice-region"]')!;
+  const error = document.querySelector<HTMLElement>('[data-slot="paper-error"]')!;
+  const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-fallback-warning"]')!;
+  expect(error.id).toBe('error-message');
+  expect(error.textContent).toContain('操作失败示例');
+  expect(region.contains(error)).toBe(true);
+  expect(region.contains(warning)).toBe(true);
+
+  // Notices keep normal flow inside the region, so they cannot overlap each other.
+  expect(getComputedStyle(error).position).toBe('static');
+  expect(getComputedStyle(warning).position).toBe('static');
+  const errorRect = error.getBoundingClientRect();
+  const warningRect = warning.getBoundingClientRect();
+  expect(errorRect.height).toBeGreaterThan(0);
+  expect(warningRect.height).toBeGreaterThan(0);
+  expect(errorRect.bottom).toBeLessThanOrEqual(warningRect.top + 0.5);
+  const canvasArea = document.querySelector('.canvas-area')!;
+  expectMobileBounds(error, canvasArea);
+  expectMobileBounds(warning, canvasArea);
+
+  // The presenter is mocked in this suite: exercise the shared class contract
+  // directly to check simultaneous save status and long messages at both widths.
+  const status = document.querySelector<HTMLElement>('#paper-status')!;
+  expect(region.contains(status)).toBe(true);
+  expect(getComputedStyle(status).display).toBe('none');
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    for (const width of [360, 1280]) {
+      await page.viewport(width, 800);
+      status.textContent = '正在保存…';
+      status.className = 'ui-status ui-status--visible';
+      const statusRect = status.getBoundingClientRect();
+      expect(statusRect.height).toBeGreaterThan(0);
+      expect(statusRect.bottom).toBeLessThanOrEqual(error.getBoundingClientRect().top);
+      expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(warning.getBoundingClientRect().top);
+      expectMobileBounds(status, canvasArea);
+      status.className = 'ui-status ui-status--fading';
+      expect(status.getBoundingClientRect().height).toBe(statusRect.height);
+      status.className = 'ui-status';
+      expect(getComputedStyle(status).display).toBe('none');
+    }
   } finally {
     await page.viewport(originalViewport.width, originalViewport.height);
   }
@@ -1151,6 +1218,8 @@ test('retries a failed save from the original snapshot and clears it on cancel',
     await Promise.resolve();
   });
   await vi.waitFor(() => expect(document.body.textContent).toContain('保存失败'));
+  // The name dialog owns the failure it initiated; the area error stays empty.
+  expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
   expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).not.toBeNull();
   expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull();
 
@@ -1183,6 +1252,95 @@ test('retries a failed save from the original snapshot and clears it on cancel',
     shaderSource: 'fresh shader after cancel',
     shaderApiVersion: 3,
   }));
+});
+
+test('keeps a failed template apply in the library instead of the area error region', async () => {
+  const store = makeStore();
+  const template = { uuid: 'apply-template', name: '失败模板', shaderSource: 'broken shader', shaderApiVersion: 3, source: 'system' as const };
+  store.listTemplates.mockReturnValue([template] as never);
+  store.initialize.mockResolvedValue([template] as never);
+  mocks.material.setShaderSource.mockRejectedValueOnce(new Error('compile failed'));
+  await renderReadyApp(store, false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-template-uuid="apply-template"]')).not.toBeNull());
+  act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="apply-template"]')!.click());
+  await act(async () => {
+    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === '应用')!.click();
+    await Promise.resolve();
+  });
+
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')?.textContent).toContain('compile failed'));
+  expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
+  expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBeNull();
+});
+
+test('escalates a template save failure whose dialog session is gone and leaves a reopened dialog clean', async () => {
+  const store = makeStore();
+  let rejectLate!: (reason?: unknown) => void;
+  store.createTemplate.mockImplementationOnce(() => new Promise<never>((_, reject) => { rejectLate = reject; }));
+  await renderReadyApp(store);
+  const saveTrigger = () => document.querySelector<HTMLButtonElement>('[data-slot="shader-save-template-trigger"]')!;
+
+  act(() => saveTrigger().click());
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[aria-label="另存为模板"] button:last-child')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(store.createTemplate).toHaveBeenCalledOnce());
+
+  // The submitting dialog may still be dismissed; its failure then loses its local carrier.
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')).toBeNull());
+
+  // A new dialog session must not be mistaken for the one that started the request.
+  act(() => saveTrigger().click());
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
+
+  await act(async () => {
+    rejectLate(new Error('late save failure'));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-error"]')?.textContent).toContain('late save failure'));
+  expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')?.textContent).not.toContain('late save failure');
+});
+
+test('escalates a late template apply failure after the library session closed', async () => {
+  const store = makeStore();
+  const template = { uuid: 'late-apply-template', name: '迟到失败', shaderSource: 'broken shader', shaderApiVersion: 3, source: 'system' as const };
+  store.listTemplates.mockReturnValue([template] as never);
+  store.initialize.mockResolvedValue([template] as never);
+  let rejectLate!: (reason?: unknown) => void;
+  mocks.material.setShaderSource.mockImplementationOnce(() => new Promise<undefined>((_, reject) => { rejectLate = reject; }));
+  await renderReadyApp(store, false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-template-uuid="late-apply-template"]')).not.toBeNull());
+  act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="late-apply-template"]')!.click());
+  await act(async () => {
+    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === '应用')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(mocks.material.setShaderSource).toHaveBeenCalledOnce());
+
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull());
+
+  await act(async () => {
+    rejectLate(new Error('late apply failure'));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-error"]')?.textContent).toContain('late apply failure'));
+  expect(document.querySelector('[role="dialog"][aria-label="模板库"]')?.textContent).not.toContain('late apply failure');
 });
 
 test('creates from the captured draft and closes only the save-as dialog', async () => {

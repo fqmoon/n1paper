@@ -2,33 +2,10 @@
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
 @import "@fontsource-variable/geist";
+@import "./components/styles/tokens.css";
 
 :root {
   --sidebar-width: 280px;
-  --background: #f7f8fa;
-  --foreground: #222833;
-  --border: #e5e8ed;
-  --sidebar: #fbfcfd;
-  --sidebar-foreground: #222833;
-  --surface-bg: rgb(255 255 255 / 72%);
-  --surface-bg-solid: #fbfcfd;
-  --surface-border: rgb(34 40 51 / 12%);
-  --text-primary: rgb(34 40 51 / 92%);
-  --text-secondary: rgb(64 73 88 / 62%);
-  --control-bg: #6f7fc7;
-  --control-bg-hover: #5f6fb7;
-  --control-fg: #ffffff;
-  --control-quiet-bg: #eef0fa;
-  --control-focus: #9aa7de;
-  --danger-bg: rgb(198 50 54 / 14%);
-  --danger-bg-hover: rgb(198 50 54 / 22%);
-  --danger-fg: #b4232b;
-  --danger-border: #cf5057;
-  --danger-quiet-bg: rgb(198 50 54 / 10%);
-  --paper-selected-bg: #eef0fa;
-  --radius-control: 10px;
-  --radius-panel: 16px;
-  --motion-fast: 120ms;
 }
 
 html,
@@ -262,108 +239,31 @@ button,
 .paper-load-failure-overlay strong { font-size: 18px; }
 .paper-load-failure-overlay span { color: var(--text-secondary); font-size: 14px; }
 
-.paper-device-lost-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 8px;
-  padding: 24px;
-  box-sizing: border-box;
-  background: rgb(247 248 250 / 92%);
-  color: var(--text-primary);
-  text-align: center;
-  backdrop-filter: blur(3px);
-  pointer-events: auto;
-}
-
-.paper-device-lost-overlay strong { font-size: 18px; }
-.paper-device-lost-overlay span { color: var(--text-secondary); font-size: 14px; }
-
-.paper-shader-warning {
+/* Canvas feedback placement: UI Foundation owns the presentation, the canvas owns the position. */
+.canvas-area > .ui-notice-region {
   position: absolute;
   top: 20px;
-  left: 50%;
+  left: 0;
   z-index: 1000;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: min(80%, 560px);
-  padding: 10px 12px 10px 14px;
-  transform: translateX(-50%);
-  border: 1px solid rgb(180 112 0 / 42%);
-  border-radius: 10px;
-  background: rgb(255 241 207 / 96%);
-  box-shadow: 0 6px 20px rgb(100 65 0 / 18%);
-  color: #704400;
-  font-size: 13px;
-  line-height: 1.4;
+  width: 100%;
 }
 
-.paper-shader-version-warning { top: 76px; }
-
-.paper-shader-warning button {
-  flex: none;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
+.canvas-area > .ui-notice-region > .ui-notice {
+  align-self: center;
+  width: min(80%, 560px);
 }
 
-.paper-shader-warning button:hover { background: rgb(180 112 0 / 14%); }
-.paper-shader-warning button:focus-visible { outline: 2px solid #9a5b00; outline-offset: 2px; }
-
-#error-message {
-  display: none;
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  z-index: 1000;
-  max-width: 80%;
-  padding: 12px 24px;
-  transform: translateX(-50%);
-  border: 1px solid #ff4444;
-  border-radius: 8px;
-  background: rgba(51, 0, 0, 0.95);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-  color: #ff4444;
-  font-family: monospace;
-  text-align: center;
-}
-
+/* Save/load status keeps its right alignment and shares the message flow. Hidden
+   status takes no space, while visible or fading status reserves its actual height. */
 #paper-status {
-  position: absolute;
-  top: 20px;
-  right: 24px;
-  z-index: 1000;
-  padding: 10px 14px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
-  color: #222222;
-  font-size: 13px;
-  font-weight: 600;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
+  display: none;
+  align-self: flex-end;
+  box-sizing: border-box;
+  max-width: calc(100% - 48px);
+  margin-right: 24px;
 }
 
-#paper-status.is-visible { opacity: 1; visibility: visible; }
-
-#paper-status.is-fading {
-  opacity: 0;
-  visibility: visible;
-  transition: opacity 180ms ease;
-}
+#paper-status:is(.ui-status--visible, .ui-status--fading) { display: block; }
 
 @media (max-width: 899px) {
   :root { --sidebar-width: min(280px, 85vw); }

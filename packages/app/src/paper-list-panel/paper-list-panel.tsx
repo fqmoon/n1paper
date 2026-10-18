@@ -18,10 +18,7 @@ import { PaperListItem } from './paper-list-item';
 import { WorkspaceMenu } from './workspace-menu';
 import styles from './PaperListPanel.module.css';
 
-export interface PaperListEntry {
-  id: string;
-  name: string;
-}
+import type { PaperListEntry } from '../paper-workspace/contracts';
 
 export interface PaperListPanelProps {
   actionsDisabled?: boolean;

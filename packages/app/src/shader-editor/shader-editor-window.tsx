@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import type { BrushMaterial, ShaderDiagnostic } from 'n1paper';
-import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
+import clsx from 'clsx';
 import { CircleHelp, Library, Save, X } from 'lucide-react';
 import {
   useCallback,
@@ -16,7 +16,18 @@ import {
 
 import shaderApiHelpUrl from 'n1paper/shader-api.md?url&no-inline';
 
-import { DialogContent } from '@/components/dialog/Dialog';
+import { Button } from '@/components/button/Button';
+import {
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  type DialogFinalFocus,
+  DialogFooter,
+  DialogHeader,
+  DialogRoot,
+  DialogTitle,
+} from '@/components/dialog/Dialog';
+import { Notice, Status } from '@/components/feedback/Feedback';
 import {
   createShaderTemplateSnapshot,
   type ShaderEditorSession,
@@ -30,14 +41,7 @@ import {
 import { TextEditor } from './text-editor';
 import styles from './shader-editor-window.module.css';
 
-export interface ShaderTarget { paperId: string; layerId: string; }
-
-/** A display-only copy of a diagnostic owned by the Layer Material. */
-export interface ShaderEditorDiagnostic {
-  line: number | null;
-  column: number | null;
-  message: string;
-}
+import type { ShaderEditorDiagnostic, ShaderTarget } from './contracts';
 
 function describeApplyError(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
@@ -63,7 +67,7 @@ export interface ShaderEditorWindowProps {
   onDraftChange(draft: string): void;
   onApply(source: string): void | Promise<void>;
   onRequestClose(): boolean;
-  finalFocus?: DialogPrimitive.Popup.Props['finalFocus'];
+  finalFocus?: DialogFinalFocus;
   /** Opens the application-owned shared template library; this view owns no library. */
   onOpenTemplateLibrary?(): void;
   /** Starts the name flow with a snapshot captured synchronously from the active draft. */
@@ -219,6 +223,7 @@ export function ShaderEditorWindow({
 
   const codeHasError = applyError !== null || usingFallbackPipeline;
   const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : usingFallbackPipeline ? 'fallback' : 'applied';
+  const statusTone = applyError ? 'error' : statusState === 'applied' ? 'success' : statusState === 'fallback' ? 'warning' : undefined;
   const statusText = applyError
     ? `应用失败：${applyError}`
     : isApplying
@@ -232,38 +237,41 @@ export function ShaderEditorWindow({
             : '已应用';
 
   return (
-    <DialogPrimitive.Root
+    <DialogRoot
       open
       modal
       onOpenChange={(open, eventDetails) => {
         if (open) return;
-        if (eventDetails.reason === 'escape-key' && !isApplying) {
+        // Explicit close entry points keep the app's own rejection feedback: only an
+        // invalid outside press shakes the window.
+        const explicitClose = eventDetails.reason === 'close-press' || eventDetails.reason === 'escape-key';
+        if (explicitClose && !isApplying) {
           requestClose(eventDetails);
           return;
         }
         eventDetails.cancel();
-        indicateInvalidDismissal();
+        if (eventDetails.reason !== 'close-press') indicateInvalidDismissal();
       }}
     >
       <DialogContent
         ref={modalRef}
         finalFocus={finalFocus}
         open
-        backdropClassName={styles.backdrop}
+        backdropTone="transparent"
         backdropDataSlot="shader-editor-backdrop"
         data-slot="shader-editor-modal"
         className={styles.modal}
         aria-label="Shader Editor"
       >
-        <div className={styles.header} data-slot="shader-editor-header">
-          <DialogPrimitive.Title className={styles.title}>Shader Editor</DialogPrimitive.Title>
+        <DialogHeader className={styles.header} data-slot="shader-editor-header">
+          <DialogTitle>Shader Editor</DialogTitle>
           <div className={styles.headerActions}>
-            <button className={styles.closeButton} type="button" aria-label="关闭 Shader Editor" onClick={() => requestClose()} disabled={isApplying}>
+            <DialogClose aria-label="关闭 Shader Editor" disabled={isApplying}>
               <X size={18} aria-hidden="true" />
-            </button>
+            </DialogClose>
           </div>
-        </div>
-        <div className={styles.editorBody} data-slot="shader-editor-body" ref={bodyRef}>
+        </DialogHeader>
+        <DialogBody className={styles.editorBody} data-slot="shader-editor-body" ref={bodyRef}>
           <div className={styles.tabBar} role="tablist" aria-label="Shader Editor 页面" onKeyDown={handleTabKeyDown}>
             <button
               type="button"
@@ -327,31 +335,41 @@ export function ShaderEditorWindow({
                 />
               </div>
               {shaderParameterWarnings.length > 0 && (
-                <section className={styles.fallbackWarning} data-slot="shader-parameter-warnings" aria-label="Shader 参数警告">
-                  <strong>已应用的 Shader 有未知参数</strong>
-                  <p>这些参数已忽略，其余声明仍正常处理。</p>
-                  <ol className={styles.diagnostics}>
-                    {shaderParameterWarnings.map((warning, index) => (
-                      <li key={`${warning.line}:${index}`}>第 {warning.line} 行：{warning.message}</li>
-                    ))}
-                  </ol>
-                </section>
-              )}
-              {usingFallbackPipeline && (
-                <section className={styles.fallbackWarning} data-slot="shader-fallback-warning" role="alert">
-                  <strong>已应用，但 Shader 编译失败</strong>
-                  <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
-                  {shaderCompilationDiagnostics.length > 0 && (
-                    <ol className={styles.diagnostics} aria-label="Shader 编译诊断">
-                      {shaderCompilationDiagnostics.map((diagnostic, index) => (
-                        <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
-                          {diagnostic.line === null ? 'Shader ABI runtime' : `第 ${diagnostic.line} 行${diagnostic.column === null ? '' : `，第 ${diagnostic.column} 列`}：`}
-                          {diagnostic.message}
-                        </li>
+                <Notice
+                  tone="warning"
+                  role="region"
+                  className={styles.warningBox}
+                  data-slot="shader-parameter-warnings"
+                  aria-label="Shader 参数警告"
+                >
+                  <div className={styles.warningBody}>
+                    <strong>已应用的 Shader 有未知参数</strong>
+                    <p>这些参数已忽略，其余声明仍正常处理。</p>
+                    <ol className={styles.diagnostics}>
+                      {shaderParameterWarnings.map((warning, index) => (
+                        <li key={`${warning.line}:${index}`}>第 {warning.line} 行：{warning.message}</li>
                       ))}
                     </ol>
-                  )}
-                </section>
+                  </div>
+                </Notice>
+              )}
+              {usingFallbackPipeline && (
+                <Notice tone="warning" className={styles.warningBox} data-slot="shader-fallback-warning">
+                  <div className={styles.warningBody}>
+                    <strong>已应用，但 Shader 编译失败</strong>
+                    <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
+                    {shaderCompilationDiagnostics.length > 0 && (
+                      <ol className={styles.diagnostics} aria-label="Shader 编译诊断">
+                        {shaderCompilationDiagnostics.map((diagnostic, index) => (
+                          <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
+                            {diagnostic.line === null ? 'Shader ABI runtime' : `第 ${diagnostic.line} 行${diagnostic.column === null ? '' : `，第 ${diagnostic.column} 列`}：`}
+                            {diagnostic.message}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                </Notice>
               )}
             </div>
             <div
@@ -375,29 +393,35 @@ export function ShaderEditorWindow({
               </div>
             </div>
           </div>
-        </div>
-        <div className={styles.footer} data-slot="shader-editor-footer">
-          <div
+        </DialogBody>
+        <DialogFooter className={styles.footer} data-slot="shader-editor-footer">
+          <Status
+            visible
+            tone={statusTone}
             className={styles.status}
             data-apply-state={statusState}
             role={applyError ? 'alert' : undefined}
           >
             {statusText}
-          </div>
+          </Status>
           <div className={styles.footerActions} data-slot="shader-editor-actions">
             {onOpenTemplateLibrary && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                className={styles.footerButton}
                 data-slot="shader-template-library-trigger"
                 onClick={onOpenTemplateLibrary}
               >
                 <Library size={15} aria-hidden="true" />
                 模板库
-              </button>
+              </Button>
             )}
             {onSaveTemplate && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                className={styles.footerButton}
                 data-slot="shader-save-template-trigger"
                 onClick={saveDraftAsTemplate}
                 disabled={isApplying || shaderApiVersion === undefined}
@@ -405,14 +429,20 @@ export function ShaderEditorWindow({
               >
                 <Save size={15} aria-hidden="true" />
                 另存为模板
-              </button>
+              </Button>
             )}
-            <button className={styles.applyButton} type="button" onClick={() => void applyDraft()} disabled={isApplying}>
+            <Button
+              type="button"
+              variant="default"
+              className={clsx(styles.footerButton, styles.applyButton)}
+              onClick={() => void applyDraft()}
+              disabled={isApplying}
+            >
               {isApplying ? '应用中…' : '应用'}
-            </button>
+            </Button>
           </div>
-        </div>
+        </DialogFooter>
       </DialogContent>
-    </DialogPrimitive.Root>
+    </DialogRoot>
   );
 }

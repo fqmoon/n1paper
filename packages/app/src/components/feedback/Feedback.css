@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/* App UI Foundation: local, area-level and terminal feedback. */
+.ui-inline-feedback {
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.ui-inline-feedback--error { color: var(--danger-fg); }
+.ui-inline-feedback--warning { color: var(--warning-fg); }
+.ui-inline-feedback--info { color: var(--text-secondary); }
+.ui-inline-feedback--success { color: var(--success-fg); }
+
+/* Notices stack in normal flow; the containing layout places this region. */
+.ui-notice-region {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.ui-notice {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-bg-solid);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+
+.ui-notice--warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.ui-notice--error {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.ui-notice--success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.ui-notice-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-notice-dismiss {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ui-notice-dismiss:hover { background: rgb(0 0 0 / 8%); }
+.ui-notice-dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.ui-status {
+  padding: 10px 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-bg-solid);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.ui-status--visible { opacity: 1; visibility: visible; }
+
+.ui-status--fading {
+  opacity: 0;
+  visibility: visible;
+  transition: opacity 180ms ease;
+}
+
+.ui-status--error { border-color: var(--danger-border); color: var(--danger-fg); }
+.ui-status--success { border-color: var(--success-border); color: var(--success-fg); }
+
+.ui-blocking-feedback {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 24px;
+  background: var(--background);
+  color: var(--text-primary);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.ui-blocking-feedback-title { font-size: 18px; }
+
+.ui-blocking-feedback-body {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.ui-blocking-feedback-body :where(strong) { color: var(--text-primary); }

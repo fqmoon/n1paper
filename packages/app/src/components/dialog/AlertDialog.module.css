@@ -1,39 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(22 28 40 / 18%);
-  backdrop-filter: blur(2px);
-  transition: opacity var(--motion-fast) ease;
-}
+/* Confirmation layout only: the shared shell, title type and footer row come from Dialog.module.css. */
 
 .popup {
-  position: fixed;
-  top: 50%;
-  left: 50%;
   display: grid;
   width: min(calc(100vw - 2rem), 24rem);
   gap: 1rem;
   padding: 1rem;
-  box-sizing: border-box;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-bg-solid);
-  color: var(--text-primary);
-  box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 20%);
-  outline: none;
-  transform: translate(-50%, -50%);
-  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
 }
 
-.popup[data-closed] { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
-.popup[data-open] { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.backdrop[data-closed] { opacity: 0; }
-
 .header { display: grid; gap: 0.35rem; }
-.title { margin: 0; font-size: 1rem; font-weight: 600; }
-.description { margin: 0; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.45; }
-.footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .action { min-width: 4.5rem; }

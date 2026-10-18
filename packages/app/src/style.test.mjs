@@ -4,6 +4,7 @@
 import { page } from 'vitest/browser';
 import { afterEach, expect, test } from 'vitest';
 import './style.css';
+import './components/feedback/Feedback.css';
 
 afterEach(async () => {
   document.body.innerHTML = '';
@@ -47,7 +48,9 @@ test('keeps the recovery error and narrow sidebar trigger above the failed Paper
       <div class="topbar"><button class="sidebar-toggle" type="button">打开侧栏</button></div>
       <div class="canvas-area">
         <div class="paper-load-failure-overlay">当前 Paper 无法加载</div>
-        <div id="error-message" style="display: block;">Paper 数据损坏</div>
+        <div class="ui-notice-region" role="region" aria-label="画布提示">
+          <div id="error-message" class="ui-notice ui-notice--error" role="alert">Paper 数据损坏</div>
+        </div>
       </div>
     </main>
   `;

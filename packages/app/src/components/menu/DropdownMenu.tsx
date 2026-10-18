@@ -5,7 +5,7 @@ import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import clsx from 'clsx';
 
 import styles from './DropdownMenu.module.css';
-import { useOverlayStackLayer } from '@/components/dialog/OverlayStack';
+import { useOverlayStackLayer } from '@/components/overlay/OverlayStack';
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;

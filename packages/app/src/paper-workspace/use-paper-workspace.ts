@@ -8,7 +8,7 @@ import type { AutosaveScheduler } from '@/autosave-scheduler';
 import { createWorkspaceArchive, makeWorkspaceFilename } from '@/archive/workspace-archive';
 import { downloadBlob, downloadBytes } from '@/file/download';
 import { makeImportedPaperName, makePaperFilename, readFileBytes } from '@/file/paper-file';
-import type { PaperListEntry } from '@/paper-list-panel/paper-list-panel';
+import type { PaperListEntry } from './contracts';
 import { dumpWorkspace } from '@/storage/browser-storage';
 import type { CurrentPaperSession } from './current-paper-session';
 import type { PaperWorkspace } from './paper-workspace';

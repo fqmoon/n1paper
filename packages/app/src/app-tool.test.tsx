@@ -125,7 +125,7 @@ vi.mock('n1paper', () => ({
   },
 }));
 
-vi.mock('./components/paper-canvas', async () => {
+vi.mock('./paper-editor/paper-canvas', async () => {
   const React = await import('react');
   return {
     PaperCanvas: React.forwardRef<{ endActiveStroke(): void }, {
@@ -316,7 +316,9 @@ vi.mock('./autosave-scheduler', () => ({
 }));
 vi.mock('./autosave-page-lifecycle', () => ({ installAutosavePageLifecycle: vi.fn(() => vi.fn()) }));
 vi.mock('./paper-status-panel', () => ({
-  PaperStatusPanel: class PaperStatusPanel {},
+  PaperStatusPanel: class PaperStatusPanel {
+    destroy = vi.fn();
+  },
   dispatchPaperStatus: vi.fn(),
 }));
 

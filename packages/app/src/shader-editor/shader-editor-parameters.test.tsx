@@ -14,7 +14,7 @@ import {
   type ShaderEditorParameterPaper,
 } from './shader-editor-parameters';
 import { ShaderEditorSession } from './shader-editor-session';
-import type { ShaderTarget } from './shader-editor-window';
+import type { ShaderTarget } from './contracts';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

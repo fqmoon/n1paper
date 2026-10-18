@@ -1,47 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { Link2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
+import { InlineFeedback } from '@/components/feedback/Feedback';
+import { PopoverTrigger, type PopoverRootActions } from '@/components/popover/Popover';
 
 import { LayerPopover } from './layer-popover';
 import styles from './toolbar.module.css';
 
-type PaperEventType = 'contentchange' | 'viewchange';
-export interface LayerBrushMaterial {
-  getParameterDefinitions(): readonly ShaderParamDefinition[];
-  getParameterValues(): Readonly<Record<string, ShaderParamValue>>;
-  setParameter(name: string, value: ShaderParamValue): void;
-}
-
-/** The part of the SDK Paper contract needed by the LayerRail. */
-export interface LayerStripLayer {
-  readonly id: string;
-  readonly enabled: boolean;
-  setEnabled(enabled: boolean): void;
-  getBrushMaterial(): LayerBrushMaterial;
-}
-
-export interface LayerStripPaper {
-  readonly viewLinked: boolean;
-  setViewLinked(linked: boolean): void;
-  readonly layers: {
-    readonly items: readonly LayerStripLayer[];
-    readonly active: LayerStripLayer;
-    add(index?: number): LayerStripLayer;
-    duplicate(layer: LayerStripLayer, index?: number): Promise<LayerStripLayer>;
-    remove(layer: LayerStripLayer): void;
-    move(layer: LayerStripLayer, index: number): boolean;
-    activate(layer: LayerStripLayer): void;
-  };
-  addEventListener(type: PaperEventType, listener: () => void): void;
-  removeEventListener(type: PaperEventType, listener: () => void): void;
-}
+import type { LayerStripLayer, LayerStripPaper } from './contracts';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -55,7 +26,7 @@ export interface LayerStripProps {
 }
 
 export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLayerMutation }: LayerStripProps) {
-  const popoverActionsRef = useRef<PopoverPrimitive.Root.Actions | null>(null);
+  const popoverActionsRef = useRef<PopoverRootActions | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const duplicateRef = useRef(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -201,7 +172,7 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
             const isActive = layer === activeLayer;
             const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
             const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
-            const button = <PopoverPrimitive.Trigger
+            const button = <PopoverTrigger
               id={`layer-popover-trigger-${layer.id}`}
               ref={isActive ? activeButtonRef : undefined}
               className={className}
@@ -218,14 +189,14 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
               }}
             >
               <span className={styles.layerIndex}>{displayIndex}</span>
-            </PopoverPrimitive.Trigger>;
+            </PopoverTrigger>;
             return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
               {button}
             </div>;
           })}
           <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={addLayer}>+</button>
         </div>
-        {error && !popoverOpen && <span className={styles.layerActionError} role="alert">{error}</span>}
+        {error && !popoverOpen && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
       </div>
       <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
         <AlertDialogContent finalFocus={() => activeButtonRef.current}>

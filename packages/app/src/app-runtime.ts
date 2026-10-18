@@ -8,7 +8,7 @@ import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import { finishBoot, setBootStatus, showBootError } from './boot';
 import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
-import type { PaperCanvasController } from './components/paper-canvas';
+import type { PaperCanvasController } from './paper-editor/paper-canvas';
 import { dispatchPaperStatus } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
@@ -18,11 +18,7 @@ import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import type { ShaderEditorSession } from './shader-editor/shader-editor-session';
 import { animationFrameRateSettingToFrameRate, type AnimationFrameRateSetting } from './settings/app-settings';
 
-export type WorkspaceSession = {
-  autosave: AutosaveScheduler;
-  currentPaper: CurrentPaperSession;
-  workspace: PaperWorkspace;
-};
+import type { WorkspaceSession } from './paper-workspace/workspace-session';
 
 type DeviceLostEvent = Extract<PaperEvent, { type: 'devicelost' }>;
 

@@ -400,7 +400,7 @@ test('marks an unusable draft as invalid without writing', () => {
   setInputText(editor, '1e3');
   expect(editor.getAttribute('aria-invalid')).toBe('true');
   expect(editor.matches(':focus-visible')).toBe(true);
-  expect(getComputedStyle(editor).outlineColor).toBe('rgb(179, 38, 30)');
+  expect(getComputedStyle(editor).outlineColor).toBe('rgb(207, 80, 87)');
   expect(getComputedStyle(editor).outlineStyle).toBe('solid');
   expect(getComputedStyle(editor).outlineWidth).toBe('2px');
   setInputText(editor, '42');

@@ -1,0 +1,53 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
+# App UI Foundation
+
+`components/` 是 App 内部公共 UI，不是独立发布的 package。公共入口按控件族组织；业务使用组合组件提供内容、状态和动作。
+
+## 依赖与状态
+
+- 公共 UI 只依赖 React、Base UI、DOM 及展示工具，不导入 SDK、Toolbar、Workspace、Shader Editor、存储或应用 runtime。
+- Shader 参数定义到控件的映射位于 `shared/shader-parameters/`。它理解参数定义，不选择活动 Layer，不读取 Workspace 或存储。
+- 业务继续拥有打开状态、互斥、目标有效性、写入保护、确认、异常存续期与持久化；公共 UI 只拥有必要的局部交互状态。
+- NumericControl 保留专有数值输入语义；MenuItem 保留菜单导航语义；源码编辑和隐藏文件输入维持各自用途。
+
+## 公共入口
+
+| 路径 | 职责 |
+| --- | --- |
+| `button/Button`、`input/Input` | 普通按钮、图标动作、文本输入及交互视觉 |
+| `numeric-control/NumericControl` | 拖动、滚轮、键盘、文本草稿与同步读回 |
+| `menu/DropdownMenu` | 菜单原语、定位、Portal、导航和层级 |
+| `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |
+| `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
+| `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
+| `switch/Switch` | 受控布尔输入，保持原生 checkbox change 接口 |
+| `feedback/Feedback` | 局部反馈、区域提示、状态及阻断反馈；不创建通知队列 |
+| `overlay/OverlayStack` | 分配浮层层级，不接管焦点、关闭或业务互斥 |
+| `styles/tokens.css` | 应用交互视觉变量；不影响 Paper 或用户 Shader 输出 |
+
+## 浮层与关闭基线
+
+Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开、关闭原因、取消事件、triggerId、actionsRef 和焦点扩展。Content 负责组合 Portal、Positioner 和 Popup。
+
+| 类别 | 原有消费者 | 层级规则 |
+| --- | --- | --- |
+| 工具浮层 | Layer、Eraser、Layer Params | 位于绘图区之上、模态 Dialog 之下，保留工具层级 400 |
+| 动态浮层 | Dialog、菜单、Shader 颜色子面板 | 使用 OverlayStack；子浮层在父 Dialog 之后注册 |
+| 容器内帮助 | Settings 帮助 | Portal 进入所属 Dialog，使用局部层级 1 |
+| 全应用阻断 | 加载、设备故障、渲染故障 | 作用域和恢复策略由业务决定，不注册成普通 Popover |
+
+普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。画布首次关闭工具浮层或窄屏 Sidebar 的 pointerdown 仍由原有业务输入边界拦截，防止意外笔画。嵌套颜色面板的父子关闭关系保留原语行为。
+
+Layer 删除仍由业务先关闭、再强制卸载失效锚点；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。
+
+## 样式与反馈
+
+公共外观由控件自己的 CSS 和 `styles/tokens.css` 负责；业务 CSS 保留尺寸、布局、断点及专有视觉。新增共享值应优先复用现有语义变量，避免平行的 token 命名体系。
+
+InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
+
+静态启动失败出口独立保留在 HTML/boot 路径，运行期 React 渲染失败使用仍可渲染的后备页面。保存状态继续消费原有状态事件，订阅及计时器随 presenter 销毁清理。
+
+自动化主题验证使用临时 CSS 变量覆盖，检查实际控件及 Portal 视觉；正式主题设计、真机触屏和视觉验收见[执行记录](../../../../docs/progress/app-ui-foundation.md)。

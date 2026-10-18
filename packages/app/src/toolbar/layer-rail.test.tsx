@@ -7,9 +7,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../style.css';
 
-import { OverlayStackProvider } from '../components/dialog/OverlayStack';
+import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 
-import { LayerRail, type LayerStripLayer, type LayerStripPaper } from './layer-rail';
+import { LayerRail } from './layer-rail';
+import type { LayerStripLayer, LayerStripPaper } from './contracts';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

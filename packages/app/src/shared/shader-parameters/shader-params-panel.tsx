@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
-import { XIcon } from 'lucide-react';
-import { useCallback, useId, type ReactNode } from 'react';
+import { useCallback, useId } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
-import { NumericControl } from '../components/numeric-control/NumericControl';
-import { useOverlayStackLayer } from '../components/dialog/OverlayStack';
+import { InlineFeedback } from '@/components/feedback/Feedback';
+import { NumericControl } from '@/components/numeric-control/NumericControl';
+import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
+import { Switch } from '@/components/switch/Switch';
+
 import styles from './shader-params-panel.module.css';
 
 export interface ShaderParamsPanelProps {
@@ -142,14 +143,7 @@ interface ColorParameterProps {
   onChange(name: string, value: string): void;
 }
 
-// Portal content registers above the dialog that owns this parameter control.
-function ColorPositioner({ children }: { children: ReactNode }) {
-  const layer = useOverlayStackLayer(true);
-  return <PopoverPrimitive.Positioner className={styles.colorPositioner} style={layer ? { zIndex: layer.popup } : undefined} side="top" align="start" sideOffset={12}>
-    {children}
-  </PopoverPrimitive.Positioner>;
-}
-
+// The nested color popup joins the shared overlay stack so it stays above its owning dialog.
 function ColorParameter({ definition, value, controlId, disabled, parentOpen, onChange }: ColorParameterProps) {
   const displayName = parameterDisplayName(definition.name);
   const changeColor = (color: string) => {
@@ -158,41 +152,35 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
   return <div className={styles.parameterRow} role="group" aria-label={displayName}>
     <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>
     {/* Keep the entry during parent exit, but reset the nested popup on close or lock. */}
-    <PopoverPrimitive.Root key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
+    <PopoverRoot key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
       if (open && (!parentOpen || disabled)) details.cancel();
     }}>
-      <PopoverPrimitive.Trigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
+      <PopoverTrigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
           <span style={{ backgroundColor: value.slice(0, 7) }} />
           <span style={{ backgroundColor: value }} />
         </span>
-      </PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
-        <ColorPositioner>
-          <PopoverPrimitive.Popup data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${displayName} 颜色面板`}>
-            <div className={styles.colorHeader}>
-              <PopoverPrimitive.Title className={styles.colorTitle}>{displayName}</PopoverPrimitive.Title>
-              <PopoverPrimitive.Close className={styles.colorClose} aria-label={`关闭 ${displayName} 颜色面板`}>
-                <XIcon size={16} aria-hidden="true" />
-              </PopoverPrimitive.Close>
-            </div>
-            <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
-              <HexAlphaColorPicker
-                className={styles.picker}
-                color={value}
-                onChange={changeColor}
-                onPointerDown={(event) => {
-                  // Preserve pointerup/click during drags that leave this portal/control.
-                  if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-              />
-              <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
-              <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
-            </div>
-          </PopoverPrimitive.Popup>
-        </ColorPositioner>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
+      </PopoverTrigger>
+      <PopoverContent layer="stack" data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${displayName} 颜色面板`} side="top" align="start" sideOffset={12}>
+        <PopoverHeader className={styles.colorHeader}>
+          <PopoverTitle>{displayName}</PopoverTitle>
+          <PopoverClose aria-label={`关闭 ${displayName} 颜色面板`} />
+        </PopoverHeader>
+        <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
+          <HexAlphaColorPicker
+            className={styles.picker}
+            color={value}
+            onChange={changeColor}
+            onPointerDown={(event) => {
+              // Preserve pointerup/click during drags that leave this portal/control.
+              if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+          />
+          <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
+          <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
+        </div>
+      </PopoverContent>
+    </PopoverRoot>
   </div>;
 }
 
@@ -218,11 +206,11 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       const label = <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>;
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
         <span className={styles.label} title={displayName}>{displayName}</span>
-        <span className={styles.invalid} role="status">参数值不可用</span>
+        <InlineFeedback tone="error" role="status" className={styles.invalid}>参数值不可用</InlineFeedback>
       </div>;
       if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name}>
         {label}
-        <input className={styles.switch} id={controlId} type="checkbox" role="switch" checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
+        <Switch id={controlId} checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
       return <div className={styles.parameterRow} key={definition.name}>

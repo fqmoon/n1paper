@@ -3,8 +3,8 @@
 
 import { memo, useEffect, useState, type RefObject } from 'react';
 import type { N1Paper } from 'n1paper';
-import { DrawingSurface } from '../components/drawing-surface';
-import type { PaperCanvasController } from '../components/paper-canvas';
+import { DrawingSurface } from './drawing-surface';
+import type { PaperCanvasController } from '../paper-editor/paper-canvas';
 import { LayerRail } from '../toolbar/layer-rail';
 import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
 

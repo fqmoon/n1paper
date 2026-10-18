@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { LibraryBig, SquarePenIcon } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ShaderParamValue } from 'n1paper';
 
-import { Button } from '../components/button/Button';
-import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './layer-rail';
-import { ShaderParamsPanel } from './shader-params-panel';
+import { Button } from '@/components/button/Button';
+import { InlineFeedback } from '@/components/feedback/Feedback';
+import { PopoverActions, PopoverContent, PopoverDivider, PopoverHeader, PopoverRoot, PopoverTitle } from '@/components/popover/Popover';
+import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
+
+import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './contracts';
 import styles from './toolbar.module.css';
 
 interface LayerParametersSnapshot {
@@ -110,52 +112,48 @@ export function LayerParamsPopover({ paper, children, open, onOpenChange, canInt
     }
   };
 
-  return <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
+  return <PopoverRoot open={open} onOpenChange={onOpenChange}>
     {children}
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner className={styles.layerPopoverPositioner} side="top" align="center" sideOffset={12}>
-        <PopoverPrimitive.Popup data-slot="layer-params-popover" className={`${styles.layerPopover} ${styles.layerParamsPopover}`} aria-label="渲染效果">
-          <div className={styles.layerParamsHeader}>
-            <PopoverPrimitive.Title className={styles.layerParamsTitle}>渲染效果</PopoverPrimitive.Title>
-          </div>
-          <div className={styles.layerPopoverDivider} aria-hidden="true" />
-          <div className={styles.layerParamsActions}>
-            <Button
-              variant="outline"
-              type="button"
-              aria-label="打开模板库"
-              title="打开模板库"
-              disabled={pending}
-              onClick={() => {
-                onOpenChange(false);
-                onOpenTemplateLibrary?.();
-              }}
-            >
-              <LibraryBig aria-hidden="true" />
-              模板库
-            </Button>
-            <Button
-              className={styles.layerParamsEditorAction}
-              size="icon"
-              variant="outline"
-              type="button"
-              aria-label="打开 Shader Editor"
-              title="打开 Shader Editor"
-              disabled={pending}
-              onClick={() => {
-                onOpenChange(false);
-                onEditShader?.();
-              }}
-            >
-              <SquarePenIcon aria-hidden="true" />
-            </Button>
-          </div>
-          <div className={styles.shaderParamsViewport}>
-            <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} getCurrentValue={getCurrentValue} onChange={changeParameter} disabled={pending} parentOpen={open} />
-          </div>
-          {error && <div className={styles.layerParamsError} role="alert">{error}</div>}
-        </PopoverPrimitive.Popup>
-      </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
-  </PopoverPrimitive.Root>;
+    <PopoverContent layer="tool" data-slot="layer-params-popover" className={`${styles.layerPopover} ${styles.layerParamsPopover}`} aria-label="渲染效果" side="top" align="center" sideOffset={12}>
+      <PopoverHeader>
+        <PopoverTitle>渲染效果</PopoverTitle>
+      </PopoverHeader>
+      <PopoverDivider className={styles.layerParamsDivider} />
+      <PopoverActions className={styles.layerParamsActions}>
+        <Button
+          variant="outline"
+          type="button"
+          aria-label="打开模板库"
+          title="打开模板库"
+          disabled={pending}
+          onClick={() => {
+            onOpenChange(false);
+            onOpenTemplateLibrary?.();
+          }}
+        >
+          <LibraryBig aria-hidden="true" />
+          模板库
+        </Button>
+        <Button
+          className={styles.layerParamsEditorAction}
+          size="icon"
+          variant="outline"
+          type="button"
+          aria-label="打开 Shader Editor"
+          title="打开 Shader Editor"
+          disabled={pending}
+          onClick={() => {
+            onOpenChange(false);
+            onEditShader?.();
+          }}
+        >
+          <SquarePenIcon aria-hidden="true" />
+        </Button>
+      </PopoverActions>
+      <div className={styles.shaderParamsViewport}>
+        <ShaderParamsPanel key={panelKey} definitions={definitions} values={values} getCurrentValue={getCurrentValue} onChange={changeParameter} disabled={pending} parentOpen={open} />
+      </div>
+      {error && <InlineFeedback className={styles.layerParamsError}>{error}</InlineFeedback>}
+    </PopoverContent>
+  </PopoverRoot>;
 }

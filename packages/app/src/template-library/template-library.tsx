@@ -2,11 +2,21 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
-import { DialogContent } from '@/components/dialog/Dialog';
+import {
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  type DialogFinalFocus,
+  DialogFooter,
+  DialogHeader,
+  DialogRoot,
+  DialogTitle,
+} from '@/components/dialog/Dialog';
+import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
-import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -46,7 +56,7 @@ export interface TemplateNameDialogProps {
   onOpenChange(open: boolean): void;
   onSubmit(name: string): void | Promise<void>;
   onError?(error: unknown): void;
-  finalFocus?: DialogPrimitive.Popup.Props['finalFocus'];
+  finalFocus?: DialogFinalFocus;
 }
 
 /** A name-only dialog shared by save and rename flows. It does not create or copy a template. */
@@ -111,19 +121,19 @@ export function TemplateNameDialog({
   }
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
         open={open}
-        backdropClassName={styles.nameBackdrop}
+        centered
         initialFocus={false}
         finalFocus={finalFocus ?? (() => finalFocusRef.current)}
         className={styles.namePopup}
         aria-label={title}
       >
-        <div className={styles.nameHeader}>
-          <DialogPrimitive.Title className={styles.nameTitle}>{title}</DialogPrimitive.Title>
-          {description && <DialogPrimitive.Description className={styles.nameDescription}>{description}</DialogPrimitive.Description>}
-        </div>
+        <DialogHeader className={styles.nameHeader}>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <Input
             ref={selectInputOnMount}
@@ -140,14 +150,14 @@ export function TemplateNameDialog({
             autoComplete="off"
           />
         </form>
-        {invalid && <p className={styles.nameError} role="alert">请输入模板名称。</p>}
-        {error && <p className={styles.nameError} role="alert">{error}</p>}
-        <div className={styles.nameFooter}>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>取消</Button>
+        {invalid && <InlineFeedback className={styles.nameError}>请输入模板名称。</InlineFeedback>}
+        {error && <InlineFeedback className={styles.nameError}>{error}</InlineFeedback>}
+        <DialogFooter className={styles.nameFooter}>
+          <DialogClose variant="outline" disabled={submitting}>取消</DialogClose>
           <Button type="button" onClick={() => void submit()} disabled={submitting}>{submitting ? '保存中…' : submitLabel}</Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
-    </DialogPrimitive.Root>
+    </DialogRoot>
   );
 }
 
@@ -244,6 +254,8 @@ export function ShaderTemplateLibrary({
 }: ShaderTemplateLibraryProps) {
   const [openMenuUuid, setOpenMenuUuid] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<{ uuid: string } | null>(null);
+  const nameDialogRef = useRef(nameDialog);
+  useLayoutEffect(() => { nameDialogRef.current = nameDialog; }, [nameDialog]);
   const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<'apply' | 'delete' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -341,8 +353,12 @@ export function ShaderTemplateLibrary({
   return (
     <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="模板库">
       {busyAction === 'apply' && <p className={styles.empty} role="status">应用中…</p>}
-      {actionError && <p className={styles.actionError} role="alert">{actionError}</p>}
-      {fallbackWarning && <p className={styles.fallbackWarning} role="status">模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。</p>}
+      {actionError && <InlineFeedback className={styles.actionError}>{actionError}</InlineFeedback>}
+      {fallbackWarning && (
+        <Notice tone="warning" role="status" className={styles.fallbackWarning}>
+          模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。
+        </Notice>
+      )}
       {groups.map((group) => (
         <section key={group.source} className={styles.group} aria-label={group.title}>
           <h2 className={styles.groupTitle}>{group.title}</h2>
@@ -368,8 +384,8 @@ export function ShaderTemplateLibrary({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent aria-label={`${template.name} 操作`}>
                       <p className={styles.menuMeta}>Shader API {template.shaderApiVersion}</p>
-                      {warning && <p className={styles.menuWarning} role="status">{warning}</p>}
-                      {preview?.warning && <p className={styles.menuWarning} role="status">{preview.warning}</p>}
+                      {warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{warning}</InlineFeedback>}
+                      {preview?.warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{preview.warning}</InlineFeedback>}
                       <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
                         应用
                       </DropdownMenuItem>
@@ -395,7 +411,12 @@ export function ShaderTemplateLibrary({
           finalFocus={() => focusCard(templateToRename.uuid)}
           onOpenChange={(open) => { if (!open) setNameDialog(null); }}
           onRenameTemplate={(name) => onRenameTemplate(templateToRename.uuid, name)}
-          onError={onError}
+          onError={(caught) => {
+            // A dismissed rename dialog cannot display a late failure. Its
+            // still-open library becomes the nearest remaining error outlet.
+            if (nameDialogRef.current !== nameDialog) reportError(caught);
+            else onError?.(caught);
+          }}
         />
       )}
       <AlertDialog open={Boolean(templateToDelete)} onOpenChange={(open) => { if (!open && busyAction !== 'delete') setDeleteUuid(null); }}>
@@ -419,7 +440,7 @@ export function ShaderTemplateLibrary({
 export interface ShaderTemplateLibraryDialogProps extends ShaderTemplateLibraryProps {
   open: boolean;
   onOpenChange(open: boolean): void;
-  finalFocus?: DialogPrimitive.Popup.Props['finalFocus'];
+  finalFocus?: DialogFinalFocus;
   /** Enables an independent preview session using the App's existing WASM asset. */
   wasmUrl?: string;
 }
@@ -454,19 +475,19 @@ export function ShaderTemplateLibraryDialog({
   }, [open, wasmUrl, previewSize]);
   useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogContent open={open} finalFocus={finalFocus} backdropClassName={styles.libraryBackdrop} className={styles.libraryModal} aria-label="模板库">
-        <header className={styles.libraryHeader}>
-          <DialogPrimitive.Title className={styles.libraryTitle}>模板库</DialogPrimitive.Title>
-          <button className={styles.libraryClose} type="button" aria-label="关闭模板库" onClick={() => onOpenChange(false)}>
+    <DialogRoot open={open} onOpenChange={onOpenChange}>
+      <DialogContent open={open} finalFocus={finalFocus} className={styles.libraryModal} aria-label="模板库">
+        <DialogHeader className={styles.libraryHeader}>
+          <DialogTitle>模板库</DialogTitle>
+          <DialogClose aria-label="关闭模板库">
             <X size={18} aria-hidden="true" />
-          </button>
-        </header>
-        <div className={styles.libraryBody}>
+          </DialogClose>
+        </DialogHeader>
+        <DialogBody className={styles.libraryBody}>
           <ShaderTemplateLibrary {...libraryProps} previews={previews} onPreviewSize={open ? measurePreview : undefined} />
-        </div>
+        </DialogBody>
       </DialogContent>
-    </DialogPrimitive.Root>
+    </DialogRoot>
   );
 }
 

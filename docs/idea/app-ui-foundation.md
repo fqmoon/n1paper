@@ -1,9 +1,9 @@
-<!-- SPDX-License-Identifier: MIT -->
-<!-- Copyright (c) 2026 fqmoon (https://github.com/fqmoon) -->
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
 # App UI Foundation 重构方案
 
-- 状态：Proposal（待实施，非已批准 ADR）
+- 状态：实现与自动化验证完成，待人工验收（非 ADR，结果与剩余范围见[执行记录](../progress/app-ui-foundation.md)）
 - 日期：2026-10-18
 - 目标分支：dev
 - 调查依据：[App 组件体系扫描与组织建议](../investigations/app-component-organization.md)
@@ -209,7 +209,7 @@ App Theme 仅作用于应用交互外观；不得隐式修改 Paper、Layer 或�
 
 执行验证前阅读 [测试规则](../../.agents/rules/testing.md)；按变更范围进行单元、浏览器与必要人工交互验收。浏览器测试不得绕过项目规定的 WebGPU 能力探查。
 
-该 Proposal 是设计文档，不代表上述重构、运行或测试已经完成。
+本方案本身不代表运行或验收结果；实际改动、验证结果与待人工确认范围以[执行记录](../progress/app-ui-foundation.md)为准。
 
 ## 9. 最终验收
 

@@ -5,7 +5,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import '../style.css';
+import '../../style.css';
 
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { ShaderParamsPanel } from './shader-params-panel';
@@ -750,7 +750,7 @@ test.each([
   expect(editor.getAttribute('aria-invalid')).toBe('true');
   expect(editor.matches(':focus-visible')).toBe(true);
   expect(editor.value).toBe(invalid);
-  expect(getComputedStyle(editor).outlineColor).toBe('rgb(179, 38, 30)');
+  expect(getComputedStyle(editor).outlineColor).toBe('rgb(207, 80, 87)');
   expect(getComputedStyle(editor).outlineStyle).toBe('solid');
   expect(getComputedStyle(editor).outlineWidth).toBe('2px');
   expect(panel.onChange).not.toHaveBeenCalled();

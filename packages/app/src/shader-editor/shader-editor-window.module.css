@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-}
+/*
+ * Layout and editor-specific visuals only. The dialog shell (surface, radius, shadow,
+ * title type, close button) comes from components/dialog. The transparent shell is
+ * requested through DialogContent, not by overriding the shared backdrop.
+ */
 
 @keyframes invalid-dismissal {
   50% {
-    border-color: rgb(196 66 66 / 90%);
-    box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 25%), 0 0 0 0.25rem rgb(196 66 66 / 24%);
+    border-color: var(--danger-border);
+    box-shadow: var(--shadow-dialog), 0 0 0 0.25rem var(--danger-bg-hover);
   }
 }
 
@@ -18,81 +19,53 @@
   inset: 5vh 4vw;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   overflow: hidden;
+  /* Editor-specific translucent shell: the page stays visible behind the window. */
   border: 1px solid rgb(255 255 255 / 45%);
-  border-radius: var(--radius-panel);
-  background: rgb(255 255 255 / 72%);
-  color: var(--text-primary);
-  box-shadow: 0 1.25rem 3rem rgb(24 31 45 / 25%);
-  outline: none;
+  background: color-mix(in srgb, var(--surface-bg-solid) 72%, transparent);
 }
 
 .invalidDismissal { animation: invalid-dismissal 180ms ease-in-out 2; }
 
 .header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   padding: 0.4rem 0.9rem;
   border-bottom: 1px solid var(--border);
 }
-.title { margin: 0; font-size: 0.95rem; font-weight: 650; }
 .headerActions { display: flex; align-items: center; gap: 0.25rem; }
-.closeButton { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
-.closeButton:hover { background: var(--control-quiet-bg); }
-.closeButton:disabled { cursor: wait; opacity: 0.6; }
 .editorBody { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; container-name: shader-editor; }
 .tabBar { display: flex; gap: 0.35rem; padding: 0.6rem 0.9rem 0; }
 .tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.85rem; border: 1px solid var(--surface-border); border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 600; }
 .tab:hover { background: var(--control-quiet-bg); }
 .tab[aria-selected='true'] { background: var(--control-quiet-bg); color: var(--text-primary); }
 .tab:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
-.tabErrorBadge { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; border-radius: 999px; background: #b42318; color: #fff; font-size: 0.65rem; font-weight: 700; line-height: 1; }
+.tabErrorBadge { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; border-radius: 999px; background: var(--danger-fg); color: var(--control-fg); font-size: 0.65rem; font-weight: 700; line-height: 1; }
 .panes { display: flex; flex: 1; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; padding: 0.9rem; }
 .pane { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; }
 .pane[data-pane-active='false'] { display: none; }
 .codePane { flex: 1 1 auto; }
 .parametersPane { flex: 1 1 auto; }
 .parametersViewport { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
-.parametersNotice { margin: 0; padding: 0.55rem 0.65rem; border: 1px solid rgb(180 112 0 / 42%); border-radius: 8px; background: rgb(255 241 207 / 76%); color: #704400; font-size: 0.74rem; line-height: 1.45; }
+.parametersNotice { margin: 0; padding: 0.55rem 0.65rem; border: 1px solid var(--warning-border); border-radius: var(--radius-control); background: var(--warning-bg); color: var(--warning-fg); font-size: 0.74rem; line-height: 1.45; }
 .parametersEmpty { margin: 0; color: var(--text-secondary); font-size: 0.78rem; }
-.parametersViewport { border: 1px solid var(--surface-border); border-radius: 10px; background: rgb(255 255 255 / 64%); }
+.parametersViewport { border: 1px solid var(--surface-border); border-radius: 10px; background: color-mix(in srgb, var(--surface-bg-solid) 64%, transparent); }
 /* Positioning shell only: TextEditor owns the input frame, its gutter, and focus styling. */
 .editorField { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; color: inherit; }
 .helpLink:hover { color: var(--control-bg-hover); }
 .helpLink:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
+/* Tone comes from the shared Status component; only footer typography stays local. */
 .status { min-width: 0; font-size: 0.75rem; overflow-wrap: anywhere; }
-.status[data-apply-state='applied'] { color: #19734a; }
-.status[data-apply-state='error'] { color: #b42318; }
-.status[data-apply-state='fallback'] { color: #9a5b00; }
-
-.fallbackWarning {
-  display: grid;
-  gap: 0.4rem;
-  box-sizing: border-box;
-  min-height: 0;
-  max-height: min(11rem, 25%);
-  padding: 0.7rem 0.8rem;
-  overflow: auto;
-  border: 1px solid rgb(180 112 0 / 42%);
-  border-radius: 8px;
-  background: rgb(255 241 207 / 76%);
-  color: #704400;
-  font-size: 0.76rem;
-  line-height: 1.45;
-}
-.fallbackWarning strong { font-size: 0.8rem; }
-.fallbackWarning p { margin: 0; }
+.warningBox { max-height: min(11rem, 25%); overflow: auto; }
+.warningBody { display: grid; gap: 0.4rem; min-width: 0; }
+.warningBody strong { font-size: 0.8rem; }
+.warningBody p { margin: 0; }
 .diagnostics { display: grid; gap: 0.25rem; margin: 0; padding-left: 1.3rem; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 
-.footer { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem 0.9rem; border-top: 1px solid var(--border); }
+.footer { flex-direction: column; gap: 0.5rem; padding: 0.75rem 0.9rem; border-top: 1px solid var(--border); }
+/* Button supplies the surface and states; only footer density stays local. */
 .footerActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.footerButton { padding-inline: 0.8rem; font-size: 0.78rem; }
 .applyButton { margin-left: auto; }
-.footerActions button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.8rem; border: 1px solid var(--surface-border); border-radius: 8px; background: var(--control-quiet-bg); color: var(--text-primary); cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 600; }
-.footerActions button:hover { background: var(--control-focus); }
-.footerActions button:disabled { cursor: wait; opacity: 0.6; }
 
 @container shader-editor (min-width: 46rem) {
   .tabBar { display: none; }

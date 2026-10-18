@@ -7,6 +7,7 @@
   box-sizing: border-box;
   width: var(--anchor-width);
   min-width: 8rem;
+  max-width: var(--available-width);
   max-height: var(--available-height);
   overflow-x: hidden;
   overflow-y: auto;
@@ -15,7 +16,7 @@
   border-radius: var(--radius-panel);
   background: var(--surface-bg-solid);
   color: var(--text-primary);
-  box-shadow: 0 0.75rem 2rem rgb(24 31 45 / 16%);
+  box-shadow: var(--shadow-popover);
   transform-origin: var(--transform-origin);
   transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
 }

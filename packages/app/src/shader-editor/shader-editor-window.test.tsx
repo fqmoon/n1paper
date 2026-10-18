@@ -8,10 +8,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
 
-import { OverlayStackProvider } from '@/components/dialog/OverlayStack';
+import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
-import { ShaderParamsPanel } from '../toolbar/shader-params-panel';
+import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import { expectGutterTracksTextarea } from './text-line-geometry.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
