@@ -18,6 +18,7 @@
   transition: opacity var(--motion-fast) ease;
 }
 
+.backdropScrim[data-starting-style],
 .backdropScrim[data-closed] { opacity: 0; }
 
 .popup {
@@ -47,8 +48,8 @@
   transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
 }
 
+.centered[data-starting-style],
 .centered[data-closed] { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
-.centered[data-open] { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
 .header {
   display: flex;

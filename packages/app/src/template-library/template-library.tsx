@@ -54,6 +54,7 @@ export interface TemplateNameDialogProps {
   submitLabel: string;
   inputLabel?: string;
   onOpenChange(open: boolean): void;
+  onOpenChangeComplete?(open: boolean): void;
   onSubmit(name: string): void | Promise<void>;
   onError?(error: unknown): void;
   finalFocus?: DialogFinalFocus;
@@ -68,6 +69,7 @@ export function TemplateNameDialog({
   submitLabel,
   inputLabel = '模板名称',
   onOpenChange,
+  onOpenChangeComplete,
   onSubmit,
   onError,
   finalFocus,
@@ -75,6 +77,7 @@ export function TemplateNameDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const finalFocusRef = useRef<HTMLElement | null>(null);
   const submittingRef = useRef(false);
+  const submissionSession = useRef<object | null>(null);
   const [name, setName] = useState(defaultName);
   const [invalid, setInvalid] = useState(false);
   const selectInputOnMount = useCallback((input: HTMLInputElement | null) => {
@@ -87,6 +90,15 @@ export function TemplateNameDialog({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // A retained dialog can reopen before an earlier submission settles.
+  useLayoutEffect(() => {
+    if (!open) return;
+    submissionSession.current = {};
+    submittingRef.current = false;
+    setSubmitting(false);
+    return () => { submissionSession.current = null; };
+  }, [open]);
+
   useLayoutEffect(() => {
     if (!open) return;
     finalFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -98,7 +110,8 @@ export function TemplateNameDialog({
   }, [defaultName, open]);
 
   async function submit() {
-    if (submittingRef.current) return;
+    const session = submissionSession.current;
+    if (!session || submittingRef.current) return;
     const trimmedName = name.trim();
     if (!trimmedName) {
       setInvalid(true);
@@ -109,19 +122,21 @@ export function TemplateNameDialog({
     setError(null);
     try {
       await onSubmit(trimmedName);
-      onOpenChange(false);
+      if (submissionSession.current === session) onOpenChange(false);
     } catch (caught) {
       const message = describeError(caught);
-      setError(message);
+      if (submissionSession.current === session) setError(message);
       onError?.(caught);
     } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      if (submissionSession.current === session) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 
   return (
-    <DialogRoot open={open} onOpenChange={onOpenChange}>
+    <DialogRoot open={open} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
       <DialogContent
         open={open}
         centered
@@ -253,7 +268,7 @@ export function ShaderTemplateLibrary({
   resolutionScale = 1,
 }: ShaderTemplateLibraryProps) {
   const [openMenuUuid, setOpenMenuUuid] = useState<string | null>(null);
-  const [nameDialog, setNameDialog] = useState<{ uuid: string } | null>(null);
+  const [nameDialog, setNameDialog] = useState<{ uuid: string; open: boolean } | null>(null);
   const nameDialogRef = useRef(nameDialog);
   useLayoutEffect(() => { nameDialogRef.current = nameDialog; }, [nameDialog]);
   const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
@@ -390,7 +405,7 @@ export function ShaderTemplateLibrary({
                         应用
                       </DropdownMenuItem>
                       {template.source === 'user' && onRenameTemplate && (
-                        <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid })}>重命名</DropdownMenuItem>
+                        <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>重命名</DropdownMenuItem>
                       )}
                       {template.source === 'user' && onDeleteTemplate && (
                         <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteUuid(template.uuid)}>删除</DropdownMenuItem>
@@ -404,13 +419,22 @@ export function ShaderTemplateLibrary({
         </section>
       ))}
 
-      {templateToRename && onRenameTemplate && (
+      {onRenameTemplate && (
         <RenameTemplateDialog
-          open
-          defaultName={templateToRename.name}
-          finalFocus={() => focusCard(templateToRename.uuid)}
-          onOpenChange={(open) => { if (!open) setNameDialog(null); }}
-          onRenameTemplate={(name) => onRenameTemplate(templateToRename.uuid, name)}
+          open={Boolean(nameDialog?.open && templateToRename)}
+          defaultName={templateToRename?.name ?? ''}
+          finalFocus={() => nameDialog ? focusCard(nameDialog.uuid) : libraryRef.current}
+          onOpenChange={(open) => {
+            if (!open && nameDialog) {
+              setNameDialog((current) => current === nameDialog ? { ...nameDialog, open: false } : current);
+            }
+          }}
+          onOpenChangeComplete={(open) => {
+            if (!open) setNameDialog((current) => current === nameDialog ? null : current);
+          }}
+          onRenameTemplate={(name) => {
+            if (templateToRename) return onRenameTemplate(templateToRename.uuid, name);
+          }}
           onError={(caught) => {
             // A dismissed rename dialog cannot display a late failure. Its
             // still-open library becomes the nearest remaining error outlet.

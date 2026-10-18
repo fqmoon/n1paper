@@ -217,6 +217,10 @@ App Theme 仅作用于应用交互外观；不得隐式修改 Paper、Layer 或�
 - Button 的外观与尺寸样式已分离，禁用按钮不再出现 hover 背景变化或按下位移。用户已确认图层浮层中禁用的上移、下移按钮 hover 颜色修复通过。
 - Windows Headless Chrome 155 中，Button、图层栏、公共主题及同一 browser session 的 WebGPU 能力检查共 36 项测试通过；能力检查包含真实渲染与像素读回。图层栏测试输出 React `act(...)` 警告，无失败。本次未运行全量测试。
 
+- Dialog 层级注册已移入 Portal 内组件，跟随实际挂载生命周期保留到退出动画结束；调用方接口保持不变。新增浏览器回归覆盖子弹窗及遮罩退出期间保留层级、其他弹窗不复用退出中的层级、卸载后释放，以及退出中重新打开。在 Windows Headless Chrome 155 中，Dialog、AlertDialog、OverlayStack、Popover、模板库、公共主题及同一 session 的 WebGPU 能力检查共 40 项测试通过；能力探查确认非 fallback Intel adapter、真实渲染与预期像素读回，无 validation error。App 类型检查通过。新增测试完成异步动画收尾调整后，Dialog 与同一 session 的 WebGPU 能力检查另行复跑 3 项通过，无 React `act(...)` 警告。相关回归中的部分既有交互测试仍输出该警告，无失败；未运行全量测试。颜色子面板随父面板关闭时直接卸载的问题仍保留在 [Hardening](../hardening/popover-exit-content.md#颜色子面板随父面板关闭时直接消失)，本次未修复。
+
+- 模板库重命名 Dialog 的 Root 保持挂载，打开时经过 Base UI 进入状态；公共居中 Dialog 与遮罩样式已补齐 `data-starting-style`，沿用 120ms 的透明度与缩放过渡。关闭时保留目标信息，退出完成后才清理；异步保存结果按打开会话隔离，避免旧结果关闭新弹窗或写入其错误状态。Windows Headless Chrome 155 中，Dialog、AlertDialog、OverlayStack、模板库、公共主题与同一 session 的 WebGPU 能力检查共 42 项通过，包含实际透明度过渡、取消／Esc／保存成功退出、退出期间层级、焦点恢复及退出中重新打开。能力探查确认 Intel adapter、真实渲染与预期像素读回，无 validation error；App 类型检查与 diff 空白检查通过。测试仍有 React `act(...)` 警告；未运行全量测试，实际动效观感待人工确认。颜色子面板直接卸载问题仍保留在 Hardening。
+
 移动设备、短屏及嵌套浮层专项人工验收仍待确认。
 
 ## 9. 最终验收

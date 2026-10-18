@@ -56,8 +56,18 @@ export interface DialogContentProps extends DialogPrimitive.Popup.Props {
  * backdrop, focus trap, and dismissal behavior; this wrapper supplies the
  * app-level paired stacking layers and the shared shell.
  */
-function DialogContent({
-  open,
+function DialogContent(props: DialogContentProps) {
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPortalContent {...props} />
+    </DialogPrimitive.Portal>
+  );
+}
+
+// With the portal's default keepMounted=false, this component stays mounted
+// through the exit animation and releases its layer pair when the portal unmounts.
+function DialogPortalContent({
+  open: _open,
   backdropTone = 'scrim',
   backdropClassName,
   backdropDataSlot,
@@ -67,7 +77,7 @@ function DialogContent({
   style,
   ...props
 }: DialogContentProps) {
-  const layer = useOverlayStackLayer(open);
+  const layer = useOverlayStackLayer(true);
   const popupStyle: DialogPrimitive.Popup.Props['style'] = typeof style === 'function'
     ? (state) => ({
       ...style(state),
@@ -76,7 +86,7 @@ function DialogContent({
     : { ...style, zIndex: layer?.popup };
 
   return (
-    <DialogPrimitive.Portal>
+    <>
       <DialogPrimitive.Backdrop
         // Base UI omits nested backdrops by default; every modal needs its own
         // stack layer to block pointer input to the parent dialog.
@@ -94,7 +104,7 @@ function DialogContent({
         style={popupStyle}
         {...props}
       />
-    </DialogPrimitive.Portal>
+    </>
   );
 }
 

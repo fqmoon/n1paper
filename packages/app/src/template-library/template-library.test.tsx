@@ -205,6 +205,117 @@ for (const action of ['重命名', '删除']) {
   });
 }
 
+for (const close of ['取消', 'Escape', '保存']) {
+  test(`重命名弹窗淡入，${close} 后淡出且保持层级，结束后恢复卡片焦点`, async () => {
+    const onRenameTemplate = vi.fn();
+    const container = document.createElement('div');
+    document.body.append(container);
+    act(() => {
+      root = createRoot(container);
+      root.render(
+        <OverlayStackProvider>
+          <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={templates} onApply={vi.fn()} onRenameTemplate={onRenameTemplate} />
+        </OverlayStackProvider>,
+      );
+    });
+    const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
+    const card = library.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!;
+    act(() => card.click());
+    act(() => menuItem('重命名').click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
+    const backdrop = Array.from(dialog.parentElement!.querySelectorAll<HTMLElement>('[role="presentation"]'))
+      .find((element) => element.style.zIndex !== '')!;
+    expect(getComputedStyle(dialog).opacity).toBe('0');
+    expect(getComputedStyle(backdrop).opacity).toBe('0');
+    await vi.waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'));
+    const layer = Number(getComputedStyle(dialog).zIndex);
+    const backdropLayer = Number(getComputedStyle(backdrop).zIndex);
+    expect(backdropLayer).toBeGreaterThan(Number(getComputedStyle(library).zIndex));
+
+    await act(async () => {
+      if (close === 'Escape') {
+        dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      } else {
+        const label = close === '保存' ? '重命名' : '取消';
+        Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === label)!.click();
+      }
+    });
+    expect(dialog.isConnected).toBe(true);
+    expect(dialog.hasAttribute('data-closed')).toBe(true);
+    expect(Number(getComputedStyle(dialog).zIndex)).toBe(layer);
+    expect(Number(getComputedStyle(backdrop).zIndex)).toBe(backdropLayer);
+
+    const animations = [...dialog.getAnimations(), ...backdrop.getAnimations()];
+    expect(animations.length).toBeGreaterThan(0);
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+    }
+    const opacity = Number(getComputedStyle(dialog).opacity);
+    expect(opacity).toBeGreaterThan(0);
+    expect(opacity).toBeLessThan(1);
+    expect(dialog.querySelector<HTMLInputElement>('input')!.value).toBe(templates[1].name);
+    await act(async () => {
+      for (const animation of animations) animation.finish();
+    });
+    await vi.waitFor(() => {
+      expect(dialog.isConnected).toBe(false);
+      expect(backdrop.isConnected).toBe(false);
+      expect(document.activeElement).toBe(card);
+    });
+    expect(library.hasAttribute('data-open')).toBe(true);
+    if (close === '保存') expect(onRenameTemplate).toHaveBeenCalledExactlyOnceWith('user-1', templates[1].name);
+    else expect(onRenameTemplate).not.toHaveBeenCalled();
+
+    // A subsequent opening still fades in after the previous target was cleared.
+    act(() => card.click());
+    act(() => menuItem('重命名').click());
+    const reopened = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
+    expect(getComputedStyle(reopened).opacity).toBe('0');
+    expect(reopened.querySelector<HTMLInputElement>('input')!.value).toBe(templates[1].name);
+  });
+}
+
+for (const result of ['成功', '失败']) {
+  test(`退出中重新打开重命名，旧保存${result}不影响新会话`, async () => {
+    let resolveRename!: () => void;
+    let rejectRename!: (error: Error) => void;
+    const pending = new Promise<void>((resolve, reject) => { resolveRename = resolve; rejectRename = reject; });
+    const onRenameTemplate = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(undefined);
+    const { container } = renderLibrary({ onRenameTemplate });
+    const card = container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!;
+    act(() => card.click());
+    act(() => menuItem('重命名').click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
+    await vi.waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'));
+    act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!.click());
+    act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    const animations = dialog.getAnimations();
+    expect(animations.length).toBeGreaterThan(0);
+    for (const animation of animations) animation.pause();
+    const layer = dialog.style.zIndex;
+
+    act(() => card.click());
+    act(() => menuItem('重命名').click());
+    expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).toBe(dialog);
+    expect(dialog.hasAttribute('data-open')).toBe(true);
+    expect(dialog.style.zIndex).toBe(layer);
+    const submit = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!;
+    expect(submit.disabled).toBe(false);
+    await act(async () => {
+      if (result === '成功') resolveRename();
+      else rejectRename(new Error('旧会话失败'));
+    });
+    expect(dialog.hasAttribute('data-open')).toBe(true);
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    if (result === '失败') expect(container.querySelector('[role="alert"]')?.textContent).toBe('旧会话失败');
+    await vi.waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'));
+    await act(async () => { submit.click(); });
+    expect(onRenameTemplate).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
+  });
+}
+
 test('groups templates by source with user templates first', () => {
   const { container } = renderLibrary();
   const groups = container.querySelectorAll('section[aria-label="我的模板"], section[aria-label="系统预置"]');
