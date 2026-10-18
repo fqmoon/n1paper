@@ -4,7 +4,7 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import clsx from 'clsx';
 import { LoaderCircle } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, MouseEvent } from 'react';
 
 import { Button, type ButtonSize, type ButtonVariant } from '@/components/button/Button';
 import { useOverlayStackLayer } from '@/components/overlay/OverlayStack';
@@ -35,8 +35,6 @@ export function composeClassName<State>(base: string, className: string | ((stat
 }
 
 export interface DialogContentProps extends DialogPrimitive.Popup.Props {
-  /** Whether this content belongs to an open dialog. */
-  open: boolean;
   /**
    * Backdrop treatment. Every dialog except the Shader Editor dims the page.
    * A transparent backdrop still owns outside presses.
@@ -46,8 +44,8 @@ export interface DialogContentProps extends DialogPrimitive.Popup.Props {
   backdropClassName?: string;
   /** Optional data slot marker for the backdrop. */
   backdropDataSlot?: string;
-  /** Handles clicks on the backdrop without changing the primitive's dismissal policy. */
-  onBackdropClick?: DialogPrimitive.Backdrop.Props['onClick'];
+  /** Handles backdrop clicks with the primitive's current state, including during exit. */
+  onBackdropClick?: (event: MouseEvent<HTMLDivElement>, state: DialogPrimitive.Backdrop.State) => void;
   /** Centers the popup in the viewport and applies the shared dialog transition. */
   centered?: boolean;
 }
@@ -68,7 +66,6 @@ function DialogContent(props: DialogContentProps) {
 // With the portal's default keepMounted=false, this component stays mounted
 // through the exit animation and releases its layer pair when the portal unmounts.
 function DialogPortalContent({
-  open: _open,
   backdropTone = 'scrim',
   backdropClassName,
   backdropDataSlot,
@@ -93,7 +90,9 @@ function DialogPortalContent({
         // stack layer to block pointer input to the parent dialog.
         forceRender
         data-slot={backdropDataSlot}
-        onClick={onBackdropClick}
+        render={(backdropProps, state) => (
+          <div {...backdropProps} onClick={(event) => onBackdropClick?.(event, state)} />
+        )}
         className={clsx(styles.backdrop, backdropTone === 'scrim' && styles.backdropScrim, backdropClassName)}
         style={{ zIndex: layer?.backdrop }}
       />

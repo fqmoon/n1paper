@@ -31,15 +31,15 @@ function renderDialogs(childOpen: boolean, otherOpen = false) {
     <StrictMode>
       <OverlayStackProvider>
         <DialogRoot open>
-          <DialogContent open centered id="parent-dialog" initialFocus={false} finalFocus={false}>
+          <DialogContent centered id="parent-dialog" initialFocus={false} finalFocus={false}>
             <DialogTitle>父弹窗</DialogTitle>
             <DialogRoot open={childOpen}>
-              <DialogContent open={childOpen} centered id="child-dialog" backdropDataSlot="child-backdrop" initialFocus={false} finalFocus={false}>
+              <DialogContent centered id="child-dialog" backdropDataSlot="child-backdrop" initialFocus={false} finalFocus={false}>
                 <DialogTitle>子弹窗</DialogTitle>
               </DialogContent>
             </DialogRoot>
             <DialogRoot open={otherOpen}>
-              <DialogContent open={otherOpen} centered id="other-dialog" backdropDataSlot="other-backdrop" initialFocus={false} finalFocus={false}>
+              <DialogContent centered id="other-dialog" backdropDataSlot="other-backdrop" initialFocus={false} finalFocus={false}>
                 <DialogTitle>其他弹窗</DialogTitle>
               </DialogContent>
             </DialogRoot>

@@ -73,7 +73,6 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={dialogRef}
-        open={open}
         centered
         className={styles.popup}
         aria-label="设置"

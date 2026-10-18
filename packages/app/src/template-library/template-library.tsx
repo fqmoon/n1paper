@@ -137,7 +137,6 @@ export function TemplateNameDialog({
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
       <DialogContent
-        open={open}
         centered
         initialFocus={false}
         finalFocus={finalFocus ?? (() => finalFocusRef.current)}
@@ -497,7 +496,7 @@ export function ShaderTemplateLibraryDialog({
   useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent open={open} finalFocus={finalFocus} className={styles.libraryModal} aria-label="模板库">
+      <DialogContent finalFocus={finalFocus} className={styles.libraryModal} aria-label="模板库">
         <DialogHeader className={styles.libraryHeader}>
           <DialogTitle>模板库</DialogTitle>
           <DialogClose aria-label="关闭模板库">

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
 import { page } from 'vitest/browser';
 import { act, createRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -81,6 +82,77 @@ test('flashes on blocked backdrop clicks, restarts feedback, and still allows Es
     expect(onOpenChange).not.toHaveBeenCalled();
     act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(popupRef.current).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test.each([
+  { defaultOpen: true, dismissal: 'Escape' },
+  { defaultOpen: false, dismissal: 'cancel button' },
+])('keeps uncontrolled backdrop feedback after rejecting $dismissal (defaultOpen=$defaultOpen)', async ({ defaultOpen, dismissal }) => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const popupRef = createRef<HTMLDivElement>();
+  let rejectClose = true;
+  const onOpenChange = vi.fn<NonNullable<AlertDialogPrimitive.Root.Props['onOpenChange']>>((nextOpen, details) => {
+    if (!nextOpen && rejectClose) details.cancel();
+  });
+
+  try {
+    act(() => root.render(
+      <OverlayStackProvider>
+        <AlertDialog defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+          <AlertDialogPrimitive.Trigger>打开确认弹窗</AlertDialogPrimitive.Trigger>
+          <AlertDialogContent ref={popupRef}>
+            <AlertDialogTitle>确认删除？</AlertDialogTitle>
+            <AlertDialogCancel />
+          </AlertDialogContent>
+        </AlertDialog>
+      </OverlayStackProvider>,
+    ));
+    if (!defaultOpen) {
+      expect(popupRef.current).toBeNull();
+      await act(async () => { await page.getByRole('button', { name: '打开确认弹窗' }).click(); });
+    }
+    const dialog = popupRef.current!;
+    const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')!;
+    await vi.waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'));
+
+    if (dismissal === 'Escape') {
+      act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    } else {
+      await act(async () => { await page.getByRole('button', { name: '取消', exact: true }).click(); });
+    }
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, expect.objectContaining({ isCanceled: true }));
+    expect(dialog.hasAttribute('data-open')).toBe(true);
+    expect(backdrop.hasAttribute('data-open')).toBe(true);
+
+    await act(async () => { await page.elementLocator(backdrop).click({ position: { x: 8, y: 8 } }); });
+    const feedback = dialog.getAnimations().find((animation) => animation instanceof CSSAnimation && animation.animationName.includes('invalid-dismissal'));
+    expect(feedback).toBeDefined();
+    await act(async () => { feedback!.finish(); });
+
+    rejectClose = false;
+    act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, expect.objectContaining({ isCanceled: false }));
+    expect(dialog.hasAttribute('data-closed')).toBe(true);
+    expect(backdrop.hasAttribute('data-closed')).toBe(true);
+    const exitAnimations = [...dialog.getAnimations(), ...backdrop.getAnimations()];
+    expect(exitAnimations.length).toBeGreaterThan(0);
+    for (const animation of exitAnimations) animation.pause();
+    expect(dialog.isConnected).toBe(true);
+
+    // The backdrop remains mounted for exit, but must no longer signal a blocked dismissal.
+    act(() => backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 })));
+    expect(dialog.getAnimations().some((animation) => animation instanceof CSSAnimation && animation.animationName.includes('invalid-dismissal'))).toBe(false);
+    await act(async () => {
+      for (const animation of exitAnimations) animation.finish();
+    });
     await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
     expect(popupRef.current).toBeNull();
   } finally {

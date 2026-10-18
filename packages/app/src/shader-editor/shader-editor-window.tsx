@@ -252,7 +252,6 @@ export function ShaderEditorWindow({
       <DialogContent
         ref={modalRef}
         finalFocus={finalFocus}
-        open
         backdropTone="transparent"
         backdropDataSlot="shader-editor-backdrop"
         data-slot="shader-editor-modal"

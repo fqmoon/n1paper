@@ -103,7 +103,7 @@ test('temporary theme reaches portal surfaces including nested menu and popover'
   theme();
   act(() => root!.render(<OverlayStackProvider>
     <DialogRoot open>
-      <DialogContent open initialFocus={false} finalFocus={false} id="theme-dialog">
+      <DialogContent initialFocus={false} finalFocus={false} id="theme-dialog">
         <DialogTitle>主题验证</DialogTitle>
         <PopoverRoot open>
           <PopoverTrigger>颜色</PopoverTrigger>
