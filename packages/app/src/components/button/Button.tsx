@@ -18,7 +18,7 @@ function Button({ className, variant = 'default', size = 'default', ...props }: 
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={clsx(styles.root, styles[variant], styles[size], className)}
+      className={clsx(styles.root, styles[variant], styles[`size-${size}`], className)}
       {...props}
     />
   );

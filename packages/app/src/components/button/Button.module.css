@@ -23,21 +23,21 @@
   outline-offset: 2px;
 }
 
-.root:active:not([aria-haspopup]) { transform: translateY(1px); }
+.root:active:not(:disabled):not([aria-haspopup]) { transform: translateY(1px); }
 .root:disabled { cursor: default; opacity: 0.5; }
 .root :global(svg) { flex: none; width: 1rem; height: 1rem; pointer-events: none; }
 
 .default { background: var(--control-bg); color: var(--control-fg); }
-.default:hover { background: var(--control-bg-hover); }
+.default:hover:not(:disabled) { background: var(--control-bg-hover); }
 .ghost { background: transparent; color: inherit; }
-.ghost:hover, .ghost[aria-expanded='true'] { background: var(--control-quiet-bg); }
+.ghost:hover:not(:disabled), .ghost[aria-expanded='true'] { background: var(--control-quiet-bg); }
 .outline { border-color: var(--surface-border); background: var(--surface-bg); color: inherit; }
-.outline:hover { background: var(--control-quiet-bg); }
+.outline:hover:not(:disabled) { background: var(--control-quiet-bg); }
 .destructive { background: var(--danger-bg); color: var(--danger-fg); }
-.destructive:hover { background: var(--danger-bg-hover); }
+.destructive:hover:not(:disabled) { background: var(--danger-bg-hover); }
 
-.default { height: 2rem; padding-inline: 0.625rem; }
-.icon { width: 2rem; height: 2rem; padding: 0; }
+.size-default { height: 2rem; padding-inline: 0.625rem; }
+.size-icon { width: 2rem; height: 2rem; padding: 0; }
 
 /* Full-width row action inside a popover or panel. */
 .action {
