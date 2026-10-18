@@ -4,8 +4,9 @@
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 
-import { DialogActionButton, DialogActions, DialogContent, DialogRoot, DialogTitle } from './Dialog';
+import { DialogActionButton, DialogActions, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogRoot, DialogTitle } from './Dialog';
 import { OverlayStackProvider } from '../overlay/OverlayStack';
 import '../../style.css';
 
@@ -77,6 +78,36 @@ function pauseExit() {
   for (const animation of animations) animation.pause();
   return animations;
 }
+
+test('exposes dialog content without page-level header or footer landmarks', async () => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root!.render(
+    <OverlayStackProvider>
+      <DialogRoot open>
+        <DialogContent initialFocus={false} finalFocus={false}>
+          <DialogHeader>
+            <DialogTitle>语义验证弹窗</DialogTitle>
+            <DialogClose aria-label="关闭弹窗" />
+          </DialogHeader>
+          <DialogDescription>用于检查弹窗结构语义。</DialogDescription>
+          <DialogFooter>
+            <DialogActionButton kind="confirm" />
+          </DialogFooter>
+        </DialogContent>
+      </DialogRoot>
+    </OverlayStackProvider>,
+  ));
+
+  await expect.element(page.getByRole('dialog', { name: '语义验证弹窗', exact: true }))
+    .toHaveAccessibleDescription('用于检查弹窗结构语义。');
+  await expect.element(page.getByRole('heading', { name: '语义验证弹窗', exact: true })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: '关闭弹窗', exact: true })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: '确认', exact: true })).toBeVisible();
+  expect(page.getByRole('banner').elements()).toHaveLength(0);
+  expect(page.getByRole('contentinfo').elements()).toHaveLength(0);
+});
 
 test.each(['busy', 'large text'] as const)('sizes shared dialog actions for %s and keeps the group right aligned', (mode) => {
   host = document.createElement('div');

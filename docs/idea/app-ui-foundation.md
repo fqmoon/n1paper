@@ -223,6 +223,8 @@ App Theme 仅作用于应用交互外观；不得隐式修改 Paper、Layer 或�
 
 - AlertDialog 已移除非受控打开状态镜像，遮罩拒绝关闭反馈直接使用 Base UI Backdrop 渲染接口提供的实际 `open` 状态；受控与非受控用法均保留。AlertDialogContent 的独立 `open` 覆盖入口及公共 DialogContent 已不参与行为的 `open` 参数一并移除，消费者同步调整。新增回归覆盖非受控初始打开、Trigger 打开、拒绝 Escape／取消按钮关闭后仍可触发遮罩反馈，以及接受关闭后退出期间不再触发反馈。Windows Headless Chrome 155 中，Dialog、AlertDialog、OverlayStack、模板库、公共主题及同一 session 的 WebGPU 能力检查共 46 项通过；能力探查确认非 fallback Intel adapter、真实渲染与预期像素读回，无 validation error。App 类型检查与 diff 空白检查通过；测试仍有 React `act(...)` 警告，未运行全量测试。
 
+- DialogHeader 与 DialogFooter 已使用普通 `div` 容器，避免将弹窗头尾暴露为页面级 banner / contentinfo 地标；保留现有类名、结构标记及 Base UI 标题和描述关联。新增角色与可访问名称／描述回归，覆盖无多余地标、标题和操作按钮仍可访问；模板库布局测试改为按结构标记定位头部。Windows Headless Chrome 155 中，Dialog、AlertDialog、OverlayStack、公共主题、模板库、Settings、Shader Editor 与同一 session 的 WebGPU 能力检查共 76 项通过。能力探查确认非 fallback Intel adapter、真实渲染与预期像素读回，无 validation error；App 类型检查与 diff 空白检查通过。部分既有交互测试仍输出 React `act(...)` 警告，无失败；未运行全量测试。角色查询回归不替代真实无障碍树及屏幕阅读器验收，两者仍待确认。
+
 移动设备、短屏及嵌套浮层专项人工验收仍待确认。
 
 ## 9. 最终验收

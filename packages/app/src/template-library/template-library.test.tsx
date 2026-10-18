@@ -553,7 +553,7 @@ test('fits long-name cards, card menus, and the template name dialog at 360px', 
     });
 
     const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
-    const libraryHeader = library.querySelector('header')!;
+    const libraryHeader = library.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
     const closeLibrary = library.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!;
     const libraryRoot = library.querySelector<HTMLElement>('[data-slot="shader-template-library"]')!;
     const libraryBody = libraryRoot.parentElement as HTMLElement;

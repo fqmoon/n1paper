@@ -112,8 +112,8 @@ function DialogPortalContent({
  * Title row. Dialogs without a header close button keep their own title region
  * and only reuse `DialogTitle`/`DialogDescription`.
  */
-function DialogHeader({ className, ...props }: ComponentProps<'header'>) {
-  return <header data-slot="dialog-header" className={clsx(styles.header, className)} {...props} />;
+function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="dialog-header" className={clsx(styles.header, className)} {...props} />;
 }
 
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
@@ -141,8 +141,8 @@ function DialogBody({ className, ...props }: ComponentProps<'div'>) {
   return <div data-slot="dialog-body" className={clsx(styles.body, className)} {...props} />;
 }
 
-function DialogFooter({ className, ...props }: ComponentProps<'footer'>) {
-  return <footer data-slot="dialog-footer" className={clsx(styles.footer, className)} {...props} />;
+function DialogFooter({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="dialog-footer" className={clsx(styles.footer, className)} {...props} />;
 }
 
 /** A cancel/confirm pair whose columns share the larger button's intrinsic width. */
