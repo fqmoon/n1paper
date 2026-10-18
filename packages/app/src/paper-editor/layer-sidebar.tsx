@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
@@ -226,8 +226,8 @@ export function LayerSidebar({
   const activeId = paper.layers.active.id;
   // Keep display order and numbering consistent with the Layer Rail.
   const rows = layers.map((layer, index) => ({ layer, number: index + 1 }));
-  const allExpanded = rows.every((row) => !collapsedLayerIds.has(row.layer.id));
   const allCollapsed = rows.every((row) => collapsedLayerIds.has(row.layer.id));
+  const toggleAllLabel = allCollapsed ? '全部展开' : '全部折叠';
 
   const activateLayer = (layer: LayerStripLayer) => {
     if (layer.id === activeId) return;
@@ -244,8 +244,16 @@ export function LayerSidebar({
     <div className="layer-sidebar-header">
       <h2>图层</h2>
       <div className="layer-sidebar-actions">
-        <button type="button" disabled={allExpanded} onClick={onExpandAll}>全部展开</button>
-        <button type="button" disabled={allCollapsed} onClick={onCollapseAll}>全部折叠</button>
+        <button
+          type="button"
+          aria-label={toggleAllLabel}
+          title={toggleAllLabel}
+          onClick={allCollapsed ? onExpandAll : onCollapseAll}
+        >
+          {allCollapsed
+            ? <ChevronsUpDown size={18} aria-hidden="true" />
+            : <ChevronsDownUp size={18} aria-hidden="true" />}
+        </button>
       </div>
     </div>
     <div className="layer-sidebar-content">

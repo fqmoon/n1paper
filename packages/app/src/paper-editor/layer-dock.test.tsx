@@ -199,7 +199,7 @@ function createDock(paper = createPaper()) {
   const open = () => act(() => toggle().click());
   const globalAction = (text: string) => act(() => {
     const button = [...host.querySelectorAll<HTMLButtonElement>('.layer-sidebar-actions button')]
-      .find((candidate) => candidate.textContent === text)!;
+      .find((candidate) => candidate.getAttribute('aria-label') === text)!;
     button.click();
   });
   return { paper, canvas, host, toggle, sidebar, rail, sections, section, expansion, open, rerender, globalAction };
@@ -303,18 +303,28 @@ test('Escape 关闭 Sidebar', () => {
   expect(dock.rail()).not.toBeNull();
 });
 
-test('Section 默认全部展开，可单独折叠，也可全部折叠与全部展开', () => {
+test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折叠', () => {
   const dock = createDock(createPaper(3));
   dock.open();
+  const expectGlobalAction = (label: string, icon: string) => {
+    const buttons = dock.host.querySelectorAll<HTMLButtonElement>('.layer-sidebar-actions button');
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].getAttribute('aria-label')).toBe(label);
+    expect(buttons[0].title).toBe(label);
+    expect(buttons[0].disabled).toBe(false);
+    expect(buttons[0].querySelector('svg')?.classList.contains(`lucide-${icon}`)).toBe(true);
+  };
 
   // Match the Layer Rail's display order, and every Layer starts expanded.
   expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 1', '图层 2', '图层 3']);
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
+  expectGlobalAction('全部折叠', 'chevrons-down-up');
 
   act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
   expect(dock.expansion()).toEqual(['true', 'false', 'true']);
   expect(dock.section(2).querySelector('.layer-section-body')).toBeNull();
   expect(dock.section(1).querySelector('.layer-section-body')).not.toBeNull();
+  expectGlobalAction('全部折叠', 'chevrons-down-up');
 
   act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 2"]')!.click());
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
@@ -322,9 +332,19 @@ test('Section 默认全部展开，可单独折叠，也可全部折叠与全部
   dock.globalAction('全部折叠');
   expect(dock.expansion()).toEqual(['false', 'false', 'false']);
   expect(dock.sections().every((section) => section.querySelector('.layer-section-body') === null)).toBe(true);
+  expectGlobalAction('全部展开', 'chevrons-up-down');
+
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 2"]')!.click());
+  expect(dock.expansion()).toEqual(['false', 'true', 'false']);
+  expectGlobalAction('全部折叠', 'chevrons-down-up');
+
+  dock.globalAction('全部折叠');
+  expect(dock.expansion()).toEqual(['false', 'false', 'false']);
+  expectGlobalAction('全部展开', 'chevrons-up-down');
 
   dock.globalAction('全部展开');
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
+  expectGlobalAction('全部折叠', 'chevrons-down-up');
 });
 
 test('直接编辑非激活 Layer 的参数，并且不激活它', () => {
@@ -435,7 +455,7 @@ test('360px 视口下 Sidebar 与开关不溢出，全局操作仍可命中', as
   expect(Math.abs(toggleRect.right - sidebarRect.left)).toBeLessThanOrEqual(1);
 
   const collapseAll = [...dock.host.querySelectorAll<HTMLButtonElement>('.layer-sidebar-actions button')]
-    .find((button) => button.textContent === '全部折叠')!;
+    .find((button) => button.getAttribute('aria-label') === '全部折叠')!;
   const rect = collapseAll.getBoundingClientRect();
   const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   expect(hit !== null && collapseAll.contains(hit)).toBe(true);

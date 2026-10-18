@@ -222,8 +222,12 @@ button,
 .layer-sidebar-actions { display: flex; flex: none; align-items: center; gap: 4px; }
 
 .layer-sidebar-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0;
   box-sizing: border-box;
   border: 1px solid var(--surface-border);
   border-radius: 8px;
