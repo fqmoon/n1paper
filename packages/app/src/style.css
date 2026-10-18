@@ -153,11 +153,11 @@ button,
   pointer-events: none;
 }
 
-/* Closed: the same vertical band and right inset the Rail uses, so the Rail keeps
-   its own centered position while the toggle hugs its left edge. */
+/* Closed: preserve the Rail's vertical band and attach it to the right edge,
+   with the toggle hugging its left edge. */
 .layer-dock[data-open='false'] {
   top: 82px;
-  right: 16px;
+  right: 0;
   bottom: 82px;
 }
 
@@ -177,7 +177,7 @@ button,
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
+  width: 24px;
   height: 44px;
   padding: 0;
   box-sizing: border-box;
@@ -185,13 +185,14 @@ button,
   border-right: 0;
   border-radius: 12px 0 0 12px;
   background: var(--surface-bg);
-  color: var(--text-secondary);
+  color: var(--foreground);
   cursor: pointer;
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
 
-.layer-dock-toggle:hover { background: var(--control-neutral-bg-hover); color: var(--text-primary); }
+.layer-dock-toggle:hover { background: var(--control-quiet-bg); }
 .layer-dock-toggle:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .layer-dock-toggle svg { flex: none; pointer-events: none; }
 

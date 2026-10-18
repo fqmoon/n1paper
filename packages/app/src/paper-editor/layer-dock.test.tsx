@@ -238,10 +238,22 @@ test('默认关闭：只显示 Rail，开关贴在 Rail 左侧边缘并垂直居
   const canvasRect = dock.canvas.getBoundingClientRect();
   expect(Math.abs(toggleRect.right - railRect.left)).toBeLessThanOrEqual(1);
   expect(Math.abs((toggleRect.top + toggleRect.height / 2) - (railRect.top + railRect.height / 2))).toBeLessThanOrEqual(1);
-  expect(railRect.right).toBeCloseTo(canvasRect.right - 16, 0);
+  expect(railRect.right).toBeCloseTo(canvasRect.right, 0);
+  expect(railRect.right).toBeCloseTo(window.innerWidth, 0);
+  const railStyle = getComputedStyle(dock.rail()!);
+  expect(railStyle.borderTopRightRadius).toBe('0px');
+  expect(railStyle.borderBottomRightRadius).toBe('0px');
   expect(dock.toggle().getAttribute('aria-expanded')).toBe('false');
   expect(dock.toggle().getAttribute('aria-label')).toBe('打开图层侧栏');
   expect(dock.toggle().querySelector('svg')?.getAttribute('class')).toContain('chevron-left');
+
+  // Changing the toggle width must not resize the Rail or shift its right edge.
+  expect(toggleRect.width).toBe(24);
+  dock.toggle().style.width = '32px';
+  const widerToggleRailRect = dock.rail()!.getBoundingClientRect();
+  expect(widerToggleRailRect.width).toBeCloseTo(railRect.width, 0);
+  expect(widerToggleRailRect.right).toBeCloseTo(railRect.right, 0);
+  dock.toggle().style.removeProperty('width');
 });
 
 test('打开后隐藏 Rail：Sidebar 全高覆盖 Canvas，开关贴在 Sidebar 左侧', () => {
@@ -394,7 +406,7 @@ test('Rail 在 dock 内仍靠 Canvas 右侧垂直居中，图层过多时局部�
   const rail = dock.rail()!;
   const railRect = rail.getBoundingClientRect();
   const canvasRect = dock.canvas.getBoundingClientRect();
-  expect(railRect.right).toBeCloseTo(canvasRect.right - 16, 0);
+  expect(railRect.right).toBeCloseTo(canvasRect.right, 0);
   expect(railRect.top + railRect.height / 2).toBeCloseTo(canvasRect.top + canvasRect.height / 2, 0);
   expect(railRect.height).toBeLessThanOrEqual(canvasRect.height - 164 + 1);
   const scroller = rail.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;

@@ -120,7 +120,7 @@
 .layerRail {
   position: absolute;
   top: 50%;
-  right: 16px;
+  right: 0;
   z-index: 100;
   transform: translateY(-50%);
   display: flex;
@@ -134,7 +134,7 @@
   box-sizing: border-box;
   padding: 6px;
   border: 1px solid var(--surface-border);
-  border-radius: calc(var(--radius-panel) - 4px);
+  border-radius: calc(var(--radius-panel) - 4px) 0 0 calc(var(--radius-panel) - 4px);
   background: var(--surface-bg);
   box-shadow: var(--shadow-popover);
   backdrop-filter: blur(20px);
@@ -148,6 +148,8 @@
   inset: auto;
   transform: none;
   flex: 0 1 auto;
+  /* Canvas edge margins are owned by the dock; do not subtract them again. */
+  max-width: none;
   max-height: 100%;
 }
 
