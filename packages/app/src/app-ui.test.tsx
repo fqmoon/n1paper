@@ -1379,7 +1379,7 @@ test.each(['dismiss', 'rename', 'apply'] as const)('escalates a late template ap
 
   if (nextAction === 'rename') {
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).not.toBeNull());
-    act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="重命名模板"] button')).find((button) => button.textContent === '重命名')!.click());
+    act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="重命名模板"] button')).find((button) => button.textContent === '确认')!.click());
     await vi.waitFor(() => expect(store.renameTemplate).toHaveBeenCalledOnce());
   } else {
     await vi.waitFor(() => expect(mocks.material.setShaderSource).toHaveBeenCalledTimes(2));
@@ -1400,7 +1400,7 @@ test('creates from the captured draft and closes only the save-as dialog', async
   await vi.waitFor(() => expect(document.querySelector('[aria-label="模板名称"]')).not.toBeNull());
 
   await act(async () => {
-    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === '保存')!.click();
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((button) => button.textContent === '确认')!.click();
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -1422,7 +1422,7 @@ test('dirty Shader close asks in-app, cancels without losing draft, and confirms
   act(() => { close.focus(); close.click(); });
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
-  expect(dialog.textContent).toContain('丢弃');
+  expect(dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')?.textContent).toBe('确认');
   expect(Number(getComputedStyle(dialog).zIndex)).toBeGreaterThan(Number(getComputedStyle(editor).zIndex));
   const cancel = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!;
   await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));

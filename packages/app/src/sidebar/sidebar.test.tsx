@@ -456,7 +456,7 @@ test('loads and operates on Papers through the WorkspaceArea', async () => {
     .find((button) => button.textContent === '删除');
   act(() => remove?.click());
   const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
-    .find((button) => button.textContent === '删除' && button.closest('[role="alertdialog"]'));
+    .find((button) => button.textContent === '确认' && button.closest('[role="alertdialog"]'));
   act(() => confirm?.click());
   await act(async () => { await Promise.resolve(); });
   expect(document.querySelector('[data-paper-id="three"]')).toBeNull();

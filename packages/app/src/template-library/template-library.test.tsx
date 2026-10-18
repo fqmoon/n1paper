@@ -124,7 +124,7 @@ test('keeps nested delete confirmation above the library and physically interact
   const confirmation = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   expect(Number(getComputedStyle(confirmation).zIndex)).toBeGreaterThan(Number(getComputedStyle(libraryPopup).zIndex));
 
-  const confirmButton = Array.from(confirmation.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '删除')!;
+  const confirmButton = Array.from(confirmation.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '确认')!;
   const buttonRect = confirmButton.getBoundingClientRect();
   expect(document.elementFromPoint(buttonRect.left + buttonRect.width / 2, buttonRect.top + buttonRect.height / 2)).toBe(confirmButton);
   await act(async () => {
@@ -236,7 +236,7 @@ for (const close of ['取消', 'Escape', '保存']) {
       if (close === 'Escape') {
         dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       } else {
-        const label = close === '保存' ? '重命名' : '取消';
+        const label = close === '保存' ? '确认' : '取消';
         Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === label)!.click();
       }
     });
@@ -288,7 +288,11 @@ for (const result of ['成功', '失败']) {
     act(() => menuItem('重命名').click());
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
     await vi.waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'));
-    act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!.click());
+    act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '确认')!.click());
+    const pendingConfirm = dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-actions"] button:last-child')!;
+    expect(pendingConfirm.textContent?.trim()).toBe('确认');
+    expect(pendingConfirm.getAttribute('aria-busy')).toBe('true');
+    expect(pendingConfirm.disabled).toBe(true);
     act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     const animations = dialog.getAnimations();
     expect(animations.length).toBeGreaterThan(0);
@@ -300,7 +304,7 @@ for (const result of ['成功', '失败']) {
     expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).toBe(dialog);
     expect(dialog.hasAttribute('data-open')).toBe(true);
     expect(dialog.style.zIndex).toBe(layer);
-    const submit = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!;
+    const submit = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '确认')!;
     expect(submit.disabled).toBe(false);
     await act(async () => {
       if (result === '成功') resolveRename();
@@ -425,7 +429,7 @@ test('keeps a late rename failure in the library after its name dialog has close
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!.click());
   act(() => menuItem('重命名').click());
   const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="重命名模板"]')!;
-  act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '重命名')!.click());
+  act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '确认')!.click());
   expect(onRenameTemplate).toHaveBeenCalledOnce();
   act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).toBeNull());
@@ -495,12 +499,29 @@ test('confirms user-template deletion and leaves cancel side-effect free', async
 
   act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
   act(() => menuItem('删除').click());
-  const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find((button) => button.textContent === '删除')!;
+  const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find((button) => button.textContent === '确认')!;
   await act(async () => {
     confirm.click();
     await Promise.resolve();
   });
   expect(onDeleteTemplate).toHaveBeenCalledWith('user-1');
+});
+
+test('keeps template deletion labeled confirm while the request is pending', async () => {
+  let finishDelete!: () => void;
+  const pending = new Promise<void>((resolve) => { finishDelete = resolve; });
+  const onDeleteTemplate = vi.fn(() => pending);
+  const { container } = renderLibrary({ onDeleteTemplate });
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')!.click());
+  act(() => menuItem('删除').click());
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  const confirm = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!;
+  act(() => confirm.click());
+  expect(onDeleteTemplate).toHaveBeenCalledOnce();
+  expect(confirm.textContent?.trim()).toBe('确认');
+  expect(confirm.getAttribute('aria-busy')).toBe('true');
+  expect(confirm.disabled).toBe(true);
+  await act(async () => { finishDelete(); await pending; });
 });
 
 test('fits long-name cards, card menus, and the template name dialog at 360px', async () => {
@@ -574,7 +595,7 @@ test('fits long-name cards, card menus, and the template name dialog at 360px', 
     const nameInput = nameDialog.querySelector<HTMLInputElement>('[aria-label="模板名称"]')!;
     const nameButtons = Array.from(nameDialog.querySelectorAll<HTMLButtonElement>('button'));
     const cancelRename = nameButtons.find((button) => button.textContent === '取消')!;
-    const submitRename = nameButtons.find((button) => button.textContent === '重命名')!;
+    const submitRename = nameButtons.find((button) => button.textContent === '确认')!;
 
     expectInViewport(nameDialog);
     expect(nameInput.value).toBe(longName);

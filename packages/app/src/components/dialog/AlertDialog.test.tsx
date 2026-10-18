@@ -43,8 +43,8 @@ test('flashes on blocked backdrop clicks, restarts feedback, and still allows Es
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction>删除</AlertDialogAction>
+            <AlertDialogCancel />
+            <AlertDialogAction />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -105,8 +105,8 @@ test('keeps a complete confirmation dialog within 360px and 390px viewports', as
               <AlertDialogDescription>删除后将无法恢复。请确认是否删除这份草稿。</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction variant="destructive">删除草稿</AlertDialogAction>
+              <AlertDialogCancel />
+              <AlertDialogAction variant="destructive" />
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
@@ -131,7 +131,8 @@ test('keeps a complete confirmation dialog within 360px and 390px viewports', as
       const footer = dialog.querySelector<HTMLElement>('[data-slot="alert-dialog-footer"]')!;
       const buttons = Array.from(footer.querySelectorAll<HTMLButtonElement>('button'));
       const cancel = buttons.find((button) => button.textContent?.trim() === '取消')!;
-      const confirm = buttons.find((button) => button.textContent?.trim() === '删除草稿')!;
+      const confirm = buttons.find((button) => button.textContent?.trim() === '确认')!;
+      expect(buttons.map((button) => button.textContent?.trim())).toEqual(['取消', '确认']);
       const title = header.querySelector<HTMLElement>('[data-slot="alert-dialog-title"]')!;
       const description = header.querySelector<HTMLElement>('[data-slot="alert-dialog-description"]')!;
       const contentLeft = rect.left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft);
@@ -145,6 +146,7 @@ test('keeps a complete confirmation dialog within 360px and 390px viewports', as
         expect(bounds.top).toBeGreaterThanOrEqual(0);
         expect(bounds.bottom).toBeLessThanOrEqual(800);
       }
+      expect(cancel.getBoundingClientRect().width).toBeCloseTo(confirm.getBoundingClientRect().width, 1);
       expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
       for (const button of buttons) {
         const bounds = button.getBoundingClientRect();

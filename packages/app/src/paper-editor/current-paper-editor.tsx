@@ -382,8 +382,8 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           <AlertDialogDescription>{shaderConfirmation?.kind === 'overwrite' ? '应用模板将覆盖当前 Shader Editor 的未应用更改。' : '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。'}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => finishShaderConfirmation(true)}>{shaderConfirmation?.kind === 'overwrite' ? '覆盖' : '丢弃'}</AlertDialogAction>
+          <AlertDialogCancel />
+          <AlertDialogAction variant="destructive" onClick={() => finishShaderConfirmation(true)} />
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

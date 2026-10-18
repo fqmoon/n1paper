@@ -3,6 +3,7 @@
 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import clsx from 'clsx';
+import { LoaderCircle } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { Button, type ButtonSize, type ButtonVariant } from '@/components/button/Button';
@@ -145,6 +146,28 @@ function DialogFooter({ className, ...props }: ComponentProps<'footer'>) {
   return <footer data-slot="dialog-footer" className={clsx(styles.footer, className)} {...props} />;
 }
 
+/** A cancel/confirm pair whose columns share the larger button's intrinsic width. */
+function DialogActions({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-slot="dialog-actions" className={clsx(styles.actions, className)} {...props} />;
+}
+
+interface DialogActionButtonProps extends Omit<ComponentProps<typeof Button>, 'children' | 'size'> {
+  kind: 'cancel' | 'confirm';
+  busy?: boolean;
+}
+
+/** Fixed action labels and text sizing shared by ordinary and alert dialogs. */
+function DialogActionButton({ kind, busy = false, disabled, variant = kind === 'cancel' ? 'outline' : 'default', ...props }: DialogActionButtonProps) {
+  return <Button {...props} variant={variant} size="default" disabled={disabled || busy} aria-busy={busy || undefined}>
+    {busy && <LoaderCircle className={styles.actionSpinner} aria-hidden="true" />}
+    {kind === 'cancel' ? '取消' : '确认'}
+  </Button>;
+}
+
+function DialogCancel(props: Omit<DialogPrimitive.Close.Props, 'children'>) {
+  return <DialogPrimitive.Close data-slot="dialog-cancel" render={<DialogActionButton kind="cancel" />} {...props} />;
+}
+
 export interface DialogCloseProps extends DialogPrimitive.Close.Props {
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -165,7 +188,10 @@ function DialogClose({ variant = 'ghost', size = 'icon', className, ...props }: 
 }
 
 export {
+  DialogActionButton,
+  DialogActions,
   DialogBody,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DialogDescription,

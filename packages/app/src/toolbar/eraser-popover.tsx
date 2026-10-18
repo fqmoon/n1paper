@@ -80,8 +80,8 @@ export function EraserPopover({ paper, children, open, onOpenChange, canInteract
           <AlertDialogDescription>将清空当前图层的全部笔画，此操作不可撤销！</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={confirmClear}>清空</AlertDialogAction>
+          <AlertDialogCancel />
+          <AlertDialogAction variant="destructive" onClick={confirmClear} />
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

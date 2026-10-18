@@ -355,7 +355,7 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
   await clickButton(document.querySelector('[aria-label="关闭 Shader Editor"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull());
   const confirm = Array.from(document.querySelectorAll<HTMLElement>('[role="alertdialog"] button'))
-    .find((button) => button.textContent === '丢弃');
+    .find((button) => button.textContent === '确认');
   await clickButton(confirm);
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
   expect(mocks.counters.useAppRuntime).toBe(baseline.useAppRuntime);

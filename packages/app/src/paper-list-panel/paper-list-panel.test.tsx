@@ -204,7 +204,7 @@ test('requires an exact confirmation before clearing the Workspace', () => {
   expect(dialog?.textContent).toContain('请输入“清空工作区”以确认。');
   const input = document.querySelector<HTMLInputElement>('[aria-label="确认清空工作区"]')!;
   const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
-    .find((button) => button.textContent === '清空工作区' && button.closest('[role="alertdialog"]'))!;
+    .find((button) => button.textContent === '确认' && button.closest('[role="alertdialog"]'))!;
   expect(confirm.disabled).toBe(true);
 
   const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -359,7 +359,7 @@ test('confirms deletion with an alert dialog before dispatching it', () => {
 
   clickDelete();
   const confirmButton = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
-    .find((button) => button.textContent === '删除' && button.closest('[role="alertdialog"]'));
+    .find((button) => button.textContent === '确认' && button.closest('[role="alertdialog"]'));
   act(() => confirmButton?.click());
   expect(onDelete).toHaveBeenCalledWith('one');
   expect(document.querySelector('[role="alertdialog"]')?.hasAttribute('data-closed')).toBe(true);
@@ -412,7 +412,7 @@ test('keeps the Workspace menu and clear confirmation usable in the 360px sideba
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   expectWithinViewport(dialog);
   const input = dialog.querySelector<HTMLInputElement>('[aria-label="确认清空工作区"]')!;
-  const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '清空工作区')!;
+  const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '确认')!;
   const cancel = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '取消')!;
   [input, confirm, cancel].forEach(expectHitTarget);
 });

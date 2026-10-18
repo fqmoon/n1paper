@@ -205,8 +205,8 @@ export function LayerRail({ paper, popoverOpen, onPopoverOpenChange, onBeforeLay
             <AlertDialogDescription>此操作不可撤销！</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={confirmLayerAction}>删除</AlertDialogAction>
+            <AlertDialogCancel />
+            <AlertDialogAction variant="destructive" onClick={confirmLayerAction} />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

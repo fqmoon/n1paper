@@ -3,19 +3,20 @@
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import {
+  DialogActionButton,
+  DialogActions,
   DialogBody,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DialogDescription,
   type DialogFinalFocus,
-  DialogFooter,
   DialogHeader,
   DialogRoot,
   DialogTitle,
 } from '@/components/dialog/Dialog';
 import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
-import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -51,7 +52,6 @@ export interface TemplateNameDialogProps {
   title: string;
   description?: string;
   defaultName: string;
-  submitLabel: string;
   inputLabel?: string;
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
@@ -66,7 +66,6 @@ export function TemplateNameDialog({
   title,
   description,
   defaultName,
-  submitLabel,
   inputLabel = '模板名称',
   onOpenChange,
   onOpenChangeComplete,
@@ -167,29 +166,29 @@ export function TemplateNameDialog({
         </form>
         {invalid && <InlineFeedback className={styles.nameError}>请输入模板名称。</InlineFeedback>}
         {error && <InlineFeedback className={styles.nameError}>{error}</InlineFeedback>}
-        <DialogFooter className={styles.nameFooter}>
-          <DialogClose variant="outline" disabled={submitting}>取消</DialogClose>
-          <Button type="button" onClick={() => void submit()} disabled={submitting}>{submitting ? '保存中…' : submitLabel}</Button>
-        </DialogFooter>
+        <DialogActions>
+          <DialogCancel disabled={submitting} />
+          <DialogActionButton kind="confirm" type="button" onClick={() => void submit()} busy={submitting} />
+        </DialogActions>
       </DialogContent>
     </DialogRoot>
   );
 }
 
-export interface SaveAsTemplateDialogProps extends Omit<TemplateNameDialogProps, 'title' | 'submitLabel' | 'onSubmit'> {
+export interface SaveAsTemplateDialogProps extends Omit<TemplateNameDialogProps, 'title' | 'onSubmit'> {
   onCreateTemplate(name: string): void | Promise<void>;
 }
 
 export function SaveAsTemplateDialog({ onCreateTemplate, ...props }: SaveAsTemplateDialogProps) {
-  return <TemplateNameDialog {...props} title="另存为模板" submitLabel="保存" onSubmit={onCreateTemplate} />;
+  return <TemplateNameDialog {...props} title="另存为模板" onSubmit={onCreateTemplate} />;
 }
 
-export interface RenameTemplateDialogProps extends Omit<TemplateNameDialogProps, 'title' | 'submitLabel' | 'onSubmit'> {
+export interface RenameTemplateDialogProps extends Omit<TemplateNameDialogProps, 'title' | 'onSubmit'> {
   onRenameTemplate(name: string): void | Promise<void>;
 }
 
 export function RenameTemplateDialog({ onRenameTemplate, ...props }: RenameTemplateDialogProps) {
-  return <TemplateNameDialog {...props} title="重命名模板" submitLabel="重命名" onSubmit={onRenameTemplate} />;
+  return <TemplateNameDialog {...props} title="重命名模板" onSubmit={onRenameTemplate} />;
 }
 
 export interface ShaderTemplateApplyResult {
@@ -450,10 +449,8 @@ export function ShaderTemplateLibrary({
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busyAction === 'delete'}>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busyAction === 'delete'} onClick={() => void confirmDelete()}>
-              {busyAction === 'delete' ? '删除中…' : '删除'}
-            </AlertDialogAction>
+            <AlertDialogCancel disabled={busyAction === 'delete'} />
+            <AlertDialogAction variant="destructive" busy={busyAction === 'delete'} onClick={() => void confirmDelete()} />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -5,7 +5,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { DialogContent, DialogRoot, DialogTitle } from './Dialog';
+import { DialogActionButton, DialogActions, DialogContent, DialogRoot, DialogTitle } from './Dialog';
 import { OverlayStackProvider } from '../overlay/OverlayStack';
 import '../../style.css';
 
@@ -77,6 +77,42 @@ function pauseExit() {
   for (const animation of animations) animation.pause();
   return animations;
 }
+
+test.each(['busy', 'large text'] as const)('sizes shared dialog actions for %s and keeps the group right aligned', (mode) => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root!.render(
+    <div style={{ width: '24rem' }}>
+      <DialogActions>
+        <DialogActionButton kind="cancel" />
+        <DialogActionButton kind="confirm" busy={mode === 'busy'} style={mode === 'large text' ? { fontSize: '2rem' } : undefined} />
+      </DialogActions>
+    </div>,
+  ));
+
+  const group = host.querySelector<HTMLElement>('[data-slot="dialog-actions"]')!;
+  const [cancel, confirm] = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
+  const groupRect = group.getBoundingClientRect();
+  const cancelRect = cancel.getBoundingClientRect();
+  const confirmRect = confirm.getBoundingClientRect();
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  expect([cancel.textContent?.trim(), confirm.textContent?.trim()]).toEqual(['取消', '确认']);
+  expect(cancelRect.width).toBeCloseTo(confirmRect.width, 1);
+  expect(cancelRect.width).toBeGreaterThanOrEqual(4.5 * rem - 1);
+  const parentRect = group.parentElement!.getBoundingClientRect();
+  expect(groupRect.width).toBeLessThan(parentRect.width);
+  expect(groupRect.right).toBeCloseTo(parentRect.right, 1);
+  expect(confirmRect.right).toBeCloseTo(groupRect.right, 1);
+  if (mode === 'busy') {
+    expect(confirm.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(confirm.getAttribute('aria-busy')).toBe('true');
+    expect(confirm.disabled).toBe(true);
+  } else {
+    expect(confirmRect.width).toBeGreaterThan(4.5 * rem);
+    expect(confirm.disabled).toBe(false);
+  }
+});
 
 test('fades the popup and backdrop in from transparent when opening', async () => {
   renderDialogs(false);

@@ -65,3 +65,21 @@
 .body { min-width: 0; min-height: 0; }
 
 .footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(4.5rem, 1fr));
+  gap: 0.5rem;
+  width: max-content;
+  max-width: 100%;
+  justify-self: end;
+  margin-inline-start: auto;
+}
+
+.actions > button { width: 100%; min-width: 0; }
+
+.actionSpinner { animation: dialog-action-spin 700ms linear infinite; }
+@keyframes dialog-action-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .actionSpinner { animation: none; }
+}

@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import type * as React from 'react';
 
-import { composeClassName, DialogContent, indicateInvalidDialogDismissal } from './Dialog';
+import { composeClassName, DialogActionButton, DialogActions, DialogContent, indicateInvalidDialogDismissal } from './Dialog';
 
 import { Button } from '@/components/button/Button';
 import dialogStyles from './Dialog.module.css';
@@ -84,7 +84,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
 }
 
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="alert-dialog-footer" className={clsx(dialogStyles.footer, className)} {...props} />;
+  return <DialogActions data-slot="alert-dialog-footer" className={className} {...props} />;
 }
 
 function AlertDialogTitle({ className, ...props }: AlertDialogPrimitive.Title.Props) {
@@ -107,12 +107,12 @@ function AlertDialogDescription({ className, ...props }: AlertDialogPrimitive.De
   );
 }
 
-function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof Button>) {
-  return <Button data-slot="alert-dialog-action" className={clsx(styles.action, className)} {...props} />;
+function AlertDialogAction(props: Omit<React.ComponentProps<typeof DialogActionButton>, 'kind'>) {
+  return <DialogActionButton data-slot="alert-dialog-action" {...props} kind="confirm" />;
 }
 
-function AlertDialogCancel({ className, variant = 'outline', ...props }: AlertDialogPrimitive.Close.Props & Pick<React.ComponentProps<typeof Button>, 'variant'>) {
-  return <AlertDialogPrimitive.Close data-slot="alert-dialog-cancel" render={<Button className={className} variant={variant} />} {...props} />;
+function AlertDialogCancel({ variant = 'outline', ...props }: Omit<AlertDialogPrimitive.Close.Props, 'children'> & Pick<React.ComponentProps<typeof Button>, 'variant'>) {
+  return <AlertDialogPrimitive.Close data-slot="alert-dialog-cancel" render={<DialogActionButton kind="cancel" variant={variant} />} {...props} />;
 }
 
 export {
