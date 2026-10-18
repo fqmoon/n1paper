@@ -102,12 +102,14 @@ export function NoticeRegion({ label, className, role, children, ...rest }: Noti
 export interface StatusProps extends HTMLAttributes<HTMLDivElement> {
   /** Defaults to no tone: neutral persistence feedback. */
   tone?: FeedbackTone;
+  /** Inline text for a surrounding surface; defaults to a standalone card. */
+  appearance?: 'card' | 'inline';
   visible?: boolean;
   fading?: boolean;
 }
 
 /** Short-lived operation status (save, load, apply). */
-export function Status({ tone, visible = false, fading = false, className, role = 'status', children, ...rest }: StatusProps) {
+export function Status({ tone, appearance = 'card', visible = false, fading = false, className, role = 'status', children, ...rest }: StatusProps) {
   return (
     <div
       data-tone={tone}
@@ -115,6 +117,7 @@ export function Status({ tone, visible = false, fading = false, className, role 
       aria-live="polite"
       className={clsx(
         STATUS_CLASS,
+        appearance === 'inline' && `${STATUS_CLASS}--inline`,
         visible && STATUS_VISIBLE_CLASS,
         fading && STATUS_FADING_CLASS,
         tone && `${STATUS_CLASS}--${tone}`,

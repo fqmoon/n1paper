@@ -67,6 +67,7 @@ const mocks = vi.hoisted(() => {
     isStrokeActive: false,
   };
   const autosaveInstances: unknown[] = [];
+  const statusPanels: { destroy(): void }[] = [];
   const workspace = {
     initialize: vi.fn(async () => null),
     createPaper: vi.fn(async () => ({ id: 'paper-1' })),
@@ -74,7 +75,7 @@ const mocks = vi.hoisted(() => {
     loadPaper: vi.fn(async () => new Uint8Array()),
     savePaper: vi.fn(async () => undefined),
   };
-  return { material, paper, workspace, autosaveInstances, makeLayer };
+  return { material, paper, workspace, autosaveInstances, statusPanels, makeLayer };
 });
 
 vi.mock('n1paper', () => ({
@@ -194,6 +195,9 @@ vi.mock('./autosave-page-lifecycle', () => ({ installAutosavePageLifecycle: vi.f
 vi.mock('./paper-status-panel', () => ({
   PaperStatusPanel: class PaperStatusPanel {
     destroy = vi.fn();
+    constructor() {
+      mocks.statusPanels.push(this);
+    }
   },
   dispatchPaperStatus: vi.fn(),
 }));
@@ -228,6 +232,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   mocks.autosaveInstances.length = 0;
+  mocks.statusPanels.length = 0;
   mocks.paper.clearDeviceLostListeners();
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
   mocks.paper.layers.items = [mocks.makeLayer('layer-1')];
@@ -274,6 +279,18 @@ function expectMobileBounds(element: Element, parent: Element | null = null) {
   expect(rect.left).toBeGreaterThanOrEqual((bounds?.left ?? 0) - 0.5);
   expect(rect.right).toBeLessThanOrEqual((bounds?.right ?? window.innerWidth) + 0.5);
 }
+
+test('destroys the persistence status presenter when the App unmounts', async () => {
+  await renderReadyApp(makeStore(), false);
+  expect(mocks.statusPanels).toHaveLength(1);
+  const panel = mocks.statusPanels[0];
+  expect(panel.destroy).not.toHaveBeenCalled();
+
+  act(() => root?.unmount());
+  root = undefined;
+
+  expect(panel.destroy).toHaveBeenCalledOnce();
+});
 
 test('keeps a long Shader warning and its close button within the 360px Canvas', async () => {
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
@@ -1310,9 +1327,9 @@ test('escalates a template save failure whose dialog session is gone and leaves 
   expect(document.querySelector('[role="dialog"][aria-label="另存为模板"]')?.textContent).not.toContain('late save failure');
 });
 
-test('escalates a late template apply failure after the library session closed', async () => {
+test.each(['dismiss', 'rename', 'apply'] as const)('escalates a late template apply failure and clears it on %s', async (nextAction) => {
   const store = makeStore();
-  const template = { uuid: 'late-apply-template', name: '迟到失败', shaderSource: 'broken shader', shaderApiVersion: 3, source: 'system' as const };
+  const template = { uuid: 'late-apply-template', name: '迟到失败', shaderSource: 'broken shader', shaderApiVersion: 3, source: 'user' as const };
   store.listTemplates.mockReturnValue([template] as never);
   store.initialize.mockResolvedValue([template] as never);
   let rejectLate!: (reason?: unknown) => void;
@@ -1341,6 +1358,39 @@ test('escalates a late template apply failure after the library session closed',
   });
   await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-error"]')?.textContent).toContain('late apply failure'));
   expect(document.querySelector('[role="dialog"][aria-label="模板库"]')?.textContent).not.toContain('late apply failure');
+
+  if (nextAction === 'dismiss') {
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭错误提示"]')!.click());
+    expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
+    return;
+  }
+
+  let completeOperation!: () => void;
+  const pendingOperation = new Promise<undefined>((resolve) => { completeOperation = () => resolve(undefined); });
+  if (nextAction === 'rename') store.renameTemplate.mockReturnValueOnce(pendingOperation);
+  else mocks.material.setShaderSource.mockReturnValueOnce(pendingOperation);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="late-apply-template"]')!.click());
+  const actionLabel = nextAction === 'rename' ? '重命名' : '应用';
+  await vi.waitFor(() => expect(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).some((item) => item.textContent === actionLabel)).toBe(true));
+  act(() => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === actionLabel)!.click());
+
+  if (nextAction === 'rename') {
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).not.toBeNull());
+    act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="重命名模板"] button')).find((button) => button.textContent === '重命名')!.click());
+    await vi.waitFor(() => expect(store.renameTemplate).toHaveBeenCalledOnce());
+  } else {
+    await vi.waitFor(() => expect(mocks.material.setShaderSource).toHaveBeenCalledTimes(2));
+  }
+  expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
+
+  await act(async () => { completeOperation(); });
+  if (nextAction === 'rename') {
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="重命名模板"]')).toBeNull());
+  }
+  expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
 });
 
 test('creates from the captured draft and closes only the save-as dialog', async () => {

@@ -111,6 +111,25 @@ test('is a modal editor with a backdrop, draft, and apply controls', () => {
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
+test.each([false, true])('keeps the footer status inline when apply fails: %s', async (fails) => {
+  renderEditor({ onApply: fails ? vi.fn(async () => { throw new Error('apply failed'); }) : vi.fn() });
+  if (fails) {
+    act(() => Array.from(editorPane('actions').querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === '应用')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-apply-state="error"]')).not.toBeNull());
+  }
+
+  const status = document.querySelector<HTMLElement>('[data-apply-state]')!;
+  const style = getComputedStyle(status);
+  expect(status.getAttribute('data-tone')).toBe(fails ? 'error' : 'success');
+  expect(status.getAttribute('role')).toBe(fails ? 'alert' : 'status');
+  expect(style.padding).toBe('0px');
+  expect(style.borderWidth).toBe('0px');
+  expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(style.boxShadow).toBe('none');
+  expect(style.fontWeight).toBe('400');
+  expect(style.fontSize).toBe('12px');
+});
+
 test('links to the standalone Shader API Markdown file in a new tab', async () => {
   const values = renderEditor({ draft: '// shader line\n'.repeat(200) });
   const help = document.querySelector<HTMLAnchorElement>('a[aria-label="Shader API 帮助（在新标签页打开）"]')!;

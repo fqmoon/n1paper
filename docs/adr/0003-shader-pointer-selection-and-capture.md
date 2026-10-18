@@ -94,4 +94,3 @@ Drawing 同时最多接纳两个按下指针。第三根手指仍可进入 Point
 - [候选跟踪与稳定选择](../../packages/app/src/input/pointer-tracker.ts)
 - [绘制与双指手势](../../packages/app/src/input/interaction-machine.ts)
 - [SDK 快照入口](../../packages/sdk/src/n1paper.ts)
-- [实施与验收记录](../progress/shader-api-v14-pointer.md)

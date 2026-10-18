@@ -45,7 +45,7 @@
 
 .ui-notice--error {
   border-color: var(--danger-border);
-  background: var(--danger-bg);
+  background: var(--danger-notice-bg);
   color: var(--danger-fg);
 }
 
@@ -88,6 +88,15 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
+}
+
+.ui-status--inline {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 400;
 }
 
 .ui-status--visible { opacity: 1; visibility: visible; }

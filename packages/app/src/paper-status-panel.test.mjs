@@ -44,7 +44,11 @@ test('destroy unbinds the event producer and cancels the pending completion time
     dispatchPaperStatus(events, { operation: 'save', state: 'complete' });
     expect(element.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
 
+    const timerCountBeforeDestroy = vi.getTimerCount();
+    expect(timerCountBeforeDestroy).toBe(1);
+
     panel.destroy();
+    expect(vi.getTimerCount()).toBe(timerCountBeforeDestroy - 1);
     expect(element.classList.contains(STATUS_CLASS)).toBe(false);
     expect(element.classList.contains(STATUS_VISIBLE_CLASS)).toBe(false);
 
@@ -64,7 +68,12 @@ test('destroy also cancels a running fade', async () => {
     dispatchPaperStatus(events, { operation: 'load', state: 'failed' });
     expect(element.classList.contains(STATUS_FADING_CLASS)).toBe(true);
 
+    const timerCountBeforeDestroy = vi.getTimerCount();
+    expect(timerCountBeforeDestroy).toBe(1);
+
     panel.destroy();
+    expect(vi.getTimerCount()).toBe(timerCountBeforeDestroy - 1);
+
     await vi.advanceTimersByTimeAsync(180);
     expect(element.classList.contains(STATUS_FADING_CLASS)).toBe(false);
 });

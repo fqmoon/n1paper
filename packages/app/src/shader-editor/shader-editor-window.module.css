@@ -53,8 +53,8 @@
 .helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; color: inherit; }
 .helpLink:hover { color: var(--control-bg-hover); }
 .helpLink:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
-/* Tone comes from the shared Status component; only footer typography stays local. */
-.status { min-width: 0; font-size: 0.75rem; overflow-wrap: anywhere; }
+/* Tone and inline presentation come from Status; footer typography wins over its default size. */
+.status.status { min-width: 0; font-size: 0.75rem; overflow-wrap: anywhere; }
 .warningBox { max-height: min(11rem, 25%); overflow: auto; }
 .warningBody { display: grid; gap: 0.4rem; min-width: 0; }
 .warningBody strong { font-size: 0.8rem; }

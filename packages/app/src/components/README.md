@@ -46,8 +46,8 @@ Layer 删除仍由业务先关闭、再强制卸载失效锚点；参数控件�
 
 公共外观由控件自己的 CSS 和 `styles/tokens.css` 负责；业务 CSS 保留尺寸、布局、断点及专有视觉。新增共享值应优先复用现有语义变量，避免平行的 token 命名体系。
 
-InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
+InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。Status 默认显示独立卡片，嵌入 Editor 等已有表面时使用 `appearance="inline"` 显示纯文本；颜色统一由 `tone` 决定。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
 
 静态启动失败出口独立保留在 HTML/boot 路径，运行期 React 渲染失败使用仍可渲染的后备页面。保存状态继续消费原有状态事件，订阅及计时器随 presenter 销毁清理。
 
-自动化主题验证使用临时 CSS 变量覆盖，检查实际控件及 Portal 视觉；正式主题设计、真机触屏和视觉验收见[执行记录](../../../../docs/progress/app-ui-foundation.md)。
+自动化主题验证使用临时 CSS 变量覆盖，检查实际控件及 Portal 视觉；正式主题设计、真机触屏和视觉验收需分别确认。

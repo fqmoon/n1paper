@@ -199,6 +199,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const refreshTemplates = () => setTemplates(templateStore.listTemplates());
   const reportTemplateError = (caught: unknown) => setError(describeError(caught));
   const applyTemplate = async (template: LibraryShaderTemplate): Promise<ShaderTemplateApplyResult> => {
+    setError('');
     const carrier = activeCarriersRef.current.library;
     try {
       if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
@@ -233,6 +234,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   // A dialog that is still open shows the failure locally; a closed or reopened
   // dialog session must not receive it, so the area message takes over instead.
   const runTemplateMutation = async (carrier: TemplateCarrier, mutation: () => Promise<void>) => {
+    setError('');
     const token = activeCarriersRef.current[carrier];
     try {
       await templateInitializationRef.current;
@@ -323,7 +325,10 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
         </div>}
         <NoticeRegion label="画布提示">
           <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
-          {!deviceLost && runtimeError && <Notice id="error-message" data-slot="paper-error" tone="error">
+          {!deviceLost && runtimeError && <Notice
+            id="error-message" data-slot="paper-error" tone="error"
+            dismissAriaLabel="关闭错误提示" onDismiss={() => setError('')}
+          >
             {runtimeError}
           </Notice>}
           {!deviceLost && shaderVersionWarningVisible && shaderVersionWarnings.length > 0 && <Notice

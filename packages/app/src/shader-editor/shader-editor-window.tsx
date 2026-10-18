@@ -397,6 +397,7 @@ export function ShaderEditorWindow({
         <DialogFooter className={styles.footer} data-slot="shader-editor-footer">
           <Status
             visible
+            appearance="inline"
             tone={statusTone}
             className={styles.status}
             data-apply-state={statusState}

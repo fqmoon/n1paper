@@ -74,6 +74,7 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
     <InlineFeedback id="theme-feedback">局部失败</InlineFeedback>
     <Notice id="theme-notice">区域警告</Notice>
     <Status id="theme-status" visible>已保存</Status>
+    <Status id="theme-inline-status" appearance="inline" tone="error" visible>应用失败</Status>
     <div id="theme-tools" className={toolbarStyles.toolbar}>
       <button id="theme-selected-tool" className={`${toolbarStyles.switchButton} ${toolbarStyles.switchActive}`}>工具</button>
     </div>
@@ -89,6 +90,10 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
   expect(css('#theme-notice').backgroundColor).toBe('rgb(61, 51, 21)');
   expect(css('#theme-notice').color).toBe('rgb(241, 211, 141)');
   expect(css('#theme-status').backgroundColor).toBe('rgb(21, 31, 41)');
+  expect(css('#theme-status').padding).toBe('10px 14px');
+  expect(css('#theme-status').boxShadow).toContain('rgb(1, 2, 3)');
+  expect(css('#theme-inline-status').backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(css('#theme-inline-status').color).toBe('rgb(221, 81, 91)');
   expect(css('#theme-tools').backgroundColor).toBe('rgb(21, 31, 41)');
   expect(css('#theme-tools').borderColor).toBe('rgb(81, 91, 101)');
   expect(css('#theme-selected-tool').backgroundColor).toBe('rgb(101, 111, 121)');

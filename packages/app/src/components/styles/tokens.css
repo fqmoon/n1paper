@@ -23,6 +23,7 @@
   --shadow-control: 0 2px 8px rgb(0 0 0 / 10%);
   --control-focus: #9aa7de;
   --danger-bg: rgb(198 50 54 / 14%);
+  --danger-notice-bg: rgb(247 226 227 / 96%);
   --danger-bg-hover: rgb(198 50 54 / 22%);
   --danger-fg: #b4232b;
   --danger-border: #cf5057;
