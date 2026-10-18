@@ -30,6 +30,15 @@
   outline: none;
 }
 
+.invalidDismissal { animation: invalid-dismissal 180ms ease-in-out 2; }
+
+@keyframes invalid-dismissal {
+  50% {
+    border-color: var(--danger-border);
+    box-shadow: var(--shadow-dialog), 0 0 0 0.25rem var(--danger-bg-hover);
+  }
+}
+
 .centered {
   position: fixed;
   top: 50%;

@@ -18,6 +18,14 @@ const DialogRoot = DialogPrimitive.Root;
 /** Focus target accepted by `finalFocus`, for feature props that restore focus. */
 export type DialogFinalFocus = DialogPrimitive.Popup.Props['finalFocus'];
 
+/** Restarts the shared visual feedback when a dialog refuses dismissal. */
+export function indicateInvalidDialogDismissal(popup: HTMLElement | null) {
+  if (!popup) return;
+  popup.classList.remove(styles.invalidDismissal);
+  void popup.offsetWidth;
+  popup.classList.add(styles.invalidDismissal);
+}
+
 /** Keeps Base UI's class name state callback working when components add shell classes. */
 export function composeClassName<State>(base: string, className: string | ((state: State) => string | undefined) | undefined) {
   return typeof className === 'function'
@@ -37,6 +45,8 @@ export interface DialogContentProps extends DialogPrimitive.Popup.Props {
   backdropClassName?: string;
   /** Optional data slot marker for the backdrop. */
   backdropDataSlot?: string;
+  /** Handles clicks on the backdrop without changing the primitive's dismissal policy. */
+  onBackdropClick?: DialogPrimitive.Backdrop.Props['onClick'];
   /** Centers the popup in the viewport and applies the shared dialog transition. */
   centered?: boolean;
 }
@@ -51,6 +61,7 @@ function DialogContent({
   backdropTone = 'scrim',
   backdropClassName,
   backdropDataSlot,
+  onBackdropClick,
   centered = false,
   className,
   style,
@@ -71,6 +82,7 @@ function DialogContent({
         // stack layer to block pointer input to the parent dialog.
         forceRender
         data-slot={backdropDataSlot}
+        onClick={onBackdropClick}
         className={clsx(styles.backdrop, backdropTone === 'scrim' && styles.backdropScrim, backdropClassName)}
         style={{ zIndex: layer?.backdrop }}
       />

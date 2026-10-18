@@ -2,9 +2,9 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { page } from 'vitest/browser';
-import { act } from 'react';
+import { act, createRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import {
   AlertDialog,
@@ -20,6 +20,74 @@ import { OverlayStackProvider } from '../overlay/OverlayStack';
 import '../../style.css';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+test('flashes on blocked backdrop clicks, restarts feedback, and still allows Escape', async () => {
+  const container = document.createElement('div');
+  const outside = document.createElement('button');
+  outside.textContent = 'Outside action';
+  const onOutsideClick = vi.fn();
+  outside.addEventListener('click', onOutsideClick);
+  const mount = document.createElement('div');
+  container.append(outside, mount);
+  document.body.append(container);
+  const root = createRoot(mount);
+  const popupRef = createRef<HTMLDivElement>();
+  const onOpenChange = vi.fn();
+  function Confirmation() {
+    const [open, setOpen] = useState(true);
+    return <OverlayStackProvider>
+      <AlertDialog open={open} onOpenChange={(nextOpen) => { onOpenChange(nextOpen); setOpen(nextOpen); }}>
+        <AlertDialogContent ref={popupRef}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除？</AlertDialogTitle>
+            <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction>删除</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </OverlayStackProvider>;
+  }
+
+  try {
+    act(() => root.render(<Confirmation />));
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')!;
+    expect(popupRef.current).toBe(dialog);
+    const normalBorder = getComputedStyle(dialog).borderColor;
+    expect(dialog.className).not.toContain('invalidDismissal');
+    const rect = outside.getBoundingClientRect();
+    const backdropRect = backdrop.getBoundingClientRect();
+    const position = { x: rect.left + rect.width / 2 - backdropRect.left, y: rect.top + rect.height / 2 - backdropRect.top };
+    expect(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)).toBe(backdrop);
+
+    await act(async () => { await page.elementLocator(backdrop).click({ position }); });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onOutsideClick).not.toHaveBeenCalled();
+    expect(dialog.isConnected).toBe(true);
+    const feedback = dialog.getAnimations().find((animation) => animation instanceof CSSAnimation && animation.animationName.includes('invalid-dismissal'))!;
+    expect(feedback).toBeDefined();
+    expect(feedback.effect!.getTiming()).toMatchObject({ duration: 180, iterations: 2 });
+    feedback.currentTime = 90;
+    expect(getComputedStyle(dialog).borderColor).not.toBe(normalBorder);
+    feedback.finish();
+
+    await act(async () => { await page.elementLocator(backdrop).click({ position }); });
+    const repeatedFeedback = dialog.getAnimations().find((animation) => animation instanceof CSSAnimation && animation.animationName.includes('invalid-dismissal'))!;
+    expect(repeatedFeedback).toBeDefined();
+    expect(repeatedFeedback).not.toBe(feedback);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    act(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(popupRef.current).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
 
 test('keeps a complete confirmation dialog within 360px and 390px viewports', async () => {
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };

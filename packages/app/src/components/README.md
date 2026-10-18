@@ -40,6 +40,8 @@ Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开
 
 模态 Dialog（包括嵌套的 Dialog 和 AlertDialog）各自渲染配套 backdrop，层级高于父弹窗、低于自身 popup。公共 DialogContent 显式设置 Base UI Backdrop 的 `forceRender`，覆盖原语默认省略嵌套 backdrop 的行为；透明 backdrop 也必须阻挡底层点击。模板库打开重命名或删除确认时，底层卡片、菜单及关闭按钮均不能被点击；关闭子弹窗后恢复父弹窗交互和焦点。外部点击是否关闭子弹窗仍遵循对应原语和业务的关闭策略。
 
+AlertDialog 点击遮罩时保持打开，并使用与 Shader Editor 相同的红色边框和外圈反馈（180ms，重复两次）；重复点击会重新播放。反馈不改变取消按钮、Escape 或业务对关闭请求的处理。
+
 普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。画布首次关闭工具浮层或窄屏 Sidebar 的 pointerdown 仍由原有业务输入边界拦截，防止意外笔画。嵌套颜色面板的父子关闭关系保留原语行为。
 
 Layer 删除仍由业务先关闭、再强制卸载失效锚点；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。

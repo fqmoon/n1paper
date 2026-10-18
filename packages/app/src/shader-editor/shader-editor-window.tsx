@@ -24,6 +24,7 @@ import {
   type DialogFinalFocus,
   DialogFooter,
   DialogHeader,
+  indicateInvalidDialogDismissal,
   DialogRoot,
   DialogTitle,
 } from '@/components/dialog/Dialog';
@@ -173,12 +174,7 @@ export function ShaderEditorWindow({
   const panelIds: Record<EditorPane, string> = { code: `${idBase}-code-panel`, parameters: `${idBase}-parameters-panel` };
 
   function indicateInvalidDismissal() {
-    const modal = modalRef.current;
-    if (!modal) return;
-
-    modal.classList.remove(styles.invalidDismissal);
-    void modal.offsetWidth;
-    modal.classList.add(styles.invalidDismissal);
+    indicateInvalidDialogDismissal(modalRef.current);
   }
 
   function requestClose(eventDetails?: { cancel(): void }) {
@@ -243,7 +239,7 @@ export function ShaderEditorWindow({
       onOpenChange={(open, eventDetails) => {
         if (open) return;
         // Explicit close entry points keep the app's own rejection feedback: only an
-        // invalid outside press shakes the window.
+        // invalid outside press flashes the window.
         const explicitClose = eventDetails.reason === 'close-press' || eventDetails.reason === 'escape-key';
         if (explicitClose && !isApplying) {
           requestClose(eventDetails);

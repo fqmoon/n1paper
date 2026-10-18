@@ -4,10 +4,10 @@
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
 import type { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import clsx from 'clsx';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import type * as React from 'react';
 
-import { composeClassName, DialogContent } from './Dialog';
+import { composeClassName, DialogContent, indicateInvalidDialogDismissal } from './Dialog';
 
 import { Button } from '@/components/button/Button';
 import dialogStyles from './Dialog.module.css';
@@ -42,11 +42,29 @@ interface AlertDialogContentProps extends AlertDialogPrimitive.Popup.Props {
   open?: boolean;
 }
 
-function AlertDialogContent({ open, className, ...props }: AlertDialogContentProps) {
+function AlertDialogContent({ open, className, ref, ...props }: AlertDialogContentProps) {
   const contextOpen = useContext(AlertDialogOpenContext);
   const currentOpen = open ?? contextOpen;
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const setPopupRef = useCallback((popup: HTMLDivElement | null) => {
+    popupRef.current = popup;
+    const cleanup = typeof ref === 'function' ? ref(popup) : undefined;
+    if (ref && typeof ref !== 'function') ref.current = popup;
+    return () => {
+      popupRef.current = null;
+      if (typeof cleanup === 'function') cleanup();
+      else if (typeof ref === 'function') ref(null);
+      else if (ref) ref.current = null;
+    };
+  }, [ref]);
   return (
     <DialogContent
+      ref={setPopupRef}
+      onBackdropClick={(event) => {
+        if (currentOpen && event.button === 0 && event.target === event.currentTarget) {
+          indicateInvalidDialogDismissal(popupRef.current);
+        }
+      }}
       open={currentOpen}
       centered
       backdropDataSlot="alert-dialog-overlay"
