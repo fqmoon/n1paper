@@ -7,6 +7,7 @@ import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
+import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { PopoverTrigger } from '@/components/popover/Popover';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
@@ -150,20 +151,13 @@ export function LayerSection({
   };
 
   return <div className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
-    <div className="layer-section-header">
-      <button
-        className="layer-section-activate"
-        type="button"
-        aria-pressed={active}
-        title={active ? `${label}（当前图层）` : `激活${label}`}
-        onClick={onActivate}
-      >
-        <span className="layer-section-label">{label}</span>
-        {active && <span className="layer-section-current" aria-hidden="true" />}
-      </button>
-      {menu}
-      <button
+    <ListItemRow
+      className="layer-section-header"
+      menu={menu}
+      actions={<Button
         className="layer-section-toggle"
+        variant="ghost"
+        size="icon"
         type="button"
         aria-expanded={!collapsed}
         aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
@@ -173,8 +167,19 @@ export function LayerSection({
         {collapsed
           ? <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
           : <ChevronDown size={18} strokeWidth={2.25} aria-hidden="true" />}
-      </button>
-    </div>
+      </Button>}
+    >
+      <ListItemRowButton
+        className="layer-section-activate"
+        type="button"
+        aria-pressed={active}
+        title={active ? `${label}（当前图层）` : `激活${label}`}
+        onClick={onActivate}
+      >
+        <ListItemRowLabel className="layer-section-label">{label}</ListItemRowLabel>
+        {active && <span className="layer-section-current" aria-hidden="true" />}
+      </ListItemRowButton>
+    </ListItemRow>
     {!collapsed && <div className="layer-section-body">
       <ShaderParamsPanel
         key={revision}
@@ -287,6 +292,7 @@ export function LayerSidebar({
         onToggleCollapsed={() => onToggleCollapsed(layer.id)}
         onBeforeMaterialMutation={onBeforeMaterialMutation}
         menu={<PopoverTrigger
+          render={<Button variant="ghost" size="icon" />}
           id={`layer-sidebar-menu-${layer.id}`}
           ref={layer === menuTarget ? menuTriggerRef : undefined}
           className="layer-section-menu"

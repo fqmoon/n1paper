@@ -28,6 +28,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | `button/Button`、`input/Input` | 普通按钮、图标动作、文本输入及交互视觉 |
+| `list-item-row/ListItemRow` | 列表标题行、主操作与标题、整行 Hover、菜单显隐和独立附加操作；内容及业务状态由调用方提供 |
 | `numeric-control/NumericControl` | 拖动、滚轮、键盘、文本草稿与同步读回 |
 | `menu/DropdownMenu` | 菜单原语、定位、Portal、导航和层级 |
 | `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |

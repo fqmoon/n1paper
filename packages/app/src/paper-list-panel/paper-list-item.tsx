@@ -3,8 +3,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Button } from '@/components/button/Button';
 import { Input } from '@/components/input/Input';
+import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import type { PaperListEntry } from '../paper-workspace/contracts';
 import { PaperListItemMenu } from './paper-list-item-menu';
 import styles from './PaperListPanel.module.css';
@@ -61,7 +61,20 @@ export function PaperListItem({
   };
 
   return (
-    <div className={clsx(styles.row, active && styles.selected)}>
+    <ListItemRow
+      className={clsx(styles.row, active && styles.selected)}
+      menu={<PaperListItemMenu
+        disabled={actionsDisabled}
+        paperName={paper.name}
+        open={menuOpen}
+        onOpenChange={onMenuOpenChange}
+        onRename={onEdit}
+        onDuplicate={onDuplicate}
+        onMoveToTop={onMoveToTop}
+        onExport={onExport}
+        onDelete={onDelete}
+      />}
+    >
       {editing ? (
         <Input
           ref={inputRef}
@@ -83,29 +96,16 @@ export function PaperListItem({
           }}
         />
       ) : (
-        <Button
+        <ListItemRowButton
           type="button"
-          variant="ghost"
-          className={styles.paperButton}
           disabled={navigationDisabled}
           data-paper-id={paper.id}
           aria-current={active ? 'true' : undefined}
           onClick={onSelect}
         >
-          <span className={styles.paperName}>{paper.name}</span>
-        </Button>
+          <ListItemRowLabel>{paper.name}</ListItemRowLabel>
+        </ListItemRowButton>
       )}
-      <PaperListItemMenu
-        disabled={actionsDisabled}
-        paperName={paper.name}
-        open={menuOpen}
-        onOpenChange={onMenuOpenChange}
-        onRename={onEdit}
-        onDuplicate={onDuplicate}
-        onMoveToTop={onMoveToTop}
-        onExport={onExport}
-        onDelete={onDelete}
-      />
-    </div>
+    </ListItemRow>
   );
 }

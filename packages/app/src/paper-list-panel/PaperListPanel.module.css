@@ -23,47 +23,15 @@
   overflow-y: auto;
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  border-radius: var(--radius-control);
-  transition: background-color var(--motion-fast) ease;
-}
-
 .row + .row { margin-top: 0.25rem; }
-.row:hover { background: var(--control-quiet-bg); }
 .selected { background: var(--paper-selected-bg); font-weight: 500; }
 
-.paperButton {
-  justify-content: flex-start;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  padding-inline: 0.625rem;
-}
-
-.row .paperButton:hover, .row .menuButton:hover { background: transparent; }
-
-.paperName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .nameInput {
+  flex: 1;
   min-width: 0;
   margin-inline: 0.25rem;
 }
 
 .menuButton {
   margin-right: 0.25rem;
-  opacity: 0;
-}
-
-.row:hover .menuButton, .row:has(:focus-visible) .menuButton, .menuButton[data-popup-open] { opacity: 1; }
-
-@media (hover: none) {
-  .menuButton { opacity: 1; }
 }
