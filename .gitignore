@@ -1,10 +1,6 @@
 /.*
 !.gitignore
 !/.agents/
-/.agents/*
-!/.agents/rules/
-/.agents/rules/*
-!/.agents/rules/testing.md
 /node_modules/
 /dist/
 /build/
@@ -17,3 +13,5 @@ __pycache__/
 
 # Generated WebAssembly binaries
 *.wasm
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
