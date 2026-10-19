@@ -37,4 +37,4 @@ app 使用 sdk 构建一个电子草稿、电子笔记项目
 
 # 注意事项
 
-- 没有 lint/typecheck 脚本，提交前需自行确认代码质量
+- 没有 lint 脚本；App 与 SDK 各有 `typecheck` 脚本，提交前可分别运行 `npm run typecheck --workspace=n1paper-app` 与 `npm run typecheck --workspace=n1paper`，并自行确认其他代码质量要求

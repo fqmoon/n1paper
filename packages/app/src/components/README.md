@@ -19,7 +19,7 @@
 
 - App 负责区域装配、共享资源接线和必要的跨区域协调；应用 runtime 负责 SDK、工作区会话、保存、设备丢失及启动完成等生命周期。局部面板状态和编辑草稿保留在所属区域或会话，不为复用 UI 提升到 App。
 - Workspace 区域负责文稿操作，当前文稿编辑区域负责 Shader、模板及绘图区协调，公共 UI 提取不合并两者的职责。
-- 绘图区统一管理图层、参数和橡皮擦面板的互斥；公共 Popover 接收业务打开状态，不各自建立互不关联的业务状态。
+- LayerDock 持有 Sidebar 开关、折叠状态和 Sidebar / Rail 共用的 useLayerActions。Rail 只负责快速选择、Link / Unlink 与 Add Layer；完整图层管理和每层 Material 参数入口位于 Sidebar。Toolbar 的 Brush / Eraser 是普通工具按钮，不管理业务 Popover。
 - DrawingSurface 跨 Paper 切换保持挂载，使工具选择和橡皮宽度继续保留；不能因目录调整、条件渲染或按 Paper 设置 key 而重置。
 - React 负责 Canvas 宿主、输入绑定及销毁，高频 PointerEvent 处理留在 CanvasInput。Shader 草稿与目标由编辑会话提供，模板集合由模板服务提供；视图不复制长期数据来源。模板预览资源、播放和异步帧由预览控制器管理，并随该次模板库会话释放。
 
@@ -43,9 +43,9 @@
 
 Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开、关闭原因、取消事件、triggerId、actionsRef 和焦点扩展。Content 负责组合 Portal、Positioner 和 Popup。
 
-| 类别 | 原有消费者 | 层级规则 |
+| 类别 | 当前使用方式 | 层级规则 |
 | --- | --- | --- |
-| 工具浮层 | Layer、Eraser、Layer Params | 位于绘图区之上、模态 Dialog 之下，保留工具层级 400 |
+| 工具浮层预设 | 共享 Popover 仍支持 `layer="tool"`，当前无旧 Layer / Eraser / Layer Params 业务消费者 | 该预设层级为 400；不表示仍有工具面板入口 |
 | 动态浮层 | Dialog、菜单、Shader 颜色子面板 | 使用 OverlayStack；子浮层在父 Dialog 之后注册 |
 | 容器内帮助 | Settings 帮助 | Portal 进入所属 Dialog，使用局部层级 1 |
 | 全应用阻断 | 加载、设备故障、渲染故障 | 作用域和恢复策略由业务决定，不注册成普通 Popover |
@@ -56,11 +56,11 @@ Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开
 
 AlertDialog 点击遮罩时保持打开，并使用与 Shader Editor 相同的红色边框和外圈反馈（180ms，重复两次）；重复点击会重新播放。反馈不改变取消按钮、Escape 或业务对关闭请求的处理。
 
-普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。画布首次关闭工具浮层或窄屏 Sidebar 的 pointerdown 仍由原有业务输入边界拦截，防止意外笔画。嵌套颜色面板的父子关闭关系保留原语行为。
+普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。Canvas 首次点击关闭 Layer Sidebar 或窄屏 Paper Sidebar 时，pointerdown 仍由各自业务输入边界拦截，防止意外笔画。嵌套颜色面板的父子关闭关系保留原语行为。
 
-业务共享参数 UI 只复用参数定义到控件的映射。活动 Layer 参数面板随当前目标变化，Shader Editor 参数面板绑定打开会话时的固定目标；两者各自保留 revision、同步有效性检查及受保护写入，不通过公共 UI 合并目标选择策略。
+业务共享参数 UI 只复用参数定义到控件的映射。Layer Sidebar 的每个 Section 绑定自己的 Layer，与激活状态无关；Shader Editor 参数面板绑定打开会话时的固定 Layer / Material。两者各自保留 revision、同步有效性检查及受保护写入，不通过公共 UI 合并目标选择策略。
 
-Layer 删除仍由业务先关闭、再强制卸载失效锚点；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。
+Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。
 
 ## 样式与反馈
 

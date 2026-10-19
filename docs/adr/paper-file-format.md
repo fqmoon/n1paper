@@ -120,4 +120,4 @@ payload
 
 ## 实施拆分
 
-具体实施任务、边界与验收标准见 [待办事项](../todo.md)。
+原实施待办已删除。当前容器与文稿编解码实现见 [paper-file 模块](../../packages/sdk/src/paper-file/)，格式回归见 [paper-file.test.mjs](../../packages/sdk/src/paper-file/paper-file.test.mjs)；本 ADR 中的协议与兼容边界继续有效。

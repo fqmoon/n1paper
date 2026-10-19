@@ -3,62 +3,28 @@
 
 # IndexedDB 测试删库阻塞分析
 
-## 现象
+## 状态
 
-浏览器测试偶发失败：
+原 `loadPaperBytes()` 在读取请求 success 时提前返回造成的竞态已由存储层替换消除，不再列为待修复问题。旧函数与旧测试路径均已移除。
 
-```text
-FAIL  packages/app/src/browser-storage.test.mjs > loadPaperBytes returns null when no PAPER has been saved
-Error: Could not delete the n1paper database
-```
+当前 [IndexedDB 事务封装](../../packages/app/src/storage/indexed-db.ts) 的 `run()` 会等待 `Promise.all([operationResult, completion])`，其中 `completion` 由 transaction 的 `complete` / `abort` / `error` 决定；只在操作结束后的 `finally` 中关闭数据库。读取成功返回已覆盖原分析要求的事务完成边界。
 
-异常来自测试的 `afterEach` 清理，而不是 `loadPaperBytes()` 返回值断言。清理调用
-`indexedDB.deleteDatabase('n1paper')` 后收到 `blocked` 事件，测试随即将其判为失败。
+本次仅静态核对实现，没有重新运行存储测试，也不据此断言所有来源的 `blocked` 都已消除。
 
-## 原因
+## 原现象与原因（历史记录）
 
-`loadPaperBytes()` 当前在 IndexedDB `get` 请求触发 `success` 时返回读取结果。请求成功只表示读取请求已经完成，不保证所属的只读 transaction 已经触发 `complete`。
+旧测试曾报告 `Could not delete the n1paper database`。失败来自 `afterEach` 的 `indexedDB.deleteDatabase('n1paper')` 收到 `blocked`，并非读取结果断言。
 
-函数随后在 `finally` 中调用 `database.close()`。如果 transaction 尚未完成，连接会先进入待关闭状态，等 transaction 结束后才真正关闭。测试在读取 Promise 返回后立即执行删库，因此存在以下时序窗口：
+旧读取函数在 `get` 请求 success 时返回；请求完成不保证只读 transaction 已经 complete。`database.close()` 会等待仍在进行的事务，测试在读取 Promise 返回后立即删库，因连接尚未真正关闭而存在竞态窗口。`blocked` 也不是删库请求的最终失败结果。
 
-1. `get` 请求成功，`loadPaperBytes()` 返回结果；
-2. transaction 尚未完成，数据库连接尚未真正关闭；
-3. `afterEach` 立即请求删除数据库；
-4. 删除请求因仍存在连接而触发 `blocked`；
-5. 测试的 `onblocked` 处理器立即拒绝 Promise。
+当时单独运行和完整运行均未稳定复现；这段历史验证既不能否定当时的竞态，也不能作为当前存储实现的测试结果。
 
-因此，该失败是读取完成边界与测试清理时序之间的竞态。`blocked` 本身也不是删除请求的最终失败结果；阻塞连接关闭后，删除请求仍可能继续完成，但当前测试会在收到事件时立刻失败。
+## 当前回归与边界
 
-## 验证
+相关代码与测试现位于：
 
-在允许监听本地 browser runner 端口的环境中执行：
+- [storage/browser-storage.ts](../../packages/app/src/storage/browser-storage.ts)：Workspace / 模板数据访问。
+- [storage/indexed-db.test.ts](../../packages/app/src/storage/indexed-db.test.ts)：事务读写、失败中止及测试结束时的删库清理。
+- [storage/browser-storage.test.ts](../../packages/app/src/storage/browser-storage.test.ts)：数据库读写与每次测试后的删库清理，仍将意外 `blocked` 视为失败。
 
-```text
-npx vitest run packages/app/src/browser-storage.test.mjs --reporter=verbose
-```
-
-结果为 1 个测试文件、3 个测试全部通过。
-
-继续执行完整浏览器测试：
-
-```text
-npx vitest run --reporter=verbose
-```
-
-结果为 11 个测试文件、67 个测试全部通过，包括真实 WebGPU 相关测试。单独运行和完整运行均未稳定复现用户观察到的失败，符合时序敏感竞态的特征，不能据此认为问题不存在。
-
-沙箱内运行时曾在执行任何测试断言前失败：
-
-```text
-listen EPERM: operation not permitted 127.0.0.1:9000
-```
-
-这是环境禁止监听端口，不属于本问题的测试结果。
-
-## 建议修复方向
-
-从生产代码消除时序窗口：读取请求成功后先保存或校验结果，等只读 transaction 触发 `complete` 后再完成 `loadPaperBytes()` 的 Promise。这样函数返回时 transaction 已完成，`finally` 中的连接关闭不再等待仍在进行的 transaction。
-
-测试可以继续把意外的长期 `blocked` 视为连接泄漏信号，不必用放宽清理断言来掩盖生产代码的生命周期问题。
-
-本文仅记录分析和建议，未实施代码修复。
+保留删库清理与连接释放的回归保护。若再次出现 `blocked`，应按当前连接、事务和多页面生命周期重新定位，而不是沿用已删除函数的原因或放宽断言。

@@ -3,6 +3,12 @@
 
 # ADR：Shader Configurable Parameter Naming Convention
 
+## 当前 App 入口
+
+Layer Sidebar 的每个 Section 根据各自 Layer Material 的定义和值生成参数控件，支持非激活 Layer；模板库和 Shader Editor 入口绑定发起操作的显式 Layer。Shader Editor 也可编辑会话目标的已应用参数，仍不维护另一份参数值草稿。旧 Brush / Layer Params Popover 已删除，切换 Active Layer 不会将其他 Section 或已有 Editor 会话重定向到新目标。
+
+下文按 API 版本保留历史决策；其中 v12 的画笔面板与 Editor 入口描述不再代表当前 App 布局。
+
 ## API v12 更新：参数运行时与持久化
 
 v12 将 v11 预留的自定义声明接入实际渲染和 App 参数面板，Material 升为 v4。为避免固定 Layer Color 与通用参数形成两套状态，颜色与数值、开关统一由 Shader 声明；源码是参数定义和默认值的唯一来源，Layer 拥有的 Material 保存当前值。本节取代 v11 中“不实现 Panel、GPU 访问器或 Uniform、参数值持久化、Toolbar 接入”及“Material v3”的阶段性范围；v11 声明语法、严格校验和内建动画配置继续沿用。旧 Layer Color 不迁移，Editor 不引入独立参数草稿模型。

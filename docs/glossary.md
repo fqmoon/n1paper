@@ -17,7 +17,7 @@
 
 ## 画笔 (Brush)
 
-图层持有的宽度设置，核心是 `baseWidth`（基准半径，不是直径）。它只影响随后创建的笔画宽度，不是渲染材质参数；SDK 是画笔设置的单一权威来源，随图层导入、导出，橡皮擦同样使用它。
+图层持有的宽度设置，核心是 `baseWidth`（基准半径，不是直径）。它只影响随后创建的笔画宽度，不是渲染材质参数；SDK 是画笔设置的单一权威来源，随图层导入、导出。App 的橡皮宽度独立持有；SDK 的 Draw / Erase 都直接使用宿主给出的最终 `radius`。
 
 ## 画笔材质 (BrushMaterial)
 
@@ -29,7 +29,7 @@
 
 ## App
 
--1paper 的应用宿主，管理 DOM、PointerEvent、工具预设、文件、IndexedDB、autosave 与用户提示，并通过 SDK 的图层 facade 按 Layer ID 操作图层。
+-1paper 的应用宿主，管理 DOM、PointerEvent、工具预设、文件、IndexedDB、autosave 与用户提示，并通过 SDK 的 `paper.layers` 集合及显式 `PaperLayer` handle 操作图层；ID 用于稳定标识，操作目标不隐式回退到活动层。
 
 ## 文稿文件 (Paper File)
 

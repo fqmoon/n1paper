@@ -4,7 +4,7 @@
 # 架构决策记录 (ADR)：画笔工具解耦与动态颜色管线设计
 
 ## 状态
-历史决策，已被后续 Point / Radius / Layer Color 重构取代。下文记录当时的设计与实现，不是当前 Brush、Point 或颜色管线的接口说明。当前 Brush 仅有 `name`、`baseWidth`、`type`，按 Layer 由 SDK 持有；App 从中读取 `baseWidth`，结合输入计算最终 Point `radius`；Layer 持有 color 和 Material。现役接口见 [Shader API](../../packages/sdk/src/shader-api.md) 与 [笔触粗细设计](stroke-thick.md)。
+历史决策，已被后续 Point / Radius / Layer Color 重构取代。下文记录当时的设计与实现，不是当前 Brush、Point 或颜色管线的接口说明。当前 Brush 仅有 `baseWidth`，按 Layer 由 SDK 持有；App 从中读取 Draw 的基础半径，结合输入计算最终 Point `radius`，Erase 使用 App 独立的橡皮宽度。颜色由 Layer Material 的 Shader 参数提供，不再有独立的 Layer color。现役接口见 [Shader API](../../packages/sdk/src/shader-api.md) 与 [笔触粗细设计](stroke-thick.md)。
 
 ## 背景
 在先前的实现中，画笔的粗细与颜色设置流向存在较多硬编码和未打通的环节：

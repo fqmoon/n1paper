@@ -11,7 +11,7 @@
 
 ## 跨组件焦点恢复依赖文案与 DOM 结构
 
-[CurrentPaperEditor](../../packages/app/src/paper-editor/current-paper-editor.tsx)仍通过“画笔”的可访问名称、参数面板及另存模板入口的 `data-slot`、活动图层按钮的属性寻找焦点目标。修改文案或内部结构可能意外影响跨功能焦点恢复，尚不能据此认定当前焦点行为已出错。
+[CurrentPaperEditor](../../packages/app/src/paper-editor/current-paper-editor.tsx)保存打开入口的 DOM 引用，并通过 `.layer-dock-toggle`、“画笔”的可访问名称、模板卡片的 `data-template-uuid` 和另存模板入口的 `data-slot` 查找后备或子弹窗焦点目标。旧 `layer-params-popover` 特殊处理已删除。修改文案或内部结构可能意外影响跨功能焦点恢复，尚不能据此认定当前焦点行为已出错。
 
 后续可由入口提供 ref、回调或窄能力接口，保留目标卸载后的后备行为。功能内部按稳定模板 ID 查找卡片有合理用途，无需为消除所有 DOM 查询引入全局焦点注册表。
 
@@ -37,7 +37,7 @@
 
 ## 错误文案转换规则分散
 
-[应用 runtime](../../packages/app/src/app-runtime.ts)、[当前文稿编辑区域](../../packages/app/src/paper-editor/current-paper-editor.tsx)和[模板库](../../packages/app/src/template-library/template-library.tsx)各自处理 Error、字符串、带 message 的对象及未知错误兜底；[Shader Editor](../../packages/app/src/shader-editor/shader-editor-window.tsx)有相似转换，但使用 Shader 应用失败的兜底文案。[图层栏](../../packages/app/src/toolbar/layer-rail.tsx)和[预览控制器](../../packages/app/src/template-library/preview-controller.ts)则直接使用 Error.message 或 String 转换，空 message、非 Error 值及未知对象的结果可能不同。
+[应用 runtime](../../packages/app/src/app-runtime.ts)、[当前文稿编辑区域](../../packages/app/src/paper-editor/current-paper-editor.tsx)和[模板库](../../packages/app/src/template-library/template-library.tsx)各自处理 Error、字符串、带 message 的对象及未知错误兜底；[Shader Editor](../../packages/app/src/shader-editor/shader-editor-window.tsx)有相似转换，但使用 Shader 应用失败的兜底文案。[图层操作层](../../packages/app/src/toolbar/use-layer-actions.ts)、[Layer Sidebar](../../packages/app/src/paper-editor/layer-sidebar.tsx)和[预览控制器](../../packages/app/src/template-library/preview-controller.ts)则直接使用 Error.message 或 String 转换，空 message、非 Error 值及未知对象的结果可能不同。
 
 这是重复维护与策略分歧风险，目前没有证据表明已造成用户可见的文案错误。后续若统一，应先明确这些输入的预期结果，允许调用方提供操作相关兜底，并保留静态启动失败路径的独立性。转换只负责得到文案，展示位置、错误提升和存续期仍由业务决定；不因提取助手而隐式改变已有显示内容。
 
@@ -55,8 +55,8 @@ fallback 已提示刷新重试，增加重载按钮属于可选恢复体验，�
 
 ## 已独立记录的业务问题
 
-以下问题继续由原记录承载，不因公共 UI 提取完成而视为已修复：
+以下仍有效的问题继续由原记录承载；旧业务 Popover 的退出内容替换已因组件删除而关闭：
 
-- [图层／参数面板退出内容替换，以及颜色子面板直接卸载](popover-exit-content.md)。
+- [共享颜色 Popover 随父区域关闭或禁用直接卸载](popover-exit-content.md#待处理共享颜色-popover-随父区域关闭或禁用直接卸载)。
 - [模板库状态提示引起卡片列数跳变](template-library-status-layout.md)。
 - [持续 Hover 阻塞静态缩略图，以及 HUD 预览缺少指针输入](template-preview-readback-switching.md#已知问题持续-hover-阻塞其余静态缩略图生成)。同文的 readback 等待优化仍需性能证据，不列为必须修复的 UI bug。

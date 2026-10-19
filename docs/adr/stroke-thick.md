@@ -36,7 +36,7 @@ radius = baseWidth × pressureFactor × speedFactor
 
 ## App / SDK 边界与保存语义
 
-SDK 的 Point 仅包含 x、y、radius；pressure、viewportSpeed、tilt、orientation、timestamp 与 color 均不存入 Point，Shader 也不能读取这些 Point 输入属性。Layer 独立持有 color 与 Material。
+SDK 的 Point 仅包含 x、y、radius；pressure、viewportSpeed、tilt、orientation、timestamp 与 color 均不存入 Point，Shader 也不能读取这些 Point 输入属性。Layer 持有 Material，颜色由其 Shader 参数声明与当前参数值提供，不再有独立的 Layer color。
 
 新提交的笔画保存最终半径；重放、导入与 Shader 复用保存值，不重新计算输入速度。当前 viewer zoom 或后续相机状态不会改变已保存的半径。
 

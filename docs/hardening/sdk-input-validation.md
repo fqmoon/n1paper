@@ -5,7 +5,7 @@
 
 ## 目的
 
-记录 `N1Paper` 公共 API 当前缺少的输入校验与异常恢复能力。目标是让第三方宿主即使绕过 App 的 `CanvasInput`，也不能通过错误参数破坏 Viewer、活动 stroke、WASM 或 GPU 状态。
+记录 `N1Paper` 公共 API 仍需核对与补齐的输入校验及异常恢复能力；部分基础校验已经存在，以下要求不应全部解读为尚未实现。目标是让第三方宿主即使绕过 App 的 `CanvasInput`，也不能通过错误参数破坏 Viewer、活动 stroke、WASM 或 GPU 状态。
 
 本文只描述 hardening 要求，不改变现有 API，也不把浏览器输入策略移入 SDK。Pointer 管理、键盘状态和坐标采集仍属于宿主。
 
@@ -38,10 +38,9 @@
 
 - `setBrush()` 不能只检查 truthy；应验证对象满足 SDK Brush contract，而不是依赖 `instanceof`，以兼容跨 realm 或宿主包装对象。
 - `baseWidth` 必须是有限正数。
-- `color` 必须是 `0` 到 `0xffffffff` 的无符号整数。
-- `type` 必须属于 SDK 明确支持的集合，例如 `brush`、`eraser`。
-- 橡皮擦使用的 `baseWidth` 必须在执行擦除前经过校验，不能把无效半径传入 WASM。绘制 Point 的半径由调用方提供并在 SDK Point 边界校验。
-- 明确活动 stroke 使用 Brush 快照还是实时读取可变 Brush。宿主在 stroke 期间修改 Brush 对象时，结果必须稳定且可测试。
+- Brush 当前只有 `baseWidth`，不再包含 `color` 或 `type`；旧字段的校验要求不再适用。颜色属于 Material 参数，工具类型由 `beginStroke(sample, type)` 选择，其 `draw` / `erase` 枚举检查已经存在。
+- Draw 与 Erase 都使用调用方给出的最终 world-space `radius`，不从 Brush 派生半径；SDK 已校验它为正的有限 f32。橡皮宽度属于 App，不应为旧 Brush 橡皮模型新增 SDK 校验。
+- 宿主负责在手势开始时固定用于计算 Point 的基础宽度；后续仍需保护错误 Brush 对象不会破坏其配置与持久化契约。
 - `hexToU32RGBA()` 应严格验证完整的颜色格式；非法字符串应抛出明确错误，而不是把无法解析的分量静默变成零。
 
 ### Canvas 与初始化状态
@@ -77,6 +76,6 @@
 - 为每个数值入口覆盖 `undefined`、错误类型、`NaN`、正负 `Infinity`、边界值和超限值。
 - 验证错误输入前后 Viewer 快照、活动 stroke、timeline、事件次数和渲染请求均保持预期状态。
 - 对 Layer/WASM/GPU 操作注入异常，覆盖 stroke 开始、结束、取消、resize 和 PAPER candidate 构建失败。
-- 验证非法 Brush 及运行期间被修改的 Brush 不会把非有限宽度或非法颜色写入 WASM。
+- 验证非法 Brush 不破坏画笔配置，并分别验证 Draw / Erase 的非法 sample radius 在写入 WASM 前被拒绝。
 - 验证超大 PAPER、畸形长度和整数乘法溢出在分配前被拒绝，原文稿保持不变且 candidate 全部释放。
 - 保留正常 Canvas 外坐标、有效 world-space radius、wheel zoom、双指 `transformView()` 和合法 PAPER 导入的回归测试，防止 hardening 误伤既有行为。
