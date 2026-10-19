@@ -79,6 +79,15 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+function revealLayerSection(section: HTMLElement | null) {
+  const content = section?.closest<HTMLElement>('.layer-sidebar-content');
+  if (!content || !section) return;
+  section.scrollIntoView({
+    block: section.getBoundingClientRect().height > content.clientHeight ? 'start' : 'nearest',
+    inline: 'nearest',
+  });
+}
+
 interface LayerSectionProps {
   paper: LayerStripPaper;
   layer: LayerStripLayer;
@@ -110,11 +119,19 @@ export function LayerSection({
   const index = paper.layers.items.indexOf(layer);
   const pending = actions.duplicating || !actions.isCurrent(layer);
   const duplicating = actions.duplicatingLayer === layer;
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const revealOnExpandRef = useRef(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
   const confirmationValid = confirmation !== null && confirmation.paper === paper
     && confirmation.layer === layer && index >= 0 && actions.isCurrent(layer);
   const canDelete = paper.layers.items.length > 1 && !pending;
+
+  useLayoutEffect(() => {
+    const reveal = revealOnExpandRef.current;
+    revealOnExpandRef.current = false;
+    if (reveal && !collapsed) revealLayerSection(sectionRef.current);
+  }, [collapsed]);
 
   useEffect(() => {
     if (confirmation && !confirmationValid) setConfirmation(null);
@@ -163,7 +180,7 @@ export function LayerSection({
     }
   };
 
-  return <div className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
+  return <div ref={sectionRef} className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
     <ListItemRow
       className="layer-section-header"
       actions={<Button
@@ -189,7 +206,10 @@ export function LayerSection({
         aria-controls={collapsed ? undefined : `layer-section-body-${layer.id}`}
         aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
         title={collapsed ? '展开' : '折叠'}
-        onClick={onToggleCollapsed}
+        onClick={() => {
+          revealOnExpandRef.current = collapsed;
+          onToggleCollapsed();
+        }}
       >
         {collapsed
           ? <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
@@ -291,9 +311,9 @@ export function LayerSidebar({
   onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSidebarProps) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const revealLayerRef = useRef<LayerStripLayer | null>(null);
   const layers = paper.layers.items;
-  const activeId = paper.layers.active.id;
+  const activeLayer = paper.layers.active;
+  const activeLayerIndex = layers.indexOf(activeLayer);
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
   // Keep display order and numbering consistent with the Layer Rail.
   const rows = layers.map((layer, index) => ({ layer, number: index + 1 }));
@@ -301,14 +321,8 @@ export function LayerSidebar({
   const toggleAllLabel = allCollapsed ? '全部展开' : '全部折叠';
 
   useLayoutEffect(() => {
-    const added = revealLayerRef.current;
-    if (!added) return;
-    revealLayerRef.current = null;
-    if (!layers.includes(added)) return;
-    const section = [...(contentRef.current?.querySelectorAll<HTMLElement>('.layer-section') ?? [])]
-      .find((entry) => entry.dataset.layerId === added.id);
-    section?.querySelector('.layer-section-header')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [layers]);
+    revealLayerSection(contentRef.current?.querySelector<HTMLElement>('.layer-section[data-active="true"]') ?? null);
+  }, [activeLayer, activeLayerIndex]);
 
   return <aside id={id} className="layer-sidebar" aria-label="图层侧栏">
     <div className="layer-sidebar-header">
@@ -352,7 +366,7 @@ export function LayerSidebar({
         paper={paper}
         layer={layer}
         number={number}
-        active={layer.id === activeId}
+        active={layer === activeLayer}
         enabled={layer.enabled}
         collapsed={collapsedLayerIds.has(layer.id)}
         actions={actions}
@@ -367,11 +381,7 @@ export function LayerSidebar({
         type="button"
         aria-label="添加图层"
         disabled={actions.duplicating || !canInteract()}
-        onClick={() => {
-          const added = actions.add();
-          if (!added) return;
-          revealLayerRef.current = added;
-        }}
+        onClick={() => { actions.add(); }}
       ><Plus data-icon="inline-start" aria-hidden="true" />添加图层</Button>
     </div>
   </aside>;

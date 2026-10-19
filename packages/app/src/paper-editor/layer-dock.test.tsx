@@ -217,6 +217,13 @@ function createDock(paper = createPaper(), options: DockOptions = {}) {
   return { paper, canvas, host, toggle, sidebar, rail, sections, section, expansion, open, rerender, globalAction };
 }
 
+function expectLayerHeaderVisible(dock: ReturnType<typeof createDock>, number: number) {
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  const header = dock.section(number).querySelector<HTMLElement>('.layer-section-header')!;
+  expect(header.getBoundingClientRect().top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
+  expect(header.getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+}
+
 function pointerDown(target: EventTarget) {
   const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0 });
   act(() => target.dispatchEvent(event));
@@ -647,6 +654,127 @@ test('Add 位于统一滚动列表末尾，新增并激活且滚动到新条目�
   expect(header.getBoundingClientRect().top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
   expect(header.getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
   expect(content.lastElementChild).toBe(add);
+});
+
+test('打开或重新打开 Sidebar 时定位当前层标题，保留折叠状态', () => {
+  const dock = createDock(createPaper(20));
+  act(() => dock.paper.layers.activate(dock.paper.layers.items[19]));
+  dock.open();
+  expectLayerHeaderVisible(dock, 20);
+  act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  dock.open();
+  dock.open();
+  expect(dock.expansion()[19]).toBe('false');
+  expectLayerHeaderVisible(dock, 20);
+});
+
+test('展开条目放得下时，打开侧栏和切层都显示完整条目', () => {
+  const dock = createDock(createPaper(20));
+  act(() => dock.paper.layers.activate(dock.paper.layers.items[19]));
+  dock.open();
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  const expectSectionVisible = (number: number) => {
+    const bounds = dock.section(number).getBoundingClientRect();
+    expect(bounds.height).toBeLessThan(content.clientHeight);
+    expect(bounds.top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
+    expect(bounds.bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+  };
+  expectSectionVisible(20);
+  act(() => dock.paper.layers.activate(dock.paper.layers.items[9]));
+  expectSectionVisible(10);
+});
+
+test('展开条目超过可视区时对齐顶部，标题与开头内容可见', () => {
+  const dock = createDock(createPaper(20));
+  const target = dock.paper.layers.items[19] as FakeLayer;
+  vi.spyOn(target.material, 'getParameterDefinitions').mockReturnValue(
+    Array.from({ length: 20 }, (_, index) => ({ ...definitions[0], name: `n1_param_value_${index}` })),
+  );
+  dock.open();
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  act(() => dock.paper.layers.activate(target));
+  const section = dock.section(20);
+  const bounds = section.getBoundingClientRect();
+  expect(bounds.height).toBeGreaterThan(content.clientHeight);
+  expect(bounds.top).toBeCloseTo(content.getBoundingClientRect().top, 0);
+  expectLayerHeaderVisible(dock, 20);
+  const body = section.querySelector<HTMLElement>('.layer-section-body')!.getBoundingClientRect();
+  expect(body.top).toBeLessThan(content.getBoundingClientRect().bottom);
+});
+
+test.each([false, true])('展开条目后完整显示，激活状态保持不变：当前层 %s', (active) => {
+  const dock = createDock(createPaper(20));
+  const target = dock.paper.layers.items[19];
+  if (active) act(() => dock.paper.layers.activate(target));
+  dock.open();
+  dock.globalAction('全部折叠');
+  const originalActive = dock.paper.layers.active;
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.scrollTop = content.scrollHeight;
+  const toggle = dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!;
+  act(() => toggle.click());
+  const bounds = dock.section(20).getBoundingClientRect();
+  expect(bounds.height).toBeLessThan(content.clientHeight);
+  expect(bounds.top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
+  expect(bounds.bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+  expect(dock.paper.layers.active).toBe(originalActive);
+
+  const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  act(() => toggle.click());
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  expect(dock.expansion()[19]).toBe('false');
+  expect(dock.paper.layers.active).toBe(originalActive);
+});
+
+test('展开非激活的过高条目时对齐顶部，不切换激活层', () => {
+  const dock = createDock(createPaper(20));
+  const target = dock.paper.layers.items[19] as FakeLayer;
+  vi.spyOn(target.material, 'getParameterDefinitions').mockReturnValue(
+    Array.from({ length: 20 }, (_, index) => ({ ...definitions[0], name: `n1_param_value_${index}` })),
+  );
+  dock.open();
+  dock.globalAction('全部折叠');
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.scrollTop = content.scrollHeight;
+  act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  const bounds = dock.section(20).getBoundingClientRect();
+  expect(bounds.height).toBeGreaterThan(content.clientHeight);
+  expect(bounds.top).toBeCloseTo(content.getBoundingClientRect().top, 0);
+  expectLayerHeaderVisible(dock, 20);
+  expect(dock.paper.layers.active.id).toBe('layer-1');
+});
+
+test('外部切层和当前层位置变化时定位标题，普通参数编辑不抢滚动', () => {
+  const dock = createDock(createPaper(20));
+  dock.open();
+  dock.globalAction('全部折叠');
+  const target = dock.paper.layers.items[19];
+  act(() => dock.paper.layers.activate(target));
+  expectLayerHeaderVisible(dock, 20);
+  expect(dock.expansion()).toEqual(Array(20).fill('false'));
+  act(() => dock.paper.layers.move(target, 0));
+  expectLayerHeaderVisible(dock, 1);
+
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.scrollTop = content.scrollHeight;
+  const scrollTop = content.scrollTop;
+  expect(scrollTop).toBeGreaterThan(0);
+  act(() => (dock.paper.layers.items[19] as FakeLayer).material.setParameter('n1_param_opacity', 0.5));
+  expect(content.scrollTop).toBe(scrollTop);
+});
+
+test('复制后定位新激活的副本，删除当前层后定位后继层', async () => {
+  const dock = createDock(createPaper(20));
+  dock.open();
+  await act(async () => actionButton(dock, 20, '复制').click());
+  expect(dock.paper.layers.active.id).toBe('layer-21');
+  expectLayerHeaderVisible(dock, 21);
+
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.scrollTop = 0;
+  act(() => dock.paper.layers.remove(dock.paper.layers.active));
+  expect(dock.paper.layers.active.id).toBe('layer-20');
+  expectLayerHeaderVisible(dock, 20);
 });
 
 test('复制非激活层等待完成并阻止重复与冲突操作，成功后副本激活且旧折叠状态保留', async () => {
