@@ -282,6 +282,29 @@ button,
   text-decoration: line-through;
 }
 
+.layer-section-header { padding: 4px; }
+.layer-section-header .layer-section-activate { padding-inline: 4px; }
+
+.layer-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 2px 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.layer-section-actions .layer-section-delete {
+  margin-left: auto;
+  color: var(--danger-fg);
+}
+.layer-section-delete:hover:not(:disabled) { background: var(--danger-quiet-bg); }
+.layer-section-actions [aria-busy='true'] svg { animation: layer-section-pending 1s linear infinite; }
+@keyframes layer-section-pending { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .layer-section-actions [aria-busy='true'] svg { animation: none; }
+}
+
 .layer-section-current {
   flex: none;
   width: 6px;

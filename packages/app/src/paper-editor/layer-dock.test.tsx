@@ -198,7 +198,7 @@ function createDock(paper = createPaper(), options: DockOptions = {}) {
   const sidebar = () => host.querySelector<HTMLElement>('.layer-sidebar');
   const rail = () => host.querySelector<HTMLElement>('[role="group"][aria-label="图层列表"]');
   const sections = () => Array.from(host.querySelectorAll<HTMLElement>('.layer-section'));
-  const section = (number: number) => sections().find((candidate) => candidate.getAttribute('aria-label') === `图层 ${number}`)!;
+  const section = (number: number) => sections()[number - 1];
   const expansion = () => sections().map((candidate) => candidate
     .querySelector<HTMLButtonElement>('[aria-label^="折叠图层"], [aria-label^="展开图层"]')!
     .getAttribute('aria-expanded'));
@@ -468,22 +468,12 @@ test('360px 视口下 Sidebar 与开关不溢出，全局操作仍可命中', as
   expect(hit !== null && collapseAll.contains(hit)).toBe(true);
 });
 
-function openLayerMenu(dock: ReturnType<typeof createDock>, number: number) {
-  act(() => dock.section(number).querySelector<HTMLButtonElement>('.layer-section-menu')!.click());
-  return layerMenu()!;
+function actionButton(dock: ReturnType<typeof createDock>, number: number, action: string) {
+  return dock.section(number).querySelector<HTMLButtonElement>(`[aria-label="${action}图层 ${number}"]`)!;
 }
 
-function layerMenu() {
-  return document.querySelector<HTMLElement>('[data-slot="layer-popover"][data-open]');
-}
-
-function menuButton(label: string) {
-  return [...layerMenu()!.querySelectorAll<HTMLButtonElement>('button')]
-    .find((button) => button.getAttribute('aria-label') === label || button.textContent?.trim() === label)!;
-}
-
-function clickMenu(label: string) {
-  act(() => menuButton(label).click());
+function clickAction(dock: ReturnType<typeof createDock>, number: number, action: string) {
+  act(() => actionButton(dock, number, action).click());
 }
 
 function confirmDelete() {
@@ -510,49 +500,79 @@ test('Sidebar Header 的联动按钮与 Paper 和 Rail 双向同步', () => {
   expect(dock.rail()!.querySelector('[aria-label="Unlink"]')?.getAttribute('aria-pressed')).toBe('false');
 });
 
-test('每层菜单独立于激活和折叠，启用操作始终指向所属 Layer', () => {
+test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Header', () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(), { beforeMutation });
-  const [first, second, third] = dock.paper.layers.items;
+  const [first, , third] = dock.paper.layers.items;
   const activate = vi.spyOn(dock.paper.layers, 'activate');
   dock.open();
-  const trigger = dock.section(3).querySelector<HTMLButtonElement>('.layer-section-menu')!;
-  openLayerMenu(dock, 3);
-  expect(layerMenu()?.getAttribute('aria-label')).toBe('图层 3 面板');
-  expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  expect(activate).not.toHaveBeenCalled();
-  expect(dock.expansion()).toEqual(['true', 'true', 'true']);
-  clickMenu('Disable Layer');
-  expect([first.enabled, second.enabled, third.enabled]).toEqual([true, true, false]);
+  expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
+  expect(dock.sidebar()!.querySelector('.layer-section-menu')).toBeNull();
+  const header = dock.section(3).querySelector('.layer-section-header')!;
+  expect([...header.querySelectorAll('button')].map((button) => button.className)).toEqual([
+    expect.stringContaining('layer-section-toggle'),
+    expect.stringContaining('layer-section-activate'),
+    expect.stringContaining('layer-section-eye'),
+  ]);
+  expect(header.querySelector('.lucide-chevron-down')).not.toBeNull();
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  expect(dock.section(3).querySelector('.layer-section-body')).toBeNull();
+  expect(dock.section(3).querySelector('.lucide-chevron-right')).not.toBeNull();
+  clickAction(dock, 3, '禁用');
+  expect(third.enabled).toBe(false);
   expect(dock.paper.layers.active).toBe(first);
-  clickMenu('Enable Layer');
+  expect(activate).not.toHaveBeenCalled();
+  expect(dock.expansion()).toEqual(['true', 'true', 'false']);
+  expect(dock.section(3).querySelector('.lucide-eye-off')).not.toBeNull();
+  expect(dock.section(3).querySelector('.layer-section-actions')).toBeNull();
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-activate')!.click());
+  expect(dock.paper.layers.active).toBe(third);
+  expect(dock.expansion()).toEqual(['true', 'true', 'false']);
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  expect(dock.section(3).querySelector('.layer-section-body')).not.toBeNull();
+  expect(actionButton(dock, 3, '复制').disabled).toBe(false);
+  expect(actionButton(dock, 3, '删除').disabled).toBe(false);
+  const slider = dock.section(3).querySelector<HTMLElement>('[role="slider"][aria-label="opacity"]')!;
+  stepSlider(slider);
+  expect((third as FakeLayer).material.writes).toHaveLength(1);
+  clickAction(dock, 3, '启用');
   expect(third.enabled).toBe(true);
-  expect(beforeMutation).toHaveBeenCalledTimes(2);
-  openLayerMenu(dock, 2);
-  expect(layerMenu()?.getAttribute('aria-label')).toBe('图层 2 面板');
-  clickMenu('Disable Layer');
-  expect(second.enabled).toBe(false);
-  expect(third.enabled).toBe(true);
+  expect(dock.expansion()).toEqual(['true', 'true', 'true']);
 });
 
-test('非激活 Layer 上下移后，编号、菜单边界与按身份保存的折叠状态同步', () => {
+test('非激活 Layer 内联上下移后，编号、边界与按 ID 保存的折叠状态同步', () => {
   const dock = createDock();
-  const [active, , target] = dock.paper.layers.items;
+  const [active, collapsed, target] = dock.paper.layers.items;
   dock.open();
-  act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
-  openLayerMenu(dock, 3);
-  expect(menuButton('下移一层').disabled).toBe(true);
-  clickMenu('上移一层');
-  expect(dock.paper.layers.items[1]).toBe(target);
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  expect(actionButton(dock, 3, '下移').disabled).toBe(true);
+  clickAction(dock, 3, '上移');
+  expect(dock.paper.layers.items).toEqual([active, target, collapsed]);
   expect(dock.paper.layers.active).toBe(active);
-  expect(layerMenu()?.getAttribute('aria-label')).toBe('图层 2 面板');
-  expect(dock.expansion()).toEqual(['true', 'false', 'true']);
-  clickMenu('上移一层');
-  expect(menuButton('上移一层').disabled).toBe(true);
+  expect(dock.expansion()).toEqual(['true', 'true', 'false']);
+  clickAction(dock, 2, '上移');
+  expect(actionButton(dock, 1, '上移').disabled).toBe(true);
   expect(dock.sections().map((entry) => entry.dataset.layerId)).toEqual(['layer-3', 'layer-1', 'layer-2']);
   expect(dock.sections().map((entry) => entry.getAttribute('aria-label'))).toEqual(['图层 1', '图层 2', '图层 3']);
-  clickMenu('下移一层');
-  expect(dock.expansion()).toEqual(['true', 'false', 'true']);
+  clickAction(dock, 1, '下移');
+  expect(dock.expansion()).toEqual(['true', 'true', 'false']);
+});
+
+test('禁用的非激活 Layer 可以直接移动与确认删除，不自动激活', () => {
+  const dock = createDock();
+  const [active, second, target] = dock.paper.layers.items;
+  const activate = vi.spyOn(dock.paper.layers, 'activate');
+  dock.open();
+  clickAction(dock, 3, '禁用');
+  expect(target.enabled).toBe(false);
+  clickAction(dock, 3, '上移');
+  expect(dock.paper.layers.items).toEqual([active, target, second]);
+  expect(actionButton(dock, 2, '复制').disabled).toBe(false);
+  clickAction(dock, 2, '删除');
+  confirmDelete();
+  expect(dock.paper.layers.items).toEqual([active, second]);
+  expect(dock.paper.layers.active).toBe(active);
+  expect(activate).not.toHaveBeenCalled();
 });
 
 test('删除非激活 Layer 先确认，取消不修改，激活层变化不改变确认目标', () => {
@@ -560,20 +580,17 @@ test('删除非激活 Layer 先确认，取消不修改，激活层变化不改�
   const dock = createDock(createPaper(), { beforeMutation });
   const [first, second, third] = dock.paper.layers.items;
   dock.open();
-  openLayerMenu(dock, 3);
-  clickMenu('Delete Layer 3');
+  clickAction(dock, 3, '删除');
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除图层 3？');
   expect(beforeMutation).not.toHaveBeenCalled();
   act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
   expect(dock.paper.layers.items).toHaveLength(3);
-  expect(layerMenu()).not.toBeNull();
-  clickMenu('Delete Layer 3');
+  clickAction(dock, 3, '删除');
   act(() => dock.paper.layers.activate(second));
   confirmDelete();
   expect(dock.paper.layers.items).toEqual([first, second]);
   expect(dock.paper.layers.active).toBe(second);
   expect(beforeMutation).toHaveBeenCalledOnce();
-  expect(layerMenu()).toBeNull();
   expect(dock.sections()).toHaveLength(2);
   expect(dock.paper.layers.items).not.toContain(third);
 });
@@ -581,15 +598,14 @@ test('删除非激活 Layer 先确认，取消不修改，激活层变化不改�
 test('删除激活层使用 SDK 的后继层；最后一层禁止删除和移动', () => {
   const dock = createDock(createPaper(2));
   dock.open();
-  openLayerMenu(dock, 1);
-  clickMenu('Delete Layer 1');
+  clickAction(dock, 1, '删除');
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除当前图层？');
   confirmDelete();
   expect(dock.paper.layers.active.id).toBe('layer-2');
   expect(dock.section(1).dataset.active).toBe('true');
-  openLayerMenu(dock, 1);
-  expect(menuButton('Delete Layer 1').disabled).toBe(true);
-  expect(menuButton('上移一层').disabled).toBe(true);
-  expect(menuButton('下移一层').disabled).toBe(true);
+  expect(actionButton(dock, 1, '删除').disabled).toBe(true);
+  expect(actionButton(dock, 1, '上移').disabled).toBe(true);
+  expect(actionButton(dock, 1, '下移').disabled).toBe(true);
 });
 
 test('Add 位于统一滚动列表末尾，新增并激活且滚动到新条目，保留已有折叠状态', () => {
@@ -625,19 +641,20 @@ test('复制非激活层等待完成并阻止重复与冲突操作，成功后�
   });
   dock.open();
   act(() => dock.section(1).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
-  openLayerMenu(dock, 3);
-  const duplicateButton = menuButton('Duplicate Layer');
+  const duplicateButton = actionButton(dock, 3, '复制');
   act(() => { duplicateButton.click(); duplicateButton.click(); });
   expect(duplicate).toHaveBeenCalledExactlyOnceWith(source);
   expect(beforeMutation).toHaveBeenCalledOnce();
-  expect(duplicateButton.textContent).toBe('Duplicating…');
-  expect([...layerMenu()!.querySelectorAll<HTMLButtonElement>('button')].every((button) => button.disabled)).toBe(true);
+  expect(duplicateButton.getAttribute('aria-busy')).toBe('true');
+  expect(duplicateButton.title).toBe('正在复制…');
+  expect(duplicateButton.querySelector('.lucide-loader-circle')).not.toBeNull();
+  expect([...dock.sidebar()!.querySelectorAll<HTMLButtonElement>('.layer-section-actions button, .layer-section-eye')].every((button) => button.disabled)).toBe(true);
   expect(dock.sidebar()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(true);
   act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-activate')!.click());
   expect(dock.paper.layers.active.id).toBe('layer-1');
   await act(async () => finish());
   expect(dock.paper.layers.active.id).toBe('layer-4');
-  expect(layerMenu()).toBeNull();
+  expect(actionButton(dock, 3, '复制').disabled).toBe(false);
   expect(dock.expansion()).toEqual(['false', 'true', 'true', 'true']);
 });
 
@@ -649,8 +666,7 @@ test('复制 pending 跨 Sidebar/Rail 切换仍保护同一个 Paper', async () 
     throw new Error('Copy failed');
   });
   dock.open();
-  openLayerMenu(dock, 2);
-  clickMenu('Duplicate Layer');
+  clickAction(dock, 2, '复制');
   dock.open();
   expect(dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(true);
   await act(async () => finish());
@@ -658,7 +674,7 @@ test('复制 pending 跨 Sidebar/Rail 切换仍保护同一个 Paper', async () 
   expect(dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(false);
 });
 
-test.each(['enabled', 'move', 'remove', 'duplicate', 'add'] as const)('操作失败反馈：%s', async (operation) => {
+test.each(['enabled', 'move', 'remove', 'duplicate', 'add'] as const)('内联操作失败反馈：%s', async (operation) => {
   const dock = createDock();
   dock.open();
   const failure = new Error(`${operation} failed`);
@@ -666,59 +682,54 @@ test.each(['enabled', 'move', 'remove', 'duplicate', 'add'] as const)('操作失
   if (operation === 'add') {
     vi.spyOn(dock.paper.layers, 'add').mockImplementation(fail);
     act(() => dock.sidebar()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
-    expect(dock.sidebar()!.querySelector('[role="alert"]')?.textContent).toBe(failure.message);
+  } else if (operation === 'enabled') {
+    vi.spyOn(dock.paper.layers.items[1], 'setEnabled').mockImplementation(fail);
+    clickAction(dock, 2, '禁用');
+  } else if (operation === 'move') {
+    vi.spyOn(dock.paper.layers, 'move').mockImplementation(fail);
+    clickAction(dock, 2, '上移');
+  } else if (operation === 'remove') {
+    vi.spyOn(dock.paper.layers, 'remove').mockImplementation(fail);
+    clickAction(dock, 2, '删除');
+    confirmDelete();
   } else {
-    openLayerMenu(dock, 2);
-    if (operation === 'enabled') {
-      vi.spyOn(dock.paper.layers.items[1], 'setEnabled').mockImplementation(fail);
-      clickMenu('Disable Layer');
-    } else if (operation === 'move') {
-      vi.spyOn(dock.paper.layers, 'move').mockImplementation(fail);
-      clickMenu('上移一层');
-    } else if (operation === 'remove') {
-      vi.spyOn(dock.paper.layers, 'remove').mockImplementation(fail);
-      clickMenu('Delete Layer 2');
-      confirmDelete();
-    } else {
-      vi.spyOn(dock.paper.layers, 'duplicate').mockRejectedValue(failure);
-      await act(async () => menuButton('Duplicate Layer').click());
-    }
-    expect(layerMenu()?.querySelector('[role="alert"]')?.textContent).toBe(failure.message);
+    vi.spyOn(dock.paper.layers, 'duplicate').mockRejectedValue(failure);
+    await act(async () => actionButton(dock, 2, '复制').click());
+    expect(actionButton(dock, 2, '复制').disabled).toBe(false);
   }
+  expect(dock.sidebar()!.querySelector('[role="alert"]')?.textContent).toBe(failure.message);
   expect(dock.paper.layers.items).toHaveLength(3);
   expect(dock.paper.layers.active.id).toBe('layer-1');
 });
 
-test('目标被删除或被同 ID 新对象替换后，旧菜单和确认失效', () => {
+test('目标被删除或被同 ID 新对象替换后，旧确认失效', () => {
   const dock = createDock();
   dock.open();
-  openLayerMenu(dock, 3);
-  clickMenu('Delete Layer 3');
+  clickAction(dock, 3, '删除');
+  const staleConfirm = document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!;
   const remove = vi.spyOn(dock.paper.layers, 'remove');
   act(() => dock.paper.replaceLayers(['layer-1', 'layer-2', 'layer-3']));
   expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
-  expect(layerMenu()).toBeNull();
+  act(() => staleConfirm.click());
   expect(remove).not.toHaveBeenCalled();
-  openLayerMenu(dock, 2);
+  clickAction(dock, 2, '删除');
   act(() => dock.paper.layers.remove(dock.paper.layers.items[1]));
-  expect(layerMenu()).toBeNull();
+  expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
 });
 
-test('复制期间切换 Paper：旧完成结果不影响新 Paper 菜单和 pending', async () => {
+test('复制期间切换 Paper：旧完成结果不影响新 Paper 的错误和 pending', async () => {
   const dock = createDock();
   let fail!: (error: Error) => void;
   vi.spyOn(dock.paper.layers, 'duplicate').mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
   dock.open();
-  openLayerMenu(dock, 2);
-  clickMenu('Duplicate Layer');
-  dock.rerender(createPaper());
+  clickAction(dock, 2, '复制');
+  const next = createPaper();
+  dock.rerender(next);
   dock.open();
-  openLayerMenu(dock, 3);
   await act(async () => fail(new Error('stale copy failed')));
-  expect(layerMenu()?.getAttribute('aria-label')).toBe('图层 3 面板');
-  expect(layerMenu()?.querySelector('[role="alert"]')).toBeNull();
-  expect(menuButton('Duplicate Layer').disabled).toBe(false);
-  expect(dock.paper.layers.items).toHaveLength(3);
+  expect(dock.sidebar()!.querySelector('[role="alert"]')).toBeNull();
+  expect(actionButton(dock, 3, '复制').disabled).toBe(false);
+  expect(next.layers.items).toHaveLength(3);
 });
 
 test('操作前收尾若移除目标，后续动作不访问失效 Layer', () => {
@@ -727,51 +738,46 @@ test('操作前收尾若移除目标，后续动作不访问失效 Layer', () =>
   const toggle = vi.spyOn(target, 'setEnabled');
   const dock = createDock(paper, { beforeMutation: () => paper.layers.remove(target) });
   dock.open();
-  openLayerMenu(dock, 3);
-  clickMenu('Disable Layer');
+  clickAction(dock, 3, '禁用');
   expect(toggle).not.toHaveBeenCalled();
-  expect(layerMenu()).toBeNull();
+  expect(dock.sections()).toHaveLength(2);
 });
 
-test.each([320, 360])('%ipx 视口菜单定位与独立点击区域可用，弹窗和关闭操作不传入 Canvas', async (width) => {
+test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消返回删除按钮且不关闭 Sidebar', async (width) => {
   await page.viewport(width, 800);
   const dock = createDock(createPaper(2));
   dock.open();
   const received = vi.fn();
   dock.canvas.addEventListener('pointerdown', received);
-  const section = dock.section(2);
-  for (const button of section.querySelectorAll<HTMLButtonElement>('.layer-section-header button')) {
-    const rect = button.getBoundingClientRect();
-    expect(rect.width).toBeGreaterThanOrEqual(32);
-    expect(rect.height).toBeGreaterThanOrEqual(32);
-    expect(rect.left).toBeGreaterThanOrEqual(0);
-    expect(rect.right).toBeLessThanOrEqual(width);
-    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    expect(hit === button || button.contains(hit)).toBe(true);
+  const section = dock.section(1);
+  const header = section.querySelector<HTMLElement>('.layer-section-header')!;
+  const actions = section.querySelector<HTMLElement>('.layer-section-actions')!;
+  expect(header.getBoundingClientRect().bottom).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
+  for (const row of [header, actions]) {
+    let previousRight = 0;
+    for (const button of row.querySelectorAll<HTMLButtonElement>('button')) {
+      const rect = button.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThanOrEqual(32);
+      expect(rect.height).toBeGreaterThanOrEqual(32);
+      expect(rect.left).toBeGreaterThanOrEqual(previousRight);
+      expect(rect.right).toBeLessThanOrEqual(width);
+      expect(getComputedStyle(button).visibility).toBe('visible');
+      expect(Number(getComputedStyle(button).opacity)).toBeGreaterThan(0);
+      expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-activate') ? '图层 1' : '');
+      expect(button.title).not.toBe('');
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      expect(hit === button || button.contains(hit)).toBe(true);
+      previousRight = rect.right;
+    }
   }
-  const trigger = section.querySelector<HTMLButtonElement>('.layer-section-menu')!;
-  await page.getByRole('button', { name: '图层 2 菜单', exact: true }).click();
-  await vi.waitFor(() => {
-    const rect = layerMenu()!.getBoundingClientRect();
-    expect(rect.width).toBeGreaterThan(100);
-    expect(rect.left).toBeGreaterThanOrEqual(0);
-    expect(rect.right).toBeLessThanOrEqual(width);
-    expect(rect.top).toBeGreaterThanOrEqual(0);
-    expect(rect.bottom).toBeLessThanOrEqual(800);
-    const button = menuButton('Delete Layer 2');
-    const buttonRect = button.getBoundingClientRect();
-    expect(button.contains(document.elementFromPoint(buttonRect.left + buttonRect.width / 2, buttonRect.top + buttonRect.height / 2))).toBe(true);
-  });
-  await page.getByRole('button', { name: 'Delete Layer 2', exact: true }).click();
+  const trigger = actionButton(dock, 1, '删除');
+  await page.getByRole('button', { name: '删除图层 1', exact: true }).click();
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   pressKey(document.activeElement!, 'Escape');
   await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(dock.sidebar()).not.toBeNull();
-  expect(layerMenu()).not.toBeNull();
-  pressKey(layerMenu()!, 'Escape');
-  expect(layerMenu()).toBeNull();
-  expect(dock.sidebar()).not.toBeNull();
+  expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
   pointerDown(dock.canvas);
   expect(dock.sidebar()).toBeNull();
   expect(received).not.toHaveBeenCalled();
