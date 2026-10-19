@@ -49,7 +49,9 @@ export function LayerDock({
     if (!canvas || !sidebarOpen) return;
     const onCanvasPointerDown = (event: PointerEvent) => {
       setSidebarOpen(false);
-      event.preventDefault();
+      // Keep side-button mouse events available to the App's canvas history
+      // shortcut and browser navigation prevention.
+      if (event.pointerType !== 'mouse' || (event.button !== 3 && event.button !== 4)) event.preventDefault();
       event.stopImmediatePropagation();
     };
     canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });

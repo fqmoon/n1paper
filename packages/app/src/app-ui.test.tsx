@@ -306,6 +306,179 @@ function changeRangeValue(slider: HTMLInputElement, value: string | number) {
   });
 }
 
+function dispatchHistoryMouse(target: Element, type: string, button: number) {
+  const event = new MouseEvent(type, { button, bubbles: true, cancelable: true });
+  act(() => { target.dispatchEvent(event); });
+  return event;
+}
+
+test('maps canvas side buttons to one history command per press and cancels navigation', async () => {
+  await renderReadyApp(makeStore(), false);
+  const canvas = document.querySelector('canvas')!;
+  // Empty history must still consume navigation; the SDK decides whether a
+  // history command changes anything.
+  expect(mocks.paper.canUndo).toBe(false);
+  expect(mocks.paper.canRedo).toBe(false);
+  for (const button of [3, 4]) {
+    for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+      expect(dispatchHistoryMouse(canvas, type, button).defaultPrevented).toBe(true);
+    }
+  }
+  expect(mocks.paper.undo).toHaveBeenCalledOnce();
+  expect(mocks.paper.redo).toHaveBeenCalledOnce();
+
+  act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true })));
+  act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey: true, cancelable: true })));
+  expect(mocks.paper.undo).toHaveBeenCalledTimes(2);
+  expect(mocks.paper.redo).toHaveBeenCalledTimes(2);
+});
+
+test('leaves side buttons on UI and editable targets to the browser', async () => {
+  await renderReadyApp(makeStore(), false);
+  const input = document.createElement('textarea');
+  const editable = document.createElement('div');
+  editable.contentEditable = 'true';
+  document.body.append(input, editable);
+  const targets = [document.querySelector('[data-testid="open-settings"]')!, document.querySelector('[data-testid="sidebar"]')!, input, editable, document.body];
+  for (const target of targets) {
+    for (const button of [3, 4]) {
+      for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+        expect(dispatchHistoryMouse(target, type, button).defaultPrevented).toBe(false);
+      }
+    }
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+});
+
+test('leaves other mouse buttons alone throughout the page', async () => {
+  await renderReadyApp(makeStore(), false);
+  for (const target of [document.querySelector('canvas')!, document.querySelector('[data-testid="open-settings"]')!, document.body]) {
+    for (const button of [0, 1, 2]) {
+      for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+        expect(dispatchHistoryMouse(target, type, button).defaultPrevented).toBe(false);
+      }
+    }
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+});
+
+test('does not intercept side buttons on a modal or its backdrop', async () => {
+  await renderReadyApp(makeStore(), false);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="设置"]')).not.toBeNull());
+  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const backdrop = document.querySelector('[role="presentation"][data-open]')!;
+  expect(backdrop).not.toBeNull();
+  for (const target of [dialog, backdrop]) {
+    for (const button of [3, 4]) {
+      for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+        expect(dispatchHistoryMouse(target, type, button).defaultPrevented).toBe(false);
+      }
+    }
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+});
+
+test('cancels standalone canvas side-button releases and auxclicks without running history', async () => {
+  await renderReadyApp(makeStore(), false);
+  const canvas = document.querySelector('canvas')!;
+  for (const button of [3, 4]) {
+    for (const type of ['mouseup', 'auxclick']) {
+      expect(dispatchHistoryMouse(canvas, type, button).defaultPrevented).toBe(true);
+    }
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+});
+
+test('a canvas press does not claim a later release on another element', async () => {
+  await renderReadyApp(makeStore(), false);
+  expect(dispatchHistoryMouse(document.querySelector('canvas')!, 'mousedown', 3).defaultPrevented).toBe(true);
+  for (const type of ['mouseup', 'auxclick']) {
+    expect(dispatchHistoryMouse(document.body, type, 3).defaultPrevented).toBe(false);
+  }
+  expect(mocks.paper.undo).toHaveBeenCalledOnce();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+});
+
+test('blocks side-button navigation during a stroke without changing history or ending the stroke', async () => {
+  await renderReadyApp(makeStore(), false);
+  const canvas = document.querySelector('canvas')!;
+  mocks.paper.isStrokeActive = true;
+  try {
+    for (const button of [3, 4]) {
+      for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+        expect(dispatchHistoryMouse(canvas, type, button).defaultPrevented).toBe(true);
+      }
+    }
+    expect(mocks.paper.undo).not.toHaveBeenCalled();
+    expect(mocks.paper.redo).not.toHaveBeenCalled();
+    expect(mocks.paper.isStrokeActive).toBe(true);
+  } finally {
+    mocks.paper.isStrokeActive = false;
+  }
+});
+
+test('blocks canvas history while Workspace operations are busy and leaves retargeted events alone', async () => {
+  await renderReadyApp(makeStore(), false);
+  const canvas = document.querySelector('canvas')!;
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="workspace-failing-operation"]')!.click());
+  expect(document.querySelector('.app-shell')!.hasAttribute('inert')).toBe(true);
+  for (const button of [3, 4]) {
+    for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+      expect(dispatchHistoryMouse(canvas, type, button).defaultPrevented).toBe(true);
+      expect(dispatchHistoryMouse(document.body, type, button).defaultPrevented).toBe(false);
+    }
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(document.querySelector('.app-shell')!.hasAttribute('inert')).toBe(false));
+  dispatchHistoryMouse(canvas, 'mousedown', 3);
+  expect(mocks.paper.undo).toHaveBeenCalledOnce();
+});
+
+test('blocks side-button navigation before the Paper runtime exists and removes listeners on unmount', async () => {
+  let resolvePaper!: (paper: typeof mocks.paper) => void;
+  vi.spyOn(N1Paper, 'create').mockReturnValueOnce(new Promise((resolve) => { resolvePaper = resolve; }) as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+  });
+  const canvas = document.querySelector('canvas')!;
+  for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+    expect(dispatchHistoryMouse(canvas, type, 3).defaultPrevented).toBe(true);
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  act(() => root?.unmount());
+  root = undefined;
+  expect(dispatchHistoryMouse(canvas, 'mousedown', 3).defaultPrevented).toBe(false);
+  await act(async () => { resolvePaper(mocks.paper); });
+});
+
+test('keeps navigation blocked when the runtime initializes between a press and release', async () => {
+  let resolvePaper!: (paper: typeof mocks.paper) => void;
+  vi.spyOn(N1Paper, 'create').mockReturnValueOnce(new Promise((resolve) => { resolvePaper = resolve; }) as never);
+  const container = document.createElement('div');
+  document.body.append(container);
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<App templateStore={makeStore()} />);
+  });
+  expect(dispatchHistoryMouse(document.querySelector('canvas')!, 'mousedown', 3).defaultPrevented).toBe(true);
+  await act(async () => { resolvePaper(mocks.paper); });
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="toolbar"]')).not.toBeNull());
+  for (const type of ['mouseup', 'auxclick']) {
+    expect(dispatchHistoryMouse(document.querySelector('canvas')!, type, 3).defaultPrevented).toBe(true);
+  }
+  expect(mocks.paper.undo).not.toHaveBeenCalled();
+  expect(mocks.paper.redo).not.toHaveBeenCalled();
+});
+
 test('destroys the persistence status presenter when the App unmounts', async () => {
   await renderReadyApp(makeStore(), false);
   expect(mocks.statusPanels).toHaveLength(1);

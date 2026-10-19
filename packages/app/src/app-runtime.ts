@@ -334,7 +334,10 @@ export function useAppRuntime({
   }, [paperLoadState, workspaceSession]);
 
   useEffect(() => {
-    if (!paper) return;
+    const runHistory = (redo: boolean) => {
+      if (!paper || !isPaperReady() || workspaceBusyRef.current || paper.isStrokeActive) return;
+      redo ? paper.redo() : paper.undo();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (workspaceBusyRef.current) {
         event.preventDefault();
@@ -345,12 +348,29 @@ export function useAppRuntime({
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         if (event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable)) return;
         event.preventDefault();
-        event.shiftKey ? paper.redo() : paper.undo();
+        runHistory(event.shiftKey);
       }
     };
+    // Mouse events cover side buttons pressed while another button is held,
+    // for which Pointer Events do not emit another pointerdown.
+    const onMouseHistory = (event: MouseEvent) => {
+      if (event.button !== 3 && event.button !== 4) return;
+      // Only events delivered to the canvas belong to this shortcut. Dialog
+      // backdrops and other UI retain their default side-button behavior.
+      event.preventDefault();
+      if (event.type === 'mousedown') runHistory(event.button === 4);
+    };
     window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [paper, isPaperReady]);
+    canvas?.addEventListener('mousedown', onMouseHistory, { capture: true });
+    canvas?.addEventListener('mouseup', onMouseHistory, { capture: true });
+    canvas?.addEventListener('auxclick', onMouseHistory, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      canvas?.removeEventListener('mousedown', onMouseHistory, { capture: true });
+      canvas?.removeEventListener('mouseup', onMouseHistory, { capture: true });
+      canvas?.removeEventListener('auxclick', onMouseHistory, { capture: true });
+    };
+  }, [canvas, paper, isPaperReady]);
 
   return {
     paper,

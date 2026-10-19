@@ -297,6 +297,20 @@ test('swallows the first narrow-screen Canvas pointerdown without changing the w
   expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
 });
 
+test.each([3, 4])('closes the narrow Sidebar without suppressing mouse events for side button %s', (button) => {
+  const { canvas, toggle, root } = createSidebar({ narrow: true });
+  const canvasInputListener = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInputListener);
+  act(() => toggle.click());
+
+  const event = new PointerEvent('pointerdown', { pointerType: 'mouse', button, bubbles: true, cancelable: true });
+  act(() => canvas.dispatchEvent(event));
+
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(canvasInputListener).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(false);
+});
+
 test('restores the wide preference after narrow mode closes its overlay', () => {
   const storage = createStorage('false');
   const { mediaQueryList, toggle } = createSidebar({ storage });

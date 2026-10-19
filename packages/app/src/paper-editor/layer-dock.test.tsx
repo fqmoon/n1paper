@@ -331,6 +331,20 @@ test('点击 Canvas 关闭 Sidebar，并吞掉这次 pointerdown', () => {
   expect(dock.rail()).not.toBeNull();
 });
 
+test.each([3, 4])('侧键 %s 关闭图层侧栏时保留 mouse 事件，不传入绘制输入', (button) => {
+  const dock = createDock(createPaper(2));
+  dock.open();
+  const canvasInputListener = vi.fn();
+  dock.canvas.addEventListener('pointerdown', canvasInputListener);
+  const event = new PointerEvent('pointerdown', { pointerType: 'mouse', button, bubbles: true, cancelable: true });
+  act(() => dock.canvas.dispatchEvent(event));
+
+  expect(dock.sidebar()).toBeNull();
+  expect(dock.rail()).not.toBeNull();
+  expect(canvasInputListener).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(false);
+});
+
 test('Escape 关闭 Sidebar', () => {
   const dock = createDock(createPaper(2));
   dock.open();

@@ -123,7 +123,9 @@ export function Sidebar({
     const onCanvasPointerDown = (event: PointerEvent) => {
       if (mode !== 'narrow' || !isOpen) return;
       close();
-      event.preventDefault();
+      // Canceling a mouse side-button pointerdown suppresses the mouseup that
+      // the App must cancel to prevent browser back/forward navigation.
+      if (event.pointerType !== 'mouse' || (event.button !== 3 && event.button !== 4)) event.preventDefault();
       event.stopImmediatePropagation();
     };
     canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
