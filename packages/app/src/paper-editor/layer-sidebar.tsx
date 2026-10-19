@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, LibraryBig, Link2, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink2 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Collapsible } from '@base-ui/react/collapsible';
+import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, LibraryBig, Link2, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink2 } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
@@ -82,10 +83,17 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
 function revealLayerSection(section: HTMLElement | null) {
   const content = section?.closest<HTMLElement>('.layer-sidebar-content');
   if (!content || !section) return;
-  section.scrollIntoView({
-    block: section.getBoundingClientRect().height > content.clientHeight ? 'start' : 'nearest',
-    inline: 'nearest',
-  });
+  const bounds = section.getBoundingClientRect();
+  const panel = section.querySelector<HTMLElement>('.layer-section-panel');
+  const body = panel?.querySelector<HTMLElement>('.layer-section-body');
+  // Measure the final layout, not the Panel's intermediate animated height.
+  const height = bounds.height - (panel?.getBoundingClientRect().height ?? 0)
+    + (section.hasAttribute('data-open') ? (body?.getBoundingClientRect().height ?? 0) : 0);
+  const viewport = content.getBoundingClientRect();
+  const delta = height > content.clientHeight || bounds.top < viewport.top
+    ? bounds.top - viewport.top
+    : Math.max(0, bounds.top + height - viewport.bottom);
+  if (Math.abs(delta) > 1) content.scrollBy({ top: delta, behavior: 'instant' });
 }
 
 interface LayerSectionProps {
@@ -97,6 +105,7 @@ interface LayerSectionProps {
   enabled: boolean;
   collapsed: boolean;
   actions: LayerActions;
+  revealOwnerRef: RefObject<LayerStripLayer | null>;
   canInteract(): boolean;
   onActivate(): void;
   onToggleCollapsed(): void;
@@ -110,7 +119,7 @@ interface LayerSectionProps {
  * Material, so editing a Layer never depends on, or changes, the active Layer.
  */
 export function LayerSection({
-  paper, layer, number, active, enabled, collapsed, actions,
+  paper, layer, number, active, enabled, collapsed, actions, revealOwnerRef,
   canInteract, onActivate, onToggleCollapsed, onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSectionProps) {
   const { material, definitions, values, revision } = useLayerMaterial(paper, layer);
@@ -120,7 +129,11 @@ export function LayerSection({
   const pending = actions.duplicating || !actions.isCurrent(layer);
   const duplicating = actions.duplicatingLayer === layer;
   const sectionRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const revealOnExpandRef = useRef(false);
+  const previousPositionRef = useRef<{ layer: LayerStripLayer; active: boolean; index: number } | null>(null);
+  const activeLayer = paper.layers.active;
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
   const confirmationValid = confirmation !== null && confirmation.paper === paper
@@ -128,10 +141,26 @@ export function LayerSection({
   const canDelete = paper.layers.items.length > 1 && !pending;
 
   useLayoutEffect(() => {
-    const reveal = revealOnExpandRef.current;
+    const previous = previousPositionRef.current;
+    previousPositionRef.current = { layer, active, index };
+    const reveal = (!collapsed && revealOnExpandRef.current)
+      || (active && (!previous || previous.layer !== layer || !previous.active || previous.index !== index));
     revealOnExpandRef.current = false;
-    if (reveal && !collapsed) revealLayerSection(sectionRef.current);
-  }, [collapsed]);
+    const panel = panelRef.current;
+    if (collapsed && panel?.contains(document.activeElement)) toggleRef.current?.focus({ preventScroll: true });
+    if (!reveal) return;
+    revealOwnerRef.current = layer;
+    revealLayerSection(sectionRef.current);
+    // A growing Panel can initially limit scrollTop. Correct once it reaches
+    // its final size; a later toggle, activation or removal cancels this check.
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target !== panel || event.propertyName !== 'height') return;
+      panel?.removeEventListener('transitionend', onTransitionEnd);
+      if (revealOwnerRef.current === layer) revealLayerSection(sectionRef.current);
+    };
+    panel?.addEventListener('transitionend', onTransitionEnd);
+    return () => panel?.removeEventListener('transitionend', onTransitionEnd);
+  }, [active, activeLayer, collapsed, index, layer, revealOwnerRef]);
 
   useEffect(() => {
     if (confirmation && !confirmationValid) setConfirmation(null);
@@ -180,7 +209,11 @@ export function LayerSection({
     }
   };
 
-  return <div ref={sectionRef} className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
+  return <Collapsible.Root ref={sectionRef} open={!collapsed} onOpenChange={(open) => {
+    revealOwnerRef.current = null;
+    revealOnExpandRef.current = open;
+    onToggleCollapsed();
+  }} className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
     <ListItemRow
       className="layer-section-header"
       actions={<Button
@@ -197,24 +230,16 @@ export function LayerSection({
         {enabled ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
       </Button>}
     >
-      <Button
+      <Collapsible.Trigger
+        ref={toggleRef}
+        render={<Button variant="ghost" size="icon" />}
         className="layer-section-toggle"
-        variant="ghost"
-        size="icon"
         type="button"
-        aria-expanded={!collapsed}
-        aria-controls={collapsed ? undefined : `layer-section-body-${layer.id}`}
         aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
         title={collapsed ? '展开' : '折叠'}
-        onClick={() => {
-          revealOnExpandRef.current = collapsed;
-          onToggleCollapsed();
-        }}
       >
-        {collapsed
-          ? <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
-          : <ChevronDown size={18} strokeWidth={2.25} aria-hidden="true" />}
-      </Button>
+        <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
+      </Collapsible.Trigger>
       <ListItemRowButton
         className="layer-section-activate"
         type="button"
@@ -227,48 +252,50 @@ export function LayerSection({
         {active && <span className="layer-section-current" aria-hidden="true" />}
       </ListItemRowButton>
     </ListItemRow>
-    {!collapsed && <div id={`layer-section-body-${layer.id}`} className="layer-section-body">
-      <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
-        <Button variant="ghost" size="icon" type="button"
-          aria-label={`上移图层 ${number}`} title="上移一层"
-          disabled={pending || index <= 0} onClick={() => actions.move(layer, -1)}
-        ><ArrowUp aria-hidden="true" /></Button>
-        <Button variant="ghost" size="icon" type="button"
-          aria-label={`下移图层 ${number}`} title="下移一层"
-          disabled={pending || index < 0 || index >= paper.layers.items.length - 1} onClick={() => actions.move(layer, 1)}
-        ><ArrowDown aria-hidden="true" /></Button>
-        <Button variant="ghost" size="icon" type="button"
-          aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
-          aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
-        >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
-        <Button ref={deleteButtonRef} className="layer-section-delete" variant="ghost" size="icon" type="button"
-          aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
-          onClick={() => { if (canDelete) setConfirmation({ paper, layer }); }}
-        ><Trash2 aria-hidden="true" /></Button>
-      </div>
-      <div className="layer-section-shader-header">
-        <span>渲染效果</span>
-        <div className="layer-section-shader-actions">
-          <Button variant="outline" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
-            disabled={pending || !canInteract()}
-            onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
-          ><LibraryBig aria-hidden="true" />模板</Button>
-          <Button variant="outline" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
-            disabled={pending || !canInteract()}
-            onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
-          ><SquarePenIcon aria-hidden="true" />编辑</Button>
+    <Collapsible.Panel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
+      <div className="layer-section-body">
+        <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
+          <Button variant="ghost" size="icon" type="button"
+            aria-label={`上移图层 ${number}`} title="上移一层"
+            disabled={pending || index <= 0} onClick={() => actions.move(layer, -1)}
+          ><ArrowUp aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon" type="button"
+            aria-label={`下移图层 ${number}`} title="下移一层"
+            disabled={pending || index < 0 || index >= paper.layers.items.length - 1} onClick={() => actions.move(layer, 1)}
+          ><ArrowDown aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon" type="button"
+            aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
+            aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
+          >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
+          <Button ref={deleteButtonRef} className="layer-section-delete" variant="ghost" size="icon" type="button"
+            aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
+            onClick={() => { if (canDelete) setConfirmation({ paper, layer }); }}
+          ><Trash2 aria-hidden="true" /></Button>
         </div>
+        <div className="layer-section-shader-header">
+          <span>渲染效果</span>
+          <div className="layer-section-shader-actions">
+            <Button variant="outline" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
+              disabled={pending || !canInteract()}
+              onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
+            ><LibraryBig aria-hidden="true" />模板</Button>
+            <Button variant="outline" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
+              disabled={pending || !canInteract()}
+              onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
+            ><SquarePenIcon aria-hidden="true" />编辑</Button>
+          </div>
+        </div>
+        <ShaderParamsPanel
+          key={revision}
+          definitions={definitions}
+          values={values}
+          getCurrentValue={getCurrentValue}
+          onChange={changeParameter}
+          disabled={!canInteract()}
+        />
+        {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
       </div>
-      <ShaderParamsPanel
-        key={revision}
-        definitions={definitions}
-        values={values}
-        getCurrentValue={getCurrentValue}
-        onChange={changeParameter}
-        disabled={!canInteract()}
-      />
-      {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
-    </div>}
+    </Collapsible.Panel>
     <AlertDialog open={confirmationValid} onOpenChange={(next) => { if (!next) setConfirmation(null); }}>
       <AlertDialogContent finalFocus={() => deleteButtonRef.current}>
         <AlertDialogHeader>
@@ -284,7 +311,7 @@ export function LayerSection({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </div>;
+  </Collapsible.Root>;
 }
 
 export interface LayerSidebarProps {
@@ -310,19 +337,14 @@ export function LayerSidebar({
   onToggleCollapsed, onExpandAll, onCollapseAll,
   onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSidebarProps) {
-  const contentRef = useRef<HTMLDivElement>(null);
+  const revealOwnerRef = useRef<LayerStripLayer | null>(null);
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
-  const activeLayerIndex = layers.indexOf(activeLayer);
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
   // Keep display order and numbering consistent with the Layer Rail.
   const rows = layers.map((layer, index) => ({ layer, number: index + 1 }));
   const allCollapsed = rows.every((row) => collapsedLayerIds.has(row.layer.id));
   const toggleAllLabel = allCollapsed ? '全部展开' : '全部折叠';
-
-  useLayoutEffect(() => {
-    revealLayerSection(contentRef.current?.querySelector<HTMLElement>('.layer-section[data-active="true"]') ?? null);
-  }, [activeLayer, activeLayerIndex]);
 
   return <aside id={id} className="layer-sidebar" aria-label="图层侧栏">
     <div className="layer-sidebar-header">
@@ -350,7 +372,11 @@ export function LayerSidebar({
             type="button"
             aria-label={toggleAllLabel}
             title={toggleAllLabel}
-            onClick={allCollapsed ? onExpandAll : onCollapseAll}
+            onClick={() => {
+              revealOwnerRef.current = null;
+              if (allCollapsed) onExpandAll();
+              else onCollapseAll();
+            }}
           >
             {allCollapsed
               ? <ChevronsUpDown aria-hidden="true" />
@@ -359,7 +385,11 @@ export function LayerSidebar({
         </div>
       </div>
     </div>
-    <div ref={contentRef} className="layer-sidebar-content">
+    <div className="layer-sidebar-content"
+      onWheelCapture={() => { revealOwnerRef.current = null; }}
+      onPointerDownCapture={() => { revealOwnerRef.current = null; }}
+      onKeyDownCapture={() => { revealOwnerRef.current = null; }}
+    >
       {actions.error && <InlineFeedback tone="error" className="layer-sidebar-error">{actions.error}</InlineFeedback>}
       {rows.map(({ layer, number }) => <LayerSection
         key={layer.id}
@@ -370,6 +400,7 @@ export function LayerSidebar({
         enabled={layer.enabled}
         collapsed={collapsedLayerIds.has(layer.id)}
         actions={actions}
+        revealOwnerRef={revealOwnerRef}
         canInteract={canInteract}
         onActivate={() => actions.activate(layer)}
         onToggleCollapsed={() => onToggleCollapsed(layer.id)}

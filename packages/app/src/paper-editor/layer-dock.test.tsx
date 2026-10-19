@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import type {} from '@vitest/browser-playwright';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 import '../style.css';
@@ -217,6 +218,23 @@ function createDock(paper = createPaper(), options: DockOptions = {}) {
   return { paper, canvas, host, toggle, sidebar, rail, sections, section, expansion, open, rerender, globalAction };
 }
 
+async function settleLayerPanels(dock: ReturnType<typeof createDock>) {
+  await vi.waitFor(() => {
+    for (const section of dock.sections()) {
+      const panel = section.querySelector<HTMLElement>('.layer-section-panel');
+      const expanded = section.querySelector('.layer-section-toggle')!.getAttribute('aria-expanded') === 'true';
+      if (!expanded) {
+        expect(panel).toBeNull();
+        continue;
+      }
+      expect(panel).not.toBeNull();
+      const body = panel!.querySelector<HTMLElement>('.layer-section-body')!;
+      expect(panel!.getBoundingClientRect().height).toBeCloseTo(body.getBoundingClientRect().height, 0);
+      expect(panel!.getAnimations()).toHaveLength(0);
+    }
+  });
+}
+
 function expectLayerHeaderVisible(dock: ReturnType<typeof createDock>, number: number) {
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
   const header = dock.section(number).querySelector<HTMLElement>('.layer-section-header')!;
@@ -323,7 +341,7 @@ test('Escape 关闭 Sidebar', () => {
   expect(dock.rail()).not.toBeNull();
 });
 
-test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折叠', () => {
+test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折叠', async () => {
   const dock = createDock(createPaper(3));
   dock.open();
   const expectGlobalAction = (label: string, icon: string) => {
@@ -343,6 +361,7 @@ test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折
   act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
   expect(dock.expansion()).toEqual(['true', 'false', 'true']);
   expect(dock.section(2).querySelector('.layer-section-toggle')!.hasAttribute('aria-controls')).toBe(false);
+  await settleLayerPanels(dock);
   expect(dock.section(2).querySelector('.layer-section-body')).toBeNull();
   expect(dock.section(1).querySelector('.layer-section-body')).not.toBeNull();
   expectGlobalAction('全部折叠', 'chevrons-down-up');
@@ -350,10 +369,11 @@ test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折
   act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 2"]')!.click());
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
   const controls = dock.section(2).querySelector('.layer-section-toggle')!.getAttribute('aria-controls')!;
-  expect(document.getElementById(controls)).toBe(dock.section(2).querySelector('.layer-section-body'));
+  expect(document.getElementById(controls)).toBe(dock.section(2).querySelector('.layer-section-panel'));
 
   dock.globalAction('全部折叠');
   expect(dock.expansion()).toEqual(['false', 'false', 'false']);
+  await settleLayerPanels(dock);
   expect(dock.sections().every((section) => section.querySelector('.layer-section-body') === null)).toBe(true);
   expectGlobalAction('全部展开', 'chevrons-up-down');
 
@@ -368,6 +388,134 @@ test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折
   dock.globalAction('全部展开');
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
   expectGlobalAction('全部折叠', 'chevrons-down-up');
+});
+
+test('初次打开侧栏不播放内容展开动画，折叠中保持挂载并支持反向展开', async () => {
+  const dock = createDock(createPaper(2));
+  dock.open();
+  const section = dock.section(2);
+  const panel = section.querySelector<HTMLElement>('.layer-section-panel')!;
+  const toggle = section.querySelector<HTMLButtonElement>('.layer-section-toggle')!;
+  const chevron = toggle.querySelector('svg')!;
+  expect(new DOMMatrix(getComputedStyle(chevron).transform).b).toBeCloseTo(1, 2);
+  expect(panel.getAnimations()).toHaveLength(0);
+  const expandedHeight = panel.getBoundingClientRect().height;
+  const slider = section.querySelector<HTMLElement>('[role="slider"][aria-label="opacity"]')!;
+  slider.focus();
+  act(() => toggle.click());
+  expect(section.querySelector('.layer-section-panel')).toBe(panel);
+  expect(panel.inert).toBe(true);
+  expect(panel.getAttribute('aria-hidden')).toBe('true');
+  expect(document.activeElement).toBe(toggle);
+  await vi.waitFor(() => expect(panel.getAnimations().length).toBeGreaterThan(0));
+  const transition = panel.getAnimations()[0];
+  transition.pause();
+  transition.currentTime = Number(transition.effect!.getTiming().duration) / 2;
+  const halfwayHeight = panel.getBoundingClientRect().height;
+  expect(halfwayHeight).toBeGreaterThan(0);
+  expect(halfwayHeight).toBeLessThan(expandedHeight);
+
+  act(() => toggle.click());
+  await settleLayerPanels(dock);
+  expect(section.querySelector('.layer-section-panel')).toBe(panel);
+  expect(panel.inert).toBe(false);
+  expect(panel.getBoundingClientRect().height).toBeCloseTo(expandedHeight, 0);
+  expect(dock.paper.layers.active.id).toBe('layer-1');
+  act(() => toggle.click());
+  await settleLayerPanels(dock);
+  expect(section.querySelector('.layer-section-panel')).toBeNull();
+  await vi.waitFor(() => expect(new DOMMatrix(getComputedStyle(chevron).transform).b).toBeCloseTo(0, 2));
+});
+
+test('接着展开另一条目后，旧动画完成不会抢回定位', async () => {
+  const dock = createDock(createPaper(20));
+  dock.open();
+  dock.globalAction('全部折叠');
+  await settleLayerPanels(dock);
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.scrollTop = content.scrollHeight;
+  act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  const oldPanel = dock.section(20).querySelector<HTMLElement>('.layer-section-panel')!;
+  await vi.waitFor(() => expect(oldPanel.getAnimations().length).toBeGreaterThan(0));
+  const oldTransition = oldPanel.getAnimations()[0];
+  oldTransition.pause();
+  oldTransition.currentTime = Number(oldTransition.effect!.getTiming().duration) / 2;
+  act(() => dock.section(18).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  const current = dock.section(18);
+  await vi.waitFor(() => {
+    const panel = current.querySelector<HTMLElement>('.layer-section-panel')!;
+    expect(panel.getBoundingClientRect().height).toBeCloseTo(panel.firstElementChild!.getBoundingClientRect().height, 0);
+    expect(panel.getAnimations()).toHaveLength(0);
+  });
+  const scrollBy = vi.spyOn(content, 'scrollBy');
+  await act(async () => { oldTransition.finish(); });
+  await settleLayerPanels(dock);
+  expect(scrollBy).not.toHaveBeenCalled();
+  expect(current.getBoundingClientRect().top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
+  expect(current.getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+});
+
+test('用户主动滚动后，展开动画结束不再拉回条目', async () => {
+  const dock = createDock(createPaper(20));
+  dock.open();
+  dock.globalAction('全部折叠');
+  await settleLayerPanels(dock);
+  act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  const panel = dock.section(20).querySelector<HTMLElement>('.layer-section-panel')!;
+  await vi.waitFor(() => expect(panel.getAnimations().length).toBeGreaterThan(0));
+  const transition = panel.getAnimations()[0];
+  transition.pause();
+  transition.currentTime = Number(transition.effect!.getTiming().duration) / 2;
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -100 }));
+  content.scrollTop = 0;
+  const scrollBy = vi.spyOn(content, 'scrollBy');
+  await act(async () => { transition.finish(); });
+  await settleLayerPanels(dock);
+  expect(scrollBy).not.toHaveBeenCalled();
+  expect(content.scrollTop).toBe(0);
+});
+
+test('全部折叠和展开播放动画但不发起自动定位', async () => {
+  const dock = createDock(createPaper(20));
+  dock.open();
+  const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  const scrollBy = vi.spyOn(content, 'scrollBy');
+  dock.globalAction('全部折叠');
+  expect(dock.sections().every((section) => section.querySelector<HTMLElement>('.layer-section-panel')?.inert)).toBe(true);
+  await settleLayerPanels(dock);
+  dock.globalAction('全部展开');
+  await settleLayerPanels(dock);
+  expect(scrollBy).not.toHaveBeenCalled();
+  expect(dock.expansion()).toEqual(Array(20).fill('true'));
+});
+
+test('减少动态效果时直接切换内容，展开定位仍然有效', async () => {
+  await act(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  });
+  try {
+    expect(window.matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+    const dock = createDock(createPaper(20));
+    dock.open();
+    const panel = dock.section(20).querySelector<HTMLElement>('.layer-section-panel')!;
+    expect(getComputedStyle(panel).transitionDuration).toBe('0s');
+    expect(getComputedStyle(dock.section(20).querySelector('.layer-section-toggle svg')!).transitionDuration).toBe('0s');
+    dock.globalAction('全部折叠');
+    await settleLayerPanels(dock);
+    const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+    content.scrollTop = content.scrollHeight;
+    act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+    await settleLayerPanels(dock);
+    const section = dock.section(20);
+    expect(section.querySelector<HTMLElement>('.layer-section-panel')!.getAnimations()).toHaveLength(0);
+    expect(section.getBoundingClientRect().top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
+    expect(section.getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+  } finally {
+    await act(async () => {
+      await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+    });
+  }
 });
 
 test('直接编辑非激活 Layer 的参数，并且不激活它', () => {
@@ -386,7 +534,7 @@ test('直接编辑非激活 Layer 的参数，并且不激活它', () => {
   expect(dock.section(2).getAttribute('data-active')).toBe('false');
 });
 
-test('切换激活层不改变其他 Layer 的展开状态', () => {
+test('切换激活层不改变其他 Layer 的展开状态', async () => {
   const dock = createDock(createPaper(3));
   dock.open();
   act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 3"]')!.click());
@@ -396,6 +544,7 @@ test('切换激活层不改变其他 Layer 的展开状态', () => {
   expect(dock.paper.layers.active).toBe(dock.paper.layers.items[1]);
   expect(dock.section(2).getAttribute('data-active')).toBe('true');
   expect(dock.section(1).getAttribute('data-active')).toBe('false');
+  await settleLayerPanels(dock);
   expect(dock.section(3).querySelector('.layer-section-body')).toBeNull();
   expect(dock.section(1).querySelector('.layer-section-body')).not.toBeNull();
 });
@@ -527,7 +676,7 @@ test('Sidebar Header 的联动按钮与 Paper 和 Rail 双向同步', () => {
   expect(dock.rail()!.querySelector('[aria-label="Unlink"]')?.getAttribute('aria-pressed')).toBe('false');
 });
 
-test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Header', () => {
+test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Header', async () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(), { beforeMutation });
   const [first, , third] = dock.paper.layers.items;
@@ -541,8 +690,9 @@ test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Heade
     expect.stringContaining('layer-section-activate'),
     expect.stringContaining('layer-section-eye'),
   ]);
-  expect(header.querySelector('.lucide-chevron-down')).not.toBeNull();
+  expect(header.querySelector('.lucide-chevron-right')).not.toBeNull();
   act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  await settleLayerPanels(dock);
   expect(dock.section(3).querySelector('.layer-section-body')).toBeNull();
   expect(dock.section(3).querySelector('.lucide-chevron-right')).not.toBeNull();
   clickAction(dock, 3, '禁用');
@@ -635,11 +785,12 @@ test('删除激活层使用 SDK 的后继层；最后一层禁止删除和移动
   expect(actionButton(dock, 1, '下移').disabled).toBe(true);
 });
 
-test('Add 位于统一滚动列表末尾，新增并激活且滚动到新条目，保留已有折叠状态', () => {
+test('Add 位于统一滚动列表末尾，新增并激活且滚动到新条目，保留已有折叠状态', async () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(20), { beforeMutation });
   dock.open();
   dock.globalAction('全部折叠');
+  await settleLayerPanels(dock);
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
   const add = dock.sidebar()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(content.lastElementChild).toBe(add);
@@ -702,31 +853,34 @@ test('展开条目超过可视区时对齐顶部，标题与开头内容可见',
   expect(body.top).toBeLessThan(content.getBoundingClientRect().bottom);
 });
 
-test.each([false, true])('展开条目后完整显示，激活状态保持不变：当前层 %s', (active) => {
+test.each([false, true])('展开条目后完整显示，激活状态保持不变：当前层 %s', async (active) => {
   const dock = createDock(createPaper(20));
   const target = dock.paper.layers.items[19];
   if (active) act(() => dock.paper.layers.activate(target));
   dock.open();
   dock.globalAction('全部折叠');
+  await settleLayerPanels(dock);
   const originalActive = dock.paper.layers.active;
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
   content.scrollTop = content.scrollHeight;
   const toggle = dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!;
   act(() => toggle.click());
+  await settleLayerPanels(dock);
   const bounds = dock.section(20).getBoundingClientRect();
   expect(bounds.height).toBeLessThan(content.clientHeight);
   expect(bounds.top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
   expect(bounds.bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
   expect(dock.paper.layers.active).toBe(originalActive);
 
-  const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  const scrollBy = vi.spyOn(content, 'scrollBy');
   act(() => toggle.click());
-  expect(scrollIntoView).not.toHaveBeenCalled();
+  await settleLayerPanels(dock);
+  expect(scrollBy).not.toHaveBeenCalled();
   expect(dock.expansion()[19]).toBe('false');
   expect(dock.paper.layers.active).toBe(originalActive);
 });
 
-test('展开非激活的过高条目时对齐顶部，不切换激活层', () => {
+test('展开非激活的过高条目时对齐顶部，不切换激活层', async () => {
   const dock = createDock(createPaper(20));
   const target = dock.paper.layers.items[19] as FakeLayer;
   vi.spyOn(target.material, 'getParameterDefinitions').mockReturnValue(
@@ -734,9 +888,11 @@ test('展开非激活的过高条目时对齐顶部，不切换激活层', () =>
   );
   dock.open();
   dock.globalAction('全部折叠');
+  await settleLayerPanels(dock);
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
   content.scrollTop = content.scrollHeight;
   act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
+  await settleLayerPanels(dock);
   const bounds = dock.section(20).getBoundingClientRect();
   expect(bounds.height).toBeGreaterThan(content.clientHeight);
   expect(bounds.top).toBeCloseTo(content.getBoundingClientRect().top, 0);
@@ -744,10 +900,11 @@ test('展开非激活的过高条目时对齐顶部，不切换激活层', () =>
   expect(dock.paper.layers.active.id).toBe('layer-1');
 });
 
-test('外部切层和当前层位置变化时定位标题，普通参数编辑不抢滚动', () => {
+test('外部切层和当前层位置变化时定位标题，普通参数编辑不抢滚动', async () => {
   const dock = createDock(createPaper(20));
   dock.open();
   dock.globalAction('全部折叠');
+  await settleLayerPanels(dock);
   const target = dock.paper.layers.items[19];
   act(() => dock.paper.layers.activate(target));
   expectLayerHeaderVisible(dock, 20);
@@ -996,7 +1153,7 @@ test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消�
   expect(received).not.toHaveBeenCalled();
 });
 
-test('每层模板与编辑入口始终随参数区域展开，并显式传入非激活 Layer', () => {
+test('每层模板与编辑入口始终随参数区域展开，并显式传入非激活 Layer', async () => {
   const onEditShader = vi.fn();
   const onOpenTemplateLibrary = vi.fn();
   const dock = createDock(createPaper(), { onEditShader, onOpenTemplateLibrary });
@@ -1012,6 +1169,7 @@ test('每层模板与编辑入口始终随参数区域展开，并显式传入�
   expect(onOpenTemplateLibrary).toHaveBeenCalledExactlyOnceWith(target);
   expect(dock.paper.layers.active.id).toBe('layer-1');
   act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 3"]')!.click());
+  await settleLayerPanels(dock);
   expect(edit()).toBeNull();
   expect(library()).toBeNull();
   expect(dock.section(3).querySelector('.layer-section-body')).toBeNull();

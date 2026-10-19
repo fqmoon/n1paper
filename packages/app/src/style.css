@@ -255,6 +255,26 @@ button,
 .layer-section-header { padding: 4px; }
 .layer-section-header .layer-section-activate { padding-inline: 4px; }
 
+.layer-section-toggle svg {
+  transition: transform var(--motion-fast) ease-out;
+}
+.layer-section-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
+
+.layer-section-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition: height var(--motion-fast) ease-out;
+}
+.layer-section-panel[data-closed] { transition-timing-function: ease-in; }
+.layer-section-panel[data-starting-style],
+.layer-section-panel[data-ending-style] { height: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .layer-section-panel,
+  .layer-section-toggle svg { transition: none; }
+  .layer-section-panel[data-open] { height: auto; }
+}
+
 .layer-section-actions {
   display: flex;
   align-items: center;
