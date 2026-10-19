@@ -91,7 +91,7 @@ describe('render resolution app setting', () => {
     expect(renderResolutionScale('auto', 0.8)).toBe(1);
   });
 
-  test.each(['50', '60', '70', '80', '90', '100'] as const)('stores the %s%% physical-resolution preset', (value) => {
+  test.each(['10', '20', '30', '40', '50', '60', '70', '80', '90', '100'] as const)('stores the %s%% physical-resolution preset', (value) => {
     const storage = createStorage();
     saveRenderResolutionSetting(value, storage);
     expect(storage.setItem).toHaveBeenCalledWith(RENDER_RESOLUTION_STORAGE_KEY, value);

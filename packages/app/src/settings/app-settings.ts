@@ -49,7 +49,7 @@ export function savePositionSmoothingStrength(strength: number, storage: AppSett
 }
 
 export type AnimationFrameRateSetting = 'off' | '15' | '30' | '60' | 'display';
-export type RenderResolutionSetting = 'auto' | '50' | '60' | '70' | '80' | '90' | '100';
+export type RenderResolutionSetting = 'auto' | '10' | '20' | '30' | '40' | '50' | '60' | '70' | '80' | '90' | '100';
 
 export interface AppSettingsStorage {
   getItem(key: string): string | null;
@@ -61,7 +61,7 @@ export const DEFAULT_ANIMATION_FRAME_RATE_SETTING: AnimationFrameRateSetting = '
 export const RENDER_RESOLUTION_STORAGE_KEY = 'n1paper.app.render-resolution';
 export const DEFAULT_RENDER_RESOLUTION_SETTING: RenderResolutionSetting = 'auto';
 
-const RENDER_RESOLUTION_SETTINGS: readonly RenderResolutionSetting[] = ['auto', '50', '60', '70', '80', '90', '100'];
+const RENDER_RESOLUTION_SETTINGS: readonly RenderResolutionSetting[] = ['auto', '10', '20', '30', '40', '50', '60', '70', '80', '90', '100'];
 
 export function isRenderResolutionSetting(value: unknown): value is RenderResolutionSetting {
   return typeof value === 'string' && RENDER_RESOLUTION_SETTINGS.includes(value as RenderResolutionSetting);

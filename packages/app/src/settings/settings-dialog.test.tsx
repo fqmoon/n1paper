@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import type { RenderResolutionSetting } from './app-settings';
 import { SettingsDialog } from './settings-dialog';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -50,6 +51,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
     const controls = dialog.querySelectorAll<HTMLElement>('select, button, input[type="range"]');
     expect(controls).toHaveLength(7);
+    expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
+    expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
     const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength')!;
     expect(slider.labels?.[0].textContent).toBe('粗细平滑强度');
@@ -61,8 +64,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
       Array.from({ length: 11 }, (_, i) => i * 10),
     );
     const ticks = dialog.querySelectorAll<HTMLElement>('[aria-hidden="true"] span');
-    expect(Array.from(ticks).map((tick) => tick.textContent)).toEqual(
-      Array.from({ length: 22 }, (_, i) => String(i % 11 * 10)),
+    expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(
+      Array.from({ length: 11 }, (_, i) => String(i * 10)),
     );
     for (const tick of ticks) {
       const rect = tick.getBoundingClientRect();
@@ -146,5 +149,63 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     act(() => root.unmount());
     container.remove();
     await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test.each([
+  { dpr: 2, autoPercent: '50', ticks: ['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100'] },
+  { dpr: 1.5, autoPercent: '66.67', ticks: ['10', '20', '30', '40', '50', '60', '自动', '70', '80', '90', '100'] },
+  { dpr: 1.25, autoPercent: '80', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '90', '100'] },
+  { dpr: 1, autoPercent: '100', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '自动'] },
+  { dpr: 0.8, autoPercent: '125', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100', '自动'] },
+  { dpr: 100 / 49.5, autoPercent: '49.5', ticks: ['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100'] },
+  { dpr: 100 / 50.99, autoPercent: '50.99', ticks: ['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100'] },
+  { dpr: 100 / 49.004, autoPercent: '49', ticks: ['10', '20', '30', '40', '自动', '50', '60', '70', '80', '90', '100'] },
+  { dpr: 100 / 50.999, autoPercent: '51', ticks: ['10', '20', '30', '40', '50', '自动', '60', '70', '80', '90', '100'] },
+  { dpr: 12, autoPercent: '8.33', ticks: ['自动', '10', '20', '30', '40', '50', '60', '70', '80', '90', '100'] },
+])('orders the automatic resolution by its actual percentage at DPR $dpr', ({ dpr, autoPercent, ticks }) => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onResolutionChange = vi.fn();
+  const render = (resolution: RenderResolutionSetting = 'auto') => act(() => root.render(
+    <OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution={resolution} onRenderResolutionChange={(next) => { onResolutionChange(next); render(next); }}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        devicePixelRatio={dpr} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>,
+  ));
+
+  try {
+    render();
+    const slider = document.querySelector<HTMLInputElement>('#render-resolution')!;
+    expect(slider.type).toBe('range');
+    expect([slider.min, slider.max, slider.step]).toEqual(['0', String(ticks.length - 1), '1']);
+    expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(ticks);
+    expect(slider.value).toBe(String(ticks.indexOf('自动')));
+    expect(slider.getAttribute('aria-valuetext')).toBe(`自动（当前 ${autoPercent}%）`);
+    expect(document.querySelector('output[for="render-resolution"]')?.textContent).toBe(`自动（当前 ${autoPercent}%）`);
+
+    render('50');
+    ticks.forEach((tick, index) => {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, String(index));
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(onResolutionChange).toHaveBeenLastCalledWith(tick === '自动' ? 'auto' : tick);
+    });
+
+    // A previously saved manual percentage retains its identity even if it now shares the automatic tick.
+    render('50');
+    expect(slider.value).toBe(String(ticks.includes('50') ? ticks.indexOf('50') : ticks.indexOf('自动')));
+    expect(slider.getAttribute('aria-valuetext')).toBe('50%');
+    expect(document.querySelector('output[for="render-resolution"]')?.textContent).toBe('50%');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
   }
 });

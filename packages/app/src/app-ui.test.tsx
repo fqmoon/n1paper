@@ -298,6 +298,14 @@ function expectMobileBounds(element: Element, parent: Element | null = null) {
   expect(rect.right).toBeLessThanOrEqual((bounds?.right ?? window.innerWidth) + 0.5);
 }
 
+/** React tracks the native range value, so drive the prototype setter before dispatching input. */
+function changeRangeValue(slider: HTMLInputElement, value: string | number) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, String(value));
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
 test('destroys the persistence status presenter when the App unmounts', async () => {
   await renderReadyApp(makeStore(), false);
   expect(mocks.statusPanels).toHaveLength(1);
@@ -568,24 +576,38 @@ test('writes nothing when the App unmounts while the runtime Paper is still bein
   expect(mocks.paper.layers.items).toHaveLength(1);
 });
 
-test('applies a selected animation frame rate immediately and persists it', async () => {
+test('applies and persists every animation frame-rate preset immediately', async () => {
   installBootMarkup();
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="设置"]')).not.toBeNull());
 
-  const select = document.querySelector<HTMLSelectElement>('#animation-frame-rate')!;
-  expect(Array.from(select.options).map((option) => option.value)).toEqual(['off', '15', '30', '60', 'display']);
-  expect(Array.from(select.options).some((option) => option.value === '0')).toBe(false);
+  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  expect(dialog.querySelector('select')).toBeNull();
+  const slider = dialog.querySelector<HTMLInputElement>('#animation-frame-rate')!;
+  expect(slider.type).toBe('range');
+  expect([slider.min, slider.max, slider.step]).toEqual(['0', '4', '1']);
+  expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(['关闭', '15 FPS', '30 FPS', '60 FPS', '跟随显示器']);
+  expect(slider.value).toBe('2');
+  expect(slider.getAttribute('aria-valuetext')).toBe('30 FPS');
+  expect(dialog.querySelector('output[for="animation-frame-rate"]')?.textContent).toBe('30 FPS');
 
-  act(() => {
-    select.value = '60';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-
-  expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(60);
-  expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('60');
+  const presets = [
+    [0, 'off', 0, '关闭'],
+    [1, '15', 15, '15 FPS'],
+    [2, '30', 30, '30 FPS'],
+    [3, '60', 60, '60 FPS'],
+    [4, 'display', Infinity, '跟随显示器'],
+  ] as const;
+  for (const [index, setting, frameRate, label] of presets) {
+    changeRangeValue(slider, index);
+    expect(slider.value).toBe(String(index));
+    expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(frameRate);
+    expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe(setting);
+    expect(slider.getAttribute('aria-valuetext')).toBe(label);
+    expect(dialog.querySelector('output[for="animation-frame-rate"]')?.textContent).toBe(label);
+  }
 });
 
 test('persists speed-smoothing strength, maps it for input, and restores disabled smoothing on reload', async () => {
@@ -644,68 +666,89 @@ test('persists position-smoothing strength, maps it for input, and restores disa
   expect(document.querySelector('canvas')?.getAttribute('data-position-window-ms')).toBe('0');
 });
 
-test('shows the current auto ratio and persists render resolution independently of DPR', async () => {
+test('offers DPR-dependent render-resolution presets and persists a chosen manual percent', async () => {
   installBootMarkup();
   vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  const select = document.querySelector<HTMLSelectElement>('#render-resolution')!;
-  expect(Array.from(select.options).map((option) => option.value)).toEqual(['auto', '50', '60', '70', '80', '90', '100']);
-  expect(select.value).toBe('auto');
-  expect(select.options[0].textContent).toBe('自动（当前 50%）');
+  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const slider = dialog.querySelector<HTMLInputElement>('#render-resolution')!;
+  expect(slider.type).toBe('range');
+  expect([slider.min, slider.max, slider.step]).toEqual(['0', '9', '1']);
+  expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100']);
+  // The auto preset owns the 50% slot at DPR 2, so the slider keeps ten stops.
+  expect(slider.value).toBe('4');
+  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 50%）');
+  expect(dialog.querySelector('output[for="render-resolution"]')?.textContent).toBe('自动（当前 50%）');
 
-  act(() => {
-    select.value = '70';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
+  const manualPresets = [
+    [0, '10'], [1, '20'], [2, '30'], [3, '40'], [5, '60'], [6, '70'], [7, '80'], [8, '90'], [9, '100'],
+  ] as const;
+  for (const [index, percent] of manualPresets) {
+    changeRangeValue(slider, index);
+    expect(slider.value).toBe(String(index));
+    expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe(percent);
+    expect(slider.getAttribute('aria-valuetext')).toBe(`${percent}%`);
+    expect(dialog.querySelector('output[for="render-resolution"]')?.textContent).toBe(`${percent}%`);
+  }
+});
+
+test('saves auto from the overlapping preset and keeps the choice across DPR changes', async () => {
+  installBootMarkup();
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
+  await renderReadyApp(makeStore(), false);
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
+  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const slider = dialog.querySelector<HTMLInputElement>('#render-resolution')!;
+  expect(slider.value).toBe('4');
+
+  changeRangeValue(slider, 5);
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('60');
+
+  // Picking the stop that merged with auto stores the auto preset, not 50%.
+  changeRangeValue(slider, 4);
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('auto');
+  expect(slider.value).toBe('4');
+  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 50%）');
 
   vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.5);
   act(() => window.dispatchEvent(new Event('resize')));
-  expect(select.value).toBe('70');
-  expect(select.options[0].textContent).toBe('自动（当前 66.67%）');
-
-  act(() => {
-    select.value = 'auto';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(select.value).toBe('auto');
+  expect([slider.min, slider.max, slider.step]).toEqual(['0', '10', '1']);
+  expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(['10', '20', '30', '40', '50', '60', '自动', '70', '80', '90', '100']);
+  // Auto stays auto; only its percent label follows the DPR.
+  expect(slider.value).toBe('6');
+  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 66.67%）');
   expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('auto');
+
+  changeRangeValue(slider, 7);
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
+  expect(slider.getAttribute('aria-valuetext')).toBe('70%');
+
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
+  act(() => window.dispatchEvent(new Event('resize')));
+  // A manual percent keeps its meaning when the stops are rebuilt.
+  expect(slider.value).toBe('6');
+  expect(slider.getAttribute('aria-valuetext')).toBe('70%');
+  expect(dialog.querySelector('output[for="render-resolution"]')?.textContent).toBe('70%');
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
 });
 
-test('maps the off animation setting to 0 immediately', async () => {
+test('keeps a saved manual percent that overlaps auto without migrating it', async () => {
   installBootMarkup();
+  window.localStorage.setItem(RENDER_RESOLUTION_STORAGE_KEY, '50');
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  await vi.waitFor(() => expect(document.querySelector('#animation-frame-rate')).not.toBeNull());
-  const select = document.querySelector<HTMLSelectElement>('#animation-frame-rate')!;
-
-  act(() => {
-    select.value = 'off';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-
-  expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(0);
-  expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('off');
-});
-
-test('maps the display animation setting to Infinity immediately', async () => {
-  installBootMarkup();
-  await renderReadyApp(makeStore(), false);
-
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  await vi.waitFor(() => expect(document.querySelector('#animation-frame-rate')).not.toBeNull());
-  const select = document.querySelector<HTMLSelectElement>('#animation-frame-rate')!;
-
-  act(() => {
-    select.value = 'display';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-
-  expect(mocks.paper.animation.setFrameRate).toHaveBeenLastCalledWith(Infinity);
-  expect(window.localStorage.getItem(ANIMATION_FRAME_RATE_STORAGE_KEY)).toBe('display');
+  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const slider = dialog.querySelector<HTMLInputElement>('#render-resolution')!;
+  // The saved manual value maps onto the merged stop and keeps its own output.
+  expect(slider.value).toBe('4');
+  expect(slider.getAttribute('aria-valuetext')).toBe('50%');
+  expect(dialog.querySelector('output[for="render-resolution"]')?.textContent).toBe('50%');
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('50');
 });
 
 test('applies a saved animation setting while creating the Paper', async () => {

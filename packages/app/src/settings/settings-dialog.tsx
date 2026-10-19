@@ -6,6 +6,7 @@ import { useRef, type ReactNode, type RefObject } from 'react';
 
 import { DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
 import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger } from '@/components/popover/Popover';
+import { Slider } from '@/components/slider/Slider';
 
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
@@ -34,7 +35,9 @@ const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: stri
   { value: 'display', label: '跟随显示器' },
 ];
 
-const renderResolutionOptions: readonly RenderResolutionSetting[] = ['50', '60', '70', '80', '90', '100'];
+function formatSmoothingStrength(value: number): string {
+  return value === 0 ? '0（关闭）' : String(value);
+}
 
 interface HelpPopoverProps {
   /** The dialog popup owns the local stacking, so the help stays inside it. */
@@ -68,7 +71,22 @@ function HelpPopover({ container, label, children }: HelpPopoverProps) {
 
 export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(100 / devicePixelRatio);
+  const autoResolutionPercent = Number((100 / devicePixelRatio).toFixed(2));
+  const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(autoResolutionPercent);
+  const resolutionOptions = Array.from({ length: 10 }, (_, index) => {
+    const percent = (index + 1) * 10;
+    const value: RenderResolutionSetting = Math.abs(percent - autoResolutionPercent) < 1 ? 'auto' : String(percent) as RenderResolutionSetting;
+    return { value, percent };
+  });
+  if (!resolutionOptions.some((option) => option.value === 'auto')) {
+    resolutionOptions.push({ value: 'auto', percent: autoResolutionPercent });
+    resolutionOptions.sort((left, right) => left.percent - right.percent);
+  }
+  const resolutionIndex = resolutionOptions.findIndex((option) => option.value === renderResolution
+    || (renderResolution !== 'auto' && option.percent === Number(renderResolution)));
+  const formatResolution = () => renderResolution === 'auto'
+    ? `自动（当前 ${autoPercent}%）`
+    : `${renderResolution}%`;
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -85,100 +103,63 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
         </DialogHeader>
         <section className={styles.section} aria-labelledby="settings-rendering-heading">
           <h2 id="settings-rendering-heading" className={styles.sectionTitle}>渲染</h2>
-          <div className={styles.field}>
-            <label htmlFor="render-resolution">渲染分辨率</label>
-            <select
-              id="render-resolution"
-              value={renderResolution}
-              onChange={(event) => onRenderResolutionChange(event.currentTarget.value as RenderResolutionSetting)}
-            >
-              <option value="auto">自动（当前 {autoPercent}%）</option>
-              {renderResolutionOptions.map((option) => (
-                <option key={option} value={option}>{option}%</option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="animation-frame-rate">动画帧率</label>
-            <select
-              id="animation-frame-rate"
-              value={value}
-              onChange={(event) => onValueChange(event.currentTarget.value as AnimationFrameRateSetting)}
-            >
-              {frameRateOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </div>
+          <Slider
+            id="render-resolution"
+            label="渲染分辨率"
+            value={resolutionIndex}
+            min={0}
+            max={resolutionOptions.length - 1}
+            step={1}
+            onValueChange={(index) => onRenderResolutionChange(resolutionOptions[index].value)}
+            formatValue={formatResolution}
+            formatTick={(index) => resolutionOptions[index].value === 'auto' ? '自动' : resolutionOptions[index].value}
+          />
+          <Slider
+            id="animation-frame-rate"
+            label="动画帧率"
+            value={frameRateOptions.findIndex((option) => option.value === value)}
+            min={0}
+            max={frameRateOptions.length - 1}
+            step={1}
+            onValueChange={(index) => onValueChange(frameRateOptions[index].value)}
+            formatValue={(index) => frameRateOptions[index].label}
+            formatTick={(index) => frameRateOptions[index].label}
+          />
         </section>
         <section className={styles.section} aria-labelledby="settings-input-heading">
           <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
-          <div className={styles.field}>
-            <div className={styles.sliderHeader}>
-              <div className={styles.labelWithHelp}>
-                <label htmlFor="speed-smoothing-strength">粗细平滑强度</label>
-                <HelpPopover container={dialogRef} label="粗细平滑强度说明">
-                  强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 {DEFAULT_SPEED_SMOOTHING_STRENGTH}。下一笔生效，不平滑笔迹位置。
-                </HelpPopover>
-              </div>
-              <output htmlFor="speed-smoothing-strength">{speedSmoothingStrength === 0 ? '0（关闭）' : speedSmoothingStrength}</output>
-            </div>
-            <input
-              id="speed-smoothing-strength"
-              className={styles.slider}
-              type="range"
-              min={0}
-              max={MAX_SPEED_SMOOTHING_STRENGTH}
-              step={SPEED_SMOOTHING_STEP}
-              value={speedSmoothingStrength}
-              list="speed-smoothing-ticks"
-              aria-valuetext={speedSmoothingStrength === 0 ? '关闭粗细平滑' : String(speedSmoothingStrength)}
-              onChange={(event) => onSpeedSmoothingStrengthChange(Number(event.currentTarget.value))}
-            />
-            <datalist id="speed-smoothing-ticks">
-              {Array.from({ length: MAX_SPEED_SMOOTHING_STRENGTH / SPEED_SMOOTHING_STEP + 1 }, (_, i) => i * SPEED_SMOOTHING_STEP).map((strength) => (
-                <option key={strength} value={strength} />
-              ))}
-            </datalist>
-            <div className={styles.ticks} aria-hidden="true">
-              {Array.from({ length: MAX_SPEED_SMOOTHING_STRENGTH / SPEED_SMOOTHING_STEP + 1 }, (_, i) => i * SPEED_SMOOTHING_STEP).map((strength) => (
-                <span key={strength}>{strength}</span>
-              ))}
-            </div>
-          </div>
-          <div className={styles.field}>
-            <div className={styles.sliderHeader}>
-              <div className={styles.labelWithHelp}>
-                <label htmlFor="position-smoothing-strength">位置平滑强度</label>
-                <HelpPopover container={dialogRef} label="位置平滑强度说明">
-                  强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 {DEFAULT_POSITION_SMOOTHING_STRENGTH}。下一笔生效，不影响粗细平滑。
-                </HelpPopover>
-              </div>
-              <output htmlFor="position-smoothing-strength">{positionSmoothingStrength === 0 ? '0（关闭）' : positionSmoothingStrength}</output>
-            </div>
-            <input
-              id="position-smoothing-strength"
-              className={styles.slider}
-              type="range"
-              min={0}
-              max={MAX_POSITION_SMOOTHING_STRENGTH}
-              step={POSITION_SMOOTHING_STEP}
-              value={positionSmoothingStrength}
-              list="position-smoothing-ticks"
-              aria-valuetext={positionSmoothingStrength === 0 ? '关闭位置平滑' : String(positionSmoothingStrength)}
-              onChange={(event) => onPositionSmoothingStrengthChange(Number(event.currentTarget.value))}
-            />
-            <datalist id="position-smoothing-ticks">
-              {Array.from({ length: MAX_POSITION_SMOOTHING_STRENGTH / POSITION_SMOOTHING_STEP + 1 }, (_, i) => i * POSITION_SMOOTHING_STEP).map((strength) => (
-                <option key={strength} value={strength} />
-              ))}
-            </datalist>
-            <div className={styles.ticks} aria-hidden="true">
-              {Array.from({ length: MAX_POSITION_SMOOTHING_STRENGTH / POSITION_SMOOTHING_STEP + 1 }, (_, i) => i * POSITION_SMOOTHING_STEP).map((strength) => (
-                <span key={strength}>{strength}</span>
-              ))}
-            </div>
-          </div>
+          <Slider
+            id="speed-smoothing-strength"
+            label="粗细平滑强度"
+            value={speedSmoothingStrength}
+            min={0}
+            max={MAX_SPEED_SMOOTHING_STRENGTH}
+            step={SPEED_SMOOTHING_STEP}
+            onValueChange={onSpeedSmoothingStrengthChange}
+            formatValue={formatSmoothingStrength}
+            ariaValueText={speedSmoothingStrength === 0 ? '关闭粗细平滑' : String(speedSmoothingStrength)}
+            help={
+              <HelpPopover container={dialogRef} label="粗细平滑强度说明">
+                强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 {DEFAULT_SPEED_SMOOTHING_STRENGTH}。下一笔生效，不平滑笔迹位置。
+              </HelpPopover>
+            }
+          />
+          <Slider
+            id="position-smoothing-strength"
+            label="位置平滑强度"
+            value={positionSmoothingStrength}
+            min={0}
+            max={MAX_POSITION_SMOOTHING_STRENGTH}
+            step={POSITION_SMOOTHING_STEP}
+            onValueChange={onPositionSmoothingStrengthChange}
+            formatValue={formatSmoothingStrength}
+            ariaValueText={positionSmoothingStrength === 0 ? '关闭位置平滑' : String(positionSmoothingStrength)}
+            help={
+              <HelpPopover container={dialogRef} label="位置平滑强度说明">
+                强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 {DEFAULT_POSITION_SMOOTHING_STRENGTH}。下一笔生效，不影响粗细平滑。
+              </HelpPopover>
+            }
+          />
         </section>
       </DialogContent>
     </DialogRoot>
