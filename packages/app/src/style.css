@@ -8,6 +8,10 @@
   --sidebar-width: 280px;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 html,
 #root {
   height: 100%;
