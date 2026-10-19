@@ -454,8 +454,8 @@ test('Sidebar 只有一个纵向滚动容器', () => {
   expect(content.querySelectorAll('.layer-section').length).toBe(4);
 });
 
-test('360px 视口下 Sidebar 与开关不溢出，全局操作仍可命中', async () => {
-  await page.viewport(360, 800);
+test.each([320, 360])('%ipx 视口下 Header 控件尺寸一致且可命中，Sidebar 与开关不溢出', async (width) => {
+  await page.viewport(width, 800);
   const dock = createDock(createPaper(2));
   dock.open();
 
@@ -468,9 +468,20 @@ test('360px 视口下 Sidebar 与开关不溢出，全局操作仍可命中', as
 
   const collapseAll = [...dock.host.querySelectorAll<HTMLButtonElement>('.layer-sidebar-actions button')]
     .find((button) => button.getAttribute('aria-label') === '全部折叠')!;
-  const rect = collapseAll.getBoundingClientRect();
-  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  expect(hit !== null && collapseAll.contains(hit)).toBe(true);
+  const link = dock.sidebar()!.querySelector<HTMLButtonElement>('.layer-sidebar-link')!;
+  const collapseRect = collapseAll.getBoundingClientRect();
+  const linkRect = link.getBoundingClientRect();
+  expect(linkRect.width).toBe(collapseRect.width);
+  expect(linkRect.height).toBe(collapseRect.height);
+  expect(linkRect.width).toBeGreaterThanOrEqual(32);
+  expect(linkRect.right).toBeLessThanOrEqual(collapseRect.left);
+  for (const button of [link, collapseAll]) {
+    const rect = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    expect(hit !== null && button.contains(hit)).toBe(true);
+    expect(button.querySelector('svg')!.getBoundingClientRect().width).toBe(link.querySelector('svg')!.getBoundingClientRect().width);
+    expect(button.querySelector('svg')!.getAttribute('stroke-width')).toBe(link.querySelector('svg')!.getAttribute('stroke-width'));
+  }
 });
 
 function actionButton(dock: ReturnType<typeof createDock>, number: number, action: string) {

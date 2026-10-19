@@ -297,8 +297,10 @@ export function LayerSidebar({
     <div className="layer-sidebar-header">
       <h2>图层</h2>
       <div className="layer-sidebar-controls">
-        <button
+        <Button
           className="layer-sidebar-link"
+          variant="ghost"
+          size="icon"
           type="button"
           aria-label={linkLabel}
           aria-pressed={paper.viewLinked}
@@ -307,20 +309,22 @@ export function LayerSidebar({
           onClick={() => actions.toggleLinked()}
         >
           {paper.viewLinked
-            ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
-            : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
-        </button>
+            ? <Link2 aria-hidden="true" />
+            : <Unlink2 aria-hidden="true" />}
+        </Button>
         <div className="layer-sidebar-actions">
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             aria-label={toggleAllLabel}
             title={toggleAllLabel}
             onClick={allCollapsed ? onExpandAll : onCollapseAll}
           >
             {allCollapsed
-              ? <ChevronsUpDown size={18} aria-hidden="true" />
-              : <ChevronsDownUp size={18} aria-hidden="true" />}
-          </button>
+              ? <ChevronsUpDown aria-hidden="true" />
+              : <ChevronsDownUp aria-hidden="true" />}
+          </Button>
         </div>
       </div>
     </div>

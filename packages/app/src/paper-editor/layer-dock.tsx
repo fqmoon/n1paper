@@ -4,6 +4,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/button/Button';
+
 import type { LayerStripPaper } from '../toolbar/contracts';
 import { LayerRail } from '../toolbar/layer-rail';
 import { useLayerActions } from '../toolbar/use-layer-actions';
@@ -91,9 +93,11 @@ export function LayerDock({
   };
 
   return <div ref={dockRef} className="layer-dock" data-open={String(sidebarOpen)}>
-    <button
+    <Button
       ref={toggleRef}
       className="layer-dock-toggle"
+      variant="outline"
+      size="icon"
       type="button"
       aria-label={sidebarOpen ? '关闭图层侧栏' : '打开图层侧栏'}
       aria-expanded={sidebarOpen}
@@ -102,9 +106,9 @@ export function LayerDock({
       onClick={toggleSidebar}
     >
       {sidebarOpen
-        ? <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
-        : <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />}
-    </button>
+        ? <ChevronRight aria-hidden="true" />
+        : <ChevronLeft aria-hidden="true" />}
+    </Button>
     {sidebarOpen
       ? <LayerSidebar
         id="layer-sidebar"
