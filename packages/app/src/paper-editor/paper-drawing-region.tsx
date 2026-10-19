@@ -5,6 +5,7 @@ import { memo, useEffect, useState, type RefObject } from 'react';
 import type { N1Paper } from 'n1paper';
 import { DrawingSurface } from './drawing-surface';
 import type { PaperCanvasController } from '../paper-editor/paper-canvas';
+import type { LayerStripLayer } from '../toolbar/contracts';
 import { LayerDock } from './layer-dock';
 import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
 
@@ -19,8 +20,8 @@ interface PaperDrawingRegionProps {
   speedWindowMs: number;
   positionWindowMs: number;
   canInteract(): boolean;
-  onEditShader(): void;
-  onOpenTemplateLibrary(): void;
+  onEditShader(layer: LayerStripLayer): void;
+  onOpenTemplateLibrary(layer: LayerStripLayer): void;
   onLayerError?(message: string): void;
 }
 
@@ -58,8 +59,8 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       onClearLayer={() => { paper?.clearLayer(); }}
       layerParamsPopoverOpen={openToolPopover === 'layer-params'}
       onLayerParamsPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer-params' : current === 'layer-params' ? null : current)}
-      onEditShader={onEditShader}
-      onOpenTemplateLibrary={onOpenTemplateLibrary}
+      onEditShader={() => { if (paper) onEditShader(paper.layers.active); }}
+      onOpenTemplateLibrary={() => { if (paper) onOpenTemplateLibrary(paper.layers.active); }}
     />
     {paperLoadState === 'ready' && !deviceLost && paper && <LayerDock
       canvas={canvas}
@@ -70,6 +71,8 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       onBeforeLayerMutation={endActiveStroke}
       onBeforeMaterialMutation={endActiveStroke}
       onLayerError={onLayerError}
+      onEditShader={onEditShader}
+      onOpenTemplateLibrary={onOpenTemplateLibrary}
     />}
   </>;
 });

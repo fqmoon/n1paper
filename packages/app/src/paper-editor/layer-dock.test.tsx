@@ -159,9 +159,11 @@ interface DockOptions {
   beforeMutation?: () => void;
   canInteract?: () => boolean;
   onLayerError?: (message: string) => void;
+  onEditShader?: (layer: LayerStripLayer) => void;
+  onOpenTemplateLibrary?: (layer: LayerStripLayer) => void;
 }
 
-function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, onLayerError }: { paper: FakePaper; canvas: HTMLCanvasElement } & DockOptions) {
+function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, onLayerError, onEditShader, onOpenTemplateLibrary }: { paper: FakePaper; canvas: HTMLCanvasElement } & DockOptions) {
   const [railPopoverOpen, setRailPopoverOpen] = useState(false);
   return <OverlayStackProvider><LayerDock
     canvas={canvas}
@@ -172,6 +174,8 @@ function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, 
     onBeforeLayerMutation={beforeMutation ?? (() => {})}
     onBeforeMaterialMutation={() => {}}
     onLayerError={onLayerError}
+    onEditShader={onEditShader}
+    onOpenTemplateLibrary={onOpenTemplateLibrary}
   /></OverlayStackProvider>;
 }
 
@@ -830,7 +834,10 @@ test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消�
   const header = section.querySelector<HTMLElement>('.layer-section-header')!;
   const actions = section.querySelector<HTMLElement>('.layer-section-actions')!;
   expect(header.getBoundingClientRect().bottom).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
-  for (const row of [header, actions]) {
+  const shaderHeader = section.querySelector<HTMLElement>('.layer-section-shader-header')!;
+  expect(actions.getBoundingClientRect().bottom).toBeLessThanOrEqual(shaderHeader.getBoundingClientRect().top);
+  expect(shaderHeader.scrollWidth).toBeLessThanOrEqual(shaderHeader.clientWidth);
+  for (const row of [header, actions, shaderHeader]) {
     let previousRight = 0;
     for (const button of row.querySelectorAll<HTMLButtonElement>('button')) {
       const rect = button.getBoundingClientRect();
@@ -840,7 +847,8 @@ test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消�
       expect(rect.right).toBeLessThanOrEqual(width);
       expect(getComputedStyle(button).visibility).toBe('visible');
       expect(Number(getComputedStyle(button).opacity)).toBeGreaterThan(0);
-      expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-activate') ? '图层 1' : '');
+      if (row === shaderHeader) expect(['模板', '编辑']).toContain(button.textContent);
+      else expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-activate') ? '图层 1' : '');
       expect(button.title).not.toBe('');
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
       expect(hit === button || button.contains(hit)).toBe(true);
@@ -858,4 +866,56 @@ test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消�
   pointerDown(dock.canvas);
   expect(dock.sidebar()).toBeNull();
   expect(received).not.toHaveBeenCalled();
+});
+
+test('每层模板与编辑入口始终随参数区域展开，并显式传入非激活 Layer', () => {
+  const onEditShader = vi.fn();
+  const onOpenTemplateLibrary = vi.fn();
+  const dock = createDock(createPaper(), { onEditShader, onOpenTemplateLibrary });
+  const target = dock.paper.layers.items[2];
+  vi.spyOn(target.getBrushMaterial(), 'getParameterDefinitions').mockReturnValue([]);
+  dock.open();
+  const edit = () => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 3 Shader"]')!;
+  const library = () => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="打开图层 3 模板库"]')!;
+  expect(edit()).not.toBeNull();
+  expect(library()).not.toBeNull();
+  act(() => { edit().click(); library().click(); });
+  expect(onEditShader).toHaveBeenCalledExactlyOnceWith(target);
+  expect(onOpenTemplateLibrary).toHaveBeenCalledExactlyOnceWith(target);
+  expect(dock.paper.layers.active.id).toBe('layer-1');
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 3"]')!.click());
+  expect(edit()).toBeNull();
+  expect(library()).toBeNull();
+  expect(dock.section(3).querySelector('.layer-section-body')).toBeNull();
+});
+
+test.each(['remove', 'paper', 'disabled'] as const)('过期 Shader 入口不能重新打开或回退到 Active Layer：%s', (change) => {
+  let ready = true;
+  const onEditShader = vi.fn();
+  const onOpenTemplateLibrary = vi.fn();
+  const dock = createDock(createPaper(), { onEditShader, onOpenTemplateLibrary, canInteract: () => ready });
+  dock.open();
+  const edit = dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 3 Shader"]')!;
+  const library = dock.section(3).querySelector<HTMLButtonElement>('[aria-label="打开图层 3 模板库"]')!;
+  act(() => {
+    if (change === 'remove') dock.paper.layers.remove(dock.paper.layers.items[2]);
+    else if (change === 'disabled') ready = false;
+  });
+  if (change === 'paper') dock.rerender(createPaper());
+  act(() => { edit.click(); library.click(); });
+  expect(onEditShader).not.toHaveBeenCalled();
+  expect(onOpenTemplateLibrary).not.toHaveBeenCalled();
+});
+
+test('同 ID Layer 替换后，当前入口显式传入新对象', () => {
+  const onEditShader = vi.fn();
+  const dock = createDock(createPaper(), { onEditShader });
+  dock.open();
+  const previous = dock.paper.layers.items[2];
+  act(() => dock.paper.replaceLayers(['layer-1', 'layer-2', 'layer-3']));
+  const replacement = dock.paper.layers.items[2];
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 3 Shader"]')!.click());
+  expect(replacement).not.toBe(previous);
+  expect(onEditShader).toHaveBeenCalledExactlyOnceWith(replacement);
+  expect(dock.paper.layers.active.id).toBe('layer-1');
 });

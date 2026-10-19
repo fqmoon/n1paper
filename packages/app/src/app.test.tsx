@@ -6,6 +6,7 @@ import { SHADER_API_VERSION } from 'n1paper';
 import { expect, test, vi } from 'vitest';
 
 import { applyShaderTemplateToActiveLayer, applyShaderTemplateWithEditor } from './app';
+import { applyShaderTemplateToTargetWithEditor } from './shader-editor/apply-shader-template';
 
 function makePaper() {
   const firstMaterial = {
@@ -154,13 +155,15 @@ test.each(['layer', 'session', 'draft', 'paper'])('cancels an overwrite if %s ch
   const target = { paperId: 'paper-1', layerId: 'layer-1' };
   let snapshot = { target, draft: 'draft', committedSource: 'source' };
   let resolve!: (confirmed: boolean) => void;
+  let current = true;
   const editor = {
     session: { getSnapshot: () => snapshot, isDirty: () => true, reset: vi.fn() }, target,
     confirmOverwrite: () => new Promise<boolean>((done) => { resolve = done; }),
-    isCurrent: () => change !== 'paper',
+    isCurrent: () => current,
   };
   const applying = applyShaderTemplateWithEditor(paper, { shaderSource: 'template', shaderApiVersion: 8 }, editor);
   expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
+  if (change === 'paper') current = false;
   if (change === 'layer') paper.layers.active = { getBrushMaterial: () => firstMaterial };
   if (change === 'session') snapshot = { ...snapshot, target: { ...target } };
   if (change === 'draft') snapshot = { ...snapshot, draft: 'new draft' };
@@ -197,4 +200,43 @@ test('does not synchronize an Editor reopened on the same target during writing'
   await expect(applying).resolves.toBe(true);
   expect(firstMaterial.setShaderSource).toHaveBeenCalledOnce();
   expect(editor.session.reset).not.toHaveBeenCalled();
+});
+
+test('explicit template target writes only the nonactive Material and ignores Active Layer changes during confirmation', async () => {
+  const { paper, firstMaterial } = makePaper();
+  const material = { ...firstMaterial, setShaderSource: vi.fn(async (_source: string) => {}), getShaderSource: vi.fn(() => 'layer 3 applied') };
+  const target = { paperId: 'paper-1', layerId: 'layer-3' };
+  const editor = makeEditor(target, true);
+  let confirm!: (accepted: boolean) => void;
+  const applying = applyShaderTemplateToTargetWithEditor({ paper, material, isCurrent: () => true }, { shaderSource: 'layer 3 template', shaderApiVersion: 3 }, {
+    ...editor, confirmOverwrite: () => new Promise<boolean>((resolve) => { confirm = resolve; }),
+  });
+  paper.layers.active = { getBrushMaterial: () => firstMaterial };
+  confirm(true);
+  await expect(applying).resolves.toBe(true);
+  expect(material.setShaderSource).toHaveBeenCalledExactlyOnceWith('layer 3 template');
+  expect(firstMaterial.setShaderSource).not.toHaveBeenCalled();
+  expect(editor.session.reset).toHaveBeenCalledWith('layer 3 applied');
+});
+
+test.each(['before', 'confirmation', 'stroke', 'compilation'] as const)('invalid explicit target stops before further work: %s', async (stage) => {
+  const { paper, firstMaterial: material } = makePaper();
+  let current = stage !== 'before';
+  const target = { paperId: 'paper-1', layerId: 'layer-3' };
+  const editor = makeEditor(target, stage === 'confirmation');
+  let confirm!: (accepted: boolean) => void;
+  let finish!: () => void;
+  if (stage === 'compilation') material.setShaderSource.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const applying = applyShaderTemplateToTargetWithEditor({ paper, material, isCurrent: () => current }, { shaderSource: 'template', shaderApiVersion: 3 }, {
+    ...editor,
+    confirmOverwrite: () => new Promise<boolean>((resolve) => { confirm = resolve; }),
+    beforeApply: () => { if (stage === 'stroke') current = false; },
+  });
+  if (stage === 'confirmation') { current = false; confirm(true); }
+  if (stage === 'compilation') { current = false; finish(); }
+  await expect(applying).resolves.toBe(false);
+  expect(material.setShaderSource).toHaveBeenCalledTimes(stage === 'compilation' ? 1 : 0);
+  expect(material.getShaderSource).not.toHaveBeenCalled();
+  expect(editor.session.reset).not.toHaveBeenCalled();
+  expect(paper.requestRender).not.toHaveBeenCalled();
 });

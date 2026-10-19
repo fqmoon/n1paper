@@ -15,12 +15,13 @@ type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
 
 const mocks = vi.hoisted(() => {
   const deviceLostListeners = new Set<(event: unknown) => void>();
+  const paperListeners = new Map<string, Set<(event: unknown) => void>>();
   const parameterDefinitions: ShaderParamDefinition[] = [];
   const parameterValues: Record<string, ShaderParamValue> = {};
   const material = {
-    getShaderApiVersion: vi.fn(() => 3 as const),
+    getShaderApiVersion: vi.fn(() => 3),
     getShaderSource: vi.fn(() => 'committed shader'),
-    setShaderSource: vi.fn(async () => undefined),
+    setShaderSource: vi.fn(async (_source: string): Promise<void> => undefined),
     getParameterDefinitions: vi.fn(() => parameterDefinitions),
     getParameterValues: vi.fn(() => parameterValues),
     setParameter: vi.fn(),
@@ -28,9 +29,10 @@ const mocks = vi.hoisted(() => {
     getShaderCompilationDiagnostics: vi.fn(() => [] as ShaderCompilationDiagnostic[]),
     getShaderParameterWarnings: () => [] as ShaderDiagnostic[],
   };
-  const makeLayer = (id: string) => ({
+  const makeLayer = (id: string, layerMaterial = material) => ({
     id,
-    getBrushMaterial: () => material,
+    enabled: true,
+    getBrushMaterial: () => layerMaterial,
   });
   const firstLayer = makeLayer('layer-1');
   const paper = {
@@ -44,9 +46,15 @@ const mocks = vi.hoisted(() => {
     setBrush: vi.fn(),
     addEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
       if (type === 'devicelost') deviceLostListeners.add(listener);
+      else {
+        const listeners = paperListeners.get(type) ?? new Set<(event: unknown) => void>();
+        listeners.add(listener);
+        paperListeners.set(type, listeners);
+      }
     }),
     removeEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
       if (type === 'devicelost') deviceLostListeners.delete(listener);
+      else paperListeners.get(type)?.delete(listener);
     }),
     emitDeviceLost: async (event: unknown) => {
       for (const listener of [...deviceLostListeners]) listener(event);
@@ -54,6 +62,9 @@ const mocks = vi.hoisted(() => {
     },
     deviceLostListenerCount: () => deviceLostListeners.size,
     clearDeviceLostListeners: () => deviceLostListeners.clear(),
+    emit: (type: 'contentchange' | 'viewchange') => {
+      for (const listener of [...(paperListeners.get(type) ?? [])]) listener({ type, source: 'local' });
+    },
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
     importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] })),
     newPaper: vi.fn(),
@@ -185,6 +196,7 @@ vi.mock('./autosave-scheduler', () => ({
   AutosaveScheduler: class AutosaveScheduler {
     saveCurrentPaper: MockSaveCurrentPaper = () => Promise.resolve('saved' as const);
     discardPending = vi.fn();
+    requestAutoSave = vi.fn();
     waitForIdle = vi.fn(async () => undefined);
     constructor(options: { saveCurrentPaper: MockSaveCurrentPaper }) {
       this.saveCurrentPaper = options.saveCurrentPaper;
@@ -237,6 +249,7 @@ afterEach(() => {
   mocks.paper.clearDeviceLostListeners();
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
   mocks.paper.layers.items = [mocks.makeLayer('layer-1')];
+  mocks.paper.layers.active = mocks.paper.layers.items[0];
 });
 
 function installBootMarkup() {
@@ -255,6 +268,7 @@ function makeStore() {
 }
 
 async function renderReadyApp(store: AppTemplateStore, openShaderEditor = true) {
+  if (!mocks.paper.layers.items.includes(mocks.paper.layers.active)) mocks.paper.layers.active = mocks.paper.layers.items[0];
   vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
   const container = document.createElement('div');
   document.body.append(container);
@@ -298,7 +312,7 @@ test('keeps a long Shader warning and its close button within the 360px Canvas',
   try {
     await page.viewport(360, 800);
     await document.fonts.ready;
-    mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map(mocks.makeLayer);
+    mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map((id) => mocks.makeLayer(id));
     // Version and fallback warnings share the same layout; use the longer message.
     mocks.paper.importPaperFile.mockResolvedValueOnce({
       shaderVersionWarnings: [
@@ -878,7 +892,7 @@ test('Shader apply refreshes Fallback diagnostics and successful recovery remove
 });
 
 test('shows all fallback Layer numbers after initial Paper load and can be dismissed until reload', async () => {
-  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3', 'layer-4'].map(mocks.makeLayer);
+  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3', 'layer-4'].map((id) => mocks.makeLayer(id));
   mocks.paper.getShaderFallbackLayers.mockReturnValue([{ id: 'layer-1' }, { id: 'layer-3' }, { id: 'layer-4' }]);
 
   await renderReadyApp(makeStore());
@@ -893,7 +907,7 @@ test('shows all fallback Layer numbers after initial Paper load and can be dismi
 });
 
 test('shows and dismisses Shader API version warnings for the loaded Paper', async () => {
-  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map(mocks.makeLayer);
+  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map((id) => mocks.makeLayer(id));
   mocks.paper.importPaperFile.mockResolvedValueOnce({
     shaderVersionWarnings: [
       { layerId: 'layer-3', fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
@@ -1519,4 +1533,188 @@ test('template overwrite confirmation stays above the library, cancels, and appl
     await Promise.resolve();
   });
   expect(mocks.material.setShaderSource).toHaveBeenCalledWith('selected shader');
+});
+
+/** Independent Materials expose accidental use of the active Layer in the full UI path. */
+function installShaderLayers() {
+  let source = 'layer 3 shader';
+  const material = {
+    ...mocks.material,
+    getShaderApiVersion: vi.fn(() => 17),
+    getShaderSource: vi.fn(() => source),
+    setShaderSource: vi.fn(async (next: string) => { source = next; }),
+    setParameter: vi.fn(),
+  };
+  const first = mocks.makeLayer('layer-1');
+  const second = mocks.makeLayer('layer-2');
+  const third = mocks.makeLayer('layer-3', material);
+  mocks.paper.layers.items = [first, second, third];
+  mocks.paper.layers.active = first;
+  return { first, second, third, material };
+}
+
+function shaderTemplateStore(shaderApiVersion = 17) {
+  const store = makeStore();
+  const template = { uuid: 'layer-shader-template', name: '图层测试模板', shaderSource: 'template for layer 3', shaderApiVersion, source: 'user' as const };
+  store.listTemplates.mockReturnValue([template] as never);
+  store.initialize.mockResolvedValue([template] as never);
+  return { store, template };
+}
+
+function openLayerShaderAction(kind: 'editor' | 'library') {
+  if (!document.querySelector('.layer-sidebar')) act(() => document.querySelector<HTMLButtonElement>('[aria-label="打开图层侧栏"]')!.click());
+  const label = kind === 'editor' ? '编辑图层 3 Shader' : '打开图层 3 模板库';
+  const button = document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  act(() => { button.focus(); button.click(); });
+  return button;
+}
+
+async function applyLayerTestTemplate(inspectMenu?: () => void) {
+  const button = document.querySelector<HTMLButtonElement>('[data-template-uuid="layer-shader-template"]')!;
+  act(() => button.click());
+  inspectMenu?.();
+  await act(async () => {
+    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === '应用')!.click();
+    await Promise.resolve();
+  });
+}
+
+function applyEditorDraft() {
+  act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-actions"] button')).find((button) => button.textContent === '应用')!.click());
+}
+
+test('Layer 1 激活时直接编辑 Layer 3，切换 Active 后仍只应用到 Layer 3 并恢复入口焦点', async () => {
+  const { first, second, third, material } = installShaderLayers();
+  await renderReadyApp(makeStore(), false);
+  const trigger = openLayerShaderAction('editor');
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('layer 3 shader');
+  expect(mocks.paper.layers.active).toBe(first);
+  changeEditorDraft('edited layer 3');
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 1 Shader"]')!.click());
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('edited layer 3');
+  act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });
+  applyEditorDraft();
+  await vi.waitFor(() => expect(material.setShaderSource).toHaveBeenCalledWith('edited layer 3'));
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-status"]')?.textContent ?? document.querySelector('[data-slot="shader-editor-footer"]')?.textContent).toContain('已应用'));
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+  expect(mocks.paper.layers.active).toBe(second);
+  expect(mocks.paper.layers.items[2]).toBe(third);
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(document.querySelector('.layer-sidebar')).not.toBeNull();
+});
+
+test.each([17, 3])('非激活 Layer 的模板版本警告和异步应用都使用打开时的 Material：v%s', async (version) => {
+  const { first, second, material } = installShaderLayers();
+  const { store } = shaderTemplateStore(version);
+  let finish!: () => void;
+  material.setShaderSource.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  await renderReadyApp(store, false);
+  const trigger = openLayerShaderAction('library');
+  expect(mocks.paper.layers.active).toBe(first);
+  await applyLayerTestTemplate(() => {
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.textContent?.includes('模板版本不兼容')).toBe(version !== 17);
+  });
+  expect(material.setShaderSource).toHaveBeenCalledWith('template for layer 3');
+  act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });
+  await act(async () => finish());
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+  expect(mocks.paper.layers.active).toBe(second);
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!.click());
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+test('从非激活 Layer Editor 打开模板库，切换 Active 不取消覆盖确认且同步当前 Editor', async () => {
+  const { first, second, material } = installShaderLayers();
+  const { store } = shaderTemplateStore();
+  await renderReadyApp(store, false);
+  openLayerShaderAction('editor');
+  changeEditorDraft('unapplied layer 3 draft');
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!.click());
+  expect(mocks.paper.layers.active).toBe(first);
+  await applyLayerTestTemplate();
+  expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+  expect(material.setShaderSource).not.toHaveBeenCalled();
+  act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!.click());
+  expect(material.setShaderSource).toHaveBeenCalledWith('template for layer 3');
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('template for layer 3');
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+  expect(mocks.paper.layers.active).toBe(second);
+});
+
+test.each(['remove', 'replace', 'paper', 'failed'] as const)('覆盖确认期间目标失效时关闭旧弹窗并阻止旧操作：%s', async (change) => {
+  const { first, third, material } = installShaderLayers();
+  const { store } = shaderTemplateStore();
+  await renderReadyApp(store, false);
+  openLayerShaderAction('editor');
+  changeEditorDraft('pending layer 3 draft');
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="shader-template-library-trigger"]')!.click());
+  await applyLayerTestTemplate();
+  const confirmation = document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!;
+  expect(confirmation).not.toBeNull();
+  act(() => {
+    if (change === 'remove') mocks.paper.layers.items = mocks.paper.layers.items.filter((layer) => layer !== third);
+    else if (change === 'replace') mocks.paper.layers.items[2] = mocks.makeLayer(third.id, material);
+    else if (change === 'paper') {
+      const currentPaper = vi.mocked(Sidebar).mock.calls.at(-1)![0].currentPaper;
+      currentPaper.beginTransition();
+      currentPaper.bind('paper-2');
+    } else document.querySelector<HTMLButtonElement>('[data-testid="paper-failed"]')!.click();
+    mocks.paper.emit('contentchange');
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
+  act(() => confirmation.click());
+  expect(material.setShaderSource).not.toHaveBeenCalled();
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+  expect(mocks.paper.layers.active).toBe(first);
+});
+
+test.each(['editor', 'library'] as const)('编译期间用同 ID、同 Material 的新 Layer 替换目标后，不渲染或提交旧结果：%s', async (kind) => {
+  const { first, third, material } = installShaderLayers();
+  const { store } = shaderTemplateStore();
+  let finish!: () => void;
+  material.setShaderSource.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  await renderReadyApp(store, false);
+  openLayerShaderAction(kind);
+  if (kind === 'editor') {
+    changeEditorDraft('pending compilation');
+    applyEditorDraft();
+  } else await applyLayerTestTemplate();
+  expect(material.setShaderSource).toHaveBeenCalledOnce();
+  const rendersBefore = mocks.paper.requestRender.mock.calls.length;
+  act(() => {
+    mocks.paper.layers.items[2] = mocks.makeLayer(third.id, material);
+    mocks.paper.emit('contentchange');
+  });
+  await act(async () => finish());
+  expect(mocks.paper.requestRender).toHaveBeenCalledTimes(rendersBefore);
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+  expect(mocks.paper.layers.active).toBe(first);
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull();
+});
+
+test.each(['editor', 'library'] as const)('切换 Paper 即使复用 Paper/Layer/Material 对象，旧异步结果也不能影响新会话：%s', async (kind) => {
+  const { material } = installShaderLayers();
+  const { store } = shaderTemplateStore();
+  let finish!: () => void;
+  material.setShaderSource.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  await renderReadyApp(store, false);
+  openLayerShaderAction(kind);
+  if (kind === 'editor') {
+    changeEditorDraft('old Paper pending shader');
+    applyEditorDraft();
+  } else await applyLayerTestTemplate();
+  const currentPaper = vi.mocked(Sidebar).mock.calls.at(-1)![0].currentPaper;
+  act(() => { currentPaper.beginTransition(); currentPaper.bind('paper-2'); });
+  expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull();
+  openLayerShaderAction('editor');
+  changeEditorDraft('new Paper draft');
+  const rendersBefore = mocks.paper.requestRender.mock.calls.length;
+  await act(async () => finish());
+  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('new Paper draft');
+  expect(mocks.paper.requestRender).toHaveBeenCalledTimes(rendersBefore);
+  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
 });

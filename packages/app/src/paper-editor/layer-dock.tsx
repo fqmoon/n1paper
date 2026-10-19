@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/button/Button';
 
-import type { LayerStripPaper } from '../toolbar/contracts';
+import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 import { LayerRail } from '../toolbar/layer-rail';
 import { useLayerActions } from '../toolbar/use-layer-actions';
 import { LayerSidebar } from './layer-sidebar';
@@ -20,6 +20,8 @@ export interface LayerDockProps {
   onBeforeLayerMutation(): void;
   onBeforeMaterialMutation(): void;
   onLayerError?(message: string): void;
+  onEditShader?(layer: LayerStripLayer): void;
+  onOpenTemplateLibrary?(layer: LayerStripLayer): void;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface LayerDockProps {
 export function LayerDock({
   canvas, paper, canInteract,
   railPopoverOpen, onRailPopoverOpenChange,
-  onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError,
+  onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError, onEditShader, onOpenTemplateLibrary,
 }: LayerDockProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsedLayerIds, setCollapsedLayerIds] = useState<ReadonlySet<string>>(() => new Set<string>());
@@ -120,6 +122,8 @@ export function LayerDock({
         onExpandAll={() => setCollapsedLayerIds(new Set<string>())}
         onCollapseAll={() => setCollapsedLayerIds(new Set(paper.layers.items.map((layer) => layer.id)))}
         onBeforeMaterialMutation={onBeforeMaterialMutation}
+        onEditShader={onEditShader}
+        onOpenTemplateLibrary={onOpenTemplateLibrary}
       />
       : <LayerRail
         docked

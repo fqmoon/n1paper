@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Link2, LoaderCircle, Plus, Trash2, Unlink2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, LibraryBig, Link2, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
@@ -92,6 +92,8 @@ interface LayerSectionProps {
   onActivate(): void;
   onToggleCollapsed(): void;
   onBeforeMaterialMutation(): void;
+  onEditShader?(layer: LayerStripLayer): void;
+  onOpenTemplateLibrary?(layer: LayerStripLayer): void;
 }
 
 /**
@@ -100,7 +102,7 @@ interface LayerSectionProps {
  */
 export function LayerSection({
   paper, layer, number, active, enabled, collapsed, actions,
-  canInteract, onActivate, onToggleCollapsed, onBeforeMaterialMutation,
+  canInteract, onActivate, onToggleCollapsed, onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSectionProps) {
   const { material, definitions, values, revision } = useLayerMaterial(paper, layer);
   const [error, setError] = useState('');
@@ -224,6 +226,19 @@ export function LayerSection({
           onClick={() => { if (canDelete) setConfirmation({ paper, layer }); }}
         ><Trash2 aria-hidden="true" /></Button>
       </div>
+      <div className="layer-section-shader-header">
+        <span>渲染效果</span>
+        <div className="layer-section-shader-actions">
+          <Button variant="outline" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
+            disabled={pending || !canInteract()}
+            onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
+          ><LibraryBig aria-hidden="true" />模板</Button>
+          <Button variant="outline" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
+            disabled={pending || !canInteract()}
+            onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
+          ><SquarePenIcon aria-hidden="true" />编辑</Button>
+        </div>
+      </div>
       <ShaderParamsPanel
         key={revision}
         definitions={definitions}
@@ -262,6 +277,8 @@ export interface LayerSidebarProps {
   onExpandAll(): void;
   onCollapseAll(): void;
   onBeforeMaterialMutation(): void;
+  onEditShader?(layer: LayerStripLayer): void;
+  onOpenTemplateLibrary?(layer: LayerStripLayer): void;
 }
 
 /**
@@ -271,7 +288,7 @@ export interface LayerSidebarProps {
 export function LayerSidebar({
   id, paper, actions, collapsedLayerIds, canInteract,
   onToggleCollapsed, onExpandAll, onCollapseAll,
-  onBeforeMaterialMutation,
+  onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSidebarProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealLayerRef = useRef<LayerStripLayer | null>(null);
@@ -343,6 +360,8 @@ export function LayerSidebar({
         onActivate={() => actions.activate(layer)}
         onToggleCollapsed={() => onToggleCollapsed(layer.id)}
         onBeforeMaterialMutation={onBeforeMaterialMutation}
+        onEditShader={onEditShader}
+        onOpenTemplateLibrary={onOpenTemplateLibrary}
       />)}
       <Button
         type="button"

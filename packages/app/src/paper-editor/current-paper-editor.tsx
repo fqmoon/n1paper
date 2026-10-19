@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { memo, useCallback, useEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
 import type { BrushMaterial, N1Paper, PaperImportResult, PaperShaderVersionWarning } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import type { WorkspaceSession } from '../paper-workspace/workspace-session';
@@ -13,15 +13,17 @@ import { PaperStatusPanel } from '../paper-status-panel';
 import { ShaderEditorSessionWindow } from '../shader-editor/shader-editor-window';
 import type { ShaderTarget } from '../shader-editor/contracts';
 import { useShaderEditorSession, type ShaderEditorSession, type ShaderTemplateSnapshot } from '../shader-editor/shader-editor-session';
-import { applyShaderTemplateWithEditor, hasSameShaderTarget } from '../shader-editor/apply-shader-template';
+import { applyShaderTemplateToTargetWithEditor, hasSameShaderTarget } from '../shader-editor/apply-shader-template';
 import type { AppTemplateStore } from '../templates/app-template-store';
 import { SaveAsTemplateDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from '../template-library';
+import type { LayerStripLayer } from '../toolbar/contracts';
 import { PaperDrawingRegion } from './paper-drawing-region';
 
 interface ShaderEditBinding {
-  target: ShaderTarget;
-  paper: N1Paper;
-  material: BrushMaterial;
+  readonly target: ShaderTarget;
+  readonly paper: N1Paper;
+  readonly material: BrushMaterial;
+  readonly layer: N1Paper['layers']['active'];
 }
 
 interface DisplayedShaderVersionWarning extends PaperShaderVersionWarning {
@@ -84,6 +86,8 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const [shaderVersionWarnings, setShaderVersionWarnings] = useState<readonly DisplayedShaderVersionWarning[]>([]);
   const [shaderVersionWarningVisible, setShaderVersionWarningVisible] = useState(false);
   const shaderBindingRef = useRef<ShaderEditBinding | null>(null);
+  const templateBindingRef = useRef<ShaderEditBinding | null>(null);
+  const shaderEditorFocusRef = useRef<HTMLElement | null>(null);
   const pendingTemplateSnapshotRef = useRef<ShaderTemplateSnapshot | null>(null);
   const templateInitializationRef = useRef<Promise<void> | null>(null);
   const templateLibraryFocusRef = useRef<HTMLElement | null>(null);
@@ -122,13 +126,39 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     setShaderVersionWarningVisible(warnings.length > 0);
   }, [paper, loadedPaper, deviceLost]);
 
+  // Async callbacks consult the latest document context, including transitions
+  // that reuse the same runtime Paper for a different persisted document.
+  const contextRef = useRef<{ paper: N1Paper | null; workspaceSession: WorkspaceSession | null; ready(): boolean } | null>(null);
+  useLayoutEffect(() => {
+    contextRef.current = { paper, workspaceSession, ready: () => paperLoadState === 'ready' && !deviceLost && isPaperReady() };
+    return () => { contextRef.current = null; };
+  }, [paper, workspaceSession, paperLoadState, deviceLost, isPaperReady]);
+
+  const bindingIsCurrent = useCallback((binding: ShaderEditBinding | null): binding is ShaderEditBinding => {
+    const context = contextRef.current;
+    if (!binding || !context || !context.ready() || context.paper !== binding.paper
+      || context.workspaceSession?.currentPaper.currentPaperId !== binding.target.paperId) return false;
+    try {
+      return binding.paper.layers.items.includes(binding.layer) && binding.layer.getBrushMaterial() === binding.material;
+    } catch { return false; }
+  }, []);
+
+  const captureBinding = useCallback((requestedLayer: LayerStripLayer): ShaderEditBinding | null => {
+    const layer = paper?.layers.items.find((candidate) => candidate === requestedLayer);
+    const paperId = workspaceSession?.currentPaper.currentPaperId;
+    if (!paper || !layer || !paperId || !isPaperReady()) return null;
+    const binding = { target: { paperId, layerId: layer.id }, paper, layer, material: layer.getBrushMaterial() };
+    return bindingIsCurrent(binding) ? binding : null;
+  }, [paper, workspaceSession, isPaperReady, bindingIsCurrent]);
+
   const applyShaderSource = async (source: string, target: ShaderTarget) => {
-    if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
     const binding = shaderBindingRef.current;
-    if (!binding || binding.target.paperId !== target.paperId || binding.target.layerId !== target.layerId) {
-      throw new Error('Shader Editor session target is no longer available');
-    }
+    const isCurrent = () => bindingIsCurrent(binding) && shaderBindingRef.current === binding && binding.target === target;
+    if (!isCurrent() || !binding) throw new Error('Shader Editor session target is no longer available');
+    inputRef.current?.endActiveStroke();
+    if (!isCurrent()) throw new Error('Shader Editor session target is no longer available');
     await binding.material.setShaderSource(source);
+    if (!isCurrent()) throw new Error('Shader Editor session target is no longer available');
     binding.paper.requestRender();
   };
   const { session: shaderSession, target: shaderTarget } = useShaderEditorSession({ onApply: applyShaderSource }, suppliedShaderSession);
@@ -136,17 +166,18 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     kind: 'overwrite' | 'discard';
     snapshot: ReturnType<typeof shaderSession.getSnapshot>;
     binding: ShaderEditBinding | null;
+    libraryBinding?: ShaderEditBinding;
     resolve?: (confirmed: boolean) => void;
   } | null>(null);
 
   const shaderConfirmationIsCurrent = () => shaderConfirmation !== null
     && shaderConfirmation.snapshot === shaderSession.getSnapshot()
     && shaderConfirmation.binding === shaderBindingRef.current
-    && shaderConfirmation.binding?.paper === paper
-    && shaderConfirmation.snapshot.target?.paperId === workspaceSession?.currentPaper.currentPaperId
-    && isPaperReady()
+    && bindingIsCurrent(shaderConfirmation.binding)
     && (shaderConfirmation.kind !== 'overwrite' || (templateLibraryOpen
-      && paper?.layers.active.id === shaderConfirmation.snapshot.target?.layerId));
+      && shaderConfirmation.libraryBinding === templateBindingRef.current
+      && bindingIsCurrent(shaderConfirmation.libraryBinding ?? null)
+      && hasSameShaderTarget(shaderConfirmation.binding.target, shaderConfirmation.libraryBinding?.target ?? null)));
 
   useEffect(() => () => { shaderConfirmation?.resolve?.(false); }, [shaderConfirmation]);
   useEffect(() => {
@@ -161,20 +192,48 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     return shaderSession.subscribe(invalidate);
   });
 
+  useLayoutEffect(() => {
+    const invalidate = () => {
+      if (shaderBindingRef.current && (!bindingIsCurrent(shaderBindingRef.current) || !shaderSession.getTarget())) {
+        shaderBindingRef.current = null;
+        if (shaderSession.getTarget()) shaderSession.discard();
+        pendingTemplateSnapshotRef.current = null;
+        activeCarriersRef.current.saveAs = null;
+        setSaveTemplateDialogOpen(false);
+      }
+      if (templateBindingRef.current && !bindingIsCurrent(templateBindingRef.current)) {
+        templateBindingRef.current = null;
+        activeCarriersRef.current.library = null;
+        setTemplateLibraryOpen(false);
+      }
+    };
+    invalidate();
+    paper?.addEventListener('contentchange', invalidate);
+    paper?.addEventListener('viewchange', invalidate);
+    const unsubscribePaper = workspaceSession?.currentPaper.subscribe(invalidate);
+    const unsubscribeShader = shaderSession.subscribe(invalidate);
+    return () => {
+      paper?.removeEventListener('contentchange', invalidate);
+      paper?.removeEventListener('viewchange', invalidate);
+      unsubscribePaper?.();
+      unsubscribeShader();
+    };
+  }, [paper, workspaceSession, paperLoadState, deviceLost, shaderSession, bindingIsCurrent]);
+
+  useLayoutEffect(() => () => {
+    shaderBindingRef.current = null;
+    templateBindingRef.current = null;
+    activeCarriersRef.current = { library: null, saveAs: null };
+    shaderSession.discard();
+  }, [shaderSession]);
+
   useEffect(() => {
     if (paperLoadState !== 'failed') return;
-    shaderSession.discard();
-    shaderBindingRef.current = null;
-    pendingTemplateSnapshotRef.current = null;
-    activeCarriersRef.current.library = null;
-    activeCarriersRef.current.saveAs = null;
-    setTemplateLibraryOpen(false);
-    setSaveTemplateDialogOpen(false);
     setShaderFallbackLayerNumbers([]);
     setShaderFallbackWarningVisible(false);
     setShaderVersionWarnings([]);
     setShaderVersionWarningVisible(false);
-  }, [paperLoadState, shaderSession]);
+  }, [paperLoadState]);
 
   const finishShaderConfirmation = (confirmed: boolean) => {
     if (!shaderConfirmation) return;
@@ -182,51 +241,51 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     shaderConfirmation.resolve?.(confirmed && current);
     setShaderConfirmation(null);
     if (confirmed && current && shaderConfirmation.kind === 'discard') {
-      shaderSession.discard();
       shaderBindingRef.current = null;
+      shaderSession.discard();
     }
   };
 
   const brushTrigger = useCallback(() => document.querySelector<HTMLButtonElement>('[aria-label="画笔"]'), []);
-  const openTemplateLibrary = useCallback(() => {
-    if (!isPaperReady()) return;
+  const layerDialogFallback = useCallback(() => document.querySelector<HTMLElement>('.layer-dock-toggle') ?? brushTrigger(), [brushTrigger]);
+  const openTemplateLibrary = useCallback((layer: LayerStripLayer) => {
+    const binding = captureBinding(layer);
+    if (!binding || templateBindingRef.current) return;
+    templateBindingRef.current = binding;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     templateLibraryFocusRef.current = origin?.closest('[data-slot="layer-params-popover"]') ? brushTrigger() : origin;
     activeCarriersRef.current.library = {};
     setTemplateLibraryOpen(true);
-  }, [isPaperReady, brushTrigger]);
+  }, [captureBinding, brushTrigger]);
 
   const refreshTemplates = () => setTemplates(templateStore.listTemplates());
   const reportTemplateError = (caught: unknown) => setError(describeError(caught));
+  const libraryBinding = templateBindingRef.current;
+  const libraryCarrier = activeCarriersRef.current.library;
   const applyTemplate = async (template: LibraryShaderTemplate): Promise<ShaderTemplateApplyResult> => {
-    setError('');
-    const carrier = activeCarriersRef.current.library;
+    const carrier = libraryCarrier;
+    const binding = libraryBinding;
     try {
-      if (!isPaperReady()) throw new Error('当前 Paper 无法加载，请切换或新建');
-      const currentPaper = paper;
-      if (!currentPaper) throw new Error('A Paper is required to apply a shader template');
-      const activeLayer = currentPaper.layers.active;
-      if (!activeLayer) throw new Error('An active Layer is required to apply a shader template');
-      const activeMaterial = activeLayer.getBrushMaterial();
-      const paperId = workspaceSession?.currentPaper.currentPaperId;
-      const activeTarget = paperId != null ? { paperId, layerId: activeLayer.id } : null;
-      const applied = await applyShaderTemplateWithEditor(currentPaper, template, {
+      if (!bindingIsCurrent(binding) || templateBindingRef.current !== binding
+        || activeCarriersRef.current.library !== carrier) throw new Error('模板库的目标图层已失效');
+      setError('');
+      const isCurrent = () => bindingIsCurrent(binding) && templateBindingRef.current === binding
+        && activeCarriersRef.current.library === carrier;
+      const applied = await applyShaderTemplateToTargetWithEditor({ ...binding, isCurrent }, template, {
         session: shaderSession,
         beforeApply: () => inputRef.current?.endActiveStroke(),
-        target: activeTarget,
+        target: binding.target,
         confirmOverwrite: () => new Promise<boolean>((resolve) => {
           shaderConfirmationFocusRef.current = document.querySelector<HTMLElement>(`[data-template-uuid="${CSS.escape(template.uuid)}"]`);
-          setShaderConfirmation({ kind: 'overwrite', snapshot: shaderSession.getSnapshot(), binding: shaderBindingRef.current, resolve });
+          setShaderConfirmation({ kind: 'overwrite', snapshot: shaderSession.getSnapshot(), binding: shaderBindingRef.current, libraryBinding: binding, resolve });
         }),
-        isCurrent: () => isPaperReady()
-          && workspaceSession?.currentPaper.currentPaperId === paperId
-          && currentPaper.layers.active === activeLayer && activeLayer.getBrushMaterial() === activeMaterial,
+        isCurrent,
       });
-      return { usingFallbackPipeline: applied && activeMaterial.isUsingFallbackPipeline() };
+      return { usingFallbackPipeline: applied && isCurrent() && binding.material.isUsingFallbackPipeline() };
     } catch (caught) {
       // The library owns the failure while that session is still open; once it is
       // gone (or was reopened) the area-level message is the only remaining carrier.
-      if (!carriesTemplateFailureLocally('library', carrier)) reportTemplateError(caught);
+      if (bindingIsCurrent(binding) && !carriesTemplateFailureLocally('library', carrier)) reportTemplateError(caught);
       throw caught;
     }
   };
@@ -262,10 +321,10 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     setSaveTemplateDialogOpen(true);
   };
   const templateWarning = (template: LibraryShaderTemplate) => {
-    const activeLayer = paper?.layers.active;
-    if (!activeLayer) return undefined;
+    const binding = libraryBinding;
+    if (!bindingIsCurrent(binding)) return undefined;
     try {
-      return activeLayer.getBrushMaterial().getShaderApiVersion() === template.shaderApiVersion ? undefined : '模板版本不兼容，可能存在风险。';
+      return binding.material.getShaderApiVersion() === template.shaderApiVersion ? undefined : '模板版本不兼容，可能存在风险。';
     } catch { return undefined; }
   };
 
@@ -284,18 +343,16 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     return () => { disposed = true; };
   }, [templateStore]);
 
-  const openShaderWindow = useCallback(() => {
-    if (!isPaperReady() || shaderSession.getTarget()) return;
-    const activeLayer = paper?.layers.active;
-    const paperId = workspaceSession?.currentPaper.currentPaperId;
-    if (!paper || !workspaceSession || !activeLayer || !paperId) return;
-    const material = activeLayer.getBrushMaterial();
-    const committedSource = material.getShaderSource();
-    const target = { paperId, layerId: activeLayer.id };
-    // Publish the Material binding before synchronous session notifications.
-    shaderBindingRef.current = { target, paper, material };
-    if (!shaderSession.open(target, committedSource)) shaderBindingRef.current = null;
-  }, [isPaperReady, shaderSession, paper, workspaceSession]);
+  const openShaderWindow = useCallback((layer: LayerStripLayer) => {
+    if (shaderSession.getTarget()) return;
+    const binding = captureBinding(layer);
+    if (!binding) return;
+    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    shaderEditorFocusRef.current = origin?.closest('[data-slot="layer-params-popover"]') ? brushTrigger() : origin;
+    // Publish the full binding before synchronous session notifications.
+    shaderBindingRef.current = binding;
+    if (!shaderSession.open(binding.target, binding.material.getShaderSource())) shaderBindingRef.current = null;
+  }, [captureBinding, shaderSession, brushTrigger]);
   const requestShaderClose = () => {
     if (saveTemplateDialogOpen || templateLibraryOpen || shaderConfirmation) return false;
     if (shaderSession.isDirty()) {
@@ -307,7 +364,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     if (closed) shaderBindingRef.current = null;
     return closed;
   };
-  const shaderMaterial = shaderTarget !== null && shaderBindingRef.current !== null && hasSameShaderTarget(shaderTarget, shaderBindingRef.current.target)
+  const shaderMaterial = shaderTarget !== null && shaderBindingRef.current?.paper === paper && bindingIsCurrent(shaderBindingRef.current) && hasSameShaderTarget(shaderTarget, shaderBindingRef.current.target)
     ? shaderBindingRef.current.material : null;
 
   return <>
@@ -351,19 +408,23 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
       resolutionScale={resolutionScale}
       wasmUrl={wasmUrl}
       open={templateLibraryOpen}
-      finalFocus={() => templateLibraryFocusRef.current?.isConnected ? templateLibraryFocusRef.current : brushTrigger()}
+      finalFocus={() => templateLibraryFocusRef.current?.isConnected ? templateLibraryFocusRef.current : layerDialogFallback()}
       onOpenChange={(open) => {
         if (open) return;
         activeCarriersRef.current.library = null;
+        templateBindingRef.current = null;
         setTemplateLibraryOpen(false);
       }}
       templates={templates} templateWarning={templateWarning} onApply={applyTemplate}
       onRenameTemplate={renameTemplate} onDeleteTemplate={deleteTemplate}
     />}
     {paperLoadState === 'ready' && !deviceLost && shaderTarget && <ShaderEditorSessionWindow
-      session={shaderSession} finalFocus={brushTrigger} material={shaderMaterial}
-      paper={paper} canInteract={isPaperReady} onBeforeParameterMutation={() => inputRef.current?.endActiveStroke()}
-      onRequestClose={requestShaderClose} onOpenTemplateLibrary={openTemplateLibrary} onSaveTemplate={saveDraftAsTemplate}
+      session={shaderSession} finalFocus={() => shaderEditorFocusRef.current?.isConnected ? shaderEditorFocusRef.current : layerDialogFallback()} material={shaderMaterial}
+      paper={shaderBindingRef.current?.paper ?? null} canInteract={() => bindingIsCurrent(shaderBindingRef.current)} onBeforeParameterMutation={() => inputRef.current?.endActiveStroke()}
+      onRequestClose={requestShaderClose} onOpenTemplateLibrary={() => {
+        const binding = shaderBindingRef.current;
+        if (bindingIsCurrent(binding)) openTemplateLibrary(binding.layer);
+      }} onSaveTemplate={saveDraftAsTemplate}
     />}
     {paperLoadState === 'ready' && !deviceLost && saveTemplateDialogOpen && <SaveAsTemplateDialog
       open defaultName={saveTemplateDefaultName}
@@ -377,7 +438,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
       onCreateTemplate={createTemplateFromSnapshot}
     />}
     <AlertDialog open={shaderConfirmation !== null} onOpenChange={(open) => { if (!open) finishShaderConfirmation(false); }}>
-      <AlertDialogContent finalFocus={() => shaderConfirmationFocusRef.current?.isConnected ? shaderConfirmationFocusRef.current : document.querySelector<HTMLElement>('[aria-pressed="true"][aria-label^="图层 "]')}>
+      <AlertDialogContent finalFocus={() => shaderConfirmationFocusRef.current?.isConnected ? shaderConfirmationFocusRef.current : layerDialogFallback()}>
         <AlertDialogHeader>
           <AlertDialogTitle>{shaderConfirmation?.kind === 'overwrite' ? '覆盖未应用的 Shader 更改？' : '丢弃未应用的 Shader 更改？'}</AlertDialogTitle>
           <AlertDialogDescription>{shaderConfirmation?.kind === 'overwrite' ? '应用模板将覆盖当前 Shader Editor 的未应用更改。' : '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。'}</AlertDialogDescription>
