@@ -357,6 +357,7 @@ test.each(['draw', 'erase'] as const)('cancels %s and changes to two-pointer pan
 
 test.each(['draw', 'erase'] as const)('uses Space plus left mouse dragging with %s selected and updates the cursor', (tool) => {
   activeTool = tool;
+  expect(canvas.style.cursor).toBe('crosshair');
   window.dispatchEvent(event('keydown', { code: 'Space' }));
   expect(canvas.style.cursor).toBe('grab');
 
@@ -370,7 +371,7 @@ test.each(['draw', 'erase'] as const)('uses Space plus left mouse dragging with 
   canvas.dispatchEvent(event('pointerup'));
   expect(paper.addStrokePoint).not.toHaveBeenCalled();
   window.dispatchEvent(event('keyup', { code: 'Space' }));
-  expect(canvas.style.cursor).toBe('default');
+  expect(canvas.style.cursor).toBe('crosshair');
 });
 
 test('maps mouse buttons to drawing, temporary erasing, and panning', () => {

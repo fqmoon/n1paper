@@ -220,7 +220,7 @@ export class InteractionMachine {
   _updateCursor() {
     if (this._state === 'dragging-one' || this._state === 'dragging-two') this._setCursor('grabbing');
     else if (this._state === 'none' && this._spacePressed) this._setCursor('grab');
-    else this._setCursor('default');
+    else this._setCursor('crosshair');
   }
 
   reset() {
