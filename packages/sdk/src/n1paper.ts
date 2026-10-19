@@ -443,11 +443,13 @@ export class N1Paper {
       layer: Layer,
       getEnabled: () => boolean,
       setEnabled: (enabled: boolean) => void,
+      clear: () => boolean,
     ) => PaperLayer;
     const layer = new Constructor(
       id, state, runtimeLayer,
       () => this._layerManager.isEnabled(id),
       (enabled) => this._setLayerEnabled(layer, enabled),
+      (): boolean => this._clearLayer(layer),
     );
     this._paperLayerStates.set(id, state);
     return layer;
@@ -691,6 +693,22 @@ export class N1Paper {
     this._dispatchEvent('contentchange', 'layerenabled');
   }
 
+  /**
+   * Owns the state checks and effects behind PaperLayer.clear. The handle may name
+   * an inactive or disabled Layer; only content that actually changed is invalidated
+   * and reported through contentchange 'clear'.
+   */
+  private _clearLayer(layer: PaperLayer): boolean {
+    this._assertIdle();
+    const id = this._requireCurrentPaperLayer(layer);
+    const runtime = this._layerManager.entries.find((entry) => entry.id === id)!.layer;
+    const changed = runtime.clear();
+    if (changed) this._invalidateLayer(runtime);
+    this.requestRender();
+    if (changed) this._dispatchEvent('contentchange', 'clear');
+    return Boolean(changed);
+  }
+
   private _addLayer(index = this._layerManager.layers.length): PaperLayer {
     this._assertIdle();
     const previousActiveIndex = this._layerManager.activeIndex;
@@ -905,7 +923,6 @@ export class N1Paper {
 
   undo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.undo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'undo'); return Boolean(changed); }
   redo() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.redo(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'redo'); return Boolean(changed); }
-  clearLayer() { this._assertIdle(); const layer = this._activeRuntimeLayer(); const changed = layer.clear(); if (changed) this._invalidateLayer(layer); this.requestRender(); if (changed) this._dispatchEvent('contentchange', 'clear'); return Boolean(changed); }
 
   /** Whether the active Layer's committed history contains an Undo step, regardless of an active gesture. */
   get canUndo(): boolean { return this._activeRuntimeLayer().canUndo; }

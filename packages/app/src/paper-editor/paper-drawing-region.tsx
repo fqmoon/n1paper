@@ -56,7 +56,7 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       eraserPopoverOpen={openToolPopover === 'eraser'}
       onEraserPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'eraser' : current === 'eraser' ? null : current)}
       onBeforeLayerMutation={endActiveStroke}
-      onClearLayer={() => { paper?.clearLayer(); }}
+      onClearLayer={() => { paper?.layers.active.clear(); }}
       layerParamsPopoverOpen={openToolPopover === 'layer-params'}
       onLayerParamsPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer-params' : current === 'layer-params' ? null : current)}
       onEditShader={() => { if (paper) onEditShader(paper.layers.active); }}

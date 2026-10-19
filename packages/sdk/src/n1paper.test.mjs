@@ -370,7 +370,8 @@ for (const kind of ['new', 'import']) {
     for (const mutate of [
       () => paper.beginStroke({ x: 0.5, y: 0.5, radius: 0.01 }),
       () => paper.beginStroke({ x: 0.5, y: 0.5, radius: 0.01 }, 'erase'),
-      () => paper.undo(), () => paper.redo(), () => paper.clearLayer(),
+      () => bottom.clear(), () => top.clear(),
+      () => paper.undo(), () => paper.redo(),
       () => paper.pan(1, 1), () => paper.zoomAt(2, 0.5, 0.5), () => paper.setViewLinked(false),
       () => paper.layers.add(), () => paper.layers.remove(top), () => paper.layers.move(top, 0),
       () => paper.layers.activate(top), () => bottom.setEnabled(false),
@@ -1062,7 +1063,7 @@ test('N1Paper 空擦除期间拒绝集合修改、replacement、历史、视图�
       () => paper.layers.add(), () => paper.layers.remove(second),
       () => paper.layers.move(second, 0), () => paper.layers.activate(second),
       () => first.setEnabled(false), () => paper.newPaper(),
-      () => paper.undo(), () => paper.redo(), () => paper.clearLayer(),
+      () => first.clear(), () => paper.undo(), () => paper.redo(),
       () => paper.pan(1, 1), () => paper.zoomAt(2, 0.5, 0.5),
       () => paper.setViewLinked(false), () => paper.exportPaperFile(),
     ]) expect(operation).toThrow(blocked);
@@ -2285,6 +2286,7 @@ test('canUndo / canRedo 查询活动层已提交历史，不受进行中的笔�
 test('timeline 的 undo / redo / clear 仅在有效变化时失效活动层', () => {
   const { paper } = editor(3);
   paper.layers.activate(paper.layers.items[2]);
+  const active = paper.layers.active;
   const layer = paper._layerManager.activeLayer;
   layer.undo = vi.fn(() => false);
   layer.redo = vi.fn(() => true);
@@ -2295,8 +2297,133 @@ test('timeline 的 undo / redo / clear 仅在有效变化时失效活动层', ()
   expect(paper.redo()).toBe(true);
   expect(paper._compositor.contentDirtyFrom).toBe(2);
   paper._compositor.contentDirtyFrom = null;
-  expect(paper.clearLayer()).toBe(true);
+  expect(active.clear()).toBe(true);
   expect(paper._compositor.contentDirtyFrom).toBe(2);
+});
+
+test('PaperLayer.clear 清空非活动 Layer，不切换激活层并按目标层失效', () => {
+  const { paper } = editor(3);
+  const [first, second, third] = paper.layers.items;
+  paper.layers.activate(third);
+  const runtimes = paper._layerManager.layers;
+  runtimes.forEach((layer) => { layer.clear = vi.fn(() => false); });
+  runtimes[0].clear.mockReturnValue(true);
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.source));
+  paper.requestRender = vi.fn();
+  paper._compositor.contentDirtyFrom = null;
+
+  expect(first.clear()).toBe(true);
+  expect(runtimes[0].clear).toHaveBeenCalledOnce();
+  expect(runtimes[1].clear).not.toHaveBeenCalled();
+  expect(runtimes[2].clear).not.toHaveBeenCalled();
+  expect(paper.layers.active).toBe(third);
+  expect(paper._layerManager.activeId).toBe('third');
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(events).toEqual(['clear']);
+  expect(paper.requestRender).toHaveBeenCalledOnce();
+
+  // 激活层句柄只按自身位置失效，与是否激活无关。
+  paper._compositor.contentDirtyFrom = null;
+  runtimes[2].clear.mockReturnValue(true);
+  expect(third.clear()).toBe(true);
+  expect(runtimes[2].clear).toHaveBeenCalledOnce();
+  expect(paper._compositor.contentDirtyFrom).toBe(2);
+  expect(events).toEqual(['clear', 'clear']);
+  expect(paper.layers.active).toBe(third);
+});
+
+test('PaperLayer.clear 可清空 disabled 的非活动 Layer，不改变其 enabled 状态与激活层', () => {
+  const { paper } = editor(2);
+  const [first, second] = paper.layers.items;
+  paper.layers.activate(second);
+  first.setEnabled(false);
+  expect(first.enabled).toBe(false);
+  const [firstRuntime, secondRuntime] = paper._layerManager.layers;
+  firstRuntime.clear = vi.fn(() => true);
+  secondRuntime.clear = vi.fn(() => true);
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.source));
+  paper._compositor.contentDirtyFrom = null;
+
+  expect(first.clear()).toBe(true);
+  expect(firstRuntime.clear).toHaveBeenCalledOnce();
+  expect(secondRuntime.clear).not.toHaveBeenCalled();
+  expect(first.enabled).toBe(false);
+  expect(paper.layers.active).toBe(second);
+  expect(paper._layerManager.activeId).toBe('second');
+  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  expect(events).toEqual(['clear']);
+});
+
+test('PaperLayer.clear 无变化时返回 false，不失效也不通知', () => {
+  const { paper } = editor(2);
+  const [first] = paper.layers.items;
+  // 清空入口只在 Layer 句柄上，Paper 不再暴露集合级 clearLayer。
+  expect('clearLayer' in paper).toBe(false);
+  expect(typeof first.clear).toBe('function');
+  const runtimes = paper._layerManager.layers;
+  runtimes.forEach((layer) => { layer.clear = vi.fn(() => false); });
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.source));
+  paper._compositor.contentDirtyFrom = null;
+
+  expect(first.clear()).toBe(false);
+  expect(first.clear()).toBe(false);
+  expect(runtimes[0].clear).toHaveBeenCalledTimes(2);
+  expect(runtimes[1].clear).not.toHaveBeenCalled();
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(events).toEqual([]);
+  expect(paper.layers.active).toBe(first);
+});
+
+test('PaperLayer.clear 拒绝 stale 句柄与笔画期间请求，foreign 句柄只作用于自己的 Paper', () => {
+  const paper = importEditor();
+  const foreignPaper = importEditor();
+  const foreign = foreignPaper.layers.items[0];
+  const [bottom, top] = paper.layers.items;
+  const runtimes = paper._layerManager.layers;
+  runtimes.forEach((layer) => { layer.clear = vi.fn(() => true); });
+  const foreignRuntime = foreignPaper._layerManager.layers[0];
+  foreignRuntime.clear = vi.fn(() => true);
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event.source));
+  const foreignEvents = [];
+  foreignPaper.addEventListener('contentchange', (event) => foreignEvents.push(event.source));
+  paper._compositor.contentDirtyFrom = null;
+  foreignPaper._compositor.contentDirtyFrom = null;
+
+  // 句柄绑定所属 Paper 与运行时，不会跨 Paper 操作。
+  expect(foreign.clear()).toBe(true);
+  expect(foreignRuntime.clear).toHaveBeenCalledOnce();
+  expect(foreignPaper._compositor.contentDirtyFrom).toBe(0);
+  expect(foreignEvents).toEqual(['clear']);
+  expect(runtimes.every((layer) => layer.clear.mock.calls.length === 0)).toBe(true);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(events).toEqual([]);
+  expect(paper.layers.items).toEqual([bottom, top]);
+
+  paper.beginStroke({ x: 0.5, y: 0.5, radius: 0.005 });
+  expect(() => top.clear()).toThrow(/stroke is active/);
+  paper.cancelStroke();
+
+  paper.layers.remove(bottom);
+  // 移除自身会通知并失效，这里只看被拒绝的清空请求是否产生副作用。
+  paper._compositor.contentDirtyFrom = null;
+  events.length = 0;
+  expect(() => bottom.clear()).toThrow(/no longer valid/);
+
+  expect(runtimes.every((layer) => layer.clear.mock.calls.length === 0)).toBe(true);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
+  expect(events).toEqual([]);
+  expect(paper.layers.items).toEqual([top]);
+  expect(paper.layers.active).toBe(top);
+
+  // destroy 通过句柄的失效状态拦住清空，不需要先读 paper.layers.active。
+  const doomedPaper = importEditor();
+  const doomed = doomedPaper.layers.items[0];
+  doomedPaper.destroy();
+  expect(() => doomed.clear()).toThrow(/no longer valid/);
 });
 
 test('linked / unlinked Viewer 改变按最早受影响 Layer 失效，空操作不失效', () => {

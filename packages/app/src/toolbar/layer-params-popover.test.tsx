@@ -58,6 +58,7 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
       material,
       get enabled() { return true; },
       setEnabled() {},
+      clear: vi.fn(() => false),
       getBrushMaterial() { return material; },
     };
   };

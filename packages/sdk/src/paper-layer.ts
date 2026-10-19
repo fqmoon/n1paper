@@ -22,6 +22,7 @@ export class PaperLayer {
   readonly #layer: PaperLayerRuntime;
   readonly #getEnabled: () => boolean;
   readonly #setEnabled: (enabled: boolean) => void;
+  readonly #clear: () => boolean;
 
   private constructor(
     id: LayerId,
@@ -29,12 +30,14 @@ export class PaperLayer {
     layer: PaperLayerRuntime,
     getEnabled: () => boolean,
     setEnabled: (enabled: boolean) => void,
+    clear: () => boolean,
   ) {
     this.#layerId = id;
     this.#state = state;
     this.#layer = layer;
     this.#getEnabled = getEnabled;
     this.#setEnabled = setEnabled;
+    this.#clear = clear;
   }
 
   get enabled(): boolean {
@@ -45,6 +48,16 @@ export class PaperLayer {
   setEnabled(enabled: boolean): void {
     this._assertValid();
     this.#setEnabled(enabled);
+  }
+
+  /**
+   * Clears this Layer's committed content, whether or not it is the active Layer.
+   * Returns true only when content changed, which is also the only case that
+   * invalidates the owner's compositing and notifies contentchange 'clear'.
+   */
+  clear(): boolean {
+    this._assertValid();
+    return this.#clear();
   }
 
   /** Stable persistent identity, valid only while this handle belongs to its Paper. */

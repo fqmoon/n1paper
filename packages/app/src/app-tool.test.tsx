@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     id,
     enabled: true,
     brush: { baseWidth },
+    clear: vi.fn(() => false),
     getBrushMaterial: () => material,
   });
   const firstLayer = makeLayer('layer-1', 0.02);
@@ -73,7 +74,6 @@ const mocks = vi.hoisted(() => {
     canRedo: false,
     undo: vi.fn(),
     redo: vi.fn(),
-    clearLayer: vi.fn(),
     isStrokeActive: false,
   };
 

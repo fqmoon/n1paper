@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Collapsible } from '@base-ui/react/collapsible';
-import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, LibraryBig, Link2, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, EyeOff, LibraryBig, Link2, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
@@ -134,8 +134,8 @@ export function LayerSection({
   const revealOnExpandRef = useRef(false);
   const previousPositionRef = useRef<{ layer: LayerStripLayer; active: boolean; index: number } | null>(null);
   const activeLayer = paper.layers.active;
-  const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
+  const confirmationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer; action: 'clear' | 'delete' } | null>(null);
   const confirmationValid = confirmation !== null && confirmation.paper === paper
     && confirmation.layer === layer && index >= 0 && actions.isCurrent(layer);
   const canDelete = paper.layers.items.length > 1 && !pending;
@@ -267,9 +267,21 @@ export function LayerSection({
             aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
             aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
           >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
-          <Button ref={deleteButtonRef} className="layer-section-delete" variant="ghost" size="icon" type="button"
+          <Button className="layer-section-clear" variant="ghost" size="icon" type="button"
+            aria-label={`清空图层 ${number}`} title="清空图层" disabled={pending}
+            onClick={(event) => {
+              if (pending || !actions.isCurrent(layer)) return;
+              confirmationTriggerRef.current = event.currentTarget;
+              setConfirmation({ paper, layer, action: 'clear' });
+            }}
+          ><Eraser aria-hidden="true" /></Button>
+          <Button className="layer-section-delete" variant="ghost" size="icon" type="button"
             aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
-            onClick={() => { if (canDelete) setConfirmation({ paper, layer }); }}
+            onClick={(event) => {
+              if (!canDelete) return;
+              confirmationTriggerRef.current = event.currentTarget;
+              setConfirmation({ paper, layer, action: 'delete' });
+            }}
           ><Trash2 aria-hidden="true" /></Button>
         </div>
         <div className="layer-section-shader-header">
@@ -297,16 +309,22 @@ export function LayerSection({
       </div>
     </Collapsible.Panel>
     <AlertDialog open={confirmationValid} onOpenChange={(next) => { if (!next) setConfirmation(null); }}>
-      <AlertDialogContent finalFocus={() => deleteButtonRef.current}>
+      <AlertDialogContent finalFocus={() => confirmationTriggerRef.current}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{active ? '删除当前图层？' : `删除图层 ${number}？`}</AlertDialogTitle>
-          <AlertDialogDescription>此操作不可撤销！</AlertDialogDescription>
+          <AlertDialogTitle>{confirmation?.action === 'clear'
+            ? `清空图层 ${number}？`
+            : active ? '删除当前图层？' : `删除图层 ${number}？`}</AlertDialogTitle>
+          <AlertDialogDescription>{confirmation?.action === 'clear'
+            ? '将清空该图层的全部笔画，此操作不可撤销！'
+            : '此操作不可撤销！'}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel />
-          <AlertDialogAction variant="destructive" disabled={!canDelete} onClick={() => {
+          <AlertDialogAction variant="destructive" disabled={confirmation?.action === 'clear' ? pending : !canDelete} onClick={() => {
             setConfirmation(null);
-            if (confirmationValid) actions.remove(layer);
+            if (!confirmationValid) return;
+            if (confirmation.action === 'clear') actions.clear(layer);
+            else actions.remove(layer);
           }} />
         </AlertDialogFooter>
       </AlertDialogContent>

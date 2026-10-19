@@ -30,6 +30,7 @@ function createPaper(count = 2): FakePaper {
     isEnabled: true,
     get enabled() { return this.isEnabled; },
     setEnabled(enabled) { this.isEnabled = enabled; emit('contentchange'); },
+    clear: vi.fn(() => false),
     getBrushMaterial() { return { getParameterDefinitions: () => [], getParameterValues: () => ({}), setParameter() {} }; },
   });
   layers = Array.from({ length: count }, (_, index) => makeLayer(`layer-${index + 1}`));

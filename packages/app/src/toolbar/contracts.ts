@@ -14,6 +14,7 @@ export interface LayerStripLayer {
   readonly id: string;
   readonly enabled: boolean;
   setEnabled(enabled: boolean): void;
+  clear(): boolean;
   getBrushMaterial(): LayerBrushMaterial;
 }
 

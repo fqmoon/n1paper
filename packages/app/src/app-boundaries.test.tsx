@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => {
     id,
     enabled: true,
     setEnabled: vi.fn(),
+    clear: vi.fn(() => false),
     getBrushMaterial: () => material,
   });
   const layers = [makeLayer('layer-1'), makeLayer('layer-2')];
@@ -69,7 +70,6 @@ const mocks = vi.hoisted(() => {
     newPaper: vi.fn(async () => undefined),
     animation: { getTime: () => 0, setTime: vi.fn(), setFrameRate: vi.fn() },
     requestRender: vi.fn(),
-    clearLayer: vi.fn(),
     resize: vi.fn(),
     isStrokeActive: false,
   };
@@ -311,6 +311,22 @@ test('tool and layer popovers stay local to the drawing region', async () => {
   expect(document.querySelector('#sidebar')).toBe(sidebar);
   expect(N1Paper.create).not.toHaveBeenCalled();
   expect(mocks.counters.canvasRenders).toBeGreaterThan(baseline.canvasRenders);
+});
+
+test('eraser clear uses the active PaperLayer entry', async () => {
+  await renderReadyApp();
+  act(() => mocks.paper.layers.activate(mocks.layers[1]));
+  await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
+  await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).not.toBeNull());
+  const clear = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="eraser-popover"] button')]
+    .find((button) => button.textContent === '清空图层');
+  await clickButton(clear ?? null);
+  await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"][data-open]')).not.toBeNull());
+  await clickButton(document.querySelector('[data-slot="alert-dialog-action"]'));
+  expect(mocks.layers[1].clear).toHaveBeenCalledOnce();
+  expect(mocks.layers[0].clear).not.toHaveBeenCalled();
+  expect(mocks.paper.layers.active).toBe(mocks.layers[1]);
 });
 
 test('Template library opening from the Layer Params panel restores the drawing tool focus after closing', async () => {

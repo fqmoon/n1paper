@@ -284,10 +284,10 @@ button,
   border-bottom: 1px solid var(--surface-border);
 }
 
-.layer-section-actions .layer-section-delete {
-  margin-left: auto;
-  color: var(--danger-fg);
-}
+.layer-section-actions .layer-section-delete { margin-left: auto; }
+.layer-section-actions .layer-section-clear,
+.layer-section-actions .layer-section-delete { color: var(--danger-fg); }
+.layer-section-clear:hover:not(:disabled),
 .layer-section-delete:hover:not(:disabled) { background: var(--danger-quiet-bg); }
 .layer-section-actions [aria-busy='true'] svg { animation: layer-section-pending 1s linear infinite; }
 @keyframes layer-section-pending { to { transform: rotate(360deg); } }

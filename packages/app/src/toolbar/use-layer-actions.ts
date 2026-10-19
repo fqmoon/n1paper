@@ -99,6 +99,7 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
       if (index < 0 || targetIndex < 0 || targetIndex >= paper.layers.items.length) return false;
       return run(() => paper.layers.move(layer, targetIndex), layer);
     },
+    clear(layer: LayerStripLayer) { return run(() => { layer.clear(); }, layer); },
     remove(layer: LayerStripLayer) {
       if (paper.layers.items.length <= 1) return false;
       return run(() => { if (paper.layers.items.length > 1) paper.layers.remove(layer); }, layer);

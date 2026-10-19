@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
   const makeLayer = (id: string, layerMaterial = material) => ({
     id,
     enabled: true,
+    clear: vi.fn(() => false),
     getBrushMaterial: () => layerMaterial,
   });
   const firstLayer = makeLayer('layer-1');
@@ -75,7 +76,6 @@ const mocks = vi.hoisted(() => {
     canRedo: false,
     undo: vi.fn(),
     redo: vi.fn(),
-    clearLayer: vi.fn(),
     isStrokeActive: false,
   };
   const autosaveInstances: unknown[] = [];

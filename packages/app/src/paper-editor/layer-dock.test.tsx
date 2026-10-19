@@ -72,6 +72,7 @@ function createPaper(count = 3): FakePaper {
         enabled = next;
         emit('contentchange');
       },
+      clear: vi.fn(() => false),
       getBrushMaterial() {
         if (!alive) throw new Error('Layer is no longer available');
         return material;
@@ -772,6 +773,63 @@ test('删除非激活 Layer 先确认，取消不修改，激活层变化不改�
   expect(dock.paper.layers.items).not.toContain(third);
 });
 
+test('清空非激活图层先确认，取消不修改，切换激活层仍清空原目标', () => {
+  const beforeMutation = vi.fn();
+  const dock = createDock(createPaper(), { beforeMutation });
+  const [, second, target] = dock.paper.layers.items;
+  act(() => target.setEnabled(false));
+  const activate = vi.spyOn(dock.paper.layers, 'activate');
+  dock.open();
+  clickAction(dock, 3, '清空');
+  const dialog = document.querySelector('[role="alertdialog"]')!;
+  expect(dialog.textContent).toContain('清空图层 3？');
+  expect(dialog.textContent).toContain('此操作不可撤销');
+  expect(beforeMutation).not.toHaveBeenCalled();
+  expect(target.clear).not.toHaveBeenCalled();
+  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
+  expect(target.clear).not.toHaveBeenCalled();
+  clickAction(dock, 3, '清空');
+  act(() => dock.paper.layers.activate(second));
+  activate.mockClear();
+  confirmDelete();
+  expect(beforeMutation).toHaveBeenCalledOnce();
+  expect(target.clear).toHaveBeenCalledOnce();
+  expect(second.clear).not.toHaveBeenCalled();
+  expect(dock.paper.layers.active).toBe(second);
+  expect(activate).not.toHaveBeenCalled();
+  expect(dock.paper.layers.items).toHaveLength(3);
+  expect(target.enabled).toBe(false);
+});
+
+test('唯一图层可以清空，交互锁定后已有确认不能执行', () => {
+  let ready = true;
+  const dock = createDock(createPaper(1), { canInteract: () => ready });
+  const target = dock.paper.layers.active;
+  dock.open();
+  expect(actionButton(dock, 1, '删除').disabled).toBe(true);
+  expect(actionButton(dock, 1, '清空').disabled).toBe(false);
+  clickAction(dock, 1, '清空');
+  confirmDelete();
+  expect(target.clear).toHaveBeenCalledOnce();
+  vi.mocked(target.clear).mockClear();
+  clickAction(dock, 1, '清空');
+  ready = false;
+  confirmDelete();
+  expect(target.clear).not.toHaveBeenCalled();
+  expect(dock.paper.layers.items).toEqual([target]);
+});
+
+test('清空前收尾若移除目标，不访问失效图层', () => {
+  const paper = createPaper();
+  const target = paper.layers.items[2];
+  const dock = createDock(paper, { beforeMutation: () => paper.layers.remove(target) });
+  dock.open();
+  clickAction(dock, 3, '清空');
+  confirmDelete();
+  expect(target.clear).not.toHaveBeenCalled();
+  expect(dock.sections()).toHaveLength(2);
+});
+
 test('删除激活层使用 SDK 的后继层；最后一层禁止删除和移动', () => {
   const dock = createDock(createPaper(2));
   dock.open();
@@ -985,7 +1043,7 @@ test('复制 pending 跨 Sidebar/Rail 切换仍保护同一个 Paper', async () 
   expect(dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(false);
 });
 
-test.each((['enabled', 'move', 'remove', 'duplicate', 'add'] as const).flatMap((operation) => [
+test.each((['enabled', 'move', 'clear', 'remove', 'duplicate', 'add'] as const).flatMap((operation) => [
   { operation, routed: false }, { operation, routed: true },
 ]))('内联操作失败反馈：$operation，顶部回调 $routed', async ({ operation, routed }) => {
   const onLayerError = vi.fn();
@@ -1002,6 +1060,10 @@ test.each((['enabled', 'move', 'remove', 'duplicate', 'add'] as const).flatMap((
   } else if (operation === 'move') {
     vi.spyOn(dock.paper.layers, 'move').mockImplementation(fail);
     clickAction(dock, 2, '上移');
+  } else if (operation === 'clear') {
+    vi.spyOn(dock.paper.layers.items[1], 'clear').mockImplementation(fail);
+    clickAction(dock, 2, '清空');
+    confirmDelete();
   } else if (operation === 'remove') {
     vi.spyOn(dock.paper.layers, 'remove').mockImplementation(fail);
     clickAction(dock, 2, '删除');
@@ -1022,17 +1084,18 @@ test.each((['enabled', 'move', 'remove', 'duplicate', 'add'] as const).flatMap((
   expect(dock.paper.layers.active.id).toBe('layer-1');
 });
 
-test('目标被删除或被同 ID 新对象替换后，旧确认失效', () => {
+test.each(['clear', 'delete'] as const)('目标被删除或被同 ID 新对象替换后，旧确认失效：%s', (operation) => {
   const dock = createDock();
   dock.open();
-  clickAction(dock, 3, '删除');
+  const label = operation === 'clear' ? '清空' : '删除';
+  clickAction(dock, 3, label);
   const staleConfirm = document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')!;
-  const remove = vi.spyOn(dock.paper.layers, 'remove');
+  const mutation = operation === 'clear' ? vi.spyOn(dock.paper.layers.items[2], 'clear') : vi.spyOn(dock.paper.layers, 'remove');
   act(() => dock.paper.replaceLayers(['layer-1', 'layer-2', 'layer-3']));
   expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
   act(() => staleConfirm.click());
-  expect(remove).not.toHaveBeenCalled();
-  clickAction(dock, 2, '删除');
+  expect(mutation).not.toHaveBeenCalled();
+  clickAction(dock, 2, label);
   act(() => dock.paper.layers.remove(dock.paper.layers.items[1]));
   expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
 });
@@ -1109,7 +1172,7 @@ test('操作前收尾若移除目标，后续动作不访问失效 Layer', () =>
   expect(dock.sections()).toHaveLength(2);
 });
 
-test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消返回删除按钮且不关闭 Sidebar', async (width) => {
+test.each([320, 360].flatMap((width) => ['清空', '删除'].map((action) => ({ width, action }))))('$width px 视口内联操作不溢出或重叠，$action 确认取消返回入口且不关闭 Sidebar', async ({ width, action }) => {
   await page.viewport(width, 800);
   const dock = createDock(createPaper(2));
   dock.open();
@@ -1140,8 +1203,8 @@ test.each([320, 360])('%ipx 视口内联操作不溢出或重叠，确认取消�
       previousRight = rect.right;
     }
   }
-  const trigger = actionButton(dock, 1, '删除');
-  await page.getByRole('button', { name: '删除图层 1', exact: true }).click();
+  const trigger = actionButton(dock, 1, action);
+  await page.getByRole('button', { name: `${action}图层 1`, exact: true }).click();
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   pressKey(document.activeElement!, 'Escape');

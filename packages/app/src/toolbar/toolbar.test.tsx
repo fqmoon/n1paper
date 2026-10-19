@@ -30,6 +30,7 @@ function createFakeLayer(id: string) {
     canUndo: false,
     canRedo: false,
     setEnabled(enabled: boolean) { this.enabled = enabled; emitPaperEvent('contentchange'); },
+    clear: vi.fn(() => false),
     getBrushMaterial() { return material; },
   };
 }
