@@ -17,6 +17,7 @@ export interface LayerDockProps {
   onRailPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation(): void;
   onBeforeMaterialMutation(): void;
+  onLayerError?(message: string): void;
 }
 
 /**
@@ -27,13 +28,13 @@ export interface LayerDockProps {
 export function LayerDock({
   canvas, paper, canInteract,
   railPopoverOpen, onRailPopoverOpenChange,
-  onBeforeLayerMutation, onBeforeMaterialMutation,
+  onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError,
 }: LayerDockProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsedLayerIds, setCollapsedLayerIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   const dockRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const actions = useLayerActions(paper, onBeforeLayerMutation, canInteract);
+  const actions = useLayerActions(paper, onBeforeLayerMutation, canInteract, onLayerError);
 
   // A different Paper has different Layers; keep neither the overlay nor stale collapsed ids.
   useEffect(() => {

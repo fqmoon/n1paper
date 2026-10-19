@@ -21,12 +21,13 @@ interface PaperDrawingRegionProps {
   canInteract(): boolean;
   onEditShader(): void;
   onOpenTemplateLibrary(): void;
+  onLayerError?(message: string): void;
 }
 
 /** The nearest common owner of tool/layer panels and their Canvas dismissal. */
 export const PaperDrawingRegion = memo(function PaperDrawingRegion({
   canvas, onCanvasReady, paper, paperLoadState, deviceLost, inputRef,
-  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary,
+  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError,
 }: PaperDrawingRegionProps) {
   const [openToolPopover, setOpenToolPopover] = useState<'layer' | 'layer-params' | 'eraser' | null>(null);
   useEffect(() => { setOpenToolPopover(null); }, [paper, paperLoadState, deviceLost]);
@@ -68,6 +69,7 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       onRailPopoverOpenChange={(open) => setOpenToolPopover((current) => open ? 'layer' : current === 'layer' ? null : current)}
       onBeforeLayerMutation={endActiveStroke}
       onBeforeMaterialMutation={endActiveStroke}
+      onLayerError={onLayerError}
     />}
   </>;
 });

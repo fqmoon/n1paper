@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => {
     layers: {
       items: [firstLayer],
       active: firstLayer,
+      add: vi.fn(() => firstLayer),
     },
     getShaderFallbackLayers: vi.fn(() => [] as { id: string }[]),
     activeBrush: { baseWidth: 0.02 },
@@ -317,6 +318,37 @@ test('keeps a long Shader warning and its close button within the 360px Canvas',
     expect(close.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true);
   } finally {
     await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('Layer 错误经完整组件链进入顶部 Notice，滚动后仍可见且仅手动关闭', async () => {
+  mocks.paper.layers.items = Array.from({ length: 24 }, (_, index) => mocks.makeLayer(`layer-${index + 1}`));
+  const container = await renderReadyApp(makeStore(), false);
+  container.style.height = '100dvh';
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="打开图层侧栏"]')!.click());
+  const content = document.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  content.scrollTop = content.scrollHeight;
+  expect(content.scrollTop).toBeGreaterThan(0);
+  mocks.paper.layers.add.mockImplementationOnce(() => { throw new Error('Layer add failed'); });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
+    const notice = document.querySelector<HTMLElement>('[data-slot="paper-error"]')!;
+    expect(notice.textContent).toContain('Layer add failed');
+    expect(document.querySelector('[data-slot="notice-region"]')!.contains(notice)).toBe(true);
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(content.querySelector('[role="alert"]')).toBeNull();
+    expectMobileBounds(notice, document.querySelector('.canvas-area'));
+    const close = notice.querySelector<HTMLButtonElement>('[aria-label="关闭错误提示"]')!;
+    const rect = close.getBoundingClientRect();
+    expect(close.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(document.querySelector('[data-slot="paper-error"]')).toBe(notice);
+    act(() => close.click());
+    expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
+    expect(content.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    vi.useRealTimers();
   }
 });
 

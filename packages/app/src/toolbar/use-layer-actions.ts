@@ -14,19 +14,19 @@ interface LayerSnapshot {
 }
 
 /** Shared by both containers; the Dock keeps pending operations alive across a container switch. */
-export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: () => void, canInteract: () => boolean = () => true) {
-  const currentRef = useRef({ paper, canInteract, mounted: true });
+export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: () => void, canInteract: () => boolean = () => true, onError?: (message: string) => void) {
+  const currentRef = useRef({ paper, canInteract, onError, mounted: true });
   const duplicateRef = useRef<object | null>(null);
-  const [duplicating, setDuplicating] = useState(false);
+  const [duplicatingLayer, setDuplicatingLayer] = useState<LayerStripLayer | null>(null);
   const [error, setError] = useState('');
   const snapshotRef = useRef<LayerSnapshot | null>(null);
   useLayoutEffect(() => {
-    currentRef.current = { paper, canInteract, mounted: true };
+    currentRef.current = { paper, canInteract, onError, mounted: true };
     return () => { currentRef.current.mounted = false; };
-  }, [paper, canInteract]);
+  }, [paper, canInteract, onError]);
   useLayoutEffect(() => {
     duplicateRef.current = null;
-    setDuplicating(false);
+    setDuplicatingLayer(null);
     setError('');
   }, [paper]);
 
@@ -57,7 +57,12 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
   const isCurrent = (layer?: LayerStripLayer) => currentRef.current.mounted
     && currentRef.current.paper === paper && currentRef.current.canInteract()
     && (!layer || paper.layers.items.includes(layer));
-  const reportError = (caught: unknown) => setError(caught instanceof Error ? caught.message : String(caught));
+  const reportError = (caught: unknown) => {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    // An owning editor reports through its Notice; standalone Rails keep local feedback.
+    if (currentRef.current.onError) currentRef.current.onError(message);
+    else setError(message);
+  };
   const run = (operation: () => void, layer?: LayerStripLayer): boolean => {
     if (!isCurrent(layer) || duplicateRef.current) return false;
     setError('');
@@ -73,7 +78,7 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
   };
 
   return {
-    paper, duplicating, error, isCurrent,
+    paper, duplicating: duplicatingLayer !== null, duplicatingLayer, error: onError ? '' : error, isCurrent,
     clearError() { setError(''); },
     activate(layer: LayerStripLayer) {
       return layer !== paper.layers.active && run(() => paper.layers.activate(layer), layer);
@@ -102,7 +107,7 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
       if (!isCurrent(layer) || duplicateRef.current) return null;
       const operation = {};
       duplicateRef.current = operation;
-      setDuplicating(true);
+      setDuplicatingLayer(layer);
       setError('');
       try {
         onBeforeLayerMutation?.();
@@ -115,7 +120,7 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
       } finally {
         if (currentRef.current.mounted && currentRef.current.paper === paper && duplicateRef.current === operation) {
           duplicateRef.current = null;
-          setDuplicating(false);
+          setDuplicatingLayer(null);
         }
       }
     },

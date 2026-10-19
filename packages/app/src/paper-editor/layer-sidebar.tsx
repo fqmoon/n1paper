@@ -107,6 +107,7 @@ export function LayerSection({
   const label = `图层 ${number}${enabled ? '' : '（已禁用）'}`;
   const index = paper.layers.items.indexOf(layer);
   const pending = actions.duplicating || !actions.isCurrent(layer);
+  const duplicating = actions.duplicatingLayer === layer;
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer } | null>(null);
   const confirmationValid = confirmation !== null && confirmation.paper === paper
@@ -183,7 +184,7 @@ export function LayerSection({
         size="icon"
         type="button"
         aria-expanded={!collapsed}
-        aria-controls={`layer-section-body-${layer.id}`}
+        aria-controls={collapsed ? undefined : `layer-section-body-${layer.id}`}
         aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
         title={collapsed ? '展开' : '折叠'}
         onClick={onToggleCollapsed}
@@ -205,7 +206,7 @@ export function LayerSection({
       </ListItemRowButton>
     </ListItemRow>
     {!collapsed && <div id={`layer-section-body-${layer.id}`} className="layer-section-body">
-      <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={actions.duplicating}>
+      <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
         <Button variant="ghost" size="icon" type="button"
           aria-label={`上移图层 ${number}`} title="上移一层"
           disabled={pending || index <= 0} onClick={() => actions.move(layer, -1)}
@@ -215,9 +216,9 @@ export function LayerSection({
           disabled={pending || index < 0 || index >= paper.layers.items.length - 1} onClick={() => actions.move(layer, 1)}
         ><ArrowDown aria-hidden="true" /></Button>
         <Button variant="ghost" size="icon" type="button"
-          aria-label={`复制图层 ${number}`} title={actions.duplicating ? '正在复制…' : '复制图层'}
-          aria-busy={actions.duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
-        >{actions.duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
+          aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
+          aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
+        >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
         <Button ref={deleteButtonRef} className="layer-section-delete" variant="ghost" size="icon" type="button"
           aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
           onClick={() => { if (canDelete) setConfirmation({ paper, layer }); }}

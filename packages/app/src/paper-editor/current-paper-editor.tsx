@@ -319,6 +319,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           paperLoadState={paperLoadState} deviceLost={deviceLost} inputRef={inputRef}
           resolutionScale={resolutionScale} positionWindowMs={positionWindowMs} speedWindowMs={speedWindowMs}
           canInteract={isPaperReady} onEditShader={openShaderWindow} onOpenTemplateLibrary={openTemplateLibrary}
+          onLayerError={setError}
         />
         {paperLoadState === 'failed' && !deviceLost && <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
           <strong>当前 Paper 无法加载</strong><span>请从侧栏切换其他 Paper 或新建 Paper</span>
