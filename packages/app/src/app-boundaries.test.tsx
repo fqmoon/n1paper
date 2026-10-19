@@ -265,104 +265,76 @@ async function renderReadyApp(TemplateLibrary: ComponentType<ShaderTemplateLibra
   await act(async () => { await Promise.resolve(); });
 }
 
-test('tool and layer popovers stay local to the drawing region', async () => {
+async function openLayerSidebar() {
+  await clickButton(document.querySelector('[aria-label="打开图层侧栏"]'));
+  await vi.waitFor(() => expect(document.querySelector('.layer-sidebar')).not.toBeNull());
+}
+
+test('repeated tool and Rail clicks stay local and do not create panels', async () => {
   await renderReadyApp();
-  const baseline = {
-    runtimeCalls: mocks.counters.useAppRuntime,
-    listPaperCalls: mocks.workspace.listPapers.mock.calls.length,
-    canvasRenders: mocks.counters.canvasRenders,
-    mounts: mocks.counters.canvasMounts,
-    panelRenders: mocks.counters.panelRenders,
-  };
+  const baseline = { ...mocks.counters };
+  const listCalls = mocks.workspace.listPapers.mock.calls.length;
   const canvas = document.querySelector('[data-testid="paper-canvas"]');
   const sidebar = document.querySelector('#sidebar');
-
-  const layerParamsPopover = () => document.querySelector('[data-slot="layer-params-popover"][data-open]');
-  const eraserPopover = () => document.querySelector('[data-slot="eraser-popover"][data-open]');
-  const layerPopover = () => document.querySelector('[data-slot="layer-popover"][data-open]');
-
-  await clickButton(document.querySelector('[aria-label="画笔"]'));
-  await vi.waitFor(() => expect(layerParamsPopover()).not.toBeNull());
-  expect(eraserPopover()).toBeNull();
-
-  // Choosing the eraser is mutually exclusive with the open Layer Params panel.
-  await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
-  await vi.waitFor(() => expect(layerParamsPopover()).toBeNull());
-  expect(eraserPopover()).toBeNull();
-
-  await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
-  await vi.waitFor(() => expect(eraserPopover()).not.toBeNull());
-
-  // The Layer popover shares a single open slot with the drawing popovers.
-  await clickButton(document.querySelector('[aria-label="图层 1"]'));
-  await vi.waitFor(() => expect(layerPopover()).not.toBeNull());
-  expect(eraserPopover()).toBeNull();
-
-  await clickButton(document.querySelector('[aria-label="图层 1"]'));
-  await vi.waitFor(() => expect(layerPopover()).toBeNull());
-
-  expect(mocks.counters.useAppRuntime).toBe(baseline.runtimeCalls);
+  const draw = document.querySelector('[aria-label="画笔"]');
+  const erase = document.querySelector('[aria-label="橡皮擦"]');
+  const layer = document.querySelector('[aria-label="图层 1"]');
+  await clickButton(draw);
+  await clickButton(erase);
+  const rendersAfterSelection = mocks.counters.canvasRenders;
+  await clickButton(erase);
+  await clickButton(layer);
+  await clickButton(layer);
+  expect(mocks.counters.canvasRenders).toBe(rendersAfterSelection);
+  expect(document.querySelector('[role="toolbar"] [aria-haspopup], [aria-label="图层列表"] [aria-haspopup]')).toBeNull();
+  expect(document.querySelector('.layer-sidebar')).toBeNull();
+  expect(mocks.counters.useAppRuntime).toBe(baseline.useAppRuntime);
   expect(appStore?.initialize).toHaveBeenCalledTimes(1);
-  expect(mocks.workspace.listPapers.mock.calls.length).toBe(baseline.listPaperCalls);
+  expect(mocks.workspace.listPapers).toHaveBeenCalledTimes(listCalls);
   expect(mocks.counters.panelRenders).toBe(baseline.panelRenders);
-  expect(mocks.counters.canvasMounts).toBe(baseline.mounts);
+  expect(mocks.counters.canvasMounts).toBe(baseline.canvasMounts);
   expect(mocks.counters.canvasUnmounts).toBe(0);
   expect(document.querySelector('[data-testid="paper-canvas"]')).toBe(canvas);
   expect(document.querySelector('#sidebar')).toBe(sidebar);
   expect(N1Paper.create).not.toHaveBeenCalled();
-  expect(mocks.counters.canvasRenders).toBeGreaterThan(baseline.canvasRenders);
 });
 
-test('eraser clear uses the active PaperLayer entry', async () => {
+test('Sidebar clear uses its explicit non-active PaperLayer entry', async () => {
   await renderReadyApp();
-  act(() => mocks.paper.layers.activate(mocks.layers[1]));
-  await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
-  await clickButton(document.querySelector('[aria-label="橡皮擦"]'));
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="eraser-popover"][data-open]')).not.toBeNull());
-  const clear = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="eraser-popover"] button')]
-    .find((button) => button.textContent === '清空图层');
-  await clickButton(clear ?? null);
+  await openLayerSidebar();
+  await clickButton(document.querySelector('[aria-label="清空图层 2"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"][data-open]')).not.toBeNull());
   await clickButton(document.querySelector('[data-slot="alert-dialog-action"]'));
   expect(mocks.layers[1].clear).toHaveBeenCalledOnce();
   expect(mocks.layers[0].clear).not.toHaveBeenCalled();
-  expect(mocks.paper.layers.active).toBe(mocks.layers[1]);
+  expect(mocks.paper.layers.active).toBe(mocks.layers[0]);
 });
 
-test('Template library opening from the Layer Params panel restores the drawing tool focus after closing', async () => {
+test.each([false, true])('Template library restores Sidebar origin focus or Dock fallback when the origin is removed: %s', async (removeOrigin) => {
   // Exercise the real dialog while skipping its WASM preview session.
   await renderReadyApp((props) => <ShaderTemplateLibraryDialog {...props} wasmUrl={undefined} />);
-  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
-  await clickAsUser(draw);
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
-
-  const openLibrary = document.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!;
-  // Opening the popover schedules its initial focus on an animation frame.
-  // Establish the panel-origin focus before exercising the return-focus contract.
-  await expect.poll(() => document.activeElement).toBe(openLibrary);
-  await clickAsUser(openLibrary);
-  // Opening the library closes the Layer Params panel.
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).toBeNull());
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull());
-  const library = document.querySelector<HTMLElement>('[role="dialog"][aria-label="模板库"]')!;
+  await openLayerSidebar();
+  const origin = document.querySelector<HTMLButtonElement>('[aria-label="打开图层 2 模板库"]')!;
+  await clickAsUser(origin);
+  const librarySelector = '[role="dialog"][aria-label="模板库"]';
+  await vi.waitFor(() => expect(document.querySelector(librarySelector)).not.toBeNull());
+  const library = document.querySelector<HTMLElement>(librarySelector)!;
   await expect.poll(() => library.contains(document.activeElement)).toBe(true);
-
+  if (removeOrigin) await clickButton(document.querySelector('[aria-label="关闭图层侧栏"]'));
   await clickAsUser(library.querySelector('[aria-label="关闭模板库"]'));
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
-  await expect.poll(() => document.activeElement).toBe(draw);
+  await vi.waitFor(() => expect(document.querySelector(librarySelector)).toBeNull());
+  const expected = removeOrigin ? document.querySelector('.layer-dock-toggle') : origin;
+  await expect.poll(() => document.activeElement).toBe(expected);
+  expect(document.activeElement?.isConnected).toBe(true);
 });
 
 test('Shader opening, draft editing, and closing do not update the Workspace or Canvas', async () => {
   await renderReadyApp();
-  await clickButton(document.querySelector('[aria-label="画笔"]'));
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
+  await openLayerSidebar();
   const baseline = { ...mocks.counters };
   const listCalls = mocks.workspace.listPapers.mock.calls.length;
-  await clickButton(document.querySelector('[aria-label="打开 Shader Editor"]'));
-  // Opening the Shader Editor closes the Layer Params panel.
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).toBeNull());
+  await clickButton(document.querySelector('[aria-label="编辑图层 2 Shader"]'));
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
-  const canvasRendersAfterOpening = mocks.counters.canvasRenders;
   const input = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'new draft');
@@ -370,32 +342,29 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
   });
   await clickButton(document.querySelector('[aria-label="关闭 Shader Editor"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull());
-  const confirm = Array.from(document.querySelectorAll<HTMLElement>('[role="alertdialog"] button'))
-    .find((button) => button.textContent === '确认');
-  await clickButton(confirm);
+  await clickButton(document.querySelector('[data-slot="alert-dialog-action"]'));
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
   expect(mocks.counters.useAppRuntime).toBe(baseline.useAppRuntime);
   expect(mocks.counters.panelRenders).toBe(baseline.panelRenders);
-  // Opening Shader also closes the Layer Params panel; only that panel update may render Canvas.
-  expect(mocks.counters.canvasRenders).toBe(canvasRendersAfterOpening);
+  expect(mocks.counters.canvasRenders).toBe(baseline.canvasRenders);
   expect(mocks.counters.canvasMounts).toBe(baseline.canvasMounts);
   expect(mocks.counters.canvasUnmounts).toBe(0);
   expect(mocks.workspace.listPapers).toHaveBeenCalledTimes(listCalls);
   expect(appStore?.initialize).toHaveBeenCalledTimes(1);
 });
 
-test('closing a clean Shader Editor restores focus to the drawing tool that opened its panel', async () => {
+test.each([false, true])('clean Shader Editor restores Sidebar origin focus or Dock fallback when the origin is removed: %s', async (removeOrigin) => {
   await renderReadyApp();
-  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
-  await clickButton(draw);
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="layer-params-popover"][data-open]')).not.toBeNull());
-
-  await clickButton(document.querySelector('[aria-label="打开 Shader Editor"]'));
+  await openLayerSidebar();
+  const origin = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 2 Shader"]')!;
+  await clickAsUser(origin);
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
-  // A clean draft has no discard confirmation, so closing the dialog alone restores focus.
-  await clickButton(document.querySelector('[aria-label="关闭 Shader Editor"]'));
+  if (removeOrigin) await clickButton(document.querySelector('[aria-label="关闭图层侧栏"]'));
+  await clickAsUser(document.querySelector('[aria-label="关闭 Shader Editor"]'));
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
-  await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('画笔');
+  const expected = removeOrigin ? document.querySelector('.layer-dock-toggle') : origin;
+  await expect.poll(() => document.activeElement).toBe(expected);
+  expect(document.activeElement?.isConnected).toBe(true);
 });
 
 test('sidebar and Paper list interactions keep the drawing region and SDK idle', async () => {

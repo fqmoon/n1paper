@@ -5,9 +5,7 @@ import { Link2, Unlink2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { InlineFeedback } from '@/components/feedback/Feedback';
-import { PopoverTrigger } from '@/components/popover/Popover';
 
-import { LayerMenu } from './layer-menu';
 import { useLayerActions, type LayerActions } from './use-layer-actions';
 import styles from './toolbar.module.css';
 
@@ -15,8 +13,6 @@ import type { LayerStripPaper } from './contracts';
 
 export interface LayerStripProps {
   paper: LayerStripPaper;
-  popoverOpen: boolean;
-  onPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation?(): void;
   /** Leaves placement to an owning dock instead of the Rail's own Canvas edge position. */
   docked?: boolean;
@@ -34,27 +30,19 @@ function StandaloneLayerRail(props: LayerStripProps) {
   return <LayerRailView {...props} actions={actions} />;
 }
 
-function LayerRailView({ paper, popoverOpen, onPopoverOpenChange, docked = false, actions }: LayerStripProps & { actions: LayerActions }) {
+function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { actions: LayerActions }) {
   const activeButtonRef = useRef<HTMLButtonElement>(null);
   const { duplicating, error } = actions;
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
   const activeLayerIndex = layers.indexOf(activeLayer);
-  const triggerId = `layer-popover-trigger-${activeLayer.id}`;
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
 
   useEffect(() => {
     activeButtonRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeLayer, activeLayerIndex]);
 
-  return <LayerMenu
-    actions={actions}
-    target={activeLayer}
-    open={popoverOpen}
-    triggerId={triggerId}
-    triggerRef={activeButtonRef}
-    onOpenChange={onPopoverOpenChange}
-  >
+  return (
     <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
       <button
         className={styles.layerLinkButton}
@@ -76,28 +64,21 @@ function LayerRailView({ paper, popoverOpen, onPopoverOpenChange, docked = false
           const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
           const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
           return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
-            <PopoverTrigger
-              id={`layer-popover-trigger-${layer.id}`}
+            <button
               ref={isActive ? activeButtonRef : undefined}
               className={className}
               type="button"
               aria-pressed={isActive}
               aria-label={label}
-              onClick={(event) => {
-                if (isActive) return;
-                event.preventBaseUIHandler();
-                if (actions.activate(layer)) onPopoverOpenChange(false);
-              }}
+              onClick={() => { if (!isActive) actions.activate(layer); }}
             >
               <span className={styles.layerIndex}>{displayIndex}</span>
-            </PopoverTrigger>
+            </button>
           </div>;
         })}
-        <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => {
-          if (actions.add()) onPopoverOpenChange(false);
-        }}>+</button>
+        <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</button>
       </div>
-      {error && !popoverOpen && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
+      {error && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
     </div>
-  </LayerMenu>;
+  );
 }

@@ -253,10 +253,10 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     if (!binding || templateBindingRef.current) return;
     templateBindingRef.current = binding;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    templateLibraryFocusRef.current = origin?.closest('[data-slot="layer-params-popover"]') ? brushTrigger() : origin;
+    templateLibraryFocusRef.current = origin;
     activeCarriersRef.current.library = {};
     setTemplateLibraryOpen(true);
-  }, [captureBinding, brushTrigger]);
+  }, [captureBinding]);
 
   const refreshTemplates = () => setTemplates(templateStore.listTemplates());
   const reportTemplateError = (caught: unknown) => setError(describeError(caught));
@@ -348,11 +348,11 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     const binding = captureBinding(layer);
     if (!binding) return;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    shaderEditorFocusRef.current = origin?.closest('[data-slot="layer-params-popover"]') ? brushTrigger() : origin;
+    shaderEditorFocusRef.current = origin;
     // Publish the full binding before synchronous session notifications.
     shaderBindingRef.current = binding;
     if (!shaderSession.open(binding.target, binding.material.getShaderSource())) shaderBindingRef.current = null;
-  }, [captureBinding, shaderSession, brushTrigger]);
+  }, [captureBinding, shaderSession]);
   const requestShaderClose = () => {
     if (saveTemplateDialogOpen || templateLibraryOpen || shaderConfirmation) return false;
     if (shaderSession.isDirty()) {

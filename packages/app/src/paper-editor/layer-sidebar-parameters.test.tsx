@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act, useState } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -9,11 +9,9 @@ import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import '../style.css';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
-import { PopoverTrigger } from '@/components/popover/Popover';
 
-import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from './contracts';
-import { LayerParamsPopover } from './layer-params-popover';
-import styles from './toolbar.module.css';
+import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
+import { LayerDock } from './layer-dock';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,21 +81,19 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
   return paper;
 }
 
-function ControlledLayerParams({ paper, canInteract = () => true, beforeMutation }: { paper: LayerStripPaper; canInteract?: () => boolean; beforeMutation?: () => void }) {
-  const [open, setOpen] = useState(false);
-  return <OverlayStackProvider><LayerParamsPopover paper={paper} open={open} onOpenChange={setOpen} canInteract={canInteract} onBeforeMaterialMutation={beforeMutation}>
-    <PopoverTrigger aria-label="画笔">画笔</PopoverTrigger>
-  </LayerParamsPopover></OverlayStackProvider>;
+function SidebarHarness({ paper, canInteract = () => true, beforeMutation = () => {} }: { paper: LayerStripPaper; canInteract?: () => boolean; beforeMutation?: () => void }) {
+  return <OverlayStackProvider><LayerDock paper={paper} canvas={null} canInteract={canInteract}
+    onBeforeLayerMutation={() => {}} onBeforeMaterialMutation={beforeMutation} /></OverlayStackProvider>;
 }
 
 function mount(paper = createPaper(), options: { canInteract?: () => boolean; beforeMutation?: () => void } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
-  act(() => { reactRoot = createRoot(root); reactRoot.render(<ControlledLayerParams paper={paper} {...options} />); });
+  act(() => { reactRoot = createRoot(root); reactRoot.render(<SidebarHarness paper={paper} {...options} />); });
   return { paper, root };
 }
-function trigger(root: HTMLElement) { return root.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!; }
-function popup() { return document.querySelector<HTMLElement>('[data-slot="layer-params-popover"][data-open]'); }
+function trigger(root: HTMLElement) { return root.querySelector<HTMLButtonElement>('.layer-dock-toggle')!; }
+function section() { return document.querySelector<HTMLElement>('.layer-section'); }
 // The UI shows only the tail after the shared n1_param_ prefix; data, ids and
 // writes keep the full parameter name.
 function tail(name: string) {
@@ -209,50 +205,6 @@ test('renders shader parameters and updates the active Material through guarded 
   expect(input(`${COLOR_PARAMETER} HEX`).value).toBe('#12345680');
 });
 
-test('subscribes to active material changes and rejects stale targets and interaction locks', () => {
-  let allowed = true;
-  const { paper, root } = mount(createPaper(), { canInteract: () => allowed });
-  act(() => trigger(root).click());
-  const oldMaterial = paper.layers.active.getBrushMaterial();
-  const staleWrite = vi.spyOn(oldMaterial, 'setParameter');
-  const nextLayer = paper.layers.items[1];
-  act(() => paper.layers.activate(nextLayer));
-  // The panel remounts for the new Layer; a typed edit writes only through the new Material.
-  const editor = numericEditor('n1_param_size');
-  enter(editor, '4');
-  pressKey(editor, 'Enter');
-  expect(staleWrite).not.toHaveBeenCalled();
-  expect(nextLayer.getBrushMaterial().getParameterValues().n1_param_size).toBe(4);
-  openColorPanel();
-  enter(input(`${COLOR_PARAMETER} HEX`), '#ABCDEF80');
-  expect(nextLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#ABCDEF80');
-  allowed = false;
-  act(() => paper.layers.activate(paper.layers.items[0]));
-  expect(colorPopover()).toBeNull();
-  expect(slider('n1_param_size')!.disabled).toBe(true);
-});
-
-test('discards an invalid focused numeric draft when switching active Layers', () => {
-  const { paper, root } = mount();
-  act(() => trigger(root).click());
-  const oldMaterial = paper.layers.active.getBrushMaterial();
-  const oldWrite = vi.spyOn(oldMaterial, 'setParameter');
-  const editor = numericEditor('n1_param_size');
-  enter(editor, '12');
-  expect(editor.value).toBe('12');
-  expect(oldWrite).not.toHaveBeenCalled();
-
-  const nextLayer = paper.layers.items[1];
-  act(() => paper.layers.activate(nextLayer));
-  // The remounted control shows the new Layer's value and the invalid draft is gone.
-  expect(slider('n1_param_size')!.textContent).toBe('7');
-  expect(oldWrite).not.toHaveBeenCalled();
-  const nextEditor = numericEditor('n1_param_size');
-  enter(nextEditor, '8');
-  pressKey(nextEditor, 'Enter');
-  expect(nextLayer.getBrushMaterial().getParameterValues().n1_param_size).toBe(8);
-});
-
 test('remounts parameter controls and closes the nested color panel when Material definitions change', () => {
   const { paper, root } = mount();
   const material = paper.layers.active.getBrushMaterial();
@@ -279,229 +231,6 @@ test('remounts parameter controls and closes the nested color panel when Materia
   expect(setParameter).not.toHaveBeenCalled();
 });
 
-test('reports material failures and clears errors when active target changes', () => {
-  const { paper, root } = mount();
-  act(() => trigger(root).click());
-  const material = paper.layers.active.getBrushMaterial();
-  vi.spyOn(material, 'setParameter').mockImplementation(() => { throw new Error('Material is no longer available'); });
-  const editor = numericEditor('n1_param_size');
-  enter(editor, '5');
-  pressKey(editor, 'Enter');
-  expect(popup()?.querySelector('[role="alert"]')?.textContent).toBe('Material is no longer available');
-  act(() => paper.layers.activate(paper.layers.items[1]));
-  expect(popup()?.querySelector('[role="alert"]')).toBeNull();
-});
-
-test.each([320, 360, 1024])('sizes and aligns mixed controls inside the real parameter popover at %spx viewport width', async (width) => {
-  await page.viewport(width, 640);
-  const mixed: readonly ShaderParamDefinition[] = [
-    { name: 'n1_param_number_value_with_a_long_label', line: 1, type: 'f32', defaultValue: 1.5, control: 'number', min: 0, max: 3 },
-    { name: 'n1_param_slider_value_with_a_long_label', line: 2, type: 'i32', defaultValue: 2, control: 'number', min: 0, max: 5 },
-    { name: 'n1_param_switch_on_with_a_long_label', line: 3, type: 'bool', defaultValue: true, control: 'switch' },
-    { name: 'n1_param_switch_off_with_a_long_label', line: 4, type: 'bool', defaultValue: false, control: 'switch' },
-    { name: 'n1_param_color_value_with_a_long_label', line: 5, type: 'color', defaultValue: '#123456FF', control: 'color_picker' },
-  ];
-  const { root } = mount(createPaper(1, {
-    definitions: mixed,
-    initialValues: () => Object.fromEntries(mixed.map((definition) => [definition.name, definition.defaultValue])),
-  }));
-  act(() => trigger(root).click());
-  const popupElement = popup()!;
-  // Wait for the opening transform to finish before measuring physical widths.
-  await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
-  const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
-  const panel = viewport.querySelector<HTMLElement>('[role="group"][aria-label="Shader 参数"]')!;
-  const panelBounds = panel.getBoundingClientRect();
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  expect(popupElement.getBoundingClientRect().width).toBeCloseTo(15 * rem);
-  // The real popover's padding leaves less than 16rem for the two columns.
-  // Every numeric control keeps the same 6rem cap; sliders and numbers are one control now.
-  expect(panelBounds.width).toBeGreaterThan(12 * rem);
-  expect(panelBounds.width).toBeLessThan(16 * rem);
-  expect(input(mixed[0].name).getBoundingClientRect().width).toBeCloseTo(6 * rem, 1);
-  expect(slider(mixed[1].name)!.getBoundingClientRect().width).toBeCloseTo(6 * rem);
-  for (const definition of mixed.filter((definition) => definition.type === 'bool')) {
-    const control = input(definition.name);
-    expect(control.getAttribute('role')).toBe('switch');
-    expect(control.getBoundingClientRect().width).toBeCloseTo(2.5 * rem);
-  }
-  expect(colorEntry(mixed[4].name)!.getBoundingClientRect().width).toBeCloseTo(2 * rem);
-
-  expect(panel.children).toHaveLength(mixed.length);
-  for (const row of Array.from(panel.children) as HTMLElement[]) {
-    const label = row.firstElementChild as HTMLElement;
-    const control = row.lastElementChild as HTMLElement;
-    const labelStyle = getComputedStyle(label);
-    expect(labelStyle.whiteSpace).toBe('nowrap');
-    expect(labelStyle.textOverflow).toBe('ellipsis');
-    expect(labelStyle.overflow).toBe('hidden');
-    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
-    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(control.getBoundingClientRect().left + 1);
-    expect(control.getBoundingClientRect().right).toBeCloseTo(panelBounds.right, 1);
-    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
-  }
-  for (const element of [panel, viewport, popupElement]) {
-    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1);
-  }
-  const popupBounds = popupElement.getBoundingClientRect();
-  expect(popupBounds.left).toBeGreaterThanOrEqual(0);
-  expect(popupBounds.right).toBeLessThanOrEqual(width);
-});
-
-test.each([320, 640])('keeps only parameters scrollable with a fixed header and error at 360 × %spx, and portals colors without clipping', async (height) => {
-  await page.viewport(360, height);
-  const { paper, root } = mount();
-  const panelDefinitions: ShaderParamDefinition[] = Array.from({ length: 24 }, (_, index) => ({
-    name: `n1_param_value_${index}`,
-    line: index + 1,
-    type: 'f32',
-    defaultValue: index,
-    control: 'number',
-    min: 0,
-    max: 30,
-  }));
-  panelDefinitions.push({ name: COLOR_PARAMETER, line: 25, type: 'color', defaultValue: '#112233FF', control: 'color_picker' });
-  const panelValues: Readonly<Record<string, ShaderParamValue>> = Object.freeze(Object.fromEntries(panelDefinitions.map((definition) => [definition.name, definition.defaultValue])));
-  const material: LayerBrushMaterial = {
-    getParameterDefinitions: () => panelDefinitions,
-    getParameterValues: () => panelValues,
-    setParameter: vi.fn(() => { throw new Error(`Material write failed: ${'unavailable_target_'.repeat(12)}`); }),
-  };
-  vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(material);
-  act(() => trigger(root).click());
-  const popupElement = popup()!;
-  const editor = numericEditor('n1_param_value_0');
-  enter(editor, '1');
-  pressKey(editor, 'Enter');
-  await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
-  const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
-  const header = popupElement.querySelector<HTMLElement>('[data-slot="popover-header"]')!;
-  const divider = popupElement.querySelector<HTMLElement>('[data-slot="popover-divider"]')!;
-  const title = popupElement.querySelector<HTMLElement>('[data-slot="popover-title"]')!;
-  const actions = popupElement.querySelector<HTMLElement>(`.${styles.layerParamsActions}`)!;
-  const templateButton = actions.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!;
-  const editorButton = actions.querySelector<HTMLButtonElement>('[aria-label="打开 Shader Editor"]')!;
-  expect(title.textContent).toBe('渲染效果');
-  expect(popupElement.getAttribute('aria-label')).toBe('渲染效果');
-  expect(templateButton.textContent).toBe('模板库');
-  expect(editorButton.textContent).toBe('');
-  const templateBounds = templateButton.getBoundingClientRect();
-  const editorBounds = editorButton.getBoundingClientRect();
-  expect(templateBounds.height).toBe(44);
-  expect(editorBounds.height).toBe(44);
-  expect(editorBounds.width).toBe(44);
-  expect(templateBounds.width).toBeGreaterThan(editorBounds.width);
-  expect(templateBounds.right).toBeLessThan(editorBounds.left);
-  expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(divider.getBoundingClientRect().top);
-  expect(divider.getBoundingClientRect().bottom).toBeLessThanOrEqual(templateBounds.top);
-  expect(editorBounds.bottom).toBeLessThanOrEqual(viewport.getBoundingClientRect().top);
-  expect(getComputedStyle(templateButton).backgroundColor).toBe(getComputedStyle(editorButton).backgroundColor);
-  expect(getComputedStyle(templateButton).border).toBe(getComputedStyle(editorButton).border);
-  expect(getComputedStyle(templateButton, '::after').content).toBe('none');
-  const error = popupElement.querySelector<HTMLElement>('[role="alert"]')!;
-  expect(error.textContent).toContain('Material write failed');
-  expect(viewport.contains(header)).toBe(false);
-  expect(viewport.contains(actions)).toBe(false);
-  expect(viewport.contains(error)).toBe(false);
-  expect(getComputedStyle(popupElement).overflowY).toBe('hidden');
-  expect(popupElement.scrollHeight).toBeLessThanOrEqual(popupElement.clientHeight + 1);
-  const popupBounds = popupElement.getBoundingClientRect();
-  expect(popupBounds.top).toBeGreaterThanOrEqual(0);
-  expect(popupBounds.bottom).toBeLessThanOrEqual(height);
-  const bounds = viewport.getBoundingClientRect();
-  expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
-  expect(bounds.left).toBeGreaterThanOrEqual(0);
-  expect(bounds.right).toBeLessThanOrEqual(360);
-  expect(bounds.bottom).toBeLessThanOrEqual(height);
-  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
-  expect(popupElement.scrollWidth).toBeLessThanOrEqual(popupElement.clientWidth + 1);
-
-  const headerTop = header.getBoundingClientRect().top;
-  const dividerTop = divider.getBoundingClientRect().top;
-  const titleTop = title.getBoundingClientRect().top;
-  const actionsTop = actions.getBoundingClientRect().top;
-  const errorTop = error.getBoundingClientRect().top;
-  viewport.scrollTop = viewport.scrollHeight;
-  expect(viewport.scrollTop).toBeGreaterThan(0);
-  expect(header.getBoundingClientRect().top).toBe(headerTop);
-  expect(divider.getBoundingClientRect().top).toBe(dividerTop);
-  expect(title.getBoundingClientRect().top).toBe(titleTop);
-  expect(actions.getBoundingClientRect().top).toBe(actionsTop);
-  expect(error.getBoundingClientRect().top).toBe(errorTop);
-  openColorPanel();
-  const inner = colorPopover()!;
-  expect(viewport.contains(inner)).toBe(false);
-  await vi.waitFor(() => expect(inner.getBoundingClientRect().width).toBeGreaterThan(0));
-  const innerBounds = inner.getBoundingClientRect();
-  expect(innerBounds.left).toBeGreaterThanOrEqual(0);
-  expect(innerBounds.right).toBeLessThanOrEqual(360);
-  expect(innerBounds.top).toBeGreaterThanOrEqual(0);
-  expect(innerBounds.bottom).toBeLessThanOrEqual(height);
-});
-
-test.each([{ definitions: [] }, { definitions: [null, { name: 'not_custom' }] }])('keeps an empty or malformed parameter view accessible and template/editor actions available: %j', ({ definitions: rawDefinitions }) => {
-  const { paper, root } = mount();
-  const layer = paper.layers.active;
-  const emptyDefinitions = rawDefinitions as unknown as readonly ShaderParamDefinition[];
-  const emptyValues: Readonly<Record<string, ShaderParamValue>> = {};
-  const material: LayerBrushMaterial = { getParameterDefinitions: () => emptyDefinitions, getParameterValues: () => emptyValues, setParameter: vi.fn() };
-  vi.spyOn(layer, 'getBrushMaterial').mockReturnValue(material);
-  const openTemplate = vi.fn();
-  const openEditor = vi.fn();
-  act(() => reactRoot!.render(<OverlayStackProvider><LayerParamsPopover paper={paper} open onOpenChange={vi.fn()} canInteract={() => true} onOpenTemplateLibrary={openTemplate} onEditShader={openEditor}>
-    <PopoverTrigger aria-label="画笔">画笔</PopoverTrigger>
-  </LayerParamsPopover></OverlayStackProvider>));
-  expect(popup()?.textContent).toContain('此 Shader 没有可调参数');
-  act(() => popup()!.querySelector<HTMLButtonElement>('[aria-label="打开模板库"]')!.click());
-  expect(openTemplate).toHaveBeenCalledOnce();
-  act(() => popup()!.querySelector<HTMLButtonElement>('[aria-label="打开 Shader Editor"]')!.click());
-  expect(openEditor).toHaveBeenCalledOnce();
-});
-
-test('removes the nested color panel when the Layer Params Popover is closed by its owner', () => {
-  const { paper } = mount();
-  const renderPanel = (open: boolean) => act(() => reactRoot!.render(<OverlayStackProvider>
-    <LayerParamsPopover paper={paper} open={open} onOpenChange={vi.fn()} canInteract={() => true}>
-      <PopoverTrigger aria-label="画笔">画笔</PopoverTrigger>
-    </LayerParamsPopover>
-  </OverlayStackProvider>));
-  renderPanel(true);
-  openColorPanel();
-  expect(popup()).not.toBeNull();
-  expect(colorPopover()).not.toBeNull();
-
-  renderPanel(false);
-  expect(popup()).toBeNull();
-  expect(colorPopover()).toBeNull();
-  expect(anyColorPopover()).toBeNull();
-});
-
-test('preserves the brush panel height during exit and resets the nested color panel on immediate reopen', async () => {
-  const { root } = mount();
-  const brushTrigger = trigger(root);
-  act(() => brushTrigger.click());
-  const popupElement = popup()!;
-  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
-  openColorPanel();
-  expect(colorPopover()).not.toBeNull();
-  const height = popupElement.offsetHeight;
-
-  act(() => brushTrigger.click());
-  expect(popup()).toBeNull();
-  expect(popupElement.isConnected).toBe(true);
-  expect(popupElement.querySelector('[aria-label="编辑 color"]')).not.toBeNull();
-  expect(popupElement.offsetHeight).toBe(height);
-  expect(colorPopover()).toBeNull();
-  expect(anyColorPopover()).toBeNull();
-
-  act(() => brushTrigger.click());
-  expect(popup()).toBe(popupElement);
-  expect(colorPopover()).toBeNull();
-  openColorPanel();
-  expect(colorPopover()).not.toBeNull();
-  expect(popup()!.offsetHeight).toBe(height);
-});
-
 test('inner close and Escape only close the nested panel and restore focus to its entry', async () => {
   const { root } = mount();
   act(() => trigger(root).click());
@@ -509,7 +238,7 @@ test('inner close and Escape only close the nested panel and restore focus to it
   expect(colorPopover()).not.toBeNull();
   closeColorPanel();
   expect(colorPopover()).toBeNull();
-  expect(popup()).not.toBeNull();
+  expect(section()).not.toBeNull();
   await vi.waitFor(() => expect(document.activeElement).toBe(colorEntry()));
 
   openColorPanel();
@@ -517,7 +246,7 @@ test('inner close and Escape only close the nested panel and restore focus to it
   const hex = input(`${COLOR_PARAMETER} HEX`);
   act(() => { hex.focus(); hex.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   expect(colorPopover()).toBeNull();
-  expect(popup()).not.toBeNull();
+  expect(section()).not.toBeNull();
   await vi.waitFor(() => expect(document.activeElement).toBe(colorEntry()));
 });
 
@@ -533,38 +262,6 @@ test('external parameter updates refresh the color controls without closing the 
   expect(input(`${COLOR_PARAMETER} HEX`).value).toBe('#12345678');
   act(() => paper.layers.active.getBrushMaterial().setParameter('n1_param_size', 6));
   expect(colorPopover()).toBe(panel);
-});
-
-test('closes the nested color panel when switching the active Layer or replacing the target', () => {
-  const { paper, root } = mount();
-  act(() => trigger(root).click());
-
-  openColorPanel();
-  expect(colorPopover()).not.toBeNull();
-  act(() => paper.layers.activate(paper.layers.items[1]));
-  expect(colorPopover()).toBeNull();
-  expect(anyColorPopover()).toBeNull();
-
-  openColorPanel();
-  expect(colorPopover()).not.toBeNull();
-  const replacementValues = Object.freeze({ n1_param_size: 4, [COLOR_PARAMETER]: '#112233FF' });
-  const replacement: LayerBrushMaterial = {
-    getParameterDefinitions: () => definitions,
-    getParameterValues: () => replacementValues,
-    setParameter: vi.fn(),
-  };
-  vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(replacement);
-  act(() => { paper.layers.add(); });
-  expect(colorPopover()).toBeNull();
-  expect(anyColorPopover()).toBeNull();
-  openColorPanel();
-  expect(input(`${COLOR_PARAMETER} HEX`).value).toBe('#112233FF');
-
-  act(() => paper.replaceLayers(['loaded']));
-  expect(colorPopover()).toBeNull();
-  expect(anyColorPopover()).toBeNull();
-  openColorPanel();
-  expect(input(`${COLOR_PARAMETER} HEX`).value).toBe('#000000FF');
 });
 
 test('interaction lock closes the nested color panel and blocks further writes', () => {
@@ -587,29 +284,6 @@ test('interaction lock closes the nested color panel and blocks further writes',
   act(() => lockedControl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
   expect(slider('n1_param_size')).toBe(lockedControl);
   expect(write).not.toHaveBeenCalled();
-});
-
-test('ends an old color drag without writing to the newly active Layer', () => {
-  const { paper, root } = mount();
-  const oldLayer = paper.layers.active;
-  const newLayer = paper.layers.items[1];
-  newLayer.getBrushMaterial().setParameter(COLOR_PARAMETER, '#ABCDEF80');
-  act(() => trigger(root).click());
-  openColorPanel();
-  const slider = alphaSlider()!;
-  const rect = slider.getBoundingClientRect();
-  act(() => slider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 })));
-  const oldValue = oldLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER];
-  act(() => paper.layers.activate(newLayer));
-  expect(colorPopover()).toBeNull();
-  act(() => window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: rect.left, clientY: rect.top })));
-  act(() => window.dispatchEvent(new MouseEvent('mouseup')));
-  expect(newLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#ABCDEF80');
-  expect(oldLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe(oldValue);
-  openColorPanel();
-  enter(input(`${COLOR_PARAMETER} HEX`), '#123456');
-  expect(newLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#123456FF');
-  expect(oldLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe(oldValue);
 });
 
 test.each(['mouse', 'touch'])('alpha slider updates the Material while dragging with %s', (inputType) => {
@@ -645,87 +319,6 @@ test.each(['mouse', 'touch'])('alpha slider updates the Material while dragging 
   });
 });
 
-test('color edits finish the active stroke before writing and report Material failures', () => {
-  const beforeMutation = vi.fn();
-  const { paper, root } = mount(createPaper(), { beforeMutation });
-  act(() => trigger(root).click());
-  openColorPanel();
-  const material = paper.layers.active.getBrushMaterial();
-  const write = vi.spyOn(material, 'setParameter').mockImplementation(() => {
-    expect(beforeMutation).toHaveBeenCalledOnce();
-    throw new Error('Material is no longer available');
-  });
-  enter(input(`${COLOR_PARAMETER} HEX`), '#123456');
-  expect(write).toHaveBeenCalledWith(COLOR_PARAMETER, '#123456FF');
-  expect(popup()?.querySelector('[role="alert"]')?.textContent).toBe('Material is no longer available');
-  act(() => paper.layers.activate(paper.layers.items[1]));
-  expect(popup()?.querySelector('[role="alert"]')).toBeNull();
-  expect(colorEntry()).not.toBeNull();
-});
-
-test('a target change during beforeMutation blocks the stale color write', () => {
-  const paper = createPaper();
-  const oldMaterial = paper.layers.active.getBrushMaterial();
-  const oldWrite = vi.spyOn(oldMaterial, 'setParameter');
-  const nextLayer = paper.layers.items[1];
-  const { root } = mount(paper, { beforeMutation: () => { paper.layers.activate(nextLayer); } });
-  act(() => trigger(root).click());
-  openColorPanel();
-  enter(input(`${COLOR_PARAMETER} HEX`), '#123456');
-  expect(oldWrite).not.toHaveBeenCalled();
-  expect(nextLayer.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#000000FF');
-});
-
-test('keeps the brush parameter panel at 15rem without horizontal overflow', async () => {
-  await page.viewport(800, 896);
-  const { root } = mount();
-  act(() => trigger(root).click());
-  const popupElement = popup()!;
-  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
-  await vi.waitFor(() => expect(getComputedStyle(popupElement).opacity).toBe('1'));
-  // Assert on the rendered popup size rather than a specific CSS class name.
-  const width = popupElement.getBoundingClientRect().width;
-  expect(Math.abs(width - 15 * 16)).toBeLessThanOrEqual(1);
-  const viewport = popupElement.querySelector<HTMLElement>(`.${styles.shaderParamsViewport}`)!;
-  expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
-  expect(popupElement.scrollWidth).toBeLessThanOrEqual(popupElement.clientWidth + 1);
-});
-
-test('truncates long parameter names and keeps each numeric row on a single line inside the narrow brush panel', async () => {
-  await page.viewport(360, 640);
-  const { paper, root } = mount();
-  const longName = 'n1_param_ink_width_px_that_is_far_too_long_to_fit_inside_the_brush_panel';
-  const longDefinitions: readonly ShaderParamDefinition[] = [
-    { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number', min: 0, max: 5 },
-  ];
-  const longValues: Readonly<Record<string, ShaderParamValue>> = Object.freeze({ [longName]: 1.25 });
-  const material: LayerBrushMaterial = {
-    getParameterDefinitions: () => longDefinitions,
-    getParameterValues: () => longValues,
-    setParameter: vi.fn(),
-  };
-  vi.spyOn(paper.layers.active, 'getBrushMaterial').mockReturnValue(material);
-  act(() => trigger(root).click());
-  const popupElement = popup()!;
-  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
-  const label = [...popupElement.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(longName))!;
-  await vi.waitFor(() => {
-    expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
-    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
-  });
-  const labelStyle = getComputedStyle(label);
-  expect(label.getAttribute('title')).toBe(tail(longName));
-  expect(labelStyle.textOverflow).toBe('ellipsis');
-  expect(labelStyle.overflow).not.toBe('visible');
-
-  const numericInput = input(longName)!;
-  expect(numericInput.parentElement!.querySelector('output')).toBeNull();
-  const labelRect = label.getBoundingClientRect();
-  const controlRect = numericInput.getBoundingClientRect();
-  expect(Math.abs((labelRect.top + labelRect.height / 2) - (controlRect.top + controlRect.height / 2))).toBeLessThan(1);
-  expect(numericInput.parentElement!.getBoundingClientRect().right).toBeLessThanOrEqual(popupElement.getBoundingClientRect().right + 1);
-});
-
 test('writes f32 slider changes through Math.fround without aborting a continuous multi-segment drag', () => {
   const paper = createPaper(1, sliderLayout());
   const material = paper.layers.active.getBrushMaterial();
@@ -747,39 +340,6 @@ test('writes f32 slider changes through Math.fround without aborting a continuou
   expect(stored).toBe(Math.fround(stored));
   for (const [, value] of write.mock.calls) expect(value).toBe(Math.fround(value as number));
   expect(Number(control.getAttribute('aria-valuenow'))).toBeCloseTo(stored, 4);
-});
-
-test('ends a slider drag when the active Layer changes and never writes through the old control', () => {
-  const paper = createPaper(2, sliderLayout());
-  const first = paper.layers.active;
-  const second = paper.layers.items[1];
-  const firstWrite = vi.spyOn(first.getBrushMaterial(), 'setParameter');
-  const secondWrite = vi.spyOn(second.getBrushMaterial(), 'setParameter');
-  const { root } = mount(paper);
-  act(() => trigger(root).click());
-  const oldControl = slider(FLOW_PARAMETER)!;
-  const oldRect = oldControl.getBoundingClientRect();
-  act(() => {
-    startSliderDrag(oldControl, oldRect.left);
-    moveSlider(oldControl, oldRect.left + 20);
-  });
-  expect(firstWrite).toHaveBeenCalledOnce();
-
-  act(() => paper.layers.activate(second));
-  const newControl = slider(FLOW_PARAMETER)!;
-  expect(newControl).not.toBe(oldControl);
-  act(() => moveSlider(oldControl, oldRect.left + 40));
-  expect(firstWrite).toHaveBeenCalledOnce();
-  expect(secondWrite).not.toHaveBeenCalled();
-
-  const newRect = newControl.getBoundingClientRect();
-  act(() => {
-    startSliderDrag(newControl, newRect.left);
-    moveSlider(newControl, newRect.left + 20);
-    endSlider(newControl);
-  });
-  expect(secondWrite).toHaveBeenCalledOnce();
-  expect(firstWrite).toHaveBeenCalledOnce();
 });
 
 test('ends a slider drag when the Material definitions change', () => {
@@ -837,23 +397,6 @@ test('ends a slider drag when the Material is replaced and cannot write through 
   expect(originalWrite).toHaveBeenCalledOnce();
 });
 
-test('a target change inside beforeMutation blocks the stale slider write', () => {
-  const paper = createPaper(2, sliderLayout());
-  const oldWrite = vi.spyOn(paper.layers.active.getBrushMaterial(), 'setParameter');
-  const nextLayer = paper.layers.items[1];
-  const { root } = mount(paper, { beforeMutation: () => { paper.layers.activate(nextLayer); } });
-  act(() => trigger(root).click());
-  const control = slider(FLOW_PARAMETER)!;
-  const rect = control.getBoundingClientRect();
-  act(() => {
-    startSliderDrag(control, rect.left);
-    moveSlider(control, rect.left + 20);
-    endSlider(control);
-  });
-  expect(oldWrite).not.toHaveBeenCalled();
-  expect(nextLayer.getBrushMaterial().getParameterValues()[FLOW_PARAMETER]).toBe(0.8);
-});
-
 test('a definitions change inside beforeMutation blocks the stale slider write', () => {
   const paper = createPaper(1, sliderLayout());
   const material = paper.layers.active.getBrushMaterial();
@@ -872,15 +415,15 @@ test('a definitions change inside beforeMutation blocks the stale slider write',
   expect(write).not.toHaveBeenCalled();
 });
 
-test('closing the popover ends a slider drag and an immediate reopen never resumes it', async () => {
+test('closing the Sidebar ends a slider drag and an immediate reopen never resumes it', async () => {
   const paper = createPaper(1, sliderLayout());
   const material = paper.layers.active.getBrushMaterial();
   const write = vi.spyOn(material, 'setParameter');
   const { root } = mount(paper);
-  const brush = trigger(root);
-  act(() => brush.click());
-  const popupElement = popup()!;
-  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  const toggle = trigger(root);
+  act(() => toggle.click());
+  const sectionElement = section()!;
+  await vi.waitFor(() => expect(sectionElement.getBoundingClientRect().width).toBeGreaterThan(0));
   const control = slider(FLOW_PARAMETER)!;
   const rect = control.getBoundingClientRect();
   act(() => {
@@ -889,15 +432,15 @@ test('closing the popover ends a slider drag and an immediate reopen never resum
   });
   expect(write).toHaveBeenCalledOnce();
 
-  act(() => brush.click());
-  expect(popup()).toBeNull();
-  expect(popupElement.isConnected).toBe(true);
-  // The exit animation keeps the control mounted; moves must read null and stop.
+  act(() => toggle.click());
+  expect(section()).toBeNull();
+  expect(sectionElement.isConnected).toBe(false);
+  // A detached control cannot continue its previous drag.
   act(() => moveSlider(control, rect.left + 40));
   expect(write).toHaveBeenCalledOnce();
 
-  act(() => brush.click());
-  expect(popup()).toBe(popupElement);
+  act(() => toggle.click());
+  expect(section()).not.toBe(sectionElement);
   act(() => moveSlider(control, rect.left + 60));
   expect(write).toHaveBeenCalledOnce();
 
@@ -983,7 +526,7 @@ test('a rejected slider write ends the drag instead of retrying a stale value', 
   expect(material.getParameterValues()[FLOW_PARAMETER]).toBe(0.5);
 });
 
-test('a failing slider write reports in the existing popover error region', () => {
+test('a failing slider write reports in the Sidebar error region', () => {
   const paper = createPaper(1, sliderLayout());
   const material = paper.layers.active.getBrushMaterial();
   vi.spyOn(material, 'setParameter').mockImplementation(() => { throw new Error('Material is no longer available'); });
@@ -996,7 +539,7 @@ test('a failing slider write reports in the existing popover error region', () =
     moveSlider(control, rect.left + 20);
     endSlider(control);
   });
-  expect(popup()?.querySelector('[role="alert"]')?.textContent).toBe('Material is no longer available');
+  expect(section()?.querySelector('[role="alert"]')?.textContent).toBe('Material is no longer available');
 });
 
 test('a replaced paper prop redirects reads and writes without touching the still-usable old paper', () => {
@@ -1017,10 +560,11 @@ test('a replaced paper prop redirects reads and writes without touching the stil
   expect(writeA).toHaveBeenCalledOnce();
   const valueAfterFirst = materialA.getParameterValues()[FLOW_PARAMETER];
 
-  act(() => { reactRoot!.render(<ControlledLayerParams paper={paperB} />); });
+  act(() => { reactRoot!.render(<SidebarHarness paper={paperB} />); });
+  act(() => trigger(root).click());
   const newControl = slider(FLOW_PARAMETER)!;
   expect(newControl).not.toBe(oldControl);
-  // Only the popover props changed; the old paper stays active and usable.
+  // Only the Sidebar props changed; the old paper stays active and usable.
   expect(paperA.layers.active.getBrushMaterial()).toBe(materialA);
   act(() => moveSlider(oldControl, oldRect.left + 40));
   expect(writeA).toHaveBeenCalledOnce();
@@ -1037,7 +581,8 @@ test('a replaced paper prop redirects reads and writes without touching the stil
   expect(materialA.getParameterValues()[FLOW_PARAMETER]).toBe(valueAfterFirst);
 
   // Returning to the original paper starts a fresh lifecycle, not the old session.
-  act(() => { reactRoot!.render(<ControlledLayerParams paper={paperA} />); });
+  act(() => { reactRoot!.render(<SidebarHarness paper={paperA} />); });
+  act(() => trigger(root).click());
   const reopened = slider(FLOW_PARAMETER)!;
   const reopenedRect = reopened.getBoundingClientRect();
   act(() => {
@@ -1081,15 +626,15 @@ test('a throwing target getter makes the slider inert instead of escaping to the
   getParameterDefinitions.mockRestore();
 });
 
-test('a slider edit cancels on Escape without closing the popover and is discarded when the popover closes', async () => {
+test('a slider edit cancels on Escape without closing the Sidebar and is discarded when the Sidebar closes', async () => {
   const paper = createPaper(1, sliderLayout());
   const material = paper.layers.active.getBrushMaterial();
   const write = vi.spyOn(material, 'setParameter');
   const { root } = mount(paper);
-  const brush = trigger(root);
-  act(() => brush.click());
-  const popupElement = popup()!;
-  await vi.waitFor(() => expect(popupElement.getBoundingClientRect().width).toBeGreaterThan(0));
+  const toggle = trigger(root);
+  act(() => toggle.click());
+  const sectionElement = section()!;
+  await vi.waitFor(() => expect(sectionElement.getBoundingClientRect().width).toBeGreaterThan(0));
 
   // The editor replaces the whole slider button while keeping the accessible name and id.
   const control = slider(FLOW_PARAMETER)!;
@@ -1101,25 +646,25 @@ test('a slider edit cancels on Escape without closing the popover and is discard
   expect(editor.id).toBe(control.id);
   expect(slider(FLOW_PARAMETER)).toBeNull();
 
-  // Escape cancels the valid draft without bubbling out to dismiss the outer popover.
+  // Escape cancels the valid draft while leaving the Sidebar open.
   enter(editor, '0.75');
   const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
   act(() => editor.dispatchEvent(escape));
   expect(escape.defaultPrevented).toBe(true);
   expect(input(FLOW_PARAMETER).tagName).toBe('BUTTON');
-  expect(popup()).toBe(popupElement);
+  expect(section()).toBe(sectionElement);
   expect(write).not.toHaveBeenCalled();
 
-  // Closing the popover abandons the open draft instead of committing it.
+  // Closing the Sidebar abandons the open draft instead of committing it.
   act(() => slider(FLOW_PARAMETER)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
   enter(input(FLOW_PARAMETER), '0.75');
-  act(() => brush.click());
-  expect(popup()).toBeNull();
+  act(() => toggle.click());
+  expect(section()).toBeNull();
   expect(write).not.toHaveBeenCalled();
 
   // Reopening starts a fresh control, and a valid edit still commits exactly once.
-  act(() => brush.click());
-  expect(popup()).not.toBeNull();
+  act(() => toggle.click());
+  expect(section()).not.toBeNull();
   expect(input(FLOW_PARAMETER).tagName).toBe('BUTTON');
   act(() => slider(FLOW_PARAMETER)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
   enter(input(FLOW_PARAMETER), '0.75');
@@ -1127,4 +672,85 @@ test('a slider edit cancels on Escape without closing the popover and is discard
   act(() => input(FLOW_PARAMETER).dispatchEvent(commit));
   expect(write).toHaveBeenCalledExactlyOnceWith(FLOW_PARAMETER, 0.75);
   expect(material.getParameterValues()[FLOW_PARAMETER]).toBe(0.75);
+});
+
+test('Sidebar color editing stays bound to its Layer across active Layer changes', () => {
+  const { paper, root } = mount();
+  const target = paper.layers.items[0];
+  const other = paper.layers.items[1];
+  const targetWrite = vi.spyOn(target.getBrushMaterial(), 'setParameter');
+  const otherWrite = vi.spyOn(other.getBrushMaterial(), 'setParameter');
+  act(() => paper.layers.activate(other));
+  act(() => trigger(root).click());
+  openColorPanel();
+  const picker = colorPopover();
+  enter(input(`${COLOR_PARAMETER} HEX`), '#12345680');
+  act(() => paper.layers.activate(target));
+  expect(colorPopover()).toBe(picker);
+  enter(input(`${COLOR_PARAMETER} HEX`), '#ABCDEF80');
+  expect(targetWrite).toHaveBeenLastCalledWith(COLOR_PARAMETER, '#ABCDEF80');
+  expect(otherWrite).not.toHaveBeenCalled();
+  expect(target.getBrushMaterial().getParameterValues()[COLOR_PARAMETER]).toBe('#ABCDEF80');
+});
+
+test.each(['remove', 'replace'] as const)('Layer %s during stroke completion blocks stale color and numeric writes', (change) => {
+  const paper = createPaper();
+  const target = paper.layers.items[0];
+  const targetWrite = vi.spyOn(target.getBrushMaterial(), 'setParameter');
+  const otherWrite = vi.spyOn(paper.layers.items[1].getBrushMaterial(), 'setParameter');
+  const { root } = mount(paper, { beforeMutation: () => {
+    if (change === 'remove') paper.layers.remove(target);
+    else paper.replaceLayers(['layer-1', 'layer-2']);
+  } });
+  act(() => trigger(root).click());
+  openColorPanel();
+  enter(input(`${COLOR_PARAMETER} HEX`), '#12345680');
+  expect(targetWrite).not.toHaveBeenCalled();
+  expect(otherWrite).not.toHaveBeenCalled();
+  expect(colorPopover()).toBeNull();
+  const staleSlider = slider('n1_param_size')!;
+  const currentWrite = vi.spyOn(paper.layers.items[0].getBrushMaterial(), 'setParameter');
+  act(() => paper.replaceLayers(['layer-1', 'layer-2']));
+  pressKey(staleSlider, 'ArrowRight');
+  expect(currentWrite).not.toHaveBeenCalled();
+  expect(paper.layers.items[0].getBrushMaterial().getParameterValues().n1_param_size).toBe(2);
+});
+
+test.each(['sidebar', 'layer', 'material'] as const)('closing or replacing the color target ends its pointer drag: %s', (change) => {
+  const { paper, root } = mount();
+  const layer = paper.layers.items[0];
+  const material = layer.getBrushMaterial();
+  act(() => trigger(root).click());
+  openColorPanel();
+  const control = alphaSlider()!;
+  const rect = control.getBoundingClientRect();
+  act(() => control.dispatchEvent(new MouseEvent('mousedown', {
+    bubbles: true, buttons: 1, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+  })));
+  const acceptedValue = material.getParameterValues()[COLOR_PARAMETER];
+  const write = vi.spyOn(material, 'setParameter');
+  const otherWrite = vi.spyOn(paper.layers.items[1].getBrushMaterial(), 'setParameter');
+  const replacementWrite = vi.fn();
+  const replacementValues = Object.freeze({ n1_param_size: 2, [COLOR_PARAMETER]: '#ABCDEF80' });
+  act(() => {
+    if (change === 'sidebar') trigger(root).click();
+    else if (change === 'layer') paper.replaceLayers(['layer-1', 'layer-2']);
+    else {
+      vi.spyOn(layer, 'getBrushMaterial').mockReturnValue({
+        getParameterDefinitions: () => definitions,
+        getParameterValues: () => replacementValues,
+        setParameter: replacementWrite,
+      });
+      paper.layers.add();
+    }
+  });
+  expect(colorPopover()).toBeNull();
+  act(() => {
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: rect.left, clientY: rect.top }));
+    window.dispatchEvent(new MouseEvent('mouseup'));
+  });
+  expect(write).not.toHaveBeenCalled();
+  expect(otherWrite).not.toHaveBeenCalled();
+  expect(replacementWrite).not.toHaveBeenCalled();
+  expect(material.getParameterValues()[COLOR_PARAMETER]).toBe(acceptedValue);
 });

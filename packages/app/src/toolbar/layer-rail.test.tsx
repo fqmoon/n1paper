@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { act, useState } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../style.css';
 
-import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 
 import { LayerRail } from './layer-rail';
 import type { LayerStripLayer, LayerStripPaper } from './contracts';
@@ -54,17 +53,12 @@ function createPaper(count = 2): FakePaper {
   return paper;
 }
 
-function ControlledLayerRail({ paper, beforeMutation }: { paper: LayerStripPaper; beforeMutation?: () => void }) {
-  const [popoverOpen, setPopoverOpen] = useState(false);
-  return <OverlayStackProvider><LayerRail paper={paper} popoverOpen={popoverOpen} onPopoverOpenChange={setPopoverOpen} onBeforeLayerMutation={beforeMutation} /></OverlayStackProvider>;
-}
-
 function createLayerRail(paper = createPaper(), beforeMutation?: () => void, options: { parent?: HTMLElement } = {}) {
   const root = document.createElement('div');
   (options.parent ?? document.body).append(root);
   act(() => {
     reactRoot = createRoot(root);
-    reactRoot.render(<ControlledLayerRail paper={paper} beforeMutation={beforeMutation} />);
+    reactRoot.render(<LayerRail paper={paper} onBeforeLayerMutation={beforeMutation} />);
   });
   return { paper, root, strip: root.querySelector<HTMLElement>('[role="group"][aria-label="图层列表"]')! };
 }
@@ -73,7 +67,6 @@ function layerButtons(strip: HTMLElement) {
   return Array.from(strip.querySelectorAll<HTMLButtonElement>('button[aria-label^="图层 "]'))
     .sort((a, b) => Number(a.textContent) - Number(b.textContent));
 }
-function openPopover() { return document.querySelector<HTMLElement>('[data-slot="layer-popover"][data-open]'); }
 
 function expectWithinViewport(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
@@ -116,102 +109,6 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-test('renders a single layer and disables deletion', () => {
-  const { strip } = createLayerRail(createPaper(1));
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
-  expect(layerButtons(strip)[0].getAttribute('aria-pressed')).toBe('true');
-  act(() => layerButtons(strip)[0].click());
-  expect(document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')?.disabled).toBe(true);
-});
-
-test('layer popover opens to the left without covering the layer index', async () => {
-  const { strip } = createLayerRail(createPaper(1));
-  const index = layerButtons(strip)[0];
-  act(() => index.click());
-  await vi.waitFor(() => {
-    const popup = openPopover()!;
-    const gap = index.getBoundingClientRect().left - popup.getBoundingClientRect().right;
-    expect(gap).toBeGreaterThan(0);
-    expect(gap).toBeLessThanOrEqual(20);
-  });
-});
-
-test('renders layers 1 to N from top to bottom and opens the menu only on a second click', () => {
-  const paper = createPaper(3);
-  const { strip } = createLayerRail(paper);
-  expect(Array.from(strip.querySelectorAll<HTMLElement>('[data-layer-id] button[aria-label^="图层 "]')).map((button) => button.textContent)).toEqual(['1', '2', '3']);
-  expect(strip.querySelector('[class*="layerScrollArea"]')).not.toBeNull();
-  act(() => layerButtons(strip)[2].click());
-  expect(paper.layers.active.id).toBe('layer-3');
-  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
-  expect(openPopover()).toBeNull();
-  act(() => layerButtons(strip)[2].click());
-  expect(openPopover()?.textContent).toContain('图层 3');
-});
-
-test('switching layers preserves button nodes and the original anchor throughout the exit animation', async () => {
-  const { strip, paper } = createLayerRail(createPaper(3));
-  const buttons = layerButtons(strip);
-  act(() => buttons[0].click());
-  await vi.waitFor(() => expect(openPopover()!.getBoundingClientRect().width).toBeGreaterThan(0));
-  const popup = openPopover()!;
-  const positioner = popup.parentElement!;
-  await vi.waitFor(() => expect(positioner.getBoundingClientRect().left).toBeGreaterThan(20));
-  const originalX = positioner.getBoundingClientRect().left;
-  const originalHeight = popup.offsetHeight;
-  act(() => buttons[1].click());
-  expect(paper.layers.active.id).toBe('layer-2');
-  layerButtons(strip).forEach((button, index) => expect(button).toBe(buttons[index]));
-  expect(openPopover()).toBeNull();
-  expect(popup.isConnected).toBe(true);
-  expect(document.querySelector('[data-slot="layer-color-popover"]')).toBeNull();
-
-  let samples = 0;
-  await new Promise<void>((resolve, reject) => {
-    const deadline = performance.now() + 1000;
-    const sample = () => {
-      try {
-        if (!popup.isConnected) {
-          expect(samples).toBeGreaterThan(0);
-          resolve();
-          return;
-        }
-        expect(buttons[0].isConnected).toBe(true);
-        expect(popup.querySelector('[aria-label="Duplicate Layer"]')).not.toBeNull();
-        expect(popup.offsetHeight).toBe(originalHeight);
-        expect(positioner.getBoundingClientRect().left).toBeCloseTo(originalX, 0);
-        expect(performance.now()).toBeLessThan(deadline);
-        samples += 1;
-        requestAnimationFrame(sample);
-      } catch (error) { reject(error); }
-    };
-    requestAnimationFrame(sample);
-  });
-  act(() => buttons[1].click());
-  expect(openPopover()?.textContent).toContain('图层 2');
-});
-
-test('deleting a layer immediately unmounts the popover before the removed anchor can be positioned', () => {
-  const { strip, paper } = createLayerRail(createPaper(2));
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  acceptLayerConfirmation();
-  expect(paper.layers.active.id).toBe('layer-2');
-  expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
-  expect(document.querySelector('[data-slot="layer-color-popover"]')).toBeNull();
-});
-
-test('a failed layer deletion preserves the open panel and reports the error', () => {
-  const { strip, paper } = createLayerRail(createPaper(2));
-  vi.spyOn(paper.layers, 'remove').mockImplementation(() => { throw new Error('Remove failed'); });
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  acceptLayerConfirmation();
-  expect(paper.layers.items).toHaveLength(2);
-  expect(openPopover()).not.toBeNull();
-  expect(openPopover()?.querySelector('[role="alert"]')?.textContent).toBe('Remove failed');
-});
-
 test('updates from SDK changes and PAPER loads without a local layer copy', () => {
   const paper = createPaper(1);
   const { strip } = createLayerRail(paper);
@@ -220,83 +117,6 @@ test('updates from SDK changes and PAPER loads without a local layer copy', () =
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
   expect(layerButtons(strip)[2].querySelector('svg')).toBeNull();
   expect(layerButtons(strip)[2].querySelector('[class*="layerIndex"]')?.textContent).toBe('3');
-});
-
-test('active layer toggles its popover and its controls update the active SDK layer', async () => {
-  const paper = createPaper();
-  const { strip } = createLayerRail(paper);
-  act(() => layerButtons(strip)[0].click());
-  expect(openPopover()?.textContent).toContain('图层 1');
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!.click());
-  expect(paper.layers.active.enabled).toBe(false);
-  expect(layerButtons(strip)[0].getAttribute('aria-label')).toContain('已禁用');
-  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!.click(); });
-  expect(paper.layers.items).toHaveLength(3);
-  expect(paper.layers.active.id).toBe('layer-3');
-  expect(openPopover()).toBeNull();
-  act(() => layerButtons(strip)[2].click());
-  expect(openPopover()).toBeNull();
-  act(() => layerButtons(strip)[2].click());
-  expect(openPopover()?.textContent).toContain('图层 3');
-});
-
-test('switching layers closes the current menu; clicking the new active index opens it', () => {
-  const paper = createPaper(3);
-  const { strip } = createLayerRail(paper);
-  act(() => layerButtons(strip)[0].click());
-  expect(openPopover()?.textContent).toContain('图层 1');
-  act(() => layerButtons(strip)[1].click());
-  expect(paper.layers.active.id).toBe('layer-2');
-  expect(openPopover()).toBeNull();
-  act(() => layerButtons(strip)[1].click());
-  expect(openPopover()?.textContent).toContain('图层 2');
-  expect(layerButtons(strip)[1].getAttribute('aria-expanded')).toBe('true');
-});
-
-test('duplicate waits for completion, blocks conflicting actions, and reports a failed copy', async () => {
-  const paper = createPaper();
-  const { strip } = createLayerRail(paper);
-  let finish!: () => void;
-  const pending = new Promise<void>((resolve) => { finish = resolve; });
-  const actualDuplicate = paper.layers.duplicate.bind(paper.layers);
-  const duplicate = vi.spyOn(paper.layers, 'duplicate').mockImplementationOnce(async (layer) => {
-    await pending;
-    return actualDuplicate(layer);
-  });
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!.click());
-  expect(duplicate).toHaveBeenCalledOnce();
-  expect(document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')?.disabled).toBe(true);
-  expect(strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')?.disabled).toBe(true);
-  expect(paper.layers.items).toHaveLength(2);
-  expect(pageMoveButton('上移一层').disabled).toBe(true);
-  expect(pageMoveButton('下移一层').disabled).toBe(true);
-  await act(async () => { finish(); await pending; });
-  expect(paper.layers.active.id).toBe('layer-3');
-  expect(openPopover()).toBeNull();
-
-  duplicate.mockImplementationOnce(async () => { throw new Error('copy failed'); });
-  act(() => layerButtons(strip)[2].click());
-  expect(openPopover()).toBeNull();
-  act(() => layerButtons(strip)[2].click());
-  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!.click(); });
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain('copy failed');
-  expect(paper.layers.items).toHaveLength(3);
-});
-
-test('prepares an idle stroke before mutations and preserves the SDK state on preparation failure', () => {
-  const paper = createPaper(2);
-  const before = vi.fn();
-  const { strip } = createLayerRail(paper, before);
-  const move = vi.spyOn(paper.layers, 'move');
-  act(() => layerButtons(strip)[0].click());
-  act(() => pageMoveButton('下移一层').click());
-  expect(before).toHaveBeenCalledOnce();
-  expect(before.mock.invocationCallOrder[0]).toBeLessThan(move.mock.invocationCallOrder[0]);
-  before.mockImplementationOnce(() => { throw new Error('stroke end failed'); });
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!.click());
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain('stroke end failed');
-  expect(paper.layers.active.enabled).toBe(true);
 });
 
 test('keeps Link outside the vertical scroll area and reflects SDK link changes', () => {
@@ -360,7 +180,7 @@ test('rail stays against the Canvas right edge without occupying a sidebar colum
   expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
 });
 
-test('LayerRail and LayerPopover fit and remain hittable on a 360px Canvas', async () => {
+test('LayerRail fits and remains hittable on a 360px Canvas', async () => {
   await page.viewport(360, 800);
   document.body.innerHTML = `
     <div class="app-shell sidebar-collapsed">
@@ -381,17 +201,6 @@ test('LayerRail and LayerPopover fit and remain hittable on a 360px Canvas', asy
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   [link, index, add].forEach(expectHitTarget);
   act(() => index.click());
-  const layerPanel = openPopover()!;
-  expect(layerPanel).not.toBeNull();
-  expectWithinViewport(layerPanel);
-  const layerControls = [
-    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!,
-    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Duplicate Layer"]')!,
-    layerPanel.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!,
-  ];
-  layerControls.forEach(expectHitTarget);
-
-
 });
 
 test('layer numbers of one, two, and three digits keep minimum button width', () => {
@@ -413,96 +222,13 @@ test('active and disabled visual state is preserved', () => {
   expect(disabled.getAttribute('aria-pressed')).toBe('true');
   expect(disabled.className).toContain('layerActive');
   expect(disabled.className).toContain('layerDisabled');
-  expect(openPopover()).not.toBeNull();
-});
-
-test('adds and deletes through the SDK, following activation and fallback', () => {
-  const paper = createPaper(3);
-  const { strip } = createLayerRail(paper);
-  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
-  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', 'layer-3', 'layer-4']);
-  expect(paper.layers.active.id).toBe('layer-4');
-  act(() => layerButtons(strip).find((button) => button.textContent === '2')!.click());
-  expect(openPopover()).toBeNull();
-  act(() => layerButtons(strip).find((button) => button.textContent === '2')!.click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 2"]')!.click());
-  acceptLayerConfirmation();
-  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-3', 'layer-4']);
-  expect(paper.layers.active.id).toBe('layer-3');
-  expect(openPopover()).toBeNull();
-});
-
-test('cancelling layer deletion preserves the layer and open popover without starting a mutation', () => {
-  const beforeMutation = vi.fn();
-  const paper = createPaper(2);
-  const remove = vi.spyOn(paper.layers, 'remove');
-  const { strip } = createLayerRail(paper, beforeMutation);
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
-  act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
-  expect(remove).not.toHaveBeenCalled();
-  expect(beforeMutation).not.toHaveBeenCalled();
-  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2']);
-  expect(paper.layers.active.id).toBe('layer-1');
-  expect(openPopover()).not.toBeNull();
+  expect(strip.querySelectorAll('[aria-haspopup], [aria-expanded]')).toHaveLength(0);
 });
 
 test('layer rows contain only the index, with no permanent drag handle', () => {
   const { strip } = createLayerRail(createPaper(3));
   expect(strip.querySelector('[class*="layerDragHandle"]')).toBeNull();
   expect(Array.from(strip.querySelectorAll('[data-layer-id]')).map((row) => row.querySelectorAll('button').length)).toEqual([1, 1, 1]);
-});
-
-function pageMoveButton(label: string) {
-  return Array.from(openPopover()!.querySelectorAll<HTMLButtonElement>('button'))
-    .find((button) => button.textContent?.trim() === label)!;
-}
-
-test('popover moves the current layer one visual position at a time and follows its identity', () => {
-  const paper = createPaper(3);
-  const { strip } = createLayerRail(paper);
-  const active = paper.layers.active;
-  act(() => layerButtons(strip)[0].click());
-  expect(pageMoveButton('上移一层').disabled).toBe(true);
-  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
-  act(() => pageMoveButton('下移一层').click());
-  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-1', 'layer-3']);
-  expect(paper.layers.active).toBe(active);
-  const activeButton = strip.querySelector<HTMLButtonElement>('[aria-pressed="true"][aria-label^="图层 "]')!;
-  expect(activeButton.textContent).toBe('2');
-  expect(scroll.mock.contexts).toContain(activeButton);
-  expect(openPopover()?.getAttribute('aria-label')).toBe('图层 2 面板');
-  expect(activeButton.getAttribute('aria-expanded')).toBe('true');
-  expect(pageMoveButton('上移一层').disabled).toBe(false);
-  act(() => pageMoveButton('下移一层').click());
-  expect(paper.layers.active).toBe(active);
-  expect(openPopover()?.getAttribute('aria-label')).toBe('图层 3 面板');
-  expect(pageMoveButton('下移一层').disabled).toBe(true);
-  act(() => pageMoveButton('上移一层').click());
-  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-2', 'layer-1', 'layer-3']);
-  expect(paper.layers.active).toBe(active);
-});
-
-test('a single layer cannot move in either direction', () => {
-  const { strip, paper } = createLayerRail(createPaper(1));
-  const move = vi.spyOn(paper.layers, 'move');
-  act(() => layerButtons(strip)[0].click());
-  expect(pageMoveButton('上移一层').disabled).toBe(true);
-  expect(pageMoveButton('下移一层').disabled).toBe(true);
-  act(() => { pageMoveButton('上移一层').click(); pageMoveButton('下移一层').click(); });
-  expect(move).not.toHaveBeenCalled();
-});
-
-test('failed reorder preserves the current layer and open menu and displays the error', () => {
-  const { strip, paper } = createLayerRail(createPaper(2));
-  const active = paper.layers.active;
-  vi.spyOn(paper.layers, 'move').mockImplementation(() => { throw new Error('Move failed'); });
-  act(() => layerButtons(strip)[0].click());
-  act(() => pageMoveButton('下移一层').click());
-  expect(paper.layers.active).toBe(active);
-  expect(paper.layers.items[0]).toBe(active);
-  expect(openPopover()?.querySelector('[role="alert"]')?.textContent).toBe('Move failed');
 });
 
 test('rail pointer, long press and arrow keys no longer reorder layers', () => {
@@ -524,36 +250,40 @@ test('rail pointer, long press and arrow keys no longer reorder layers', () => {
   expect(move).not.toHaveBeenCalled();
   expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', 'layer-3']);
   act(() => button.click());
-  expect(openPopover()).not.toBeNull();
+  expect(strip.querySelectorAll('[aria-haspopup], [aria-expanded]')).toHaveLength(0);
 });
 
-function acceptLayerConfirmation() {
-  act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-slot="alert-dialog-action"]')!.click());
-}
-
-test('invalidates a layer confirmation when activation changes', () => {
-  const { strip, paper } = createLayerRail();
-  act(() => layerButtons(strip)[0].click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  const remove = vi.spyOn(paper.layers, 'remove');
-  act(() => paper.layers.activate(paper.layers.items[1]));
-  expect(document.querySelector('[role="alertdialog"][data-open]')).toBeNull();
-  expect(remove).not.toHaveBeenCalled();
+test('activates inactive layers once, preserves button nodes, and never opens a menu', () => {
+  const paper = createPaper(3);
+  const before = vi.fn();
+  const activate = vi.spyOn(paper.layers, 'activate');
+  const { strip } = createLayerRail(paper, before);
+  const buttons = layerButtons(strip);
+  expect(buttons.map((button) => button.textContent)).toEqual(['1', '2', '3']);
+  act(() => buttons[0].click());
+  expect(activate).not.toHaveBeenCalled();
+  expect(before).not.toHaveBeenCalled();
+  act(() => buttons[2].click());
+  expect(activate).toHaveBeenCalledExactlyOnceWith(paper.layers.items[2]);
+  expect(before).toHaveBeenCalledOnce();
+  act(() => buttons[2].click());
+  expect(activate).toHaveBeenCalledOnce();
+  expect(before).toHaveBeenCalledOnce();
+  expect(layerButtons(strip)).toEqual(buttons);
+  expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(strip.querySelector('[aria-haspopup], [aria-expanded]')).toBeNull();
+  expect(document.querySelector('[data-slot="popover-content"]')).toBeNull();
 });
 
-test('layer confirmation has an interactive paired backdrop and restores focus after Escape', async () => {
-  const { strip, paper } = createLayerRail();
-  const trigger = layerButtons(strip)[0];
-  act(() => trigger.click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Delete Layer 1"]')!.click());
-  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
-  const cancel = dialog.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!;
-  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-  const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-overlay"]')!;
-  expect(Number(getComputedStyle(backdrop).zIndex)).toBe(Number(getComputedStyle(dialog).zIndex) - 1);
-  expectHitTarget(cancel);
-  act(() => cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
-  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+test('adds and activates a Layer and reports preparation failures without mutation', () => {
+  const before = vi.fn();
+  const { paper, strip } = createLayerRail(createPaper(1), before);
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  act(() => add.click());
   expect(paper.layers.items).toHaveLength(2);
-  expect(openPopover()).not.toBeNull();
+  expect(paper.layers.active.id).toBe('layer-2');
+  before.mockImplementationOnce(() => { throw new Error('stroke end failed'); });
+  act(() => add.click());
+  expect(paper.layers.items).toHaveLength(2);
+  expect(strip.querySelector('[role="alert"]')?.textContent).toBe('stroke end failed');
 });

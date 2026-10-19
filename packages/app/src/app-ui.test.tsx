@@ -133,12 +133,7 @@ vi.mock('./templates/shader-template-manager', () => ({
 }));
 
 vi.mock('./toolbar/toolbar', () => ({
-  Toolbar: ({ onEditShader, onOpenTemplateLibrary }: { onEditShader(): void; onOpenTemplateLibrary(): void }) => (
-    <div data-testid="toolbar">
-      <button type="button" data-testid="edit-shader" onClick={onEditShader}>编辑 Shader</button>
-      <button type="button" data-testid="open-library" onClick={onOpenTemplateLibrary}>打开模板库</button>
-    </div>
-  ),
+  Toolbar: () => <div data-testid="toolbar" />,
 }));
 vi.mock('./toolbar/layer-rail', () => ({ LayerRail: () => null }));
 vi.mock('./paper-workspace/workspace-area', () => ({
@@ -267,6 +262,14 @@ function makeStore() {
   } satisfies AppTemplateStore;
 }
 
+function openActiveLayerShaderAction(kind: 'editor' | 'library') {
+  if (!document.querySelector('.layer-sidebar')) act(() => document.querySelector<HTMLButtonElement>('[aria-label="打开图层侧栏"]')!.click());
+  const number = mocks.paper.layers.items.indexOf(mocks.paper.layers.active) + 1;
+  const label = kind === 'editor' ? `编辑图层 ${number} Shader` : `打开图层 ${number} 模板库`;
+  const button = document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  act(() => { button.focus(); button.click(); });
+}
+
 async function renderReadyApp(store: AppTemplateStore, openShaderEditor = true) {
   if (!mocks.paper.layers.items.includes(mocks.paper.layers.active)) mocks.paper.layers.active = mocks.paper.layers.items[0];
   vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
@@ -278,9 +281,9 @@ async function renderReadyApp(store: AppTemplateStore, openShaderEditor = true) 
     await Promise.resolve();
     await Promise.resolve();
   });
-  await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="toolbar"]')).not.toBeNull());
   if (openShaderEditor) {
-    act(() => document.querySelector<HTMLButtonElement>('[data-testid="edit-shader"]')!.click());
+    openActiveLayerShaderAction('editor');
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
   }
   return container;
@@ -506,7 +509,7 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
     resolveInitialLoad(new Uint8Array(new ArrayBuffer(0)));
     await Promise.resolve();
   });
-  await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="toolbar"]')).not.toBeNull());
   await vi.waitFor(() => expect(document.querySelector('#boot-overlay')).toBeNull());
   expect(appContainer.hasAttribute('inert')).toBe(false);
 });
@@ -525,7 +528,7 @@ test('creates the first runtime Paper from the App description when the Workspac
     await Promise.resolve();
   });
 
-  await vi.waitFor(() => expect(document.querySelector('[data-testid="edit-shader"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="toolbar"]')).not.toBeNull());
   const options = create.mock.calls[0][0] as unknown as { layers?: unknown[]; activeLayerIndex?: number };
   expect(options.layers).toHaveLength(3);
   expect(options.layers?.[0]).toEqual({ shaderSource: expect.any(String) });
@@ -781,7 +784,7 @@ test('writes applied parameters on the first wide opening and after reopening wi
       act(() => modal.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
       await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
       if (opening === 0) {
-        act(() => document.querySelector<HTMLButtonElement>('[data-testid="edit-shader"]')!.click());
+        openActiveLayerShaderAction('editor');
         await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
       }
     }
@@ -805,7 +808,8 @@ test('edits committed parameters inside the Shader editor and refreshes declarat
   try {
     await page.viewport(1280, 800);
     await renderReadyApp(makeStore());
-    const toggle = document.querySelector<HTMLInputElement>('[role="switch"]')!;
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    const toggle = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
     expect(toggle.disabled).toBe(false);
     expect(toggle.labels?.[0].textContent).toBe('enabled');
     act(() => toggle.click());
@@ -814,7 +818,7 @@ test('edits committed parameters inside the Shader editor and refreshes declarat
     expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
 
     changeEditorDraft('source declaring replacement parameter');
-    expect(document.querySelector('[role="switch"]')).toBe(toggle);
+    expect(modal.querySelector('[role="switch"]')).toBe(toggle);
     expect(document.querySelector('[data-slot="shader-editor-parameters-pane"]')?.textContent).toContain('已应用版本');
     mocks.material.setShaderSource.mockImplementationOnce(async () => {
       definitions = [{ name: 'n1_param_replacement', line: 1, type: 'bool', control: 'switch', defaultValue: true }];
@@ -822,7 +826,7 @@ test('edits committed parameters inside the Shader editor and refreshes declarat
     });
     const apply = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-modal"] button')].find((button) => button.textContent === '应用')!;
     await act(async () => { apply.click(); });
-    const replacement = document.querySelector<HTMLInputElement>('[role="switch"]')!;
+    const replacement = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
     expect(replacement).not.toBe(toggle);
     expect(replacement.labels?.[0].textContent).toBe('replacement');
     expect(replacement.checked).toBe(true);
@@ -946,7 +950,7 @@ test('keeps the Sidebar available when the current Paper cannot be loaded', asyn
   await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull());
   expect(document.querySelector('[data-testid="paper-loaded"]')).not.toBeNull();
   expect(document.body.textContent).toContain('当前 Paper 无法加载，请切换或新建');
-  expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
+  expect(document.querySelector('[data-testid="toolbar"]')).toBeNull();
   expect(document.querySelector('[data-slot="paper-load-failure"]')).not.toBeNull();
   const saveCurrentPaper = (mocks.autosaveInstances[0] as { saveCurrentPaper: MockSaveCurrentPaper }).saveCurrentPaper;
   await expect(saveCurrentPaper()).resolves.toBe('deferred');
@@ -964,7 +968,7 @@ test('enters failed Paper recovery state when the workspace reports an unrecover
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-failed"]')?.click());
   expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('failed');
-  expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
+  expect(document.querySelector('[data-testid="toolbar"]')).toBeNull();
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
   expect(document.querySelector('[data-testid="sidebar"]')?.getAttribute('data-paper-load-state')).toBe('ready');
@@ -1077,7 +1081,7 @@ test('enters a terminal unavailable state when the Paper reports device loss', a
   expect(deviceLostOverlay?.textContent).toContain('当前 Paper 已自动保存。');
   expect(deviceLostOverlay?.textContent).toContain('请刷新页面后恢复');
   expect(document.querySelector('[data-testid="sidebar"]')).toBeNull();
-  expect(document.querySelector('[data-testid="edit-shader"]')).toBeNull();
+  expect(document.querySelector('[data-testid="toolbar"]')).toBeNull();
   expect(document.querySelector('[data-slot="paper-load-failure"]')).toBeNull();
 });
 
@@ -1325,7 +1329,7 @@ test('keeps a failed template apply in the library instead of the area error reg
   mocks.material.setShaderSource.mockRejectedValueOnce(new Error('compile failed'));
   await renderReadyApp(store, false);
 
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  openActiveLayerShaderAction('library');
   await vi.waitFor(() => expect(document.querySelector('[data-template-uuid="apply-template"]')).not.toBeNull());
   act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="apply-template"]')!.click());
   await act(async () => {
@@ -1382,7 +1386,7 @@ test.each(['dismiss', 'rename', 'apply'] as const)('escalates a late template ap
   mocks.material.setShaderSource.mockImplementationOnce(() => new Promise<undefined>((_, reject) => { rejectLate = reject; }));
   await renderReadyApp(store, false);
 
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  openActiveLayerShaderAction('library');
   await vi.waitFor(() => expect(document.querySelector('[data-template-uuid="late-apply-template"]')).not.toBeNull());
   act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="late-apply-template"]')!.click());
   await act(async () => {
@@ -1394,7 +1398,7 @@ test.each(['dismiss', 'rename', 'apply'] as const)('escalates a late template ap
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
 
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  openActiveLayerShaderAction('library');
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull());
 
   await act(async () => {
@@ -1503,7 +1507,7 @@ test('template overwrite confirmation stays above the library, cancels, and appl
   store.initialize.mockResolvedValue([template] as never);
   await renderReadyApp(store);
   changeEditorDraft('unapplied draft');
-  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-library"]')!.click());
+  openActiveLayerShaderAction('library');
   const requestApply = async () => {
     act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="overwrite-template"]')!.click());
     await act(async () => {

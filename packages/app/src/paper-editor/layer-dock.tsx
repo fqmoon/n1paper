@@ -15,8 +15,6 @@ export interface LayerDockProps {
   canvas: HTMLCanvasElement | null;
   paper: LayerStripPaper;
   canInteract(): boolean;
-  railPopoverOpen: boolean;
-  onRailPopoverOpenChange(open: boolean): void;
   onBeforeLayerMutation(): void;
   onBeforeMaterialMutation(): void;
   onLayerError?(message: string): void;
@@ -31,7 +29,6 @@ export interface LayerDockProps {
  */
 export function LayerDock({
   canvas, paper, canInteract,
-  railPopoverOpen, onRailPopoverOpenChange,
   onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError, onEditShader, onOpenTemplateLibrary,
 }: LayerDockProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -79,9 +76,6 @@ export function LayerDock({
       setSidebarOpen(false);
       return;
     }
-    // The Rail leaves the DOM while the Sidebar is open; close its popover so it
-    // cannot reopen on the Rail when the Sidebar closes.
-    if (railPopoverOpen) onRailPopoverOpenChange(false);
     setSidebarOpen(true);
   };
 
@@ -129,9 +123,6 @@ export function LayerDock({
         docked
         paper={paper}
         actions={actions}
-        popoverOpen={railPopoverOpen}
-        onPopoverOpenChange={onRailPopoverOpenChange}
-        onBeforeLayerMutation={onBeforeLayerMutation}
       />}
   </div>;
 }

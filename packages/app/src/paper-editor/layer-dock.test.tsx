@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import type {} from '@vitest/browser-playwright';
-import { act, useState } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
@@ -166,13 +166,10 @@ interface DockOptions {
 }
 
 function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, onLayerError, onEditShader, onOpenTemplateLibrary }: { paper: FakePaper; canvas: HTMLCanvasElement } & DockOptions) {
-  const [railPopoverOpen, setRailPopoverOpen] = useState(false);
   return <OverlayStackProvider><LayerDock
     canvas={canvas}
     paper={paper}
     canInteract={canInteract}
-    railPopoverOpen={railPopoverOpen}
-    onRailPopoverOpenChange={setRailPopoverOpen}
     onBeforeLayerMutation={beforeMutation ?? (() => {})}
     onBeforeMaterialMutation={() => {}}
     onLayerError={onLayerError}
@@ -579,19 +576,18 @@ test('切换 Paper 后回到关闭状态，折叠状态一并清空', () => {
   expect(dock.expansion()).toEqual(['true', 'true']);
 });
 
-test('打开 Sidebar 会收起 Rail 的浮层，关闭 Sidebar 后 Rail 不会自动重新打开它', () => {
+test('Sidebar 切换后 Rail 仍为快速选择器，重复点击当前层不执行操作', () => {
   const dock = createDock(createPaper(2));
-  const activeButton = dock.rail()!.querySelector<HTMLButtonElement>('button[aria-label="图层 1"]')!;
-  act(() => activeButton.click());
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).not.toBeNull();
-
+  const activate = vi.spyOn(dock.paper.layers, 'activate');
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 1"]')!.click());
+  expect(activate).not.toHaveBeenCalled();
   dock.open();
   expect(dock.sidebar()).not.toBeNull();
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
-
   dock.open();
   expect(dock.rail()).not.toBeNull();
-  expect(document.querySelector('[data-slot="layer-popover"][data-open]')).toBeNull();
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 2"]')!.click());
+  expect(activate).toHaveBeenCalledExactlyOnceWith(dock.paper.layers.items[1]);
+  expect(dock.rail()!.querySelector('[aria-haspopup], [aria-expanded]')).toBeNull();
 });
 
 test('Rail 在 dock 内仍靠 Canvas 右侧垂直居中，图层过多时局部滚动', () => {
@@ -683,7 +679,6 @@ test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Heade
   const [first, , third] = dock.paper.layers.items;
   const activate = vi.spyOn(dock.paper.layers, 'activate');
   dock.open();
-  expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
   expect(dock.sidebar()!.querySelector('.layer-section-menu')).toBeNull();
   const header = dock.section(3).querySelector('.layer-section-header')!;
   expect([...header.querySelectorAll('button')].map((button) => button.className)).toEqual([
@@ -1027,20 +1022,32 @@ test('复制非激活层等待完成并阻止重复与冲突操作，成功后�
   expect(dock.expansion()).toEqual(['false', 'true', 'true', 'true']);
 });
 
-test('复制 pending 跨 Sidebar/Rail 切换仍保护同一个 Paper', async () => {
+test.each([false, true])('复制 pending 跨 Sidebar/Rail 切换仍保护同一个 Paper：失败 %s', async (fails) => {
   const dock = createDock();
+  const duplicate = dock.paper.layers.duplicate.bind(dock.paper.layers);
   let finish!: () => void;
-  vi.spyOn(dock.paper.layers, 'duplicate').mockImplementation(async () => {
+  vi.spyOn(dock.paper.layers, 'duplicate').mockImplementation(async (layer) => {
     await new Promise<void>((resolve) => { finish = resolve; });
-    throw new Error('Copy failed');
+    if (fails) throw new Error('Copy failed');
+    return duplicate(layer);
   });
   dock.open();
   clickAction(dock, 2, '复制');
   dock.open();
   expect(dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(true);
+  dock.open();
+  expect(actionButton(dock, 1, '复制').disabled).toBe(true);
+  dock.open();
   await act(async () => finish());
-  expect(dock.rail()!.textContent).toContain('Copy failed');
   expect(dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(false);
+  if (fails) {
+    expect(dock.rail()!.textContent).toContain('Copy failed');
+    expect(dock.paper.layers.items).toHaveLength(3);
+  } else {
+    expect(dock.paper.layers.items).toHaveLength(4);
+    expect(dock.paper.layers.active).toBe(dock.paper.layers.items[2]);
+    expect(dock.rail()!.querySelector('[aria-pressed="true"][aria-label^="图层 "]')?.textContent).toBe('3');
+  }
 });
 
 test.each((['enabled', 'move', 'clear', 'remove', 'duplicate', 'add'] as const).flatMap((operation) => [
@@ -1151,12 +1158,11 @@ test.each(['remove', 'replace'] as const)('复制源 Layer 失效后不报告延
   expect(actionButton(dock, 1, '复制').disabled).toBe(false);
 });
 
-test('Dock 中 Rail 的菜单错误交给顶部回调，不在 Rail 或菜单重复显示', () => {
+test('Dock 中 Rail 的添加错误交给顶部回调，不在 Rail 重复显示', () => {
   const onLayerError = vi.fn();
   const dock = createDock(createPaper(), { onLayerError });
-  vi.spyOn(dock.paper.layers.active, 'setEnabled').mockImplementation(() => { throw new Error('Rail failure'); });
-  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 1"]')!.click());
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Disable Layer"]')!.click());
+  vi.spyOn(dock.paper.layers, 'add').mockImplementation(() => { throw new Error('Rail failure'); });
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
   expect(onLayerError).toHaveBeenCalledExactlyOnceWith('Rail failure');
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
@@ -1210,7 +1216,6 @@ test.each([320, 360].flatMap((width) => ['清空', '删除'].map((action) => ({ 
   pressKey(document.activeElement!, 'Escape');
   await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(dock.sidebar()).not.toBeNull();
-  expect(document.querySelector('[data-slot="layer-popover"]')).toBeNull();
   pointerDown(dock.canvas);
   expect(dock.sidebar()).toBeNull();
   expect(received).not.toHaveBeenCalled();
