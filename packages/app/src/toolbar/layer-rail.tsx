@@ -32,6 +32,7 @@ function StandaloneLayerRail(props: LayerStripProps) {
 
 function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { actions: LayerActions }) {
   const activeButtonRef = useRef<HTMLButtonElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
   const { duplicating, error } = actions;
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
@@ -39,6 +40,9 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
 
   useEffect(() => {
+    if (groupRef.current?.contains(document.activeElement)) {
+      activeButtonRef.current?.focus({ preventScroll: true });
+    }
     activeButtonRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeLayer, activeLayerIndex]);
 
@@ -58,24 +62,44 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
       </button>
       <div className={styles.layerLinkDivider} aria-hidden="true" />
       <div className={styles.layerScrollArea}>
-        {layers.map((layer, index) => {
-          const displayIndex = index + 1;
-          const isActive = layer === activeLayer;
-          const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
-          const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
-          return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
-            <button
-              ref={isActive ? activeButtonRef : undefined}
-              className={className}
-              type="button"
-              aria-pressed={isActive}
-              aria-label={label}
-              onClick={() => { if (!isActive) actions.activate(layer); }}
-            >
-              <span className={styles.layerIndex}>{displayIndex}</span>
-            </button>
-          </div>;
-        })}
+        <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
+          {layers.map((layer, index) => {
+            const displayIndex = index + 1;
+            const isActive = layer === activeLayer;
+            const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
+            const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
+            return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
+              <button
+                ref={isActive ? activeButtonRef : undefined}
+                className={className}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                aria-label={label}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => { if (!isActive) actions.activate(layer); }}
+                onKeyDown={(event) => {
+                  let nextIndex: number;
+                  switch (event.key) {
+                    case 'ArrowDown':
+                    case 'ArrowRight': nextIndex = (index + 1) % layers.length; break;
+                    case 'ArrowUp':
+                    case 'ArrowLeft': nextIndex = (index + layers.length - 1) % layers.length; break;
+                    case 'Home': nextIndex = 0; break;
+                    case 'End': nextIndex = layers.length - 1; break;
+                    default: return;
+                  }
+                  event.preventDefault();
+                  if (layers[nextIndex] === activeLayer || actions.activate(layers[nextIndex])) {
+                    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextIndex]?.focus({ preventScroll: true });
+                  }
+                }}
+              >
+                <span className={styles.layerIndex}>{displayIndex}</span>
+              </button>
+            </div>;
+          })}
+        </div>
         <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</button>
       </div>
       {error && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}

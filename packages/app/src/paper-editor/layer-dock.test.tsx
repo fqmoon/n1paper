@@ -1046,7 +1046,7 @@ test.each([false, true])('复制 pending 跨 Sidebar/Rail 切换仍保护同一�
   } else {
     expect(dock.paper.layers.items).toHaveLength(4);
     expect(dock.paper.layers.active).toBe(dock.paper.layers.items[2]);
-    expect(dock.rail()!.querySelector('[aria-pressed="true"][aria-label^="图层 "]')?.textContent).toBe('3');
+    expect(dock.rail()!.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('3');
   }
 });
 

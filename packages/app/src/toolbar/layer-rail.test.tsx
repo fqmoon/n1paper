@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import '../style.css';
 
 
@@ -114,7 +114,7 @@ test('updates from SDK changes and PAPER loads without a local layer copy', () =
   const { strip } = createLayerRail(paper);
   act(() => paper.replaceLayers(['bottom', 'middle', 'top'], 'top'));
   expect(Array.from(strip.querySelectorAll<HTMLElement>('[data-layer-id] button[aria-label^="图层 "]')).map((button) => button.textContent)).toEqual(['1', '2', '3']);
-  expect(layerButtons(strip).map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
   expect(layerButtons(strip)[2].querySelector('svg')).toBeNull();
   expect(layerButtons(strip)[2].querySelector('[class*="layerIndex"]')?.textContent).toBe('3');
 });
@@ -212,17 +212,72 @@ test('layer numbers of one, two, and three digits keep minimum button width', ()
   expect(widths[2]).toBeGreaterThanOrEqual(widths[1]);
 });
 
-test('active and disabled visual state is preserved', () => {
+test.each([
+  { enabled: true, active: false },
+  { enabled: true, active: true },
+  { enabled: false, active: false },
+  { enabled: false, active: true },
+])('keeps enabled=$enabled independent from active=$active', ({ enabled, active }) => {
   const paper = createPaper(2);
+  const layer = paper.layers.items[1];
+  layer.setEnabled(enabled);
+  if (active) paper.layers.activate(layer);
   const { strip } = createLayerRail(paper);
-  act(() => paper.layers.items[0].setEnabled(false));
-  const disabled = strip.querySelector<HTMLButtonElement>('button[aria-label="图层 1（已禁用）"]')!;
-  expect(disabled.className).toContain('layerDisabled');
-  act(() => disabled.click());
-  expect(disabled.getAttribute('aria-pressed')).toBe('true');
-  expect(disabled.className).toContain('layerActive');
-  expect(disabled.className).toContain('layerDisabled');
+  const button = layerButtons(strip)[1];
+  const index = button.querySelector<HTMLElement>('[class*="layerIndex"]')!;
+  expect(button.querySelector('svg')).toBeNull();
+  expect(button.getAttribute('aria-checked')).toBe(String(active));
+  expect(button.className.includes('layerActive')).toBe(active);
+  expect(button.className.includes('layerDisabled')).toBe(!enabled);
+  expect(button.disabled).toBe(false);
+  expect(button.hasAttribute('aria-disabled')).toBe(false);
+  expect(index.textContent).toBe('2');
+  expect(getComputedStyle(index).textDecorationLine).toBe('none');
+  const strike = getComputedStyle(button, '::after');
+  if (enabled) {
+    expect(strike.content).toBe('none');
+  } else {
+    expect(strike.width).toBe('16px');
+    expect(strike.height).toBe('2px');
+    expect(strike.backgroundColor).toBe(getComputedStyle(index).color);
+  }
+  const indicator = getComputedStyle(button, '::before');
+  if (active) {
+    expect(indicator.width).toBe('3px');
+    expect(indicator.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  } else {
+    expect(indicator.content).toBe('none');
+  }
+  act(() => button.click());
+  expect(paper.layers.active).toBe(layer);
+  expect(button.getAttribute('aria-checked')).toBe('true');
   expect(strip.querySelectorAll('[aria-haspopup], [aria-expanded]')).toHaveLength(0);
+});
+
+test('segments share a border without widening the rail, and disabled multi-digit numbers stay centered', () => {
+  const paper = createPaper(120);
+  for (const index of [0, 9, 99]) paper.layers.items[index].setEnabled(false);
+  paper.layers.activate(paper.layers.items[99]);
+  const { strip } = createLayerRail(paper);
+  const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
+  const scroller = group.parentElement!;
+  expect(strip.getBoundingClientRect().width).toBe(50);
+  expect(getComputedStyle(group).borderLeftWidth).toBe('1px');
+  expect(getComputedStyle(group).rowGap).toBe('2px');
+  expect(getComputedStyle(group).overflowY).toBe('visible');
+  expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+  for (const position of [0, 9, 99]) {
+    const button = layerButtons(strip)[position];
+    const number = button.querySelector<HTMLElement>('[class*="layerIndex"]')!.getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
+    expect(bounds.width).toBe(36);
+    expect(bounds.height).toBe(36);
+    expect(getComputedStyle(button).borderLeftWidth).toBe('0px');
+    expect(number.left).toBeGreaterThanOrEqual(bounds.left + 4);
+    expect(number.right).toBeLessThanOrEqual(bounds.right);
+    expect(number.left + number.width / 2).toBeCloseTo(bounds.left + bounds.width / 2, 1);
+    expect(number.top + number.height / 2).toBeCloseTo(bounds.top + bounds.height / 2, 1);
+  }
 });
 
 test('layer rows contain only the index, with no permanent drag handle', () => {
@@ -270,9 +325,134 @@ test('activates inactive layers once, preserves button nodes, and never opens a 
   expect(activate).toHaveBeenCalledOnce();
   expect(before).toHaveBeenCalledOnce();
   expect(layerButtons(strip)).toEqual(buttons);
-  expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(buttons.map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
   expect(strip.querySelector('[aria-haspopup], [aria-expanded]')).toBeNull();
   expect(document.querySelector('[data-slot="popover-content"]')).toBeNull();
+});
+
+test('Tab enters only the checked radio and leaves for the independent Add or Link button', async () => {
+  const paper = createPaper(3);
+  paper.layers.activate(paper.layers.items[1]);
+  const { strip } = createLayerRail(paper);
+  const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
+  const buttons = layerButtons(strip);
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  expect(group.getAttribute('aria-orientation')).toBe('vertical');
+  expect(group.querySelectorAll('[role="radio"]')).toHaveLength(3);
+  expect(group.querySelector('[aria-pressed]')).toBeNull();
+  expect(group.contains(link)).toBe(false);
+  expect(group.contains(add)).toBe(false);
+  expect(buttons.map((button) => button.tabIndex)).toEqual([-1, 0, -1]);
+  link.focus();
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(buttons[1]);
+  expect(buttons[1].matches(':focus-visible')).toBe(true);
+  expect(getComputedStyle(buttons[1]).outlineStyle).toBe('solid');
+  expect(getComputedStyle(buttons[1]).outlineWidth).toBe('2px');
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(add);
+  await act(async () => { await userEvent.keyboard('{Shift>}{Tab}{/Shift}'); });
+  expect(document.activeElement).toBe(buttons[1]);
+  await act(async () => { await userEvent.keyboard('{Shift>}{Tab}{/Shift}'); });
+  expect(document.activeElement).toBe(link);
+  expect(paper.layers.active).toBe(paper.layers.items[1]);
+});
+
+test('arrow keys select and focus enabled or disabled layers, wrapping without reordering', async () => {
+  const paper = createPaper(3);
+  paper.layers.items[1].setEnabled(false);
+  const move = vi.spyOn(paper.layers, 'move');
+  const { strip } = createLayerRail(paper);
+  const buttons = layerButtons(strip);
+  buttons[0].focus();
+  for (const [key, position] of [
+    ['ArrowDown', 1], ['ArrowRight', 2], ['ArrowDown', 0],
+    ['ArrowUp', 2], ['ArrowLeft', 1], ['Home', 0], ['End', 2],
+  ] as const) {
+    await act(async () => { await userEvent.keyboard(`{${key}}`); });
+    expect(paper.layers.active).toBe(paper.layers.items[position]);
+    expect(document.activeElement).toBe(buttons[position]);
+    expect(buttons.map((button) => button.tabIndex)).toEqual(buttons.map((_, index) => index === position ? 0 : -1));
+    expect(strip.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(1);
+  }
+  expect(move).not.toHaveBeenCalled();
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', 'layer-3']);
+});
+
+test('Space selects a focused radio and pressing it again does not repeat activation', async () => {
+  const { strip, paper } = createLayerRail();
+  const activate = vi.spyOn(paper.layers, 'activate');
+  const button = layerButtons(strip)[1];
+  button.focus();
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  await act(async () => { await userEvent.keyboard('[Space]'); });
+  expect(paper.layers.active).toBe(paper.layers.items[1]);
+  await act(async () => { await userEvent.keyboard('[Space]'); });
+  expect(activate).toHaveBeenCalledExactlyOnceWith(paper.layers.items[1]);
+});
+
+test('one-layer keyboard selection is a no-op and activation failures preserve focus and selection', async () => {
+  const before = vi.fn();
+  const { strip, paper } = createLayerRail(createPaper(1), before);
+  const first = layerButtons(strip)[0];
+  first.focus();
+  await act(async () => { await userEvent.keyboard('{ArrowDown}{ArrowUp}{Home}{End}'); });
+  expect(before).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(first);
+  act(() => paper.layers.add());
+  before.mockImplementationOnce(() => { throw new Error('stroke end failed'); });
+  await act(async () => { await userEvent.keyboard('{ArrowDown}'); });
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  expect(document.activeElement).toBe(first);
+  expect(layerButtons(strip).map((button) => button.tabIndex)).toEqual([0, -1]);
+  expect(strip.querySelector('[role="alert"]')?.textContent).toBe('stroke end failed');
+});
+
+test('hover and focus preserve selection and active styling, while external activation only moves focus inside the group', async () => {
+  const { strip, paper } = createLayerRail();
+  const buttons = layerButtons(strip);
+  const activeBackground = getComputedStyle(buttons[0]).backgroundColor;
+  await page.getByRole('radio', { name: '图层 1', exact: true }).hover();
+  expect(getComputedStyle(buttons[0]).backgroundColor).toBe(activeBackground);
+  await page.getByRole('radio', { name: '图层 2', exact: true }).hover();
+  // Allow the short background transition to settle before comparing Hover to Active.
+  await expect.poll(() => getComputedStyle(buttons[1]).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(getComputedStyle(buttons[1]).backgroundColor).not.toBe(activeBackground);
+  buttons[1].focus();
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  act(() => paper.layers.activate(paper.layers.items[1]));
+  expect(document.activeElement).toBe(buttons[1]);
+  act(() => paper.layers.activate(paper.layers.items[0]));
+  expect(document.activeElement).toBe(buttons[0]);
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  link.focus();
+  act(() => paper.layers.activate(paper.layers.items[1]));
+  expect(document.activeElement).toBe(link);
+  expect(buttons.map((button) => button.tabIndex)).toEqual([-1, 0]);
+});
+
+test('selection changes reveal the active layer, while manual scrolling preserves selection and keeps Add reachable', async () => {
+  const { strip, paper } = createLayerRail(createPaper(80));
+  const buttons = layerButtons(strip);
+  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  buttons[0].focus();
+  await act(async () => { await userEvent.keyboard('{End}'); });
+  expect(document.activeElement).toBe(buttons[79]);
+  expectHitTarget(buttons[79]);
+  const viewport = scroller.getBoundingClientRect();
+  expect(buttons[79].getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.bottom);
+  scroller.scrollTop = 0;
+  scroller.dispatchEvent(new Event('scroll'));
+  expect(paper.layers.active).toBe(paper.layers.items[79]);
+  expect(buttons[79].getAttribute('aria-checked')).toBe('true');
+  act(() => paper.layers.activate(paper.layers.items[0]));
+  expectHitTarget(buttons[0]);
+  act(() => paper.layers.activate(paper.layers.items[79]));
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  expect(document.activeElement).toBe(add);
+  expectHitTarget(add);
 });
 
 test('adds and activates a Layer and reports preparation failures without mutation', () => {
