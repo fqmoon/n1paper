@@ -4,8 +4,9 @@
 import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { N1Paper } from 'n1paper';
+import './style.css';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
@@ -248,8 +249,15 @@ async function clickAsUser(element: Element | null | undefined) {
   }
 }
 
-async function renderReadyApp(TemplateLibrary: ComponentType<ShaderTemplateLibraryDialogProps> = () => null) {
+async function renderReadyApp(
+  TemplateLibrary: ComponentType<ShaderTemplateLibraryDialogProps> = () => null,
+  layoutWidth?: number,
+) {
   const container = document.createElement('div');
+  container.style.height = '100%';
+  if (layoutWidth !== undefined) {
+    container.style.width = `${layoutWidth}px`;
+  }
   document.body.append(container);
   appStore = makeStore();
   await act(async () => {
@@ -263,6 +271,43 @@ async function renderReadyApp(TemplateLibrary: ComponentType<ShaderTemplateLibra
   await vi.waitFor(() => expect(Array.from(document.querySelectorAll('[aria-label$="的菜单"]'))).toHaveLength(24));
   // Flush the state updates caused by the ready runtime (canvas/layout/trigger roots).
   await act(async () => { await Promise.resolve(); });
+  return container;
+}
+
+function layoutShell() {
+  return document.querySelector<HTMLElement>('.app-shell')!;
+}
+
+function paperMode() {
+  return layoutShell().dataset.paperMode;
+}
+
+function layerMode() {
+  return layoutShell().dataset.layerMode;
+}
+
+async function openPaperSidebar() {
+  if (paperMode() === 'hidden') await clickButton(document.querySelector('[aria-label="打开侧栏"]'));
+  await vi.waitFor(() => expect(paperMode()).not.toBe('hidden'));
+}
+
+async function closePaperSidebar() {
+  if (paperMode() !== 'hidden') await clickButton(document.querySelector('[aria-label="关闭侧栏"]'));
+  await vi.waitFor(() => expect(paperMode()).toBe('hidden'));
+}
+
+async function ensureLayerSidebar() {
+  if (layerMode() === 'hidden') await clickButton(document.querySelector('[aria-label="打开图层侧栏"]'));
+  await vi.waitFor(() => expect(layerMode()).not.toBe('hidden'));
+}
+
+/** Resize the measured Workspace and let the Layout's ResizeObserver settle. */
+async function resizeWorkspace(container: HTMLElement, width: number) {
+  await page.viewport(width, 900);
+  await act(async () => {
+    container.style.width = `${width}px`;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
 }
 
 async function openLayerSidebar() {
@@ -421,4 +466,174 @@ test('sidebar and Paper list interactions keep the drawing region and SDK idle',
   expect(mocks.counters.useAppRuntime).toBe(runtimeCallsBefore);
   expect(appStore?.initialize).toHaveBeenCalledTimes(1);
   expect(N1Paper.create).not.toHaveBeenCalled();
+});
+
+// 281 + 281 + 620 means both Docks fit only above 1181px, and the Paper Dock
+// alone needs at least 901px.
+test('wide Workspace docks both sidebars and a 1400 to 1000 to 700 to 1400 resize preserves intent', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1400, 900);
+    const container = await renderReadyApp(undefined, 1400);
+    await openPaperSidebar();
+    await ensureLayerSidebar();
+    expect(paperMode()).toBe('dock');
+    expect(layerMode()).toBe('dock');
+    expect(layoutShell().style.getPropertyValue('--paper-dock-space')).toBe('281px');
+    expect(layoutShell().style.getPropertyValue('--layer-dock-space')).toBe('281px');
+    const sidebar = document.querySelector('#sidebar');
+    const layerSidebar = document.querySelector('.layer-sidebar');
+
+    await resizeWorkspace(container, 1000);
+    await vi.waitFor(() => expect(paperMode()).toBe('dock'));
+    expect(layerMode()).toBe('overlay');
+
+    await resizeWorkspace(container, 700);
+    await vi.waitFor(() => expect(paperMode()).toBe('hidden'));
+    expect(layerMode()).toBe('overlay');
+
+    await resizeWorkspace(container, 1400);
+    await vi.waitFor(() => expect(paperMode()).toBe('dock'));
+    expect(layerMode()).toBe('dock');
+    expect(document.querySelector('#sidebar')).toBe(sidebar);
+    expect(document.querySelector('.layer-sidebar')).toBe(layerSidebar);
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test.each(['paper-first', 'layer-first'] as const)('at 1000 the second sidebar keeps the existing Dock and becomes an Overlay (%s)', async (order) => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1000, 900);
+    await renderReadyApp(undefined, 1000);
+    if (order === 'layer-first') await closePaperSidebar();
+    await ensureLayerSidebar();
+    if (order === 'paper-first') {
+      expect(paperMode()).toBe('dock');
+      expect(layerMode()).toBe('overlay');
+    } else {
+      expect(layerMode()).toBe('dock');
+      await openPaperSidebar();
+      expect(layerMode()).toBe('dock');
+      expect(paperMode()).toBe('overlay');
+    }
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('at 700 opening the other Overlay replaces the first and widening does not restore it', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(700, 900);
+    const container = await renderReadyApp(undefined, 700);
+    expect(paperMode()).toBe('hidden');
+    const sidebar = document.querySelector('#sidebar');
+
+    await openPaperSidebar();
+    expect(paperMode()).toBe('overlay');
+    await ensureLayerSidebar();
+    await vi.waitFor(() => expect(layerMode()).toBe('overlay'));
+    expect(paperMode()).toBe('hidden');
+
+    await resizeWorkspace(container, 1400);
+    await vi.waitFor(() => expect(layerMode()).toBe('dock'));
+    expect(paperMode()).toBe('hidden');
+    expect(document.querySelector('#sidebar')).toBe(sidebar);
+    expect(sidebar?.getAttribute('aria-hidden')).toBe('true');
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('the first Canvas pointerdown dismisses only the Overlay and Escape leaves the Dock open', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1000, 900);
+    await renderReadyApp(undefined, 1000);
+    expect(paperMode()).toBe('dock');
+    await ensureLayerSidebar();
+    expect(layerMode()).toBe('overlay');
+
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
+    const canvasInput = vi.fn();
+    canvas.addEventListener('pointerdown', canvasInput);
+    const pointerDown = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+    act(() => { canvas.dispatchEvent(pointerDown); });
+
+    expect(canvasInput).not.toHaveBeenCalled();
+    expect(pointerDown.defaultPrevented).toBe(true);
+    expect(layerMode()).toBe('hidden');
+    expect(paperMode()).toBe('dock');
+    expect(document.querySelector('#sidebar')?.getAttribute('aria-hidden')).toBe('false');
+
+    await ensureLayerSidebar();
+    expect(layerMode()).toBe('overlay');
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(layerMode()).toBe('hidden');
+    expect(paperMode()).toBe('dock');
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('uses Workspace width inside a larger viewport and caps mobile panels to that Workspace', async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1400, 900);
+    const container = await renderReadyApp(undefined, 1000);
+    await ensureLayerSidebar();
+    expect(paperMode()).toBe('dock');
+    expect(layerMode()).toBe('overlay');
+    await act(async () => {
+      container.style.width = '1400px';
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    await vi.waitFor(() => expect(layerMode()).toBe('dock'));
+    expect(window.innerWidth).toBe(1400);
+    await act(async () => {
+      container.style.width = '300px';
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    await vi.waitFor(() => expect(layerMode()).toBe('overlay'));
+    expect(paperMode()).toBe('hidden');
+    const panel = document.querySelector<HTMLElement>('.layer-sidebar')!;
+    const panelRect = panel.getBoundingClientRect();
+    expect(panel.clientWidth).toBe(252);
+    expect(panelRect.right).toBeCloseTo(layoutShell().getBoundingClientRect().right, 0);
+    expect(panelRect.left).toBeGreaterThanOrEqual(layoutShell().getBoundingClientRect().left);
+  } finally {
+    await page.viewport(viewport.width, viewport.height);
+  }
+});
+
+test('repeated resizes across the Dock boundary settle without oscillation', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(901, 900);
+    const container = await renderReadyApp(undefined, 901);
+    await openPaperSidebar();
+    await vi.waitFor(() => expect(paperMode()).toBe('dock'));
+    const canvas = document.querySelector('[data-testid="paper-canvas"]');
+    const canvasMounts = mocks.counters.canvasMounts;
+
+    for (const [width, expected] of [[900, 'overlay'], [901, 'dock'], [900, 'overlay'], [901, 'dock']] as const) {
+      await resizeWorkspace(container, width);
+      await vi.waitFor(() => expect(paperMode()).toBe(expected));
+      expect(layoutShell().style.getPropertyValue('--paper-dock-space')).toBe(expected === 'dock' ? '281px' : '0px');
+    }
+
+    // No feedback loop: the settled layout must stay put frame after frame.
+    const observed = new Set<string | undefined>();
+    for (let frame = 0; frame < 8; frame++) {
+      await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+      observed.add(paperMode());
+    }
+    expect([...observed]).toEqual(['dock']);
+    expect(document.querySelector('[data-testid="paper-canvas"]')).toBe(canvas);
+    expect(mocks.counters.canvasMounts).toBe(canvasMounts);
+  } finally {
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
 });

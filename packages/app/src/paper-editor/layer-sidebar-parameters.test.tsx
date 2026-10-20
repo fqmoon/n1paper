@@ -11,6 +11,7 @@ import '../style.css';
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
+import { WorkspaceLayout } from '@/sidebar/workspace-layout';
 import { LayerDock } from './layer-dock';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,8 +83,8 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
 }
 
 function SidebarHarness({ paper, canInteract = () => true, beforeMutation = () => {} }: { paper: LayerStripPaper; canInteract?: () => boolean; beforeMutation?: () => void }) {
-  return <OverlayStackProvider><LayerDock paper={paper} canvas={null} canInteract={canInteract}
-    onBeforeLayerMutation={() => {}} onBeforeMaterialMutation={beforeMutation} /></OverlayStackProvider>;
+  return <OverlayStackProvider><WorkspaceLayout root={null} initialPaperOpen={false}><LayerDock paper={paper} canvas={null} canInteract={canInteract}
+    onBeforeLayerMutation={() => {}} onBeforeMaterialMutation={beforeMutation} /></WorkspaceLayout></OverlayStackProvider>;
 }
 
 function mount(paper = createPaper(), options: { canInteract?: () => boolean; beforeMutation?: () => void } = {}) {

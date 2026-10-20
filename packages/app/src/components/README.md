@@ -19,7 +19,7 @@
 
 - App 负责区域装配、共享资源接线和必要的跨区域协调；应用 runtime 负责 SDK、工作区会话、保存、设备丢失及启动完成等生命周期。局部面板状态和编辑草稿保留在所属区域或会话，不为复用 UI 提升到 App。
 - Workspace 区域负责文稿操作，当前文稿编辑区域负责 Shader、模板及绘图区协调，公共 UI 提取不合并两者的职责。
-- LayerDock 持有 Sidebar 开关、折叠状态和 Sidebar / Rail 共用的 useLayerActions。Rail 只负责快速选择、Link / Unlink 与 Add Layer；完整图层管理和每层 Material 参数入口位于 Sidebar。Toolbar 的 Brush / Eraser 是普通工具按钮，不管理业务 Popover。
+- WorkspaceLayout 统一持有 Paper / Layer Sidebar 的打开意图、Dock 空间分配及 Overlay 互斥；LayerDock 保留图层折叠状态和 Sidebar / Rail 共用的 useLayerActions。Rail 只负责快速选择、Link / Unlink 与 Add Layer；完整图层管理和每层 Material 参数入口位于 Sidebar。Toolbar 的 Brush / Eraser 是普通工具按钮，不管理业务 Popover。
 - DrawingSurface 跨 Paper 切换保持挂载，使工具选择和橡皮宽度继续保留；不能因目录调整、条件渲染或按 Paper 设置 key 而重置。
 - React 负责 Canvas 宿主、输入绑定及销毁，高频 PointerEvent 处理留在 CanvasInput。Shader 草稿与目标由编辑会话提供，模板集合由模板服务提供；视图不复制长期数据来源。模板预览资源、播放和异步帧由预览控制器管理，并随该次模板库会话释放。
 
@@ -56,7 +56,7 @@ Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开
 
 AlertDialog 点击遮罩时保持打开，并使用与 Shader Editor 相同的红色边框和外圈反馈（180ms，重复两次）；重复点击会重新播放。反馈不改变取消按钮、Escape 或业务对关闭请求的处理。
 
-普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。Canvas 首次点击关闭 Layer Sidebar 或窄屏 Paper Sidebar 时，pointerdown 仍由各自业务输入边界拦截，防止意外笔画。嵌套颜色面板的父子关闭关系保留原语行为。
+普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。Canvas 首次点击关闭 Overlay 模式的 Layer 或 Paper Sidebar 时，pointerdown 仍由业务输入边界拦截，防止意外笔画；Dock 不参与该关闭行为。嵌套颜色面板的父子关闭关系保留原语行为。
 
 业务共享参数 UI 只复用参数定义到控件的映射。Layer Sidebar 的每个 Section 绑定自己的 Layer，与激活状态无关；Shader Editor 参数面板绑定打开会话时的固定 Layer / Material。两者各自保留 revision、同步有效性检查及受保护写入，不通过公共 UI 合并目标选择策略。
 

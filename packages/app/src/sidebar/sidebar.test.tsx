@@ -12,29 +12,18 @@ import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { WorkspaceArea } from '@/paper-workspace/workspace-area';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
+import { WorkspaceLayout } from './workspace-layout';
 
 import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let reactRoot: Root | undefined;
+// The Layout docks the Paper Sidebar only while it can spare the Canvas minimum
+// width. These fixtures change the measured root width, not the media queries.
+const WIDE_WIDTH = 1200;
+const NARROW_WIDTH = 360;
 
-function createMediaQueryList(matches: boolean) {
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
-  return {
-    matches,
-    addEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
-      if (type === 'change') listeners.add(listener);
-    },
-    removeEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
-      if (type === 'change') listeners.delete(listener);
-    },
-    setMatches(nextMatches: boolean) {
-      this.matches = nextMatches;
-      for (const listener of listeners) listener({ matches: nextMatches } as MediaQueryListEvent);
-    },
-  };
-}
+let reactRoot: Root | undefined;
 
 function createStorage(initialValue: string | null = null) {
   const values = new Map<string, string>();
@@ -45,9 +34,9 @@ function createStorage(initialValue: string | null = null) {
   };
 }
 
-function mountLayoutTree() {
+function mountLayoutTree(width: number) {
   document.body.innerHTML = `
-    <div id="root" class="app-shell">
+    <div id="root" class="app-shell" style="width: ${width}px">
       <div id="sidebar-react-root" style="display: contents"></div>
       <main class="main">
         <header class="topbar"><div id="trigger-root"></div></header>
@@ -57,40 +46,53 @@ function mountLayoutTree() {
   `;
 }
 
-function collectHandles(
-  mediaQueryList: ReturnType<typeof createMediaQueryList>,
-  storage: ReturnType<typeof createStorage>,
-) {
+function collectHandles(storage: ReturnType<typeof createStorage>) {
   return {
     root: document.querySelector<HTMLElement>('#root')!,
     sidebarRoot: document.querySelector<HTMLElement>('#sidebar')!,
     toggle: document.querySelector<HTMLButtonElement>('.sidebar-toggle')!,
     close: document.querySelector<HTMLButtonElement>('[aria-label="关闭侧栏"]')!,
     canvas: document.querySelector<HTMLCanvasElement>('#canvas')!,
-    mediaQueryList,
     storage,
   };
 }
 
-function createSidebar({ narrow = false, storage = createStorage(), onOpenSettings = vi.fn() } = {}) {
-  mountLayoutTree();
-  const mediaQueryList = createMediaQueryList(narrow);
+/** Resize the measured Workspace and wait for the Layout's ResizeObserver. */
+async function resizeRoot(root: HTMLElement, width: number, settled: () => void) {
+  await act(async () => {
+    root.style.width = `${width}px`;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await vi.waitFor(settled);
+}
+
+interface SidebarOptions {
+  width?: number;
+  storage?: ReturnType<typeof createStorage>;
+  onOpenSettings?: () => void;
+}
+
+function createSidebar({
+  width = WIDE_WIDTH,
+  storage = createStorage(),
+  onOpenSettings = vi.fn(),
+}: SidebarOptions = {}) {
+  mountLayoutTree(width);
   act(() => {
     reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
     reactRoot.render(
-      <Sidebar
-        layoutRoot={document.querySelector('#root')!}
-        triggerRoot={document.querySelector('#trigger-root')!}
-        canvas={document.querySelector('#canvas')!}
-        mediaQueryList={mediaQueryList}
-        storage={storage}
-        onOpenSettings={onOpenSettings}
-      >
-        <div data-testid="sidebar-children" />
-      </Sidebar>,
+      <WorkspaceLayout root={document.querySelector('#root')!} storage={storage}>
+        <Sidebar
+          triggerRoot={document.querySelector('#trigger-root')!}
+          canvas={document.querySelector('#canvas')!}
+          onOpenSettings={onOpenSettings}
+        >
+          <div data-testid="sidebar-children" />
+        </Sidebar>
+      </WorkspaceLayout>,
     );
   });
-  return collectHandles(mediaQueryList, storage);
+  return collectHandles(storage);
 }
 
 function createDefaultBusiness() {
@@ -120,37 +122,36 @@ function createDefaultBusiness() {
 }
 
 function createWorkspaceArea({
-  narrow = false,
+  width = WIDE_WIDTH,
   storage = createStorage(),
   onOpenSettings = vi.fn(),
   business = createDefaultBusiness(),
 }: {
-  narrow?: boolean;
+  width?: number;
   storage?: ReturnType<typeof createStorage>;
   onOpenSettings?: () => void;
   business?: ReturnType<typeof createDefaultBusiness>;
 } = {}) {
-  mountLayoutTree();
-  const mediaQueryList = createMediaQueryList(narrow);
+  mountLayoutTree(width);
+  const root = document.querySelector<HTMLElement>('#root')!;
   act(() => {
     reactRoot = createRoot(document.querySelector('#sidebar-react-root')!);
     reactRoot.render(
-      <WorkspaceArea
-        layoutRoot={document.querySelector('#root')!}
-        triggerRoot={document.querySelector('#trigger-root')!}
-        canvas={document.querySelector('#canvas')!}
-        mediaQueryList={mediaQueryList}
-        storage={storage}
-        onOpenSettings={onOpenSettings}
-        autosave={business.autosave}
-        currentPaper={business.currentPaper}
-        onWorkspaceOperation={business.onWorkspaceOperation}
-        paper={business.paper}
-        workspace={business.workspace}
-      />,
+      <WorkspaceLayout root={root} storage={storage}>
+        <WorkspaceArea
+          triggerRoot={document.querySelector('#trigger-root')!}
+          canvas={document.querySelector('#canvas')!}
+          onOpenSettings={onOpenSettings}
+          autosave={business.autosave}
+          currentPaper={business.currentPaper}
+          onWorkspaceOperation={business.onWorkspaceOperation}
+          paper={business.paper}
+          workspace={business.workspace}
+        />
+      </WorkspaceLayout>,
     );
   });
-  return { ...collectHandles(mediaQueryList, storage), business };
+  return { ...collectHandles(storage), business };
 }
 
 function expectHitTarget(element: HTMLElement) {
@@ -180,11 +181,13 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test('starts open on wide screens and stores a changed wide preference', () => {
+test('宽屏以 Dock 打开，用户收起后写入关闭偏好', () => {
   const { root, sidebarRoot, toggle, storage } = createSidebar();
 
+  expect(root.dataset.paperMode).toBe('dock');
   expect(root.classList.contains('sidebar-open')).toBe(true);
   expect(root.classList.contains('sidebar-collapsed')).toBe(false);
+  expect(sidebarRoot.dataset.mode).toBe('dock');
   expect(toggle.hidden).toBe(true);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(sidebarRoot.getAttribute('aria-hidden')).toBe('false');
@@ -192,6 +195,7 @@ test('starts open on wide screens and stores a changed wide preference', () => {
 
   act(() => toggle.click());
 
+  expect(root.dataset.paperMode).toBe('hidden');
   expect(root.classList.contains('sidebar-collapsed')).toBe(true);
   expect(toggle.hidden).toBe(false);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -203,7 +207,7 @@ test('cleans layout state when the Sidebar unmounts', () => {
   const { root } = createSidebar();
 
   expect(root.classList.contains('sidebar-open')).toBe(true);
-  expect(root.dataset.layoutMode).toBe('wide');
+  expect(root.dataset.paperMode).toBe('dock');
   expect(root.dataset.sidebarOpen).toBe('true');
 
   act(() => {
@@ -213,8 +217,10 @@ test('cleans layout state when the Sidebar unmounts', () => {
 
   expect(root.classList.contains('sidebar-open')).toBe(false);
   expect(root.classList.contains('sidebar-collapsed')).toBe(false);
-  expect(root.dataset.layoutMode).toBeUndefined();
+  expect(root.dataset.paperMode).toBeUndefined();
+  expect(root.dataset.layerMode).toBeUndefined();
   expect(root.dataset.sidebarOpen).toBeUndefined();
+  expect(root.style.getPropertyValue('--paper-dock-space')).toBe('');
 });
 
 test('renders the branded three-section sidebar and GitHub repository link', () => {
@@ -237,7 +243,7 @@ test('renders the Sidebar children inside the content section', () => {
 });
 
 test('renders icon-only controls with accessible labels', () => {
-  const { toggle, close } = createSidebar({ narrow: true });
+  const { toggle, close } = createSidebar({ width: NARROW_WIDTH });
 
   expect(close.textContent?.trim()).toBe('');
   expect(close.getAttribute('aria-label')).toBe('关闭侧栏');
@@ -260,47 +266,110 @@ test('clicking Settings invokes the opening callback', () => {
 });
 
 test('uses the React trigger and close control for a narrow overlay', () => {
-  const { root, toggle, close } = createSidebar({ narrow: true });
+  const { root, sidebarRoot, toggle, close } = createSidebar({ width: NARROW_WIDTH });
 
-  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(root.dataset.paperMode).toBe('hidden');
   expect(toggle.hidden).toBe(false);
 
   act(() => toggle.click());
-  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(root.dataset.paperMode).toBe('overlay');
+  expect(sidebarRoot.dataset.mode).toBe('overlay');
   expect(document.activeElement).toBe(close);
 
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })));
-  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(root.dataset.paperMode).toBe('hidden');
   expect(document.activeElement).toBe(toggle);
 });
 
-test('starts closed on narrow screens and restores the saved wide preference', () => {
+test('starts closed on a narrow Workspace even when a wide preference was saved', () => {
   const storage = createStorage('true');
-  const { root, mediaQueryList } = createSidebar({ narrow: true, storage });
+  const { root, sidebarRoot, toggle } = createSidebar({ width: NARROW_WIDTH, storage });
 
+  expect(root.dataset.paperMode).toBe('hidden');
   expect(root.classList.contains('sidebar-collapsed')).toBe(true);
-  act(() => mediaQueryList.setMatches(false));
-  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(sidebarRoot.getAttribute('aria-hidden')).toBe('true');
+  expect(toggle.hidden).toBe(false);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
 });
 
-test('swallows the first narrow-screen Canvas pointerdown without changing the wide preference', () => {
+test('shrinking the Workspace keeps the open intent as an overlay without rewriting the preference', async () => {
+  const { root, sidebarRoot, toggle, storage } = createSidebar();
+
+  expect(root.dataset.paperMode).toBe('dock');
+  expect(toggle.hidden).toBe(true);
+
+  await resizeRoot(root, NARROW_WIDTH, () => expect(root.dataset.paperMode).toBe('overlay'));
+
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(root.dataset.sidebarOpen).toBe('true');
+  expect(sidebarRoot.dataset.mode).toBe('overlay');
+  expect(sidebarRoot.getAttribute('aria-hidden')).toBe('false');
+  expect(toggle.hidden).toBe(true);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+
+  await resizeRoot(root, WIDE_WIDTH, () => expect(root.dataset.paperMode).toBe('dock'));
+
+  expect(sidebarRoot.dataset.mode).toBe('dock');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+});
+
+test('an explicit close is not restored by growing the Workspace again', async () => {
   const storage = createStorage();
-  const { canvas, toggle, root } = createSidebar({ narrow: true, storage });
+  const { root, toggle } = createSidebar({ width: NARROW_WIDTH, storage });
+
+  act(() => toggle.click());
+  expect(root.dataset.paperMode).toBe('overlay');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
+
+  act(() => toggle.click());
+  expect(root.dataset.paperMode).toBe('hidden');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
+
+  await resizeRoot(root, WIDE_WIDTH, () => expect(root.dataset.paperMode).toBe('hidden'));
+
+  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(toggle.hidden).toBe(false);
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
+});
+
+test('manual overlay operations record the Paper intent in storage', () => {
+  const storage = createStorage();
+  const { root, toggle } = createSidebar({ width: NARROW_WIDTH, storage });
+
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+
+  act(() => toggle.click());
+  expect(root.dataset.paperMode).toBe('overlay');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
+
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭侧栏"]')!.click());
+  expect(root.dataset.paperMode).toBe('hidden');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
+
+  act(() => toggle.click());
+  expect(root.dataset.paperMode).toBe('overlay');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
+});
+
+test('the first overlay Canvas pointerdown only dismisses the Sidebar and records a close', () => {
+  const storage = createStorage();
+  const { canvas, toggle, root } = createSidebar({ width: NARROW_WIDTH, storage });
   const canvasInputListener = vi.fn();
   canvas.addEventListener('pointerdown', canvasInputListener);
   act(() => toggle.click());
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
 
   const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
   act(() => canvas.dispatchEvent(event));
 
   expect(event.defaultPrevented).toBe(true);
   expect(canvasInputListener).not.toHaveBeenCalled();
-  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
-  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe(null);
+  expect(root.dataset.paperMode).toBe('hidden');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
 });
 
 test.each([3, 4])('closes the narrow Sidebar without suppressing mouse events for side button %s', (button) => {
-  const { canvas, toggle, root } = createSidebar({ narrow: true });
+  const { canvas, toggle, root } = createSidebar({ width: NARROW_WIDTH });
   const canvasInputListener = vi.fn();
   canvas.addEventListener('pointerdown', canvasInputListener);
   act(() => toggle.click());
@@ -308,30 +377,17 @@ test.each([3, 4])('closes the narrow Sidebar without suppressing mouse events fo
   const event = new PointerEvent('pointerdown', { pointerType: 'mouse', button, bubbles: true, cancelable: true });
   act(() => canvas.dispatchEvent(event));
 
-  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(root.dataset.paperMode).toBe('hidden');
   expect(canvasInputListener).not.toHaveBeenCalled();
   expect(event.defaultPrevented).toBe(false);
 });
 
-test('restores the wide preference after narrow mode closes its overlay', () => {
-  const storage = createStorage('false');
-  const { mediaQueryList, toggle } = createSidebar({ storage });
-
-  expect(toggle.hidden).toBe(false);
-  act(() => mediaQueryList.setMatches(true));
-  act(() => toggle.click());
-  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('false');
-
-  act(() => mediaQueryList.setMatches(false));
-  expect(toggle.hidden).toBe(false);
-});
-
-test('does not intercept Canvas input in the wide layout', () => {
-  const { canvas, toggle } = createSidebar();
+test('does not intercept Canvas input in the wide Dock layout', () => {
+  const { canvas, root } = createSidebar();
   const canvasInputListener = vi.fn();
   canvas.addEventListener('pointerdown', canvasInputListener);
-  act(() => toggle.click());
 
+  expect(root.dataset.paperMode).toBe('dock');
   const event = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
   act(() => canvas.dispatchEvent(event));
 
@@ -339,18 +395,16 @@ test('does not intercept Canvas input in the wide layout', () => {
   expect(canvasInputListener).toHaveBeenCalledOnce();
 });
 
-test('temporarily disables the sidebar transition during a responsive-mode change', () => {
-  let frame: FrameRequestCallback | undefined;
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    frame = callback;
-    return 1;
-  });
-  const { mediaQueryList, sidebarRoot } = createSidebar();
+test('a responsive resize neither fires Canvas input nor disables the Sidebar transition', async () => {
+  const { root, sidebarRoot, canvas } = createSidebar();
+  const canvasInputListener = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInputListener);
 
-  act(() => mediaQueryList.setMatches(true));
-  expect(sidebarRoot.style.transition).toBe('none');
+  expect(root.dataset.paperMode).toBe('dock');
+  await resizeRoot(root, NARROW_WIDTH, () => expect(root.dataset.paperMode).toBe('overlay'));
 
-  act(() => frame?.(0));
+  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(canvasInputListener).not.toHaveBeenCalled();
   expect(sidebarRoot.style.transition).toBe('');
 });
 
@@ -361,16 +415,16 @@ test('falls back safely when sidebar storage is unavailable', () => {
   };
   const { toggle, root } = createSidebar({ storage: failingStorage });
 
-  expect(root.classList.contains('sidebar-open')).toBe(true);
+  expect(root.dataset.paperMode).toBe('dock');
   expect(() => act(() => toggle.click())).not.toThrow();
-  expect(root.classList.contains('sidebar-collapsed')).toBe(true);
+  expect(root.dataset.paperMode).toBe('hidden');
 });
 
 test('fits the open narrow Sidebar and its controls inside the 360px app layout', async () => {
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
   try {
     await page.viewport(360, 800);
-    const { root, sidebarRoot, toggle, close } = createWorkspaceArea({ narrow: true });
+    const { root, sidebarRoot, toggle, close } = createWorkspaceArea({ width: NARROW_WIDTH });
     const shellRect = root.getBoundingClientRect();
     expect(shellRect.width).toBe(360);
     expect(shellRect.height).toBe(800);
@@ -379,7 +433,7 @@ test('fits the open narrow Sidebar and its controls inside the 360px app layout'
 
     act(() => toggle.click());
     await vi.waitFor(() => expect(sidebarRoot.getBoundingClientRect().right).toBeCloseTo(281, 0));
-    expect(root.classList.contains('sidebar-open')).toBe(true);
+    expect(root.dataset.paperMode).toBe('overlay');
     expectInsideSidebar(close, sidebarRoot);
 
     const create = Array.from(sidebarRoot.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '新建')!;

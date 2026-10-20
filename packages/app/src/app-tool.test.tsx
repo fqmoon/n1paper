@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ToolType } from 'n1paper';
+import './style.css';
 
 const mocks = vi.hoisted(() => {
   const eventLog: string[] = [];
@@ -334,9 +335,11 @@ function makeStore(): AppTemplateStore {
   };
 }
 
-async function renderReadyApp() {
+async function renderReadyApp(workspaceWidth?: number) {
   vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
   const container = document.createElement('div');
+  container.style.height = '100%';
+  if (workspaceWidth !== undefined) container.style.width = `${workspaceWidth}px`;
   document.body.append(container);
   await act(async () => {
     root = createRoot(container);
@@ -353,8 +356,8 @@ function expectActiveTool(tool: ToolType) {
   if (toolbar) expect(toolbar.getAttribute('data-active-tool')).toBe(tool);
 }
 
-test.each(['touch', 'pen', 'mouse'])('consumes the Canvas %s press that closes the Layer Sidebar', async (pointerType) => {
-  await renderReadyApp();
+test.each(['touch', 'pen', 'mouse'])('consumes the Canvas %s press that closes the Layer Sidebar Overlay', async (pointerType) => {
+  await renderReadyApp(360);
   const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
   const canvasInput = vi.fn();
   canvas.addEventListener('pointerdown', canvasInput);
@@ -369,6 +372,7 @@ test.each(['touch', 'pen', 'mouse'])('consumes the Canvas %s press that closes t
   for (let attempt = 0; attempt < 2; attempt++) {
     openSidebar();
     expect(document.querySelector('.layer-dock')?.getAttribute('data-open')).toBe('true');
+    expect(document.querySelector('.layer-dock')?.getAttribute('data-mode')).toBe('overlay');
     const firstPress = press();
     act(() => canvas.dispatchEvent(firstPress));
     expect(firstPress.defaultPrevented).toBe(true);

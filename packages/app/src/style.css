@@ -5,7 +5,9 @@
 @import "./components/styles/tokens.css";
 
 :root {
-  --sidebar-width: 280px;
+  --sidebar-width: min(280px, 85cqw);
+  --layer-sidebar-width: min(280px, calc(100cqw - 48px));
+  --canvas-min-width: 620px;
 }
 
 html {
@@ -40,16 +42,24 @@ button,
 }
 
 .app-shell {
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  position: relative;
+  grid-template-columns: var(--paper-dock-space, 0px) minmax(0, 1fr) var(--layer-dock-space, 0px);
   width: 100%;
   height: 100%;
   overflow: hidden;
 }
 
-.app-shell.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
-
 .sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 300;
+  width: var(--sidebar-width);
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 180ms ease, visibility 180ms ease;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -57,6 +67,26 @@ button,
   border-right: 1px solid var(--border);
   background: var(--sidebar);
   color: var(--sidebar-foreground);
+}
+
+.sidebar[data-mode='dock'] {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  width: auto;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+
+.sidebar[data-mode='overlay'] {
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  box-shadow: 8px 0 24px rgb(0 0 0 / 12%);
+  /* Become focusable immediately; only closing defers visibility for the slide. */
+  transition: transform 180ms ease;
 }
 
 .sidebar-header,
@@ -138,8 +168,7 @@ button,
 .sidebar-footer a svg,
 .sidebar-footer button svg { width: 20px; height: 20px; }
 
-/* Layer editing dock: a toggle attached to the left edge of whichever panel is
-   showing. It never participates in the app shell's responsive layout. */
+/* WorkspaceLayout places this same shell in a grid column or over Canvas. */
 .layer-dock {
   position: absolute;
   z-index: 100;
@@ -163,6 +192,20 @@ button,
   bottom: 0;
 }
 
+.layer-dock[data-mode='dock'] {
+  position: relative;
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.layer-dock[data-mode='dock'] > .layer-dock-toggle {
+  position: absolute;
+  right: 100%;
+}
+
+.layer-dock[data-mode='dock'] > .layer-sidebar { box-shadow: none; }
+
 .layer-dock > * { pointer-events: auto; }
 
 .layer-dock > .layer-dock-toggle {
@@ -180,14 +223,12 @@ button,
   -webkit-backdrop-filter: blur(20px);
 }
 
-/* Shares the Paper Sidebar's surface, header height, padding and scroll behavior,
-   but not its grid column or its 899px overlay mode. */
+/* Both panels use the Workspace's measured widths and the same surface. */
 .layer-sidebar {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 280px;
-  max-width: calc(100vw - 48px);
+  width: var(--layer-sidebar-width);
   min-width: 0;
   height: 100%;
   overflow: hidden;
@@ -352,6 +393,8 @@ button,
 @keyframes workspace-loading-spin { to { transform: rotate(360deg); } }
 
 .main {
+  grid-column: 2;
+  grid-row: 1;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -437,33 +480,3 @@ button,
 }
 
 #paper-status:is(.ui-status--visible, .ui-status--fading) { display: block; }
-
-@media (max-width: 899px) {
-  :root { --sidebar-width: min(280px, 85vw); }
-
-  .app-shell {
-    display: block;
-    position: relative;
-  }
-
-  .sidebar {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 300;
-    width: var(--sidebar-width);
-    transform: translateX(-100%);
-    border-right: 1px solid rgba(0, 0, 0, 0.12);
-    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.12);
-    visibility: hidden;
-    pointer-events: none;
-    transition: transform 180ms ease, visibility 180ms ease;
-  }
-
-  .app-shell.sidebar-open .sidebar {
-    transform: translateX(0);
-    visibility: visible;
-    pointer-events: auto;
-  }
-
-  .main { width: 100%; height: 100%; }
-}

@@ -3,6 +3,8 @@
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useWorkspaceSidebar } from '@/sidebar/workspace-layout';
 
 import { Button } from '@/components/button/Button';
 
@@ -23,15 +25,15 @@ export interface LayerDockProps {
 }
 
 /**
- * Owns the Canvas right edge: a toggle next to either the Layer Rail or the
- * Layer Sidebar. The two panels are mutually exclusive, and only the Sidebar is
- * a transient overlay dismissed by Canvas pointerdown or Escape.
+ * Owns Layer actions and collapsed sections. WorkspaceLayout owns Sidebar
+ * visibility and Dock/Overlay placement; only an Overlay dismisses Canvas input.
  */
 export function LayerDock({
   canvas, paper, canInteract,
   onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError, onEditShader, onOpenTemplateLibrary,
 }: LayerDockProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { root, mode, setOpen } = useWorkspaceSidebar('layer');
+  const sidebarOpen = mode !== 'hidden';
   const [collapsedLayerIds, setCollapsedLayerIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   const dockRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -39,16 +41,16 @@ export function LayerDock({
 
   // A different Paper has different Layers; keep neither the overlay nor stale collapsed ids.
   useEffect(() => {
-    setSidebarOpen(false);
+    setOpen(false);
     setCollapsedLayerIds(new Set<string>());
-  }, [paper]);
+  }, [paper, setOpen]);
 
   // Canvas is "outside" for the overlay, mirroring the Paper Sidebar. The first
   // pointerdown dismisses the Sidebar instead of also reaching the drawing input.
   useEffect(() => {
-    if (!canvas || !sidebarOpen) return;
+    if (!canvas || mode !== 'overlay') return;
     const onCanvasPointerDown = (event: PointerEvent) => {
-      setSidebarOpen(false);
+      setOpen(false);
       // Keep side-button mouse events available to the App's canvas history
       // shortcut and browser navigation prevention.
       if (event.pointerType !== 'mouse' || (event.button !== 3 && event.button !== 4)) event.preventDefault();
@@ -56,30 +58,24 @@ export function LayerDock({
     };
     canvas.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
     return () => canvas.removeEventListener('pointerdown', onCanvasPointerDown, { capture: true });
-  }, [canvas, sidebarOpen]);
+  }, [canvas, mode, setOpen]);
 
   useEffect(() => {
-    if (!sidebarOpen) return;
+    if (mode !== 'overlay') return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       const focusWasInside = event.target instanceof Node
         && dockRef.current?.contains(event.target) === true
         && event.target !== toggleRef.current;
       event.preventDefault();
-      setSidebarOpen(false);
+      setOpen(false);
       if (focusWasInside) toggleRef.current?.focus();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [sidebarOpen]);
+  }, [mode, setOpen]);
 
-  const toggleSidebar = () => {
-    if (sidebarOpen) {
-      setSidebarOpen(false);
-      return;
-    }
-    setSidebarOpen(true);
-  };
+  const toggleSidebar = () => setOpen(!sidebarOpen);
 
   const toggleCollapsed = (layerId: string) => {
     setCollapsedLayerIds((current) => {
@@ -90,7 +86,7 @@ export function LayerDock({
     });
   };
 
-  return <div ref={dockRef} className="layer-dock" data-open={String(sidebarOpen)}>
+  const dock = <div ref={dockRef} className="layer-dock" data-open={String(sidebarOpen)} data-mode={mode}>
     <Button
       ref={toggleRef}
       className="layer-dock-toggle"
@@ -127,4 +123,5 @@ export function LayerDock({
         actions={actions}
       />}
   </div>;
+  return root ? createPortal(dock, root) : dock;
 }

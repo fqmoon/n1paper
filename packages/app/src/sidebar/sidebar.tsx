@@ -7,85 +7,32 @@ import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 
 import { Button } from '@/components/button/Button';
 
-export const NARROW_MEDIA_QUERY = '(max-width: 899px)';
-export const SIDEBAR_STATE_STORAGE_KEY = 'n1paper.app.sidebar-open';
+import { useWorkspaceSidebar } from './workspace-layout';
+export { SIDEBAR_STATE_STORAGE_KEY } from './workspace-layout';
 
-type SidebarMode = 'narrow' | 'wide';
 type FocusTarget = 'close' | 'toggle' | null;
-
-export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
-
-export interface MediaQueryListLike {
-  matches: boolean;
-  addEventListener(type: 'change', listener: (event: MediaQueryListEvent) => void): void;
-  removeEventListener(type: 'change', listener: (event: MediaQueryListEvent) => void): void;
-}
 
 export interface SidebarProps {
   children?: ReactNode;
   canvas: HTMLCanvasElement;
   documentTarget?: Document;
-  layoutRoot: HTMLElement;
-  mediaQueryList?: MediaQueryListLike;
   onOpenSettings(): void;
-  storage?: StorageLike | null;
   triggerRoot: HTMLElement;
-}
-
-function getLocalStorage(windowTarget: Window): StorageLike | null {
-  try {
-    return windowTarget.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-function readStoredWideOpen(storage: StorageLike | null) {
-  if (!storage) return true;
-  try {
-    const value = storage.getItem(SIDEBAR_STATE_STORAGE_KEY);
-    if (value === 'false') return false;
-  } catch {
-    // Storage failures must not prevent the sidebar from opening.
-  }
-  return true;
 }
 
 export function Sidebar({
   children,
   canvas,
   documentTarget = document,
-  layoutRoot,
-  mediaQueryList: suppliedMediaQueryList,
   onOpenSettings,
-  storage = getLocalStorage(window),
   triggerRoot,
 }: SidebarProps) {
-  const [defaultMediaQueryList] = useState(() => suppliedMediaQueryList ?? window.matchMedia(NARROW_MEDIA_QUERY));
-  const mediaQueryList = suppliedMediaQueryList ?? defaultMediaQueryList;
-  const [mode, setMode] = useState<SidebarMode>(mediaQueryList.matches ? 'narrow' : 'wide');
-  const [wideOpen, setWideOpen] = useState(() => readStoredWideOpen(storage));
-  const [narrowOpen, setNarrowOpen] = useState(false);
-  const [transitionDisabled, setTransitionDisabled] = useState(false);
+  const { mode, setOpen } = useWorkspaceSidebar('paper');
   const [focusTarget, setFocusTarget] = useState<FocusTarget>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
-  const isOpen = mode === 'wide' ? wideOpen : narrowOpen;
-
-  const setOpen = (open: boolean) => {
-    if (mode === 'wide') {
-      if (wideOpen === open) return;
-      setWideOpen(open);
-      try {
-        storage?.setItem(SIDEBAR_STATE_STORAGE_KEY, String(open));
-      } catch {
-        // Storage failures must not prevent the sidebar from changing state.
-      }
-      return;
-    }
-    if (narrowOpen !== open) setNarrowOpen(open);
-  };
+  const isOpen = mode !== 'hidden';
 
   const toggle = () => {
     const nextOpen = !isOpen;
@@ -100,20 +47,8 @@ export function Sidebar({
   };
 
   useEffect(() => {
-    const onMediaChange = (event: MediaQueryListEvent) => {
-      const nextMode: SidebarMode = event.matches ? 'narrow' : 'wide';
-      setMode(nextMode);
-      if (nextMode === 'narrow') setNarrowOpen(false);
-      setTransitionDisabled(true);
-      requestAnimationFrame(() => setTransitionDisabled(false));
-    };
-    mediaQueryList.addEventListener('change', onMediaChange);
-    return () => mediaQueryList.removeEventListener('change', onMediaChange);
-  }, [mediaQueryList]);
-
-  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || mode !== 'narrow' || !isOpen) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || mode !== 'overlay') return;
       event.preventDefault();
       close();
     };
@@ -123,7 +58,7 @@ export function Sidebar({
 
   useEffect(() => {
     const onCanvasPointerDown = (event: PointerEvent) => {
-      if (mode !== 'narrow' || !isOpen) return;
+      if (mode !== 'overlay') return;
       close();
       // Canceling a mouse side-button pointerdown suppresses the mouseup that
       // the App must cancel to prevent browser back/forward navigation.
@@ -137,19 +72,9 @@ export function Sidebar({
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
-    layoutRoot.classList.toggle('sidebar-open', isOpen);
-    layoutRoot.classList.toggle('sidebar-collapsed', !isOpen);
-    layoutRoot.dataset.layoutMode = mode;
-    layoutRoot.dataset.sidebarOpen = String(isOpen);
     element.setAttribute('aria-hidden', String(!isOpen));
     element.inert = !isOpen;
-    element.style.transition = transitionDisabled ? 'none' : '';
-    return () => {
-      layoutRoot.classList.remove('sidebar-open', 'sidebar-collapsed');
-      delete layoutRoot.dataset.layoutMode;
-      delete layoutRoot.dataset.sidebarOpen;
-    };
-  }, [isOpen, layoutRoot, mode, transitionDisabled]);
+  }, [isOpen]);
 
   useLayoutEffect(() => {
     if (focusTarget === 'close') closeButton.current?.focus();
@@ -159,7 +84,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside ref={root} id="sidebar" className="sidebar" aria-label="工作区侧栏">
+      <aside ref={root} id="sidebar" className="sidebar" data-mode={mode} aria-label="工作区侧栏">
         <div className="sidebar-header">
           <h2>-1paper</h2>
           <Button variant="outline" size="icon" ref={closeButton} type="button" aria-label="关闭侧栏" onClick={close}>

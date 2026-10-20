@@ -8,6 +8,7 @@ import type { PaperCanvasController } from './paper-editor/paper-canvas';
 import { OverlayStackProvider } from './components/overlay/OverlayStack';
 import { BlockingFeedback } from './components/feedback/Feedback';
 import { newPaperOptions } from './paper-background';
+import { WorkspaceLayout } from './sidebar/workspace-layout';
 import { WorkspaceArea } from './paper-workspace/workspace-area';
 import { CurrentPaperEditor } from './paper-editor/current-paper-editor';
 import { ShaderEditorSession } from './shader-editor/shader-editor-session';
@@ -103,8 +104,9 @@ export function App({
 
   return <OverlayStackProvider>
     <div ref={setLayoutRoot} className="app-shell">
+      <WorkspaceLayout root={layoutRoot}>
       {!deviceLost && paper && editablePaper && canvas && layoutRoot && triggerRoot && workspaceSession && <WorkspaceArea
-        layoutRoot={layoutRoot} triggerRoot={triggerRoot} canvas={canvas} paper={editablePaper}
+        triggerRoot={triggerRoot} canvas={canvas} paper={editablePaper}
         workspace={workspaceSession.workspace} autosave={workspaceSession.autosave} currentPaper={workspaceSession.currentPaper}
         onOpenSettings={openSettings} onPaperLoadFailed={runtime.onPaperLoadFailed} onPaperLoaded={runtime.onPaperLoaded}
         onWorkspaceOperation={runtime.runWorkspaceOperation} paperLoadState={paperLoadState}
@@ -117,6 +119,7 @@ export function App({
         positionWindowMs={positionSmoothingWindowMs(positionSmoothingStrength)} speedWindowMs={speedSmoothingWindowMs(speedSmoothingStrength)}
         isPaperReady={runtime.isPaperReady} runtimeError={runtime.error} reportError={runtime.reportError} statusEvents={statusEvents}
       />
+      </WorkspaceLayout>
     </div>
     {deviceLost && <BlockingFeedback title="WebGPU 设备已丢失" data-slot="paper-device-lost">
       {deviceLostSaveState?.status === 'saving' && <span>正在自动保存当前 Paper…</span>}

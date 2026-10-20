@@ -9,7 +9,7 @@ import { PaperListPanel } from '@/paper-list-panel/paper-list-panel';
 import type { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { usePaperWorkspace, type PaperLoadState } from '@/paper-workspace/use-paper-workspace';
-import { Sidebar, type MediaQueryListLike, type StorageLike } from '@/sidebar/sidebar';
+import { Sidebar } from '@/sidebar/sidebar';
 
 interface EditablePaper {
   readonly animation: { getTime(): number; setTime(timeUs: number): void };
@@ -30,13 +30,10 @@ export interface WorkspaceAreaProps {
   onPaperLoadFailed?(): void;
   onOpenSettings(): void;
   documentTarget?: Document;
-  layoutRoot: HTMLElement;
-  mediaQueryList?: MediaQueryListLike;
   onPaperLoaded?(result?: PaperImportResult): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
   paper: EditablePaper;
   paperLoadState?: PaperLoadState;
-  storage?: StorageLike | null;
   triggerRoot: HTMLElement;
   workspace: PaperWorkspace;
 }
@@ -48,13 +45,10 @@ function WorkspaceAreaImpl({
   onPaperLoadFailed,
   onOpenSettings,
   documentTarget,
-  layoutRoot,
-  mediaQueryList,
   onPaperLoaded,
   onWorkspaceOperation,
   paper,
   paperLoadState = 'ready',
-  storage,
   triggerRoot,
   workspace,
 }: WorkspaceAreaProps) {
@@ -73,10 +67,7 @@ function WorkspaceAreaImpl({
     <Sidebar
       canvas={canvas}
       documentTarget={documentTarget}
-      layoutRoot={layoutRoot}
-      mediaQueryList={mediaQueryList}
       onOpenSettings={onOpenSettings}
-      storage={storage}
       triggerRoot={triggerRoot}
     >
       <div className="paper-list-panel">

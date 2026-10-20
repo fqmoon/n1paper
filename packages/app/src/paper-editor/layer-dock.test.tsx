@@ -14,6 +14,7 @@ import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 
 import { feedbackColors, hasMouseHover, settleFeedback, startTouch, endTouch } from '@/test-support/input-feedback.helpers';
+import { WorkspaceLayout } from '@/sidebar/workspace-layout';
 import { LayerDock } from './layer-dock';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -167,7 +168,7 @@ interface DockOptions {
 }
 
 function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, onLayerError, onEditShader, onOpenTemplateLibrary }: { paper: FakePaper; canvas: HTMLCanvasElement } & DockOptions) {
-  return <OverlayStackProvider><LayerDock
+  return <OverlayStackProvider><WorkspaceLayout root={null} initialPaperOpen={false}><LayerDock
     canvas={canvas}
     paper={paper}
     canInteract={canInteract}
@@ -176,7 +177,7 @@ function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, 
     onLayerError={onLayerError}
     onEditShader={onEditShader}
     onOpenTemplateLibrary={onOpenTemplateLibrary}
-  /></OverlayStackProvider>;
+  /></WorkspaceLayout></OverlayStackProvider>;
 }
 
 function createDock(paper = createPaper(), options: DockOptions = {}) {
@@ -1251,10 +1252,14 @@ test('展开非激活的过高条目时对齐顶部，不切换激活层', async
   content.scrollTop = content.scrollHeight;
   act(() => dock.section(20).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
   await settleLayerPanels(dock);
-  const bounds = dock.section(20).getBoundingClientRect();
-  expect(bounds.height).toBeGreaterThan(content.clientHeight);
-  expect(bounds.top).toBeCloseTo(content.getBoundingClientRect().top, 0);
-  expectLayerHeaderVisible(dock, 20);
+  // The height animation can finish before its transitionend task performs
+  // the final scroll correction, just as for the shorter-section case above.
+  await vi.waitFor(() => {
+    const bounds = dock.section(20).getBoundingClientRect();
+    expect(bounds.height).toBeGreaterThan(content.clientHeight);
+    expect(bounds.top).toBeCloseTo(content.getBoundingClientRect().top, 0);
+    expectLayerHeaderVisible(dock, 20);
+  });
   expect(dock.paper.layers.active.id).toBe('layer-1');
 });
 

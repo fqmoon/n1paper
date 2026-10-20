@@ -15,7 +15,7 @@ test('keeps an open narrow sidebar and its close button inside an extremely narr
   await page.viewport(240, 800);
   document.body.innerHTML = `
     <div class="app-shell sidebar-open">
-      <aside class="sidebar">
+      <aside class="sidebar" data-mode="overlay">
         <div class="sidebar-header">
           <h2>工作区</h2>
           <button type="button">关闭</button>

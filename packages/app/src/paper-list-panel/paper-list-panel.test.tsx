@@ -32,7 +32,7 @@ function createList(inSidebar = false) {
   if (inSidebar) {
     document.body.innerHTML = `
       <div id="app-shell" class="app-shell sidebar-open">
-        <aside class="sidebar" aria-label="工作区侧栏">
+        <aside class="sidebar" data-mode="overlay" aria-label="工作区侧栏">
           <div class="sidebar-header"><h2>-1paper</h2><button type="button" aria-label="关闭侧栏"></button></div>
           <div class="sidebar-content"><div class="paper-list-panel" id="paper-list-root"></div></div>
           <div class="sidebar-footer"><a href="https://github.com/fqmoon/n1paper" aria-label="仓库"></a><button type="button" aria-label="设置"></button></div>
