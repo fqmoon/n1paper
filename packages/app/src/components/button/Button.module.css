@@ -34,6 +34,13 @@
 .outline { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: inherit; }
 .neutral { border-color: var(--surface-border); --button-bg: var(--control-neutral-bg); color: var(--text-primary); }
 .card { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: var(--text-primary); }
+/* Keep the hit area transparent; feedback is painted on the indicator slot. */
+.indicator { --button-bg: var(--surface-border); background-color: transparent; color: inherit; }
+.indicator > :global([data-slot='button-indicator']) {
+  background-color: var(--button-bg);
+  pointer-events: none;
+  transition: background-color var(--motion-fast) ease;
+}
 .destructive { --button-bg: var(--danger-bg); color: var(--danger-fg); }
 
 .size-default { height: 2rem; padding-inline: 0.625rem; }
@@ -69,13 +76,17 @@
   .outline:hover:not(:disabled),
   .action:hover:not(:disabled) { --button-bg: var(--control-quiet-bg); }
   .destructive:hover:not(:disabled) { --button-bg: var(--danger-bg-hover); }
+  .indicator:hover:not(:disabled) > :global([data-slot='button-indicator']) {
+    background-color: color-mix(in srgb, var(--button-bg) 70%, var(--control-focus));
+  }
   .ghost[data-tone='danger']:hover:not(:disabled),
   .action[data-tone='danger']:hover:not(:disabled) { --button-bg: var(--danger-quiet-bg); }
 }
 
 /* Press feedback is independent of hover and displacement, including popup
    triggers. Button clears the transient state on release, cancellation and exit. */
-.root[data-pressing]:not(:disabled) {
+.root[data-pressing]:not(:disabled):not(.indicator),
+.indicator[data-pressing]:not(:disabled) > :global([data-slot='button-indicator']) {
   background-color: color-mix(in srgb, var(--button-bg, transparent) 86%, var(--control-press-shade));
   transition-duration: 0ms;
 }

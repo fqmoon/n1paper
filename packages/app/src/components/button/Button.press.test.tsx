@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 
 import '../../style.css';
 import { Button, type ButtonProps } from './Button';
@@ -68,6 +68,57 @@ test.each(variants)('按压反馈：%s 按住立即变色，取消不提交，�
     expect(cancelled).toHaveBeenCalledOnce();
     expect(up).toHaveBeenCalledTimes(cancel ? 0 : 1);
   }
+});
+
+test('细条按钮把按下反馈限制在指示条，支持键盘、禁用和取消', async () => {
+  const clicked = vi.fn();
+  const render = (disabled = false) => <Button variant="indicator" size="stretch" disabled={disabled} onClick={clicked}
+    style={{ width: 40, height: 64, '--button-press-offset': '0px', '--button-bg': 'rgb(80, 100, 160)' } as React.CSSProperties}>
+    <span data-slot="button-indicator" style={{ width: 5, height: 56 }} />
+  </Button>;
+  mount(render());
+  const target = host!.querySelector('button')!;
+  const indicator = target.querySelector<HTMLElement>('[data-slot="button-indicator"]')!;
+  await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
+  await settleFeedback(indicator);
+  const idle = background(indicator);
+  expect(idle).toBe('rgb(80, 100, 160)');
+  expect(background(target)).toBe('rgba(0, 0, 0, 0)');
+  await startTouch(target);
+  try {
+    expect(background(indicator)).not.toBe(idle);
+    expect(background(target)).toBe('rgba(0, 0, 0, 0)');
+    expect(clicked).not.toHaveBeenCalled();
+  } finally { await endTouch(true); }
+  await settleFeedback(indicator);
+  expect(background(indicator)).toBe(idle);
+
+  target.focus();
+  await userEvent.keyboard('[Space>]');
+  expect(background(indicator)).not.toBe(idle);
+  expect(background(target)).toBe('rgba(0, 0, 0, 0)');
+  expect(clicked).not.toHaveBeenCalled();
+  await userEvent.keyboard('[/Space]');
+  expect(parseFloat(getComputedStyle(indicator).transitionDuration)).toBeGreaterThan(0);
+  expect(indicator.getAnimations().some(animation => animation instanceof CSSTransition && animation.transitionProperty === 'background-color')).toBe(true);
+  await settleFeedback(indicator);
+  expect(background(indicator)).toBe(idle);
+  expect(clicked).toHaveBeenCalledOnce();
+  expect(target.matches(':focus-visible')).toBe(true);
+
+  act(() => root!.render(render(true)));
+  await userEvent.hover(target);
+  await settleFeedback(indicator);
+  expect(background(indicator)).toBe(idle);
+  await startTouch(target);
+  try {
+    expect(background(indicator)).toBe(idle);
+    expect(background(target)).toBe('rgba(0, 0, 0, 0)');
+  } finally { await endTouch(); }
+  expect(clicked).toHaveBeenCalledOnce();
+  await act(async () => {
+    await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
+  });
 });
 
 test('按压反馈：禁用按钮不会变色或触发点击', async () => {

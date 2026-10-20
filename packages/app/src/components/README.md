@@ -76,6 +76,8 @@ Button 在公共层用单一临时状态表示指针或键盘按下，通过 `da
 
 NumericControl 的 `appearance="field"` 提供参数表单使用的边框、文字和 Hover 外观，同时适用于拖动按钮与文本编辑输入。业务只设置宽高与布局，不覆盖公共 Hover。
 
+Button 的 `indicator` 变体供细条式操作使用：按钮命中区域保持透明，内部带 `data-slot="button-indicator"` 的直接子元素承接 Hover 与按下颜色，使用 `--button-bg` 作为基础色。Hover 仅在精确悬停输入下混入焦点色，按下沿用公共变暗与释放过渡；禁用和键盘焦点仍由 Button 维护。调用方只负责细条几何、圆角与受控选中时的基础色，不自行覆盖交互背景。Layer Sidebar 的业务封装位于 `paper-editor/layer-activation-rail.tsx`，保留整高点击区域与纵向滚动。
+
 Button 的 `size="stretch"` 不固定高度并清除默认内边距，供激活轨道等随容器伸展的布局使用；宽度、实际内边距和专有轮廓仍由业务容器决定。`--button-focus-offset`（默认 2px）和 `--button-press-offset`（默认 1px）允许这类布局调整焦点轮廓位置与按下位移，反馈的实现仍由 Button 维护。`ghost` 和 `action` 支持 `data-tone="danger"`，危险文字及 Hover 颜色由公共组件管理。
 
 公共控件的 Hover 视觉只在 `(hover: hover) and (pointer: fine)` 下应用，避免触摸浏览器保留 `:hover` 后残留底色。键盘 Focus、checked、pressed、expanded 和菜单 highlighted 等语义状态独立保留。ListItemRow 在触摸等不具备精确悬停能力的环境中默认显示菜单；桌面继续通过 Hover、键盘焦点或浮层打开状态显示。修改公共反馈时需检查同类控件及业务消费者，不能只在业务 CSS 中重复修补。Agent 的接入和验证要求见 [UI 组件接入规则](../../../../.agents/rules/ui-components.md)。

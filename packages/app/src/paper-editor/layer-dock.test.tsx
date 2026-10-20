@@ -13,7 +13,7 @@ import '../style.css';
 import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 
-import { feedbackColors, settleFeedback } from '@/test-support/input-feedback.helpers';
+import { feedbackColors, hasMouseHover, settleFeedback, startTouch, endTouch } from '@/test-support/input-feedback.helpers';
 import { LayerDock } from './layer-dock';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -620,6 +620,37 @@ test.each([320, 360, 1280])('%ipx 下轨道覆盖 Section 全高，指示条靠�
   expect(content.scrollWidth).toBe(content.clientWidth);
 });
 
+test('轨道的 Hover 和按下只改变细条颜色，空白点击区域保持透明', async () => {
+  const dock = createDock(createPaper(2));
+  dock.open();
+  const rail = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!;
+  const indicator = rail.querySelector<HTMLElement>('.layer-section-indicator')!;
+  rail.scrollIntoView({ block: 'nearest' });
+  await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
+  await settleFeedback(indicator);
+  const activeIndicator = dock.section(1).querySelector<HTMLElement>('.layer-section-indicator')!;
+  expect(getComputedStyle(activeIndicator).backgroundColor).toBe('rgb(111, 127, 199)');
+  expect(getComputedStyle(indicator).backgroundColor).toBe('rgba(34, 40, 51, 0.12)');
+  const idle = feedbackColors(indicator);
+  const bounds = indicator.getBoundingClientRect().toJSON();
+  await userEvent.hover(rail);
+  await settleFeedback(indicator);
+  expect(getComputedStyle(rail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  if (hasMouseHover()) expect(feedbackColors(indicator)).not.toEqual(idle);
+  else expect(feedbackColors(indicator)).toEqual(idle);
+  const hovered = feedbackColors(indicator);
+  await startTouch(rail);
+  try {
+    expect(feedbackColors(indicator)).not.toEqual(hovered);
+    expect(getComputedStyle(rail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(indicator.getBoundingClientRect().toJSON()).toEqual(bounds);
+    expect(dock.paper.layers.active.id).toBe('layer-1');
+  } finally { await endTouch(true); }
+  await settleFeedback(indicator);
+  if (!hasMouseHover()) expect(feedbackColors(indicator)).toEqual(idle);
+  expect(dock.paper.layers.active.id).toBe('layer-1');
+});
+
 test('轨道空白处和边缘均可点击；标题文字、Chevron 和标题空白处只折叠', async () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(2), { beforeMutation });
@@ -734,14 +765,16 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   const cancel = vi.fn();
   inactive.addEventListener('pointercancel', cancel);
   activate.mockClear();
-  await settleFeedback(inactive);
-  const idleFeedback = feedbackColors(inactive);
+  const indicator = inactive.querySelector<HTMLElement>('.layer-section-indicator')!;
+  await settleFeedback(indicator);
+  const idleFeedback = feedbackColors(indicator);
   await act(async () => {
     await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   });
   try {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    expect(feedbackColors(inactive)).not.toEqual(idleFeedback);
+    expect(feedbackColors(indicator)).not.toEqual(idleFeedback);
+    expect(getComputedStyle(inactive).backgroundColor).toBe('rgba(0, 0, 0, 0)');
     for (const delta of [30, 60, 100, 140]) {
       await act(async () => {
         await cdp().send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - delta }] });
@@ -754,8 +787,8 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   }
   await vi.waitFor(() => expect(content.scrollTop).toBeGreaterThan(initialScroll));
   expect(cancel).toHaveBeenCalledOnce();
-  await settleFeedback(inactive);
-  expect(feedbackColors(inactive)).toEqual(idleFeedback);
+  await settleFeedback(indicator);
+  expect(feedbackColors(indicator)).toEqual(idleFeedback);
   expect(activate).not.toHaveBeenCalled();
   expect(dock.paper.layers.active.id).toBe('layer-2');
   expect(dock.expansion()).toEqual(Array(12).fill('true'));

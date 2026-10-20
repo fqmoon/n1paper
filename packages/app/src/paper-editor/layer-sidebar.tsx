@@ -12,6 +12,7 @@ import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/l
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
+import { LayerActivationRail } from './layer-activation-rail';
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 import type { LayerActions } from '../toolbar/use-layer-actions';
 
@@ -214,19 +215,7 @@ export function LayerSection({
     revealOnExpandRef.current = open;
     onToggleCollapsed();
   }} className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
-    <Button
-      variant="ghost"
-      size="stretch"
-      className="layer-section-rail"
-      type="button"
-      aria-label={`激活${label}`}
-      aria-pressed={active}
-      disabled={pending}
-      title={active ? `${label}（当前图层）` : `激活${label}`}
-      onClick={onActivate}
-    >
-      <span className="layer-section-indicator" aria-hidden="true" />
-    </Button>
+    <LayerActivationRail label={label} active={active} disabled={pending} onActivate={onActivate} />
     <div className="layer-section-card">
       <ListItemRow
         className="layer-section-header"

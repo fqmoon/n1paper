@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 
 import styles from './Button.module.css';
 
-type ButtonVariant = 'default' | 'ghost' | 'outline' | 'destructive' | 'action' | 'neutral' | 'card';
+type ButtonVariant = 'default' | 'ghost' | 'outline' | 'destructive' | 'action' | 'neutral' | 'card' | 'indicator';
 type ButtonSize = 'default' | 'icon' | 'stretch';
 
 interface ButtonProps extends ButtonPrimitive.Props {

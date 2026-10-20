@@ -234,33 +234,6 @@ button,
   min-width: 0;
 }
 
-/* Button owns input feedback; the Section owns the rail's full-height geometry. */
-.layer-section > .layer-section-rail {
-  --button-focus-offset: -2px;
-  --button-press-offset: 0px;
-  display: flex;
-  justify-content: flex-end;
-  align-items: stretch;
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 40px;
-  padding: 4px 4px 4px 0;
-  border: 0;
-  border-radius: 0;
-  touch-action: pan-y;
-}
-
-.layer-section-indicator {
-  width: 3px;
-  border-radius: var(--radius-small);
-  background: var(--surface-border);
-  pointer-events: none;
-}
-.layer-section-rail[aria-pressed='true'] .layer-section-indicator {
-  width: 5px;
-  background: var(--control-bg);
-}
-
 .layer-section-card {
   min-width: 0;
   border: var(--layer-section-border) solid var(--surface-border);
