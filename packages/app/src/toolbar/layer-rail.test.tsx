@@ -7,9 +7,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import '../style.css';
 
-
 import { LayerRail } from './layer-rail';
 import type { LayerStripLayer, LayerStripPaper } from './contracts';
+
+import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -489,4 +490,20 @@ test('adds and activates a Layer and reports preparation failures without mutati
   act(() => add.click());
   expect(paper.layers.items).toHaveLength(2);
   expect(strip.querySelector('[role="alert"]')?.textContent).toBe('stroke end failed');
+});
+
+test('输入能力：Rail 触摸新增不残留 Hover，选中与禁用图层语义保留', async () => {
+  const { strip, paper } = createLayerRail();
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const [active, other] = layerButtons(strip);
+  await expectInputHover(link);
+  await expectInputHover(active, false);
+  await expectInputHover(other);
+  const before = await expectInputHover(add);
+  const count = paper.layers.items.length;
+  await tap(add);
+  expect(paper.layers.items).toHaveLength(count + 1);
+  expect(paper.layers.active).toBe(paper.layers.items[count]);
+  if (!hasMouseHover()) expect(feedbackColors(add)).toEqual(before);
 });

@@ -9,6 +9,7 @@ import { expect, test, vi } from 'vitest';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import type { RenderResolutionSetting } from './app-settings';
+import { feedbackColors, hasMouseHover, settleFeedback, tap } from '@/test-support/input-feedback.helpers';
 import { SettingsDialog } from './settings-dialog';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -204,6 +205,36 @@ test.each([
     expect(slider.value).toBe(String(ticks.includes('50') ? ticks.indexOf('50') : ticks.indexOf('自动')));
     expect(slider.getAttribute('aria-valuetext')).toBe('50%');
     expect(document.querySelector('output[for="render-resolution"]')?.textContent).toBe('50%');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+
+test('输入能力：帮助入口触摸开关浮层后清除临时底色', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        devicePixelRatio={2} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>));
+    const help = document.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
+    await settleFeedback(help);
+    const before = feedbackColors(help);
+    await tap(help);
+    await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
+    await tap(help);
+    await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('false'));
+    await settleFeedback(help);
+    if (!hasMouseHover()) expect(feedbackColors(help)).toEqual(before);
   } finally {
     act(() => root.unmount());
     container.remove();

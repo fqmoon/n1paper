@@ -27,6 +27,7 @@ afterEach(() => {
 
 const variants: Array<{ variant: ButtonProps['variant']; hoverColor: string }> = [
   { variant: 'default', hoverColor: 'rgb(95, 111, 183)' },
+  { variant: 'neutral', hoverColor: 'rgba(0, 0, 0, 0.1)' },
   { variant: 'ghost', hoverColor: 'rgb(238, 240, 250)' },
   { variant: 'outline', hoverColor: 'rgb(238, 240, 250)' },
   { variant: 'destructive', hoverColor: 'rgba(198, 50, 54, 0.22)' },
@@ -70,4 +71,23 @@ test('ghost buttons retain transparent backgrounds and inherited text in both si
   expect(getComputedStyle(regular).paddingInlineStart).toBe('10px');
   expect(getComputedStyle(icon).width).toBe('32px');
   expect(getComputedStyle(icon).paddingInlineStart).toBe('0px');
+});
+
+test('card hover preserves the preview surface and highlights only enabled cards', async () => {
+  act(() => root.render(<>
+    <p>卡片外区域</p>
+    <Button variant="card" size="stretch">预览卡片</Button>
+    <Button variant="card" size="stretch" disabled>禁用卡片</Button>
+  </>));
+  const [card, disabled] = host.querySelectorAll('button');
+  await page.getByText('卡片外区域').hover();
+  const surface = getComputedStyle(card).backgroundColor;
+  const disabledBorder = getComputedStyle(disabled).borderColor;
+  await page.getByRole('button', { name: '预览卡片', exact: true }).hover();
+  await vi.waitFor(() => expect(getComputedStyle(card).borderColor).toBe('rgb(111, 127, 199)'));
+  expect(getComputedStyle(card).backgroundColor).toBe(surface);
+  await page.getByRole('button', { name: '禁用卡片', exact: true }).hover();
+  await Promise.all(disabled.getAnimations().map(animation => animation.finished));
+  expect(getComputedStyle(disabled).borderColor).toBe(disabledBorder);
+  expect(getComputedStyle(disabled).boxShadow).toBe('none');
 });

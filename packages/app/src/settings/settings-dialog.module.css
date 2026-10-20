@@ -12,9 +12,7 @@
 
 .section { display: grid; gap: 0.8rem; }
 .sectionTitle { margin: 0; font-size: 0.85rem; font-weight: 650; }
-.helpButton { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
-.helpButton:hover { background: var(--control-quiet-bg); color: var(--text-primary); }
-.helpButton:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.section .helpButton { width: 1.5rem; height: 1.5rem; border-radius: 50%; color: var(--text-secondary); }
 /* The portal wrapper must not create an extra grid row in the settings dialog. */
 .helpPortal { position: absolute; }
 /* Local stacking inside the dialog; positioning comes from the shared popover. */

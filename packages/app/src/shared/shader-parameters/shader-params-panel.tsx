@@ -5,6 +5,7 @@ import { useCallback, useId } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
+import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
 import { NumericControl } from '@/components/numeric-control/NumericControl';
 import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
@@ -113,6 +114,7 @@ function NumericParameter({ definition, value, controlId, disabled, onChange, ge
   }, [definition]);
   const { min, max } = definition;
   return <NumericControl
+    appearance="field"
     id={controlId}
     className={styles.number}
     value={value}
@@ -155,7 +157,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
     <PopoverRoot key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
       if (open && (!parentOpen || disabled)) details.cancel();
     }}>
-      <PopoverTrigger id={controlId} className={styles.colorTrigger} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
+      <PopoverTrigger id={controlId} render={<Button variant="ghost" size="icon" className={styles.colorTrigger} />} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
           <span style={{ backgroundColor: value.slice(0, 7) }} />
           <span style={{ backgroundColor: value }} />
@@ -177,6 +179,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
             }}
           />
           <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
+          {/* HexColorInput owns partial HEX parsing and alpha normalization; a plain Input cannot replace it. */}
           <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
         </div>
       </PopoverContent>

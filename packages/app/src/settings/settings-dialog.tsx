@@ -4,6 +4,7 @@
 import { CircleHelp, X } from 'lucide-react';
 import { useRef, type ReactNode, type RefObject } from 'react';
 
+import { Button } from '@/components/button/Button';
 import { DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
 import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger } from '@/components/popover/Popover';
 import { Slider } from '@/components/slider/Slider';
@@ -50,7 +51,7 @@ interface HelpPopoverProps {
 function HelpPopover({ container, label, children }: HelpPopoverProps) {
   return (
     <PopoverRoot>
-      <PopoverTrigger className={styles.helpButton} aria-label={label} openOnHover closeDelay={150}>
+      <PopoverTrigger render={<Button variant="ghost" size="icon" className={styles.helpButton} />} aria-label={label} openOnHover closeDelay={150}>
         <CircleHelp size={16} aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent

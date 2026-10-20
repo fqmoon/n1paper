@@ -70,6 +70,10 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 
 Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变体的背景、文字或交互样式。禁用按钮不响应 hover 背景变化或按下位移。公共焦点轮廓使用独立的 `--control-focus`，当前值为 `#6f7fc7`，与当前主要浅色背景的对比度不低于 3:1；修改主题时需重新检查与实际相邻背景的对比度。
 
+Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` 变体用于带预览内容的菜单卡片，Hover 只突出边框和外圈，不给内容染色。两者共用 Button 的禁用、按下和键盘焦点行为；业务通过 Trigger 的 `render` 组合，保留菜单或 Popover 的语义。图层选择及 Tab 的受控选中外观仍归业务所有。Hover 使用 `background-color`，避免重置分段图层按钮的 `background-clip`。
+
+NumericControl 的 `appearance="field"` 提供参数表单使用的边框、文字和 Hover 外观，同时适用于拖动按钮与文本编辑输入。业务只设置宽高与布局，不覆盖公共 Hover。
+
 Button 的 `size="stretch"` 不固定高度并清除默认内边距，供激活轨道等随容器伸展的布局使用；宽度、实际内边距和专有轮廓仍由业务容器决定。`--button-focus-offset`（默认 2px）和 `--button-press-offset`（默认 1px）允许这类布局调整焦点轮廓位置与按下位移，反馈的实现仍由 Button 维护。`ghost` 和 `action` 支持 `data-tone="danger"`，危险文字及 Hover 颜色由公共组件管理。
 
 公共控件的 Hover 视觉只在 `(hover: hover) and (pointer: fine)` 下应用，避免触摸浏览器保留 `:hover` 后残留底色。键盘 Focus、checked、pressed、expanded 和菜单 highlighted 等语义状态独立保留。ListItemRow 在触摸等不具备精确悬停能力的环境中默认显示菜单；桌面继续通过 Hover、键盘焦点或浮层打开状态显示。修改公共反馈时需检查同类控件及业务消费者，不能只在业务 CSS 中重复修补。Agent 的接入和验证要求见 [UI 组件接入规则](../../../../.agents/rules/ui-components.md)。

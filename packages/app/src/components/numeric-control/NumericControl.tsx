@@ -30,6 +30,8 @@ export interface NumericControlProps {
   title?: string;
   id?: string;
   className?: string;
+  /** Bordered field appearance for parameter forms; interaction stays shared. */
+  appearance?: 'default' | 'field';
   disabled?: boolean;
   /** Returns null when the target owning this control is no longer valid. */
   getCurrentValue(): number | null;
@@ -72,6 +74,7 @@ export function NumericControl({
   title,
   id,
   className,
+  appearance = 'default',
   disabled = false,
   getCurrentValue,
   onChange,
@@ -341,7 +344,7 @@ export function NumericControl({
     aria-label={label}
     aria-invalid={draft !== fullDecimalValue(editRef.current?.initialValue ?? value) && inputCandidate(draft) === null}
     title={title ?? '输入数字，Enter 确认，Escape 取消'}
-    className={clsx(styles.control, styles.editor, className)}
+    className={clsx(styles.control, appearance === 'field' && styles.field, styles.editor, className)}
     style={{ width: editRef.current?.width }}
     disabled={disabled}
     value={draft}
@@ -376,7 +379,7 @@ export function NumericControl({
       aria-valuenow={value}
       aria-valuetext={fullDecimalValue(value)}
       title={title ?? `${fullDecimalValue(value)}（左右拖动调整，滚轮或方向键微调，双击编辑）`}
-      className={clsx(styles.control, className)}
+      className={clsx(styles.control, appearance === 'field' && styles.field, className)}
       disabled={disabled}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}

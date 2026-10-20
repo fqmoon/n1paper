@@ -13,6 +13,8 @@ import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialo
 import type { ShaderTemplate } from './types';
 import type { TemplatePreviewController } from './preview-controller';
 
+import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const templates: ShaderTemplate[] = [
@@ -705,7 +707,6 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   await vi.waitFor(() => expect(destroySecond).toHaveBeenCalledOnce());
 });
 
-
 test.for([1, 1.5, 2])('真实预览 Shader 尺寸探针：%s 倍时 CSS 与渲染两组尺寸分别来自显示面积和倍率', async (scale) => {
   const { N1Paper } = await import('n1paper');
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
@@ -890,4 +891,14 @@ n1_animation_continuous bool true
   } finally { main.destroy(); mainCanvas.remove(); }
   await act(async () => { card.click(); });
   expect(document.querySelector('[role="menuitem"]')).not.toBeNull();
+});
+
+test('输入能力：模板卡片 Hover 只突出外圈，触摸打开菜单且不残留外圈', async () => {
+  renderLibrary();
+  const card = document.querySelector<HTMLButtonElement>('[data-template-uuid="system-1"]')!;
+  const before = await expectInputHover(card);
+  expect(getComputedStyle(card).backgroundColor).toBe(before[0]);
+  await tap(card);
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
+  if (!hasMouseHover()) expect(feedbackColors(card)).toEqual(before);
 });

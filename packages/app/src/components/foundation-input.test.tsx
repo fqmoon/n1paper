@@ -49,7 +49,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test.each<ButtonProps['variant']>(['default', 'ghost', 'outline', 'destructive', 'action'])('%s 的 Hover 颜色只响应精确悬停输入，触摸点击不残留底色', async (variant) => {
+test.each<ButtonProps['variant']>(['default', 'ghost', 'outline', 'destructive', 'action', 'neutral', 'card'])('%s 的 Hover 颜色只响应精确悬停输入，触摸点击不残留底色', async (variant) => {
   const clicked = vi.fn();
   mount(<Button variant={variant} onClick={clicked}>测试操作</Button>);
   const target = host!.querySelector('button')!;

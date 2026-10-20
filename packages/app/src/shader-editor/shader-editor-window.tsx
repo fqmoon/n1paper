@@ -268,7 +268,7 @@ export function ShaderEditorWindow({
         </DialogHeader>
         <DialogBody className={styles.editorBody} data-slot="shader-editor-body" ref={bodyRef}>
           <div className={styles.tabBar} role="tablist" aria-label="Shader Editor 页面" onKeyDown={handleTabKeyDown}>
-            <button
+            <Button variant="ghost"
               type="button"
               role="tab"
               id={tabIds.code}
@@ -283,8 +283,8 @@ export function ShaderEditorWindow({
               {codeHasError && (
                 <span className={styles.tabErrorBadge} role="img" aria-label="存在编译错误">!</span>
               )}
-            </button>
-            <button
+            </Button>
+            <Button variant="ghost"
               type="button"
               role="tab"
               id={tabIds.parameters}
@@ -296,7 +296,7 @@ export function ShaderEditorWindow({
               onClick={() => setActivePane('parameters')}
             >
               参数
-            </button>
+            </Button>
           </div>
           <div className={styles.panes}>
             <div

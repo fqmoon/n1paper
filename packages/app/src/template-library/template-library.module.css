@@ -40,30 +40,20 @@
   overflow: auto;
 }
 
-.card {
+.grid .card {
   display: flex;
   width: 10rem;
   height: 8rem;
   box-sizing: border-box;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 0.5rem;
   padding: 0.6rem;
   overflow: hidden;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-bg);
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
   text-align: left;
-  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
 
-.card:hover, .card:focus-visible {
-  border-color: var(--control-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--control-focus) 18%, transparent);
-  outline: none;
-}
 
 .preview {
   position: relative;

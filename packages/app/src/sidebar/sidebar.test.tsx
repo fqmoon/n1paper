@@ -13,6 +13,8 @@ import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { WorkspaceArea } from '@/paper-workspace/workspace-area';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 
+import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let reactRoot: Root | undefined;
@@ -476,4 +478,21 @@ test('loads and operates on Papers through the WorkspaceArea', async () => {
   expect(document.querySelector('[data-paper-id="three"]')).toBeNull();
   expect(document.querySelector('[data-paper-id="two"]')?.getAttribute('aria-current')).toBe('true');
   expect(flush).toHaveBeenCalledTimes(4);
+});
+
+test('输入能力：侧栏设置与链接无触摸 Hover 残留，关闭后入口可继续打开', async () => {
+  const onOpenSettings = vi.fn();
+  const handles = createSidebar({ onOpenSettings });
+  const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+  const link = document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
+  await expectInputHover(link);
+  await expectInputHover(handles.close);
+  const before = await expectInputHover(settings);
+  await tap(settings);
+  expect(onOpenSettings).toHaveBeenCalledOnce();
+  if (!hasMouseHover()) expect(feedbackColors(settings)).toEqual(before);
+  await tap(handles.close);
+  expect(handles.toggle.hidden).toBe(false);
+  await tap(handles.toggle);
+  expect(handles.toggle.hidden).toBe(true);
 });

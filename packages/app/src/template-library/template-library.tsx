@@ -21,6 +21,7 @@ import { Input } from '@/components/input/Input';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/button/Button';
 import type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 import styles from './template-library.module.css';
 import { TemplatePreviewController, previewPaperFactory, type TemplatePreview, type PreviewSize } from './preview-controller';
@@ -385,7 +386,7 @@ export function ShaderTemplateLibrary({
                     setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
                   }}>
                     <DropdownMenuTrigger
-                      className={styles.card}
+                      render={<Button variant="card" size="stretch" className={styles.card} />}
                       data-template-uuid={template.uuid}
                       aria-label={`${template.name} 的菜单`}
                       disabled={busyAction !== null}

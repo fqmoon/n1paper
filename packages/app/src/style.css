@@ -78,17 +78,8 @@ button,
 
 .sidebar-header button,
 .sidebar-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 32px;
   height: 32px;
-  padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: var(--radius-control);
-  background: #ffffff;
-  color: #333333;
-  cursor: pointer;
 }
 
 .sidebar-header button svg,
@@ -126,8 +117,7 @@ button,
   box-sizing: border-box;
 }
 
-.sidebar-footer a,
-.sidebar-footer button {
+.sidebar-footer a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -141,11 +131,12 @@ button,
   cursor: pointer;
 }
 
-.sidebar-footer a:hover,
-.sidebar-footer button:hover { background: var(--control-quiet-bg); }
-.sidebar-footer a:focus-visible,
-.sidebar-footer button:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
-.sidebar-footer svg { width: 20px; height: 20px; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-footer a:hover { background: var(--control-quiet-bg); }
+}
+.sidebar-footer a:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
+.sidebar-footer a svg,
+.sidebar-footer button svg { width: 20px; height: 20px; }
 
 /* Layer editing dock: a toggle attached to the left edge of whichever panel is
    showing. It never participates in the app shell's responsive layout. */

@@ -10,6 +10,8 @@ import '../../style.css';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { ShaderParamsPanel } from './shader-params-panel';
 
+import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
 const definitions: readonly ShaderParamDefinition[] = [
@@ -896,4 +898,20 @@ test('caps control widths in a wide standalone panel and keeps mixed rows aligne
   expect(Math.max(...rightEdges) - Math.min(...rightEdges)).toBeLessThanOrEqual(1);
   expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
   expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test('输入能力：参数框不绕过公共 Hover，触摸点击保持数值且颜色入口可用', async () => {
+  const onChange = vi.fn();
+  const container = render({ definitions, values, onChange });
+  const number = inputFor<HTMLButtonElement>(container, 'n1_param_float')!;
+  const color = inputFor<HTMLButtonElement>(container, 'n1_param_color')!;
+  const before = await expectInputHover(number);
+  // Check both mouse targets before touch injection suppresses compatibility mouse events.
+  await expectInputHover(color);
+  await tap(number);
+  expect(onChange).not.toHaveBeenCalled();
+  if (!hasMouseHover()) expect(feedbackColors(number)).toEqual(before);
+  await tap(color);
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-color-popover"]')).not.toBeNull());
+  expect(color.getAttribute('aria-expanded')).toBe('true');
 });

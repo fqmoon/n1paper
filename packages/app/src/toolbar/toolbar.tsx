@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import clsx from 'clsx';
 import { Eraser, PencilSparkles, Redo2, Undo2 } from 'lucide-react';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
+import { Button } from '@/components/button/Button';
 import type { LayerStripPaper } from './contracts';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
@@ -79,19 +79,20 @@ export function Toolbar({
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
       <div className={styles.historyGroup}>
-        <button className={styles.iconButton} type="button" aria-label="撤销" disabled={!paper.canUndo} onClick={onUndo}>
+        <Button variant="neutral" size="icon" className={styles.iconButton} type="button" aria-label="撤销" disabled={!paper.canUndo} onClick={onUndo}>
           <Undo2 size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
-        <button className={styles.iconButton} type="button" aria-label="重做" disabled={!paper.canRedo} onClick={onRedo}>
+        </Button>
+        <Button variant="neutral" size="icon" className={styles.iconButton} type="button" aria-label="重做" disabled={!paper.canRedo} onClick={onRedo}>
           <Redo2 size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       <div className={styles.separator} aria-hidden="true" />
 
       <div className={styles.switchGroup} role="group" aria-label="绘图模式切换">
-        <button
-          className={clsx(styles.switchButton, activeTool === 'draw' && styles.switchActive)}
+        <Button
+          variant="ghost"
+          className={styles.switchButton}
           type="button"
           aria-label="画笔"
           title="画笔"
@@ -99,9 +100,10 @@ export function Toolbar({
           onClick={() => { if (canInteract() && activeTool !== 'draw') onSelectTool('draw'); }}
         >
           <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
-        <button
-          className={clsx(styles.switchButton, activeTool === 'erase' && styles.switchActive)}
+        </Button>
+        <Button
+          variant="ghost"
+          className={styles.switchButton}
           type="button"
           aria-label="橡皮擦"
           title="橡皮擦"
@@ -109,7 +111,7 @@ export function Toolbar({
           onClick={() => { if (canInteract() && activeTool !== 'erase') onSelectTool('erase'); }}
         >
           <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       <div className={styles.separator} aria-hidden="true" />

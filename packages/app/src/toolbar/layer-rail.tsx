@@ -4,6 +4,7 @@
 import { Link2, Unlink2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
+import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
 
 import { useLayerActions, type LayerActions } from './use-layer-actions';
@@ -48,8 +49,8 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
 
   return (
     <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
-      <button
-        className={styles.layerLinkButton}
+      <Button
+        variant="neutral" size="icon" className={styles.layerLinkButton}
         type="button"
         aria-label={linkLabel}
         aria-pressed={paper.viewLinked}
@@ -59,7 +60,7 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
         {paper.viewLinked
           ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
           : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
-      </button>
+      </Button>
       <div className={styles.layerLinkDivider} aria-hidden="true" />
       <div className={styles.layerScrollArea}>
         <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
@@ -69,9 +70,9 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
             const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
             const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
             return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
-              <button
+              <Button
                 ref={isActive ? activeButtonRef : undefined}
-                className={className}
+                variant="ghost" size="icon" className={className}
                 type="button"
                 role="radio"
                 aria-checked={isActive}
@@ -96,11 +97,11 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
                 }}
               >
                 <span className={styles.layerIndex}>{displayIndex}</span>
-              </button>
+              </Button>
             </div>;
           })}
         </div>
-        <button className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</button>
+        <Button variant="neutral" size="icon" className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</Button>
       </div>
       {error && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
     </div>

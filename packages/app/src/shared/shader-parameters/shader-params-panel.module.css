@@ -32,45 +32,14 @@
   min-width: 0;
   max-width: min(6rem, 100%);
   height: 2rem;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
   justify-self: end;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
-.parameterRow .number:hover:not(:disabled) { background: var(--control-quiet-bg); }
 
 .invalid { min-width: 0; justify-self: end; overflow-wrap: anywhere; }
 
-.colorTrigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: end;
-  box-sizing: border-box;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.colorTrigger:focus-visible { outline: none; }
-.colorTrigger:hover:not(:disabled) .colorSwatch {
-  outline: 1px solid var(--surface-border);
-  outline-offset: 2px;
-}
-.colorTrigger:focus-visible .colorSwatch {
-  outline: 2px solid var(--control-focus);
-  outline-offset: 2px;
-}
-.colorTrigger:disabled { cursor: not-allowed; }
+.colorTrigger { justify-self: end; }
 .colorSwatch {
   position: relative;
   flex: none;

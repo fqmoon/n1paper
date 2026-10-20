@@ -10,6 +10,8 @@ import '../style.css';
 
 import { Toolbar } from './toolbar';
 
+import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let reactRoot: Root | undefined;
@@ -778,7 +780,6 @@ test('renders undo and redo as icon-only accessible controls', () => {
   expect(redo.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 });
 
-
 test.each(['draw', 'erase'] as const)('repeated %s clicks have no side effects and inactive tools respect the interaction lock', (mode) => {
   const callbacks = createToolbar(mode);
   const activeLabel = mode === 'draw' ? '画笔' : '橡皮擦';
@@ -798,4 +799,22 @@ test.each(['draw', 'erase'] as const)('repeated %s clicks have no side effects a
   act(() => reactRoot!.render(<ToolbarHarness callbacks={callbacks} activeTool={mode} />));
   act(() => other.click());
   expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith(mode === 'draw' ? 'erase' : 'draw');
+});
+
+test('输入能力：Toolbar 统一 Hover，触摸切换仍通过 click 且保留已选工具', async () => {
+  fakeLayers[0].canUndo = true;
+  fakeLayers[0].canRedo = true;
+  const callbacks = createToolbar();
+  const undo = document.querySelector<HTMLButtonElement>('[aria-label="撤销"]')!;
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  const eraser = document.querySelector<HTMLButtonElement>('[aria-label="橡皮擦"]')!;
+  await expectInputHover(undo);
+  await expectInputHover(draw, false);
+  const before = await expectInputHover(eraser);
+  await tap(eraser);
+  expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('erase');
+  // The harness leaves selection controlled by its owner; clicking cannot latch a local state.
+  expect(draw.getAttribute('aria-pressed')).toBe('true');
+  expect(eraser.getAttribute('aria-pressed')).toBe('false');
+  if (!hasMouseHover()) expect(feedbackColors(eraser)).toEqual(before);
 });

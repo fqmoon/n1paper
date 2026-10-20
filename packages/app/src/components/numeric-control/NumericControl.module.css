@@ -27,6 +27,8 @@
   touch-action: none;
 }
 
+.field { border-color: var(--surface-border); color: var(--text-primary); font-weight: 400; }
+
 .control svg { flex: none; }
 
 .control.editor {
@@ -50,6 +52,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .control:hover:not(:disabled) { background: var(--surface-bg); color: var(--text-primary); }
+  .control.field:hover:not(:disabled) { background: var(--control-quiet-bg); }
 }
 .control:focus-visible:not([aria-invalid='true']) { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 .control:disabled { cursor: not-allowed; opacity: 0.45; }

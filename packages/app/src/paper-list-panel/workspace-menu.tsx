@@ -77,6 +77,7 @@ export function WorkspaceMenu({ disabled = false, onImport, onClearWorkspace, on
           清空工作区
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {/* Native file selection needs FileList and an OS picker; the shared Input serves editable text. */}
       <input
         ref={fileInput}
         disabled={disabled}

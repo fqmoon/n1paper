@@ -77,7 +77,7 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
     <Status id="theme-inline-status" appearance="inline" tone="error" visible>应用失败</Status>
     <div id="theme-tools" className={toolbarStyles.toolbar}>
       <div id="theme-tool-group" className={toolbarStyles.switchGroup}>
-        <button id="theme-selected-tool" className={`${toolbarStyles.switchButton} ${toolbarStyles.switchActive}`}>工具</button>
+        <Button variant="ghost" id="theme-selected-tool" className={toolbarStyles.switchButton} aria-pressed>工具</Button>
       </div>
     </div>
   </>));

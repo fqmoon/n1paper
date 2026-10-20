@@ -3,7 +3,7 @@
 
 import '../style.css';
 import { act, useState } from 'react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
@@ -13,6 +13,8 @@ import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import { expectGutterTracksTextarea } from './text-line-geometry.helpers';
+
+import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -772,4 +774,23 @@ test('places the color popup above the editor and closes it when returning to mo
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBeNull());
     expect(getComputedStyle(editorPane('code-pane')).display).not.toBe('none');
   });
+});
+
+test('输入能力：Editor Tab 使用公共反馈，触摸保留选中语义与键盘导航', async () => {
+  renderEditor();
+  const code = editorTab('代码');
+  const parameters = editorTab('参数');
+  await expectInputHover(code, false);
+  await expectInputHover(parameters);
+  await tap(parameters);
+  expect(parameters.getAttribute('aria-selected')).toBe('true');
+  expect(code.getAttribute('aria-selected')).toBe('false');
+  // Move away before comparing: selected is a persistent semantic state on both input types.
+  const selected = await expectInputHover(parameters, false);
+  if (!hasMouseHover()) expect(feedbackColors(parameters)).toEqual(selected);
+  parameters.focus();
+  await act(async () => { await userEvent.keyboard('{ArrowLeft}'); });
+  expect(document.activeElement).toBe(code);
+  expect(code.getAttribute('aria-selected')).toBe('true');
+  expect(code.matches(':focus-visible')).toBe(true);
 });
