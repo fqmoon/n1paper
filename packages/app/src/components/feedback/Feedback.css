@@ -73,7 +73,9 @@
   white-space: nowrap;
 }
 
-.ui-notice-dismiss:hover { background: rgb(0 0 0 / 8%); }
+@media (hover: hover) and (pointer: fine) {
+  .ui-notice-dismiss:hover { background: rgb(0 0 0 / 8%); }
+}
 .ui-notice-dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .ui-status {

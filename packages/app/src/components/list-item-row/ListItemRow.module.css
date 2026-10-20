@@ -8,7 +8,6 @@
   border-radius: var(--radius-control);
   transition: background-color var(--motion-fast) ease;
 }
-.row:hover { background: var(--control-quiet-bg); }
 
 .main {
   flex: 1;
@@ -27,18 +26,18 @@
 .row .main,
 .row .menu button,
 .row .actions button,
-.row .main:hover,
-.row .menu button:hover,
-.row .actions button:hover { background: transparent; }
+.row .main:hover:not(:disabled),
+.row .menu button:hover:not(:disabled),
+.row .actions button:hover:not(:disabled) { background: transparent; }
 
-.menu button:hover:not(:disabled),
-.actions button:hover:not(:disabled) { color: var(--text-primary); }
-
-.menu { opacity: 0; }
-.row:hover .menu,
+.menu { opacity: 1; }
 .row:has(:focus-visible) .menu,
 .menu:has([data-popup-open]) { opacity: 1; }
 
-@media (hover: none) {
-  .menu { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .row:hover { background: var(--control-quiet-bg); }
+  .menu button:hover:not(:disabled):not([data-tone='danger']),
+  .actions button:hover:not(:disabled):not([data-tone='danger']) { color: var(--text-primary); }
+  .menu { opacity: 0; }
+  .row:hover .menu { opacity: 1; }
 }

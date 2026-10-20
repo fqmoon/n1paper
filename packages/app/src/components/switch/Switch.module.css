@@ -31,8 +31,10 @@
 
 .switch:checked { border-color: var(--control-bg); background: var(--control-bg); }
 .switch:checked::before { background: var(--control-fg); transform: translate(1rem, -50%); }
-.switch:hover:not(:disabled) { border-color: var(--control-focus); }
-.switch:checked:hover:not(:disabled) { border-color: var(--control-bg-hover); background: var(--control-bg-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .switch:hover:not(:disabled) { border-color: var(--control-focus); }
+  .switch:checked:hover:not(:disabled) { border-color: var(--control-bg-hover); background: var(--control-bg-hover); }
+}
 .switch:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .switch:disabled { opacity: 0.55; cursor: not-allowed; }
 

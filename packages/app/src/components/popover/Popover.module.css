@@ -63,7 +63,9 @@
   cursor: pointer;
 }
 
-.close:hover:not(:disabled) { background: var(--control-quiet-bg); }
+@media (hover: hover) and (pointer: fine) {
+  .close:hover:not(:disabled) { background: var(--control-quiet-bg); }
+}
 .close:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 .close:disabled { cursor: not-allowed; opacity: 0.5; }
 .close :global(svg) { flex: none; pointer-events: none; }

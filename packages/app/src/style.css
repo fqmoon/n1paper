@@ -222,39 +222,59 @@ button,
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 12px;
+  padding: 12px 12px 12px 0;
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
+.layer-sidebar-content > .layer-sidebar-error,
+.layer-sidebar-content > button { margin-left: 12px; }
+
 .layer-sidebar-error { min-width: 0; overflow-wrap: anywhere; }
 
 .layer-section {
-  /* Shared outline of one Section: the header row and the active frame derive
-     their radii from it instead of repeating the values. */
   --layer-section-radius: var(--radius-control);
   --layer-section-border: 1px;
-  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
   flex: none;
+  min-width: 0;
+}
+
+/* Button owns input feedback; the Section owns the rail's full-height geometry. */
+.layer-section > .layer-section-rail {
+  --button-focus-offset: -2px;
+  --button-press-offset: 0px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 4px 4px 0;
+  border: 0;
+  border-radius: 0;
+  touch-action: pan-y;
+}
+
+.layer-section-indicator {
+  width: 3px;
+  border-radius: var(--radius-small);
+  background: var(--surface-border);
+  pointer-events: none;
+}
+.layer-section-rail[aria-pressed='true'] .layer-section-indicator {
+  width: 5px;
+  background: var(--control-bg);
+}
+
+.layer-section-card {
+  min-width: 0;
   border: var(--layer-section-border) solid var(--surface-border);
   border-radius: var(--layer-section-radius);
   background: var(--surface-bg-solid);
-}
-
-.layer-section[data-active='true'] { border-color: var(--control-bg); }
-
-/* The active frame is an overlay rather than an inset shadow: a row's hover
-   fill spans the whole padding box, so painting the frame below it would hide
-   the selection indicator. */
-.layer-section[data-active='true']::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: max(0px, calc(var(--layer-section-radius) - var(--layer-section-border)));
-  box-shadow: inset 0 0 0 1px var(--control-bg);
-  pointer-events: none;
 }
 
 .layer-section[data-disabled='true'] .layer-section-label {
@@ -262,30 +282,24 @@ button,
   text-decoration: line-through;
 }
 
-/* The 4px padding is the row's own padding, not an outer inset, so only the
-   Section border sits between the row's fill and the shared outline. Collapsed,
-   the row is the last painted thing in the Section and keeps all four corners.
-   Expanded, the Panel continues below it, so the lower corners must stay square. */
-.layer-section > .layer-section-header {
+/* The Header follows the Card's inner corners; the Panel continues below it
+   when expanded, so the lower Header corners stay square. */
+.layer-section-card > .layer-section-header {
   padding: 4px;
   border-radius: max(0px, calc(var(--layer-section-radius) - var(--layer-section-border)));
 }
 
-.layer-section[data-open] > .layer-section-header {
+.layer-section[data-open] > .layer-section-card > .layer-section-header {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-.layer-section-header .layer-section-activate { padding-inline: 4px; }
+.layer-section-header .layer-section-toggle { padding-inline: 4px; }
 
 .layer-section-toggle svg {
   transition: transform var(--motion-fast) ease-out;
 }
 .layer-section-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
-
-/* The trigger keeps no fill while its section stays expanded: only the icon
-   direction tells the two states apart. Hover still fills like any ghost button. */
-.layer-section-toggle[aria-expanded='true']:not(:hover) { background: transparent; }
 
 .layer-section-panel {
   height: var(--collapsible-panel-height);
@@ -312,27 +326,16 @@ button,
 }
 
 .layer-section-actions .layer-section-delete { margin-left: auto; }
-.layer-section-actions .layer-section-clear,
-.layer-section-actions .layer-section-delete { color: var(--danger-fg); }
-.layer-section-clear:hover:not(:disabled),
-.layer-section-delete:hover:not(:disabled) { background: var(--danger-quiet-bg); }
 .layer-section-actions [aria-busy='true'] svg { animation: layer-section-pending 1s linear infinite; }
 @keyframes layer-section-pending { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .layer-section-actions [aria-busy='true'] svg { animation: none; }
 }
 
-.layer-section-current {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--control-bg);
-}
-
 .layer-section-body { padding: 0 10px 12px; }
 .layer-section-shader-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;

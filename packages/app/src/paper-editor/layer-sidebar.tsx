@@ -214,100 +214,105 @@ export function LayerSection({
     revealOnExpandRef.current = open;
     onToggleCollapsed();
   }} className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
-    <ListItemRow
-      className="layer-section-header"
-      actions={<Button
-        className="layer-section-eye"
-        variant="ghost"
-        size="icon"
-        type="button"
-        aria-label={`${enabled ? '禁用' : '启用'}图层 ${number}`}
-        aria-pressed={enabled}
-        title={enabled ? '禁用图层' : '启用图层'}
-        disabled={pending}
-        onClick={() => actions.toggleEnabled(layer)}
-      >
-        {enabled ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
-      </Button>}
+    <Button
+      variant="ghost"
+      size="stretch"
+      className="layer-section-rail"
+      type="button"
+      aria-label={`激活${label}`}
+      aria-pressed={active}
+      disabled={pending}
+      title={active ? `${label}（当前图层）` : `激活${label}`}
+      onClick={onActivate}
     >
-      <Collapsible.Trigger
-        ref={toggleRef}
-        render={<Button variant="ghost" size="icon" />}
-        className="layer-section-toggle"
-        type="button"
-        aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
-        title={collapsed ? '展开' : '折叠'}
+      <span className="layer-section-indicator" aria-hidden="true" />
+    </Button>
+    <div className="layer-section-card">
+      <ListItemRow
+        className="layer-section-header"
+        actions={<Button
+          className="layer-section-eye"
+          variant="ghost"
+          size="icon"
+          type="button"
+          aria-label={`${enabled ? '禁用' : '启用'}图层 ${number}`}
+          aria-pressed={enabled}
+          title={enabled ? '禁用图层' : '启用图层'}
+          disabled={pending}
+          onClick={() => actions.toggleEnabled(layer)}
+        >
+          {enabled ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+        </Button>}
       >
-        <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
-      </Collapsible.Trigger>
-      <ListItemRowButton
-        className="layer-section-activate"
-        type="button"
-        aria-pressed={active}
-        disabled={pending}
-        title={active ? `${label}（当前图层）` : `激活${label}`}
-        onClick={onActivate}
-      >
-        <ListItemRowLabel className="layer-section-label">{label}</ListItemRowLabel>
-        {active && <span className="layer-section-current" aria-hidden="true" />}
-      </ListItemRowButton>
-    </ListItemRow>
-    <Collapsible.Panel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
-      <div className="layer-section-body">
-        <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
-          <Button variant="ghost" size="icon" type="button"
-            aria-label={`上移图层 ${number}`} title="上移一层"
-            disabled={pending || index <= 0} onClick={() => actions.move(layer, -1)}
-          ><ArrowUp aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon" type="button"
-            aria-label={`下移图层 ${number}`} title="下移一层"
-            disabled={pending || index < 0 || index >= paper.layers.items.length - 1} onClick={() => actions.move(layer, 1)}
-          ><ArrowDown aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon" type="button"
-            aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
-            aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
-          >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
-          <Button className="layer-section-clear" variant="ghost" size="icon" type="button"
-            aria-label={`清空图层 ${number}`} title="清空图层" disabled={pending}
-            onClick={(event) => {
-              if (pending || !actions.isCurrent(layer)) return;
-              confirmationTriggerRef.current = event.currentTarget;
-              setConfirmation({ paper, layer, action: 'clear' });
-            }}
-          ><Eraser aria-hidden="true" /></Button>
-          <Button className="layer-section-delete" variant="ghost" size="icon" type="button"
-            aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
-            onClick={(event) => {
-              if (!canDelete) return;
-              confirmationTriggerRef.current = event.currentTarget;
-              setConfirmation({ paper, layer, action: 'delete' });
-            }}
-          ><Trash2 aria-hidden="true" /></Button>
-        </div>
-        <div className="layer-section-shader-header">
-          <span>渲染效果</span>
-          <div className="layer-section-shader-actions">
-            <Button variant="outline" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
-              disabled={pending || !canInteract()}
-              onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
-            ><LibraryBig aria-hidden="true" />模板</Button>
-            <Button variant="outline" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
-              disabled={pending || !canInteract()}
-              onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
-            ><SquarePenIcon aria-hidden="true" />编辑</Button>
+        <Collapsible.Trigger
+          ref={toggleRef}
+          render={<ListItemRowButton />}
+          className="layer-section-toggle"
+          type="button"
+          aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
+          title={collapsed ? '展开' : '折叠'}
+        >
+          <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
+          <ListItemRowLabel className="layer-section-label">{label}</ListItemRowLabel>
+        </Collapsible.Trigger>
+      </ListItemRow>
+      <Collapsible.Panel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
+        <div className="layer-section-body">
+          <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
+            <Button variant="ghost" size="icon" type="button"
+              aria-label={`上移图层 ${number}`} title="上移一层"
+              disabled={pending || index <= 0} onClick={() => actions.move(layer, -1)}
+            ><ArrowUp aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon" type="button"
+              aria-label={`下移图层 ${number}`} title="下移一层"
+              disabled={pending || index < 0 || index >= paper.layers.items.length - 1} onClick={() => actions.move(layer, 1)}
+            ><ArrowDown aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon" type="button"
+              aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
+              aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
+            >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
+            <Button className="layer-section-clear" data-tone="danger" variant="ghost" size="icon" type="button"
+              aria-label={`清空图层 ${number}`} title="清空图层" disabled={pending}
+              onClick={(event) => {
+                if (pending || !actions.isCurrent(layer)) return;
+                confirmationTriggerRef.current = event.currentTarget;
+                setConfirmation({ paper, layer, action: 'clear' });
+              }}
+            ><Eraser aria-hidden="true" /></Button>
+            <Button className="layer-section-delete" data-tone="danger" variant="ghost" size="icon" type="button"
+              aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
+              onClick={(event) => {
+                if (!canDelete) return;
+                confirmationTriggerRef.current = event.currentTarget;
+                setConfirmation({ paper, layer, action: 'delete' });
+              }}
+            ><Trash2 aria-hidden="true" /></Button>
           </div>
+          <div className="layer-section-shader-header">
+            <span>渲染效果</span>
+            <div className="layer-section-shader-actions">
+              <Button variant="outline" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
+                disabled={pending || !canInteract()}
+                onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
+              ><LibraryBig aria-hidden="true" />模板</Button>
+              <Button variant="outline" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
+                disabled={pending || !canInteract()}
+                onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
+              ><SquarePenIcon aria-hidden="true" />编辑</Button>
+            </div>
+          </div>
+          <ShaderParamsPanel
+            key={revision}
+            definitions={definitions}
+            values={values}
+            getCurrentValue={getCurrentValue}
+            onChange={changeParameter}
+            disabled={!canInteract()}
+          />
+          {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
         </div>
-        <ShaderParamsPanel
-          key={revision}
-          definitions={definitions}
-          values={values}
-          getCurrentValue={getCurrentValue}
-          onChange={changeParameter}
-          disabled={!canInteract()}
-        />
-        {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
-      </div>
-    </Collapsible.Panel>
+      </Collapsible.Panel>
+    </div>
     <AlertDialog open={confirmationValid} onOpenChange={(next) => { if (!next) setConfirmation(null); }}>
       <AlertDialogContent finalFocus={() => confirmationTriggerRef.current}>
         <AlertDialogHeader>

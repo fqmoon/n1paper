@@ -21,6 +21,10 @@
 - 不加入无关的 App 初始化或预览实现、SDK JavaScript 接口、内部状态与资源布局、持久化格式、迁移策略或历史实现说明。
 - 需要说明行为时，使用 Shader 作者可观察和使用的语义，不展开内部实现。
 
+# App UI 开发
+
+新增、修改或修复 App 界面前，必须阅读并遵守 [UI 组件接入规则](.agents/rules/ui-components.md) 和 [UI Foundation 组件约定](packages/app/src/components/README.md)。实现与验证都必须覆盖相关公共组件及其业务消费者，不能只在业务样式中绕过公共组件契约。
+
 # 构建与开发
 
 见根目录、SDK与App各自的 npm 脚本

@@ -20,24 +20,22 @@
 
 .root:focus-visible {
   outline: 2px solid var(--control-focus);
-  outline-offset: 2px;
+  outline-offset: var(--button-focus-offset, 2px);
 }
 
-.root:active:not(:disabled):not([aria-haspopup]) { transform: translateY(1px); }
+.root:active:not(:disabled):not([aria-haspopup]) { transform: translateY(var(--button-press-offset, 1px)); }
 .root:disabled { cursor: default; opacity: 0.5; }
 .root :global(svg) { flex: none; width: 1rem; height: 1rem; pointer-events: none; }
 
 .default { background: var(--control-bg); color: var(--control-fg); }
-.default:hover:not(:disabled) { background: var(--control-bg-hover); }
 .ghost { background: transparent; color: inherit; }
-.ghost:hover:not(:disabled), .ghost[aria-expanded='true'] { background: var(--control-quiet-bg); }
+.ghost[aria-expanded='true'] { background: var(--control-quiet-bg); }
 .outline { border-color: var(--surface-border); background: var(--surface-bg); color: inherit; }
-.outline:hover:not(:disabled) { background: var(--control-quiet-bg); }
 .destructive { background: var(--danger-bg); color: var(--danger-fg); }
-.destructive:hover:not(:disabled) { background: var(--danger-bg-hover); }
 
 .size-default { height: 2rem; padding-inline: 0.625rem; }
 .size-icon { width: 2rem; height: 2rem; padding: 0; }
+.size-stretch { height: auto; padding: 0; }
 
 /* Full-width row action inside a popover or panel. */
 .action {
@@ -52,6 +50,17 @@
   font-weight: 400;
   text-align: left;
 }
-.action:hover:not(:disabled) { background: var(--control-quiet-bg); }
+.ghost[data-tone='danger'],
 .action[data-tone='danger'] { color: var(--danger-fg); font-weight: 600; }
-.action[data-tone='danger']:hover:not(:disabled) { background: var(--danger-quiet-bg); }
+
+/* Hover is transient pointer feedback. Touch browsers may latch :hover after a
+   tap, so checked/expanded/pressed states must stay independent of this gate. */
+@media (hover: hover) and (pointer: fine) {
+  .default:hover:not(:disabled) { background: var(--control-bg-hover); }
+  .ghost:hover:not(:disabled),
+  .outline:hover:not(:disabled),
+  .action:hover:not(:disabled) { background: var(--control-quiet-bg); }
+  .destructive:hover:not(:disabled) { background: var(--danger-bg-hover); }
+  .ghost[data-tone='danger']:hover:not(:disabled),
+  .action[data-tone='danger']:hover:not(:disabled) { background: var(--danger-quiet-bg); }
+}

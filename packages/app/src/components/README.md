@@ -70,6 +70,10 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 
 Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变体的背景、文字或交互样式。禁用按钮不响应 hover 背景变化或按下位移。公共焦点轮廓使用独立的 `--control-focus`，当前值为 `#6f7fc7`，与当前主要浅色背景的对比度不低于 3:1；修改主题时需重新检查与实际相邻背景的对比度。
 
+Button 的 `size="stretch"` 不固定高度并清除默认内边距，供激活轨道等随容器伸展的布局使用；宽度、实际内边距和专有轮廓仍由业务容器决定。`--button-focus-offset`（默认 2px）和 `--button-press-offset`（默认 1px）允许这类布局调整焦点轮廓位置与按下位移，反馈的实现仍由 Button 维护。`ghost` 和 `action` 支持 `data-tone="danger"`，危险文字及 Hover 颜色由公共组件管理。
+
+公共控件的 Hover 视觉只在 `(hover: hover) and (pointer: fine)` 下应用，避免触摸浏览器保留 `:hover` 后残留底色。键盘 Focus、checked、pressed、expanded 和菜单 highlighted 等语义状态独立保留。ListItemRow 在触摸等不具备精确悬停能力的环境中默认显示菜单；桌面继续通过 Hover、键盘焦点或浮层打开状态显示。修改公共反馈时需检查同类控件及业务消费者，不能只在业务 CSS 中重复修补。Agent 的接入和验证要求见 [UI 组件接入规则](../../../../.agents/rules/ui-components.md)。
+
 InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。Status 默认显示独立卡片，嵌入 Editor 等已有表面时使用 `appearance="inline"` 显示纯文本；颜色统一由 `tone` 决定。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
 
 静态启动失败出口独立保留在 HTML/boot 路径，运行期 React 渲染失败使用仍可渲染的后备页面。保存状态继续消费原有状态事件，订阅及计时器随 presenter 销毁清理。

@@ -48,6 +48,8 @@
   white-space: nowrap;
 }
 
-.control:hover:not(:disabled) { background: var(--surface-bg); color: var(--text-primary); }
+@media (hover: hover) and (pointer: fine) {
+  .control:hover:not(:disabled) { background: var(--surface-bg); color: var(--text-primary); }
+}
 .control:focus-visible:not([aria-invalid='true']) { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 .control:disabled { cursor: not-allowed; opacity: 0.45; }

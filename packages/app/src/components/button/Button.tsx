@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import styles from './Button.module.css';
 
 type ButtonVariant = 'default' | 'ghost' | 'outline' | 'destructive' | 'action';
-type ButtonSize = 'default' | 'icon';
+type ButtonSize = 'default' | 'icon' | 'stretch';
 
 interface ButtonProps extends ButtonPrimitive.Props {
   variant?: ButtonVariant;
