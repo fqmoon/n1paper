@@ -694,7 +694,16 @@ test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Heade
   const activate = vi.spyOn(dock.paper.layers, 'activate');
   dock.open();
   expect(dock.sidebar()!.querySelector('.layer-section-menu')).toBeNull();
-  const header = dock.section(3).querySelector('.layer-section-header')!;
+  const section = dock.section(3);
+  const header = section.querySelector('.layer-section-header')!;
+  const expectHeaderCorners = (expanded: boolean) => {
+    const style = getComputedStyle(header);
+    const inset = header.getBoundingClientRect().left - section.getBoundingClientRect().left;
+    expect(parseFloat(style.borderTopLeftRadius) + inset)
+      .toBeCloseTo(parseFloat(getComputedStyle(section).borderTopLeftRadius));
+    expect(style.borderBottomLeftRadius).toBe(expanded ? '0px' : style.borderTopLeftRadius);
+  };
+  expectHeaderCorners(true);
   expect([...header.querySelectorAll('button')].map((button) => button.className)).toEqual([
     expect.stringContaining('layer-section-toggle'),
     expect.stringContaining('layer-section-activate'),
@@ -704,6 +713,7 @@ test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Heade
   act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
   await settleLayerPanels(dock);
   expect(dock.section(3).querySelector('.layer-section-body')).toBeNull();
+  expectHeaderCorners(false);
   expect(dock.section(3).querySelector('.lucide-chevron-right')).not.toBeNull();
   clickAction(dock, 3, '禁用');
   expect(third.enabled).toBe(false);
@@ -717,6 +727,7 @@ test('Header 的 Chevron、激活和 Eye 相互独立，折叠后仅保留 Heade
   expect(dock.expansion()).toEqual(['true', 'true', 'false']);
   act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
   expect(dock.section(3).querySelector('.layer-section-body')).not.toBeNull();
+  expectHeaderCorners(true);
   expect(actionButton(dock, 3, '复制').disabled).toBe(false);
   expect(actionButton(dock, 3, '删除').disabled).toBe(false);
   const slider = dock.section(3).querySelector<HTMLElement>('[role="slider"][aria-label="opacity"]')!;

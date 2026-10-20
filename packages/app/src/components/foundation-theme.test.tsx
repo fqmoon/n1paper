@@ -76,7 +76,9 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
     <Status id="theme-status" visible>已保存</Status>
     <Status id="theme-inline-status" appearance="inline" tone="error" visible>应用失败</Status>
     <div id="theme-tools" className={toolbarStyles.toolbar}>
-      <button id="theme-selected-tool" className={`${toolbarStyles.switchButton} ${toolbarStyles.switchActive}`}>工具</button>
+      <div id="theme-tool-group" className={toolbarStyles.switchGroup}>
+        <button id="theme-selected-tool" className={`${toolbarStyles.switchButton} ${toolbarStyles.switchActive}`}>工具</button>
+      </div>
     </div>
   </>));
   expect(css('#theme-button').backgroundColor).toBe('rgb(41, 51, 61)');
@@ -85,6 +87,7 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
   expect(css('#theme-input').backgroundColor).toBe('rgb(21, 31, 41)');
   expect(css('#theme-input').borderColor).toBe('rgb(81, 91, 101)');
   expect(css('#theme-number').color).toBe('rgb(151, 161, 171)');
+  expect(css('#theme-number').borderRadius).toBe(css('#theme-button').borderRadius);
   expect(css('#theme-switch').backgroundColor).toBe('rgb(41, 51, 61)');
   expect(css('#theme-feedback').color).toBe('rgb(221, 81, 91)');
   expect(css('#theme-notice').backgroundColor).toBe('rgb(61, 51, 21)');
@@ -97,6 +100,11 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
   expect(css('#theme-tools').backgroundColor).toBe('rgb(21, 31, 41)');
   expect(css('#theme-tools').borderColor).toBe('rgb(81, 91, 101)');
   expect(css('#theme-selected-tool').backgroundColor).toBe('rgb(101, 111, 121)');
+  const group = document.querySelector<HTMLElement>('#theme-tool-group')!;
+  const tool = document.querySelector<HTMLElement>('#theme-selected-tool')!;
+  const inset = tool.getBoundingClientRect().left - group.getBoundingClientRect().left;
+  expect(parseFloat(getComputedStyle(tool).borderTopLeftRadius) + inset)
+    .toBeCloseTo(parseFloat(getComputedStyle(group).borderTopLeftRadius));
 });
 
 test('temporary theme reaches portal surfaces including nested menu and popover', async () => {
@@ -112,7 +120,7 @@ test('temporary theme reaches portal surfaces including nested menu and popover'
             <DropdownMenu open modal={false}>
               <DropdownMenuTrigger>菜单</DropdownMenuTrigger>
               <DropdownMenuContent finalFocus={false} id="theme-menu">
-                <DropdownMenuItem>操作</DropdownMenuItem>
+                <DropdownMenuItem id="theme-menu-item">操作</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </PopoverContent>
@@ -129,6 +137,19 @@ test('temporary theme reaches portal surfaces including nested menu and popover'
   expect(css('#theme-dialog').borderRadius).toBe('19px');
   expect(css('#theme-menu').borderRadius).toBe('19px');
   expect(css('#theme-popover').boxShadow).toContain('rgb(1, 2, 3)');
+
+  // Portal items follow the surface geometry, independently of the control radius.
+  const menu = document.querySelector<HTMLElement>('#theme-menu')!;
+  const item = document.querySelector<HTMLElement>('#theme-menu-item')!;
+  for (const [padding, border] of [[4, 1], [8, 3]]) {
+    menu.style.setProperty('--menu-padding', `${padding}px`);
+    menu.style.setProperty('--menu-border-width', `${border}px`);
+    const inset = item.getBoundingClientRect().left - menu.getBoundingClientRect().left;
+    expect(parseFloat(getComputedStyle(item).borderTopLeftRadius) + inset)
+      .toBeCloseTo(parseFloat(getComputedStyle(menu).borderTopLeftRadius));
+  }
+  menu.style.setProperty('--radius-panel', '2px');
+  expect(getComputedStyle(item).borderTopLeftRadius).toBe('0px');
 });
 
 test('confirmation surface consumes the same theme while retaining alert-dialog semantics', async () => {

@@ -48,13 +48,16 @@
 }
 
 .switchGroup {
+  /* The group is not a panel: it is the inner controls pushed out by their own
+     padding, so its radius stays concentric with a control-sized button. */
+  --switch-group-padding: 3px;
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
   box-sizing: border-box;
-  padding: 3px;
-  border-radius: calc(var(--radius-panel) - 4px);
+  padding: var(--switch-group-padding);
+  border-radius: calc(var(--radius-control) + var(--switch-group-padding));
   background: var(--control-neutral-bg);
 }
 
@@ -68,7 +71,7 @@
   box-sizing: border-box;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: calc(var(--radius-control) - 1px);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
@@ -116,6 +119,12 @@
 }
 
 .layerRail {
+  /* Shared outline of the Rail; the Link's corner is derived from these. */
+  --layer-rail-border: 1px;
+  --layer-rail-padding-inline: 5px;
+  --layer-rail-padding-block: 6px;
+  --layer-rail-button-size: 36px;
+  --layer-group-border: 1px;
   position: absolute;
   top: 50%;
   right: 0;
@@ -130,9 +139,10 @@
   max-height: calc(100% - 164px);
   min-height: 0;
   box-sizing: border-box;
-  padding: 6px 5px;
-  border: 1px solid var(--surface-border);
-  border-radius: calc(var(--radius-panel) - 4px) 0 0 calc(var(--radius-panel) - 4px);
+  padding: var(--layer-rail-padding-block) var(--layer-rail-padding-inline);
+  border: var(--layer-rail-border) solid var(--surface-border);
+  /* Floating panel pinned to the right Canvas edge: the edge-facing corners stay square. */
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
   background: var(--surface-bg);
   box-shadow: var(--shadow-popover);
   backdrop-filter: blur(20px);
@@ -157,9 +167,9 @@
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  height: 36px;
+  height: var(--layer-rail-button-size);
   border: 1px solid var(--surface-border);
-  border-radius: calc(var(--radius-control) - 2px);
+  border-radius: var(--radius-control);
   background: var(--control-neutral-bg);
   color: var(--text-primary);
   font: inherit;
@@ -171,7 +181,15 @@
 .layerRail button:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 .layerRail button:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.layerLinkButton { width: 36px; padding: 0; }
+/* Link and Add are centered under the wider group's border; include that
+   extra inline inset when deriving the Rail's corresponding corners. */
+.layerRail .layerLinkButton {
+  width: var(--layer-rail-button-size);
+  padding: 0;
+  border-top-left-radius:
+    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-inline) - var(--layer-group-border)))
+    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-block)));
+}
 .layerLinkButton svg { flex: none; pointer-events: none; }
 
 .layerLinkDivider {
@@ -191,6 +209,10 @@
   gap: 6px;
   overflow-y: auto;
   overflow-x: hidden;
+  /* The viewport meets the Rail's lower corner even when Add is scrolled away. */
+  border-bottom-left-radius:
+    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-inline)))
+    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-block)));
   scrollbar-width: none;
 }
 
@@ -202,7 +224,7 @@
   align-items: center;
   padding: 0;
   border: 1px solid var(--surface-border);
-  border-radius: calc(var(--radius-panel) - 4px);
+  border-radius: var(--radius-control);
   background: var(--control-neutral-bg);
   color: var(--text-primary);
   cursor: pointer;
@@ -222,14 +244,15 @@
 }
 
 .layerGroup {
+  /* Its border sets the inset of the first and last button backgrounds. */
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 2px;
-  width: 38px;
+  width: calc(var(--layer-rail-button-size) + 2 * var(--layer-group-border));
   box-sizing: border-box;
   padding: 0;
-  border: 1px solid var(--surface-border);
+  border: var(--layer-group-border) solid var(--surface-border);
   border-radius: var(--radius-control);
   background: var(--control-neutral-bg);
 }
@@ -237,10 +260,11 @@
 .layerItem { display: flex; flex: none; }
 .layerRail button.layerButton {
   position: relative;
-  width: 36px;
+  width: var(--layer-rail-button-size);
   padding: 2px;
   border: 0;
-  border-radius: calc(var(--radius-control) - 1px);
+  /* Keep every item consistent; background-clip also subtracts its own padding. */
+  border-radius: max(0px, calc(var(--radius-control) - var(--layer-group-border)));
   background-color: transparent;
   background-clip: content-box;
   touch-action: pan-y;
@@ -272,13 +296,16 @@
   width: max-content;
   max-width: 20rem;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--danger-quiet-bg);
 }
 
 .layerRail button.addLayerButton {
-  min-width: 36px;
+  min-width: var(--layer-rail-button-size);
   padding: 0 8px;
+  border-bottom-left-radius:
+    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-inline) - var(--layer-group-border)))
+    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-block)));
 }
 
 .layerIndex { line-height: 16px; white-space: nowrap; }

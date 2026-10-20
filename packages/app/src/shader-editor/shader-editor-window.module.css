@@ -25,7 +25,7 @@
 .headerActions { display: flex; align-items: center; gap: 0.25rem; }
 .editorBody { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; container-name: shader-editor; }
 .tabBar { display: flex; gap: 0.35rem; padding: 0.6rem 0.9rem 0; }
-.tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.85rem; border: 1px solid var(--surface-border); border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 600; }
+.tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.85rem; border: 1px solid var(--surface-border); border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 600; }
 .tab:hover { background: var(--control-quiet-bg); }
 .tab[aria-selected='true'] { background: var(--control-quiet-bg); color: var(--text-primary); }
 .tab:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
@@ -38,10 +38,10 @@
 .parametersViewport { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
 .parametersNotice { margin: 0; padding: 0.55rem 0.65rem; border: 1px solid var(--warning-border); border-radius: var(--radius-control); background: var(--warning-bg); color: var(--warning-fg); font-size: 0.74rem; line-height: 1.45; }
 .parametersEmpty { margin: 0; color: var(--text-secondary); font-size: 0.78rem; }
-.parametersViewport { border: 1px solid var(--surface-border); border-radius: 10px; background: color-mix(in srgb, var(--surface-bg-solid) 64%, transparent); }
+.parametersViewport { border: 1px solid var(--surface-border); border-radius: var(--radius-control); background: color-mix(in srgb, var(--surface-bg-solid) 64%, transparent); }
 /* Positioning shell only: TextEditor owns the input frame, its gutter, and focus styling. */
 .editorField { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; color: inherit; }
+.helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-control); color: inherit; }
 .helpLink:hover { color: var(--control-bg-hover); }
 .helpLink:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 /* Tone and inline presentation come from Status; footer typography wins over its default size. */

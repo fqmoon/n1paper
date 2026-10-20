@@ -29,6 +29,8 @@
   --danger-border: #cf5057;
   --danger-quiet-bg: rgb(198 50 54 / 10%);
   --paper-selected-bg: #eef0fa;
+  /* Independent shapes use these bases; nested corners derive from their actual inset. */
+  --radius-small: 4px;
   --radius-control: 10px;
   --radius-panel: 16px;
   --shadow-popover: 0 12px 32px rgb(24 31 45 / 16%);

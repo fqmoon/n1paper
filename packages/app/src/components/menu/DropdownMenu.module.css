@@ -11,6 +11,7 @@
   --menu-item-padding-end: calc(var(--menu-item-padding-start) + var(--menu-icon-size) / 2);
   --menu-padding: 0.25rem;
   --menu-border-width: 1px;
+  --menu-radius: var(--radius-panel);
 
   box-sizing: border-box;
   width: max-content;
@@ -26,7 +27,7 @@
   overflow-y: auto;
   padding: var(--menu-padding);
   border: var(--menu-border-width) solid var(--surface-border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--menu-radius);
   background: var(--surface-bg-solid);
   color: var(--text-primary);
   box-shadow: var(--shadow-popover);
@@ -46,7 +47,7 @@
   padding-block: 0.45rem;
   padding-inline: var(--menu-item-padding-start) var(--menu-item-padding-end);
   border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
+  border-radius: max(0px, calc(var(--menu-radius) - var(--menu-border-width) - var(--menu-padding)));
   background: transparent;
   color: inherit;
   font: inherit;

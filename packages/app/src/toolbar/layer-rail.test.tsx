@@ -146,23 +146,46 @@ test('vertical rail geometry fits one layer and scrolls a tall stack while Link 
   expect(oneScroller.scrollHeight).toBeGreaterThanOrEqual(oneScroller.clientHeight);
   expect(oneAdd.getBoundingClientRect().bottom).toBeLessThanOrEqual(oneScroller.getBoundingClientRect().bottom);
 
+  const link = one.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const expectRailCorners = () => {
+    const railRect = one.strip.getBoundingClientRect();
+    for (const [button, corner] of [[link, 'borderTopLeftRadius'], [oneAdd, 'borderBottomLeftRadius']] as const) {
+      const rect = button.getBoundingClientRect();
+      const radii = getComputedStyle(button)[corner].split(' ').map(parseFloat);
+      const outerRadius = parseFloat(getComputedStyle(one.strip)[corner]);
+      expect(radii[0] + rect.left - railRect.left).toBeCloseTo(outerRadius);
+      const verticalInset = button === link ? rect.top - railRect.top : railRect.bottom - rect.bottom;
+      expect((radii[1] ?? radii[0]) + verticalInset).toBeCloseTo(outerRadius);
+    }
+  };
+  expectRailCorners();
+  one.strip.style.setProperty('--layer-rail-padding-inline', '8px');
+  one.strip.style.setProperty('--layer-rail-padding-block', '4px');
+  one.strip.style.setProperty('--layer-group-border', '3px');
+  expectRailCorners();
+
   act(() => reactRoot?.unmount());
   reactRoot = undefined;
   document.body.replaceChildren();
   const many = createLayerRail(createPaper(80));
   const railRect = many.strip.getBoundingClientRect();
   const scroller = many.strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
-  const link = many.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const fixedLink = many.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
   const add = many.strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(railRect.height).toBeLessThan(window.innerHeight);
   expect(railRect.top + railRect.height / 2).toBeCloseTo(window.innerHeight / 2, 0);
   expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
-  expect(link.getBoundingClientRect().top).toBeLessThan(scroller.getBoundingClientRect().top);
-  expect(link.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
+  const scrollerRadii = getComputedStyle(scroller).borderBottomLeftRadius.split(' ').map(parseFloat);
+  const outerRadius = parseFloat(getComputedStyle(many.strip).borderBottomLeftRadius);
+  const scrollerRect = scroller.getBoundingClientRect();
+  expect(scrollerRadii[0] + scrollerRect.left - railRect.left).toBeCloseTo(outerRadius);
+  expect((scrollerRadii[1] ?? scrollerRadii[0]) + railRect.bottom - scrollerRect.bottom).toBeCloseTo(outerRadius);
+  expect(fixedLink.getBoundingClientRect().top).toBeLessThan(scroller.getBoundingClientRect().top);
+  expect(fixedLink.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
   expect(add.getBoundingClientRect().bottom).toBeGreaterThan(scroller.getBoundingClientRect().bottom);
-  const linkTop = link.getBoundingClientRect().top;
+  const linkTop = fixedLink.getBoundingClientRect().top;
   scroller.scrollTop = scroller.scrollHeight;
-  expect(link.getBoundingClientRect().top).toBe(linkTop);
+  expect(fixedLink.getBoundingClientRect().top).toBe(linkTop);
   expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
 });
 

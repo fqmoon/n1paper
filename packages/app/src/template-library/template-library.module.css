@@ -72,7 +72,7 @@
   min-height: 0;
   width: 100%;
   overflow: hidden;
-  border-radius: calc(var(--radius-control) - 3px);
+  border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--surface-border) 35%, transparent);
 }
 

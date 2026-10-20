@@ -66,6 +66,8 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 
 公共外观由控件自己的 CSS 和 `styles/tokens.css` 负责；业务 CSS 保留尺寸、布局、断点及专有视觉。新增共享值应优先复用现有语义变量，避免平行的 token 命名体系。
 
+矩形圆角使用 `--radius-small`（4px）、`--radius-control`（10px）与 `--radius-panel`（16px）三个基础档位。紧贴并共享轮廓的内外元素，按真实 border / padding 内缩推导对应角，最小为 0；布局与派生圆角共用组件局部变量。独立控件不因位于面板内而强制同心，圆形、胶囊和贴边直角保留形状语义。完整规则及取舍见[圆角 ADR](../../../../docs/adr/0006-app-corner-radius.md)。
+
 Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变体的背景、文字或交互样式。禁用按钮不响应 hover 背景变化或按下位移。公共焦点轮廓使用独立的 `--control-focus`，当前值为 `#6f7fc7`，与当前主要浅色背景的对比度不低于 3:1；修改主题时需重新检查与实际相邻背景的对比度。
 
 InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。Status 默认显示独立卡片，嵌入 Editor 等已有表面时使用 `appearance="inline"` 显示纯文本；颜色统一由 `tone` 决定。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
