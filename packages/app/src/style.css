@@ -264,6 +264,10 @@ button,
 }
 .layer-section-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
 
+/* The trigger keeps no fill while its section stays expanded: only the icon
+   direction tells the two states apart. Hover still fills like any ghost button. */
+.layer-section-toggle[aria-expanded='true']:not(:hover) { background: transparent; }
+
 .layer-section-panel {
   height: var(--collapsible-panel-height);
   overflow: hidden;
