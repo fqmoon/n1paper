@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { Slider as BaseSlider } from '@base-ui/react/slider';
 import type { ReactNode } from 'react';
 
 import styles from './Slider.module.css';
@@ -22,36 +23,46 @@ export interface SliderProps {
 /** A controlled range with a current-value label and equally spaced discrete ticks. */
 export function Slider({ id, label, value, min, max, step, onValueChange, formatValue = String, formatTick = String, ariaValueText, help }: SliderProps) {
   const ticks = Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, index) => min + index * step);
-  const ticksId = `${id}-ticks`;
   const valueText = formatValue(value);
 
   return (
-    <div className={styles.field}>
+    <BaseSlider.Root
+      id={id}
+      className={styles.field}
+      data-slot="slider"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onValueChange={(next) => onValueChange(next)}
+      thumbAlignment="center"
+    >
       <div className={styles.header}>
         <div className={styles.labelWithHelp}>
-          <label htmlFor={id}>{label}</label>
+          <BaseSlider.Label className={styles.label}>{label}</BaseSlider.Label>
           {help}
         </div>
-        <output htmlFor={id}>{valueText}</output>
+        <BaseSlider.Value>{() => valueText}</BaseSlider.Value>
       </div>
-      <input
-        id={id}
-        className={styles.slider}
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        list={ticksId}
-        aria-valuetext={ariaValueText ?? valueText}
-        onChange={(event) => onValueChange(Number(event.currentTarget.value))}
-      />
-      <datalist id={ticksId}>
-        {ticks.map((tick) => <option key={tick} value={tick} />)}
-      </datalist>
-      <div className={styles.ticks} aria-hidden="true">
-        {ticks.map((tick) => <span key={tick}>{formatTick(tick)}</span>)}
+      <div className={styles.range}>
+        <BaseSlider.Control className={styles.control} data-slot="slider-control">
+          <BaseSlider.Track className={styles.track} data-slot="slider-track">
+            <BaseSlider.Indicator className={styles.indicator} />
+            <BaseSlider.Thumb
+              className={styles.thumb}
+              data-slot="slider-thumb"
+              aria-valuetext={ariaValueText ?? valueText}
+            />
+          </BaseSlider.Track>
+        </BaseSlider.Control>
+        <div className={styles.ticks} data-slot="slider-ticks" aria-hidden="true">
+          {ticks.map((tick) => (
+            <span key={tick} data-slot="slider-tick" style={{ left: `${((tick - min) / (max - min)) * 100}%` }}>
+              {formatTick(tick)}
+            </span>
+          ))}
+        </div>
       </div>
-    </div>
+    </BaseSlider.Root>
   );
 }

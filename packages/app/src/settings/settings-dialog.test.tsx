@@ -50,28 +50,34 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(bounds.top).toBeGreaterThanOrEqual(0);
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
-    const controls = dialog.querySelectorAll<HTMLElement>('select, button, input[type="range"]');
+    const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
     expect(controls).toHaveLength(7);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
-    const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength')!;
-    expect(slider.labels?.[0].textContent).toBe('粗细平滑强度');
+    const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength input')!;
+    await expect.element(slider).toHaveAccessibleName('粗细平滑强度');
     expect(dialog.querySelector('[aria-label="粗细平滑强度说明"][role="dialog"]')).toBeNull();
     expect(dialog.textContent).not.toContain('对运笔速度变化的响应也越慢');
     expect(slider.value).toBe('20');
     expect([slider.min, slider.max, slider.step]).toEqual(['0', '100', '10']);
-    expect(Array.from(slider.list!.options).map((option) => Number(option.value))).toEqual(
-      Array.from({ length: 11 }, (_, i) => i * 10),
-    );
-    const ticks = dialog.querySelectorAll<HTMLElement>('[aria-hidden="true"] span');
-    expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(
+    expect(dialog.querySelector('datalist')).toBeNull();
+    expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(
       Array.from({ length: 11 }, (_, i) => String(i * 10)),
     );
-    for (const tick of ticks) {
-      const rect = tick.getBoundingClientRect();
-      expect(rect.left).toBeGreaterThanOrEqual(bounds.left);
-      expect(rect.right).toBeLessThanOrEqual(bounds.right);
+    for (const field of dialog.querySelectorAll<HTMLElement>('[data-slot="slider"]')) {
+      const track = field.querySelector('[data-slot="slider-track"]')!.getBoundingClientRect();
+      const input = field.querySelector<HTMLInputElement>('input')!;
+      const thumb = field.querySelector('[data-slot="slider-thumb"]')!.getBoundingClientRect();
+      const ratio = (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min));
+      expect(Math.abs(thumb.left + thumb.width / 2 - (track.left + track.width * ratio))).toBeLessThanOrEqual(1);
+      const ticks = field.querySelectorAll('[data-slot="slider-tick"]');
+      ticks.forEach((tick, index) => {
+        const rect = tick.getBoundingClientRect();
+        expect(Math.abs(rect.left + rect.width / 2 - (track.left + track.width * index / (ticks.length - 1)))).toBeLessThanOrEqual(1);
+        expect(rect.left).toBeGreaterThanOrEqual(bounds.left);
+        expect(rect.right).toBeLessThanOrEqual(bounds.right);
+      });
     }
     expect(dialog.textContent).not.toContain('ms');
     expect(dialog.textContent).not.toContain('估计窗口');
@@ -89,8 +95,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     });
     expect(onStrengthChange).toHaveBeenLastCalledWith(0);
 
-    const positionSlider = dialog.querySelector<HTMLInputElement>('#position-smoothing-strength')!;
-    expect(positionSlider.labels?.[0].textContent).toBe('位置平滑强度');
+    const positionSlider = dialog.querySelector<HTMLInputElement>('#position-smoothing-strength input')!;
+    await expect.element(positionSlider).toHaveAccessibleName('位置平滑强度');
     expect([positionSlider.value, positionSlider.min, positionSlider.max, positionSlider.step]).toEqual(['20', '0', '100', '10']);
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(positionSlider, '0');
@@ -183,13 +189,13 @@ test.each([
 
   try {
     render();
-    const slider = document.querySelector<HTMLInputElement>('#render-resolution')!;
+    const slider = document.querySelector<HTMLInputElement>('#render-resolution input')!;
     expect(slider.type).toBe('range');
     expect([slider.min, slider.max, slider.step]).toEqual(['0', String(ticks.length - 1), '1']);
-    expect(Array.from(slider.parentElement!.querySelectorAll('[aria-hidden="true"] span')).map((tick) => tick.textContent)).toEqual(ticks);
+    expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(ticks);
     expect(slider.value).toBe(String(ticks.indexOf('自动')));
     expect(slider.getAttribute('aria-valuetext')).toBe(`自动（当前 ${autoPercent}%）`);
-    expect(document.querySelector('output[for="render-resolution"]')?.textContent).toBe(`自动（当前 ${autoPercent}%）`);
+    expect(document.querySelector('#render-resolution output')?.textContent).toBe(`自动（当前 ${autoPercent}%）`);
 
     render('50');
     ticks.forEach((tick, index) => {
@@ -204,7 +210,7 @@ test.each([
     render('50');
     expect(slider.value).toBe(String(ticks.includes('50') ? ticks.indexOf('50') : ticks.indexOf('自动')));
     expect(slider.getAttribute('aria-valuetext')).toBe('50%');
-    expect(document.querySelector('output[for="render-resolution"]')?.textContent).toBe('50%');
+    expect(document.querySelector('#render-resolution output')?.textContent).toBe('50%');
   } finally {
     act(() => root.unmount());
     container.remove();

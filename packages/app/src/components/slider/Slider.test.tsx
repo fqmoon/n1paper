@@ -4,17 +4,34 @@
 import '../../style.css';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { userEvent } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { expect, test, vi } from 'vitest';
 
 import { Slider } from './Slider';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test('supports keyboard steps and endpoints while keeping the value label in sync', async () => {
+function setup() {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
+  return {
+    container,
+    root,
+    unmount() {
+      act(() => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+function centerX(element: Element): number {
+  const rect = element.getBoundingClientRect();
+  return rect.left + rect.width / 2;
+}
+
+test('supports Tab, keyboard steps and endpoints while keeping the accessible value in sync', async () => {
+  const { container, root, unmount } = setup();
   const onValueChange = vi.fn();
 
   function Fixture() {
@@ -28,20 +45,112 @@ test('supports keyboard steps and endpoints while keeping the value label in syn
   }
 
   try {
-    act(() => root.render(<Fixture />));
-    const slider = container.querySelector<HTMLInputElement>('input')!;
-    expect(slider.labels?.[0].textContent).toBe('强度');
-    act(() => slider.focus());
+    act(() => root.render(<><button type="button">起点</button><Fixture /></>));
+    const input = container.querySelector<HTMLInputElement>('input')!;
+    const thumb = container.querySelector<HTMLElement>('[data-slot="slider-thumb"]')!;
+    await expect.element(input).toHaveAccessibleName('强度');
+    act(() => container.querySelector('button')!.focus());
+    await act(async () => { await userEvent.keyboard('{Tab}'); });
+    expect(document.activeElement).toBe(input);
+    expect(input.matches(':focus-visible')).toBe(true);
+    expect(getComputedStyle(thumb).outlineStyle).toBe('solid');
+    expect(parseFloat(getComputedStyle(thumb).outlineWidth)).toBeGreaterThan(0);
+    expect(container.querySelector('output')?.htmlFor.contains(input.id)).toBe(true);
 
     for (const [key, expected] of [['ArrowRight', 20], ['End', 40], ['Home', 10]] as const) {
       await act(async () => { await userEvent.keyboard(`{${key}}`); });
       expect(onValueChange).toHaveBeenLastCalledWith(expected);
-      expect(slider.value).toBe(String(expected));
-      expect(slider.getAttribute('aria-valuetext')).toBe(`${expected}%`);
+      expect(input.value).toBe(String(expected));
+      expect(input.getAttribute('aria-valuetext')).toBe(`${expected}%`);
       expect(container.querySelector('output')?.textContent).toBe(`${expected}%`);
     }
   } finally {
-    act(() => root.unmount());
-    container.remove();
+    unmount();
+  }
+});
+
+test('aligns every value with its tick despite unequal label widths and different thumb sizes', () => {
+  const { container, root, unmount } = setup();
+  container.style.width = '240px';
+  const labels = ['关闭', '15', '30', '60', '无限制'];
+
+  try {
+    for (const width of ['20px', '32px']) {
+      for (let value = 0; value < labels.length; value += 1) {
+        act(() => root.render(<Slider
+          id="frame-rate" label="帧率" value={value}
+          min={0} max={labels.length - 1} step={1}
+          onValueChange={() => {}}
+          formatTick={(index) => labels[index]}
+        />));
+        const thumb = container.querySelector<HTMLElement>('[data-slot="slider-thumb"]')!;
+        thumb.style.width = width;
+        const ticks = Array.from(container.querySelectorAll<HTMLElement>('[data-slot="slider-tick"]'));
+        const track = container.querySelector('[data-slot="slider-track"]')!.getBoundingClientRect();
+        const bounds = container.getBoundingClientRect();
+        expect(Math.abs(centerX(thumb) - centerX(ticks[value]))).toBeLessThanOrEqual(1);
+        ticks.forEach((tick, index) => {
+          const rect = tick.getBoundingClientRect();
+          expect(tick.textContent).toBe(labels[index]);
+          expect(Math.abs(centerX(tick) - (track.left + track.width * index / (labels.length - 1)))).toBeLessThanOrEqual(1);
+          expect(rect.left).toBeGreaterThanOrEqual(bounds.left);
+          expect(rect.right).toBeLessThanOrEqual(bounds.right);
+        });
+      }
+    }
+  } finally {
+    unmount();
+  }
+});
+
+test('updates the controlled value from a track click and touch drag', async () => {
+  const { container, root, unmount } = setup();
+  container.style.width = '280px';
+  const onValueChange = vi.fn();
+  let touchActive = false;
+
+  function Fixture() {
+    const [value, setValue] = useState(20);
+    return <Slider
+      id="pointer-slider" label="强度" value={value}
+      min={0} max={100} step={10}
+      onValueChange={(next) => { onValueChange(next); setValue(next); }}
+    />;
+  }
+
+  try {
+    act(() => root.render(<Fixture />));
+    const control = container.querySelector<HTMLElement>('[data-slot="slider-control"]')!;
+    const bounds = control.getBoundingClientRect();
+    await act(async () => { await userEvent.click(control); });
+    expect(onValueChange).toHaveBeenLastCalledWith(50);
+
+    await act(async () => {
+      await cdp().send('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }],
+      });
+    });
+    touchActive = true;
+    for (const value of [80, 100]) {
+      await act(async () => {
+        await cdp().send('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ x: bounds.left + bounds.width * value / 100, y: bounds.top + bounds.height / 2 }],
+        });
+        // CDP acknowledges the gesture before the browser necessarily delivers its touchmove.
+        await vi.waitFor(() => expect(onValueChange).toHaveBeenLastCalledWith(value));
+      });
+      expect(container.querySelector('input')?.value).toBe(String(value));
+      expect(container.querySelector('output')?.textContent).toBe(String(value));
+    }
+    await act(async () => { await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); });
+    touchActive = false;
+    const thumb = container.querySelector('[data-slot="slider-thumb"]')!;
+    const lastTick = container.querySelector('[data-slot="slider-tick"]:last-child')!;
+    expect(Math.abs(centerX(thumb) - centerX(lastTick))).toBeLessThanOrEqual(1);
+  } finally {
+    if (touchActive) {
+      await act(async () => { await cdp().send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); });
+    }
+    unmount();
   }
 });

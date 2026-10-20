@@ -35,6 +35,7 @@
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
 | `switch/Switch` | 受控布尔输入，保持原生 checkbox change 接口 |
+| `slider/Slider` | 基于 Base UI 的受控滑块、当前值与离散刻度；公共层统一轨道、滑块及刻度几何 |
 | `feedback/Feedback` | 局部反馈、区域提示、状态及阻断反馈；不创建通知队列 |
 | `overlay/OverlayStack` | 分配浮层层级，不接管焦点、关闭或业务互斥 |
 | `styles/tokens.css` | 应用交互视觉变量；不影响 Paper 或用户 Shader 输出 |
@@ -75,6 +76,8 @@ Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` �
 Button 在公共层用单一临时状态表示指针或键盘按下，通过 `data-pressing` 绘制反馈；松手、取消、移出、失焦或禁用时清除。在所有输入环境中将当前底色与 `--control-press-shade` 混合，且适用于菜单和 Popover 入口。按住立即反馈，松开或取消后按既有快速时长恢复；位移设为 0 时仍保留底色反馈。`aria-pressed`、`aria-checked`、`aria-selected` 和 `aria-expanded` 继续表示业务状态，不能复用为临时按下状态。普通按钮只观察输入事件，不为反馈新增 Pointer 捕获、取消默认事件或提前提交动作；消费者事件处理继续透传，原生滚动与点击取消语义保持不变。
 
 NumericControl 的 `appearance="field"` 提供参数表单使用的边框、文字和 Hover 外观，同时适用于拖动按钮与文本编辑输入。业务只设置宽高与布局，不覆盖公共 Hover。
+
+Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块使用统一尺寸，两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。拖动、键盘和标签关联由 Base UI 维护；业务继续拥有取值、步长、格式化及帮助内容。
 
 Button 的 `indicator` 变体供细条式操作使用：按钮命中区域保持透明，内部带 `data-slot="button-indicator"` 的直接子元素承接 Hover 与按下颜色，使用 `--button-bg` 作为基础色。Hover 仅在精确悬停输入下混入焦点色，按下沿用公共变暗与释放过渡；禁用和键盘焦点仍由 Button 维护。调用方只负责细条几何、圆角与受控选中时的基础色，不自行覆盖交互背景。Layer Sidebar 的业务封装位于 `paper-editor/layer-activation-rail.tsx`，保留整高点击区域与纵向滚动。
 

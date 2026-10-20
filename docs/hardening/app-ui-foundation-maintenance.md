@@ -5,7 +5,7 @@
 
 ## 范围与状态
 
-记录公共 UI 及其消费者中尚未处理、可以延后的维护风险和可选改进。现有源码支持下述观察，但没有充分证据表明这些风险已经造成当前业务故障；本次仅整理文档，没有修改实现或重跑测试。
+记录公共 UI 及其消费者中尚未处理、可以延后的维护风险和测试稳定性问题。各节区分已观察到的现象与仍需验证的风险；测试失败不等同于业务故障。
 
 长期职责与交互约定见 [公共 UI 开发说明](../../packages/app/src/components/README.md)。以下事项不要求一次性处理，也不预设必须新增组件、状态或公共 API。
 
@@ -46,6 +46,14 @@
 [AppErrorBoundary](../../packages/app/src/app-error-boundary.tsx)已有运行期 fallback，但没有使用 `componentDidCatch` 提供的组件栈。React 19 当前生产包默认输出捕获的错误，该路径没有显式记录单独提供的组件栈；需要组件级定位时可补充。
 
 fallback 已提示刷新重试，增加重载按钮属于可选恢复体验，不表示当前缺少运行期故障出口。
+
+## 模板库关闭测试未等待异步卸载
+
+[Shader Editor 测试](../../packages/app/src/shader-editor/shader-editor-window.test.tsx)中的 `stacks a library opened after the editor above it and keeps the editor usable after close` 用例，在点击关闭模板库后只等待两次微任务，就断言弹窗 DOM 已消失。Base UI 的关闭与卸载具有异步生命周期；断言执行时，弹窗可能已带有 `data-closed`、`data-ending-style`，但仍留在 DOM 中。
+
+Slider 改动的完整回归中，1728 项通过、该用例失败；随后单独运行该文件和 App WebGPU 能力检查，31 项全部通过。现有证据指向检查时机不稳定，尚未证明模板库存在无法关闭的业务故障。
+
+该问题影响测试稳定性，不阻塞 Slider 对齐与文案调整，暂缓修复。后续应等待弹窗实际卸载，再检查入口焦点恢复和 Editor 可操作性，保留原有层级、命中及关闭后的交互断言。
 
 ## 局部清理候选
 

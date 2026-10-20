@@ -33,7 +33,7 @@ const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: stri
   { value: '15', label: '15 FPS' },
   { value: '30', label: '30 FPS' },
   { value: '60', label: '60 FPS' },
-  { value: 'display', label: '跟随显示器' },
+  { value: 'display', label: '无限制' },
 ];
 
 function formatSmoothingStrength(value: number): string {
@@ -124,7 +124,10 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
             step={1}
             onValueChange={(index) => onValueChange(frameRateOptions[index].value)}
             formatValue={(index) => frameRateOptions[index].label}
-            formatTick={(index) => frameRateOptions[index].label}
+            formatTick={(index) => {
+              const option = frameRateOptions[index];
+              return option.value === 'off' || option.value === 'display' ? option.label : option.value;
+            }}
           />
         </section>
         <section className={styles.section} aria-labelledby="settings-input-heading">
