@@ -55,7 +55,7 @@ export function WorkspaceMenu({ disabled = false, onImport, onClearWorkspace, on
       <DropdownMenuContent align="end" aria-label="Workspace 操作">
         <DropdownMenuItem disabled={disabled} onClick={() => fileInput.current?.click()}>
           <UploadIcon />
-          导入 Paper...
+          导入 Paper
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={disabled || exporting}

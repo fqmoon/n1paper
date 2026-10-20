@@ -3,6 +3,7 @@
 
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import clsx from 'clsx';
+import { Children } from 'react';
 
 import styles from './DropdownMenu.module.css';
 import { useOverlayStackLayer } from '@/components/overlay/OverlayStack';
@@ -48,14 +49,18 @@ function DropdownMenuPositionedContent({
   );
 }
 
-function DropdownMenuItem({ className, variant = 'default', ...props }: MenuPrimitive.Item.Props & { variant?: 'default' | 'destructive' }) {
+function DropdownMenuItem({ className, variant = 'default', children, ...props }: MenuPrimitive.Item.Props & { variant?: 'default' | 'destructive' }) {
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       data-variant={variant}
       className={clsx(styles.item, className)}
       {...props}
-    />
+    >
+      {Children.map(children, (child) => typeof child === 'string' || typeof child === 'number'
+        ? <span className={styles.label}>{child}</span>
+        : child)}
+    </MenuPrimitive.Item>
   );
 }
 

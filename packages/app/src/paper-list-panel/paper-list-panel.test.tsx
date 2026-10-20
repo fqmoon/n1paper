@@ -172,7 +172,7 @@ test('imports a selected file from the Workspace menu and ignores a cancelled se
   expect(menuButton).not.toBeNull();
   act(() => menuButton?.click());
   const importButton = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-    .find((item) => item.textContent === '导入 Paper...');
+    .find((item) => item.textContent === '导入 Paper');
   expect(importButton).toBeDefined();
 
   const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;

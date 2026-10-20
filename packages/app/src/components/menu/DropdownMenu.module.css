@@ -4,15 +4,28 @@
 .positioner { z-index: 400; outline: none; }
 
 .popup {
+  --menu-icon-size: 1rem;
+  --menu-font-size: 0.875rem;
+  --menu-item-gap: 0.5rem;
+  --menu-item-padding-start: 0.5rem;
+  --menu-item-padding-end: calc(var(--menu-item-padding-start) + var(--menu-icon-size) / 2);
+  --menu-padding: 0.25rem;
+  --menu-border-width: 1px;
+
   box-sizing: border-box;
-  width: var(--anchor-width);
-  min-width: 8rem;
-  max-width: var(--available-width);
+  width: max-content;
+  /* One icon, two characters, their gap, and the surrounding padding and borders. */
+  min-width: min(calc(
+    var(--menu-icon-size) + 2 * var(--menu-font-size) + var(--menu-item-gap)
+    + var(--menu-item-padding-start) + var(--menu-item-padding-end)
+    + 2 * var(--menu-padding) + 2 * var(--menu-border-width)
+  ), var(--available-width));
+  max-width: min(20rem, var(--available-width));
   max-height: var(--available-height);
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0.25rem;
-  border: 1px solid var(--surface-border);
+  padding: var(--menu-padding);
+  border: var(--menu-border-width) solid var(--surface-border);
   border-radius: var(--radius-panel);
   background: var(--surface-bg-solid);
   color: var(--text-primary);
@@ -29,21 +42,30 @@
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 0.5rem;
-  padding: 0.45rem 0.5rem;
+  gap: var(--menu-item-gap);
+  padding-block: 0.45rem;
+  padding-inline: var(--menu-item-padding-start) var(--menu-item-padding-end);
   border: 0;
   border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--menu-font-size);
   text-align: left;
   cursor: default;
   outline: none;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .item:focus, .item[data-highlighted] { background: var(--control-quiet-bg); }
 .item[data-disabled] { pointer-events: none; opacity: 0.5; }
 .item[data-variant='destructive'] { color: var(--danger-fg); }
 .item[data-variant='destructive']:focus, .item[data-variant='destructive'][data-highlighted] { background: var(--danger-quiet-bg); }
-.item :global(svg) { flex: none; width: 1rem; height: 1rem; pointer-events: none; }
+.item :global(svg) { flex: none; width: var(--menu-icon-size); height: var(--menu-icon-size); pointer-events: none; }
