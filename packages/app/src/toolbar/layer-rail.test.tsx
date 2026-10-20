@@ -10,7 +10,7 @@ import '../style.css';
 import { LayerRail } from './layer-rail';
 import type { LayerStripLayer, LayerStripPaper } from './contracts';
 
-import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -506,4 +506,31 @@ test('输入能力：Rail 触摸新增不残留 Hover，选中与禁用图层语
   expect(paper.layers.items).toHaveLength(count + 1);
   expect(paper.layers.active).toBe(paper.layers.items[count]);
   if (!hasMouseHover()) expect(feedbackColors(add)).toEqual(before);
+});
+
+test('按压反馈：Rail 零位移按钮和已选图层可见反馈，取消不操作且松手只新增一次', async () => {
+  const { strip, paper } = createLayerRail();
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const selected = layerButtons(strip)[0];
+  for (const target of [selected, link, add]) {
+    await settleFeedback(target);
+    const before = feedbackColors(target);
+    const rect = target.getBoundingClientRect();
+    await startTouch(target);
+    try {
+      expect(feedbackColors(target)).not.toEqual(before);
+      expect(target.getBoundingClientRect().top).toBe(rect.top);
+      expect(paper.layers.items).toHaveLength(2);
+      expect(paper.layers.active).toBe(paper.layers.items[0]);
+      expect(paper.viewLinked).toBe(true);
+    } finally { await endTouch(true); }
+    await settleFeedback(target);
+    if (!hasMouseHover()) expect(feedbackColors(target)).toEqual(before);
+    expect(selected.getAttribute('aria-checked')).toBe('true');
+  }
+  await startTouch(add);
+  try { expect(paper.layers.items).toHaveLength(2); }
+  finally { await endTouch(); }
+  expect(paper.layers.items).toHaveLength(3);
 });

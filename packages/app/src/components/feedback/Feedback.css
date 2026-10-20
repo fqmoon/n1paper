@@ -60,23 +60,15 @@
   min-width: 0;
 }
 
-.ui-notice-dismiss {
+.ui-notice .ui-notice-dismiss {
   flex: none;
   padding: 2px 4px;
   border: 0;
   border-radius: var(--radius-small);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
 }
-
-@media (hover: hover) and (pointer: fine) {
-  .ui-notice-dismiss:hover { background: rgb(0 0 0 / 8%); }
-}
-.ui-notice-dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .ui-status {
   padding: 10px 14px;

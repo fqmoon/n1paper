@@ -26,7 +26,7 @@
 .editorBody { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; container-name: shader-editor; }
 .tabBar { display: flex; gap: 0.35rem; padding: 0.6rem 0.9rem 0; }
 .tabBar .tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.85rem; --button-focus-offset: 1px; border-color: var(--surface-border); color: var(--text-secondary); font-size: 0.8rem; font-weight: 600; }
-.tabBar button.tab[aria-selected='true'] { background: var(--control-quiet-bg); color: var(--text-primary); }
+.tabBar button.tab[aria-selected='true'] { --button-bg: var(--control-quiet-bg); color: var(--text-primary); }
 .tabErrorBadge { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; border-radius: 999px; background: var(--danger-fg); color: var(--control-fg); font-size: 0.65rem; font-weight: 700; line-height: 1; }
 .panes { display: flex; flex: 1; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; padding: 0.9rem; }
 .pane { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; }

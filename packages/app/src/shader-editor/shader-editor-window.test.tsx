@@ -14,7 +14,7 @@ import { ShaderEditorWindow } from './shader-editor-window';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import { expectGutterTracksTextarea } from './text-line-geometry.helpers';
 
-import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -793,4 +793,22 @@ test('输入能力：Editor Tab 使用公共反馈，触摸保留选中语义与
   expect(document.activeElement).toBe(code);
   expect(code.getAttribute('aria-selected')).toBe('true');
   expect(code.matches(':focus-visible')).toBe(true);
+});
+
+test('按压反馈：Editor 已选 Tab 仍有按住反馈且取消不切换页面', async () => {
+  renderEditor();
+  const code = editorTab('代码');
+  const parameters = editorTab('参数');
+  for (const target of [code, parameters]) {
+    await settleFeedback(target);
+    const before = feedbackColors(target);
+    await startTouch(target);
+    try {
+      expect(feedbackColors(target)).not.toEqual(before);
+      expect(code.getAttribute('aria-selected')).toBe('true');
+      expect(parameters.getAttribute('aria-selected')).toBe('false');
+    } finally { await endTouch(true); }
+    await settleFeedback(target);
+    if (!hasMouseHover()) expect(feedbackColors(target)).toEqual(before);
+  }
 });

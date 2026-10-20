@@ -19,6 +19,7 @@
   --control-quiet-bg: #eef0fa;
   --control-neutral-bg: rgb(0 0 0 / 4%);
   --control-neutral-bg-hover: rgb(0 0 0 / 10%);
+  --control-press-shade: #000000;
   --control-selected-bg: #ffffff;
   --shadow-control: 0 2px 8px rgb(0 0 0 / 10%);
   --control-focus: #6f7fc7;

@@ -10,7 +10,7 @@ import '../style.css';
 
 import { Toolbar } from './toolbar';
 
-import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -817,4 +817,30 @@ test('输入能力：Toolbar 统一 Hover，触摸切换仍通过 click 且保�
   expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(eraser.getAttribute('aria-pressed')).toBe('false');
   if (!hasMouseHover()) expect(feedbackColors(eraser)).toEqual(before);
+});
+
+test('按压反馈：Toolbar 保留已选工具，普通动作仅在松手后提交', async () => {
+  fakeLayers[0].canUndo = true;
+  const callbacks = createToolbar();
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  const eraser = document.querySelector<HTMLButtonElement>('[aria-label="橡皮擦"]')!;
+  const undo = document.querySelector<HTMLButtonElement>('[aria-label="撤销"]')!;
+  for (const target of [draw, eraser, undo]) {
+    await settleFeedback(target);
+    const before = feedbackColors(target);
+    await startTouch(target);
+    try {
+      expect(feedbackColors(target)).not.toEqual(before);
+      expect(draw.getAttribute('aria-pressed')).toBe('true');
+      expect(eraser.getAttribute('aria-pressed')).toBe('false');
+      expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+      expect(callbacks.onUndo).not.toHaveBeenCalled();
+    } finally { await endTouch(true); }
+    await settleFeedback(target);
+    if (!hasMouseHover()) expect(feedbackColors(target)).toEqual(before);
+  }
+  await startTouch(undo);
+  try { expect(callbacks.onUndo).not.toHaveBeenCalled(); }
+  finally { await endTouch(); }
+  expect(callbacks.onUndo).toHaveBeenCalledOnce();
 });

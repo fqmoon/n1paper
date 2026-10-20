@@ -28,7 +28,7 @@
 .row .actions button,
 .row .main:hover:not(:disabled),
 .row .menu button:hover:not(:disabled),
-.row .actions button:hover:not(:disabled) { background: transparent; }
+.row .actions button:hover:not(:disabled) { --button-bg: transparent; }
 
 .menu { opacity: 1; }
 .row:has(:focus-visible) .menu,

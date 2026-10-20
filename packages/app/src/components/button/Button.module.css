@@ -9,6 +9,7 @@
   gap: 0.375rem;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
+  background-color: var(--button-bg, transparent);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 500;
@@ -23,17 +24,17 @@
   outline-offset: var(--button-focus-offset, 2px);
 }
 
-.root:active:not(:disabled):not([aria-haspopup]) { transform: translateY(var(--button-press-offset, 1px)); }
+.root[data-pressing]:not(:disabled):not([aria-haspopup]) { transform: translateY(var(--button-press-offset, 1px)); }
 .root:disabled { cursor: default; opacity: 0.5; }
 .root :global(svg) { flex: none; width: 1rem; height: 1rem; pointer-events: none; }
 
-.default { background: var(--control-bg); color: var(--control-fg); }
-.ghost { background: transparent; color: inherit; }
-.ghost[aria-expanded='true'] { background: var(--control-quiet-bg); }
-.outline { border-color: var(--surface-border); background: var(--surface-bg); color: inherit; }
-.neutral { border-color: var(--surface-border); background: var(--control-neutral-bg); color: var(--text-primary); }
-.card { border-color: var(--surface-border); background: var(--surface-bg); color: var(--text-primary); }
-.destructive { background: var(--danger-bg); color: var(--danger-fg); }
+.default { --button-bg: var(--control-bg); color: var(--control-fg); }
+.ghost { --button-bg: transparent; color: inherit; }
+.ghost[aria-expanded='true'] { --button-bg: var(--control-quiet-bg); }
+.outline { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: inherit; }
+.neutral { border-color: var(--surface-border); --button-bg: var(--control-neutral-bg); color: var(--text-primary); }
+.card { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: var(--text-primary); }
+.destructive { --button-bg: var(--danger-bg); color: var(--danger-fg); }
 
 .size-default { height: 2rem; padding-inline: 0.625rem; }
 .size-icon { width: 2rem; height: 2rem; padding: 0; }
@@ -46,7 +47,7 @@
   min-height: 2rem;
   padding: 0.5rem;
   justify-content: flex-start;
-  background: transparent;
+  --button-bg: transparent;
   color: inherit;
   font-size: 0.8125rem;
   font-weight: 400;
@@ -58,16 +59,23 @@
 /* Hover is transient pointer feedback. Touch browsers may latch :hover after a
    tap, so checked/expanded/pressed states must stay independent of this gate. */
 @media (hover: hover) and (pointer: fine) {
-  .neutral:hover:not(:disabled) { background-color: var(--control-neutral-bg-hover); }
+  .neutral:hover:not(:disabled) { --button-bg: var(--control-neutral-bg-hover); }
   .card:hover:not(:disabled) {
     border-color: var(--control-focus);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--control-focus) 18%, transparent);
   }
-  .default:hover:not(:disabled) { background-color: var(--control-bg-hover); }
+  .default:hover:not(:disabled) { --button-bg: var(--control-bg-hover); }
   .ghost:hover:not(:disabled),
   .outline:hover:not(:disabled),
-  .action:hover:not(:disabled) { background-color: var(--control-quiet-bg); }
-  .destructive:hover:not(:disabled) { background-color: var(--danger-bg-hover); }
+  .action:hover:not(:disabled) { --button-bg: var(--control-quiet-bg); }
+  .destructive:hover:not(:disabled) { --button-bg: var(--danger-bg-hover); }
   .ghost[data-tone='danger']:hover:not(:disabled),
-  .action[data-tone='danger']:hover:not(:disabled) { background-color: var(--danger-quiet-bg); }
+  .action[data-tone='danger']:hover:not(:disabled) { --button-bg: var(--danger-quiet-bg); }
+}
+
+/* Press feedback is independent of hover and displacement, including popup
+   triggers. Button clears the transient state on release, cancellation and exit. */
+.root[data-pressing]:not(:disabled) {
+  background-color: color-mix(in srgb, var(--button-bg, transparent) 86%, var(--control-press-shade));
+  transition-duration: 0ms;
 }

@@ -81,7 +81,7 @@
 
 .toolbar button.switchButton[aria-pressed='true'] {
   border-color: var(--surface-border);
-  background: var(--control-selected-bg);
+  --button-bg: var(--control-selected-bg);
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-control);
@@ -276,7 +276,7 @@
 .layerIndex { line-height: 16px; white-space: nowrap; }
 
 .layerRail button.layerButton.layerActive {
-  background-color: color-mix(in srgb, var(--control-bg) 24%, var(--control-selected-bg));
+  --button-bg: color-mix(in srgb, var(--control-bg) 24%, var(--control-selected-bg));
   color: var(--text-primary);
   font-weight: 600;
 }

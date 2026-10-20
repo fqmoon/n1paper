@@ -4,6 +4,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import clsx from 'clsx';
 
+import { Button } from '../button/Button';
 import './Feedback.css';
 import { STATUS_CLASS, STATUS_FADING_CLASS, STATUS_VISIBLE_CLASS } from './feedback-classes';
 
@@ -63,14 +64,14 @@ export function Notice({
     >
       <div className="ui-notice-message">{children}</div>
       {onDismiss && (
-        <button
+        <Button variant="ghost" size="stretch"
           type="button"
           className="ui-notice-dismiss"
           aria-label={dismissAriaLabel ?? dismissLabel}
           onClick={onDismiss}
         >
           {dismissLabel}
-        </button>
+        </Button>
       )}
     </div>
   );

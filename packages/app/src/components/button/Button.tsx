@@ -3,6 +3,7 @@
 
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import clsx from 'clsx';
+import { useEffect, useState } from 'react';
 
 import styles from './Button.module.css';
 
@@ -14,12 +15,62 @@ interface ButtonProps extends ButtonPrimitive.Props {
   size?: ButtonSize;
 }
 
-function Button({ className, variant = 'default', size = 'default', ...props }: ButtonProps) {
+function Button({
+  className, variant = 'default', size = 'default', disabled = false,
+  onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave,
+  onLostPointerCapture, onKeyDown, onKeyUp, onBlur, ...props
+}: ButtonProps) {
+  // Visual feedback only: native click, focus and scrolling remain with Base UI.
+  const [pressing, setPressing] = useState(false);
+  useEffect(() => { if (disabled) setPressing(false); }, [disabled]);
+
   return (
     <ButtonPrimitive
       data-slot="button"
+      data-pressing={pressing && !disabled ? '' : undefined}
       className={clsx(styles.root, styles[variant], styles[`size-${size}`], className)}
       {...props}
+      disabled={disabled}
+      onPointerDown={(event) => {
+        if (!disabled && event.isPrimary && event.button === 0) setPressing(true);
+        onPointerDown?.(event);
+      }}
+      onPointerMove={(event) => {
+        if (pressing && event.isPrimary) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX >= rect.right
+            || event.clientY < rect.top || event.clientY >= rect.bottom) setPressing(false);
+        }
+        onPointerMove?.(event);
+      }}
+      onPointerUp={(event) => {
+        if (event.isPrimary) setPressing(false);
+        onPointerUp?.(event);
+      }}
+      onPointerCancel={(event) => {
+        if (event.isPrimary) setPressing(false);
+        onPointerCancel?.(event);
+      }}
+      onPointerLeave={(event) => {
+        if (event.isPrimary) setPressing(false);
+        onPointerLeave?.(event);
+      }}
+      onLostPointerCapture={(event) => {
+        setPressing(false);
+        onLostPointerCapture?.(event);
+      }}
+      onKeyDown={(event) => {
+        if (!disabled && (event.key === ' ' || event.key === 'Enter')) setPressing(true);
+        onKeyDown?.(event);
+      }}
+      onKeyUp={(event) => {
+        if (event.key === ' ' || event.key === 'Enter') setPressing(false);
+        onKeyUp?.(event);
+      }}
+      onBlur={(event) => {
+        setPressing(false);
+        onBlur?.(event);
+      }}
     />
   );
 }

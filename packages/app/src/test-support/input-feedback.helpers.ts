@@ -45,3 +45,21 @@ export async function tap(element: HTMLElement) {
   });
   await settleFeedback(element);
 }
+
+/** Keep native touch down across a paint so tests can inspect the held state. */
+export async function startTouch(element: HTMLElement) {
+  element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const rect = element.getBoundingClientRect();
+  await act(async () => {
+    await cdp().send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }],
+    });
+  });
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+}
+
+export async function endTouch(cancel = false) {
+  await act(async () => {
+    await cdp().send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] });
+  });
+}

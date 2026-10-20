@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { XIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 
+import { Button } from '../button/Button';
 import { useOverlayStackLayer } from '../overlay/OverlayStack';
 import styles from './Popover.module.css';
 
@@ -145,6 +146,7 @@ function PopoverClose({ className, children, ...props }: PopoverPrimitive.Close.
   return (
     <PopoverPrimitive.Close
       data-slot="popover-close"
+      render={<Button variant="ghost" size="icon" />}
       className={composeClassName<PopoverPrimitive.Close.State>(styles.close, className)}
       {...props}
     >

@@ -13,6 +13,7 @@ import '../style.css';
 import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 
+import { feedbackColors, settleFeedback } from '@/test-support/input-feedback.helpers';
 import { LayerDock } from './layer-dock';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -733,13 +734,28 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   const cancel = vi.fn();
   inactive.addEventListener('pointercancel', cancel);
   activate.mockClear();
-  await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  for (const delta of [30, 60, 100, 140]) {
-    await cdp().send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - delta }] });
+  await settleFeedback(inactive);
+  const idleFeedback = feedbackColors(inactive);
+  await act(async () => {
+    await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  });
+  try {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    expect(feedbackColors(inactive)).not.toEqual(idleFeedback);
+    for (const delta of [30, 60, 100, 140]) {
+      await act(async () => {
+        await cdp().send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - delta }] });
+      });
+    }
+  } finally {
+    await act(async () => {
+      await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    });
   }
-  await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await vi.waitFor(() => expect(content.scrollTop).toBeGreaterThan(initialScroll));
   expect(cancel).toHaveBeenCalledOnce();
+  await settleFeedback(inactive);
+  expect(feedbackColors(inactive)).toEqual(idleFeedback);
   expect(activate).not.toHaveBeenCalled();
   expect(dock.paper.layers.active.id).toBe('layer-2');
   expect(dock.expansion()).toEqual(Array(12).fill('true'));
