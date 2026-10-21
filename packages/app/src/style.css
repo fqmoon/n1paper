@@ -100,6 +100,8 @@ button,
   box-sizing: border-box;
 }
 
+.layer-sidebar-header { border-bottom: 1px solid var(--border); }
+
 .sidebar-header h2,
 .layer-sidebar-header h2 {
   margin: 0;
@@ -256,15 +258,21 @@ button,
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 12px 12px 12px 0;
+  padding: 12px 12px 8px 0;
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.layer-sidebar-content > .layer-sidebar-error,
-.layer-sidebar-content > button { margin-left: 12px; }
+.layer-sidebar-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
 
 .layer-sidebar-error { min-width: 0; overflow-wrap: anywhere; }
 

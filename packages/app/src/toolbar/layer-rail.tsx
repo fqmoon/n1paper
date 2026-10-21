@@ -70,63 +70,62 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
           ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
           : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
       </Button>
-      <div className={styles.layerLinkDivider} aria-hidden="true" />
-      <div className={styles.layerScrollArea}>
-        {rows.length === 0
-          ? <PopoverRoot>
-            <PopoverTrigger
-              render={<Button variant="ghost" size="icon" className={styles.emptyLayerButton} />}
-              aria-label="无可绘制图层"
-              openOnHover
-              closeDelay={150}
-            >
-              <CircleAlert size={20} aria-hidden="true" />
-            </PopoverTrigger>
-            <PopoverContent side="left" sideOffset={12} className={styles.emptyLayerPopover} aria-label="无可绘制图层">
-              <PopoverDescription>没有可以绘制的图层，建议新增图层。</PopoverDescription>
-            </PopoverContent>
-          </PopoverRoot>
-          : <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
-            {rows.map(({ layer, number: displayIndex }) => {
-              const isActive = layer === activeLayer;
-              const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
-              const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
-              return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
-                <Button
-                  ref={layer === tabStopLayer ? tabStopRef : undefined}
-                  variant="ghost" size="icon" className={className}
-                  type="button"
-                  role="radio"
-                  aria-checked={isActive}
-                  aria-label={label}
-                  tabIndex={layer === tabStopLayer ? 0 : -1}
-                  onClick={() => { if (!isActive) actions.activate(layer); }}
-                  onKeyDown={(event) => {
-                    const position = rows.findIndex((row) => row.layer === layer);
-                    let nextPosition: number;
-                    switch (event.key) {
-                      case 'ArrowDown':
-                      case 'ArrowRight': nextPosition = (position + 1) % rows.length; break;
-                      case 'ArrowUp':
-                      case 'ArrowLeft': nextPosition = (position + rows.length - 1) % rows.length; break;
-                      case 'Home': nextPosition = 0; break;
-                      case 'End': nextPosition = rows.length - 1; break;
-                      default: return;
-                    }
-                    event.preventDefault();
-                    const nextLayer = rows[nextPosition].layer;
-                    if (nextLayer === activeLayer || actions.activate(nextLayer)) {
-                      groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextPosition]?.focus({ preventScroll: true });
-                    }
-                  }}
-                >
-                  <span className={styles.layerIndex}>{displayIndex}</span>
-                </Button>
-              </div>;
-            })}
-          </div>}
-        <Button variant="neutral" size="icon" className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</Button>
-      </div>
+      <div className={styles.layerDivider} aria-hidden="true" />
+      {rows.length === 0
+        ? <PopoverRoot>
+          <PopoverTrigger
+            render={<Button variant="ghost" size="icon" className={styles.emptyLayerButton} />}
+            aria-label="无可绘制图层"
+            openOnHover
+            closeDelay={150}
+          >
+            <CircleAlert size={20} aria-hidden="true" />
+          </PopoverTrigger>
+          <PopoverContent side="left" sideOffset={12} className={styles.emptyLayerPopover} aria-label="无可绘制图层">
+            <PopoverDescription>没有可以绘制的图层，建议新增图层。</PopoverDescription>
+          </PopoverContent>
+        </PopoverRoot>
+        : <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
+          {rows.map(({ layer, number: displayIndex }) => {
+            const isActive = layer === activeLayer;
+            const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
+            const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
+            return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
+              <Button
+                ref={layer === tabStopLayer ? tabStopRef : undefined}
+                variant="ghost" size="icon" className={className}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                aria-label={label}
+                tabIndex={layer === tabStopLayer ? 0 : -1}
+                onClick={() => { if (!isActive) actions.activate(layer); }}
+                onKeyDown={(event) => {
+                  const position = rows.findIndex((row) => row.layer === layer);
+                  let nextPosition: number;
+                  switch (event.key) {
+                    case 'ArrowDown':
+                    case 'ArrowRight': nextPosition = (position + 1) % rows.length; break;
+                    case 'ArrowUp':
+                    case 'ArrowLeft': nextPosition = (position + rows.length - 1) % rows.length; break;
+                    case 'Home': nextPosition = 0; break;
+                    case 'End': nextPosition = rows.length - 1; break;
+                    default: return;
+                  }
+                  event.preventDefault();
+                  const nextLayer = rows[nextPosition].layer;
+                  if (nextLayer === activeLayer || actions.activate(nextLayer)) {
+                    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextPosition]?.focus({ preventScroll: true });
+                  }
+                }}
+              >
+                <span className={styles.layerIndex}>{displayIndex}</span>
+              </Button>
+            </div>;
+          })}
+        </div>}
+      <div className={styles.layerDivider} aria-hidden="true" />
+      <Button variant="neutral" size="icon" className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</Button>
       {error && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
     </div>
   );

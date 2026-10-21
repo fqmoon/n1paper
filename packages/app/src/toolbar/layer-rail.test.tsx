@@ -71,7 +71,13 @@ function createPaper(count = 2): FakePaper {
     setViewLinked(linked) { if (viewLinked === linked) return; viewLinked = linked; emit('viewchange'); },
     layers: {
       get items() { return layers.slice(); }, get active() { return active; },
-      add() { const layer = makeLayer(`layer-${nextId++}`); layers = [...layers, layer]; emit('contentchange'); return layer; },
+      add(index = layers.length) {
+        if (!Number.isInteger(index) || index < 0 || index > layers.length) throw new RangeError('Invalid layer index');
+        const layer = makeLayer(`layer-${nextId++}`);
+        layers.splice(index, 0, layer);
+        emit('contentchange');
+        return layer;
+      },
       remove(layer) { requireCurrent(layer); if (layers.length <= 1) throw new RangeError('Layer collection must contain at least one layer'); const index = layers.indexOf(layer); const wasActive = active === layer; layers = layers.filter((candidate) => candidate !== layer); if (wasActive) active = layers[Math.min(index, layers.length - 1)]; emit('contentchange'); if (wasActive) emit('viewchange'); },
       move(layer, index) { requireCurrent(layer); const old = layers.indexOf(layer); if (index === old) return false; layers.splice(old, 1); layers.splice(index, 0, layer); emit('contentchange'); return true; },
       async duplicate(layer) { requireCurrent(layer); const copy = makeLayer(`layer-${nextId++}`); copy.isEnabled = layer.enabled; layers.splice(layers.indexOf(layer) + 1, 0, copy); active = copy; emit('contentchange'); emit('viewchange'); return copy; },
@@ -210,8 +216,10 @@ test('没有可显示图层时保留警告入口，新增与 Link 仍可用，�
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   act(() => add.click());
   expect(paper.layers.items).toHaveLength(3);
+  // The hidden active Layer is still the insertion reference in the complete collection.
+  expect(paper.layers.active).toBe(paper.layers.items[1]);
   expect(paper.layers.active.id).toBe('layer-3');
-  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['2']);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
   expect(strip.querySelector('[aria-label="无可绘制图层"]')).toBeNull();
   expect(document.querySelector('[data-slot="popover-content"]')).toBeNull();
 });
@@ -289,16 +297,24 @@ test('操作前收尾改变 Shader 声明时，重新检查目标是否接受笔
   expect(paper.layers.active).toBe(paper.layers.items[0]);
 });
 
-test('keeps Link outside the vertical scroll area and reflects SDK link changes', () => {
+test('keeps Link, both dividers and Add outside the scrolling layer switch and reflects SDK link changes', () => {
   const paper = createPaper();
   const { strip } = createLayerRail(paper);
   const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
-  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
-  expect(getComputedStyle(scroller).overflowY).toBe('auto');
-  expect(getComputedStyle(scroller).overflowX).toBe('hidden');
+  const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  const dividers = Array.from(strip.querySelectorAll<HTMLElement>('[class*="layerDivider"]'));
+  expect(getComputedStyle(group).overflowY).toBe('auto');
+  expect(getComputedStyle(group).overflowX).toBe('hidden');
   expect(getComputedStyle(layerButtons(strip)[0]).touchAction).toBe('pan-y');
-  expect(scroller.contains(link)).toBe(false);
+  expect(group.contains(link)).toBe(false);
+  expect(group.contains(add)).toBe(false);
   expect(getComputedStyle(link).flexShrink).toBe('0');
+  expect(dividers).toHaveLength(2);
+  for (const divider of dividers) expect(divider.getAttribute('aria-hidden')).toBe('true');
+  expect(dividers[0].getBoundingClientRect().bottom).toBeLessThanOrEqual(group.getBoundingClientRect().top);
+  expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(dividers[1].getBoundingClientRect().top);
+  expect(dividers[1].getBoundingClientRect().bottom).toBeLessThanOrEqual(add.getBoundingClientRect().top);
   act(() => link.click());
   expect(paper.viewLinked).toBe(false);
   expect(strip.querySelector('button[aria-label="Unlink"]')).not.toBeNull();
@@ -306,15 +322,15 @@ test('keeps Link outside the vertical scroll area and reflects SDK link changes'
   expect(strip.querySelector('button[aria-label="Link"]')).not.toBeNull();
 });
 
-test('vertical rail geometry fits one layer and scrolls a tall stack while Link stays fixed and Add scrolls', () => {
+test('vertical rail geometry fits one layer and scrolls only the layer switch while Link, dividers and Add stay fixed', () => {
   const one = createLayerRail(createPaper(1));
   const oneRailRect = one.strip.getBoundingClientRect();
-  const oneScroller = one.strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  const oneGroup = one.strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
   const oneAdd = one.strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-  expect(oneRailRect.height).toBeGreaterThan(oneScroller.clientHeight);
+  expect(oneRailRect.height).toBeGreaterThan(oneGroup.clientHeight);
   expect(oneRailRect.top + oneRailRect.height / 2).toBeCloseTo(window.innerHeight / 2, 0);
-  expect(oneScroller.scrollHeight).toBeGreaterThanOrEqual(oneScroller.clientHeight);
-  expect(oneAdd.getBoundingClientRect().bottom).toBeLessThanOrEqual(oneScroller.getBoundingClientRect().bottom);
+  expect(oneGroup.scrollHeight).toBeGreaterThanOrEqual(oneGroup.clientHeight);
+  expect(oneAdd.getBoundingClientRect().top).toBeGreaterThanOrEqual(oneGroup.getBoundingClientRect().bottom);
 
   const link = one.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
   const expectRailCorners = () => {
@@ -339,24 +355,39 @@ test('vertical rail geometry fits one layer and scrolls a tall stack while Link 
   document.body.replaceChildren();
   const many = createLayerRail(createPaper(80));
   const railRect = many.strip.getBoundingClientRect();
-  const scroller = many.strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  const group = many.strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
   const fixedLink = many.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const dividers = Array.from(many.strip.querySelectorAll<HTMLElement>('[class*="layerDivider"]'));
   const add = many.strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(railRect.height).toBeLessThan(window.innerHeight);
   expect(railRect.top + railRect.height / 2).toBeCloseTo(window.innerHeight / 2, 0);
-  expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
-  const scrollerRadii = getComputedStyle(scroller).borderBottomLeftRadius.split(' ').map(parseFloat);
-  const outerRadius = parseFloat(getComputedStyle(many.strip).borderBottomLeftRadius);
-  const scrollerRect = scroller.getBoundingClientRect();
-  expect(scrollerRadii[0] + scrollerRect.left - railRect.left).toBeCloseTo(outerRadius);
-  expect((scrollerRadii[1] ?? scrollerRadii[0]) + railRect.bottom - scrollerRect.bottom).toBeCloseTo(outerRadius);
-  expect(fixedLink.getBoundingClientRect().top).toBeLessThan(scroller.getBoundingClientRect().top);
-  expect(fixedLink.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
-  expect(add.getBoundingClientRect().bottom).toBeGreaterThan(scroller.getBoundingClientRect().bottom);
-  const linkTop = fixedLink.getBoundingClientRect().top;
-  scroller.scrollTop = scroller.scrollHeight;
-  expect(fixedLink.getBoundingClientRect().top).toBe(linkTop);
-  expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  expect(group.clientHeight).toBeLessThan(group.scrollHeight);
+  // The switcher keeps its own border while its options move inside it.
+  expect(getComputedStyle(group).borderLeftWidth).toBe('1px');
+  expect(getComputedStyle(group).borderRightWidth).toBe('1px');
+  expect(getComputedStyle(group).borderBottomLeftRadius).not.toBe('0px');
+  expect(getComputedStyle(many.strip).overflowY).toBe('visible');
+  expect(dividers).toHaveLength(2);
+  const fixedTop = fixedLink.getBoundingClientRect().top;
+  expect(fixedLink.getBoundingClientRect().bottom).toBeLessThanOrEqual(dividers[0].getBoundingClientRect().top);
+  expect(dividers[0].getBoundingClientRect().bottom).toBeLessThanOrEqual(group.getBoundingClientRect().top);
+  expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(dividers[1].getBoundingClientRect().top);
+  expect(dividers[1].getBoundingClientRect().bottom).toBeLessThanOrEqual(add.getBoundingClientRect().top);
+  expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(railRect.bottom);
+  const fixedRects = [fixedLink, ...dividers, add].map((element) => element.getBoundingClientRect());
+  const groupTop = group.getBoundingClientRect().top;
+  const firstOptionTop = layerButtons(many.strip)[0].getBoundingClientRect().top;
+  group.scrollTop = group.scrollHeight;
+  expect(group.scrollTop).toBeGreaterThan(0);
+  // Only the options move; the switcher frame and the surrounding controls stay put.
+  expect(layerButtons(many.strip)[0].getBoundingClientRect().top).toBeLessThan(firstOptionTop);
+  expect(group.getBoundingClientRect().top).toBeCloseTo(groupTop, 1);
+  [fixedLink, ...dividers, add].forEach((element, index) => {
+    expect(element.getBoundingClientRect().top).toBeCloseTo(fixedRects[index].top, 1);
+    expect(element.getBoundingClientRect().bottom).toBeCloseTo(fixedRects[index].bottom, 1);
+  });
+  expect(fixedLink.getBoundingClientRect().top).toBe(fixedTop);
+  expectHitTarget(add);
 });
 
 test('rail stays against the Canvas right edge without occupying a sidebar column', () => {
@@ -365,12 +396,15 @@ test('rail stays against the Canvas right edge without occupying a sidebar colum
   const canvas = root.getBoundingClientRect();
   const rail = strip.getBoundingClientRect();
   const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
-  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(rail.right).toBeCloseTo(canvas.right, 0);
   expect(rail.width).toBeLessThan(60);
   expect(rail.top + rail.height / 2).toBeCloseTo(canvas.top + canvas.height / 2, 0);
-  expect(link.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
-  expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
+  expect(link.getBoundingClientRect().bottom).toBeLessThan(group.getBoundingClientRect().top);
+  expect(group.clientHeight).toBeLessThan(group.scrollHeight);
+  expect(group.getBoundingClientRect().bottom).toBeLessThan(add.getBoundingClientRect().top);
+  expect(add.getBoundingClientRect().bottom).toBeLessThanOrEqual(rail.bottom);
 });
 
 test('LayerRail fits and remains hittable on a 360px Canvas', async () => {
@@ -453,12 +487,12 @@ test('segments share a border without widening the rail, and disabled multi-digi
   paper.layers.activate(paper.layers.items[99]);
   const { strip } = createLayerRail(paper);
   const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
-  const scroller = group.parentElement!;
   expect(strip.getBoundingClientRect().width).toBe(50);
   expect(getComputedStyle(group).borderLeftWidth).toBe('1px');
   expect(getComputedStyle(group).rowGap).toBe('2px');
-  expect(getComputedStyle(group).overflowY).toBe('visible');
-  expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+  // The switch itself is the single scroll viewport of the Rail.
+  expect(getComputedStyle(group).overflowY).toBe('auto');
+  expect(group.scrollWidth).toBe(group.clientWidth);
   for (const position of [0, 9, 99]) {
     const button = layerButtons(strip)[position];
     const number = button.querySelector<HTMLElement>('[class*="layerIndex"]')!.getBoundingClientRect();
@@ -628,7 +662,7 @@ test('hover and focus preserve selection and active styling, while external acti
 test('selection changes reveal the active layer, while manual scrolling preserves selection and keeps Add reachable', async () => {
   const { strip, paper } = createLayerRail(createPaper(80));
   const buttons = layerButtons(strip);
-  const scroller = strip.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  const scroller = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
   buttons[0].focus();
   await act(async () => { await userEvent.keyboard('{End}'); });
   expect(document.activeElement).toBe(buttons[79]);
@@ -661,6 +695,58 @@ test('adds and activates a Layer and reports preparation failures without mutati
   expect(strip.querySelector('[role="alert"]')?.textContent).toBe('stroke end failed');
 });
 
+test('新增图层插入到当前激活层之后并激活，当前层为末层时追加到末尾', () => {
+  const paper = createPaper(4);
+  paper.replaceLayers(['a', 'b', 'c', 'd'], 'b');
+  const { strip } = createLayerRail(paper);
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  act(() => add.click());
+  const first = paper.layers.active;
+  expect(first.id).toBe('layer-5');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['a', 'b', first.id, 'c', 'd']);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '1', '2', '3', '4']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true', 'false', 'false']);
+  act(() => paper.layers.activate(paper.layers.items[4]));
+  act(() => add.click());
+  const last = paper.layers.active;
+  expect(last.id).toBe('layer-6');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['a', 'b', first.id, 'c', 'd', last.id]);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '1', '2', '3', '4', '5']);
+  expect(layerButtons(strip).at(-1)!.getAttribute('aria-checked')).toBe('true');
+});
+
+test('Rail 隐藏层不改变新增位置，隐藏的激活层仍按完整集合定位', () => {
+  const paper = createPaper(4);
+  paper.replaceLayers(['a', 'b', 'c', 'd'], 'b');
+  const [, second, third] = paper.layers.items;
+  second.setAcceptsStrokes(false);
+  third.setAcceptsStrokes(false);
+  const { strip } = createLayerRail(paper);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '3']);
+  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
+  const added = paper.layers.active;
+  expect(added.id).toBe('layer-5');
+  // The hidden active Layer keeps its real position as the insertion reference.
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['a', 'b', added.id, 'c', 'd']);
+  expect(paper.layers.items[1]).toBe(second);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '2', '4']);
+  expect(layerButtons(strip).map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+});
+
+test('操作前收尾改变激活层后，按最新激活层的位置新增', () => {
+  const paper = createPaper(3);
+  const before = vi.fn(() => paper.layers.activate(paper.layers.items[2]));
+  const { strip } = createLayerRail(paper, before);
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
+  expect(before).toHaveBeenCalledOnce();
+  const added = paper.layers.active;
+  expect(added.id).toBe('layer-4');
+  expect(paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', 'layer-3', added.id]);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '1', '2', '3']);
+  expect(layerButtons(strip).at(-1)!.getAttribute('aria-checked')).toBe('true');
+});
+
 test('输入能力：Rail 触摸新增不残留 Hover，选中与禁用图层语义保留', async () => {
   const { strip, paper } = createLayerRail();
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
@@ -671,9 +757,11 @@ test('输入能力：Rail 触摸新增不残留 Hover，选中与禁用图层语
   await expectInputHover(other);
   const before = await expectInputHover(add);
   const count = paper.layers.items.length;
+  const activeIndex = paper.layers.items.indexOf(paper.layers.active);
   await tap(add);
   expect(paper.layers.items).toHaveLength(count + 1);
-  expect(paper.layers.active).toBe(paper.layers.items[count]);
+  // The new Layer follows the active one, so it is not necessarily the last item.
+  expect(paper.layers.active).toBe(paper.layers.items[activeIndex + 1]);
   if (!hasMouseHover()) expect(feedbackColors(add)).toEqual(before);
 });
 

@@ -544,12 +544,21 @@ test.each([900, 480])('long Layer content stays inside a %ipx Workspace across D
         expectBoundedLayout();
         expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
       });
-      content.scrollTop = content.scrollHeight;
+      expect(content.contains(addLayer)).toBe(false);
+      content.scrollTop = 0;
+      const addBounds = addLayer.getBoundingClientRect();
+      for (const fraction of [0, 0.5, 1]) {
+        content.scrollTop = (content.scrollHeight - content.clientHeight) * fraction;
+        const rect = addLayer.getBoundingClientRect();
+        expect(rect.top).toBeCloseTo(addBounds.top, 1);
+        expect(rect.bottom).toBeCloseTo(addBounds.bottom, 1);
+        expect(rect.top).toBeGreaterThanOrEqual(content.getBoundingClientRect().bottom - 1);
+        expect(rect.bottom).toBeLessThanOrEqual(panel.getBoundingClientRect().bottom);
+        expect(addLayer.contains(document.elementFromPoint(
+          rect.left + rect.width / 2, rect.top + rect.height / 2,
+        ))).toBe(true);
+      }
       expect(content.scrollTop).toBeGreaterThan(0);
-      expect(addLayer.getBoundingClientRect().top)
-        .toBeGreaterThanOrEqual(content.getBoundingClientRect().top - 1);
-      expect(addLayer.getBoundingClientRect().bottom)
-        .toBeLessThanOrEqual(content.getBoundingClientRect().bottom + 1);
     }
 
     const expandedHeight = content.scrollHeight;

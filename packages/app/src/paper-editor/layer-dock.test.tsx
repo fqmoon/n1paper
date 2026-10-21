@@ -111,9 +111,10 @@ function createPaper(count = 3): FakePaper {
     layers: {
       get items() { return layers.slice(); },
       get active() { return active; },
-      add() {
+      add(index = layers.length) {
+        if (!Number.isInteger(index) || index < 0 || index > layers.length) throw new RangeError('Invalid layer index');
         const layer = makeLayer(`layer-${nextId++}`);
-        layers = [...layers, layer];
+        layers.splice(index, 0, layer);
         emit('contentchange');
         return layer;
       },
@@ -900,17 +901,27 @@ test('Rail 在 dock 内仍靠 Canvas 右侧垂直居中，图层过多时局部�
   expect(railRect.right).toBeCloseTo(canvasRect.right, 0);
   expect(railRect.top + railRect.height / 2).toBeCloseTo(canvasRect.top + canvasRect.height / 2, 0);
   expect(railRect.height).toBeLessThanOrEqual(canvasRect.height - 164 + 1);
-  const scroller = rail.querySelector<HTMLElement>('[class*="layerScrollArea"]')!;
+  const scroller = rail.querySelector<HTMLElement>('[role="radiogroup"]')!;
   expect(scroller.clientHeight).toBeLessThan(scroller.scrollHeight);
+  expect(getComputedStyle(scroller).overflowY).toBe('auto');
+  const add = rail.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  const addTop = add.getBoundingClientRect().top;
+  scroller.scrollTop = scroller.scrollHeight;
+  expect(add.getBoundingClientRect().top).toBeCloseTo(addTop, 1);
 });
 
-test('Sidebar 只有一个纵向滚动容器', () => {
+test('Sidebar 只有一个纵向滚动容器，Add 位于其外的底部操作区', () => {
   const dock = createDock(createPaper(4));
   dock.open();
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  const footer = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-footer')!;
   expect(getComputedStyle(content).overflowY).toBe('auto');
   expect(getComputedStyle(content).overflowX).toBe('hidden');
   expect(content.querySelectorAll('.layer-section').length).toBe(4);
+  expect(Array.from(content.children).every((child) => child.classList.contains('layer-section'))).toBe(true);
+  expect(content.contains(footer)).toBe(false);
+  expect(footer.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')).not.toBeNull();
+  expect(getComputedStyle(footer).flexShrink).toBe('0');
 });
 
 test.each([320, 360])('%ipx 视口下 Header 控件尺寸一致且可命中，Sidebar 与开关不溢出', async (width) => {
@@ -1151,17 +1162,31 @@ test('删除激活层使用 SDK 的后继层；最后一层禁止删除和移动
   expect(actionButton(dock, 1, '下移').disabled).toBe(true);
 });
 
-test('Add 位于统一滚动列表末尾，新增并激活且滚动到新条目，保留已有折叠状态', async () => {
+test('Add 固定在滚动区外，末层新增后揭示新条目，保留已有折叠状态', async () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(20), { beforeMutation });
   dock.open();
   dock.globalAction('全部折叠');
   await settleLayerPanels(dock);
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+  const footer = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-footer')!;
   const add = dock.sidebar()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-  expect(content.lastElementChild).toBe(add);
-  expect(add.previousElementSibling).toBe(dock.sections().at(-1));
+  expect(footer.contains(add)).toBe(true);
+  expect(content.contains(add)).toBe(false);
+  expect(content.lastElementChild).toBe(dock.sections().at(-1));
   expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
+  // Appending requires the last Layer as the insertion reference.
+  act(() => dock.paper.layers.activate(dock.paper.layers.items[19]));
+  const footerRect = footer.getBoundingClientRect();
+  content.scrollTop = 0;
+  expect(content.scrollTop).toBe(0);
+  expect(footer.getBoundingClientRect().top).toBeCloseTo(footerRect.top, 0);
+  expect(footer.getBoundingClientRect().bottom).toBeCloseTo(footerRect.bottom, 0);
+  const addRect = add.getBoundingClientRect();
+  expect(add.contains(document.elementFromPoint(addRect.left + addRect.width / 2, addRect.top + addRect.height / 2))).toBe(true);
+  content.scrollTop = content.scrollHeight;
+  expect(content.scrollTop).toBeGreaterThan(0);
+  expect(footer.getBoundingClientRect().top).toBeCloseTo(footerRect.top, 0);
   act(() => add.click());
   expect(beforeMutation).toHaveBeenCalledOnce();
   expect(dock.paper.layers.active.id).toBe('layer-21');
@@ -1170,7 +1195,23 @@ test('Add 位于统一滚动列表末尾，新增并激活且滚动到新条目�
   expect(content.scrollTop).toBeGreaterThan(0);
   expect(header.getBoundingClientRect().top).toBeGreaterThanOrEqual(content.getBoundingClientRect().top);
   expect(header.getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
-  expect(content.lastElementChild).toBe(add);
+  expect(footer.contains(add)).toBe(true);
+  expect(footer.getBoundingClientRect().top).toBeCloseTo(footerRect.top, 0);
+});
+
+test('Sidebar 新增插入到当前激活层之后并激活，后继层与折叠状态保留', () => {
+  const dock = createDock(createPaper(4));
+  dock.open();
+  act(() => dock.paper.layers.activate(dock.paper.layers.items[1]));
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 1"]')!.click());
+  act(() => dock.sidebar()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.click());
+  const added = dock.paper.layers.active;
+  expect(added.id).toBe('layer-5');
+  expect(dock.paper.layers.items.map((layer) => layer.id)).toEqual(['layer-1', 'layer-2', added.id, 'layer-3', 'layer-4']);
+  expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 0', '图层 1', '图层 2', '图层 3', '图层 4']);
+  expect(dock.sections().map((section) => section.dataset.active)).toEqual(['false', 'false', 'true', 'false', 'false']);
+  expect(dock.expansion()).toEqual(['true', 'false', 'true', 'true', 'true']);
+  expectLayerHeaderVisible(dock, 3);
 });
 
 test('打开或重新打开 Sidebar 时定位当前层标题，保留折叠状态', () => {
@@ -1405,7 +1446,15 @@ test.each((['enabled', 'move', 'clear', 'remove', 'duplicate', 'add'] as const).
     expect(onLayerError).toHaveBeenCalledExactlyOnceWith(failure.message);
     expect(dock.sidebar()!.querySelector('[role="alert"]')).toBeNull();
   } else {
-    expect(dock.sidebar()!.querySelector('[role="alert"]')?.textContent).toBe(failure.message);
+    const alert = dock.sidebar()!.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(failure.message);
+    if (operation === 'add') {
+      // Action failures remain visible outside the Layer list.
+      const footer = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-footer')!;
+      const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
+      expect(footer.contains(alert)).toBe(true);
+      expect(content.contains(alert)).toBe(false);
+    }
     expect(onLayerError).not.toHaveBeenCalled();
   }
   expect(dock.paper.layers.items).toHaveLength(3);

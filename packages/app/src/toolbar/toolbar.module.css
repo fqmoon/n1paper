@@ -174,31 +174,12 @@
 .layerRail button svg { width: 20px; height: 20px; }
 .layerLinkButton svg { flex: none; pointer-events: none; }
 
-.layerLinkDivider {
+.layerDivider {
   flex: none;
   width: 28px;
   height: 1px;
   background: var(--surface-border);
 }
-
-.layerScrollArea {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 100%;
-  gap: 6px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  /* The viewport meets the Rail's lower corner even when Add is scrolled away. */
-  border-bottom-left-radius:
-    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-inline)))
-    max(0px, calc(var(--radius-panel) - var(--layer-rail-border) - var(--layer-rail-padding-block)));
-  scrollbar-width: none;
-}
-
-.layerScrollArea::-webkit-scrollbar { display: none; }
 
 .toolbar .iconButton {
   position: relative;
@@ -213,7 +194,12 @@
 .layerGroup {
   /* Its border sets the inset of the first and last button backgrounds. */
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   flex-direction: column;
   gap: 2px;
   width: calc(var(--layer-rail-button-size) + 2 * var(--layer-group-border));
@@ -223,6 +209,8 @@
   border-radius: var(--radius-control);
   background: var(--control-neutral-bg);
 }
+
+.layerGroup::-webkit-scrollbar { display: none; }
 
 .layerRail .emptyLayerButton {
   width: var(--layer-rail-button-size);

@@ -20,6 +20,7 @@
 - App 负责区域装配、共享资源接线和必要的跨区域协调；应用 runtime 负责 SDK、工作区会话、保存、设备丢失及启动完成等生命周期。局部面板状态和编辑草稿保留在所属区域或会话，不为复用 UI 提升到 App。
 - Workspace 区域负责文稿操作，当前文稿编辑区域负责 Shader、模板及绘图区协调，公共 UI 提取不合并两者的职责。
 - WorkspaceLayout 统一持有 Paper / Layer Sidebar 的打开意图、Dock 空间分配及 Overlay 互斥；LayerDock 保留图层折叠状态和 Sidebar / Rail 共用的 useLayerActions。Rail 只负责快速选择、Link / Unlink 与 Add Layer；完整图层管理和每层 Material 参数入口位于 Sidebar。Toolbar 的 Brush / Eraser 是普通工具按钮，不管理业务 Popover。
+- Rail / Sidebar 的添加入口固定在图层滚动区域外，共享按完整集合的当前激活层位置插入并激活新层的 App 语义；隐藏层与手动滚动不改变插入参照。设计理由及 SDK 边界见[图层新增与滚动边界](../../../../docs/adr/app-responsive-layout.md#图层新增与滚动边界)。
 - DrawingSurface 跨 Paper 切换保持挂载，使工具选择和橡皮宽度继续保留；不能因目录调整、条件渲染或按 Paper 设置 key 而重置。
 - React 负责 Canvas 宿主、输入绑定及销毁，高频 PointerEvent 处理留在 CanvasInput。Shader 草稿与目标由编辑会话提供，模板集合由模板服务提供；视图不复制长期数据来源。模板预览资源、播放和异步帧由预览控制器管理，并随该次模板库会话释放。
 

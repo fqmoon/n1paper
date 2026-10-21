@@ -419,7 +419,6 @@ export function LayerSidebar({
       onPointerDownCapture={() => { revealOwnerRef.current = null; }}
       onKeyDownCapture={() => { revealOwnerRef.current = null; }}
     >
-      {actions.error && <InlineFeedback tone="error" className="layer-sidebar-error">{actions.error}</InlineFeedback>}
       {rows.map(({ layer, number }) => <LayerSection
         key={layer.id}
         paper={paper}
@@ -437,6 +436,9 @@ export function LayerSidebar({
         onEditShader={onEditShader}
         onOpenTemplateLibrary={onOpenTemplateLibrary}
       />)}
+    </div>
+    <div className="layer-sidebar-footer">
+      {actions.error && <InlineFeedback tone="error" className="layer-sidebar-error">{actions.error}</InlineFeedback>}
       <Button
         type="button"
         aria-label="添加图层"

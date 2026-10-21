@@ -129,7 +129,9 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
     add() {
       let added: LayerStripLayer | null = null;
       run(() => {
-        added = paper.layers.add();
+        const activeIndex = paper.layers.items.indexOf(paper.layers.active);
+        if (activeIndex < 0) throw new Error('Active Layer is no longer available');
+        added = paper.layers.add(activeIndex + 1);
         paper.layers.activate(added);
       });
       return added;
