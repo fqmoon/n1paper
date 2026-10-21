@@ -143,6 +143,7 @@
      vertical centering and the height limit shared with the Layer Sidebar. */
   position: static;
   inset: auto;
+  z-index: auto;
   transform: none;
   flex: 0 1 auto;
   /* Canvas edge margins are owned by the dock; do not subtract them again. */

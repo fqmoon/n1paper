@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { GripVertical } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useWorkspaceSidebar } from '@/sidebar/workspace-layout';
@@ -100,9 +100,7 @@ export function LayerDock({
       title={sidebarOpen ? '关闭图层侧栏' : '打开图层侧栏'}
       onClick={toggleSidebar}
     >
-      {sidebarOpen
-        ? <ChevronRight aria-hidden="true" />
-        : <ChevronLeft aria-hidden="true" />}
+      <GripVertical aria-hidden="true" />
     </Button>
     {sidebarOpen
       ? <LayerSidebar

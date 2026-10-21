@@ -297,7 +297,7 @@ test('默认关闭：只显示 Rail，开关贴在 Rail 左侧边缘并垂直居
   expect(railStyle.borderBottomRightRadius).toBe('0px');
   expect(dock.toggle().getAttribute('aria-expanded')).toBe('false');
   expect(dock.toggle().getAttribute('aria-label')).toBe('打开图层侧栏');
-  expect(dock.toggle().querySelector('svg')?.getAttribute('class')).toContain('chevron-left');
+  expect(dock.toggle().querySelector('svg')?.getAttribute('class')).toContain('grip-vertical');
 
   // Changing the toggle width must not resize the Rail or shift its right edge.
   expect(toggleRect.width).toBe(24);
@@ -324,7 +324,7 @@ test('打开后隐藏 Rail：Sidebar 全高覆盖 Canvas，开关贴在 Sidebar 
   expect(Math.abs(toggleRect.right - sidebarRect.left)).toBeLessThanOrEqual(1);
   expect(dock.toggle().getAttribute('aria-expanded')).toBe('true');
   expect(dock.toggle().getAttribute('aria-label')).toBe('关闭图层侧栏');
-  expect(dock.toggle().querySelector('svg')?.getAttribute('class')).toContain('chevron-right');
+  expect(dock.toggle().querySelector('svg')?.getAttribute('class')).toContain('grip-vertical');
   expect(sidebar.querySelector('h2')?.textContent).toBe('图层');
 
   dock.open();
