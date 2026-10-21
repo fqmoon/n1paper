@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Link2, Unlink2 } from 'lucide-react';
+import { CircleAlert, Link2, Unlink2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
+import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger } from '@/components/popover/Popover';
 
 import { layerAcceptsStrokes, useLayerActions, type LayerActions } from './use-layer-actions';
 import styles from './toolbar.module.css';
@@ -71,8 +72,21 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
       </Button>
       <div className={styles.layerLinkDivider} aria-hidden="true" />
       <div className={styles.layerScrollArea}>
-        {rows.length > 0 &&
-          <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
+        {rows.length === 0
+          ? <PopoverRoot>
+            <PopoverTrigger
+              render={<Button variant="ghost" size="icon" className={styles.emptyLayerButton} />}
+              aria-label="无可绘制图层"
+              openOnHover
+              closeDelay={150}
+            >
+              <CircleAlert size={20} aria-hidden="true" />
+            </PopoverTrigger>
+            <PopoverContent side="left" sideOffset={12} className={styles.emptyLayerPopover} aria-label="无可绘制图层">
+              <PopoverDescription>没有可以绘制的图层，建议新增图层。</PopoverDescription>
+            </PopoverContent>
+          </PopoverRoot>
+          : <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
             {rows.map(({ layer, number: displayIndex }) => {
               const isActive = layer === activeLayer;
               const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;

@@ -224,6 +224,14 @@
   background: var(--control-neutral-bg);
 }
 
+.layerRail .emptyLayerButton {
+  width: var(--layer-rail-button-size);
+  --button-bg: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.emptyLayerPopover { width: 16rem; }
+
 .layerItem { display: flex; flex: none; }
 .layerRail button.layerButton {
   position: relative;

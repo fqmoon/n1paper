@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: awaiting-human；实现与自动化验证已完成。最终 97 个测试文件、1783 项测试全部通过，SDK/App WebGPU 探查、类型检查与构建均通过。
-- Next: 在移动设备人工确认双指转换、200 ms 提示窗口、占位 ICON 与 Sidebar/Rail 激活反馈；依据反馈调整局部交互或完成验收。
+- Current: awaiting-human；主体实现与既有完整验证已完成。Rail 空状态已按本轮反馈改为警告色 CircleAlert，悬停和点击均可打开公共 Popover；本轮针对性自动化验证通过，详见 Validation。
+- Next: 在移动设备人工确认双指转换、200 ms 提示窗口、CircleAlert 警告色与气泡、Sidebar/Rail 激活反馈；依据反馈调整局部交互或完成验收。
 - Semantic regression: 已通过独立盲重建核对 SDK/App 职责、合法激活状态、输入拦截与视图操作边界，未发现重要语义漂移。
 
 ## Relevant Intent / Gate / Constraints
@@ -174,9 +174,9 @@ Gate：
 
 Status: awaiting-human
 
-Result：Rail 过滤/占位/焦点、Sidebar 激活投影、删除/复制优先级、内置 Shader 声明和零基编号已实现；包括操作前收尾改变声明的守卫在内，相关自动化测试、App 类型检查及生产构建全部通过。
+Result：Rail 过滤/占位/焦点、Sidebar 激活投影、删除/复制优先级、内置 Shader 声明和零基编号已实现；包括操作前收尾改变声明的守卫在内，相关自动化测试、App 类型检查及生产构建全部通过。本轮按用户反馈将 Rail 空白区域改为 CircleAlert 警告按钮，使用现有 warning 背景与前景 token，复用公共 Popover 在悬停或点击时提示“没有可以绘制的图层，建议新增图层。”；新增可显示图层后按钮与气泡一起卸载，相关桌面、键盘及独立触摸验证通过。
 
-Remaining：人工确认占位 ICON、窄屏布局与非笔画层隐藏激活反馈的视觉效果。
+Remaining：人工确认警告图标与气泡、窄屏布局和非笔画层隐藏激活反馈的视觉效果。
 
 Purpose：让图层入口和自动选层正确使用元数据。
 
@@ -251,6 +251,11 @@ Gate：
 实施期验证要求如下；实际执行状态以上方 Progress 和各 Phase 的 Result 为准。
 
 ### 已执行证据
+
+- Rail 空状态反馈补充验证：App 类型检查通过；最终 Rail 与 App WebGPU 共 32 项通过（`tmp/layer-rail-warning-desktop-final.log`），公共 Button / Popover、Settings 和 LayerDock 的 123 项相关用例通过（`tmp/layer-rail-warning-desktop.log`）。首次桌面检查发现新增测试在 Hover 气泡退出动画结束前开始键盘操作，补齐退出生命周期等待后通过；业务未增加焦点补丁。
+- 独立触摸上下文（同一 Windows Playwright provider，`hasTouch: true`）的 6 项针对性用例通过，另 26 项未选中；覆盖空状态、气泡点按开关、窄屏、按压取消及新增，App WebGPU 探查通过。证据：`tmp/layer-rail-warning-touch-final.log`。此前一次 `isMobile: true` 扩展试跑为 30 通过、3 失败：旧桌面 Hover 断言要求触摸环境出现 Hover 底色，另两项 CDP 点按/按压受移动页面缩放影响；最终移除额外页面缩放后，两项触摸用例通过，桌面专属用例已在桌面环境通过。本轮未重跑全套测试，也未进行 iOS/Safari 真机验收；测试服务已清理。
+
+以下为主体实现此前的完整验证证据：
 
 - `npm run typecheck --workspace=n1paper`、`npm run typecheck --workspace=n1paper-app`：通过。
 - `npm run build:debug --workspace=n1paper`、`npm run build --workspace=n1paper-app`：通过；构建含各自既有产物校验。

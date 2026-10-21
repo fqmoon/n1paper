@@ -189,24 +189,84 @@ test('激活层被隐藏时，首个可见层成为唯一 Tab 入口但不自动
   expect(buttons[0].getAttribute('aria-checked')).toBe('true');
 });
 
-test('没有任何使用笔画的图层时隐藏图层切换区域，新增与 Link 仍可用', () => {
+test('没有可显示图层时保留警告入口，新增与 Link 仍可用，新增后移除气泡', async () => {
   const paper = createPaper(2);
   for (const layer of paper.layers.items) layer.setAcceptsStrokes(false);
   const { strip } = createLayerRail(paper);
   expect(strip.querySelector('[role="radiogroup"]')).toBeNull();
-  expect(strip.querySelector('[role="note"]')).toBeNull();
   expect(layerButtons(strip)).toHaveLength(0);
   expect(strip.querySelector('[data-layer-id]')).toBeNull();
+  const warning = strip.querySelector<HTMLButtonElement>('button[aria-label="无可绘制图层"]')!;
+  expectHitTarget(warning);
+  expect(warning.querySelector('.lucide-circle-alert')).not.toBeNull();
   const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
   act(() => link.click());
   expect(paper.viewLinked).toBe(false);
   expect(strip.querySelector('[aria-label="Unlink"]')).not.toBeNull();
   expect(paper.layers.active).toBe(paper.layers.items[0]);
+  act(() => warning.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="popover-content"][data-open]')?.textContent)
+    .toBe('没有可以绘制的图层，建议新增图层。'));
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   act(() => add.click());
   expect(paper.layers.items).toHaveLength(3);
   expect(paper.layers.active.id).toBe('layer-3');
   expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['2']);
+  expect(strip.querySelector('[aria-label="无可绘制图层"]')).toBeNull();
+  expect(document.querySelector('[data-slot="popover-content"]')).toBeNull();
+});
+
+test('无可绘制图层警告支持悬停和键盘打开，气泡在窄屏内可见', async () => {
+  await page.viewport(360, 800);
+  const paper = createPaper(1);
+  paper.layers.items[0].setAcceptsStrokes(false);
+  const { strip } = createLayerRail(paper);
+  const warning = strip.querySelector<HTMLButtonElement>('button[aria-label="无可绘制图层"]')!;
+  const popup = () => document.querySelector<HTMLElement>('[data-slot="popover-content"][data-open]');
+  const beforeMutation = vi.spyOn(paper.layers, 'activate');
+  const bounds = warning.getBoundingClientRect();
+  act(() => {
+    warning.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }));
+    const position = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 };
+    warning.dispatchEvent(new MouseEvent('mouseenter', position));
+    warning.dispatchEvent(new MouseEvent('mousemove', { ...position, bubbles: true }));
+  });
+  await vi.waitFor(() => expect(popup()).not.toBeNull());
+  expectWithinViewport(popup()!);
+  act(() => {
+    warning.dispatchEvent(new MouseEvent('mouseleave', { clientX: 0, clientY: 0, relatedTarget: document.body }));
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, clientY: 0, bubbles: true }));
+  });
+  await vi.waitFor(() => expect(popup()).toBeNull());
+  // Finish the hover popup's exit lifecycle before starting a separate keyboard interaction.
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="popover-content"]')).toBeNull());
+  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!.focus());
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(warning);
+  for (const key of ['{Enter}', '[Space]']) {
+    await act(async () => { await userEvent.keyboard(key); });
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+    await act(async () => { await userEvent.keyboard('{Escape}'); });
+    await vi.waitFor(() => expect(popup()).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(warning));
+  }
+  expect(beforeMutation).not.toHaveBeenCalled();
+});
+
+test('输入能力：无可绘制图层警告可点按开关气泡，关闭后恢复警告底色', async () => {
+  const paper = createPaper(1);
+  paper.layers.items[0].setAcceptsStrokes(false);
+  const { strip } = createLayerRail(paper);
+  const warning = strip.querySelector<HTMLButtonElement>('button[aria-label="无可绘制图层"]')!;
+  await settleFeedback(warning);
+  const before = feedbackColors(warning);
+  await tap(warning);
+  await vi.waitFor(() => expect(warning.getAttribute('aria-expanded')).toBe('true'));
+  expectWithinViewport(document.querySelector<HTMLElement>('[data-slot="popover-content"][data-open]')!);
+  await tap(warning);
+  await vi.waitFor(() => expect(warning.getAttribute('aria-expanded')).toBe('false'));
+  await settleFeedback(warning);
+  if (!hasMouseHover()) expect(feedbackColors(warning)).toEqual(before);
 });
 
 test('过期的入口事件不能激活不使用本层笔画的图层', () => {
