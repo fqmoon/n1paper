@@ -55,6 +55,7 @@
   text-align: left;
   cursor: default;
   outline: none;
+  transition: background-color var(--motion-fast) ease;
 }
 
 .label {
@@ -69,4 +70,12 @@
 .item[data-disabled] { pointer-events: none; opacity: 0.5; }
 .item[data-variant='destructive'] { color: var(--danger-fg); }
 .item[data-variant='destructive']:focus, .item[data-variant='destructive'][data-highlighted] { background: var(--danger-quiet-bg); }
+/* Press feedback is independent of menu focus and pointer hover. */
+.item[data-pressing]:not([data-disabled]) {
+  background-color: color-mix(in srgb, var(--control-quiet-bg) 86%, var(--control-press-shade));
+  transition-duration: 0ms;
+}
+.item[data-variant='destructive'][data-pressing]:not([data-disabled]) {
+  background-color: color-mix(in srgb, var(--danger-quiet-bg) 86%, var(--control-press-shade));
+}
 .item :global(svg) { flex: none; width: var(--menu-icon-size); height: var(--menu-icon-size); pointer-events: none; }

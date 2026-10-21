@@ -55,6 +55,20 @@ Slider 改动的完整回归中，1728 项通过、该用例失败；随后单�
 
 该问题影响测试稳定性，不阻塞 Slider 对齐与文案调整，暂缓修复。后续应等待弹窗实际卸载，再检查入口焦点恢复和 Editor 可操作性，保留原有层级、命中及关闭后的交互断言。
 
+## Android 原生长按中断当前触摸与菜单残留反馈
+
+用户在 Android 手机上观察到：长按菜单项约 1～2 秒后震动，当前这次触摸随后不再响应；抬手后重新点按正常。此前同时反馈菜单项填充色停留，看起来像 Hover 残留。具体设备、浏览器及版本尚未记录，残留背景究竟来自临时按压、焦点还是导航高亮也未通过真机状态确认。该现象不表示抬手后页面仍持续失去触摸能力。
+
+目前更符合原生长按识别后中断当前手势的路径，而不是 App 自己的长按计时器。App 源码没有振动调用；[Chromium 的长按处理](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/input/gesture_manager.cc)会在上下文菜单路径中合成鼠标移动并处理焦点，[Android 层](https://github.com/chromium/chromium/blob/main/content/public/android/java/src/org/chromium/content/browser/GestureListenerManagerImpl.java)会对已处理的长按执行系统震动反馈。这支持调查方向，但不是对该手机实际事件顺序、浏览器实现或系统菜单是否出现的确认。
+
+[公共菜单项](../../packages/app/src/components/menu/DropdownMenu.tsx)已在松手、取消、移出、捕获丢失、失焦及禁用时清除临时按压状态；[菜单样式](../../packages/app/src/components/menu/DropdownMenu.module.css)仍会为焦点和 `data-highlighted` 绘制独立填充，没有直接用 `:hover` 绘制菜单项背景。当前 Base UI 的菜单导航会响应鼠标移动及焦点，并在触摸指针离开时跳过导航高亮清理。因此原生长按建立焦点／高亮、随后取消触摸的情况下，临时按压即使已清除，视觉填充仍可能保留；也需排查结束事件未送达造成临时按压滞留的分支，不能仅凭颜色外观定因。
+
+已用 Windows Chrome 155 的独立移动端触摸环境验证普通项与危险项，确认无 Hover、粗指针输入。10 个手势场景覆盖短按、按住 900ms／1800ms、长按后取消，以及 Chrome 手势合成的 1200ms 长按；均未复现持续填充色。两轮实际浏览器 session 的 WebGPU 能力检查通过。测试没有产生 `contextmenu`，没有验证到 Android 原生长按分支；模拟未复现不能视为真机问题已排除。已有按压测试允许保留原语的焦点填充，也不能替代这个场景的验收。
+
+按用户决定暂缓处理：当前没有设备可继续验证，且已确认抬手后新触摸恢复正常。后续有设备时，应先记录设备与浏览器版本，并抓取震动前后 `contextmenu`、指针松手／取消／移出／捕获丢失及焦点事件，关联菜单项的临时按压、焦点、导航高亮和实际背景色，确认系统接管点与残留色来源。原生取消当前手势本身可能是平台行为，应区分需要接受的手势终止与需要清理的界面残留，不预设必须恢复同一次触摸。
+
+若后续修复，需验证原生长按结束或取消后不会遗留临时按压、不会误执行菜单动作，抬手后新触摸继续可用，并保留正常点击、滚动及键盘导航所需的焦点反馈。不以全局禁止滚动、提前提交动作或隐藏所有焦点／高亮作为替代。
+
 ## 局部清理候选
 
 - [TemplateLibraryView](../../packages/app/src/template-library/template-library.tsx)的 `onError` 在当前生产消费者中没有接入，可结合实际消费者评估该扩展点。

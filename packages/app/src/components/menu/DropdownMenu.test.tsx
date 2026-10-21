@@ -5,10 +5,12 @@ import { UploadIcon } from 'lucide-react';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 
 import '../../style.css';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './DropdownMenu';
+import { endTouch, settleFeedback, startTouch } from '@/test-support/input-feedback.helpers';
+import { PaperListItemMenu } from '@/paper-list-panel/paper-list-item-menu';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,7 +21,7 @@ async function renderMenu(children: ReactNode, triggerWidth = 32) {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  act(() => root!.render(
+  await act(async () => root!.render(
     <DropdownMenu open modal={false}>
       <DropdownMenuTrigger style={{ width: triggerWidth }}>⋯</DropdownMenuTrigger>
       <DropdownMenuContent aria-label="测试菜单" style={{ transition: 'none' }}>
@@ -29,7 +31,9 @@ async function renderMenu(children: ReactNode, triggerWidth = 32) {
   ));
   await document.fonts.ready;
   await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
-  return document.querySelector<HTMLElement>('[role="menu"]')!;
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  await vi.waitFor(() => expect(getComputedStyle(menu.parentElement!).opacity).toBe('1'));
+  return menu;
 }
 
 function expectSingleTextLine(element: HTMLElement) {
@@ -51,6 +55,118 @@ afterEach(async () => {
   host?.remove();
   host = undefined;
   await page.viewport(800, 600);
+});
+
+test.each(['default', 'destructive'] as const)('%s 菜单项触摸按住立即反馈，取消和松手后恢复且只在点击时执行', async variant => {
+  const clicked = vi.fn();
+  const menu = await renderMenu(<DropdownMenuItem variant={variant} closeOnClick={false} onClick={clicked}>操作</DropdownMenuItem>);
+  const item = menu.querySelector<HTMLElement>('[role="menuitem"]')!;
+  await settleFeedback(item);
+  const idle = getComputedStyle(item).backgroundColor;
+  const textColor = getComputedStyle(item).color;
+  for (const cancel of [true, false]) {
+    await startTouch(item);
+    const held = getComputedStyle(item).backgroundColor;
+    try {
+      expect(held).not.toBe(idle);
+      expect(getComputedStyle(item).color).toBe(textColor);
+      expect(parseFloat(getComputedStyle(item).transitionDuration)).toBe(0);
+      expect(clicked).not.toHaveBeenCalled();
+    } finally { await endTouch(cancel); }
+    await settleFeedback(item);
+    expect(item.hasAttribute('data-pressing')).toBe(false);
+    if (cancel) expect(getComputedStyle(item).backgroundColor).toBe(idle);
+    // A completed click may retain Base UI's focus/highlight; only the press shade must clear.
+    else expect(getComputedStyle(item).backgroundColor).not.toBe(held);
+    expect(clicked).toHaveBeenCalledTimes(cancel ? 0 : 1);
+  }
+});
+
+test('禁用菜单项没有触摸按下反馈，也不触发动作', async () => {
+  const clicked = vi.fn();
+  const menu = await renderMenu(<DropdownMenuItem disabled onClick={clicked}>不可用操作</DropdownMenuItem>);
+  const item = menu.querySelector<HTMLElement>('[role="menuitem"]')!;
+  await settleFeedback(item);
+  const idle = getComputedStyle(item).backgroundColor;
+  await startTouch(item);
+  try { expect(getComputedStyle(item).backgroundColor).toBe(idle); }
+  finally { await endTouch(); }
+  await settleFeedback(item);
+  expect(getComputedStyle(item).backgroundColor).toBe(idle);
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+test('菜单触摸滚动会清除按下反馈，不执行菜单动作', async () => {
+  const clicked = vi.fn();
+  const menu = await renderMenu(Array.from({ length: 20 }, (_, index) => (
+    <DropdownMenuItem key={index} onClick={clicked}>操作 {index}</DropdownMenuItem>
+  )));
+  menu.style.maxHeight = '120px';
+  const item = menu.querySelectorAll<HTMLElement>('[role="menuitem"]')[2];
+  await settleFeedback(item);
+  const idle = getComputedStyle(item).backgroundColor;
+  const rect = item.getBoundingClientRect();
+  await startTouch(item);
+  try {
+    expect(getComputedStyle(item).backgroundColor).not.toBe(idle);
+    await act(async () => {
+      for (const offset of [30, 60]) {
+        await cdp().send('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 - offset }],
+        });
+      }
+    });
+    await vi.waitFor(() => expect(menu.scrollTop).toBeGreaterThan(0));
+    await settleFeedback(item);
+    expect(getComputedStyle(item).backgroundColor).toBe(idle);
+    expect(clicked).not.toHaveBeenCalled();
+  } finally { await endTouch(); }
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+test('菜单保留键盘导航、高亮和 Enter/Space 激活', async () => {
+  const clicked = vi.fn();
+  const menu = await renderMenu(<>
+    <DropdownMenuItem closeOnClick={false}>首项</DropdownMenuItem>
+    <DropdownMenuItem closeOnClick={false} onClick={clicked}>目标操作</DropdownMenuItem>
+  </>);
+  const [first, target] = menu.querySelectorAll<HTMLElement>('[role="menuitem"]');
+  act(() => first.focus());
+  await userEvent.keyboard('[ArrowDown]');
+  expect(document.activeElement).toBe(target);
+  expect(target.hasAttribute('data-highlighted')).toBe(true);
+  await settleFeedback(target);
+  expect(getComputedStyle(target).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  await userEvent.keyboard('[Enter]');
+  await userEvent.keyboard('[Space]');
+  expect(clicked).toHaveBeenCalledTimes(2);
+});
+
+test('Paper 菜单的普通与删除操作共用触摸反馈，取消不会执行动作', async () => {
+  const action = vi.fn();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<PaperListItemMenu paperName="测试文稿" open onOpenChange={action}
+    onRename={action} onDuplicate={action} onMoveToTop={action} onExport={action} onDelete={action} />));
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  await vi.waitFor(() => expect(getComputedStyle(menu.parentElement!).opacity).toBe('1'));
+  await settleFeedback(menu);
+  const items = menu.querySelectorAll<HTMLElement>('[role="menuitem"]');
+  for (const item of [items[0], items[items.length - 1]]) {
+    await settleFeedback(item);
+    const idle = getComputedStyle(item).backgroundColor;
+    await startTouch(item);
+    try {
+      expect(getComputedStyle(item).backgroundColor).not.toBe(idle);
+      expect(action).not.toHaveBeenCalled();
+    } finally { await endTouch(true); }
+    await settleFeedback(item);
+    expect(getComputedStyle(item).backgroundColor).toBe(idle);
+  }
+  expect(action).not.toHaveBeenCalled();
+  await act(async () => { await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 }); });
 });
 
 test.each([800, 180])('菜单项在 %ipx 视口下保持单行，长文字显示省略号且图标完整', async (viewportWidth) => {

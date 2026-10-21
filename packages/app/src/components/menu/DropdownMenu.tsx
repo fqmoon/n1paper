@@ -3,7 +3,7 @@
 
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import clsx from 'clsx';
-import { Children } from 'react';
+import { Children, useEffect, useState } from 'react';
 
 import styles from './DropdownMenu.module.css';
 import { useOverlayStackLayer } from '@/components/overlay/OverlayStack';
@@ -49,13 +49,55 @@ function DropdownMenuPositionedContent({
   );
 }
 
-function DropdownMenuItem({ className, variant = 'default', children, ...props }: MenuPrimitive.Item.Props & { variant?: 'default' | 'destructive' }) {
+function DropdownMenuItem({
+  className, variant = 'default', children, disabled = false,
+  onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave,
+  onLostPointerCapture, onBlur, ...props
+}: MenuPrimitive.Item.Props & { variant?: 'default' | 'destructive' }) {
+  // Observe presses without changing Base UI activation or native touch scrolling.
+  const [pressing, setPressing] = useState(false);
+  useEffect(() => { if (disabled) setPressing(false); }, [disabled]);
+
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       data-variant={variant}
+      data-pressing={pressing && !disabled ? '' : undefined}
       className={clsx(styles.item, className)}
       {...props}
+      disabled={disabled}
+      onPointerDown={(event) => {
+        if (!disabled && event.isPrimary && event.button === 0) setPressing(true);
+        onPointerDown?.(event);
+      }}
+      onPointerMove={(event) => {
+        if (pressing && event.isPrimary) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX >= rect.right
+            || event.clientY < rect.top || event.clientY >= rect.bottom) setPressing(false);
+        }
+        onPointerMove?.(event);
+      }}
+      onPointerUp={(event) => {
+        if (event.isPrimary) setPressing(false);
+        onPointerUp?.(event);
+      }}
+      onPointerCancel={(event) => {
+        if (event.isPrimary) setPressing(false);
+        onPointerCancel?.(event);
+      }}
+      onPointerLeave={(event) => {
+        if (event.isPrimary) setPressing(false);
+        onPointerLeave?.(event);
+      }}
+      onLostPointerCapture={(event) => {
+        setPressing(false);
+        onLostPointerCapture?.(event);
+      }}
+      onBlur={(event) => {
+        setPressing(false);
+        onBlur?.(event);
+      }}
     >
       {Children.map(children, (child) => typeof child === 'string' || typeof child === 'number'
         ? <span className={styles.label}>{child}</span>
