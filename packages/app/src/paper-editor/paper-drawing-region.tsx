@@ -8,6 +8,7 @@ import type { PaperCanvasController } from '../paper-editor/paper-canvas';
 import type { LayerStripLayer } from '../toolbar/contracts';
 import { LayerDock } from './layer-dock';
 import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
+import type { DrawingBlockedListener } from '../input/drawing-feedback';
 
 interface PaperDrawingRegionProps {
   canvas: HTMLCanvasElement | null;
@@ -23,12 +24,13 @@ interface PaperDrawingRegionProps {
   onEditShader(layer: LayerStripLayer): void;
   onOpenTemplateLibrary(layer: LayerStripLayer): void;
   onLayerError?(message: string): void;
+  onDrawingBlocked?: DrawingBlockedListener;
 }
 
 /** Owns the drawing surface and the Layer Dock for the current Paper. */
 export const PaperDrawingRegion = memo(function PaperDrawingRegion({
   canvas, onCanvasReady, paper, paperLoadState, deviceLost, inputRef,
-  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError,
+  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError, onDrawingBlocked,
 }: PaperDrawingRegionProps) {
   const endActiveStroke = () => inputRef.current?.endActiveStroke();
   return <>
@@ -40,6 +42,7 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       positionWindowMs={positionWindowMs}
       speedWindowMs={speedWindowMs}
       canInteract={canInteract}
+      onDrawingBlocked={onDrawingBlocked}
     />
     {paperLoadState === 'ready' && !deviceLost && paper && <LayerDock
       canvas={canvas}

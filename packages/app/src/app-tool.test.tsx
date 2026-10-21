@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
     getShaderApiVersion: vi.fn(() => 3 as const),
     getShaderSource: vi.fn(() => 'shader'),
     setShaderSource: vi.fn(async () => undefined),
+    getShaderMetadata: vi.fn(() => ({ acceptStrokes: true })),
     getParameterDefinitions: vi.fn(() => parameterDefinitions),
     getParameterValues: vi.fn(() => parameterValues),
     setParameter: vi.fn(),

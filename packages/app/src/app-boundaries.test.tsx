@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
     getShaderApiVersion: () => 3 as const,
     getShaderSource: () => 'test shader',
     setShaderSource: vi.fn(async () => undefined),
+    getShaderMetadata: () => ({ acceptStrokes: true }),
     getParameterDefinitions: () => parameterDefinitions,
     getParameterValues: () => parameterValues,
     setParameter: vi.fn(),
@@ -323,7 +324,7 @@ test('repeated tool and Rail clicks stay local and do not create panels', async 
   const sidebar = document.querySelector('#sidebar');
   const draw = document.querySelector('[aria-label="画笔"]');
   const erase = document.querySelector('[aria-label="橡皮擦"]');
-  const layer = document.querySelector('[aria-label="图层 1"]');
+  const layer = document.querySelector('[aria-label="图层 0"]');
   await clickButton(draw);
   await clickButton(erase);
   const rendersAfterSelection = mocks.counters.canvasRenders;
@@ -347,7 +348,7 @@ test('repeated tool and Rail clicks stay local and do not create panels', async 
 test('Sidebar clear uses its explicit non-active PaperLayer entry', async () => {
   await renderReadyApp();
   await openLayerSidebar();
-  await clickButton(document.querySelector('[aria-label="清空图层 2"]'));
+  await clickButton(document.querySelector('[aria-label="清空图层 1"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"][data-open]')).not.toBeNull());
   await clickButton(document.querySelector('[data-slot="alert-dialog-action"]'));
   expect(mocks.layers[1].clear).toHaveBeenCalledOnce();
@@ -359,7 +360,7 @@ test.each([false, true])('Template library restores Sidebar origin focus or Dock
   // Exercise the real dialog while skipping its WASM preview session.
   await renderReadyApp((props) => <ShaderTemplateLibraryDialog {...props} wasmUrl={undefined} />);
   await openLayerSidebar();
-  const origin = document.querySelector<HTMLButtonElement>('[aria-label="打开图层 2 模板库"]')!;
+  const origin = document.querySelector<HTMLButtonElement>('[aria-label="打开图层 1 模板库"]')!;
   await clickAsUser(origin);
   const librarySelector = '[role="dialog"][aria-label="模板库"]';
   await vi.waitFor(() => expect(document.querySelector(librarySelector)).not.toBeNull());
@@ -378,7 +379,7 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
   await openLayerSidebar();
   const baseline = { ...mocks.counters };
   const listCalls = mocks.workspace.listPapers.mock.calls.length;
-  await clickButton(document.querySelector('[aria-label="编辑图层 2 Shader"]'));
+  await clickButton(document.querySelector('[aria-label="编辑图层 1 Shader"]'));
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
   const input = document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
   await act(async () => {
@@ -401,7 +402,7 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
 test.each([false, true])('clean Shader Editor restores Sidebar origin focus or Dock fallback when the origin is removed: %s', async (removeOrigin) => {
   await renderReadyApp();
   await openLayerSidebar();
-  const origin = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 2 Shader"]')!;
+  const origin = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 1 Shader"]')!;
   await clickAsUser(origin);
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
   if (removeOrigin) await clickButton(document.querySelector('[aria-label="关闭图层侧栏"]'));

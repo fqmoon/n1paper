@@ -29,10 +29,14 @@ export type {
   BrushMaterial,
   BrushMaterialDefinitionUpdate,
 } from './brush-material.js';
-export { SHADER_API_VERSION, scanShaderParameters } from './shader-abi.js';
+export {
+  SHADER_API_VERSION,
+  scanShaderParameters,
+} from './shader-abi.js';
 export type {
   ShaderCompilationDiagnostic,
   ShaderDiagnostic,
+  ShaderMetadata,
   ShaderParameters,
   ShaderParameterScan,
   ShaderParamDefinition,

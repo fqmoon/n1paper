@@ -3,8 +3,17 @@
 
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
+/**
+ * The read-only Shader metadata the Layer entry points need. The declaration
+ * lives in the Shader source, so it is never a user-editable Layer setting.
+ */
+export interface LayerShaderMetadata {
+  readonly acceptStrokes: boolean;
+}
+
 /** Material capabilities shared by drawing tools; no view owns the target. */
 export interface LayerBrushMaterial {
+  getShaderMetadata(): LayerShaderMetadata;
   getParameterDefinitions(): readonly ShaderParamDefinition[];
   getParameterValues(): Readonly<Record<string, ShaderParamValue>>;
   setParameter(name: string, value: ShaderParamValue): void;

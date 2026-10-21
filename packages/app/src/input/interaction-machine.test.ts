@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { InteractionMachine } from './interaction-machine';
 
 const first = {
@@ -24,8 +24,10 @@ beforeEach(() => {
   strokeOutput = [];
   strokeSnapshots = [];
   eraserWidth = 0.003;
+  const metadata = { acceptStrokes: true };
+  const material = { getShaderMetadata: () => metadata };
   paper = {
-    layers: { active: { enabled: true } }, viewLinked: true,
+    layers: { active: { enabled: true, getBrushMaterial: () => material } }, viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
     updateActiveStrokeRange: vi.fn((start: number, points: any[]) => {
       strokeOutput.splice(start, points.length, ...points);
@@ -37,6 +39,8 @@ beforeEach(() => {
   };
   machine = new InteractionMachine({ getPositionWindowMs: () => 0, paper, setCursor: vi.fn(), getEraserWidth: () => eraserWidth });
 });
+
+afterEach(() => machine.reset());
 
 test('draw and erase share a stroke lifecycle while pan does not start a stroke', () => {
   machine.pointerDown([first], 'draw');

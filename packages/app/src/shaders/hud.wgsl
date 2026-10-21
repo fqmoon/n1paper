@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper params
+n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
 n1_param_pointer bool true control=switch
 n1_param_pointer_radius f32 20 min=8 max=100

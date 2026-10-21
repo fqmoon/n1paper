@@ -7,7 +7,7 @@ import { Brush } from './brush.ts';
 import { WebGPURenderer } from './webgpu-renderer.ts';
 import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
 import { decodeLayerFile, encodeLayerFile } from './paper-file/layer-file.ts';
-import { SHADER_API_VERSION, scanShaderParameters, ShaderCompilationError } from './shader-abi.ts';
+import { COMPATIBLE_SHADER_API_VERSION, SHADER_API_VERSION, scanShaderParameters, ShaderCompilationError } from './shader-abi.ts';
 
 let device;
 let mockWasmModule;
@@ -909,7 +909,7 @@ test.each([
     } finally { source.destroy(); target.destroy(); }
 });
 
-test.each([SHADER_API_VERSION, SHADER_API_VERSION - 1])('Layer 拒绝 Shader API v%s 的 Material v3 并保留旧状态', async (shaderApiVersion) => {
+test.each([SHADER_API_VERSION, SHADER_API_VERSION - 1, COMPATIBLE_SHADER_API_VERSION])('Layer 拒绝 Shader API v%s 的 Material v3 并保留旧状态', async (shaderApiVersion) => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     layer.viewer.left = 7;
     const oldContext = layer._wasmCtx;
@@ -964,7 +964,7 @@ test('Material v4 with mismatched Shader API preserves source but falls back wit
     } finally { source.destroy(); target.destroy(); }
 });
 
-test('Material v4 with Shader API v13 compiles and restores non-default parameter values', async () => {
+test.each([COMPATIBLE_SHADER_API_VERSION, SHADER_API_VERSION - 1])('Material v4 with compatible Shader API v%s compiles and restores non-default parameter values', async (compatibleShaderApiVersion) => {
     const shaderSource = `/* @n1paper params
 n1_param_gain f32 0.25 min=0 max=1
 n1_param_ink color #000000FF
@@ -978,7 +978,7 @@ n1_param_ink color #000000FF
     await source.getBrushMaterial().setShaderSource(shaderSource);
     const container = decodeContainer(source.exportLayerFile());
     const descriptor = decodeJsonPayload(container.payloads[0]);
-    descriptor.brushMaterial.shaderApiVersion = SHADER_API_VERSION - 1;
+    descriptor.brushMaterial.shaderApiVersion = compatibleShaderApiVersion;
     descriptor.brushMaterial.shaderSource = shaderSource;
     descriptor.brushMaterial.parameterValues = { n1_param_gain: 0.75, n1_param_ink: '#123456FF' };
     const file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
@@ -988,13 +988,14 @@ n1_param_ink color #000000FF
         const result = await target.importLayerFile(file);
         expect(result.shaderVersionWarning).toBeNull();
         expect(Object.isFrozen(result)).toBe(true);
-        // The v13 source is compiled against the current runtime, not the default pipeline.
-        expect(pipelineFactory).toHaveBeenCalledWith(shaderSource, SHADER_API_VERSION - 1);
+        // The older compatible source is compiled against the current runtime, not the default pipeline.
+        expect(pipelineFactory).toHaveBeenCalledWith(shaderSource, compatibleShaderApiVersion);
         const material = target.getBrushMaterial();
         expect(material.getShaderApiVersion()).toBe(SHADER_API_VERSION);
         expect(material.getShaderSource()).toBe(shaderSource);
         expect(material.isUsingFallbackPipeline()).toBe(false);
         expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
         expect(material.getParameterDefinitions()).toHaveLength(2);
         expect(material.getParameterValues()).toEqual({ n1_param_gain: 0.75, n1_param_ink: '#123456FF' });
         expect(target._strokePipeline).not.toBe(realRenderer.sdfPipeline);
@@ -1004,6 +1005,52 @@ n1_param_ink color #000000FF
         expect(exported.shaderSource).toBe(shaderSource);
         expect(exported.parameterValues).toEqual({ n1_param_gain: 0.75, n1_param_ink: '#123456FF' });
     } finally { pipelineFactory.mockRestore(); source.destroy(); target.destroy(); }
+});
+
+test('声明不使用本层笔画的 Layer 仍可写入、擦除并随 LAYER 文件往返', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const exports = mockWasmModule.instance.exports;
+    const addPoint = vi.spyOn(exports, 'sd_add_point');
+    const eraseMark = vi.spyOn(exports, 'sd_erase_mark');
+    const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+    try {
+        expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true });
+        await layer.getBrushMaterial().setShaderSource(declared);
+        expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
+        expect(layer.getBrushMaterial().getParameterDefinitions()).toEqual([]);
+        expect(layer.getBrushMaterial().getParameterValues()).toEqual({});
+
+        // The SDK does not interpret the declaration: writing and erasing stay legal.
+        expect(() => {
+            layer.strokeStart(0.5, 0.5, 0.004);
+            layer.strokeDrawing(0.6, 0.6, 0.004);
+            layer.strokeEnd();
+        }).not.toThrow();
+        expect(addPoint.mock.calls.slice(0, 2)).toEqual([
+            [layer._wasmDrawingCtx, 0.5, 0.5, 0.004],
+            [layer._wasmDrawingCtx, 0.6, 0.6, 0.004],
+        ]);
+        expect(() => layer.eraseStrokes(0.5, 0.5, 0.02)).not.toThrow();
+        expect(eraseMark).toHaveBeenCalled();
+        layer.eraseEnd();
+
+        // The source stays the only persisted form of the declaration.
+        const file = layer.exportLayerFile();
+        const descriptor = decodeJsonPayload(decodeContainer(file).payloads[0]);
+        expect(descriptor.brushMaterial.shaderSource).toBe(declared);
+        expect(descriptor.brushMaterial).not.toHaveProperty('metadata');
+        expect(descriptor.brushMaterial).not.toHaveProperty('acceptStrokes');
+        const imported = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+        try {
+            await imported.importLayerFile(file);
+            expect(imported.getBrushMaterial().getShaderSource()).toBe(declared);
+            expect(imported.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
+        } finally { imported.destroy(); }
+    } finally {
+        addPoint.mockRestore();
+        eraseMark.mockRestore();
+        layer.destroy();
+    }
 });
 
 test('旧 Shader API 文件不按当前 ABI 重编译，保留源码并进入 fallback', async () => {

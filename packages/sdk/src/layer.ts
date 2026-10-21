@@ -528,9 +528,9 @@ export class Layer {
             // candidate Layer with the default pipeline. Other import failures remain
             // transactional and only tear down these candidates.
             const materialShaderApiVersion = this._brushMaterial.getShaderApiVersion();
-            // Sources declared for the current ABI or its compatible predecessor compose against
-            // the same runtime and keep their parameter schema. Older schemas remain diagnostic
-            // source and use fallback rendering.
+            // Sources declared for the current ABI or any still compatible earlier version compose
+            // against the same runtime and keep their parameter schema. Older schemas remain
+            // diagnostic source and use fallback rendering.
             const schemaCompatible = isCompatibleShaderApiVersion(shaderApiVersion);
             const preparedPipeline = schemaCompatible
                 ? await this._prepareStrokePipeline(shaderSource, shaderApiVersion)

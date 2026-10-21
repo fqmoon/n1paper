@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v14）
+# Shader 编写指南（API v15）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -340,6 +340,39 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 动画暂停、帧率为 0、页面不可见或文稿无法渲染时，动画时间停止推进。恢复后从冻结位置继续，不补算停止期间；新建或成功加载文稿后从 0 开始。动画时间不随文稿文件保存。Pointer 变化仍会在暂停或帧率为 0 时触发普通重绘，详见前面的“读取 Pointer 输入”。
 
 `n1_real_time()` 以相同的低/高位格式返回 Unix epoch 微秒时间，实际精度为毫秒，并随系统时钟调整。需要周期效果时应先对整数时间取模，避免把巨大的 epoch 值直接转换为 `f32` 而丢失短周期变化。真实时间独立于动画暂停，但 Shader 仍只在渲染时执行，不能靠真实时间函数触发刷新。
+
+## 声明是否使用本层笔画
+
+Shader 可以在参数块中声明当前效果是否使用本层笔画，让书写界面知道该图层是否适合作为书写目标：
+
+```wgsl
+/* @n1paper params
+n1_layer_accept_strokes bool false
+*/
+```
+
+声明缺省为 `true`，绘制笔画的 Shader 可以完全省略。`false` 表示当前效果不使用本层笔画，例如纸张、背景、标尺或 HUD 这类图像效果。使用这项标识的书写界面可据此隐藏该层的书写入口，并在用户尝试书写时提示并阻止笔画输入。
+
+这条声明只是描述当前效果的元数据，不改变 Shader 的绘制结果：同一份源码加不加声明，渲染完全相同。它也不会删除或修改该图层已有的笔画，图层的顺序、启用状态、参数和 Shader 编辑都不受影响。
+
+声明只接受 `bool true` 或 `bool false`，不接受 `control`、`min`、`max` 等属性。它不生成同名读取函数，也不占用自定义参数名额。参数块仍然只有一份，需要和其他声明写在同一个块里；重复声明、缺失默认值、非法类型或属性按普通参数诊断规则报告行号和原因。
+
+下面的完整示例绘制一层固定纸张底色，不读取任何笔画数据，因此声明 `false`：
+
+```wgsl
+/* @n1paper params
+n1_layer_accept_strokes bool false
+*/
+
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let uv = position.xy / n1_resolution();
+    let paper = mix(vec3f(0.97, 0.96, 0.92), vec3f(0.90, 0.88, 0.82), uv.y);
+    return vec4f(paper, 1.0);
+}
+```
+
+如果效果需要读取本层笔画（`n1_stroke_count()`、`n1_stroke()` 等），保持缺省的 `true`。即使声明为 `false`，这些函数仍然可以读取该层的笔画；这项声明不限制笔画访问。Shader 作者应让声明与效果一致，以便书写界面正确选择书写目标。
 
 ## API 速查
 

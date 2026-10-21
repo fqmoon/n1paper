@@ -6,6 +6,7 @@ import type { N1PointerState, ToolType } from 'n1paper';
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
 import { PointerTracker, type PointerSample } from './pointer-tracker';
+import type { DrawingBlockedListener } from './drawing-feedback';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerenter', 'pointerleave', 'gotpointercapture', 'lostpointercapture'] as const;
 
@@ -20,6 +21,11 @@ export interface PointerPaper {
   clearPointerState(): void;
 }
 
+interface InputEvents {
+  addEventListener(type: 'contentchange' | 'viewchange', listener: () => void): void;
+  removeEventListener(type: 'contentchange' | 'viewchange', listener: () => void): void;
+}
+
 export class CanvasInput {
   private readonly _canvas: HTMLCanvasElement;
   private readonly _windowTarget: Window;
@@ -29,6 +35,8 @@ export class CanvasInput {
   private readonly _pointerPaper: PointerPaper;
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
+  private readonly _paper: InputPaper & PointerPaper & InputEvents;
+  private readonly _refreshDrawingPolicy = () => this._machine.refreshDrawingPolicy();
   private readonly _listeners: {
     pointerdown: (event: PointerEvent) => void;
     pointermove: (event: PointerEvent) => void;
@@ -53,11 +61,12 @@ export class CanvasInput {
     getEraserWidth,
     getSpeedWindowMs,
     getPositionWindowMs,
+    onDrawingBlocked,
     windowTarget = window,
     documentTarget = document,
   }: {
     canvas: HTMLCanvasElement;
-    paper: InputPaper & PointerPaper;
+    paper: InputPaper & PointerPaper & InputEvents;
     getActiveTool: () => ToolType;
     /** Final world-space eraser radius, sampled at gesture start. */
     getEraserWidth: () => number;
@@ -65,6 +74,7 @@ export class CanvasInput {
     getSpeedWindowMs?: () => number;
     /** Independent position window, sampled at draw stroke start. */
     getPositionWindowMs?: () => number;
+    onDrawingBlocked?: DrawingBlockedListener;
     windowTarget?: Window;
     documentTarget?: Document;
   }) {
@@ -74,8 +84,11 @@ export class CanvasInput {
     this._pointers = new Map();
     this._pointerTracker = new PointerTracker();
     this._pointerPaper = paper;
+    this._paper = paper;
     this._getActiveTool = getActiveTool;
-    this._machine = new InteractionMachine({ paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._machine = new InteractionMachine({ paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    paper.addEventListener('contentchange', this._refreshDrawingPolicy);
+    paper.addEventListener('viewchange', this._refreshDrawingPolicy);
 
     this._listeners = {
       pointerdown: (event) => this._onPointerDown(event),
@@ -334,6 +347,8 @@ export class CanvasInput {
   }
 
   destroy() {
+    this._paper.removeEventListener('contentchange', this._refreshDrawingPolicy);
+    this._paper.removeEventListener('viewchange', this._refreshDrawingPolicy);
     this._reset();
     for (const type of POINTER_EVENTS) {
       this._canvas.removeEventListener(type, this._listeners[type]);

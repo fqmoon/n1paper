@@ -8,6 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ToolType } from 'n1paper';
 
 import { PaperCanvas, type PaperCanvasController } from './paper-canvas';
+import type { DrawingBlockedListener } from '../input/drawing-feedback';
 import '../style.css';
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     getEraserWidth(): number;
     getSpeedWindowMs(): number;
     getPositionWindowMs(): number;
+    onDrawingBlocked: DrawingBlockedListener;
     endActiveStroke: ReturnType<typeof vi.fn>;
     refreshPointer: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
@@ -27,8 +29,8 @@ vi.mock('../input/canvas-input', () => ({
     endActiveStroke = vi.fn();
     refreshPointer = vi.fn();
     destroy = vi.fn();
-    constructor({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs }: { getActiveTool(): ToolType; getEraserWidth(): number; getSpeedWindowMs(): number; getPositionWindowMs(): number }) {
-      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, endActiveStroke: this.endActiveStroke, refreshPointer: this.refreshPointer, destroy: this.destroy });
+    constructor({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked }: { getActiveTool(): ToolType; getEraserWidth(): number; getSpeedWindowMs(): number; getPositionWindowMs(): number; onDrawingBlocked: DrawingBlockedListener }) {
+      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked, endActiveStroke: this.endActiveStroke, refreshPointer: this.refreshPointer, destroy: this.destroy });
     }
   },
 }));
@@ -133,8 +135,11 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
+  const blockedFeedback = vi.fn();
+  let onDrawingBlocked: DrawingBlockedListener = vi.fn();
   const render = (activeTool: ToolType, available = true, eraserWidth = 3, speedWindowMs = 20, positionWindowMs = 20) => (
     <PaperCanvas
+      onDrawingBlocked={onDrawingBlocked}
       ref={controller}
       paper={available ? paper : undefined}
       resolutionScale={1}
@@ -152,7 +157,10 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   expect(initialInput.getEraserWidth()).toBe(0.003);
   expect(initialInput.getSpeedWindowMs()).toBe(20);
   expect(initialInput.getPositionWindowMs()).toBe(20);
+  onDrawingBlocked = blockedFeedback;
   act(() => root!.render(render('erase', true, 12, 30, 0)));
+  initialInput.onDrawingBlocked({ reason: 'layer-disabled' });
+  expect(blockedFeedback).toHaveBeenCalledExactlyOnceWith({ reason: 'layer-disabled' });
   expect(initialInput.getActiveTool()).toBe('erase');
   expect(initialInput.getEraserWidth()).toBe(0.012);
   expect(initialInput.getSpeedWindowMs()).toBe(30);

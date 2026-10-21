@@ -3,7 +3,7 @@
 
 import defaultWgslSource from './stroke.wgsl?raw';
 import { scanShaderParameters, SHADER_API_VERSION } from './shader-abi.js';
-import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters, ShaderParamDefinition, ShaderParamValue } from './shader-abi.js';
+import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderMetadata, ShaderParameters, ShaderParamDefinition, ShaderParamValue } from './shader-abi.js';
 
 export interface BrushMaterialDefinitionUpdate {
     shaderSource?: string;
@@ -15,6 +15,8 @@ export interface BrushMaterial {
     getVersion(): 4;
     getShaderApiVersion(): typeof SHADER_API_VERSION;
     getShaderSource(): string;
+    /** Source metadata of the applied source; it never affects SDK stroke input or rendering. */
+    getShaderMetadata(): ShaderMetadata;
     getParameterDefinitions(): readonly ShaderParamDefinition[];
     getParameterValues(): Readonly<Record<string, ShaderParamValue>>;
     setParameter(name: string, value: ShaderParamValue): void;
@@ -57,6 +59,7 @@ interface BrushMaterialState {
     version: 4;
     shaderApiVersion: typeof SHADER_API_VERSION;
     shaderSource: string;
+    metadata: ShaderMetadata;
     shaderCompilationDiagnostics: readonly ShaderCompilationDiagnostic[];
     parameters: ShaderParameters;
     warnings: readonly ShaderDiagnostic[];
@@ -108,6 +111,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
         version: MATERIAL_VERSION,
         shaderApiVersion: SHADER_API_VERSION,
         shaderSource: DEFAULT_WGSL_SOURCE,
+        metadata: scanShaderParameters(DEFAULT_WGSL_SOURCE).metadata,
         shaderCompilationDiagnostics: Object.freeze([]),
         parameters: DEFAULT_SHADER_PARAMETERS,
         warnings: Object.freeze([]),
@@ -121,6 +125,7 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     getVersion(): 4 { this._owner.assertAlive(); return this._state.version; }
     getShaderApiVersion(): typeof SHADER_API_VERSION { this._owner.assertAlive(); return this._state.shaderApiVersion; }
     getShaderSource(): string { this._owner.assertAlive(); return this._state.shaderSource; }
+    getShaderMetadata(): ShaderMetadata { this._owner.assertAlive(); return this._state.metadata; }
     getParameterDefinitions(): readonly ShaderParamDefinition[] { this._owner.assertAlive(); return this._state.definitions; }
     getParameterValues(): Readonly<Record<string, ShaderParamValue>> { this._owner.assertAlive(); return this._state.parameterValues; }
     setParameter(name: string, value: ShaderParamValue): void {
@@ -149,6 +154,9 @@ class RuntimeBrushMaterial implements BrushMaterial, RuntimeBrushMaterialInterna
     ): void {
         const scanned = scanShaderParameters(source);
         this._state.shaderSource = source;
+        // Metadata describes the applied declaration itself rather than the fallback pipeline, so a
+        // recoverable compile failure keeps the declared value and a rejected block keeps the default.
+        this._state.metadata = scanned.metadata;
         const hasUsableShader = diagnostics.length === 0 && scanned.diagnostics.length === 0;
         this._state.definitions = hasUsableShader ? definitions ?? scanned.definitions : Object.freeze([]);
         // Fallback uniforms are internal rendering state, not editable parameters

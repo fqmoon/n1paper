@@ -102,3 +102,47 @@ test('真实 CanvasInput → SDK → 多层 GPU：暂停下 Hover、接触、res
     canvas.remove();
   }
 });
+
+test('真实 SDK 非笔画层：App 拦截写入和擦除，保留 Pointer 与 Unlink 双指缩放', async () => {
+  const canvas = document.createElement('canvas');
+  canvas.style.width = '200px'; canvas.style.height = '100px';
+  document.body.append(canvas);
+  const captured = new Set();
+  canvas.setPointerCapture = (id) => { captured.add(id); };
+  canvas.hasPointerCapture = (id) => captured.has(id);
+  canvas.releasePointerCapture = (id) => { captured.delete(id); };
+  let paper; let input;
+  try {
+    paper = await N1Paper.create({ canvas, wasmUrl, layers: [{ shaderSource: `/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\n${BASE}` }] });
+    paper.setViewLinked(false);
+    paper.animation.pause();
+    let tool = 'draw';
+    const feedback = vi.fn();
+    input = new CanvasInput({ canvas, paper, getActiveTool: () => tool, getEraserWidth: () => 0.01, onDrawingBlocked: feedback });
+    const initial = paper.exportPaperFile();
+    const strokeEvents = [];
+    paper.addEventListener('contentchange', (event) => strokeEvents.push(event.source));
+    const send = (type, pointerId = 1, x = 20) => {
+      const bounds = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: 'touch', clientX: bounds.left + x, clientY: bounds.top + 20, buttons: type === 'pointerup' ? 0 : 1 }));
+    };
+    for (const selected of ['draw', 'erase']) {
+      tool = selected;
+      send('pointerdown'); send('pointermove', 1, 40); send('pointerup');
+    }
+    expect(paper.isStrokeActive).toBe(false);
+    expect(paper.exportPaperFile()).toEqual(initial);
+    expect(strokeEvents).toEqual([]);
+    expect(feedback).toHaveBeenCalledWith({ reason: 'shader-does-not-accept-strokes' });
+    feedback.mockClear();
+    const zoomBefore = paper.getView().zoom;
+    send('pointerdown'); send('pointerdown', 2, 60); send('pointermove', 2, 100);
+    send('pointerup', 2, 100); send('pointerup');
+    expect(paper.getView().zoom).toBeGreaterThan(zoomBefore);
+    expect(paper.isStrokeActive).toBe(false);
+    expect(feedback.mock.calls.every(([value]) => value === null)).toBe(true);
+    expect(strokeEvents).toEqual([]);
+  } finally {
+    input?.destroy(); paper?.destroy(); canvas.remove();
+  }
+});

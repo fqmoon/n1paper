@@ -11,6 +11,30 @@ interface LayerSnapshot {
   active: LayerStripLayer;
   layers: readonly LayerStripLayer[];
   enabled: readonly boolean[];
+  acceptStrokes: readonly boolean[];
+}
+
+/**
+ * Reads the stroke usage declared by the Layer's Shader source. An unreadable
+ * Material keeps the Layer drawable instead of hiding its entry point.
+ */
+export function layerAcceptsStrokes(layer: LayerStripLayer): boolean {
+  try {
+    return layer.getBrushMaterial().getShaderMetadata().acceptStrokes;
+  } catch {
+    return true;
+  }
+}
+
+/** The nearest Layer after `from`, then before it, whose Shader uses its own strokes. */
+function findStrokeLayer(items: readonly LayerStripLayer[], from: number): LayerStripLayer | undefined {
+  for (let index = from; index < items.length; index += 1) {
+    if (layerAcceptsStrokes(items[index])) return items[index];
+  }
+  for (let index = Math.min(from - 1, items.length - 1); index >= 0; index -= 1) {
+    if (layerAcceptsStrokes(items[index])) return items[index];
+  }
+  return undefined;
 }
 
 /** Shared by both containers; the Dock keeps pending operations alive across a container switch. */
@@ -42,13 +66,15 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
     const layers = paper.layers.items;
     const active = paper.layers.active;
     const previous = snapshotRef.current;
+    const acceptStrokes = layers.map(layerAcceptsStrokes);
     // Import/replacement can reuse ids; identity determines whether a menu target is still valid.
     if (previous && previous.paper === paper && previous.active === active
       && previous.viewLinked === paper.viewLinked && previous.layers.length === layers.length
-      && layers.every((layer, index) => previous.layers[index] === layer && previous.enabled[index] === layer.enabled)) {
+      && layers.every((layer, index) => previous.layers[index] === layer && previous.enabled[index] === layer.enabled
+        && previous.acceptStrokes[index] === acceptStrokes[index])) {
       return previous;
     }
-    const next: LayerSnapshot = { paper, active, viewLinked: paper.viewLinked, layers, enabled: layers.map((layer) => layer.enabled) };
+    const next: LayerSnapshot = { paper, active, viewLinked: paper.viewLinked, layers, enabled: layers.map((layer) => layer.enabled), acceptStrokes };
     snapshotRef.current = next;
     return next;
   }, [paper]);
@@ -77,11 +103,26 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
     }
   };
 
+  // Automatic selection only prefers Layers whose Shader uses their strokes; the
+  // SDK result stays untouched when no such Layer exists.
+  const selectStrokeLayer = (from: number) => {
+    const candidate = findStrokeLayer(paper.layers.items, from);
+    if (candidate) paper.layers.activate(candidate);
+  };
+
   return {
     paper, duplicating: duplicatingLayer !== null, duplicatingLayer, error: onError ? '' : error, isCurrent,
     clearError() { setError(''); },
     activate(layer: LayerStripLayer) {
-      return layer !== paper.layers.active && run(() => paper.layers.activate(layer), layer);
+      // A Layer whose Shader ignores strokes has no activation entry point; stale
+      // controls must not activate it. Programmatic SDK activation stays valid.
+      if (layer === paper.layers.active || !layerAcceptsStrokes(layer)) return false;
+      let activated = false;
+      return run(() => {
+        if (layer === paper.layers.active || !layerAcceptsStrokes(layer)) return;
+        paper.layers.activate(layer);
+        activated = true;
+      }, layer) && activated;
     },
     toggleLinked() { return run(() => paper.setViewLinked(!paper.viewLinked)); },
     toggleEnabled(layer: LayerStripLayer) { return run(() => layer.setEnabled(!layer.enabled), layer); },
@@ -102,7 +143,15 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
     clear(layer: LayerStripLayer) { return run(() => { layer.clear(); }, layer); },
     remove(layer: LayerStripLayer) {
       if (paper.layers.items.length <= 1) return false;
-      return run(() => { if (paper.layers.items.length > 1) paper.layers.remove(layer); }, layer);
+      return run(() => {
+        if (paper.layers.items.length <= 1) return;
+        const index = paper.layers.items.indexOf(layer);
+        const wasActive = paper.layers.active === layer;
+        paper.layers.remove(layer);
+        // Deleting the active Layer prefers its successor, then its predecessor,
+        // and keeps the SDK's own fallback when every Layer ignores strokes.
+        if (wasActive) selectStrokeLayer(index);
+      }, layer);
     },
     async duplicate(layer: LayerStripLayer) {
       if (!isCurrent(layer) || duplicateRef.current) return null;
@@ -113,8 +162,20 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
       try {
         onBeforeLayerMutation?.();
         if (!isCurrent(layer)) return null;
+        const activeBefore = paper.layers.active;
+        const sourceAcceptsStrokes = layerAcceptsStrokes(layer);
         const copy = await paper.layers.duplicate(layer);
-        return isCurrent(layer) && duplicateRef.current === operation ? copy : null;
+        if (!isCurrent(layer) || duplicateRef.current !== operation) return null;
+        if (!sourceAcceptsStrokes) {
+          // A copied Layer that ignores strokes would leave no drawing target, so
+          // restore the previous one when it still qualifies, else the nearest.
+          if (paper.layers.items.includes(activeBefore) && activeBefore !== copy && layerAcceptsStrokes(activeBefore)) {
+            paper.layers.activate(activeBefore);
+          } else {
+            selectStrokeLayer(paper.layers.items.indexOf(copy) + 1);
+          }
+        }
+        return copy;
       } catch (caught) {
         if (isCurrent(layer) && duplicateRef.current === operation) reportError(caught);
         return null;

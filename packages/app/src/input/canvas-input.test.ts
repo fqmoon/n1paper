@@ -48,8 +48,14 @@ beforeEach(() => {
   canvas.hasPointerCapture = vi.fn((id: number) => captured.has(id));
   canvas.releasePointerCapture = vi.fn((id: number) => captured.delete(id));
   strokeOutput = [];
+  const events = new EventTarget();
+  const metadata = { acceptStrokes: true };
+  const material = { getShaderMetadata: () => metadata };
   paper = {
-    layers: { active: { enabled: true } },
+    layers: { active: { enabled: true, getBrushMaterial: () => material } },
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
     viewLinked: true,
     activeBrush: { baseWidth: 0.01 },
     beginStroke: vi.fn((point: any) => { strokeOutput = [point]; }),

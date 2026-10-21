@@ -7,6 +7,7 @@ import type { ToolType } from 'n1paper';
 import { CanvasInput } from '../input/canvas-input';
 import { DEFAULT_POSITION_WINDOW_MS } from '../input/position-hindsight-filter';
 import { DEFAULT_SPEED_WINDOW_MS } from '../input/viewport-speed-estimator';
+import type { DrawingBlockedListener } from '../input/drawing-feedback';
 
 export interface PaperCanvasController {
   endActiveStroke(): void;
@@ -21,22 +22,25 @@ interface PaperCanvasProps {
   eraserWidth: number;
   speedWindowMs?: number;
   positionWindowMs?: number;
+  onDrawingBlocked?: DrawingBlockedListener;
 }
 
-export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, speedWindowMs = DEFAULT_SPEED_WINDOW_MS, positionWindowMs = DEFAULT_POSITION_WINDOW_MS }, ref) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, speedWindowMs = DEFAULT_SPEED_WINDOW_MS, positionWindowMs = DEFAULT_POSITION_WINDOW_MS, onDrawingBlocked }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<CanvasInput | null>(null);
   const activeToolRef = useRef(activeTool);
   const eraserWidthRef = useRef(eraserWidth);
   const positionWindowMsRef = useRef(positionWindowMs);
   const speedWindowMsRef = useRef(speedWindowMs);
+  const drawingBlockedRef = useRef(onDrawingBlocked);
 
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
     eraserWidthRef.current = eraserWidth;
     speedWindowMsRef.current = speedWindowMs;
     positionWindowMsRef.current = positionWindowMs;
-  }, [activeTool, eraserWidth, speedWindowMs, positionWindowMs]);
+    drawingBlockedRef.current = onDrawingBlocked;
+  }, [activeTool, eraserWidth, speedWindowMs, positionWindowMs, onDrawingBlocked]);
 
   useImperativeHandle(ref, () => ({
     endActiveStroke: () => inputRef.current?.endActiveStroke(),
@@ -56,6 +60,7 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
       getEraserWidth: () => eraserWidthRef.current / 1000,
       getSpeedWindowMs: () => speedWindowMsRef.current,
       getPositionWindowMs: () => positionWindowMsRef.current,
+      onDrawingBlocked: (feedback) => drawingBlockedRef.current?.(feedback),
     });
     inputRef.current = input;
     return () => {

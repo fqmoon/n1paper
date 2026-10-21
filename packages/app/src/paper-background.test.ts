@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { scanShaderParameters } from 'n1paper';
+import { DEFAULT_WGSL_SOURCE, scanShaderParameters } from 'n1paper';
 import {
   newPaperOptions,
   PAPER_BACKGROUND_SHADER_SOURCE,
@@ -24,6 +24,8 @@ test('新 Paper 描述为网格背景、默认笔刷和顶层 HUD，并选中笔
 test('网格纸只声明颜色、细分数和默认关闭的无级开关', () => {
   const scanned = scanShaderParameters(PAPER_BACKGROUND_SHADER_SOURCE);
   expect(scanned.diagnostics).toEqual([]);
+  // The stroke declaration is metadata, not a custom parameter definition.
+  expect(scanned.metadata.acceptStrokes).toBe(false);
   expect(scanned.definitions).toHaveLength(3);
   expect(scanned.definitions[0]).toMatchObject({
     name: 'n1_param_color',
@@ -45,6 +47,15 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     defaultValue: false,
     control: 'switch',
   });
+});
+
+test('新建 Paper 的 HUD 层同样不使用本层笔画，普通笔刷源码缺省为使用笔画', () => {
+  const hud = scanShaderParameters(PAPER_HUD_SHADER_SOURCE);
+  expect(hud.diagnostics).toEqual([]);
+  expect(hud.metadata.acceptStrokes).toBe(false);
+  expect(hud.definitions).toHaveLength(3);
+  // Existing user Shaders without the declaration keep the drawing Layer default.
+  expect(scanShaderParameters(DEFAULT_WGSL_SOURCE).metadata.acceptStrokes).toBe(true);
 });
 
 test('每次返回独立的描述，调用方修改不会影响下一次新建', () => {

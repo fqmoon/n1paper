@@ -7,13 +7,15 @@ import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_AP
 const block = (body) => `/* @n1paper params\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v14 and built-in defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(14);
+test('API v15 and built-in defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(15);
     expect(COMPATIBLE_SHADER_API_VERSION).toBe(13);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:14;runtime:14;source');
-    expect(shaderPipelineKey('source', COMPATIBLE_SHADER_API_VERSION)).toBe('shader-api:13;runtime:14;source');
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:15;runtime:15;source');
+    expect(shaderPipelineKey('source', COMPATIBLE_SHADER_API_VERSION)).toBe('shader-api:13;runtime:15;source');
+    expect(shaderPipelineKey('source', COMPATIBLE_SHADER_API_VERSION + 1)).toBe('shader-api:14;runtime:15;source');
     const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
     expect(scanShaderParameters('').parameters).toEqual(defaults);
+    expect(scanShaderParameters('').metadata).toEqual({ acceptStrokes: true });
     for (const source of [
         block('n1_animation_continuous bool true\nn1_animation_layer_switch_time f32 0.3'),
         block('n1_animation_layer_switch_time f32 3e-1\nn1_animation_continuous bool true').replaceAll('\n', '\r\n'),
@@ -22,6 +24,7 @@ test('API v14 and built-in defaults use canonical f32 values', () => {
         expect(result.diagnostics).toEqual([]);
         expect(result.warnings).toEqual([]);
         expect(result.definitions).toEqual([]);
+        expect(result.metadata).toEqual({ acceptStrokes: true });
         expect(result.parameters).toEqual({ ...defaults, n1_animation_continuous: true, n1_animation_layer_switch_time: Math.fround(0.3) });
         expect(Object.isFrozen(result.parameters)).toBe(true);
     }
@@ -52,12 +55,54 @@ test('n1_animation_pointer is a built-in bool dependency without controls or def
     expect(composed).toContain('fn n1_pointer() -> N1Pointer');
 });
 
-test('compatible v13 source composes against the v14 runtime and exposes the pointer ABI', () => {
-    for (const version of [SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION]) expect(isCompatibleShaderApiVersion(version)).toBe(true);
-    for (const version of [0, 1, 2, 7, 10, 12, 15, 99]) expect(isCompatibleShaderApiVersion(version)).toBe(false);
+test('n1_layer_accept_strokes publishes metadata without definitions, values or accessors', () => {
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    expect(scan('n1_animation_pointer bool true').metadata).toEqual({ acceptStrokes: true });
+
+    const omitted = scan('n1_layer_accept_strokes bool false');
+    expect(omitted.diagnostics).toEqual([]);
+    expect(omitted.warnings).toEqual([]);
+    expect(omitted.metadata).toEqual({ acceptStrokes: false });
+    expect(Object.isFrozen(omitted.metadata)).toBe(true);
+    // Metadata stays out of the animation parameters, custom definitions and rendered controls.
+    expect(omitted.parameters).toEqual(defaults);
+    expect(omitted.definitions).toEqual([]);
+    expect(scan('n1_layer_accept_strokes bool true').metadata).toEqual({ acceptStrokes: true });
+
+    // A custom parameter still takes the first slot when the declaration comes first.
+    const mixed = scan('n1_layer_accept_strokes bool false\nn1_param_x f32 1 min=0 max=1');
+    expect(mixed.diagnostics).toEqual([]);
+    expect(mixed.metadata).toEqual({ acceptStrokes: false });
+    expect(mixed.definitions).toMatchObject([{ name: 'n1_param_x' }]);
+    const composed = composeShaderModule(block('n1_layer_accept_strokes bool false\nn1_param_x f32 1 min=0 max=1'), SHADER_API_VERSION).source;
+    expect(composed).not.toContain('fn n1_layer_accept_strokes()');
+    expect(composed).toContain('fn n1_param_x() -> f32 { return bitcast<f32>(n1_internal_parameters.values[0].x); }');
+
+    for (const declaration of [
+        'n1_layer_accept_strokes', 'n1_layer_accept_strokes bool', 'n1_layer_accept_strokes 1',
+        'n1_layer_accept_strokes bool 1', 'n1_layer_accept_strokes bool TRUE',
+        'n1_layer_accept_strokes f32 false', 'n1_layer_accept_strokes int false',
+        'n1_layer_accept_strokes bool false control=switch', 'n1_layer_accept_strokes bool false min=0 max=1',
+    ]) expect(scan(declaration).diagnostics, declaration).toMatchObject([{ line: 2, column: 1 }]);
+
+    // An unreliable declaration set keeps the documented default instead of a partial value.
+    const duplicated = scan('n1_layer_accept_strokes bool false\nn1_layer_accept_strokes bool false');
+    expect(duplicated.diagnostics).toMatchObject([{ line: 3 }]);
+    expect(duplicated.metadata).toEqual({ acceptStrokes: true });
+    const broken = scan('n1_layer_accept_strokes bool false\nn1_param_x f32 1');
+    expect(broken.diagnostics).toHaveLength(1);
+    expect(broken.metadata).toEqual({ acceptStrokes: true });
+    expect(scanShaderParameters(block('n1_layer_accept_strokes bool false') + '\n' + block('')).metadata)
+        .toEqual({ acceptStrokes: true });
+});
+
+test('compatible v13 and v14 source composes against the v15 runtime and exposes the pointer ABI', () => {
+    for (const version of [COMPATIBLE_SHADER_API_VERSION, SHADER_API_VERSION - 1, SHADER_API_VERSION]) expect(isCompatibleShaderApiVersion(version)).toBe(true);
+    for (const version of [0, 1, 2, 7, 10, 12, 16, 99, 13.5, Number.NaN]) expect(isCompatibleShaderApiVersion(version)).toBe(false);
     expect(() => composeShaderModule('invalid body', COMPATIBLE_SHADER_API_VERSION)).not.toThrow();
+    expect(() => composeShaderModule('invalid body', SHADER_API_VERSION - 1)).not.toThrow();
     expect(() => composeShaderModule('invalid body', 12)).toThrow('Unsupported Shader API version: 12');
-    expect(() => composeShaderModule('invalid body', 15)).toThrow('Unsupported Shader API version: 15');
+    expect(() => composeShaderModule('invalid body', 16)).toThrow('Unsupported Shader API version: 16');
 
     const composed = composeShaderModule('@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_pointer().position.xyxy; }', COMPATIBLE_SHADER_API_VERSION);
     expect(composed.source).toContain('struct N1Pointer');
@@ -71,7 +116,7 @@ test('compatible v13 source composes against the v14 runtime and exposes the poi
     expect(composed.source.indexOf('struct N1Pointer')).toBeLessThan(composed.source.indexOf('@fragment fn n1_fragment_main'));
 });
 
-test('v14 runtime exposes the CSS display size next to the render resolution', () => {
+test('v15 runtime exposes the CSS display size next to the render resolution', () => {
     const composed = composeShaderModule(
         '@fragment fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {\n'
         + '    return vec4f(n1_css_resolution() / n1_resolution(), 0.0, 1.0);\n}',

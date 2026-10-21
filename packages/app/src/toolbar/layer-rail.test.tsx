@@ -16,26 +16,56 @@ import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors,
 
 let reactRoot: Root | undefined;
 
-type FakePaper = LayerStripPaper & { replaceLayers(ids: string[], activeId?: string): void };
+type FakePaper = Omit<LayerStripPaper, 'layers'> & {
+  readonly layers: Omit<LayerStripPaper['layers'], 'items' | 'active'> & {
+    readonly items: readonly FakeLayer[];
+    readonly active: FakeLayer;
+  };
+  replaceLayers(ids: string[], activeId?: string): void;
+};
+
+interface FakeLayer extends LayerStripLayer {
+  isEnabled: boolean;
+  isAcceptingStrokes: boolean;
+  /** `silent` leaves the rendered UI stale to exercise guarded activation. */
+  setAcceptsStrokes(acceptStrokes: boolean, silent?: boolean): void;
+}
 
 function createPaper(count = 2): FakePaper {
-  let layers: LayerStripLayer[] = [];
-  let active!: LayerStripLayer;
+  let layers: FakeLayer[] = [];
+  let active!: FakeLayer;
   let viewLinked = true;
   let nextId = count + 1;
   const listeners = new Map<'contentchange' | 'viewchange', Set<() => void>>();
   const emit = (type: 'contentchange' | 'viewchange') => listeners.get(type)?.forEach((listener) => listener());
-  const makeLayer = (id: string): LayerStripLayer & { isEnabled: boolean } => ({
-    id,
-    isEnabled: true,
-    get enabled() { return this.isEnabled; },
-    setEnabled(enabled) { this.isEnabled = enabled; emit('contentchange'); },
-    clear: vi.fn(() => false),
-    getBrushMaterial() { return { getParameterDefinitions: () => [], getParameterValues: () => ({}), setParameter() {} }; },
-  });
+  const makeLayer = (id: string): FakeLayer => {
+    const layer: FakeLayer = {
+      id,
+      isEnabled: true,
+      isAcceptingStrokes: true,
+      get enabled() { return layer.isEnabled; },
+      setEnabled(enabled) { layer.isEnabled = enabled; emit('contentchange'); },
+      clear: vi.fn(() => false),
+      getBrushMaterial() {
+        return {
+          getShaderMetadata: () => ({ acceptStrokes: layer.isAcceptingStrokes }),
+          getParameterDefinitions: () => [],
+          getParameterValues: () => ({}),
+          setParameter() {},
+        };
+      },
+      setAcceptsStrokes(acceptStrokes, silent = false) {
+        layer.isAcceptingStrokes = acceptStrokes;
+        if (!silent) emit('contentchange');
+      },
+    };
+    return layer;
+  };
   layers = Array.from({ length: count }, (_, index) => makeLayer(`layer-${index + 1}`));
   active = layers[0];
-  const requireCurrent = (layer: LayerStripLayer) => { if (!layers.includes(layer)) throw new RangeError('Invalid layer'); };
+  function requireCurrent(layer: LayerStripLayer): asserts layer is FakeLayer {
+    if (!layers.some((candidate) => candidate === layer)) throw new RangeError('Invalid layer');
+  }
   const paper: FakePaper = {
     get viewLinked() { return viewLinked; },
     setViewLinked(linked) { if (viewLinked === linked) return; viewLinked = linked; emit('viewchange'); },
@@ -114,10 +144,89 @@ test('updates from SDK changes and PAPER loads without a local layer copy', () =
   const paper = createPaper(1);
   const { strip } = createLayerRail(paper);
   act(() => paper.replaceLayers(['bottom', 'middle', 'top'], 'top'));
-  expect(Array.from(strip.querySelectorAll<HTMLElement>('[data-layer-id] button[aria-label^="图层 "]')).map((button) => button.textContent)).toEqual(['1', '2', '3']);
+  expect(Array.from(strip.querySelectorAll<HTMLElement>('[data-layer-id] button[aria-label^="图层 "]')).map((button) => button.textContent)).toEqual(['0', '1', '2']);
   expect(layerButtons(strip).map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
   expect(layerButtons(strip)[2].querySelector('svg')).toBeNull();
-  expect(layerButtons(strip)[2].querySelector('[class*="layerIndex"]')?.textContent).toBe('3');
+  expect(layerButtons(strip)[2].querySelector('[class*="layerIndex"]')?.textContent).toBe('2');
+});
+
+test('隐藏不使用本层笔画的图层，剩余序号仍取完整集合的零基索引', () => {
+  const paper = createPaper(3);
+  paper.layers.items[1].setAcceptsStrokes(false);
+  const { strip } = createLayerRail(paper);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '2']);
+  expect(strip.querySelectorAll('[data-layer-id]')).toHaveLength(2);
+  expect(strip.querySelector('button[aria-label="图层 1"]')).toBeNull();
+});
+
+test('仅 Shader 元数据变化就更新 Rail 入口，不依赖激活层或参数变化', () => {
+  const paper = createPaper(2);
+  const { strip } = createLayerRail(paper);
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '1']);
+  act(() => paper.layers.items[0].setAcceptsStrokes(false));
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['1']);
+  act(() => paper.layers.items[0].setAcceptsStrokes(true));
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['0', '1']);
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+});
+
+test('激活层被隐藏时，首个可见层成为唯一 Tab 入口但不自动激活', async () => {
+  const paper = createPaper(3);
+  paper.layers.items[0].setAcceptsStrokes(false);
+  paper.layers.items[1].setAcceptsStrokes(false);
+  const { strip } = createLayerRail(paper);
+  const buttons = layerButtons(strip);
+  expect(buttons.map((button) => button.textContent)).toEqual(['2']);
+  expect(buttons[0].getAttribute('aria-checked')).toBe('false');
+  expect(buttons[0].tabIndex).toBe(0);
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  link.focus();
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(buttons[0]);
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  await act(async () => { await userEvent.keyboard('[Space]'); });
+  expect(paper.layers.active).toBe(paper.layers.items[2]);
+  expect(buttons[0].getAttribute('aria-checked')).toBe('true');
+});
+
+test('没有任何使用笔画的图层时隐藏图层切换区域，新增与 Link 仍可用', () => {
+  const paper = createPaper(2);
+  for (const layer of paper.layers.items) layer.setAcceptsStrokes(false);
+  const { strip } = createLayerRail(paper);
+  expect(strip.querySelector('[role="radiogroup"]')).toBeNull();
+  expect(strip.querySelector('[role="note"]')).toBeNull();
+  expect(layerButtons(strip)).toHaveLength(0);
+  expect(strip.querySelector('[data-layer-id]')).toBeNull();
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  act(() => link.click());
+  expect(paper.viewLinked).toBe(false);
+  expect(strip.querySelector('[aria-label="Unlink"]')).not.toBeNull();
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+  const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+  act(() => add.click());
+  expect(paper.layers.items).toHaveLength(3);
+  expect(paper.layers.active.id).toBe('layer-3');
+  expect(layerButtons(strip).map((button) => button.textContent)).toEqual(['2']);
+});
+
+test('过期的入口事件不能激活不使用本层笔画的图层', () => {
+  const paper = createPaper(2);
+  const { strip } = createLayerRail(paper);
+  const buttons = layerButtons(strip);
+  // The Shader changed after this render; the stale entry is still mounted.
+  paper.layers.items[1].setAcceptsStrokes(false, true);
+  act(() => buttons[1].click());
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
+});
+
+test('操作前收尾改变 Shader 声明时，重新检查目标是否接受笔画', () => {
+  const paper = createPaper(2);
+  const target = paper.layers.items[1];
+  const { strip } = createLayerRail(paper, () => target.setAcceptsStrokes(false));
+  const activate = vi.spyOn(paper.layers, 'activate');
+  act(() => layerButtons(strip)[1].click());
+  expect(activate).not.toHaveBeenCalled();
+  expect(paper.layers.active).toBe(paper.layers.items[0]);
 });
 
 test('keeps Link outside the vertical scroll area and reflects SDK link changes', () => {
@@ -255,7 +364,7 @@ test.each([
   expect(button.className.includes('layerDisabled')).toBe(!enabled);
   expect(button.disabled).toBe(false);
   expect(button.hasAttribute('aria-disabled')).toBe(false);
-  expect(index.textContent).toBe('2');
+  expect(index.textContent).toBe('1');
   expect(getComputedStyle(index).textDecorationLine).toBe('none');
   const strike = getComputedStyle(button, '::after');
   if (enabled) {
@@ -338,7 +447,7 @@ test('activates inactive layers once, preserves button nodes, and never opens a 
   const activate = vi.spyOn(paper.layers, 'activate');
   const { strip } = createLayerRail(paper, before);
   const buttons = layerButtons(strip);
-  expect(buttons.map((button) => button.textContent)).toEqual(['1', '2', '3']);
+  expect(buttons.map((button) => button.textContent)).toEqual(['0', '1', '2']);
   act(() => buttons[0].click());
   expect(activate).not.toHaveBeenCalled();
   expect(before).not.toHaveBeenCalled();
@@ -437,9 +546,9 @@ test('hover and focus preserve selection and active styling, while external acti
   const { strip, paper } = createLayerRail();
   const buttons = layerButtons(strip);
   const activeBackground = getComputedStyle(buttons[0]).backgroundColor;
-  await page.getByRole('radio', { name: '图层 1', exact: true }).hover();
+  await page.getByRole('radio', { name: '图层 0', exact: true }).hover();
   expect(getComputedStyle(buttons[0]).backgroundColor).toBe(activeBackground);
-  await page.getByRole('radio', { name: '图层 2', exact: true }).hover();
+  await page.getByRole('radio', { name: '图层 1', exact: true }).hover();
   // Allow the short background transition to settle before comparing Hover to Active.
   await expect.poll(() => getComputedStyle(buttons[1]).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
   expect(getComputedStyle(buttons[1]).backgroundColor).not.toBe(activeBackground);

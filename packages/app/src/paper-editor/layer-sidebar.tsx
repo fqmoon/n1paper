@@ -21,6 +21,8 @@ interface MaterialSnapshot {
   readonly material: LayerBrushMaterial | null;
   readonly definitions: readonly ShaderParamDefinition[];
   readonly values: Readonly<Record<string, ShaderParamValue>>;
+  /** Whether the committed Shader source uses this Layer's own strokes. */
+  readonly acceptStrokes: boolean;
   readonly revision: number;
 }
 
@@ -29,6 +31,8 @@ const UNAVAILABLE_MATERIAL: MaterialSnapshot = Object.freeze({
   material: null,
   definitions: Object.freeze([]) as readonly ShaderParamDefinition[],
   values: Object.freeze({}) as Readonly<Record<string, ShaderParamValue>>,
+  // An unreadable Material must not hide the Section's activation entry point.
+  acceptStrokes: true,
   revision: 0,
 });
 
@@ -38,8 +42,9 @@ function describeError(error: unknown): string {
 
 /**
  * Reads one Layer's Material independently of activation. The snapshot keeps
- * its identity until the Material, its definition list or its values change, so
- * the shared parameter panel only re-renders on real changes.
+ * its identity until the Material, its definition list, its values or its
+ * Shader metadata change, so the shared parameter panel only re-renders on real
+ * changes.
  */
 function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): MaterialSnapshot {
   const subscribe = useCallback((notify: () => void) => {
@@ -55,11 +60,13 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
     let material: LayerBrushMaterial;
     let definitions: readonly ShaderParamDefinition[];
     let values: Readonly<Record<string, ShaderParamValue>>;
+    let acceptStrokes: boolean;
     try {
       if (!paper.layers.items.includes(layer)) return UNAVAILABLE_MATERIAL;
       material = layer.getBrushMaterial();
       definitions = material.getParameterDefinitions();
       values = material.getParameterValues();
+      acceptStrokes = material.getShaderMetadata().acceptStrokes;
     } catch {
       return UNAVAILABLE_MATERIAL;
     }
@@ -67,12 +74,15 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
     if (previous
       && previous.material === material
       && previous.definitions === definitions
-      && previous.values === values) return previous;
+      && previous.values === values
+      && previous.acceptStrokes === acceptStrokes) return previous;
     const sameTarget = previous !== null && previous.material === material && previous.definitions === definitions;
     const next: MaterialSnapshot = {
       material,
       definitions,
       values,
+      acceptStrokes,
+      // A metadata-only change must not remount the parameter controls.
       revision: (previous?.revision ?? 0) + (sameTarget ? 0 : 1),
     };
     snapshotRef.current = next;
@@ -100,8 +110,9 @@ function revealLayerSection(section: HTMLElement | null) {
 interface LayerSectionProps {
   paper: LayerStripPaper;
   layer: LayerStripLayer;
-  /** One-based display number, matching the Layer Rail. */
+  /** Zero-based display number from the complete Layer collection, matching the Layer Rail. */
   number: number;
+  /** The Layer the SDK currently activates, whether or not its Shader uses strokes. */
   active: boolean;
   enabled: boolean;
   collapsed: boolean;
@@ -123,7 +134,7 @@ export function LayerSection({
   paper, layer, number, active, enabled, collapsed, actions, revealOwnerRef,
   canInteract, onActivate, onToggleCollapsed, onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSectionProps) {
-  const { material, definitions, values, revision } = useLayerMaterial(paper, layer);
+  const { material, definitions, values, acceptStrokes, revision } = useLayerMaterial(paper, layer);
   const [error, setError] = useState('');
   const label = `图层 ${number}${enabled ? '' : '（已禁用）'}`;
   const index = paper.layers.items.indexOf(layer);
@@ -135,6 +146,9 @@ export function LayerSection({
   const revealOnExpandRef = useRef(false);
   const previousPositionRef = useRef<{ layer: LayerStripLayer; active: boolean; index: number } | null>(null);
   const activeLayer = paper.layers.active;
+  // A Layer whose Shader ignores strokes can still be the SDK active Layer, but
+  // the Sidebar shows no activation state or reveal for it.
+  const shownActive = active && acceptStrokes;
   const confirmationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [confirmation, setConfirmation] = useState<{ paper: LayerStripPaper; layer: LayerStripLayer; action: 'clear' | 'delete' } | null>(null);
   const confirmationValid = confirmation !== null && confirmation.paper === paper
@@ -143,9 +157,9 @@ export function LayerSection({
 
   useLayoutEffect(() => {
     const previous = previousPositionRef.current;
-    previousPositionRef.current = { layer, active, index };
+    previousPositionRef.current = { layer, active: shownActive, index };
     const reveal = (!collapsed && revealOnExpandRef.current)
-      || (active && (!previous || previous.layer !== layer || !previous.active || previous.index !== index));
+      || (shownActive && (!previous || previous.layer !== layer || !previous.active || previous.index !== index));
     revealOnExpandRef.current = false;
     const panel = panelRef.current;
     if (collapsed && panel?.contains(document.activeElement)) toggleRef.current?.focus({ preventScroll: true });
@@ -161,7 +175,7 @@ export function LayerSection({
     };
     panel?.addEventListener('transitionend', onTransitionEnd);
     return () => panel?.removeEventListener('transitionend', onTransitionEnd);
-  }, [active, activeLayer, collapsed, index, layer, revealOwnerRef]);
+  }, [active, activeLayer, collapsed, index, layer, revealOwnerRef, shownActive]);
 
   useEffect(() => {
     if (confirmation && !confirmationValid) setConfirmation(null);
@@ -214,8 +228,10 @@ export function LayerSection({
     revealOwnerRef.current = null;
     revealOnExpandRef.current = open;
     onToggleCollapsed();
-  }} className="layer-section" data-layer-id={layer.id} data-active={String(active)} data-disabled={String(!enabled)} role="group" aria-label={label}>
-    <LayerActivationRail label={label} active={active} disabled={pending} onActivate={onActivate} />
+  }} className="layer-section" data-layer-id={layer.id} data-active={String(shownActive)} data-disabled={String(!enabled)} role="group" aria-label={label}>
+    {acceptStrokes
+      ? <LayerActivationRail label={label} active={active} disabled={pending} onActivate={onActivate} />
+      : <div className="layer-section-rail-placeholder" aria-hidden="true" />}
     <div className="layer-section-card">
       <ListItemRow
         className="layer-section-header"
@@ -353,8 +369,9 @@ export function LayerSidebar({
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
-  // Keep display order and numbering consistent with the Layer Rail.
-  const rows = layers.map((layer, index) => ({ layer, number: index + 1 }));
+  // Keep display order and numbering consistent with the Layer Rail: the
+  // number is the zero-based index in the complete Layer collection.
+  const rows = layers.map((layer, index) => ({ layer, number: index }));
   const allCollapsed = rows.every((row) => collapsedLayerIds.has(row.layer.id));
   const toggleAllLabel = allCollapsed ? '全部展开' : '全部折叠';
 

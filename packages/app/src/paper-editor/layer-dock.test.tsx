@@ -29,6 +29,8 @@ const definitions: readonly ShaderParamDefinition[] = [
 interface FakeMaterial {
   values: Readonly<Record<string, ShaderParamValue>>;
   writes: Array<[string, ShaderParamValue]>;
+  acceptStrokes: boolean;
+  getShaderMetadata(): { readonly acceptStrokes: boolean };
   getParameterDefinitions(): readonly ShaderParamDefinition[];
   getParameterValues(): Readonly<Record<string, ShaderParamValue>>;
   setParameter(name: string, value: ShaderParamValue): void;
@@ -36,6 +38,8 @@ interface FakeMaterial {
 
 interface FakeLayer extends LayerStripLayer {
   material: FakeMaterial;
+  /** Mirrors a committed Shader source that does or does not use this Layer's strokes. */
+  setAcceptsStrokes(acceptStrokes: boolean): void;
   kill(): void;
 }
 
@@ -57,6 +61,8 @@ function createPaper(count = 3): FakePaper {
     const material: FakeMaterial = {
       values: Object.freeze({ n1_param_opacity: 0.8, n1_param_color: '#FFFFFFFF' }),
       writes: [],
+      acceptStrokes: true,
+      getShaderMetadata: () => ({ acceptStrokes: material.acceptStrokes }),
       getParameterDefinitions: () => definitions,
       getParameterValues: () => material.values,
       setParameter(name, value) {
@@ -80,6 +86,11 @@ function createPaper(count = 3): FakePaper {
         return material;
       },
       material,
+      setAcceptsStrokes(acceptStrokes) {
+        if (!alive) throw new Error('Layer is no longer available');
+        material.acceptStrokes = acceptStrokes;
+        emit('contentchange');
+      },
       kill() { alive = false; },
     };
   };
@@ -368,11 +379,11 @@ test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折
   };
 
   // Match the Layer Rail's display order, and every Layer starts expanded.
-  expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 1', '图层 2', '图层 3']);
+  expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 0', '图层 1', '图层 2']);
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
   expectGlobalAction('全部折叠', 'chevrons-down-up');
 
-  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 1"]')!.click());
   expect(dock.expansion()).toEqual(['true', 'false', 'true']);
   expect(dock.section(2).querySelector('.layer-section-toggle')!.hasAttribute('aria-controls')).toBe(false);
   await settleLayerPanels(dock);
@@ -380,7 +391,7 @@ test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折
   expect(dock.section(1).querySelector('.layer-section-body')).not.toBeNull();
   expectGlobalAction('全部折叠', 'chevrons-down-up');
 
-  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 2"]')!.click());
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 1"]')!.click());
   expect(dock.expansion()).toEqual(['true', 'true', 'true']);
   const controls = dock.section(2).querySelector('.layer-section-toggle')!.getAttribute('aria-controls')!;
   expect(document.getElementById(controls)).toBe(dock.section(2).querySelector('.layer-section-panel'));
@@ -391,7 +402,7 @@ test('Section 可单独折叠，全局按钮在全部折叠时展开，否则折
   expect(dock.sections().every((section) => section.querySelector('.layer-section-body') === null)).toBe(true);
   expectGlobalAction('全部展开', 'chevrons-up-down');
 
-  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 2"]')!.click());
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="展开图层 1"]')!.click());
   expect(dock.expansion()).toEqual(['false', 'true', 'false']);
   expectGlobalAction('全部折叠', 'chevrons-down-up');
 
@@ -554,7 +565,7 @@ test('直接编辑非激活 Layer 的参数，并且不激活它', () => {
 test('切换激活层不改变其他 Layer 的展开状态', async () => {
   const dock = createDock(createPaper(3));
   dock.open();
-  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 3"]')!.click());
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
 
   act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!.click());
 
@@ -658,7 +669,7 @@ test('轨道空白处和边缘均可点击；标题文字、Chevron 和标题空
   dock.open();
   const target = dock.paper.layers.items[1];
   const activate = vi.spyOn(dock.paper.layers, 'activate');
-  const rail = page.getByRole('button', { name: '激活图层 2', exact: true });
+  const rail = page.getByRole('button', { name: '激活图层 1', exact: true });
   const second = dock.section(2);
   for (const position of [{ x: 1, y: 1 }, { x: 20, y: 80 }, { x: 39, y: 120 }]) {
     act(() => dock.paper.layers.activate(dock.paper.layers.items[0]));
@@ -685,7 +696,7 @@ test('轨道空白处和边缘均可点击；标题文字、Chevron 和标题空
   const bounds = toggle.getBoundingClientRect();
   for (const x of [chevron.left - bounds.left + chevron.width / 2, label.left - bounds.left + 3, bounds.width - 2]) {
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
-    await page.getByRole('button', { name: `${expanded ? '折叠' : '展开'}图层 2`, exact: true })
+    await page.getByRole('button', { name: `${expanded ? '折叠' : '展开'}图层 1`, exact: true })
       .click({ position: { x, y: bounds.height / 2 } });
     await settleLayerPanels(dock);
     expect(toggle.getAttribute('aria-expanded')).toBe(String(!expanded));
@@ -811,7 +822,7 @@ test('新增、复制、重排序、删除和同 ID 替换后，轨道始终指�
       const section = dock.section(index + 1);
       const rail = section.querySelector<HTMLButtonElement>('.layer-section-rail')!;
       expect(section.dataset.layerId).toBe(layer.id);
-      expect(rail.getAttribute('aria-label')).toBe(`激活图层 ${index + 1}`);
+      expect(rail.getAttribute('aria-label')).toBe(`激活图层 ${index}`);
       act(() => rail.click());
       expect(dock.paper.layers.active).toBe(layer);
       expect(dock.sections().filter((entry) => entry.querySelector('.layer-section-rail[aria-pressed="true"]'))).toEqual([section]);
@@ -845,7 +856,7 @@ test('删除 Layer 后其 Section 消失，剩余 Layer 的参数仍写入正确
 
   act(() => dock.paper.layers.remove(removed));
 
-  expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 1', '图层 2']);
+  expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 0', '图层 1']);
   const slider = dock.section(1).querySelector<HTMLElement>('[role="slider"][aria-label="opacity"]')!;
   stepSlider(slider);
 
@@ -857,7 +868,7 @@ test('删除 Layer 后其 Section 消失，剩余 Layer 的参数仍写入正确
 test('切换 Paper 后回到关闭状态，折叠状态一并清空', () => {
   const dock = createDock(createPaper(2));
   dock.open();
-  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('[aria-label="折叠图层 1"]')!.click());
 
   dock.rerender(createPaper(2));
 
@@ -870,13 +881,13 @@ test('切换 Paper 后回到关闭状态，折叠状态一并清空', () => {
 test('Sidebar 切换后 Rail 仍为快速选择器，重复点击当前层不执行操作', () => {
   const dock = createDock(createPaper(2));
   const activate = vi.spyOn(dock.paper.layers, 'activate');
-  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 1"]')!.click());
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 0"]')!.click());
   expect(activate).not.toHaveBeenCalled();
   dock.open();
   expect(dock.sidebar()).not.toBeNull();
   dock.open();
   expect(dock.rail()).not.toBeNull();
-  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 2"]')!.click());
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="图层 1"]')!.click());
   expect(activate).toHaveBeenCalledExactlyOnceWith(dock.paper.layers.items[1]);
   expect(dock.rail()!.querySelector('[aria-haspopup], [aria-expanded]')).toBeNull();
 });
@@ -933,7 +944,7 @@ test.each([320, 360])('%ipx 视口下 Header 控件尺寸一致且可命中，Si
 });
 
 function actionButton(dock: ReturnType<typeof createDock>, number: number, action: string) {
-  return dock.section(number).querySelector<HTMLButtonElement>(`[aria-label="${action}图层 ${number}"]`)!;
+  return dock.section(number).querySelector<HTMLButtonElement>(`[aria-label="${action}图层 ${number - 1}"]`)!;
 }
 
 function clickAction(dock: ReturnType<typeof createDock>, number: number, action: string) {
@@ -1028,7 +1039,7 @@ test('非激活 Layer 内联上下移后，编号、边界与按 ID 保存的折
   clickAction(dock, 2, '上移');
   expect(actionButton(dock, 1, '上移').disabled).toBe(true);
   expect(dock.sections().map((entry) => entry.dataset.layerId)).toEqual(['layer-3', 'layer-1', 'layer-2']);
-  expect(dock.sections().map((entry) => entry.getAttribute('aria-label'))).toEqual(['图层 1', '图层 2', '图层 3']);
+  expect(dock.sections().map((entry) => entry.getAttribute('aria-label'))).toEqual(['图层 0', '图层 1', '图层 2']);
   clickAction(dock, 1, '下移');
   expect(dock.expansion()).toEqual(['true', 'true', 'false']);
 });
@@ -1056,7 +1067,7 @@ test('删除非激活 Layer 先确认，取消不修改，激活层变化不改�
   const [first, second, third] = dock.paper.layers.items;
   dock.open();
   clickAction(dock, 3, '删除');
-  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除图层 3？');
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除图层 2？');
   expect(beforeMutation).not.toHaveBeenCalled();
   act(() => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!.click());
   expect(dock.paper.layers.items).toHaveLength(3);
@@ -1079,7 +1090,7 @@ test('清空非激活图层先确认，取消不修改，切换激活层仍清�
   dock.open();
   clickAction(dock, 3, '清空');
   const dialog = document.querySelector('[role="alertdialog"]')!;
-  expect(dialog.textContent).toContain('清空图层 3？');
+  expect(dialog.textContent).toContain('清空图层 2？');
   expect(dialog.textContent).toContain('此操作不可撤销');
   expect(beforeMutation).not.toHaveBeenCalled();
   expect(target.clear).not.toHaveBeenCalled();
@@ -1356,7 +1367,7 @@ test.each([false, true])('复制 pending 跨 Sidebar/Rail 切换仍保护同一�
   } else {
     expect(dock.paper.layers.items).toHaveLength(4);
     expect(dock.paper.layers.active).toBe(dock.paper.layers.items[2]);
-    expect(dock.rail()!.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('3');
+    expect(dock.rail()!.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('2');
   }
 });
 
@@ -1512,7 +1523,7 @@ test.each([320, 360].flatMap((width) => ['清空', '删除'].map((action) => ({ 
       expect(getComputedStyle(button).visibility).toBe('visible');
       expect(Number(getComputedStyle(button).opacity)).toBeGreaterThan(0);
       if (row === shaderHeader) expect(['模板', '编辑']).toContain(button.textContent);
-      else expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-toggle') ? '图层 1' : '');
+      else expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-toggle') ? '图层 0' : '');
       expect(button.title).not.toBe('');
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
       expect(hit === button || button.contains(hit)).toBe(true);
@@ -1520,7 +1531,7 @@ test.each([320, 360].flatMap((width) => ['清空', '删除'].map((action) => ({ 
     }
   }
   const trigger = actionButton(dock, 1, action);
-  await page.getByRole('button', { name: `${action}图层 1`, exact: true }).click();
+  await page.getByRole('button', { name: `${action}图层 0`, exact: true }).click();
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   pressKey(document.activeElement!, 'Escape');
@@ -1538,15 +1549,15 @@ test('每层模板与编辑入口始终随参数区域展开，并显式传入�
   const target = dock.paper.layers.items[2];
   vi.spyOn(target.getBrushMaterial(), 'getParameterDefinitions').mockReturnValue([]);
   dock.open();
-  const edit = () => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 3 Shader"]')!;
-  const library = () => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="打开图层 3 模板库"]')!;
+  const edit = () => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 2 Shader"]')!;
+  const library = () => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="打开图层 2 模板库"]')!;
   expect(edit()).not.toBeNull();
   expect(library()).not.toBeNull();
   act(() => { edit().click(); library().click(); });
   expect(onEditShader).toHaveBeenCalledExactlyOnceWith(target);
   expect(onOpenTemplateLibrary).toHaveBeenCalledExactlyOnceWith(target);
   expect(dock.paper.layers.active.id).toBe('layer-1');
-  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 3"]')!.click());
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
   await settleLayerPanels(dock);
   expect(edit()).toBeNull();
   expect(library()).toBeNull();
@@ -1559,8 +1570,8 @@ test.each(['remove', 'paper', 'disabled'] as const)('过期 Shader 入口不能�
   const onOpenTemplateLibrary = vi.fn();
   const dock = createDock(createPaper(), { onEditShader, onOpenTemplateLibrary, canInteract: () => ready });
   dock.open();
-  const edit = dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 3 Shader"]')!;
-  const library = dock.section(3).querySelector<HTMLButtonElement>('[aria-label="打开图层 3 模板库"]')!;
+  const edit = dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 2 Shader"]')!;
+  const library = dock.section(3).querySelector<HTMLButtonElement>('[aria-label="打开图层 2 模板库"]')!;
   act(() => {
     if (change === 'remove') dock.paper.layers.remove(dock.paper.layers.items[2]);
     else if (change === 'disabled') ready = false;
@@ -1578,8 +1589,90 @@ test('同 ID Layer 替换后，当前入口显式传入新对象', () => {
   const previous = dock.paper.layers.items[2];
   act(() => dock.paper.replaceLayers(['layer-1', 'layer-2', 'layer-3']));
   const replacement = dock.paper.layers.items[2];
-  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 3 Shader"]')!.click());
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="编辑图层 2 Shader"]')!.click());
   expect(replacement).not.toBe(previous);
   expect(onEditShader).toHaveBeenCalledExactlyOnceWith(replacement);
   expect(dock.paper.layers.active.id).toBe('layer-1');
+});
+
+test('Rail 只列出使用本层笔画的图层，序号仍来自完整集合', () => {
+  const paper = createPaper(3);
+  const [first] = paper.layers.items as FakeLayer[];
+  first.setAcceptsStrokes(false);
+  const dock = createDock(paper);
+  expect([...dock.rail()!.querySelectorAll<HTMLButtonElement>('[role="radio"]')].map((button) => button.textContent))
+    .toEqual(['1', '2']);
+  // The hidden active Layer keeps its SDK state without a checked radio here.
+  expect(dock.paper.layers.active).toBe(first);
+  expect(dock.rail()!.querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
+});
+
+test('Sidebar 保留全部图层，不使用本层笔画的层没有激活入口与选中反馈', () => {
+  const dock = createDock(createPaper(3));
+  const [, , third] = dock.paper.layers.items as FakeLayer[];
+  third.setAcceptsStrokes(false);
+  act(() => dock.paper.layers.activate(third));
+  dock.open();
+  expect(dock.sections()).toHaveLength(3);
+  expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['图层 0', '图层 1', '图层 2']);
+  const hidden = dock.section(3);
+  expect(hidden.querySelector('.layer-section-rail')).toBeNull();
+  expect(hidden.querySelector('.layer-section-rail-placeholder')).not.toBeNull();
+  expect(hidden.dataset.active).toBe('false');
+  expect(dock.section(1).querySelector('.layer-section-rail')).not.toBeNull();
+  const cardLeft = (position: number) => dock.section(position).querySelector('.layer-section-card')!.getBoundingClientRect().left;
+  expect(cardLeft(3)).toBe(cardLeft(1));
+  expect(cardLeft(3)).toBe(cardLeft(2));
+  // Management stays available on the Layer's own target, without activating it.
+  stepSlider(hidden.querySelector<HTMLElement>('[role="slider"][aria-label="opacity"]')!);
+  expect(third.material.writes).toHaveLength(1);
+  expect(dock.paper.layers.active).toBe(third);
+  clickAction(dock, 3, '删除');
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除当前图层？');
+});
+
+test('Shader 元数据单独变化立即更新 Sidebar 的激活入口，不切换激活层', () => {
+  const dock = createDock(createPaper(2));
+  const [, second] = dock.paper.layers.items as FakeLayer[];
+  dock.open();
+  const entry = () => dock.section(2).querySelector('.layer-section-rail');
+  expect(entry()).not.toBeNull();
+  act(() => second.setAcceptsStrokes(false));
+  expect(entry()).toBeNull();
+  expect(dock.section(2).querySelector('.layer-section-rail-placeholder')).not.toBeNull();
+  act(() => second.setAcceptsStrokes(true));
+  expect(entry()).not.toBeNull();
+  expect(dock.paper.layers.active).toBe(dock.paper.layers.items[0]);
+});
+
+test.each([
+  { name: '向后优先', accepting: [false, true, true], activeIndex: 0, removeIndex: 0, expectedIndex: 0 },
+  { name: '向后没有笔画层时向前', accepting: [true, true, false], activeIndex: 2, removeIndex: 2, expectedIndex: 1 },
+  { name: '全部不使用笔画时保留 SDK 回落', accepting: [false, false], activeIndex: 0, removeIndex: 0, expectedIndex: 0 },
+])('删除不使用笔画的激活层：$name', ({ accepting, activeIndex, removeIndex, expectedIndex }) => {
+  const paper = createPaper(accepting.length);
+  const layers = paper.layers.items as FakeLayer[];
+  layers.forEach((layer, index) => { if (!accepting[index]) layer.setAcceptsStrokes(false); });
+  act(() => paper.layers.activate(layers[activeIndex]));
+  const dock = createDock(paper);
+  dock.open();
+  clickAction(dock, removeIndex + 1, '删除');
+  confirmDelete();
+  expect(dock.paper.layers.active).toBe(dock.paper.layers.items[expectedIndex]);
+});
+
+test.each([
+  { name: '恢复复制前的笔画层', accepting: [true, false], activeIndex: 0, duplicateIndex: 1, expectedIndex: 0 },
+  { name: '复制前激活层也不使用笔画时向后寻找', accepting: [false, false, true], activeIndex: 0, duplicateIndex: 0, expectedIndex: 3 },
+  { name: '没有笔画层时保留副本激活', accepting: [false, false], activeIndex: 0, duplicateIndex: 0, expectedIndex: 1 },
+])('复制不使用笔画的图层：$name', async ({ accepting, activeIndex, duplicateIndex, expectedIndex }) => {
+  const paper = createPaper(accepting.length);
+  const layers = paper.layers.items as FakeLayer[];
+  layers.forEach((layer, index) => { if (!accepting[index]) layer.setAcceptsStrokes(false); });
+  act(() => paper.layers.activate(layers[activeIndex]));
+  const dock = createDock(paper);
+  dock.open();
+  await act(async () => actionButton(dock, duplicateIndex + 1, '复制').click());
+  expect(dock.paper.layers.active).toBe(dock.paper.layers.items[expectedIndex]);
+  expect(dock.paper.layers.items).toHaveLength(accepting.length + 1);
 });

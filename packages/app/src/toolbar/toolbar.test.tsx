@@ -20,6 +20,7 @@ function createFakeLayer(id: string) {
   let parameterValues: Readonly<Record<string, number>> = Object.freeze({ n1_param_size: 1 });
   const parameterDefinitions = Object.freeze([{ name: 'n1_param_size', line: 1, type: 'f32' as const, defaultValue: 1, control: 'number' as const, min: 0, max: 5 }]);
   const material = {
+    getShaderMetadata: () => ({ acceptStrokes: true }),
     getParameterDefinitions: () => parameterDefinitions,
     getParameterValues: () => parameterValues,
     setParameter(_name: string, value: string | number | boolean) { if (typeof value === 'number') parameterValues = Object.freeze({ n1_param_size: value }); emitPaperEvent('contentchange'); },

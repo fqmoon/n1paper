@@ -18,6 +18,7 @@ import type { AppTemplateStore } from '../templates/app-template-store';
 import { SaveAsTemplateDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from '../template-library';
 import type { LayerStripLayer } from '../toolbar/contracts';
 import { PaperDrawingRegion } from './paper-drawing-region';
+import type { DrawingBlockedFeedback, DrawingBlockedListener } from '../input/drawing-feedback';
 
 interface ShaderEditBinding {
   readonly target: ShaderTarget;
@@ -85,6 +86,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const [shaderFallbackWarningVisible, setShaderFallbackWarningVisible] = useState(false);
   const [shaderVersionWarnings, setShaderVersionWarnings] = useState<readonly DisplayedShaderVersionWarning[]>([]);
   const [shaderVersionWarningVisible, setShaderVersionWarningVisible] = useState(false);
+  const [drawingBlocked, setDrawingBlocked] = useState<DrawingBlockedFeedback | null>(null);
   const shaderBindingRef = useRef<ShaderEditBinding | null>(null);
   const templateBindingRef = useRef<ShaderEditBinding | null>(null);
   const shaderEditorFocusRef = useRef<HTMLElement | null>(null);
@@ -112,13 +114,13 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     if (!paper || !loadedPaper || deviceLost) return;
     const fallbackIds = new Set(paper.getShaderFallbackLayers().map((layer) => layer.id));
     const layerNumbers = paper.layers.items.reduce<number[]>((numbers, layer, index) => {
-      if (fallbackIds.has(layer.id)) numbers.push(index + 1);
+      if (fallbackIds.has(layer.id)) numbers.push(index);
       return numbers;
     }, []);
     const warningById = new Map(loadedPaper.result?.shaderVersionWarnings.map((warning) => [warning.layerId, warning]) ?? []);
     const warnings = paper.layers.items.flatMap((layer, index) => {
       const warning = warningById.get(layer.id);
-      return warning ? [{ ...warning, layerNumber: index + 1 }] : [];
+      return warning ? [{ ...warning, layerNumber: index }] : [];
     });
     setShaderFallbackLayerNumbers(layerNumbers);
     setShaderFallbackWarningVisible(layerNumbers.length > 0);
@@ -133,6 +135,20 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     contextRef.current = { paper, workspaceSession, ready: () => paperLoadState === 'ready' && !deviceLost && isPaperReady() };
     return () => { contextRef.current = null; };
   }, [paper, workspaceSession, paperLoadState, deviceLost, isPaperReady]);
+
+  const onDrawingBlocked = useCallback<DrawingBlockedListener>((feedback) => {
+    setDrawingBlocked(feedback && contextRef.current?.ready() ? feedback : null);
+  }, []);
+  useLayoutEffect(() => {
+    setDrawingBlocked(null);
+  }, [paper, workspaceSession, paperLoadState, deviceLost, loadedPaper]);
+  useEffect(() => {
+    if (!drawingBlocked) return;
+    const timeout = setTimeout(() => {
+      setDrawingBlocked((current) => current === drawingBlocked ? null : current);
+    }, 2500);
+    return () => clearTimeout(timeout);
+  }, [drawingBlocked]);
 
   const bindingIsCurrent = useCallback((binding: ShaderEditBinding | null): binding is ShaderEditBinding => {
     const context = contextRef.current;
@@ -376,13 +392,21 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           paperLoadState={paperLoadState} deviceLost={deviceLost} inputRef={inputRef}
           resolutionScale={resolutionScale} positionWindowMs={positionWindowMs} speedWindowMs={speedWindowMs}
           canInteract={isPaperReady} onEditShader={openShaderWindow} onOpenTemplateLibrary={openTemplateLibrary}
-          onLayerError={setError}
+          onLayerError={setError} onDrawingBlocked={onDrawingBlocked}
         />
         {paperLoadState === 'failed' && !deviceLost && <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
           <strong>当前 Paper 无法加载</strong><span>请从侧栏切换其他 Paper 或新建 Paper</span>
         </div>}
         <NoticeRegion label="画布提示">
           <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
+          {!deviceLost && paperLoadState === 'ready' && drawingBlocked && <Notice
+            data-slot="paper-drawing-blocked" tone="info" role="status" aria-live="polite"
+            dismissAriaLabel="关闭书写提示" onDismiss={() => setDrawingBlocked(null)}
+          >
+            {drawingBlocked.reason === 'layer-disabled'
+              ? '当前图层已禁用，请启用图层或切换到其他可绘制图层后书写。'
+              : '当前图层效果不使用本层笔画，请切换到笔画图层后书写。'}
+          </Notice>}
           {!deviceLost && runtimeError && <Notice
             id="error-message" data-slot="paper-error" tone="error"
             dismissAriaLabel="关闭错误提示" onDismiss={() => setError('')}

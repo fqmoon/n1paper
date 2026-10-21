@@ -6,6 +6,7 @@ import { Brush, type N1Paper, type ToolType } from 'n1paper';
 
 import { Toolbar } from '../toolbar/toolbar';
 import { PaperCanvas, type PaperCanvasController } from './paper-canvas';
+import type { DrawingBlockedListener } from '../input/drawing-feedback';
 
 interface DrawingSurfaceProps {
   onCanvasReady(canvas: HTMLCanvasElement): void;
@@ -14,10 +15,11 @@ interface DrawingSurfaceProps {
   speedWindowMs: number;
   positionWindowMs: number;
   canInteract(): boolean;
+  onDrawingBlocked?: DrawingBlockedListener;
 }
 
 /** Keep mounted across Paper transitions so the selected tool survives them. */
-export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract }, ref) {
+export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, canInteract, onDrawingBlocked }, ref) {
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [eraserWidth, setEraserWidth] = useState(() => new Brush().baseWidth * 1000);
   // WidthControl reads accepted writes synchronously, before React renders them.
@@ -33,6 +35,7 @@ export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfacePr
       positionWindowMs={positionWindowMs}
       activeTool={activeTool}
       eraserWidth={eraserWidth}
+      onDrawingBlocked={onDrawingBlocked}
     />
     {paper && <Toolbar
       paper={paper}

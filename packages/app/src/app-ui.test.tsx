@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
 import indexHtml from '../index.html?raw';
 
 type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => {
     getShaderApiVersion: vi.fn(() => 3),
     getShaderSource: vi.fn(() => 'committed shader'),
     setShaderSource: vi.fn(async (_source: string): Promise<void> => undefined),
+    getShaderMetadata: vi.fn(() => ({ acceptStrokes: true })),
     getParameterDefinitions: vi.fn(() => parameterDefinitions),
     getParameterValues: vi.fn(() => parameterValues),
     setParameter: vi.fn(),
@@ -80,6 +82,9 @@ const mocks = vi.hoisted(() => {
   };
   const autosaveInstances: unknown[] = [];
   const statusPanels: { destroy(): void }[] = [];
+  // The mocked Canvas keeps the real Editor chain reachable while letting a test
+  // stand in for the Input Machine's blocked-gesture callback.
+  const drawingBlocked = { listener: null as DrawingBlockedListener | null };
   const workspace = {
     initialize: vi.fn(async () => null),
     createPaper: vi.fn(async () => ({ id: 'paper-1' })),
@@ -87,7 +92,7 @@ const mocks = vi.hoisted(() => {
     loadPaper: vi.fn(async () => new Uint8Array()),
     savePaper: vi.fn(async () => undefined),
   };
-  return { material, paper, workspace, autosaveInstances, statusPanels, makeLayer };
+  return { material, paper, workspace, autosaveInstances, statusPanels, drawingBlocked, makeLayer };
 });
 
 vi.mock('n1paper', () => ({
@@ -107,9 +112,15 @@ vi.mock('./paper-editor/paper-canvas', async () => {
   const React = await import('react');
   return {
     PaperCanvas: React.forwardRef(function MockPaperCanvas(
-      { onCanvasReady, speedWindowMs, positionWindowMs }: { onCanvasReady(canvas: HTMLCanvasElement): void; speedWindowMs: number; positionWindowMs: number },
+      { onCanvasReady, speedWindowMs, positionWindowMs, onDrawingBlocked }: {
+        onCanvasReady(canvas: HTMLCanvasElement): void;
+        speedWindowMs: number;
+        positionWindowMs: number;
+        onDrawingBlocked?: DrawingBlockedListener;
+      },
       _ref,
     ) {
+      mocks.drawingBlocked.listener = onDrawingBlocked ?? null;
       const canvasRef = React.useRef<HTMLCanvasElement>(null);
       React.useEffect(() => {
         if (canvasRef.current) onCanvasReady(canvasRef.current);
@@ -241,6 +252,7 @@ afterEach(() => {
   vi.clearAllMocks();
   mocks.autosaveInstances.length = 0;
   mocks.statusPanels.length = 0;
+  mocks.drawingBlocked.listener = null;
   mocks.paper.clearDeviceLostListeners();
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
   mocks.paper.layers.items = [mocks.makeLayer('layer-1')];
@@ -264,7 +276,7 @@ function makeStore() {
 
 function openActiveLayerShaderAction(kind: 'editor' | 'library') {
   if (!document.querySelector('.layer-sidebar')) act(() => document.querySelector<HTMLButtonElement>('[aria-label="打开图层侧栏"]')!.click());
-  const number = mocks.paper.layers.items.indexOf(mocks.paper.layers.active) + 1;
+  const number = mocks.paper.layers.items.indexOf(mocks.paper.layers.active);
   const label = kind === 'editor' ? `编辑图层 ${number} Shader` : `打开图层 ${number} 模板库`;
   const button = document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
   act(() => { button.focus(); button.click(); });
@@ -287,6 +299,17 @@ async function renderReadyApp(store: AppTemplateStore, openShaderEditor = true) 
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
   }
   return container;
+}
+
+/** Reaches the Editor's blocked-gesture callback through the real Drawing Surface chain. */
+function emitDrawingBlocked(feedback: DrawingBlockedFeedback | null) {
+  const listener = mocks.drawingBlocked.listener;
+  expect(listener).not.toBeNull();
+  act(() => { listener?.(feedback); });
+}
+
+function drawingBlockedNotice() {
+  return document.querySelector<HTMLElement>('[data-slot="paper-drawing-blocked"]');
 }
 
 function expectMobileBounds(element: Element, parent: Element | null = null) {
@@ -604,6 +627,108 @@ test('stacks the area error and Shader warnings in one normal-flow notice region
   } finally {
     await page.viewport(originalViewport.width, originalViewport.height);
   }
+});
+
+test('当前编辑区被阻止书写时，经画布链路在 NoticeRegion 显示可关闭的原因提示', async () => {
+  await renderReadyApp(makeStore(), false);
+
+  emitDrawingBlocked({ reason: 'layer-disabled' });
+  const disabled = drawingBlockedNotice();
+  expect(disabled).not.toBeNull();
+  expect(disabled!.getAttribute('role')).toBe('status');
+  expect(disabled!.getAttribute('aria-live')).toBe('polite');
+  expect(disabled!.getAttribute('data-tone')).toBe('info');
+  expect(disabled!.textContent).toContain('当前图层已禁用，请启用图层或切换到其他可绘制图层后书写。');
+  expect(document.querySelector('[data-slot="notice-region"]')!.contains(disabled)).toBe(true);
+  // A legal activation that only lacks stroke input is not an SDK error.
+  expect(document.querySelector('[data-slot="paper-error"]')).toBeNull();
+
+  act(() => disabled!.querySelector<HTMLButtonElement>('[aria-label="关闭书写提示"]')!.click());
+  expect(drawingBlockedNotice()).toBeNull();
+
+  emitDrawingBlocked({ reason: 'shader-does-not-accept-strokes' });
+  const strokes = drawingBlockedNotice();
+  expect(strokes).not.toBeNull();
+  expect(strokes!.getAttribute('role')).toBe('status');
+  expect(strokes!.textContent).toContain('当前图层效果不使用本层笔画，请切换到笔画图层后书写。');
+  expect(strokes!.querySelector('[role="alert"]')).toBeNull();
+
+  emitDrawingBlocked(null);
+  expect(drawingBlockedNotice()).toBeNull();
+});
+
+test('书写阻止提示 2.5 秒后自动清除，重复反馈刷新时长且不堆叠', async () => {
+  await renderReadyApp(makeStore(), false);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    emitDrawingBlocked({ reason: 'layer-disabled' });
+    const notice = drawingBlockedNotice();
+    expect(notice).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2499); });
+    expect(drawingBlockedNotice()).toBe(notice);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(drawingBlockedNotice()).toBeNull();
+
+    emitDrawingBlocked({ reason: 'layer-disabled' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    emitDrawingBlocked({ reason: 'shader-does-not-accept-strokes' });
+    expect(document.querySelectorAll('[data-slot="paper-drawing-blocked"]')).toHaveLength(1);
+    const refreshed = drawingBlockedNotice()!;
+    expect(refreshed.textContent).toContain('不使用本层笔画');
+    // The later gesture restarts the lifetime instead of expiring the earlier one.
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(drawingBlockedNotice()).toBe(refreshed);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(drawingBlockedNotice()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('重新加载 Paper 后清除书写阻止提示，未就绪时不接受旧反馈', async () => {
+  await renderReadyApp(makeStore(), false);
+
+  emitDrawingBlocked({ reason: 'layer-disabled' });
+  expect(drawingBlockedNotice()).not.toBeNull();
+
+  // Reopening the Paper replaces the loaded document that owns the notice lifetime.
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')!.click());
+  expect(drawingBlockedNotice()).toBeNull();
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-failed"]')!.click());
+  emitDrawingBlocked({ reason: 'shader-does-not-accept-strokes' });
+  expect(drawingBlockedNotice()).toBeNull();
+
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')!.click());
+  emitDrawingBlocked({ reason: 'shader-does-not-accept-strokes' });
+  expect(drawingBlockedNotice()).not.toBeNull();
+});
+
+test('书写阻止提示不替换或清除已有的错误与 Shader 提示', async () => {
+  mocks.paper.getShaderFallbackLayers.mockReturnValue([{ id: 'layer-1' }]);
+  await renderReadyApp(makeStore(), false);
+
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[data-testid="workspace-failing-operation"]')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-error"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('.app-shell')!.hasAttribute('inert')).toBe(false));
+  const error = document.querySelector<HTMLElement>('[data-slot="paper-error"]')!;
+  const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-fallback-warning"]')!;
+  expect(error.textContent).toContain('操作失败示例');
+  expect(error.getAttribute('role')).toBe('alert');
+
+  emitDrawingBlocked({ reason: 'shader-does-not-accept-strokes' });
+  const notice = drawingBlockedNotice()!;
+  expect(notice).not.toBeNull();
+  expect(document.querySelector('[data-slot="paper-error"]')).toBe(error);
+  expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBe(warning);
+
+  act(() => notice.querySelector<HTMLButtonElement>('[aria-label="关闭书写提示"]')!.click());
+  expect(drawingBlockedNotice()).toBeNull();
+  expect(document.querySelector('[data-slot="paper-error"]')).toBe(error);
+  expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBe(warning);
 });
 
 test('keeps the boot barrier and reports fatal initialization errors', async () => {
@@ -1117,7 +1242,7 @@ test('shows all fallback Layer numbers after initial Paper load and can be dismi
 
   await renderReadyApp(makeStore());
   const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-fallback-warning"]');
-  expect(warning?.textContent).toContain('此 Paper 的 Layer 1、3、4 的 Shader 无法编译，已使用默认渲染。');
+  expect(warning?.textContent).toContain('此 Paper 的 Layer 0、2、3 的 Shader 无法编译，已使用默认渲染。');
 
   act(() => warning?.querySelector('button')?.click());
   expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBeNull();
@@ -1137,9 +1262,9 @@ test('shows and dismisses Shader API version warnings for the loaded Paper', asy
 
   await renderReadyApp(makeStore());
   const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-version-warning"]');
-  expect(warning?.textContent).toContain('Layer 1（文件声明 Shader API v1，当前版本 v3）');
-  expect(warning?.textContent).toContain('Layer 3（文件声明 Shader API v2，当前版本 v3）');
-  expect(warning?.textContent).not.toContain('Layer 2');
+  expect(warning?.textContent).toContain('Layer 0（文件声明 Shader API v1，当前版本 v3）');
+  expect(warning?.textContent).toContain('Layer 2（文件声明 Shader API v2，当前版本 v3）');
+  expect(warning?.textContent).not.toContain('Layer 1');
 
   act(() => warning?.querySelector('button')?.click());
   expect(document.querySelector('[data-slot="paper-shader-version-warning"]')).toBeNull();
@@ -1783,7 +1908,7 @@ function shaderTemplateStore(shaderApiVersion = 17) {
 
 function openLayerShaderAction(kind: 'editor' | 'library') {
   if (!document.querySelector('.layer-sidebar')) act(() => document.querySelector<HTMLButtonElement>('[aria-label="打开图层侧栏"]')!.click());
-  const label = kind === 'editor' ? '编辑图层 3 Shader' : '打开图层 3 模板库';
+  const label = kind === 'editor' ? '编辑图层 2 Shader' : '打开图层 2 模板库';
   const button = document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
   act(() => { button.focus(); button.click(); });
   return button;
@@ -1810,7 +1935,7 @@ test('Layer 1 激活时直接编辑 Layer 3，切换 Active 后仍只应用到 L
   expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('layer 3 shader');
   expect(mocks.paper.layers.active).toBe(first);
   changeEditorDraft('edited layer 3');
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 1 Shader"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 0 Shader"]')!.click());
   expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('edited layer 3');
   act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });
   applyEditorDraft();

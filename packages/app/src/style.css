@@ -275,6 +275,10 @@ button,
   min-width: 0;
 }
 
+/* A Layer whose Shader ignores strokes keeps the rail column, so cards stay
+   aligned without showing an activation entry point. */
+.layer-section-rail-placeholder { min-width: 0; }
+
 .layer-section-card {
   min-width: 0;
   border: var(--layer-section-border) solid var(--surface-border);

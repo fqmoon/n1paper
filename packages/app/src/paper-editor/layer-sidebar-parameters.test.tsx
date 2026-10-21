@@ -45,6 +45,7 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
       [COLOR_PARAMETER]: '#000000FF',
     });
     const material: LayerBrushMaterial = {
+      getShaderMetadata: () => ({ acceptStrokes: true }),
       getParameterDefinitions: () => activeDefinitions,
       getParameterValues: () => values,
       setParameter(name, value) {
@@ -384,6 +385,7 @@ test('ends a slider drag when the Material is replaced and cannot write through 
   const replacementValues = Object.freeze({ [FLOW_PARAMETER]: 0.25 });
   const replacementWrite = vi.fn();
   const replacement: LayerBrushMaterial = {
+    getShaderMetadata: () => ({ acceptStrokes: true }),
     getParameterDefinitions: () => replacementDefinitions,
     getParameterValues: () => replacementValues,
     setParameter: replacementWrite,
@@ -738,6 +740,7 @@ test.each(['sidebar', 'layer', 'material'] as const)('closing or replacing the c
     else if (change === 'layer') paper.replaceLayers(['layer-1', 'layer-2']);
     else {
       vi.spyOn(layer, 'getBrushMaterial').mockReturnValue({
+        getShaderMetadata: () => ({ acceptStrokes: true }),
         getParameterDefinitions: () => definitions,
         getParameterValues: () => replacementValues,
         setParameter: replacementWrite,

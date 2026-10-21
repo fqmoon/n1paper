@@ -3,14 +3,20 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 14 as const;
+export const SHADER_API_VERSION = 15 as const;
 /** Oldest public Shader API version whose source still composes against the current runtime. */
 export const COMPATIBLE_SHADER_API_VERSION = 13 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
 
-/** True when source declared for this version composes against the current Shader runtime. */
+/**
+ * True when source declared for this version composes against the current Shader runtime.
+ * Every version from the oldest compatible one up to the current one stays supported, so
+ * adding new declarations never strands sources written for an earlier compatible version.
+ */
 export function isCompatibleShaderApiVersion(shaderApiVersion: number): boolean {
-    return shaderApiVersion === SHADER_API_VERSION || shaderApiVersion === COMPATIBLE_SHADER_API_VERSION;
+    return Number.isInteger(shaderApiVersion)
+        && shaderApiVersion >= COMPATIBLE_SHADER_API_VERSION
+        && shaderApiVersion <= SHADER_API_VERSION;
 }
 
 /** A recoverable diagnostic from compiling a user-owned WGSL module. */
@@ -39,8 +45,22 @@ export type ShaderParamDefinition = ParamLocation & (
     | { readonly type: 'color'; readonly defaultValue: string; readonly control: 'color_picker' }
 );
 
+/**
+ * Read-only metadata declared by a Shader source. It describes the effect for callers and never
+ * changes SDK stroke input, rendering or scheduling by itself.
+ */
+export interface ShaderMetadata {
+    /** False when the effect declares that it does not use this layer's strokes. */
+    readonly acceptStrokes: boolean;
+}
+
+/** Metadata used when a source omits the declaration or cannot provide a reliable declaration set. */
+export const DEFAULT_SHADER_METADATA: ShaderMetadata = Object.freeze({ acceptStrokes: true });
+
 export interface ShaderParameterScan {
     readonly parameters: ShaderParameters;
+    /** Source metadata, separate from the parameters that drive animation scheduling. */
+    readonly metadata: ShaderMetadata;
     readonly definitions: readonly ShaderParamDefinition[];
     readonly diagnostics: readonly ShaderCompilationDiagnostic[];
     readonly warnings: readonly ShaderDiagnostic[];
@@ -73,9 +93,10 @@ function moduleDeclarationNames(source: string): Set<string> {
     return names;
 }
 
-/** Reads API v14 declarations without creating GPU resources or parameter instances. */
+/** Reads API v15 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    let acceptStrokes = DEFAULT_SHADER_METADATA.acceptStrokes;
     const definitions: ShaderParamDefinition[] = [];
     const diagnostics: ShaderCompilationDiagnostic[] = [];
     const report = (line: number, message: string) => diagnostics.push({ line, column: 1, message });
@@ -102,9 +123,14 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (attributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
             attributes.set(attribute[1], attribute[2]);
         }
-        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer') {
+        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer' || name === 'n1_layer_accept_strokes') {
             if (attributes.size > 0) { report(line, 'Built-in parameters do not accept attributes.'); return; }
-            if (name === 'n1_animation_pointer') {
+            if (name === 'n1_layer_accept_strokes') {
+                if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
+                    report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
+                }
+                acceptStrokes = value === 'true';
+            } else if (name === 'n1_animation_pointer') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
                     report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
                 }
@@ -196,8 +222,11 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     if (definitions.length > SHADER_PARAMETER_UNIFORM_CAPACITY) {
         report(1, `Shader declares ${definitions.length} custom parameters; the runtime limit is ${SHADER_PARAMETER_UNIFORM_CAPACITY}.`);
     }
+    // A block with diagnostics is not a reliable declaration set, so metadata falls back to its
+    // documented default while the diagnostics still describe the rejected source.
     return {
         parameters: Object.freeze(parameters),
+        metadata: diagnostics.length === 0 ? Object.freeze({ acceptStrokes }) : DEFAULT_SHADER_METADATA,
         definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
         diagnostics: Object.freeze(diagnostics.map(diagnostic => Object.freeze(diagnostic))),
         warnings: Object.freeze([]),

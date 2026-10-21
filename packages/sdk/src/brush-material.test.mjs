@@ -335,6 +335,121 @@ test('编译失败 fallback 不公开默认 shader 参数或隐式颜色控制',
   expect(material.getParameterValues()).toEqual({});
 });
 
+test('Shader 元数据缺省接受本层笔画，声明只改变元数据且不产生参数控件', async () => {
+  const paper = createPaper();
+  const material = paper.layers.active.getBrushMaterial();
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(Object.isFrozen(material.getShaderMetadata())).toBe(true);
+  expect(material.getParameterDefinitions()).toMatchObject([{ name: 'n1_param_color', type: 'color' }]);
+  expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
+
+  const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime only shader';
+  await material.setShaderSource(declared);
+  expect(material.getShaderSource()).toBe(declared);
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: false });
+  expect(Object.isFrozen(material.getShaderMetadata())).toBe(true);
+  expect(material.getParameterDefinitions()).toEqual([]);
+  expect(material.getParameterValues()).toEqual({});
+  expect(material.isUsingFallbackPipeline()).toBe(false);
+  expect(paper.layers.active.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
+
+  // Re-applying the same source is not a state change.
+  const events = [];
+  paper.addEventListener('contentchange', (event) => events.push(event));
+  await material.setShaderSource(declared);
+  expect(events).toEqual([]);
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: false });
+
+  await material.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool true\n*/\nruntime only shader');
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
+});
+
+test('异步准备期间元数据保持已提交值，不可恢复失败不更新元数据', async () => {
+  let releaseCandidate;
+  const candidateReady = new Promise((resolve) => { releaseCandidate = resolve; });
+  const material = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async (source) => {
+      await candidateReady;
+      return { candidate: source, diagnostics: [], ...scanShaderParameters(source) };
+    },
+  });
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+
+  const pending = material.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\npending shader');
+  await Promise.resolve();
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  releaseCandidate();
+  await pending;
+  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: false });
+
+  const failing = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async () => { throw new Error('pipeline failed'); },
+  });
+  await expect(failing.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nrejected shader'))
+    .rejects.toThrow('pipeline failed');
+  expect(failing.getShaderSource()).toBe(defaultWgslSource);
+  expect(failing.getShaderMetadata()).toEqual({ acceptStrokes: true });
+});
+
+test('可恢复编译失败保留源码元数据，声明块自身有诊断时回落到默认值', async () => {
+  const fallback = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async () => ({
+      candidate: null,
+      diagnostics: [{ line: 4, column: 1, message: 'compile failed' }],
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
+      warnings: [],
+    }),
+  });
+  const source = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nbroken body';
+  await fallback.setShaderSource(source);
+  expect(fallback.getShaderSource()).toBe(source);
+  expect(fallback.isUsingFallbackPipeline()).toBe(true);
+  expect(fallback.getShaderMetadata()).toEqual({ acceptStrokes: false });
+  expect(fallback.getParameterDefinitions()).toEqual([]);
+  expect(fallback.getParameterValues()).toEqual({});
+
+  // A rejected declaration set keeps default metadata instead of a partial declaration.
+  const scanned = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async (shaderSource) => {
+      const scan = scanShaderParameters(shaderSource);
+      return { candidate: null, diagnostics: scan.diagnostics, parameters: scan.parameters, warnings: scan.warnings };
+    },
+  });
+  const brokenSource = '/* @n1paper params\nn1_layer_accept_strokes bool false\nn1_param_x f32 1\n*/\nbroken body';
+  expect(scanShaderParameters(brokenSource).diagnostics).toHaveLength(1);
+  await scanned.setShaderSource(brokenSource);
+  expect(scanned.getShaderSource()).toBe(brokenSource);
+  expect(scanned.getShaderMetadata()).toEqual({ acceptStrokes: true });
+});
+
+test('元数据随源码导出与导入，文件不新增独立字段', async () => {
+  const sourcePaper = createPaper();
+  const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime shader persisted in PAPER';
+  await sourcePaper.layers.active.getBrushMaterial().setShaderSource(declared);
+
+  const exported = sourcePaper.exportPaperFile();
+  const paperContainer = decodeContainer(exported);
+  const layerDescriptor = decodeJsonPayload(decodeContainer(paperContainer.payloads[1]).payloads[0]);
+  expect(layerDescriptor.brushMaterial.shaderSource).toBe(declared);
+  expect(layerDescriptor.brushMaterial).not.toHaveProperty('metadata');
+  expect(layerDescriptor.brushMaterial).not.toHaveProperty('acceptStrokes');
+
+  const targetPaper = createPaper();
+  await targetPaper.importPaperFile(exported);
+  expect(targetPaper.layers.items[0].getBrushMaterial().getShaderSource()).toBe(declared);
+  expect(targetPaper.layers.items[0].getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
+  expect(targetPaper.layers.items[1].getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true });
+});
+
 test('自定义参数验证类型、范围与规范化，并在定义提交时重置为声明默认值', async () => {
   const changes = [];
   const material = createBrushMaterial({
@@ -435,6 +550,7 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
   expect(() => survivor.id).toThrow(/no longer valid/i);
   expect(() => survivor.getBrushMaterial()).toThrow(/no longer valid/i);
   expect(() => survivorMaterial.getShaderSource()).toThrow();
+  expect(() => survivorMaterial.getShaderMetadata()).toThrow();
   expect(paper.layers.items[1].getBrushMaterial().getShaderSource()).toBe(defaultWgslSource);
 
   const current = paper.layers.active;
@@ -443,6 +559,7 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
   expect(() => current.id).toThrow(/no longer valid/i);
   expect(() => current.getBrushMaterial()).toThrow(/no longer valid/i);
   expect(() => currentMaterial.getType()).toThrow();
+  expect(() => currentMaterial.getShaderMetadata()).toThrow();
 });
 
 test('export/import 持久化 BrushMaterial，且导出不清除当前 runtime 状态', async () => {

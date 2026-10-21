@@ -6,12 +6,16 @@ import type { ToolType } from 'n1paper';
 import { gestureFromPoints, pointDelta, type Gesture, type InputPoint } from './gesture';
 import { StrokeProcessingState, type StrokePoint } from './stroke-processing-state';
 import { DEFAULT_POSITION_WINDOW_MS } from './position-hindsight-filter';
+import type { DrawingBlockedFeedback, DrawingBlockedListener, DrawingBlockedReason } from './drawing-feedback';
 
 const PINCH_EPSILON = 1e-6;
+export const BLOCKED_DRAW_DELAY_MS = 200;
 interface StrokeBrush { baseWidth: number }
+interface InputMaterial { getShaderMetadata(): { readonly acceptStrokes: boolean } }
+interface InputLayer { readonly enabled: boolean; getBrushMaterial(): InputMaterial }
 
 export interface InputPaper {
-  readonly layers: { readonly active: { readonly enabled: boolean } };
+  readonly layers: { readonly active: InputLayer };
   readonly viewLinked: boolean;
   activeBrush: StrokeBrush | null;
   addStrokePoint(point: StrokePoint): void;
@@ -47,8 +51,18 @@ export class InteractionMachine {
   private _spacePressed: boolean;
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
+  private readonly _onDrawingBlocked: DrawingBlockedListener;
+  private _blockedTimer: ReturnType<typeof setTimeout> | undefined;
+  private _blocked: {
+    layer: InputLayer;
+    material: InputMaterial;
+    metadata: ReturnType<InputMaterial['getShaderMetadata']>;
+    enabled: boolean;
+    feedback: DrawingBlockedFeedback;
+    shown: boolean;
+  } | null = null;
 
-  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS }: {
+  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS, onDrawingBlocked = () => {} }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
     /** Final world-space eraser radius, sampled at gesture start. */
@@ -57,8 +71,10 @@ export class InteractionMachine {
     getSpeedWindowMs?: () => number;
     /** Independent position window, sampled once at draw stroke start. */
     getPositionWindowMs?: () => number;
+    onDrawingBlocked?: DrawingBlockedListener;
   }) {
     this._paper = paper;
+    this._onDrawingBlocked = onDrawingBlocked;
     this._setCursor = setCursor;
     this._getEraserWidth = getEraserWidth;
     this._getSpeedWindowMs = getSpeedWindowMs;
@@ -72,13 +88,64 @@ export class InteractionMachine {
     this._updateCursor();
   }
 
-  private _canDraw() { return this._paper.layers.active.enabled; }
+  private _blockedReason(): DrawingBlockedReason | null {
+    const layer = this._paper.layers.active;
+    if (!layer.enabled) return 'layer-disabled';
+    return layer.getBrushMaterial().getShaderMetadata().acceptStrokes ? null : 'shader-does-not-accept-strokes';
+  }
+
+  private _canDraw() { return this._blockedReason() === null; }
   private _canChangeView() { return this._paper.viewLinked || this._paper.layers.active.enabled; }
+
+  private _clearBlockedFeedback() {
+    clearTimeout(this._blockedTimer);
+    this._blockedTimer = undefined;
+    if (this._blocked?.shown) this._onDrawingBlocked(null);
+    this._blocked = null;
+  }
+
+  /** Also called after Paper events: the same runtime can adopt a new document. */
+  refreshDrawingPolicy() {
+    const blocked = this._blocked;
+    if (!blocked) return;
+    let current = false;
+    try {
+      const layer = this._paper.layers.active;
+      current = layer === blocked.layer && layer.enabled === blocked.enabled
+        && layer.getBrushMaterial() === blocked.material
+        && blocked.material.getShaderMetadata() === blocked.metadata
+        && this._blockedReason() === blocked.feedback.reason;
+    } catch { /* A removed Layer or destroyed Paper invalidates this feedback. */ }
+    if (!current) this._clearBlockedFeedback();
+  }
+
+  private _showBlockedFeedback() {
+    this.refreshDrawingPolicy();
+    if (this._blocked && !this._blocked.shown) {
+      this._blocked.shown = true;
+      this._onDrawingBlocked(this._blocked.feedback);
+    }
+  }
+
+  private _enterBlockedDraw() {
+    this._clearBlockedFeedback();
+    this._state = 'blocked-draw';
+    const layer = this._paper.layers.active;
+    const material = layer.getBrushMaterial();
+    const reason = this._blockedReason();
+    if (!reason) return;
+    this._blocked = { layer, material, metadata: material.getShaderMetadata(), enabled: layer.enabled, feedback: { reason }, shown: false };
+    this._blockedTimer = setTimeout(() => {
+      this._blockedTimer = undefined;
+      if (this._state === 'blocked-draw') this._showBlockedFeedback();
+    }, BLOCKED_DRAW_DELAY_MS);
+  }
 
   pointerDown(points: InputPoint[], intent: PointerIntent) {
     if (this._state === 'none') {
+      this._clearBlockedFeedback();
       if (intent === 'pan') this._enterOnePointerDrag(points[0]);
-      else if (!this._canDraw()) this._state = 'blocked-draw';
+      else if (!this._canDraw()) this._enterBlockedDraw();
       else {
         const erasing = intent === 'erase';
         let baseWidth = erasing ? this._getEraserWidth() : 0;
@@ -109,7 +176,7 @@ export class InteractionMachine {
     if (this._state === 'drawing') {
       if (!this._canDraw()) {
         this._paper.cancelStroke();
-        this._state = 'blocked-draw';
+        this._enterBlockedDraw();
         this._strokeProcessing.reset(0, 0);
         this._strokeBaseWidth = null;
         this._erasing = false;
@@ -141,6 +208,10 @@ export class InteractionMachine {
         this._enterNone();
       }
     } else if (this._state === 'blocked-draw' && points.length === 0) {
+      clearTimeout(this._blockedTimer);
+      this._blockedTimer = undefined;
+      if (reason === 'up') this._showBlockedFeedback();
+      else this._clearBlockedFeedback();
       this._enterNone();
     } else if (this._state === 'dragging-two') {
       if (points.length === 1) this._enterOnePointerDrag(points[0]);
@@ -181,9 +252,9 @@ export class InteractionMachine {
   isSpacePressed() { return this._spacePressed; }
 
   endActiveStroke() {
-    if (this._state !== 'drawing') return;
+    this._clearBlockedFeedback();
     try {
-      this._paper.endStroke();
+      if (this._state === 'drawing') this._paper.endStroke();
     } finally {
       this._enterNone();
       this._updateCursor();
@@ -209,6 +280,7 @@ export class InteractionMachine {
   }
 
   _enterTwoPointerDrag(points: InputPoint[]) {
+    this._clearBlockedFeedback();
     this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
     this._erasing = false;
@@ -224,6 +296,7 @@ export class InteractionMachine {
   }
 
   reset() {
+    this._clearBlockedFeedback();
     try {
       if (this._state === 'drawing') this._paper.cancelStroke();
     } finally {
