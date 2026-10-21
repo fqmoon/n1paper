@@ -197,6 +197,8 @@ button,
   grid-column: 3;
   grid-row: 1;
   min-width: 0;
+  /* Let Sidebar content scroll instead of expanding the Workspace's grid row. */
+  min-height: 0;
 }
 
 .layer-dock[data-mode='dock'] > .layer-dock-toggle {

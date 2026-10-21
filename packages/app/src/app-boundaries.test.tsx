@@ -503,6 +503,72 @@ test('wide Workspace docks both sidebars and a 1400 to 1000 to 700 to 1400 resiz
   }
 });
 
+test.each([900, 480])('long Layer content stays inside a %ipx Workspace across Dock and Overlay', async (height) => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  const originalLayerCount = mocks.layers.length;
+  mocks.layers.push(...Array.from({ length: 18 }, (_, index) => ({
+    ...mocks.layers[0], id: `overflow-layer-${index}`,
+  })));
+  try {
+    await page.viewport(1400, height);
+    const container = await renderReadyApp(undefined, 1400);
+    await openPaperSidebar();
+    await ensureLayerSidebar();
+    const panel = document.querySelector<HTMLElement>('.layer-sidebar')!;
+    const content = panel.querySelector<HTMLElement>('.layer-sidebar-content')!;
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="paper-canvas"]')!;
+    const toggle = document.querySelector<HTMLButtonElement>('.layer-dock-toggle')!;
+    const addLayer = panel.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
+
+    const expectBoundedLayout = () => {
+      const bounds = layoutShell().getBoundingClientRect();
+      expect(bounds.height).toBeCloseTo(height, 0);
+      for (const element of [panel.parentElement!, panel, canvas]) {
+        const rect = element.getBoundingClientRect();
+        expect(rect.top).toBeCloseTo(bounds.top, 0);
+        expect(rect.bottom).toBeCloseTo(bounds.bottom, 0);
+      }
+      // The toggle protrudes into Canvas and must remain clickable, not clipped.
+      const toggleRect = toggle.getBoundingClientRect();
+      expect(toggle.contains(document.elementFromPoint(
+        toggleRect.left + toggleRect.width / 2,
+        toggleRect.top + toggleRect.height / 2,
+      ))).toBe(true);
+    };
+
+    for (const [width, mode] of [[1400, 'dock'], [1000, 'overlay'], [1400, 'dock']] as const) {
+      await page.viewport(width, height);
+      await act(async () => { container.style.width = `${width}px`; });
+      await vi.waitFor(() => {
+        expect(layerMode()).toBe(mode);
+        expectBoundedLayout();
+        expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
+      });
+      content.scrollTop = content.scrollHeight;
+      expect(content.scrollTop).toBeGreaterThan(0);
+      expect(addLayer.getBoundingClientRect().top)
+        .toBeGreaterThanOrEqual(content.getBoundingClientRect().top - 1);
+      expect(addLayer.getBoundingClientRect().bottom)
+        .toBeLessThanOrEqual(content.getBoundingClientRect().bottom + 1);
+    }
+
+    const expandedHeight = content.scrollHeight;
+    await clickButton(panel.querySelector('[aria-label="全部折叠"]'));
+    await vi.waitFor(() => expect(panel.querySelector('.layer-section-panel')).toBeNull());
+    expect(content.scrollHeight).toBeLessThan(expandedHeight);
+    expectBoundedLayout();
+
+    await clickButton(panel.querySelector('[aria-label="全部展开"]'));
+    await vi.waitFor(() => {
+      expect(content.scrollHeight).toBeGreaterThanOrEqual(expandedHeight - 1);
+      expectBoundedLayout();
+    });
+  } finally {
+    mocks.layers.splice(originalLayerCount);
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
 test.each(['paper-first', 'layer-first'] as const)('at 1000 the second sidebar keeps the existing Dock and becomes an Overlay (%s)', async (order) => {
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
   try {
