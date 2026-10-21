@@ -12,9 +12,10 @@ afterEach(() => {
 
 function makePanel() {
     const element = document.createElement('div');
+    const viewLink = document.createElement('div');
     const events = new EventTarget();
-    const panel = new PaperStatusPanel(element, events);
-    return { element, events, panel };
+    const panel = new PaperStatusPanel({ persistence: element, viewLink }, events);
+    return { element, viewLink, events, panel };
 }
 
 test('complete status stays visible for one second before fading out', async () => {
@@ -35,6 +36,74 @@ test('complete status stays visible for one second before fading out', async () 
     expect(element.classList.contains(STATUS_FADING_CLASS)).toBe(true);
     await vi.advanceTimersByTimeAsync(180);
     expect(element.classList.contains(STATUS_FADING_CLASS)).toBe(false);
+});
+
+test('view-link updates replace only their own slot and refresh its lifetime', async () => {
+    vi.useFakeTimers();
+    const { element, viewLink, events, panel } = makePanel();
+
+    dispatchPaperStatus(events, { operation: 'save', state: 'running' });
+    dispatchPaperStatus(events, { operation: 'view-link', linked: false });
+    expect(element.textContent).toBe('正在保存…');
+    expect(viewLink.textContent).toBe('已取消联动：仅移动和缩放当前图层');
+    expect(viewLink.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    dispatchPaperStatus(events, { operation: 'view-link', linked: true });
+    expect(viewLink.textContent).toBe('已联动：所有图层同步移动和缩放');
+    await vi.advanceTimersByTimeAsync(3499);
+    expect(viewLink.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
+    expect(element.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(viewLink.classList.contains(STATUS_FADING_CLASS)).toBe(true);
+    await vi.advanceTimersByTimeAsync(180);
+    expect(viewLink.classList.contains(STATUS_FADING_CLASS)).toBe(false);
+    expect(element.textContent).toBe('正在保存…');
+    expect(element.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
+    panel.destroy();
+});
+
+test('persistence updates and expiry leave the concurrent view-link slot untouched', async () => {
+    vi.useFakeTimers();
+    const { element, viewLink, events, panel } = makePanel();
+
+    dispatchPaperStatus(events, { operation: 'view-link', linked: false });
+    dispatchPaperStatus(events, { operation: 'save', state: 'running' });
+    dispatchPaperStatus(events, { operation: 'save', state: 'complete' });
+    expect(element.textContent).toBe('已保存');
+    expect(viewLink.textContent).toBe('已取消联动：仅移动和缩放当前图层');
+    await vi.advanceTimersByTimeAsync(1180);
+    expect(element.classList.contains(STATUS_VISIBLE_CLASS)).toBe(false);
+    expect(element.classList.contains(STATUS_FADING_CLASS)).toBe(false);
+    expect(viewLink.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
+
+    dispatchPaperStatus(events, { operation: 'load', state: 'running' });
+    expect(element.textContent).toBe('正在加载…');
+    dispatchPaperStatus(events, { operation: 'load', state: 'failed' });
+    await vi.advanceTimersByTimeAsync(180);
+    expect(viewLink.classList.contains(STATUS_VISIBLE_CLASS)).toBe(true);
+    await vi.advanceTimersByTimeAsync(2140);
+    expect(viewLink.classList.contains(STATUS_FADING_CLASS)).toBe(true);
+    panel.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+test('destroy clears timers in both slots and ignores subsequent events', () => {
+    vi.useFakeTimers();
+    const { element, viewLink, events, panel } = makePanel();
+    dispatchPaperStatus(events, { operation: 'save', state: 'complete' });
+    dispatchPaperStatus(events, { operation: 'view-link', linked: false });
+    expect(vi.getTimerCount()).toBe(2);
+    panel.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+    for (const slot of [element, viewLink]) {
+        expect(slot.classList.contains(STATUS_CLASS)).toBe(false);
+        expect(slot.classList.contains(STATUS_VISIBLE_CLASS)).toBe(false);
+    }
+    dispatchPaperStatus(events, { operation: 'save', state: 'running' });
+    dispatchPaperStatus(events, { operation: 'view-link', linked: true });
+    expect(element.textContent).toBe('已保存');
+    expect(viewLink.textContent).toBe('已取消联动：仅移动和缩放当前图层');
+    expect(vi.getTimerCount()).toBe(0);
 });
 
 test('destroy unbinds the event producer and cancels the pending completion timer', async () => {

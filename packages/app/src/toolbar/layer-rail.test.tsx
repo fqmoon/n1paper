@@ -310,6 +310,7 @@ test('keeps Link, both dividers and Add outside the scrolling layer switch and r
   expect(group.contains(link)).toBe(false);
   expect(group.contains(add)).toBe(false);
   expect(getComputedStyle(link).flexShrink).toBe('0');
+  expect(link.querySelector('.lucide-link')).not.toBeNull();
   expect(dividers).toHaveLength(2);
   for (const divider of dividers) expect(divider.getAttribute('aria-hidden')).toBe('true');
   expect(dividers[0].getBoundingClientRect().bottom).toBeLessThanOrEqual(group.getBoundingClientRect().top);
@@ -317,7 +318,7 @@ test('keeps Link, both dividers and Add outside the scrolling layer switch and r
   expect(dividers[1].getBoundingClientRect().bottom).toBeLessThanOrEqual(add.getBoundingClientRect().top);
   act(() => link.click());
   expect(paper.viewLinked).toBe(false);
-  expect(strip.querySelector('button[aria-label="Unlink"]')).not.toBeNull();
+  expect(strip.querySelector('button[aria-label="Unlink"] .lucide-unlink')).not.toBeNull();
   act(() => paper.setViewLinked(true));
   expect(strip.querySelector('button[aria-label="Link"]')).not.toBeNull();
 });

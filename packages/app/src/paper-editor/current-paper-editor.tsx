@@ -9,7 +9,7 @@ import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
 import type { PaperCanvasController } from './paper-canvas';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/dialog/AlertDialog';
 import { Notice, NoticeRegion } from '../components/feedback/Feedback';
-import { PaperStatusPanel } from '../paper-status-panel';
+import { dispatchPaperStatus, PaperStatusPanel } from '../paper-status-panel';
 import { ShaderEditorSessionWindow } from '../shader-editor/shader-editor-window';
 import type { ShaderTarget } from '../shader-editor/contracts';
 import { useShaderEditorSession, type ShaderEditorSession, type ShaderTemplateSnapshot } from '../shader-editor/shader-editor-session';
@@ -95,6 +95,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const templateLibraryFocusRef = useRef<HTMLElement | null>(null);
   const shaderConfirmationFocusRef = useRef<HTMLElement | null>(null);
   const statusElementRef = useRef<HTMLDivElement>(null);
+  const viewLinkStatusElementRef = useRef<HTMLDivElement>(null);
   // A late template failure can stay local only while the dialog session that
   // started it is still showing. Tokens keep a reopened dialog from being
   // mistaken for the original session that no longer exists.
@@ -105,9 +106,14 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
 
   useEffect(() => {
     const element = statusElementRef.current;
-    if (!element) return;
-    const panel = new PaperStatusPanel(element, statusEvents);
+    const viewLinkElement = viewLinkStatusElementRef.current;
+    if (!element || !viewLinkElement) return;
+    const panel = new PaperStatusPanel({ persistence: element, viewLink: viewLinkElement }, statusEvents);
     return () => panel.destroy();
+  }, [statusEvents]);
+
+  const onViewLinkedChange = useCallback((linked: boolean) => {
+    dispatchPaperStatus(statusEvents, { operation: 'view-link', linked });
   }, [statusEvents]);
 
   useEffect(() => {
@@ -392,13 +398,14 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           paperLoadState={paperLoadState} deviceLost={deviceLost} inputRef={inputRef}
           resolutionScale={resolutionScale} positionWindowMs={positionWindowMs} speedWindowMs={speedWindowMs}
           canInteract={isPaperReady} onEditShader={openShaderWindow} onOpenTemplateLibrary={openTemplateLibrary}
-          onLayerError={setError} onDrawingBlocked={onDrawingBlocked}
+          onLayerError={setError} onViewLinkedChange={onViewLinkedChange} onDrawingBlocked={onDrawingBlocked}
         />
         {paperLoadState === 'failed' && !deviceLost && <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
           <strong>当前 Paper 无法加载</strong><span>请从侧栏切换其他 Paper 或新建 Paper</span>
         </div>}
         <NoticeRegion label="画布提示">
-          <div ref={statusElementRef} id="paper-status" aria-live="polite"></div>
+          <div ref={statusElementRef} id="paper-status" className="paper-operation-status" role="status" aria-live="polite"></div>
+          <div ref={viewLinkStatusElementRef} id="paper-view-link-status" className="paper-operation-status" role="status" aria-live="polite"></div>
           {!deviceLost && paperLoadState === 'ready' && drawingBlocked && <Notice
             data-slot="paper-drawing-blocked" tone="info" role="status" aria-live="polite"
             dismissAriaLabel="关闭书写提示" onDismiss={() => setDrawingBlocked(null)}

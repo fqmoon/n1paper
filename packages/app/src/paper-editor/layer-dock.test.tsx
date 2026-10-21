@@ -175,11 +175,12 @@ interface DockOptions {
   beforeMutation?: () => void;
   canInteract?: () => boolean;
   onLayerError?: (message: string) => void;
+  onViewLinkedChange?: (linked: boolean) => void;
   onEditShader?: (layer: LayerStripLayer) => void;
   onOpenTemplateLibrary?: (layer: LayerStripLayer) => void;
 }
 
-function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, onLayerError, onEditShader, onOpenTemplateLibrary }: { paper: FakePaper; canvas: HTMLCanvasElement } & DockOptions) {
+function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, onLayerError, onViewLinkedChange, onEditShader, onOpenTemplateLibrary }: { paper: FakePaper; canvas: HTMLCanvasElement } & DockOptions) {
   return <OverlayStackProvider><WorkspaceLayout root={null} initialPaperOpen={false}><LayerDock
     canvas={canvas}
     paper={paper}
@@ -187,6 +188,7 @@ function DockHarness({ paper, canvas, beforeMutation, canInteract = () => true, 
     onBeforeLayerMutation={beforeMutation ?? (() => {})}
     onBeforeMaterialMutation={() => {}}
     onLayerError={onLayerError}
+    onViewLinkedChange={onViewLinkedChange}
     onEditShader={onEditShader}
     onOpenTemplateLibrary={onOpenTemplateLibrary}
   /></WorkspaceLayout></OverlayStackProvider>;
@@ -966,24 +968,37 @@ function confirmDelete() {
   act(() => document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-slot="alert-dialog-action"]')!.click());
 }
 
-test('Sidebar Header 的联动按钮与 Paper 和 Rail 双向同步', () => {
+test('Sidebar 与 Rail 联动操作仅在成功后报告当前状态', () => {
   const beforeMutation = vi.fn();
-  const dock = createDock(createPaper(), { beforeMutation });
+  const onViewLinkedChange = vi.fn();
+  const dock = createDock(createPaper(), { beforeMutation, onViewLinkedChange });
   dock.open();
   const link = () => dock.sidebar()!.querySelector<HTMLButtonElement>('.layer-sidebar-header button')!;
   expect(link().getAttribute('aria-label')).toBe('Link');
   expect(link().getAttribute('aria-pressed')).toBe('true');
-  expect(link().querySelector('svg')!.classList.contains('lucide-link-2')).toBe(true);
+  expect(link().querySelector('.lucide-link')).not.toBeNull();
   act(() => link().click());
   expect(beforeMutation).toHaveBeenCalledOnce();
   expect(dock.paper.viewLinked).toBe(false);
   expect(link().getAttribute('aria-label')).toBe('Unlink');
   expect(link().getAttribute('aria-pressed')).toBe('false');
+  expect(link().querySelector('.lucide-unlink')).not.toBeNull();
+  expect(onViewLinkedChange).toHaveBeenCalledExactlyOnceWith(false);
   act(() => dock.paper.setViewLinked(true));
   expect(link().getAttribute('aria-pressed')).toBe('true');
+  expect(onViewLinkedChange).toHaveBeenCalledTimes(1);
   act(() => link().click());
   dock.open();
   expect(dock.rail()!.querySelector('[aria-label="Unlink"]')?.getAttribute('aria-pressed')).toBe('false');
+  expect(onViewLinkedChange).toHaveBeenCalledTimes(2);
+  expect(onViewLinkedChange).toHaveBeenLastCalledWith(false);
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="Unlink"]')!.click());
+  expect(onViewLinkedChange).toHaveBeenLastCalledWith(true);
+  expect(onViewLinkedChange).toHaveBeenCalledTimes(3);
+  vi.spyOn(dock.paper, 'setViewLinked').mockImplementation(() => { throw new Error('无法切换联动'); });
+  act(() => dock.rail()!.querySelector<HTMLButtonElement>('[aria-label="Link"]')!.click());
+  expect(onViewLinkedChange).toHaveBeenCalledTimes(3);
+  expect(dock.host.querySelector('[role="alert"]')?.textContent).toBe('无法切换联动');
 });
 
 test('轨道、标题和 Eye 相互独立，折叠后卡片仅保留 Header', async () => {

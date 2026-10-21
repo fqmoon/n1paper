@@ -20,6 +20,7 @@ export interface LayerDockProps {
   onBeforeLayerMutation(): void;
   onBeforeMaterialMutation(): void;
   onLayerError?(message: string): void;
+  onViewLinkedChange?(linked: boolean): void;
   onEditShader?(layer: LayerStripLayer): void;
   onOpenTemplateLibrary?(layer: LayerStripLayer): void;
 }
@@ -30,14 +31,14 @@ export interface LayerDockProps {
  */
 export function LayerDock({
   canvas, paper, canInteract,
-  onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError, onEditShader, onOpenTemplateLibrary,
+  onBeforeLayerMutation, onBeforeMaterialMutation, onLayerError, onViewLinkedChange, onEditShader, onOpenTemplateLibrary,
 }: LayerDockProps) {
   const { root, mode, setOpen } = useWorkspaceSidebar('layer');
   const sidebarOpen = mode !== 'hidden';
   const [collapsedLayerIds, setCollapsedLayerIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   const dockRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const actions = useLayerActions(paper, onBeforeLayerMutation, canInteract, onLayerError);
+  const actions = useLayerActions(paper, onBeforeLayerMutation, canInteract, onLayerError, onViewLinkedChange);
 
   // A different Paper has different Layers; keep neither the overlay nor stale collapsed ids.
   useEffect(() => {

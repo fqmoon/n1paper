@@ -603,26 +603,38 @@ test('stacks the area error and Shader warnings in one normal-flow notice region
   expectMobileBounds(error, canvasArea);
   expectMobileBounds(warning, canvasArea);
 
-  // The presenter is mocked in this suite: exercise the shared class contract
-  // directly to check simultaneous save status and long messages at both widths.
+  // The presenter is mocked in this suite: exercise both slots' shared class
+  // contract to check their order, wrapping and coexistence with long messages.
   const status = document.querySelector<HTMLElement>('#paper-status')!;
-  expect(region.contains(status)).toBe(true);
-  expect(getComputedStyle(status).display).toBe('none');
+  const viewLink = document.querySelector<HTMLElement>('#paper-view-link-status')!;
+  for (const slot of [status, viewLink]) {
+    expect(region.contains(slot)).toBe(true);
+    expect(getComputedStyle(slot).display).toBe('none');
+  }
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
   try {
-    for (const width of [360, 1280]) {
+    for (const width of [240, 360, 1280]) {
       await page.viewport(width, 800);
       status.textContent = '正在保存…';
-      status.className = 'ui-status ui-status--visible';
+      viewLink.textContent = '已取消联动：仅移动和缩放当前图层';
+      for (const slot of [status, viewLink]) slot.classList.add('ui-status', 'ui-status--visible');
       const statusRect = status.getBoundingClientRect();
+      const viewLinkRect = viewLink.getBoundingClientRect();
       expect(statusRect.height).toBeGreaterThan(0);
-      expect(statusRect.bottom).toBeLessThanOrEqual(error.getBoundingClientRect().top);
+      expect(viewLinkRect.height).toBeGreaterThan(0);
+      expect(statusRect.bottom).toBeLessThanOrEqual(viewLinkRect.top);
+      expect(viewLinkRect.bottom).toBeLessThanOrEqual(error.getBoundingClientRect().top);
       expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(warning.getBoundingClientRect().top);
-      expectMobileBounds(status, canvasArea);
-      status.className = 'ui-status ui-status--fading';
+      for (const slot of [status, viewLink]) expectMobileBounds(slot, canvasArea);
+      expect(viewLink.scrollWidth).toBeLessThanOrEqual(viewLink.clientWidth);
+      status.classList.replace('ui-status--visible', 'ui-status--fading');
       expect(status.getBoundingClientRect().height).toBe(statusRect.height);
-      status.className = 'ui-status';
+      expect(viewLink.getBoundingClientRect().top).toBe(viewLinkRect.top);
+      status.classList.remove('ui-status--fading');
       expect(getComputedStyle(status).display).toBe('none');
+      expect(viewLink.getBoundingClientRect().top).toBeLessThan(viewLinkRect.top);
+      viewLink.classList.remove('ui-status--visible');
+      expect(getComputedStyle(viewLink).display).toBe('none');
     }
   } finally {
     await page.viewport(originalViewport.width, originalViewport.height);

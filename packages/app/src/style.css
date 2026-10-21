@@ -483,14 +483,15 @@ button,
   overflow-wrap: anywhere;
 }
 
-/* Save/load status keeps its right alignment and shares the message flow. Hidden
-   status takes no space, while visible or fading status reserves its actual height. */
-#paper-status {
+/* Operation slots share the message flow and right alignment. Hidden slots take
+   no space; each visible or fading slot reserves its actual height. */
+.paper-operation-status {
   display: none;
   align-self: flex-end;
   box-sizing: border-box;
   max-width: calc(100% - 48px);
   margin-right: 24px;
+  overflow-wrap: anywhere;
 }
 
-#paper-status:is(.ui-status--visible, .ui-status--fading) { display: block; }
+.paper-operation-status:is(.ui-status--visible, .ui-status--fading) { display: block; }

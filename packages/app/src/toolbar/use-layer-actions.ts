@@ -38,7 +38,7 @@ function findStrokeLayer(items: readonly LayerStripLayer[], from: number): Layer
 }
 
 /** Shared by both containers; the Dock keeps pending operations alive across a container switch. */
-export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: () => void, canInteract: () => boolean = () => true, onError?: (message: string) => void) {
+export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: () => void, canInteract: () => boolean = () => true, onError?: (message: string) => void, onViewLinkedChange?: (linked: boolean) => void) {
   const currentRef = useRef({ paper, canInteract, onError, mounted: true });
   const duplicateRef = useRef<object | null>(null);
   const [duplicatingLayer, setDuplicatingLayer] = useState<LayerStripLayer | null>(null);
@@ -124,7 +124,11 @@ export function useLayerActions(paper: LayerStripPaper, onBeforeLayerMutation?: 
         activated = true;
       }, layer) && activated;
     },
-    toggleLinked() { return run(() => paper.setViewLinked(!paper.viewLinked)); },
+    toggleLinked() {
+      if (!run(() => paper.setViewLinked(!paper.viewLinked))) return false;
+      onViewLinkedChange?.(paper.viewLinked);
+      return true;
+    },
     toggleEnabled(layer: LayerStripLayer) { return run(() => layer.setEnabled(!layer.enabled), layer); },
     add() {
       let added: LayerStripLayer | null = null;

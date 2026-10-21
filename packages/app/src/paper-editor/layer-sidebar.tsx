@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Collapsible } from '@base-ui/react/collapsible';
-import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, EyeOff, LibraryBig, Link2, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, EyeOff, LibraryBig, Link, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
@@ -391,8 +391,8 @@ export function LayerSidebar({
           onClick={() => actions.toggleLinked()}
         >
           {paper.viewLinked
-            ? <Link2 aria-hidden="true" />
-            : <Unlink2 aria-hidden="true" />}
+            ? <Link aria-hidden="true" />
+            : <Unlink aria-hidden="true" />}
         </Button>
         <div className="layer-sidebar-actions">
           <Button

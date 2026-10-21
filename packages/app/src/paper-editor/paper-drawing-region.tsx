@@ -24,13 +24,14 @@ interface PaperDrawingRegionProps {
   onEditShader(layer: LayerStripLayer): void;
   onOpenTemplateLibrary(layer: LayerStripLayer): void;
   onLayerError?(message: string): void;
+  onViewLinkedChange?(linked: boolean): void;
   onDrawingBlocked?: DrawingBlockedListener;
 }
 
 /** Owns the drawing surface and the Layer Dock for the current Paper. */
 export const PaperDrawingRegion = memo(function PaperDrawingRegion({
   canvas, onCanvasReady, paper, paperLoadState, deviceLost, inputRef,
-  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError, onDrawingBlocked,
+  resolutionScale, speedWindowMs, positionWindowMs, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError, onViewLinkedChange, onDrawingBlocked,
 }: PaperDrawingRegionProps) {
   const endActiveStroke = () => inputRef.current?.endActiveStroke();
   return <>
@@ -51,6 +52,7 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       onBeforeLayerMutation={endActiveStroke}
       onBeforeMaterialMutation={endActiveStroke}
       onLayerError={onLayerError}
+      onViewLinkedChange={onViewLinkedChange}
       onEditShader={onEditShader}
       onOpenTemplateLibrary={onOpenTemplateLibrary}
     />}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { CircleAlert, Link2, Unlink2 } from 'lucide-react';
+import { CircleAlert, Link, Unlink } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/button/Button';
@@ -67,8 +67,8 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
         onClick={() => actions.toggleLinked()}
       >
         {paper.viewLinked
-          ? <Link2 size={20} strokeWidth={2.25} aria-hidden="true" />
-          : <Unlink2 size={20} strokeWidth={2.25} aria-hidden="true" />}
+          ? <Link size={20} strokeWidth={2.25} aria-hidden="true" />
+          : <Unlink size={20} strokeWidth={2.25} aria-hidden="true" />}
       </Button>
       <div className={styles.layerDivider} aria-hidden="true" />
       {rows.length === 0

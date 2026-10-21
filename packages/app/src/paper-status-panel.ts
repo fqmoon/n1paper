@@ -9,10 +9,13 @@ export const PAPER_STATUS_EVENT = 'paperstatuschange';
 type PaperStatusOperation = 'save' | 'load';
 type PaperStatusState = 'running' | 'complete' | 'failed';
 
-export interface PaperStatusDetail {
+export type PaperStatusDetail = {
     operation: PaperStatusOperation;
     state: PaperStatusState;
-}
+} | {
+    operation: 'view-link';
+    linked: boolean;
+};
 
 export function dispatchPaperStatus(target: EventTarget, detail: PaperStatusDetail): void {
     target.dispatchEvent(new CustomEvent(PAPER_STATUS_EVENT, { detail }));
@@ -23,22 +26,33 @@ const STATUS_TEXT: Record<PaperStatusOperation, { running: string; complete: str
     load: { running: '正在加载…', complete: '已加载' },
 };
 
+interface StatusSlot {
+    element: HTMLElement;
+    completionTimer: ReturnType<typeof setTimeout> | null;
+    fadeTimer: ReturnType<typeof setTimeout> | null;
+}
+
+function createStatusSlot(element: HTMLElement): StatusSlot {
+    element.classList.add(STATUS_CLASS);
+    return { element, completionTimer: null, fadeTimer: null };
+}
+
 /**
- * Render PAPER persistence status events in the shared Status presentation.
- * It is intentionally a DOM presenter: save status is event-driven, not React state.
+ * Render PAPER operation status in separate persistence and view-link slots.
+ * It is intentionally a DOM presenter: operation status is event-driven, not React state.
  */
 export class PaperStatusPanel {
-    private readonly _element: HTMLElement;
+    private readonly _slots: Record<'persistence' | 'viewLink', StatusSlot>;
     private readonly _eventTarget: EventTarget;
     private readonly _onStatus: (event: Event) => void;
-    private _completionTimer: ReturnType<typeof setTimeout> | null = null;
-    private _fadeTimer: ReturnType<typeof setTimeout> | null = null;
     private _destroyed = false;
 
-    constructor(element: HTMLElement, eventTarget: EventTarget) {
-        this._element = element;
+    constructor(elements: { persistence: HTMLElement; viewLink: HTMLElement }, eventTarget: EventTarget) {
+        this._slots = {
+            persistence: createStatusSlot(elements.persistence),
+            viewLink: createStatusSlot(elements.viewLink),
+        };
         this._eventTarget = eventTarget;
-        this._element.classList.add(STATUS_CLASS);
         this._onStatus = (event) => {
             if (this._destroyed) return;
             this._handleStatus((event as CustomEvent<PaperStatusDetail>).detail);
@@ -46,49 +60,61 @@ export class PaperStatusPanel {
         eventTarget.addEventListener(PAPER_STATUS_EVENT, this._onStatus);
     }
 
-    /** Release the event subscription and any pending timers. */
+    /** Release the event subscription and every slot's pending timers. */
     destroy(): void {
         if (this._destroyed) return;
         this._destroyed = true;
         this._eventTarget.removeEventListener(PAPER_STATUS_EVENT, this._onStatus);
-        this._clearTimers();
-        this._element.classList.remove(STATUS_CLASS, STATUS_VISIBLE_CLASS, STATUS_FADING_CLASS);
+        for (const slot of Object.values(this._slots)) {
+            this._clearTimers(slot);
+            slot.element.classList.remove(STATUS_CLASS, STATUS_VISIBLE_CLASS, STATUS_FADING_CLASS);
+        }
     }
 
-    private _clearTimers(): void {
-        if (this._completionTimer !== null) clearTimeout(this._completionTimer);
-        if (this._fadeTimer !== null) clearTimeout(this._fadeTimer);
-        this._completionTimer = null;
-        this._fadeTimer = null;
+    private _clearTimers(slot: StatusSlot): void {
+        if (slot.completionTimer !== null) clearTimeout(slot.completionTimer);
+        if (slot.fadeTimer !== null) clearTimeout(slot.fadeTimer);
+        slot.completionTimer = null;
+        slot.fadeTimer = null;
     }
 
-    private _show(text: string): void {
-        this._clearTimers();
-        this._element.textContent = text;
-        this._element.classList.remove(STATUS_FADING_CLASS);
-        this._element.classList.add(STATUS_VISIBLE_CLASS);
+    private _show(slot: StatusSlot, text: string, duration?: number): void {
+        this._clearTimers(slot);
+        slot.element.textContent = text;
+        slot.element.classList.remove(STATUS_FADING_CLASS);
+        slot.element.classList.add(STATUS_VISIBLE_CLASS);
+        if (duration !== undefined) {
+            slot.completionTimer = setTimeout(() => this._fadeOut(slot), duration);
+        }
     }
 
-    private _fadeOut(): void {
-        this._element.classList.remove(STATUS_VISIBLE_CLASS);
-        this._element.classList.add(STATUS_FADING_CLASS);
-        this._fadeTimer = setTimeout(() => {
-            this._element.classList.remove(STATUS_FADING_CLASS);
-            this._fadeTimer = null;
+    private _fadeOut(slot: StatusSlot): void {
+        slot.element.classList.remove(STATUS_VISIBLE_CLASS);
+        slot.element.classList.add(STATUS_FADING_CLASS);
+        slot.fadeTimer = setTimeout(() => {
+            slot.element.classList.remove(STATUS_FADING_CLASS);
+            slot.fadeTimer = null;
         }, 180);
     }
 
-    private _handleStatus({ operation, state }: PaperStatusDetail): void {
+    private _handleStatus(detail: PaperStatusDetail): void {
+        if (detail.operation === 'view-link') {
+            this._show(this._slots.viewLink, detail.linked
+                ? '已联动：所有图层同步移动和缩放'
+                : '已取消联动：仅移动和缩放当前图层', 3500);
+            return;
+        }
+        const { operation, state } = detail;
+        const slot = this._slots.persistence;
         if (state === 'running') {
-            this._show(STATUS_TEXT[operation].running);
+            this._show(slot, STATUS_TEXT[operation].running);
             return;
         }
         if (state === 'complete') {
-            this._show(STATUS_TEXT[operation].complete);
-            this._completionTimer = setTimeout(() => this._fadeOut(), 1000);
+            this._show(slot, STATUS_TEXT[operation].complete, 1000);
             return;
         }
-        this._clearTimers();
-        this._fadeOut();
+        this._clearTimers(slot);
+        this._fadeOut(slot);
     }
 }
