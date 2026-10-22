@@ -37,9 +37,9 @@ function Button({
       }}
       onPointerMove={(event) => {
         if (pressing && event.isPrimary) {
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (event.clientX < rect.left || event.clientX >= rect.right
-            || event.clientY < rect.top || event.clientY >= rect.bottom) setPressing(false);
+          // Hit testing includes any transparent extension of the button surface.
+          const hit = event.currentTarget.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+          if (!hit || !event.currentTarget.contains(hit)) setPressing(false);
         }
         onPointerMove?.(event);
       }}

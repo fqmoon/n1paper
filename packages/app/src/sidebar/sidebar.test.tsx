@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import type { PaperImportResult } from 'n1paper';
 import '../style.css';
 import { AutosaveScheduler } from '@/autosave-scheduler';
@@ -14,7 +14,7 @@ import { WorkspaceArea } from '@/paper-workspace/workspace-area';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 import { WorkspaceLayout } from './workspace-layout';
 
-import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
+import { endTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -254,6 +254,57 @@ test('renders icon-only controls with accessible labels', () => {
   const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
   expect(settings.textContent?.trim()).toBe('');
   expect(settings.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
+test.each([
+  { input: 'mouse', width: NARROW_WIDTH },
+  { input: 'touch', width: NARROW_WIDTH },
+  { input: 'mouse', width: WIDE_WIDTH },
+  { input: 'touch', width: WIDE_WIDTH },
+])('opens from the corner gutter with $input at width $width without Canvas input', async ({ input, width }) => {
+  const { root, toggle, close, canvas } = createSidebar({ width, storage: createStorage('false') });
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+  const canvasInput = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInput);
+  const rect = toggle.getBoundingClientRect();
+  expect([rect.left, rect.top, rect.width, rect.height]).toEqual([16, 16, 32, 32]);
+  for (const [x, y] of [[0, 0], [8, 32], [32, 8], [60, 32], [32, 60], [60, 60]]) {
+    expect(document.elementFromPoint(x!, y!)).toBe(toggle);
+  }
+  expect(document.elementFromPoint(66, 32)).toBe(canvas);
+  expect(document.elementFromPoint(32, 66)).toBe(canvas);
+
+  await act(async () => {
+    if (input === 'mouse') {
+      await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+      await cdp().send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1, button: 'left', buttons: 1, clickCount: 1 });
+    } else {
+      await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 1, y: 1 }] });
+    }
+  });
+  try {
+    expect(root.dataset.paperMode).toBe('hidden');
+    expect(toggle.hasAttribute('data-pressing')).toBe(true);
+    await act(async () => {
+      if (input === 'mouse') {
+        await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5, button: 'left', buttons: 1 });
+      } else {
+        await cdp().send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 5, y: 5 }] });
+      }
+    });
+    expect(toggle.hasAttribute('data-pressing')).toBe(true);
+  } finally {
+    if (input === 'mouse') {
+      await act(async () => {
+        await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 5, button: 'left', buttons: 0, clickCount: 1 });
+      });
+    } else {
+      await endTouch();
+    }
+  }
+  expect(root.dataset.paperMode).toBe(width === WIDE_WIDTH ? 'dock' : 'overlay');
+  expect(document.activeElement).toBe(close);
+  expect(canvasInput).not.toHaveBeenCalled();
 });
 
 test('clicking Settings invokes the opening callback', () => {
