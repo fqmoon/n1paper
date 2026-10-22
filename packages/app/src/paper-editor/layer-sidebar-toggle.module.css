@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+.toggle {
+  --tab-open-hover: -10px;
+  --tab-open-press: -14px;
+  --tab-close-hover: 8px;
+  --tab-close-press: 12px;
+  --tab-overlap: 10px;
+  --tab-out-duration: 160ms;
+  --tab-return-duration: 180ms;
+  --tab-press-duration: 80ms;
+  --tab-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --button-bg: var(--surface-bg-solid);
+  --button-press-offset: 0px;
+  --button-focus-offset: -2px;
+  --button-indicator-motion-duration: var(--tab-return-duration);
+  --button-indicator-motion-easing: var(--tab-easing);
+  position: absolute;
+  inset-inline-end: 100%;
+  z-index: 1;
+  width: 24px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  color: var(--foreground);
+}
+
+.surface {
+  position: absolute;
+  inset: 0 auto 0 0;
+  /* Keep the tail attached even at the maximum outward displacement. */
+  width: calc(100% + var(--tab-overlap) - var(--tab-open-press));
+  box-sizing: border-box;
+  border: 1px solid var(--surface-border);
+  border-right: 0;
+  border-radius: inherit;
+  transform: translateX(0px);
+}
+
+.surface > svg {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .toggle[data-hover]:not([data-hover-blocked]) > .surface {
+    transform: translateX(var(--tab-open-hover));
+  }
+  .toggle[aria-expanded='true'][data-hover]:not([data-hover-blocked]) > .surface {
+    transform: translateX(var(--tab-close-hover));
+  }
+}
+
+.toggle[data-input='mouse'][data-pressing]:not([data-animating]) {
+  --button-indicator-motion-duration: var(--tab-press-duration);
+}
+.toggle[data-input='mouse'][data-pressing] > .surface {
+  transform: translateX(var(--tab-open-press));
+}
+.toggle[aria-expanded='true'][data-input='mouse'][data-pressing] > .surface {
+  transform: translateX(var(--tab-close-press));
+}
+
+.toggle[data-animating] {
+  --button-indicator-motion-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle { --button-indicator-motion-duration: 0ms !important; }
+  .toggle > .surface { transform: none !important; }
+}

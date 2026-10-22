@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { GripVertical } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useWorkspaceSidebar } from '@/sidebar/workspace-layout';
-
-import { Button } from '@/components/button/Button';
 
 import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 import { LayerRail } from '../toolbar/layer-rail';
 import { useLayerActions } from '../toolbar/use-layer-actions';
 import { LayerSidebar } from './layer-sidebar';
+import { LayerSidebarToggle } from './layer-sidebar-toggle';
 
 export interface LayerDockProps {
   canvas: HTMLCanvasElement | null;
@@ -88,39 +86,28 @@ export function LayerDock({
   };
 
   const dock = <div ref={dockRef} className="layer-dock" data-open={String(sidebarOpen)} data-mode={mode}>
-    <Button
-      ref={toggleRef}
-      className="layer-dock-toggle"
-      variant="outline"
-      size="icon"
-      type="button"
-      aria-label={sidebarOpen ? '关闭图层侧栏' : '打开图层侧栏'}
-      aria-expanded={sidebarOpen}
-      aria-controls={sidebarOpen ? 'layer-sidebar' : undefined}
-      title={sidebarOpen ? '关闭图层侧栏' : '打开图层侧栏'}
-      onClick={toggleSidebar}
-    >
-      <GripVertical aria-hidden="true" />
-    </Button>
-    {sidebarOpen
-      ? <LayerSidebar
-        id="layer-sidebar"
-        paper={paper}
-        actions={actions}
-        collapsedLayerIds={collapsedLayerIds}
-        canInteract={canInteract}
-        onToggleCollapsed={toggleCollapsed}
-        onExpandAll={() => setCollapsedLayerIds(new Set<string>())}
-        onCollapseAll={() => setCollapsedLayerIds(new Set(paper.layers.items.map((layer) => layer.id)))}
-        onBeforeMaterialMutation={onBeforeMaterialMutation}
-        onEditShader={onEditShader}
-        onOpenTemplateLibrary={onOpenTemplateLibrary}
-      />
-      : <LayerRail
-        docked
-        paper={paper}
-        actions={actions}
-      />}
+    <LayerSidebarToggle ref={toggleRef} expanded={sidebarOpen} onToggle={toggleSidebar} scope={paper} />
+    <div className="layer-dock-body">
+      {sidebarOpen
+        ? <LayerSidebar
+          id="layer-sidebar"
+          paper={paper}
+          actions={actions}
+          collapsedLayerIds={collapsedLayerIds}
+          canInteract={canInteract}
+          onToggleCollapsed={toggleCollapsed}
+          onExpandAll={() => setCollapsedLayerIds(new Set<string>())}
+          onCollapseAll={() => setCollapsedLayerIds(new Set(paper.layers.items.map((layer) => layer.id)))}
+          onBeforeMaterialMutation={onBeforeMaterialMutation}
+          onEditShader={onEditShader}
+          onOpenTemplateLibrary={onOpenTemplateLibrary}
+        />
+        : <LayerRail
+          docked
+          paper={paper}
+          actions={actions}
+        />}
+    </div>
   </div>;
   return root ? createPortal(dock, root) : dock;
 }

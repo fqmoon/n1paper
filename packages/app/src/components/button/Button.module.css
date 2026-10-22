@@ -34,12 +34,16 @@
 .outline { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: inherit; }
 .neutral { border-color: var(--surface-border); --button-bg: var(--control-neutral-bg); color: var(--text-primary); }
 .card { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: var(--text-primary); }
-/* Keep the hit area transparent; feedback is painted on the indicator slot. */
+/* Keep the hit area transparent; feedback is painted on the indicator slot.
+   The slot also carries an opt-in transform motion so business geometry can
+   displace it without the shared press feedback swallowing that transition. */
 .indicator { --button-bg: var(--surface-border); background-color: transparent; color: inherit; }
 .indicator > :global([data-slot='button-indicator']) {
   background-color: var(--button-bg);
   pointer-events: none;
-  transition: background-color var(--motion-fast) ease;
+  transition:
+    background-color var(--motion-fast) ease,
+    transform var(--button-indicator-motion-duration, 0ms) var(--button-indicator-motion-easing, ease-out);
 }
 .destructive { --button-bg: var(--danger-bg); color: var(--danger-fg); }
 
@@ -84,9 +88,16 @@
 }
 
 /* Press feedback is independent of hover and displacement, including popup
-   triggers. Button clears the transient state on release, cancellation and exit. */
-.root[data-pressing]:not(:disabled):not(.indicator),
-.indicator[data-pressing]:not(:disabled) > :global([data-slot='button-indicator']) {
+   triggers. Button clears the transient state on release, cancellation and exit.
+   Root and indicator feedback stay separate: the plain root press keeps every
+   transition instant, while the indicator only makes its color instant so a
+   configured transform still runs for the sampled duration. */
+.root[data-pressing]:not(:disabled):not(.indicator) {
   background-color: color-mix(in srgb, var(--button-bg, transparent) 86%, var(--control-press-shade));
   transition-duration: 0ms;
+}
+.indicator[data-pressing]:not(:disabled) > :global([data-slot='button-indicator']) {
+  background-color: color-mix(in srgb, var(--button-bg, transparent) 86%, var(--control-press-shade));
+  /* Durations follow the slot's transition list above: color first, transform second. */
+  transition-duration: 0ms, var(--button-indicator-motion-duration, 0ms);
 }

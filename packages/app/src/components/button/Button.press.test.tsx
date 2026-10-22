@@ -28,6 +28,16 @@ function mount(children: React.ReactNode) {
 
 const background = (element: Element) => getComputedStyle(element).backgroundColor;
 
+// Button transitions cover several properties at once, so a single parsed value
+// cannot describe one property. Read the duration that applies to that property.
+function transitionDurationOf(element: Element, property: 'background-color' | 'transform') {
+  const style = getComputedStyle(element);
+  const properties = style.transitionProperty.split(',').map(value => value.trim());
+  const durations = style.transitionDuration.split(',').map(value => value.trim());
+  const index = properties.indexOf(property);
+  return index < 0 ? Number.NaN : parseFloat(durations[index % durations.length]);
+}
+
 afterEach(() => {
   if (root) act(() => root?.unmount());
   host?.remove();
@@ -52,13 +62,14 @@ test.each(variants)('按压反馈：%s 按住立即变色，取消不提交，�
       expect(background(target)).not.toBe(before);
       expect(target.getBoundingClientRect().top).toBe(rect.top);
       expect(clicked).not.toHaveBeenCalled();
-      expect(parseFloat(getComputedStyle(target).transitionDuration)).toBe(0);
+      expect(transitionDurationOf(target, 'background-color')).toBe(0);
+      expect(transitionDurationOf(target, 'transform')).toBe(0);
     } finally {
       await endTouch(cancel);
     }
     if (!cancel) {
       // A short tap gets a release fade instead of disappearing within one paint.
-      expect(parseFloat(getComputedStyle(target).transitionDuration)).toBeGreaterThan(0);
+      expect(transitionDurationOf(target, 'background-color')).toBeGreaterThan(0);
       expect(target.getAnimations().some(animation => animation instanceof CSSTransition && animation.transitionProperty === 'background-color')).toBe(true);
     }
     await settleFeedback(target);
@@ -99,7 +110,7 @@ test('细条按钮把按下反馈限制在指示条，支持键盘、禁用和�
   expect(background(target)).toBe('rgba(0, 0, 0, 0)');
   expect(clicked).not.toHaveBeenCalled();
   await userEvent.keyboard('[/Space]');
-  expect(parseFloat(getComputedStyle(indicator).transitionDuration)).toBeGreaterThan(0);
+  expect(transitionDurationOf(indicator, 'background-color')).toBeGreaterThan(0);
   expect(indicator.getAnimations().some(animation => animation instanceof CSSTransition && animation.transitionProperty === 'background-color')).toBe(true);
   await settleFeedback(indicator);
   expect(background(indicator)).toBe(idle);
@@ -119,6 +130,70 @@ test('细条按钮把按下反馈限制在指示条，支持键盘、禁用和�
   await act(async () => {
     await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
   });
+});
+
+test('细条按钮：配置位移过渡后 transform 保留时长，按压底色仍立即变化', async () => {
+  const clicked = vi.fn();
+  const render = (className: string, motion: boolean) => <Button
+    variant="indicator"
+    size="stretch"
+    className={className}
+    onClick={clicked}
+    style={{
+      width: 40,
+      height: 64,
+      '--button-press-offset': '0px',
+      '--button-bg': 'rgb(80, 100, 160)',
+      ...(motion ? { '--button-indicator-motion-duration': '500ms', '--button-indicator-motion-easing': 'linear' } : {}),
+    } as React.CSSProperties}
+  >
+    <span data-slot="button-indicator" style={{ width: 5, height: 56 }} />
+  </Button>;
+  mount(<>
+    {/* Business styles supply the pressed displacement target; the shared layer owns its timing. */}
+    <style>{'button[data-pressing] [data-slot="button-indicator"] { transform: translateX(-8px); }'}</style>
+    {render('press-motion', true)}
+    {render('press-plain', false)}
+  </>);
+  const target = host!.querySelector<HTMLButtonElement>('button.press-motion')!;
+  const indicator = target.querySelector<HTMLElement>('[data-slot="button-indicator"]')!;
+  const plainTarget = host!.querySelector<HTMLButtonElement>('button.press-plain')!;
+  const plainIndicator = plainTarget.querySelector<HTMLElement>('[data-slot="button-indicator"]')!;
+  await act(async () => { await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 }); });
+  await settleFeedback(indicator);
+  const idle = background(indicator);
+  expect(transitionDurationOf(indicator, 'transform')).toBe(0.5);
+  expect(getComputedStyle(indicator).transitionTimingFunction).toMatch('linear');
+  // Existing indicator consumers without the variables keep the previous feedback.
+  expect(transitionDurationOf(plainIndicator, 'transform')).toBe(0);
+  expect(getComputedStyle(plainIndicator).transitionTimingFunction).toMatch('ease-out');
+  expect(transitionDurationOf(plainIndicator, 'background-color')).toBeGreaterThan(0);
+
+  await startTouch(target);
+  try {
+    const pressed = background(indicator);
+    expect(pressed).not.toBe(idle);
+    // The color only becomes instant; the displacement keeps the configured duration.
+    expect(transitionDurationOf(indicator, 'background-color')).toBe(0);
+    expect(transitionDurationOf(indicator, 'transform')).toBe(0.5);
+    expect(indicator.getAnimations().find(animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform')?.playState).toBe('running');
+    // Sampled after one frame and again once the slot settles: the color never travelled with the displacement.
+    await settleFeedback(indicator);
+    expect(background(indicator)).toBe(pressed);
+    expect(new DOMMatrix(getComputedStyle(indicator).transform).m41).toBeCloseTo(-8);
+    expect(clicked).not.toHaveBeenCalled();
+  } finally { await endTouch(); }
+  await settleFeedback(indicator);
+  expect(clicked).toHaveBeenCalledOnce();
+  expect(transitionDurationOf(indicator, 'transform')).toBe(0.5);
+  expect(getComputedStyle(indicator).transform).toBe('none');
+
+  // Without the variables the slot still reacts instantly instead of animating.
+  await startTouch(plainTarget);
+  try {
+    expect(transitionDurationOf(plainIndicator, 'transform')).toBe(0);
+    expect(new DOMMatrix(getComputedStyle(plainIndicator).transform).m41).toBeCloseTo(-8);
+  } finally { await endTouch(); }
 });
 
 test('按压反馈：禁用按钮不会变色或触发点击', async () => {

@@ -67,9 +67,42 @@ test('real Canvas resizes, maps Pointer coordinates and renders after Dock/Overl
     const click = (label: string) => act(() => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
     click('打开图层侧栏');
     await vi.waitFor(() => expect(shell.dataset.layerMode).toBe('dock'));
+    const toggle = host.querySelector<HTMLElement>('.layer-dock-toggle')!;
+    const dockRoot = host.querySelector<HTMLElement>('.layer-dock')!;
+    const dockBody = dockRoot.querySelector<HTMLElement>('.layer-dock-body')!;
+    const toggleSurface = toggle.querySelector<HTMLElement>('[data-slot="button-indicator"]')!;
+    const toggleShift = () => {
+      const transform = getComputedStyle(toggleSurface).transform;
+      return transform === 'none' ? 0 : new DOMMatrix(transform).m41;
+    };
+    // The Tab stays a sibling of the presented body, so opening keeps its identity.
+    expect(dockRoot.firstElementChild).toBe(toggle);
+    expect(dockBody.contains(toggle)).toBe(false);
+    // The programmatic opening click plays the full click sequence. Let it finish
+    // before sampling, so the resize pass only proves that no residue is left.
+    await vi.waitFor(() => {
+      expect(toggle.hasAttribute('data-animating')).toBe(false);
+      expect(toggleShift()).toBe(0);
+    });
+    const toggleRect = toggle.getBoundingClientRect();
+    const layerSidebar = host.querySelector<HTMLElement>('.layer-sidebar')!;
+    expect(document.elementFromPoint(
+      toggleRect.left + toggleRect.width / 2,
+      toggleRect.top + toggleRect.height / 2,
+    )).toBe(toggle);
+    // The hidden tail overlaps the Sidebar edge; that edge still owns its hits.
+    const tailBand = document.elementFromPoint(
+      layerSidebar.getBoundingClientRect().left + 2,
+      toggleRect.top + toggleRect.height / 2,
+    );
+    expect(toggle.contains(tailBand)).toBe(false);
+    expect(layerSidebar.contains(tailBand)).toBe(true);
     const checkSize = async () => {
       await vi.waitFor(() => expect(canvas.width).toBe(Math.round(canvas.clientWidth * 1.25)));
       expect(canvas.height).toBe(Math.round(canvas.clientHeight * 1.25));
+      expect(host.querySelector('.layer-dock-toggle')).toBe(toggle);
+      expect(toggle.hasAttribute('data-animating')).toBe(false);
+      expect(toggleShift()).toBe(0);
       const bitmap = await capture(paper!);
       try { expect([bitmap.width, bitmap.height]).toEqual([canvas.width, canvas.height]); }
       finally { bitmap.close(); }
@@ -93,6 +126,11 @@ test('real Canvas resizes, maps Pointer coordinates and renders after Dock/Overl
     expect(shell.dataset.paperMode).toBe('dock');
     expect(shell.dataset.layerMode).toBe('hidden');
     await checkSize();
+    // Dismissing through the Canvas must leave no Tab feedback behind.
+    expect(host.querySelector('.layer-dock-toggle')).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.hasAttribute('data-animating')).toBe(false);
+    expect(toggleShift()).toBe(0);
 
     // A real second press draws at CSS-relative coordinates after the left Dock.
     const x = canvas.clientWidth / 2;

@@ -306,9 +306,24 @@ test('默认关闭：只显示 Rail，开关贴在 Rail 左侧边缘并垂直居
   expect(widerToggleRailRect.width).toBeCloseTo(railRect.width, 0);
   expect(widerToggleRailRect.right).toBeCloseTo(railRect.right, 0);
   dock.toggle().style.removeProperty('width');
+
+  // The Tab is a sibling of the presented body, so it can keep its identity
+  // while Rail and Sidebar swap, and its hidden tail does not take hits.
+  const dockRoot = dock.host.querySelector<HTMLElement>('.layer-dock')!;
+  const dockBody = dockRoot.querySelector<HTMLElement>('.layer-dock-body')!;
+  expect(dockRoot.firstElementChild).toBe(dock.toggle());
+  expect(dockBody.contains(dock.toggle())).toBe(false);
+  const toggleCenter = dock.toggle().getBoundingClientRect();
+  expect(document.elementFromPoint(
+    toggleCenter.left + toggleCenter.width / 2,
+    toggleCenter.top + toggleCenter.height / 2,
+  )).toBe(dock.toggle());
+  const tailBand = document.elementFromPoint(railRect.left + 2, toggleCenter.top + toggleCenter.height / 2);
+  expect(dock.toggle().contains(tailBand)).toBe(false);
+  expect(dock.rail()!.contains(tailBand)).toBe(true);
 });
 
-test('打开后隐藏 Rail：Sidebar 全高覆盖 Canvas，开关贴在 Sidebar 左侧', () => {
+test('打开后隐藏 Rail：Sidebar 全高覆盖 Canvas，开关贴在 Sidebar 左侧', async () => {
   const dock = createDock(createPaper(3));
   dock.open();
 
@@ -326,6 +341,7 @@ test('打开后隐藏 Rail：Sidebar 全高覆盖 Canvas，开关贴在 Sidebar 
   expect(dock.toggle().getAttribute('aria-label')).toBe('关闭图层侧栏');
   expect(dock.toggle().querySelector('svg')?.getAttribute('class')).toContain('grip-vertical');
   expect(sidebar.querySelector('h2')?.textContent).toBe('图层');
+  await settleFeedback(dock.toggle().querySelector<HTMLElement>('[data-slot="button-indicator"]')!);
 
   dock.open();
   expect(dock.sidebar()).toBeNull();

@@ -216,29 +216,38 @@ button,
   min-height: 0;
 }
 
-.layer-dock[data-mode='dock'] > .layer-dock-toggle {
-  position: absolute;
-  right: 100%;
+.layer-dock-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
 }
 
-.layer-dock[data-mode='dock'] > .layer-sidebar { box-shadow: none; }
-
-.layer-dock > * { pointer-events: auto; }
-
-.layer-dock > .layer-dock-toggle {
-  position: relative;
-  z-index: 1;
+/* The Rail is translucent. Mask only the hidden connection band so the Tab's
+   tail cannot show through it; the Rail still paints its own border and blur. */
+.layer-dock[data-open='false'] > .layer-dock-body::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(50% - 22px);
+  left: 0;
   width: 24px;
   height: 44px;
-  box-sizing: border-box;
-  border-right: 0;
-  /* A toggle attached to a panel edge: round on the free left side, square
-     where it meets the panel it belongs to. */
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
-  color: var(--foreground);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--surface-bg-solid);
+  pointer-events: none;
 }
+
+.layer-dock[data-open='true'] > .layer-dock-body { height: 100%; }
+.layer-dock[data-mode='dock'] > .layer-dock-body { width: 100%; }
+.layer-dock[data-mode='dock'] > .layer-dock-body > .layer-sidebar {
+  width: auto;
+  box-shadow: none;
+}
+
+.layer-dock > * { pointer-events: auto; }
 
 /* Both panels use the Workspace's measured widths and the same surface. */
 .layer-sidebar {
