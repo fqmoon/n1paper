@@ -24,21 +24,16 @@
 }
 .headerActions { display: flex; align-items: center; gap: 0.25rem; }
 .editorBody { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; container-name: shader-editor; }
-.tabBar { display: flex; gap: 0.35rem; padding: 0.6rem 0.9rem 0; }
-.tabBar .tab { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.85rem; --button-focus-offset: 1px; border-color: var(--surface-border); color: var(--text-secondary); font-size: 0.8rem; font-weight: 600; }
-.tabBar button.tab[aria-selected='true'] { --button-bg: var(--control-quiet-bg); color: var(--text-primary); }
-.tabErrorBadge { display: inline-flex; align-items: center; justify-content: center; width: 1rem; height: 1rem; border-radius: 999px; background: var(--danger-fg); color: var(--control-fg); font-size: 0.65rem; font-weight: 700; line-height: 1; }
 .panes { display: flex; flex: 1; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; padding: 0.9rem; }
 .pane { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; }
-.pane[data-pane-active='false'] { display: none; }
 .codePane { flex: 1 1 auto; }
-.parametersPane { flex: 1 1 auto; }
-.parametersViewport { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
+.parametersPane { flex: 0 1 auto; max-height: 35%; }
+.parametersViewport { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
 .parametersNotice { margin: 0; padding: 0.55rem 0.65rem; border: 1px solid var(--warning-border); border-radius: var(--radius-control); background: var(--warning-bg); color: var(--warning-fg); font-size: 0.74rem; line-height: 1.45; }
 .parametersEmpty { margin: 0; color: var(--text-secondary); font-size: 0.78rem; }
 .parametersViewport { border: 1px solid var(--surface-border); border-radius: var(--radius-control); background: color-mix(in srgb, var(--surface-bg-solid) 64%, transparent); }
 /* Positioning shell only: TextEditor owns the input frame, its gutter, and focus styling. */
-.editorField { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.editorField { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: min(4rem, 100%); }
 .helpLink { position: absolute; z-index: 1; top: 0.5rem; right: 0.5rem; display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-control); color: inherit; }
 @media (hover: hover) and (pointer: fine) {
   .helpLink:hover { color: var(--control-bg-hover); }
@@ -46,7 +41,7 @@
 .helpLink:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 1px; }
 /* Tone and inline presentation come from Status; footer typography wins over its default size. */
 .status.status { min-width: 0; font-size: 0.75rem; overflow-wrap: anywhere; }
-.warningBox { max-height: min(11rem, 25%); overflow: auto; }
+.warningBox { flex: 0 1 auto; min-height: 0; max-height: min(11rem, 25%); overflow: auto; }
 .warningBody { display: grid; gap: 0.4rem; min-width: 0; }
 .warningBody strong { font-size: 0.8rem; }
 .warningBody p { margin: 0; }
@@ -59,11 +54,8 @@
 .applyButton { margin-left: auto; }
 
 @container shader-editor (min-width: 46rem) {
-  .tabBar { display: none; }
   .panes { flex-direction: row; gap: 0.9rem; }
-  .codePane { flex: 1 1 auto; }
-  .parametersPane { flex: 0 0 clamp(260px, 24cqw, 300px); }
-  .pane[data-pane-active='false'] { display: flex; }
+  .parametersPane { flex: 0 0 220px; max-height: none; }
 }
 
 @media (max-width: 40rem) {

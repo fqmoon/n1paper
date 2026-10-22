@@ -14,8 +14,6 @@ import { ShaderEditorWindow } from './shader-editor-window';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import { expectGutterTracksTextarea } from './text-line-geometry.helpers';
 
-import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
-
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | undefined;
@@ -577,10 +575,6 @@ const renderLayoutParameters: NonNullable<React.ComponentProps<typeof ShaderEdit
   <ShaderParamsPanel definitions={layoutDefinitions} values={layoutValues} getCurrentValue={(name) => layoutValues[name] ?? null} onChange={vi.fn()} disabled={disabled} parentOpen={active} />
 );
 
-function editorTab(name: string) {
-  return [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent?.startsWith(name))!;
-}
-
 function editorPane(slot: string) {
   return document.querySelector<HTMLElement>(`[data-slot="shader-editor-${slot}"]`)!;
 }
@@ -613,7 +607,7 @@ test('allows numeric, switch, and color interaction on the first wide Portal mou
       renderEditor({ onApply: () => new Promise<void>((resolve) => { resolveApply = resolve; }), renderParameters: ({ disabled, active }) => (
         <ShaderParamsPanel definitions={layoutDefinitions} values={layoutValues} getCurrentValue={(name) => layoutValues[name] ?? null} onChange={onChange} disabled={disabled} parentOpen={active} />
       ) });
-      expect(getComputedStyle(editorTab('参数').parentElement!).display).toBe('none');
+      expect(document.querySelector('[role="tablist"]')).toBeNull();
       const number = document.querySelector<HTMLButtonElement>('[role="slider"][aria-label="radius"]')!;
       const toggle = document.querySelector<HTMLInputElement>('[role="switch"]')!;
       const color = document.querySelector<HTMLButtonElement>('[aria-label="编辑 tint"]')!;
@@ -648,78 +642,91 @@ test('allows numeric, switch, and color interaction on the first wide Portal mou
   }
 });
 
-test('switches mobile pages without losing code selection or either scroll position', async () => {
+test('stacks mobile panes with independent scrolling and keeps code selection while adjusting parameters', async () => {
   await with360pxViewport(async () => {
-    const values = renderEditor({ draft: '// shader line\n'.repeat(200), dirty: true, renderParameters: renderLayoutParameters });
+    const onChange = vi.fn();
+    const values = renderEditor({ draft: '// shader line\n'.repeat(200), renderParameters: ({ disabled, active }) => (
+      <ShaderParamsPanel definitions={layoutDefinitions} values={layoutValues} getCurrentValue={(name) => layoutValues[name] ?? null} onChange={onChange} disabled={disabled} parentOpen={active} />
+    ) });
     const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    const code = editorPane('code-pane');
+    const parameters = editorPane('parameters-pane');
     const parameterViewport = editorPane('parameters-viewport');
-    expect(getComputedStyle(editorPane('parameters-pane')).display).toBe('none');
-    expect(editorPane('parameters-pane').querySelector<HTMLButtonElement>('[role="slider"]')!.disabled).toBe(true);
-    expect(editorPane('parameters-pane').querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(true);
+    const panes = parameters.parentElement!;
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
+    expect(code.getBoundingClientRect().bottom).toBeLessThanOrEqual(parameters.getBoundingClientRect().top);
+    const availableHeight = panes.clientHeight - parseFloat(getComputedStyle(panes).paddingTop) - parseFloat(getComputedStyle(panes).paddingBottom);
+    expect(parameters.getBoundingClientRect().height).toBeLessThanOrEqual(availableHeight * 0.35 + 1);
+    expectContained(code, panes);
+    expectContained(parameters, panes);
+    const number = parameters.querySelector<HTMLButtonElement>('[role="slider"]')!;
+    const toggle = parameters.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(number.disabled).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    expectCenterHit(number);
+    expectCenterHit(toggle);
     act(() => {
       textarea.focus();
       textarea.setSelectionRange(5, 12);
       textarea.scrollTop = 300;
     });
     const codeScroll = textarea.scrollTop;
-    act(() => editorTab('参数').click());
-    expect(getComputedStyle(editorPane('code-pane')).display).toBe('none');
-    expect(editorPane('parameters-pane').querySelector<HTMLButtonElement>('[role="slider"]')!.disabled).toBe(false);
-    expect(editorPane('parameters-pane').querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(false);
-    expectContained(parameterViewport, editorPane('parameters-pane'));
+    expect(codeScroll).toBeGreaterThan(0);
+    act(() => number.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })));
+    expect(onChange).toHaveBeenCalledWith('n1_param_radius', 10);
+    act(() => toggle.click());
+    expect(onChange).toHaveBeenCalledWith('n1_param_option_0', true);
+    expectContained(parameterViewport, parameters);
     expect(parameterViewport.scrollHeight).toBeGreaterThan(parameterViewport.clientHeight);
+    // A trusted click also focuses the browser's runner iframe before sending keys.
+    await act(async () => { await page.getByRole('region', { name: '参数', exact: true }).click({ position: { x: 8, y: 8 } }); });
+    expect(document.activeElement).toBe(parameterViewport);
+    await act(async () => { await userEvent.keyboard('{ArrowDown}'); });
+    await vi.waitFor(() => expect(parameterViewport.scrollTop).toBeGreaterThan(0));
     parameterViewport.scrollTop = 200;
     const parameterScroll = parameterViewport.scrollTop;
-    expect(editorPane('parameters-pane').textContent).toContain('已应用版本');
-    expectInViewport(document.querySelector<HTMLElement>('[data-apply-state]')!);
-    act(() => editorTab('代码').click());
-    expect(document.querySelector('textarea')).toBe(textarea);
+    expect(parameterScroll).toBeGreaterThan(0);
     expect(textarea.value).toBe(values.draft);
     expect(textarea.selectionStart).toBe(5);
     expect(textarea.selectionEnd).toBe(12);
     expect(textarea.scrollTop).toBe(codeScroll);
-    // Restoring the hidden pane must re-align the gutter with the kept scroll position.
     await vi.waitFor(() => expectLineNumbersAlignedWithCode(textarea));
-    act(() => editorTab('参数').click());
-    expect(editorPane('parameters-viewport')).toBe(parameterViewport);
+    textarea.scrollTop += 50;
     expect(parameterViewport.scrollTop).toBe(parameterScroll);
+    expectInViewport(document.querySelector<HTMLElement>('[data-apply-state]')!);
     expect(values.onDraftChange).not.toHaveBeenCalled();
   });
 });
 
-test('shows both panes on wide screens and switches layout when the editor itself narrows', async () => {
+test('uses a compact wide parameter pane and stacks both panes when the editor itself narrows', async () => {
   const previous = { width: window.innerWidth, height: window.innerHeight };
   try {
     await page.viewport(1280, 800);
     renderEditor({ renderParameters: renderLayoutParameters });
     const code = editorPane('code-pane');
     const parameters = editorPane('parameters-pane');
+    const number = parameters.querySelector<HTMLButtonElement>('[role="slider"]')!;
+    const toggle = parameters.querySelector<HTMLInputElement>('[role="switch"]')!;
     expect(code.getBoundingClientRect().right).toBeLessThanOrEqual(parameters.getBoundingClientRect().left + 1);
-    expect(parameters.getBoundingClientRect().width).toBeGreaterThanOrEqual(260);
-    expect(parameters.getBoundingClientRect().width).toBeLessThanOrEqual(300);
+    expect(parameters.getBoundingClientRect().width).toBeCloseTo(220, 0);
     expectInViewport(parameters);
     const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
-    // The modal border leaves its content just below the CSS breakpoint; integer
-    // clientWidth rounding must not leave hidden parameter controls active.
-    modal.style.width = 'calc(46rem + 1.6px)';
-    await vi.waitFor(() => {
-      expect(getComputedStyle(parameters).display).toBe('none');
-      expect(parameters.querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(true);
-    });
-    modal.style.width = 'calc(46rem + 2.4px)';
-    await vi.waitFor(() => {
-      expect(getComputedStyle(parameters).display).not.toBe('none');
-      expect(parameters.querySelector<HTMLInputElement>('[role="switch"]')!.disabled).toBe(false);
-    });
-    modal.style.width = '520px';
-    await vi.waitFor(() => expect(getComputedStyle(parameters).display).toBe('none'));
-    expect(getComputedStyle(editorTab('参数').parentElement!).display).not.toBe('none');
-    act(() => editorTab('参数').click());
-    expectContained(parameters, modal);
-    expect(getComputedStyle(code).display).toBe('none');
-    modal.style.width = '';
-    await vi.waitFor(() => expect(getComputedStyle(code).display).not.toBe('none'));
-    expectContained(parameters, modal);
+    // Check both sides of the container breakpoint, including fractional widths.
+    for (const width of ['calc(46rem + 1.6px)', '520px', 'calc(46rem + 2.4px)', '']) {
+      modal.style.width = width;
+      const stacked = width === '520px' || width === 'calc(46rem + 1.6px)';
+      await vi.waitFor(() => {
+        if (stacked) expect(code.getBoundingClientRect().bottom).toBeLessThanOrEqual(parameters.getBoundingClientRect().top);
+        else expect(code.getBoundingClientRect().right).toBeLessThanOrEqual(parameters.getBoundingClientRect().left);
+        expect(number.disabled).toBe(false);
+        expect(toggle.disabled).toBe(false);
+        expectContained(code, modal);
+        expectContained(parameters, modal);
+        expectCenterHit(number);
+        expectCenterHit(toggle);
+      });
+    }
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
   } finally {
     if (root) act(() => root?.unmount());
     root = undefined;
@@ -748,8 +755,7 @@ test('keeps code and shared actions usable in a short mobile viewport', async ()
     expectInViewport(apply);
     expectCenterHit(apply);
     expectFooterAlignment();
-    act(() => editorTab('参数').click());
-    expect(editorPane('parameters-viewport').getBoundingClientRect().height).toBeGreaterThanOrEqual(100);
+    expect(editorPane('parameters-viewport').getBoundingClientRect().height).toBeGreaterThan(0);
     expect(editorPane('parameters-viewport').scrollHeight).toBeGreaterThan(editorPane('parameters-viewport').clientHeight);
     const toggle = editorPane('parameters-pane').querySelector<HTMLInputElement>('[role="switch"]')!;
     expect(toggle.disabled).toBe(false);
@@ -759,10 +765,9 @@ test('keeps code and shared actions usable in a short mobile viewport', async ()
   });
 });
 
-test('places the color popup above the editor and closes it when returning to mobile code', async () => {
+test('keeps the color popup above the editor while mobile code remains accessible', async () => {
   await with360pxViewport(async () => {
     renderEditor({ renderParameters: renderLayoutParameters });
-    act(() => editorTab('参数').click());
     act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑 tint"]')!.click());
     const color = document.querySelector<HTMLElement>('[data-slot="shader-color-popover"][data-open]')!;
     const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
@@ -770,45 +775,22 @@ test('places the color popup above the editor and closes it when returning to mo
     expect(Number(getComputedStyle(color.parentElement!).zIndex)).toBeGreaterThan(Number(getComputedStyle(modal).zIndex));
     const hex = color.querySelector<HTMLInputElement>('input')!;
     expectCenterHit(hex);
-    act(() => editorTab('代码').click());
+    await act(async () => { await page.getByRole('textbox', { name: 'WGSL 草稿' }).click({ position: { x: 8, y: 8 } }); });
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-color-popover"][data-open]')).toBeNull());
     expect(getComputedStyle(editorPane('code-pane')).display).not.toBe('none');
+    expect(getComputedStyle(editorPane('parameters-pane')).display).not.toBe('none');
   });
 });
 
-test('输入能力：Editor Tab 使用公共反馈，触摸保留选中语义与键盘导航', async () => {
-  renderEditor();
-  const code = editorTab('代码');
-  const parameters = editorTab('参数');
-  await expectInputHover(code, false);
-  await expectInputHover(parameters);
-  await tap(parameters);
-  expect(parameters.getAttribute('aria-selected')).toBe('true');
-  expect(code.getAttribute('aria-selected')).toBe('false');
-  // Move away before comparing: selected is a persistent semantic state on both input types.
-  const selected = await expectInputHover(parameters, false);
-  if (!hasMouseHover()) expect(feedbackColors(parameters)).toEqual(selected);
-  parameters.focus();
-  await act(async () => { await userEvent.keyboard('{ArrowLeft}'); });
-  expect(document.activeElement).toBe(code);
-  expect(code.getAttribute('aria-selected')).toBe('true');
-  expect(code.matches(':focus-visible')).toBe(true);
-});
-
-test('按压反馈：Editor 已选 Tab 仍有按住反馈且取消不切换页面', async () => {
-  renderEditor();
-  const code = editorTab('代码');
-  const parameters = editorTab('参数');
-  for (const target of [code, parameters]) {
-    await settleFeedback(target);
-    const before = feedbackColors(target);
-    await startTouch(target);
-    try {
-      expect(feedbackColors(target)).not.toEqual(before);
-      expect(code.getAttribute('aria-selected')).toBe('true');
-      expect(parameters.getAttribute('aria-selected')).toBe('false');
-    } finally { await endTouch(true); }
-    await settleFeedback(target);
-    if (!hasMouseHover()) expect(feedbackColors(target)).toEqual(before);
-  }
+test('lets a small parameter panel use only its content height on mobile', async () => {
+  await with360pxViewport(async () => {
+    renderEditor();
+    const parameters = editorPane('parameters-pane');
+    const emptyHeight = parameters.getBoundingClientRect().height;
+    const code = editorPane('code-pane');
+    expect(emptyHeight).toBeGreaterThan(0);
+    expect(emptyHeight).toBeLessThan(80);
+    expect(code.getBoundingClientRect().height).toBeGreaterThan(parameters.parentElement!.clientHeight * 0.65);
+    expectContained(parameters, editorPane('body'));
+  });
 });

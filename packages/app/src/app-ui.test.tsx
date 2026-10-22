@@ -1098,7 +1098,7 @@ test('Shader typing updates the editor without rendering Sidebar and applies the
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
 });
 
-test('writes applied parameters on the first wide opening and after reopening without selecting a tab', async () => {
+test.each([360, 1280])('writes applied parameters on the first opening and after reopening at %ipx', async (width) => {
   const previous = { width: window.innerWidth, height: window.innerHeight };
   const definitions: ShaderParamDefinition[] = [
     { name: 'n1_param_radius', line: 1, type: 'f32', control: 'number', defaultValue: 2, min: 0, max: 10 },
@@ -1112,11 +1112,11 @@ test('writes applied parameters on the first wide opening and after reopening wi
     values = { ...values, [name]: value };
   });
   try {
-    await page.viewport(1280, 800);
+    await page.viewport(width, 800);
     await renderReadyApp(makeStore());
     for (let opening = 0; opening < 2; opening += 1) {
       const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
-      expect(getComputedStyle(modal.querySelector('[role="tablist"]')!).display).toBe('none');
+      expect(modal.querySelector('[role="tablist"]')).toBeNull();
       const number = modal.querySelector<HTMLButtonElement>('[role="slider"][aria-label="radius"]')!;
       const toggle = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
       expect(number.disabled).toBe(false);

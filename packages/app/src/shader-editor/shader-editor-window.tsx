@@ -5,12 +5,9 @@ import type { BrushMaterial, ShaderDiagnostic } from 'n1paper';
 import clsx from 'clsx';
 import { CircleHelp, Library, Save, X } from 'lucide-react';
 import {
-  useCallback,
-  useId,
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 
@@ -74,9 +71,8 @@ export interface ShaderEditorWindowProps {
   /** Starts the name flow with a snapshot captured synchronously from the active draft. */
   onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
   /**
-   * Renders the adjustable parameters of the applied Shader. `active` is true
-   * whenever the parameters DOM is visible: a wide editor always reports true,
-   * while a narrow editor reports false only while the code page is selected.
+   * Renders the adjustable parameters of the applied Shader. Both panes remain
+   * visible in every layout, so `active` is always true while the editor is open.
    */
   renderParameters?(state: { disabled: boolean; active: boolean }): ReactNode;
 }
@@ -120,32 +116,6 @@ export function ShaderEditorSessionWindow({ session, material, paper, canInterac
   />;
 }
 
-const PANE_ORDER = ['code', 'parameters'] as const;
-type EditorPane = (typeof PANE_ORDER)[number];
-
-/** Read the CSS layout so parameter interaction follows the actual visible panes. */
-function useWideLayout() {
-  const [isWide, setIsWide] = useState(false);
-  const bodyRef = useCallback((element: HTMLDivElement | null) => {
-    const tabBar = element?.querySelector<HTMLElement>('[role="tablist"]');
-    if (!element || !tabBar) return undefined;
-    let disposed = false;
-    const read = () => {
-      if (!disposed) setIsWide(getComputedStyle(tabBar).display === 'none');
-    };
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(element);
-    observer.observe(tabBar);
-    // React cleans up the callback ref when Portal content unmounts or changes.
-    return () => {
-      disposed = true;
-      observer.disconnect();
-    };
-  }, []);
-  return { isWide, bodyRef };
-}
-
 export function ShaderEditorWindow({
   target,
   draft,
@@ -166,12 +136,6 @@ export function ShaderEditorWindow({
   const applyingRef = useRef(false);
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
-  const { isWide, bodyRef } = useWideLayout();
-  const [activePane, setActivePane] = useState<EditorPane>('code');
-  const tabRefs = useRef<Record<EditorPane, HTMLButtonElement | null>>({ code: null, parameters: null });
-  const idBase = useId();
-  const tabIds: Record<EditorPane, string> = { code: `${idBase}-code-tab`, parameters: `${idBase}-parameters-tab` };
-  const panelIds: Record<EditorPane, string> = { code: `${idBase}-code-panel`, parameters: `${idBase}-parameters-panel` };
 
   function indicateInvalidDismissal() {
     indicateInvalidDialogDismissal(modalRef.current);
@@ -204,20 +168,6 @@ export function ShaderEditorWindow({
     onSaveTemplate(createShaderTemplateSnapshot(draft, shaderApiVersion));
   }
 
-  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const currentIndex = PANE_ORDER.indexOf(activePane);
-    let next: EditorPane | undefined;
-    if (event.key === 'ArrowRight') next = PANE_ORDER[(currentIndex + 1) % PANE_ORDER.length];
-    else if (event.key === 'ArrowLeft') next = PANE_ORDER[(currentIndex - 1 + PANE_ORDER.length) % PANE_ORDER.length];
-    else if (event.key === 'Home') next = PANE_ORDER[0];
-    else if (event.key === 'End') next = PANE_ORDER[PANE_ORDER.length - 1];
-    if (!next) return;
-    event.preventDefault();
-    setActivePane(next);
-    tabRefs.current[next]?.focus();
-  }
-
-  const codeHasError = applyError !== null || usingFallbackPipeline;
   const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : usingFallbackPipeline ? 'fallback' : 'applied';
   const statusTone = applyError ? 'error' : statusState === 'applied' ? 'success' : statusState === 'fallback' ? 'warning' : undefined;
   const statusText = applyError
@@ -266,47 +216,13 @@ export function ShaderEditorWindow({
             </DialogClose>
           </div>
         </DialogHeader>
-        <DialogBody className={styles.editorBody} data-slot="shader-editor-body" ref={bodyRef}>
-          <div className={styles.tabBar} role="tablist" aria-label="Shader Editor 页面" onKeyDown={handleTabKeyDown}>
-            <Button variant="ghost"
-              type="button"
-              role="tab"
-              id={tabIds.code}
-              className={styles.tab}
-              aria-selected={activePane === 'code'}
-              aria-controls={panelIds.code}
-              tabIndex={activePane === 'code' ? 0 : -1}
-              ref={(node) => { tabRefs.current.code = node; }}
-              onClick={() => setActivePane('code')}
-            >
-              代码
-              {codeHasError && (
-                <span className={styles.tabErrorBadge} role="img" aria-label="存在编译错误">!</span>
-              )}
-            </Button>
-            <Button variant="ghost"
-              type="button"
-              role="tab"
-              id={tabIds.parameters}
-              className={styles.tab}
-              aria-selected={activePane === 'parameters'}
-              aria-controls={panelIds.parameters}
-              tabIndex={activePane === 'parameters' ? 0 : -1}
-              ref={(node) => { tabRefs.current.parameters = node; }}
-              onClick={() => setActivePane('parameters')}
-            >
-              参数
-            </Button>
-          </div>
+        <DialogBody className={styles.editorBody} data-slot="shader-editor-body">
           <div className={styles.panes}>
             <div
               className={`${styles.pane} ${styles.codePane}`}
               data-slot="shader-editor-code-pane"
-              data-pane-active={activePane === 'code'}
-              role="tabpanel"
-              id={panelIds.code}
-              aria-labelledby={tabIds.code}
-              tabIndex={activePane === 'code' ? 0 : -1}
+              role="region"
+              aria-label="代码"
             >
               <div className={styles.editorField}>
                 <a
@@ -370,20 +286,21 @@ export function ShaderEditorWindow({
             <div
               className={`${styles.pane} ${styles.parametersPane}`}
               data-slot="shader-editor-parameters-pane"
-              data-pane-active={activePane === 'parameters'}
-              role="tabpanel"
-              id={panelIds.parameters}
-              aria-labelledby={tabIds.parameters}
-              tabIndex={activePane === 'parameters' ? 0 : -1}
             >
-              <div className={styles.parametersViewport} data-slot="shader-editor-parameters-viewport">
+              <div
+                className={styles.parametersViewport}
+                data-slot="shader-editor-parameters-viewport"
+                role="region"
+                aria-label="参数"
+                tabIndex={0}
+              >
                 {dirty && (
                   <p className={styles.parametersNotice} data-slot="shader-parameters-stale-notice">
                     参数对应已应用版本，应用草稿后更新参数声明
                   </p>
                 )}
                 {renderParameters
-                  ? renderParameters({ disabled: isApplying, active: isWide || activePane === 'parameters' })
+                  ? renderParameters({ disabled: isApplying, active: true })
                   : <p className={styles.parametersEmpty} data-slot="shader-parameters-empty">此 Shader 没有可调参数</p>}
               </div>
             </div>
