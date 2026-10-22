@@ -2,6 +2,10 @@
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
 .field { display: grid; min-width: 0; gap: 0.4rem; }
+.compact { display: flex; align-items: center; gap: 0.5rem; }
+.compact .header { flex: none; flex-wrap: nowrap; gap: 0.35rem; }
+.compact .header output { min-width: 4ch; text-align: right; }
+.compact .range { flex: 1; margin-inline: 0.625rem; }
 .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .labelWithHelp { display: flex; align-items: center; gap: 0.35rem; }
 .label { color: var(--text-secondary); font-size: 0.8rem; }

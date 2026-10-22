@@ -154,3 +154,103 @@ test('updates the controlled value from a track click and touch drag', async () 
     unmount();
   }
 });
+
+test('keeps the accessible name, keyboard steps and value percentage in the compact appearance without ticks', async () => {
+  const { container, root, unmount } = setup();
+  const onValueChange = vi.fn();
+
+  function Fixture() {
+    const [value, setValue] = useState(20);
+    return <Slider
+      id="compact-keyboard" label="背景透明度" value={value}
+      appearance="compact"
+      min={0} max={100} step={10}
+      formatValue={(next) => `${next}%`}
+      formatTick={(next) => `${next}%`}
+      onValueChange={(next) => { onValueChange(next); setValue(next); }}
+    />;
+  }
+
+  try {
+    act(() => root.render(<><button type="button">起点</button><Fixture /></>));
+    const input = container.querySelector<HTMLInputElement>('input')!;
+    // Compact drops the tick row: neither an absent tick nor a hidden one counts as displayed.
+    const displayedTicks = Array.from(container.querySelectorAll<HTMLElement>('[data-slot="slider-tick"]'))
+      .filter((tick) => tick.getClientRects().length > 0);
+    expect(displayedTicks).toHaveLength(0);
+
+    await expect.element(input).toHaveAccessibleName('背景透明度');
+    expect(container.querySelector('output')?.htmlFor.contains(input.id)).toBe(true);
+    expect(container.querySelector('output')?.textContent).toBe('20%');
+
+    act(() => container.querySelector('button')!.focus());
+    await act(async () => { await userEvent.keyboard('{Tab}'); });
+    expect(document.activeElement).toBe(input);
+
+    for (const [key, expected] of [['ArrowRight', 30], ['End', 100], ['Home', 0]] as const) {
+      await act(async () => { await userEvent.keyboard(`{${key}}`); });
+      expect(onValueChange).toHaveBeenLastCalledWith(expected);
+      expect(input.value).toBe(String(expected));
+      expect(input.getAttribute('aria-valuetext')).toBe(`${expected}%`);
+      expect(container.querySelector('output')?.textContent).toBe(`${expected}%`);
+    }
+  } finally {
+    unmount();
+  }
+});
+
+test('keeps track hit-testing and the thumb on the track inside a narrow container in the compact appearance', async () => {
+  const { container, root, unmount } = setup();
+  container.style.width = '150px';
+  const onValueChange = vi.fn();
+
+  function Fixture() {
+    const [value, setValue] = useState(0);
+    return <Slider
+      id="compact-hit" label="背景" value={value}
+      appearance="compact"
+      min={0} max={100} step={10}
+      onValueChange={(next) => { onValueChange(next); setValue(next); }}
+    />;
+  }
+
+  try {
+    act(() => root.render(<Fixture />));
+    const input = container.querySelector<HTMLInputElement>('input')!;
+    const control = container.querySelector<HTMLElement>('[data-slot="slider-control"]')!;
+    const track = container.querySelector<HTMLElement>('[data-slot="slider-track"]')!;
+    const label = document.getElementById(input.getAttribute('aria-labelledby')!)!;
+    const bounds = control.getBoundingClientRect();
+    const host = container.getBoundingClientRect();
+
+    // The compact row keeps the label beside the track instead of stacking it above.
+    const labelRect = label!.getBoundingClientRect();
+    expect(labelRect.top).toBeLessThan(bounds.bottom);
+    expect(labelRect.bottom).toBeGreaterThan(bounds.top);
+    // A narrow host still contains the whole track without horizontal overflow.
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(bounds.left).toBeGreaterThanOrEqual(host.left - 0.5);
+    expect(bounds.right).toBeLessThanOrEqual(host.right + 0.5);
+
+    // Clicking the middle of the narrow track still resolves the midpoint value.
+    await act(async () => { await userEvent.click(control, { position: { x: bounds.width / 2, y: bounds.height / 2 } }); });
+    expect(onValueChange).toHaveBeenLastCalledWith(50);
+
+    await act(async () => { await userEvent.click(control, { position: { x: bounds.width * 0.25, y: bounds.height / 2 } }); });
+    const low = onValueChange.mock.lastCall![0];
+    expect(low).toBeGreaterThan(0);
+    expect(low).toBeLessThan(50);
+
+    await act(async () => { await userEvent.click(control, { position: { x: bounds.width * 0.75, y: bounds.height / 2 } }); });
+    const high = onValueChange.mock.lastCall![0];
+    expect(high).toBeGreaterThan(50);
+    expect(high).toBeLessThan(100);
+
+    // The rendered thumb stays proportional to the value on the narrow track.
+    const thumb = container.querySelector<HTMLElement>('[data-slot="slider-thumb"]')!;
+    const trackRect = track.getBoundingClientRect();
+    expect(Math.abs(centerX(thumb) - (trackRect.left + trackRect.width * high / 100))).toBeLessThanOrEqual(1.5);
+  } finally {
+    unmount();
+  }
+});

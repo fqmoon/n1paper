@@ -12,7 +12,7 @@
   overflow: hidden;
   border: var(--editor-border-width) solid var(--surface-border);
   border-radius: var(--radius-control);
-  background: rgb(255 255 255 / 64%);
+  background: var(--text-editor-background, rgb(255 255 255 / 64%));
   /* Single typography source: the gutter inherits it and the textarea restates it via inherit. */
   font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
 }
@@ -24,7 +24,7 @@
   box-sizing: border-box;
   overflow: hidden;
   border-right: 1px solid var(--surface-border);
-  background: rgb(34 40 51 / 4%);
+  background: var(--text-editor-gutter-background, rgb(34 40 51 / 4%));
   color: var(--text-secondary);
   user-select: none;
   -webkit-user-select: none;

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Slider as BaseSlider } from '@base-ui/react/slider';
+import clsx from 'clsx';
 import type { ReactNode } from 'react';
 
 import styles from './Slider.module.css';
@@ -18,17 +19,19 @@ export interface SliderProps {
   formatTick?(value: number): string;
   ariaValueText?: string;
   help?: ReactNode;
+  /** Compact toolbar layout without discrete tick labels. */
+  appearance?: 'default' | 'compact';
 }
 
-/** A controlled range with a current-value label and equally spaced discrete ticks. */
-export function Slider({ id, label, value, min, max, step, onValueChange, formatValue = String, formatTick = String, ariaValueText, help }: SliderProps) {
-  const ticks = Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, index) => min + index * step);
+/** A controlled range with a current-value label and optional discrete ticks. */
+export function Slider({ id, label, value, min, max, step, onValueChange, formatValue = String, formatTick = String, ariaValueText, help, appearance = 'default' }: SliderProps) {
+  const ticks = appearance === 'compact' ? [] : Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, index) => min + index * step);
   const valueText = formatValue(value);
 
   return (
     <BaseSlider.Root
       id={id}
-      className={styles.field}
+      className={clsx(styles.field, appearance === 'compact' && styles.compact)}
       data-slot="slider"
       min={min}
       max={max}
@@ -55,13 +58,13 @@ export function Slider({ id, label, value, min, max, step, onValueChange, format
             />
           </BaseSlider.Track>
         </BaseSlider.Control>
-        <div className={styles.ticks} data-slot="slider-ticks" aria-hidden="true">
+        {ticks.length > 0 && <div className={styles.ticks} data-slot="slider-ticks" aria-hidden="true">
           {ticks.map((tick) => (
             <span key={tick} data-slot="slider-tick" style={{ left: `${((tick - min) / (max - min)) * 100}%` }}>
               {formatTick(tick)}
             </span>
           ))}
-        </div>
+        </div>}
       </div>
     </BaseSlider.Root>
   );

@@ -3,11 +3,13 @@
 
 import type { BrushMaterial, ShaderDiagnostic } from 'n1paper';
 import clsx from 'clsx';
-import { CircleHelp, Library, Save, X } from 'lucide-react';
+import { CircleHelp, Eye, Library, Save, X } from 'lucide-react';
 import {
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 
@@ -26,6 +28,7 @@ import {
   DialogTitle,
 } from '@/components/dialog/Dialog';
 import { Notice, Status } from '@/components/feedback/Feedback';
+import { Slider } from '@/components/slider/Slider';
 import {
   createShaderTemplateSnapshot,
   type ShaderEditorSession,
@@ -133,9 +136,25 @@ export function ShaderEditorWindow({
   renderParameters,
 }: ShaderEditorWindowProps) {
   const modalRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const applyingRef = useRef(false);
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
+  const [editorOpacity, setEditorOpacity] = useState(90);
+  const [peekInput, setPeekInput] = useState<number | ' ' | 'Enter' | null>(null);
+  const peeking = peekInput !== null;
+
+  useEffect(() => {
+    if (!peeking) return;
+    const restore = () => setPeekInput(null);
+    const onVisibilityChange = () => { if (document.hidden) restore(); };
+    window.addEventListener('blur', restore);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('blur', restore);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [peeking]);
 
   function indicateInvalidDismissal() {
     indicateInvalidDialogDismissal(modalRef.current);
@@ -201,160 +220,224 @@ export function ShaderEditorWindow({
     >
       <DialogContent
         ref={modalRef}
+        initialFocus={closeButtonRef}
         finalFocus={finalFocus}
         backdropTone="transparent"
         backdropDataSlot="shader-editor-backdrop"
         data-slot="shader-editor-modal"
         className={styles.modal}
+        style={{ '--shader-editor-opacity': editorOpacity / 100 } as CSSProperties}
+        data-peeking={peeking ? '' : undefined}
+        onKeyDownCapture={(event) => {
+          // Reveal controls before keyboard navigation can reach a hidden target.
+          if (event.key === 'Tab') setPeekInput(null);
+        }}
         aria-label="Shader Editor"
       >
-        <DialogHeader className={styles.header} data-slot="shader-editor-header">
-          <DialogTitle>Shader Editor</DialogTitle>
-          <div className={styles.headerActions}>
-            <DialogClose aria-label="关闭 Shader Editor" disabled={isApplying}>
-              <X size={18} aria-hidden="true" />
-            </DialogClose>
+        <div className={styles.viewControls}>
+          <div className={styles.opacityControl} title="Editor 整体不透明度">
+            <Slider
+              id="shader-editor-opacity"
+              label="不透明度"
+              value={editorOpacity}
+              min={0}
+              max={100}
+              step={1}
+              appearance="compact"
+              formatValue={(value) => `${value}%`}
+              onValueChange={setEditorOpacity}
+            />
           </div>
-        </DialogHeader>
-        <DialogBody className={styles.editorBody} data-slot="shader-editor-body">
-          <div className={styles.panes}>
-            <div
-              className={`${styles.pane} ${styles.codePane}`}
-              data-slot="shader-editor-code-pane"
-              role="region"
-              aria-label="代码"
-            >
-              <div className={styles.editorField}>
-                <a
-                  className={styles.helpLink}
-                  href={shaderApiHelpUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Shader API 帮助（在新标签页打开）"
-                  title="Shader API 帮助（在新标签页打开）"
-                >
-                  <CircleHelp size={18} aria-hidden="true" />
-                </a>
-                <TextEditor
-                  ariaLabel="WGSL 草稿"
-                  value={draft}
-                  onValueChange={(nextDraft) => {
-                    setApplyError(null);
-                    onDraftChange(nextDraft);
-                  }}
-                  disabled={isApplying}
-                />
-              </div>
-              {shaderParameterWarnings.length > 0 && (
-                <Notice
-                  tone="warning"
-                  role="region"
-                  className={styles.warningBox}
-                  data-slot="shader-parameter-warnings"
-                  aria-label="Shader 参数警告"
-                >
-                  <div className={styles.warningBody}>
-                    <strong>已应用的 Shader 有未知参数</strong>
-                    <p>这些参数已忽略，其余声明仍正常处理。</p>
-                    <ol className={styles.diagnostics}>
-                      {shaderParameterWarnings.map((warning, index) => (
-                        <li key={`${warning.line}:${index}`}>第 {warning.line} 行：{warning.message}</li>
-                      ))}
-                    </ol>
-                  </div>
-                </Notice>
-              )}
-              {usingFallbackPipeline && (
-                <Notice tone="warning" className={styles.warningBox} data-slot="shader-fallback-warning">
-                  <div className={styles.warningBody}>
-                    <strong>已应用，但 Shader 编译失败</strong>
-                    <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
-                    {shaderCompilationDiagnostics.length > 0 && (
-                      <ol className={styles.diagnostics} aria-label="Shader 编译诊断">
-                        {shaderCompilationDiagnostics.map((diagnostic, index) => (
-                          <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
-                            {diagnostic.line === null ? 'Shader ABI runtime' : `第 ${diagnostic.line} 行${diagnostic.column === null ? '' : `，第 ${diagnostic.column} 列`}：`}
-                            {diagnostic.message}
-                          </li>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className={styles.peekButton}
+            aria-label="按住查看画布"
+            title="按住查看画布（也可聚焦后按住空格或 Enter）"
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0 || peekInput !== null) return;
+              // This hold gesture captures release outside the button and keeps
+              // the code's focus/selection, unlike an ordinary click action.
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setPeekInput(event.pointerId);
+            }}
+            onPointerUp={(event) => {
+              if (peekInput === event.pointerId) setPeekInput(null);
+            }}
+            onPointerCancel={(event) => {
+              if (peekInput === event.pointerId) setPeekInput(null);
+            }}
+            onLostPointerCapture={(event) => {
+              if (peekInput === event.pointerId) setPeekInput(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== ' ' && event.key !== 'Enter') return;
+              event.preventDefault();
+              if (peekInput === null) setPeekInput(event.key);
+            }}
+            onKeyUp={(event) => {
+              if (event.key !== ' ' && event.key !== 'Enter') return;
+              event.preventDefault();
+              if (peekInput === event.key) setPeekInput(null);
+            }}
+            onBlur={() => setPeekInput(null)}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <Eye size={18} aria-hidden="true" />
+          </Button>
+        </div>
+        <div className={styles.editorSurface} data-slot="shader-editor-surface" inert={editorOpacity === 0}>
+          <DialogHeader className={styles.header} data-slot="shader-editor-header">
+            <DialogTitle>Shader Editor</DialogTitle>
+            <div className={styles.headerActions}>
+              <div className={styles.viewControlsSpace} aria-hidden="true" />
+              <DialogClose ref={closeButtonRef} className={styles.closeButton} aria-label="关闭 Shader Editor" disabled={isApplying}>
+                <X size={18} aria-hidden="true" />
+              </DialogClose>
+            </div>
+          </DialogHeader>
+          <DialogBody className={styles.editorBody} data-slot="shader-editor-body">
+            <div className={styles.panes}>
+              <div
+                className={`${styles.pane} ${styles.codePane}`}
+                data-slot="shader-editor-code-pane"
+                role="region"
+                aria-label="代码"
+              >
+                <div className={styles.editorField}>
+                  <a
+                    className={styles.helpLink}
+                    href={shaderApiHelpUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Shader API 帮助（在新标签页打开）"
+                    title="Shader API 帮助（在新标签页打开）"
+                  >
+                    <CircleHelp size={18} aria-hidden="true" />
+                  </a>
+                  <TextEditor
+                    ariaLabel="WGSL 草稿"
+                    value={draft}
+                    onValueChange={(nextDraft) => {
+                      setApplyError(null);
+                      onDraftChange(nextDraft);
+                    }}
+                    disabled={isApplying}
+                  />
+                </div>
+                {shaderParameterWarnings.length > 0 && (
+                  <Notice
+                    tone="warning"
+                    role="region"
+                    className={styles.warningBox}
+                    data-slot="shader-parameter-warnings"
+                    aria-label="Shader 参数警告"
+                  >
+                    <div className={styles.warningBody}>
+                      <strong>已应用的 Shader 有未知参数</strong>
+                      <p>这些参数已忽略，其余声明仍正常处理。</p>
+                      <ol className={styles.diagnostics}>
+                        {shaderParameterWarnings.map((warning, index) => (
+                          <li key={`${warning.line}:${index}`}>第 {warning.line} 行：{warning.message}</li>
                         ))}
                       </ol>
-                    )}
-                  </div>
-                </Notice>
-              )}
-            </div>
-            <div
-              className={`${styles.pane} ${styles.parametersPane}`}
-              data-slot="shader-editor-parameters-pane"
-            >
-              <div
-                className={styles.parametersViewport}
-                data-slot="shader-editor-parameters-viewport"
-                role="region"
-                aria-label="参数"
-                tabIndex={0}
-              >
-                {dirty && (
-                  <p className={styles.parametersNotice} data-slot="shader-parameters-stale-notice">
-                    参数对应已应用版本，应用草稿后更新参数声明
-                  </p>
+                    </div>
+                  </Notice>
                 )}
-                {renderParameters
-                  ? renderParameters({ disabled: isApplying, active: true })
-                  : <p className={styles.parametersEmpty} data-slot="shader-parameters-empty">此 Shader 没有可调参数</p>}
+                {usingFallbackPipeline && (
+                  <Notice tone="warning" className={styles.warningBox} data-slot="shader-fallback-warning">
+                    <div className={styles.warningBody}>
+                      <strong>已应用，但 Shader 编译失败</strong>
+                      <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
+                      {shaderCompilationDiagnostics.length > 0 && (
+                        <ol className={styles.diagnostics} aria-label="Shader 编译诊断">
+                          {shaderCompilationDiagnostics.map((diagnostic, index) => (
+                            <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
+                              {diagnostic.line === null ? 'Shader ABI runtime' : `第 ${diagnostic.line} 行${diagnostic.column === null ? '' : `，第 ${diagnostic.column} 列`}：`}
+                              {diagnostic.message}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  </Notice>
+                )}
+              </div>
+              <div
+                className={`${styles.pane} ${styles.parametersPane}`}
+                data-slot="shader-editor-parameters-pane"
+              >
+                <div
+                  className={styles.parametersViewport}
+                  data-slot="shader-editor-parameters-viewport"
+                  role="region"
+                  aria-label="参数"
+                  tabIndex={0}
+                >
+                  {dirty && (
+                    <p className={styles.parametersNotice} data-slot="shader-parameters-stale-notice">
+                      参数对应已应用版本，应用草稿后更新参数声明
+                    </p>
+                  )}
+                  {renderParameters
+                    ? renderParameters({ disabled: isApplying, active: true })
+                    : <p className={styles.parametersEmpty} data-slot="shader-parameters-empty">此 Shader 没有可调参数</p>}
+                </div>
               </div>
             </div>
-          </div>
-        </DialogBody>
-        <DialogFooter className={styles.footer} data-slot="shader-editor-footer">
-          <Status
-            visible
-            appearance="inline"
-            tone={statusTone}
-            className={styles.status}
-            data-apply-state={statusState}
-            role={applyError ? 'alert' : undefined}
-          >
-            {statusText}
-          </Status>
-          <div className={styles.footerActions} data-slot="shader-editor-actions">
-            {onOpenTemplateLibrary && (
-              <Button
-                type="button"
-                variant="outline"
-                className={styles.footerButton}
-                data-slot="shader-template-library-trigger"
-                onClick={onOpenTemplateLibrary}
-              >
-                <Library size={15} aria-hidden="true" />
-                模板库
-              </Button>
-            )}
-            {onSaveTemplate && (
-              <Button
-                type="button"
-                variant="outline"
-                className={styles.footerButton}
-                data-slot="shader-save-template-trigger"
-                onClick={saveDraftAsTemplate}
-                disabled={isApplying || shaderApiVersion === undefined}
-                title={shaderApiVersion === undefined ? '需要由当前 Brush Material 提供 Shader API version' : undefined}
-              >
-                <Save size={15} aria-hidden="true" />
-                另存为模板
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="default"
-              className={clsx(styles.footerButton, styles.applyButton)}
-              onClick={() => void applyDraft()}
-              disabled={isApplying}
+          </DialogBody>
+          <DialogFooter className={styles.footer} data-slot="shader-editor-footer">
+            <Status
+              visible
+              appearance="inline"
+              tone={statusTone}
+              className={styles.status}
+              data-apply-state={statusState}
+              role={applyError ? 'alert' : undefined}
             >
-              {isApplying ? '应用中…' : '应用'}
-            </Button>
-          </div>
-        </DialogFooter>
+              {statusText}
+            </Status>
+            <div className={styles.footerActions} data-slot="shader-editor-actions">
+              {onOpenTemplateLibrary && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={styles.footerButton}
+                  data-slot="shader-template-library-trigger"
+                  onClick={onOpenTemplateLibrary}
+                >
+                  <Library size={15} aria-hidden="true" />
+                  模板库
+                </Button>
+              )}
+              {onSaveTemplate && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={styles.footerButton}
+                  data-slot="shader-save-template-trigger"
+                  onClick={saveDraftAsTemplate}
+                  disabled={isApplying || shaderApiVersion === undefined}
+                  title={shaderApiVersion === undefined ? '需要由当前 Brush Material 提供 Shader API version' : undefined}
+                >
+                  <Save size={15} aria-hidden="true" />
+                  另存为模板
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="default"
+                className={clsx(styles.footerButton, styles.applyButton)}
+                onClick={() => void applyDraft()}
+                disabled={isApplying}
+              >
+                {isApplying ? '应用中…' : '应用'}
+              </Button>
+            </div>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </DialogRoot>
   );

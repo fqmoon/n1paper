@@ -3,7 +3,7 @@
 
 import '../style.css';
 import { act, useState } from 'react';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
@@ -13,6 +13,7 @@ import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import { expectGutterTracksTextarea } from './text-line-geometry.helpers';
+import { endTouch, startTouch } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,6 +129,204 @@ test.each([false, true])('keeps the footer status inline when apply fails: %s', 
   expect(style.boxShadow).toBe('none');
   expect(style.fontWeight).toBe('400');
   expect(style.fontSize).toBe('12px');
+});
+
+function peekButton() {
+  return document.querySelector<HTMLButtonElement>('[aria-label="按住查看画布"]')!;
+}
+
+async function waitForEditorFocus() {
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[aria-label="关闭 Shader Editor"]')));
+}
+
+function expectCanvasPeek() {
+  const modal = editorPane('modal');
+  expect(modal.hasAttribute('data-peeking')).toBe(true);
+  expect(getComputedStyle(editorPane('surface')).opacity).toBe('0');
+  expect(getComputedStyle(modal).boxShadow).toBe('none');
+  expect(getComputedStyle(modal).borderTopColor).toBe('rgba(0, 0, 0, 0)');
+  expect(getComputedStyle(editorPane('body')).opacity).toBe('1');
+  expect(getComputedStyle(editorPane('footer')).opacity).toBe('1');
+  expect(getComputedStyle(peekButton()).opacity).toBe('1');
+  expectCenterHit(peekButton());
+}
+
+function expectPeekRestored() {
+  expect(editorPane('modal').hasAttribute('data-peeking')).toBe(false);
+  const opacity = Number(document.querySelector<HTMLInputElement>('#shader-editor-opacity input')!.value) / 100;
+  expect(getComputedStyle(editorPane('surface')).opacity).toBe(String(opacity));
+}
+
+test('fades the complete editor while keeping its opacity controls usable at zero', async () => {
+  renderEditor();
+  await waitForEditorFocus();
+  const input = document.querySelector<HTMLInputElement>('#shader-editor-opacity input')!;
+  const surface = editorPane('surface');
+  const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+  expect(input.value).toBe('90');
+  expect(getComputedStyle(surface).opacity).toBe('0.9');
+  expect(surface.contains(textarea)).toBe(true);
+  expect(surface.contains(editorPane('parameters-pane'))).toBe(true);
+  expect(surface.contains(editorPane('footer'))).toBe(true);
+  expect(surface.contains(input)).toBe(false);
+  expect(surface.contains(peekButton())).toBe(false);
+  act(() => input.focus());
+  for (const [key, value] of [['Home', 0], ['End', 100], ['ArrowLeft', 99]] as const) {
+    await act(async () => { await userEvent.keyboard(`{${key}}`); });
+    expect(input.value).toBe(String(value));
+    expect(input.getAttribute('aria-valuetext')).toBe(`${value}%`);
+    expect(getComputedStyle(surface).opacity).toBe(String(value / 100));
+    expect(surface.inert).toBe(value === 0);
+    expect(document.activeElement).toBe(input);
+    expect(getComputedStyle(peekButton()).opacity).toBe('1');
+    expectCenterHit(document.querySelector<HTMLElement>('[data-slot="slider-thumb"]')!);
+    expectCenterHit(peekButton());
+    if (value === 0) {
+      // Hidden editor controls must leave the Tab order; the visible controls
+      // still allow a hold preview and recovery without closing the editor.
+      await act(async () => { await userEvent.keyboard('{Tab}'); });
+      expect(document.activeElement).toBe(peekButton());
+      await act(async () => { await userEvent.keyboard('[Space>]'); });
+      try {
+        expectCanvasPeek();
+      } finally {
+        await act(async () => { await userEvent.keyboard('[/Space]'); });
+      }
+      expectPeekRestored();
+      await act(async () => { await userEvent.keyboard('{Tab}'); });
+      expect(document.activeElement).toBe(input);
+      expect(surface.inert).toBe(true);
+    }
+  }
+  await act(async () => { await userEvent.click(document.querySelector('[data-slot="slider-control"]')!); });
+  expect(input.value).toBe('50');
+  expect(getComputedStyle(surface).opacity).toBe('0.5');
+});
+
+test('holds a canvas peek through pointer movement and restores the exact editing context on release', async () => {
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%';
+  const canvasInput = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInput);
+  document.body.append(canvas);
+  const values = renderEditor({ draft: '// shader line\n'.repeat(200), dirty: true });
+  await waitForEditorFocus();
+  const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+  const slider = document.querySelector<HTMLInputElement>('#shader-editor-opacity input')!;
+  act(() => slider.focus());
+  await act(async () => { await userEvent.keyboard('{Home}{ArrowRight}'); });
+  const previousOpacity = getComputedStyle(editorPane('surface')).opacity;
+  act(() => {
+    textarea.focus();
+    textarea.setSelectionRange(5, 12);
+    textarea.scrollTop = 300;
+  });
+  const previousScroll = textarea.scrollTop;
+  const rect = peekButton().getBoundingClientRect();
+  await act(async () => {
+    await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    await cdp().send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  });
+  try {
+    await vi.waitFor(expectCanvasPeek);
+    await act(async () => {
+      await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: 2, y: 2 });
+    });
+    expectCanvasPeek();
+    expect(document.activeElement).toBe(textarea);
+  } finally {
+    await act(async () => {
+      await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, x: 2, y: 2 });
+    });
+  }
+  await vi.waitFor(expectPeekRestored);
+  expect(getComputedStyle(editorPane('surface')).opacity).toBe(previousOpacity);
+  expect(document.querySelector('textarea')).toBe(textarea);
+  expect(document.activeElement).toBe(textarea);
+  expect(textarea.selectionStart).toBe(5);
+  expect(textarea.selectionEnd).toBe(12);
+  expect(textarea.scrollTop).toBe(previousScroll);
+  expect(canvasInput).not.toHaveBeenCalled();
+  expect(values.onApply).not.toHaveBeenCalled();
+  expect(values.onDraftChange).not.toHaveBeenCalled();
+  expect(values.onRequestClose).not.toHaveBeenCalled();
+});
+
+test('reveals controls before Tab navigation during a pointer hold', async () => {
+  renderEditor();
+  await waitForEditorFocus();
+  act(() => document.querySelector<HTMLTextAreaElement>('textarea')!.focus());
+  const rect = peekButton().getBoundingClientRect();
+  const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  await act(async () => {
+    await cdp().send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...point });
+  });
+  try {
+    await vi.waitFor(expectCanvasPeek);
+    await act(async () => { await userEvent.keyboard('{Tab}'); });
+    expectPeekRestored();
+    expect(document.activeElement).not.toBe(document.body);
+  } finally {
+    await act(async () => {
+      await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, ...point });
+    });
+  }
+});
+
+test.each(['Space', 'Enter'])('supports a keyboard hold and restores on keyup or window blur: %s', async (key) => {
+  renderEditor();
+  await waitForEditorFocus();
+  act(() => peekButton().focus());
+  await act(async () => { await userEvent.keyboard(`[${key}>]`); });
+  try {
+    expectCanvasPeek();
+  } finally {
+    await act(async () => { await userEvent.keyboard(`[/${key}]`); });
+  }
+  expectPeekRestored();
+  await act(async () => { await userEvent.keyboard(`[${key}>]`); });
+  try {
+    expectCanvasPeek();
+    act(() => window.dispatchEvent(new Event('blur')));
+    expectPeekRestored();
+  } finally {
+    await act(async () => { await userEvent.keyboard(`[/${key}]`); });
+  }
+});
+
+test('restores a held preview when the document becomes hidden', async () => {
+  renderEditor();
+  await waitForEditorFocus();
+  act(() => peekButton().focus());
+  await act(async () => { await userEvent.keyboard('[Space>]'); });
+  try {
+    expectCanvasPeek();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expectPeekRestored();
+  } finally {
+    vi.restoreAllMocks();
+    await act(async () => { await userEvent.keyboard('[/Space]'); });
+  }
+});
+
+test.each([false, true])('restores a touch hold after release or cancellation within 360px: %s', async (cancel) => {
+  await with360pxViewport(async () => {
+    renderEditor();
+    await waitForEditorFocus();
+    for (const element of [peekButton(), document.querySelector<HTMLElement>('#shader-editor-opacity')!]) {
+      expectContained(element, editorPane('header'));
+      expectCenterHit(element.matches('button') ? element : element.querySelector<HTMLElement>('[data-slot="slider-thumb"]')!);
+    }
+    await startTouch(peekButton());
+    try {
+      await vi.waitFor(expectCanvasPeek);
+    } finally {
+      await endTouch(cancel);
+    }
+    await vi.waitFor(expectPeekRestored);
+    expect(document.querySelector<HTMLInputElement>('#shader-editor-opacity input')!.value).toBe('90');
+  });
 });
 
 test('links to the standalone Shader API Markdown file in a new tab', async () => {
@@ -482,8 +681,8 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     expectInViewport(modal);
     expectContained(header, modal);
     expectContained(title, header);
-    expectContained(headerActions, header);
-    expectContained(closeButton, headerActions);
+    if (getComputedStyle(headerActions).display !== 'contents') expectContained(headerActions, header);
+    expectContained(closeButton, header);
     expectContained(editorBody, modal);
     expectContained(codePane, editorBody);
     expectContained(editorField, codePane);
@@ -496,7 +695,7 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     expectContained(fallbackWarning, codePane);
     expectContained(footer, modal);
     for (const button of [closeButton, libraryButton, saveButton, applyButton]) {
-      expectContained(button, button === closeButton ? headerActions : footer);
+      expectContained(button, button === closeButton ? header : footer);
       expectCenterHit(button);
     }
     expect(getComputedStyle(fallbackWarning).overflowY).toBe('auto');

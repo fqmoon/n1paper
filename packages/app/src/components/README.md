@@ -63,7 +63,7 @@ AlertDialog 点击遮罩时保持打开，并使用与 Shader Editor 相同的�
 
 业务共享参数 UI 只复用参数定义到控件的映射。Layer Sidebar 的每个 Section 绑定自己的 Layer，与激活状态无关；Shader Editor 参数面板绑定打开会话时的固定 Layer / Material。两者各自保留 revision、同步有效性检查及受保护写入，不通过公共 UI 合并目标选择策略。
 
-Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。
+Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。Editor 不透明度作用于完整编辑表面，包括文字、参数、按钮、背景与阴影；调节滑杆和按住查看入口保持可见，0% 时隐藏表面不参与命中和键盘导航。按住查看仅临时覆盖显示，松手、取消、失焦或页面隐藏后恢复原不透明度，并保留草稿、选区和滚动位置；透明 backdrop 始终阻挡画布输入。
 
 ## 样式与反馈
 
@@ -83,7 +83,7 @@ Button 在公共层用单一临时状态表示指针或键盘按下，通过 `da
 
 NumericControl 的 `appearance="field"` 提供参数表单使用的边框、文字和 Hover 外观，同时适用于拖动按钮与文本编辑输入。业务只设置宽高与布局，不覆盖公共 Hover。
 
-Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块使用统一尺寸，两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。拖动、键盘和标签关联由 Base UI 维护；业务继续拥有取值、步长、格式化及帮助内容。
+Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块使用统一尺寸，两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。默认外观显示离散刻度；`appearance="compact"` 供工具栏横向排列标签、当前值和轨道，不显示刻度，沿用相同的拖动、键盘、焦点和标签关联语义。业务继续拥有取值、步长、格式化及帮助内容。
 
 Button 的 `indicator` 变体供细条式操作使用：按钮命中区域保持透明，内部带 `data-slot="button-indicator"` 的直接子元素承接 Hover 与按下颜色，使用 `--button-bg` 作为基础色。Hover 仅在精确悬停输入下混入焦点色，按下沿用公共变暗与释放过渡；禁用和键盘焦点仍由 Button 维护。调用方只负责细条几何、圆角与受控选中时的基础色，不自行覆盖交互背景。槽位不参与命中，按钮根节点保持稳定的命中区域与焦点轮廓；需要装饰性位移时，调用方只为槽位给出 transform 目标，时长与曲线由公共层的 `--button-indicator-motion-duration`（默认 `0ms`）和 `--button-indicator-motion-easing`（默认 `ease-out`）决定。按下时底色仍然立即变化，位移继续按配置时长运行；未设置这两个变量的 indicator 不新增位移动画。Layer Sidebar 的业务封装位于 `paper-editor/layer-activation-rail.tsx`，保留整高点击区域与纵向滚动。背挂式 Layer Sidebar Toggle 拉片复用同一插槽承接相对位移：业务提供拉片几何与 transform 目标，公共层继续负责 Hover、按压颜色和过渡配置。
 
