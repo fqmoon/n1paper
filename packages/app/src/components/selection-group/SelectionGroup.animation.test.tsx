@@ -112,9 +112,14 @@ test('missing selection hides and cancels the indicator; its next appearance sta
   expectAligned();
 });
 
-test('resizing recalibrates without a selection animation, including size changes outside React', async () => {
+test('resizing cancels an ongoing slide and recalibrates, including size changes outside React', async () => {
+  render('a');
   render('b');
+  const animation = indicator().getAnimations()[0];
+  animation.pause();
+  animation.currentTime = Number(animation.effect!.getTiming().duration) / 3;
   render('b', 'horizontal', 88);
+  expect(animation.playState).toBe('idle');
   expectAligned();
   expect(indicator().getAnimations()).toHaveLength(0);
   for (const item of host.querySelectorAll<HTMLElement>('[role="radio"]')) item.style.width = '96px';

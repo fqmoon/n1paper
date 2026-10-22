@@ -73,11 +73,11 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 
 Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变体的背景、文字或交互样式。禁用按钮不响应 hover 背景变化或按下位移。公共焦点轮廓使用独立的 `--control-focus`，当前值为 `#6f7fc7`，与当前主要浅色背景的对比度不低于 3:1；修改主题时需重新检查与实际相邻背景的对比度。
 
-Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` 变体用于带预览内容的菜单卡片，Hover 只突出边框和外圈，不给内容染色。两者共用 Button 的禁用、按下和键盘焦点行为；业务通过 Trigger 的 `render` 组合，保留菜单或 Popover 的语义。图层选择及 Tab 的受控选中外观仍归业务所有。按钮底色通过 `--button-bg` 交给公共组件绘制，避免重置分段图层按钮的 `background-clip`；业务选中态和列表透明底色也通过这个变量接入，不能直接覆盖背景而掩盖按下反馈。
+Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` 变体用于带预览内容的菜单卡片，Hover 只突出边框和外圈，不给内容染色。两者共用 Button 的禁用、按下和键盘焦点行为；业务通过 Trigger 的 `render` 组合，保留菜单或 Popover 的语义。普通 Button 的底色及业务选中态通过 `--button-bg` 交给公共组件绘制，列表透明底色也通过这个变量接入，不能直接覆盖背景而掩盖按下反馈。SelectionGroup 的选中背景由公共滑块绘制，业务通过下述滑块变量指定外观；选项按钮继续负责 Hover、按下和焦点反馈。
 
-SelectionGroup 使用外部 `value` 作为唯一选中来源，`SelectionGroupItem` 通过字符串 `value` 标识选项。点击已选项不重复提交；点击和 Enter / Space 沿用 Button 的提交与按压反馈。整组只有选中且可交互的选项进入 Tab 顺序；选中值不在可交互选项中时，首个可交互选项作为入口，不自动改变选中值。方向键循环选择，Home / End 选择首尾，跳过禁用选项；`onValueChange` 返回 `false` 时保留键盘焦点及选中状态。外部选中或选项位置变化时揭示当前入口，只在焦点已位于组内时跟随移动焦点。横纵方向通过 `orientation` 声明，布局、尺寸及选中外观由业务提供。Layer Rail 与 Toolbar 共用该契约，图层有效性、激活失败和工具交互锁仍由业务处理。
+SelectionGroup 使用外部 `value` 作为唯一选中来源，`SelectionGroupItem` 通过字符串 `value` 标识选项。点击已选项不重复提交；点击和 Enter / Space 沿用 Button 的提交与按压反馈。整组只有选中且可交互的选项进入 Tab 顺序；选中值不在可交互选项中时，首个可交互选项作为入口，不自动改变选中值。方向键循环选择，Home / End 选择首尾，跳过禁用选项；`onValueChange` 返回 `false` 时保留键盘焦点及选中状态。外部选中或选项位置变化时揭示当前入口，只在焦点已位于组内时跟随移动焦点。横纵方向通过 `orientation` 声明，布局、尺寸及选中外观由业务提供。Layer Rail 与 Toolbar 共用该契约，图层有效性、激活失败和工具交互锁仍由业务处理。Rail 的图层禁用是业务状态，不等于选项控件禁用；已禁用的可绘制图层仍可选择。
 
-SelectionGroup 在按钮后方绘制唯一的 `data-slot="selection-indicator"` 滑块，选中项背景不再逐项绘制。横纵切换共用 200ms、`cubic-bezier(0.22, 1, 0.36, 1)` 的位移动画，快速切换从当前绘制位置继续；首次显示、选中值不可见后的重新出现和尺寸变化直接对齐，减少动态效果偏好下不播放位移动画。指示器跟随滚动内容，不拦截命中与焦点。业务通过 `--selection-indicator-bg`、`--selection-indicator-border`、`--selection-indicator-shadow`、`--selection-indicator-padding`、`--selection-indicator-radius` 和 `--selection-indicator-clip` 指定既有外观；选中按钮保持透明并继续由 Button 绘制按压反馈。Layer Rail 的左侧标记随该滑块一起移动。
+SelectionGroup 以组的直接子元素 `data-slot="selection-indicator"` 在按钮后方绘制唯一滑块，选中项背景不再逐项绘制。横纵切换共用 200ms、`cubic-bezier(0.22, 1, 0.36, 1)` 的位移动画，快速切换从当前绘制位置继续；首次显示、选中值不可见后的重新出现和尺寸变化直接对齐，减少动态效果偏好下不播放位移动画。指示器跟随滚动内容，不拦截命中与焦点。业务通过 `--selection-indicator-bg`、`--selection-indicator-border`、`--selection-indicator-shadow`、`--selection-indicator-padding`、`--selection-indicator-radius` 和 `--selection-indicator-clip` 指定既有外观；选中按钮保持透明并继续由 Button 绘制按压反馈。Layer Rail 的左侧标记随该滑块一起移动。
 
 Button 在公共层用单一临时状态表示指针或键盘按下，通过 `data-pressing` 绘制反馈；松手、取消、移出、失焦或禁用时清除。在所有输入环境中将当前底色与 `--control-press-shade` 混合，且适用于菜单和 Popover 入口。按住立即反馈，松开或取消后按既有快速时长恢复；位移设为 0 时仍保留底色反馈。`aria-pressed`、`aria-checked`、`aria-selected` 和 `aria-expanded` 继续表示业务状态，不能复用为临时按下状态。普通按钮只观察输入事件，不为反馈新增 Pointer 捕获、取消默认事件或提前提交动作；消费者事件处理继续透传，原生滚动与点击取消语义保持不变。
 

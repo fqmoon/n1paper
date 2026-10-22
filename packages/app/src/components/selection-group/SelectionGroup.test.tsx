@@ -111,6 +111,42 @@ test('missing selection uses the first enabled item as a Tab entry without activ
   expect(changed).toHaveBeenCalledExactlyOnceWith('b');
 });
 
+test('a disabled selected item keeps its value while Tab and arrows use enabled items', async () => {
+  const changed = vi.fn();
+  function Harness() {
+    const [value, setValue] = useState('a');
+    return <>
+      <Button>之前</Button>
+      <SelectionGroup aria-label="选择" value={value} onValueChange={(next) => { changed(next); setValue(next); }}>
+        <SelectionGroupItem value="a" disabled>A</SelectionGroupItem>
+        <SelectionGroupItem value="b">B</SelectionGroupItem>
+        <SelectionGroupItem value="c">C</SelectionGroupItem>
+      </SelectionGroup>
+      <Button>之后</Button>
+    </>;
+  }
+  act(() => root.render(<Harness />));
+  const [a, b, c] = radios();
+  expect(a.disabled).toBe(true);
+  expect(radios().map((item) => item.tabIndex)).toEqual([-1, 0, -1]);
+  host.querySelector<HTMLButtonElement>('button')!.focus();
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(b);
+  expect(a.getAttribute('aria-checked')).toBe('true');
+  expect(b.getAttribute('aria-checked')).toBe('false');
+  act(() => a.click());
+  expect(changed).not.toHaveBeenCalled();
+  await act(async () => { await userEvent.keyboard('{ArrowRight}'); });
+  expect(document.activeElement).toBe(c);
+  expect(c.getAttribute('aria-checked')).toBe('true');
+  expect(changed.mock.calls.flat()).toEqual(['c']);
+  await act(async () => { await userEvent.keyboard('{ArrowRight}'); });
+  expect(document.activeElement).toBe(b);
+  expect(b.getAttribute('aria-checked')).toBe('true');
+  expect(a.getAttribute('aria-checked')).toBe('false');
+  expect(changed.mock.calls.flat()).toEqual(['c', 'b']);
+});
+
 test('external selection and reordered options follow focus only while it is inside the group', () => {
   const changed = vi.fn();
   const render = (value: string, values = ['a', 'b', 'c']) => act(() => root.render(<>
