@@ -79,7 +79,7 @@
   font-weight: 500;
 }
 
-.toolbar button.switchButton[aria-pressed='true'] {
+.toolbar button.switchButton[aria-checked='true'] {
   border-color: var(--surface-border);
   --button-bg: var(--control-selected-bg);
   color: var(--text-primary);

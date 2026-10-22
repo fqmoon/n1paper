@@ -9,6 +9,7 @@ import { Button } from './button/Button';
 import { Input } from './input/Input';
 import { NumericControl } from './numeric-control/NumericControl';
 import { Switch } from './switch/Switch';
+import { SelectionGroup, SelectionGroupItem } from './selection-group/SelectionGroup';
 import { DialogRoot, DialogContent, DialogTitle } from './dialog/Dialog';
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from './dialog/AlertDialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from './menu/DropdownMenu';
@@ -76,9 +77,9 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
     <Status id="theme-status" visible>已保存</Status>
     <Status id="theme-inline-status" appearance="inline" tone="error" visible>应用失败</Status>
     <div id="theme-tools" className={toolbarStyles.toolbar}>
-      <div id="theme-tool-group" className={toolbarStyles.switchGroup}>
-        <Button variant="ghost" id="theme-selected-tool" className={toolbarStyles.switchButton} aria-pressed>工具</Button>
-      </div>
+      <SelectionGroup id="theme-tool-group" className={toolbarStyles.switchGroup} aria-label="工具" value="tool" onValueChange={() => {}}>
+        <SelectionGroupItem value="tool" id="theme-selected-tool" className={toolbarStyles.switchButton}>工具</SelectionGroupItem>
+      </SelectionGroup>
     </div>
   </>));
   expect(css('#theme-button').backgroundColor).toBe('rgb(41, 51, 61)');

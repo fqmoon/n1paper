@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps } from 'react';
+
+import { Button, type ButtonProps } from '../button/Button';
+
+interface SelectionGroupContextValue {
+  value: string | null;
+  disabled: boolean;
+  select(value: string): boolean;
+}
+
+const SelectionGroupContext = createContext<SelectionGroupContextValue | null>(null);
+const groupSelector = '[data-slot="selection-group"]';
+const itemSelector = '[data-selection-item]';
+
+export interface SelectionGroupProps extends Omit<ComponentProps<'div'>, 'role' | 'onChange'> {
+  value: string | null;
+  /** Returning false rejects selection and preserves the keyboard focus. */
+  onValueChange(value: string): boolean | void;
+  orientation?: 'horizontal' | 'vertical';
+  disabled?: boolean;
+}
+
+function enabledItems(group: HTMLDivElement) {
+  return Array.from(group.querySelectorAll<HTMLButtonElement>(itemSelector))
+    .filter((item) => item.closest(groupSelector) === group && !item.disabled);
+}
+
+/** Controlled, mutually exclusive buttons. Layout and selected appearance belong to the caller. */
+export function SelectionGroup({
+  value, onValueChange, orientation = 'horizontal', disabled = false,
+  children, onKeyDown, ref, ...props
+}: SelectionGroupProps) {
+  const groupRef = useRef<HTMLDivElement | null>(null);
+  const previousEntry = useRef<{ value: string | null; item: HTMLButtonElement | undefined; index: number } | null>(null);
+  const select = (next: string) => !disabled && (next === value || onValueChange(next) !== false);
+
+  // Derive the sole Tab entry from committed DOM order, including wrapped/dynamic items.
+  // No selection or item registry is copied into component state.
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const items = enabledItems(group);
+    const entry = items.find((item) => item.getAttribute('aria-checked') === 'true') ?? items[0];
+    for (const item of items) item.tabIndex = item === entry ? 0 : -1;
+    const index = entry ? items.indexOf(entry) : -1;
+    const previous = previousEntry.current;
+    if (!previous || previous.value !== value || previous.item !== entry || previous.index !== index) {
+      if (group.contains(document.activeElement)) entry?.focus({ preventScroll: true });
+      entry?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    previousEntry.current = { value, item: entry, index };
+  });
+
+  return <SelectionGroupContext.Provider value={{ value, disabled, select }}>
+    <div
+      {...props}
+      ref={(element) => {
+        groupRef.current = element;
+        if (typeof ref === 'function') return ref(element);
+        if (ref) ref.current = element;
+      }}
+      data-slot="selection-group"
+      role="radiogroup"
+      aria-orientation={orientation}
+      aria-disabled={disabled || undefined}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || disabled) return;
+        const group = event.currentTarget;
+        const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(itemSelector) : null;
+        if (!target || target.closest(groupSelector) !== group) return;
+        const items = enabledItems(group);
+        const position = items.indexOf(target);
+        if (position < 0) return;
+        let nextPosition: number;
+        switch (event.key) {
+          case 'ArrowDown':
+          case 'ArrowRight': nextPosition = (position + 1) % items.length; break;
+          case 'ArrowUp':
+          case 'ArrowLeft': nextPosition = (position + items.length - 1) % items.length; break;
+          case 'Home': nextPosition = 0; break;
+          case 'End': nextPosition = items.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        const next = items[nextPosition];
+        if (select(next.dataset.value!)) next.focus({ preventScroll: true });
+      }}
+    >{children}</div>
+  </SelectionGroupContext.Provider>;
+}
+
+export interface SelectionGroupItemProps extends Omit<ButtonProps, 'value' | 'role' | 'aria-checked' | 'aria-pressed' | 'tabIndex'> {
+  value: string;
+}
+
+export function SelectionGroupItem({ value, disabled = false, onClick, ...props }: SelectionGroupItemProps) {
+  const group = useContext(SelectionGroupContext);
+  if (!group) throw new Error('SelectionGroupItem must be inside SelectionGroup');
+  const selected = group.value === value;
+  const unavailable = disabled || group.disabled;
+
+  return <Button
+    variant="ghost"
+    {...props}
+    data-selection-item=""
+    data-value={value}
+    type="button"
+    role="radio"
+    aria-checked={selected}
+    tabIndex={selected && !unavailable ? 0 : -1}
+    disabled={unavailable}
+    onClick={(event) => {
+      onClick?.(event);
+      if (!event.defaultPrevented && !unavailable) group.select(value);
+    }}
+  />;
+}

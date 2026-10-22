@@ -6,6 +6,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { Brush, ToolType } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
+import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import type { LayerStripPaper } from './contracts';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
@@ -89,30 +90,33 @@ export function Toolbar({
 
       <div className={styles.separator} aria-hidden="true" />
 
-      <div className={styles.switchGroup} role="group" aria-label="绘图模式切换">
-        <Button
-          variant="ghost"
+      <SelectionGroup
+        className={styles.switchGroup}
+        aria-label="绘图模式切换"
+        value={activeTool}
+        onValueChange={(tool) => {
+          if (!canInteract()) return false;
+          if (tool !== 'draw' && tool !== 'erase') return false;
+          onSelectTool(tool);
+        }}
+      >
+        <SelectionGroupItem
+          value="draw"
           className={styles.switchButton}
-          type="button"
           aria-label="画笔"
           title="画笔"
-          aria-pressed={activeTool === 'draw'}
-          onClick={() => { if (canInteract() && activeTool !== 'draw') onSelectTool('draw'); }}
         >
           <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
+        </SelectionGroupItem>
+        <SelectionGroupItem
+          value="erase"
           className={styles.switchButton}
-          type="button"
           aria-label="橡皮擦"
           title="橡皮擦"
-          aria-pressed={activeTool === 'erase'}
-          onClick={() => { if (canInteract() && activeTool !== 'erase') onSelectTool('erase'); }}
         >
           <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
-        </Button>
-      </div>
+        </SelectionGroupItem>
+      </SelectionGroup>
 
       <div className={styles.separator} aria-hidden="true" />
       <div className={styles.contextSlot} data-slot="context-slot" data-mode={activeTool}>

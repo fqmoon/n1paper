@@ -2,10 +2,10 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { CircleAlert, Link, Unlink } from 'lucide-react';
-import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
+import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger } from '@/components/popover/Popover';
 
 import { layerAcceptsStrokes, useLayerActions, type LayerActions } from './use-layer-actions';
@@ -33,28 +33,12 @@ function StandaloneLayerRail(props: LayerStripProps) {
 }
 
 function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { actions: LayerActions }) {
-  const tabStopRef = useRef<HTMLButtonElement>(null);
-  const groupRef = useRef<HTMLDivElement>(null);
   const { duplicating, error } = actions;
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
-  const activeLayerIndex = layers.indexOf(activeLayer);
   const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
   // Numbers come from the complete collection, so hiding a Layer never renumbers the rest.
   const rows = layers.flatMap((layer, number) => layerAcceptsStrokes(layer) ? [{ layer, number }] : []);
-  const activeVisible = rows.some((row) => row.layer === activeLayer);
-  // An active Layer whose Shader ignores strokes keeps its SDK state but has no
-  // radio here; the first visible Layer then holds the single Tab entry without
-  // activating itself.
-  const tabStopLayer = activeVisible ? activeLayer : rows[0]?.layer;
-  const tabStopIndex = tabStopLayer ? layers.indexOf(tabStopLayer) : -1;
-
-  useEffect(() => {
-    if (groupRef.current?.contains(document.activeElement)) {
-      tabStopRef.current?.focus({ preventScroll: true });
-    }
-    tabStopRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeLayer, activeLayerIndex, tabStopIndex]);
 
   return (
     <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
@@ -85,45 +69,31 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
             <PopoverDescription>没有可以绘制的图层，建议新增图层。</PopoverDescription>
           </PopoverContent>
         </PopoverRoot>
-        : <div ref={groupRef} className={styles.layerGroup} role="radiogroup" aria-label="当前图层" aria-orientation="vertical">
+        : <SelectionGroup
+          className={styles.layerGroup}
+          aria-label="当前图层"
+          orientation="vertical"
+          value={activeLayer.id}
+          onValueChange={(id) => {
+            const layer = rows.find((row) => row.layer.id === id)?.layer;
+            return layer ? actions.activate(layer) : false;
+          }}
+        >
           {rows.map(({ layer, number: displayIndex }) => {
             const isActive = layer === activeLayer;
             const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
             const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
             return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
-              <Button
-                ref={layer === tabStopLayer ? tabStopRef : undefined}
-                variant="ghost" size="icon" className={className}
-                type="button"
-                role="radio"
-                aria-checked={isActive}
+              <SelectionGroupItem
+                value={layer.id}
+                size="icon" className={className}
                 aria-label={label}
-                tabIndex={layer === tabStopLayer ? 0 : -1}
-                onClick={() => { if (!isActive) actions.activate(layer); }}
-                onKeyDown={(event) => {
-                  const position = rows.findIndex((row) => row.layer === layer);
-                  let nextPosition: number;
-                  switch (event.key) {
-                    case 'ArrowDown':
-                    case 'ArrowRight': nextPosition = (position + 1) % rows.length; break;
-                    case 'ArrowUp':
-                    case 'ArrowLeft': nextPosition = (position + rows.length - 1) % rows.length; break;
-                    case 'Home': nextPosition = 0; break;
-                    case 'End': nextPosition = rows.length - 1; break;
-                    default: return;
-                  }
-                  event.preventDefault();
-                  const nextLayer = rows[nextPosition].layer;
-                  if (nextLayer === activeLayer || actions.activate(nextLayer)) {
-                    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextPosition]?.focus({ preventScroll: true });
-                  }
-                }}
               >
                 <span className={styles.layerIndex}>{displayIndex}</span>
-              </Button>
+              </SelectionGroupItem>
             </div>;
           })}
-        </div>}
+        </SelectionGroup>}
       <div className={styles.layerDivider} aria-hidden="true" />
       <Button variant="neutral" size="icon" className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</Button>
       {error && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}

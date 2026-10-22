@@ -4,7 +4,7 @@
 import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { Brush, type ToolType } from 'n1paper';
 import '../style.css';
 
@@ -172,7 +172,9 @@ function createToolbarCallbacks() {
   };
 }
 
-type ToolbarCallbacks = ReturnType<typeof createToolbarCallbacks>;
+type ToolbarCallbacks = Omit<ReturnType<typeof createToolbarCallbacks>, 'onSelectTool'> & {
+  onSelectTool(tool: ToolType): void;
+};
 
 function ToolbarHarness({ callbacks, activeTool = 'draw', canInteract = () => true }: { callbacks: ToolbarCallbacks; activeTool?: ToolType; canInteract?: () => boolean }) {
   const [eraserWidth, setEraserWidth] = useState(3);
@@ -224,17 +226,17 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-test('renders Draw as the initially pressed tool and renders Draw Context with width', () => {
+test('renders Draw as the initially selected tool and renders Draw Context with width', () => {
   createToolbar();
 
-  const switchGroup = document.querySelector('[role="group"][aria-label="绘图模式切换"]')!;
+  const switchGroup = document.querySelector('[role="radiogroup"][aria-label="绘图模式切换"]')!;
   expect(switchGroup).not.toBeNull();
-  const toolButtons = Array.from(switchGroup.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));
+  const toolButtons = Array.from(switchGroup.querySelectorAll<HTMLButtonElement>('button[role="radio"]'));
   const draw = toolButtons.find((button) => button.getAttribute('aria-label') === '画笔')!;
   const erase = toolButtons.find((button) => button.getAttribute('aria-label') === '橡皮擦')!;
 
-  expect(draw.getAttribute('aria-pressed')).toBe('true');
-  expect(erase.getAttribute('aria-pressed')).toBe('false');
+  expect(draw.getAttribute('aria-checked')).toBe('true');
+  expect(erase.getAttribute('aria-checked')).toBe('false');
 
   const contextSlot = document.querySelector('[data-slot="context-slot"]')!;
   expect(contextSlot).not.toBeNull();
@@ -610,7 +612,7 @@ test('erase remains selected after a Layer switch and keeps Erase Context', () =
   const callbacks = createToolbar('erase');
   act(() => paper.layers.activate(fakeLayers[1]));
   const eraser = document.querySelector<HTMLButtonElement>('button[aria-label="橡皮擦"]')!;
-  expect(eraser.getAttribute('aria-pressed')).toBe('true');
+  expect(eraser.getAttribute('aria-checked')).toBe('true');
   expect(widthValue()).toBe(3);
   expect(document.querySelector('input[aria-label="Color"]')).toBeNull();
   expect(paper.activeBrush.baseWidth).toBe(0.008);
@@ -789,7 +791,7 @@ test.each(['draw', 'erase'] as const)('repeated %s clicks have no side effects a
   const other = document.querySelector<HTMLButtonElement>(`[aria-label="${otherLabel}"]`)!;
   act(() => { active.click(); active.click(); });
   expect(callbacks.onSelectTool).not.toHaveBeenCalled();
-  expect(active.getAttribute('aria-pressed')).toBe('true');
+  expect(active.getAttribute('aria-checked')).toBe('true');
   expect(active.hasAttribute('aria-expanded')).toBe(false);
   expect(active.hasAttribute('aria-haspopup')).toBe(false);
   expect(active.querySelectorAll('svg')).toHaveLength(1);
@@ -800,6 +802,46 @@ test.each(['draw', 'erase'] as const)('repeated %s clicks have no side effects a
   act(() => reactRoot!.render(<ToolbarHarness callbacks={callbacks} activeTool={mode} />));
   act(() => other.click());
   expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith(mode === 'draw' ? 'erase' : 'draw');
+});
+
+test('tool selection shares radio navigation, one Tab entry and rejection of locked keyboard changes', async () => {
+  fakeLayers[0].canRedo = true;
+  const callbacks = createToolbar();
+  let allowed = true;
+  function StatefulTools() {
+    const [tool, setTool] = useState<ToolType>('draw');
+    return <ToolbarHarness
+      callbacks={{ ...callbacks, onSelectTool: (next) => { callbacks.onSelectTool(next); setTool(next); } }}
+      activeTool={tool}
+      canInteract={() => allowed}
+    />;
+  }
+  act(() => reactRoot!.render(<StatefulTools />));
+  const draw = document.querySelector<HTMLButtonElement>('[aria-label="画笔"]')!;
+  const eraser = document.querySelector<HTMLButtonElement>('[aria-label="橡皮擦"]')!;
+  const group = draw.closest('[role="radiogroup"]')!;
+  expect(group.getAttribute('aria-orientation')).toBe('horizontal');
+  document.querySelector<HTMLButtonElement>('[aria-label="重做"]')!.focus();
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(draw);
+  for (const [key, selected, other] of [
+    ['ArrowRight', eraser, draw], ['ArrowRight', draw, eraser], ['End', eraser, draw], ['Home', draw, eraser],
+  ] as const) {
+    await act(async () => { await userEvent.keyboard(`{${key}}`); });
+    expect(document.activeElement).toBe(selected);
+    expect(selected.getAttribute('aria-checked')).toBe('true');
+    expect(selected.tabIndex).toBe(0);
+    expect(other.tabIndex).toBe(-1);
+  }
+  expect(callbacks.onSelectTool.mock.calls.flat()).toEqual(['erase', 'draw', 'erase', 'draw']);
+  callbacks.onSelectTool.mockClear();
+  allowed = false;
+  await act(async () => { await userEvent.keyboard('{ArrowRight}{End}'); });
+  expect(callbacks.onSelectTool).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(draw);
+  expect(draw.getAttribute('aria-checked')).toBe('true');
+  await act(async () => { await userEvent.keyboard('{Tab}'); });
+  expect(document.activeElement).toBe(getWidthControl());
 });
 
 test('输入能力：Toolbar 统一 Hover，触摸切换仍通过 click 且保留已选工具', async () => {
@@ -815,8 +857,8 @@ test('输入能力：Toolbar 统一 Hover，触摸切换仍通过 click 且保�
   await tap(eraser);
   expect(callbacks.onSelectTool).toHaveBeenCalledExactlyOnceWith('erase');
   // The harness leaves selection controlled by its owner; clicking cannot latch a local state.
-  expect(draw.getAttribute('aria-pressed')).toBe('true');
-  expect(eraser.getAttribute('aria-pressed')).toBe('false');
+  expect(draw.getAttribute('aria-checked')).toBe('true');
+  expect(eraser.getAttribute('aria-checked')).toBe('false');
   if (!hasMouseHover()) expect(feedbackColors(eraser)).toEqual(before);
 });
 
@@ -832,8 +874,8 @@ test('按压反馈：Toolbar 保留已选工具，普通动作仅在松手后提
     await startTouch(target);
     try {
       expect(feedbackColors(target)).not.toEqual(before);
-      expect(draw.getAttribute('aria-pressed')).toBe('true');
-      expect(eraser.getAttribute('aria-pressed')).toBe('false');
+      expect(draw.getAttribute('aria-checked')).toBe('true');
+      expect(eraser.getAttribute('aria-checked')).toBe('false');
       expect(callbacks.onSelectTool).not.toHaveBeenCalled();
       expect(callbacks.onUndo).not.toHaveBeenCalled();
     } finally { await endTouch(true); }

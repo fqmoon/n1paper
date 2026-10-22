@@ -19,7 +19,7 @@
 
 - App 负责区域装配、共享资源接线和必要的跨区域协调；应用 runtime 负责 SDK、工作区会话、保存、设备丢失及启动完成等生命周期。局部面板状态和编辑草稿保留在所属区域或会话，不为复用 UI 提升到 App。
 - Workspace 区域负责文稿操作，当前文稿编辑区域负责 Shader、模板及绘图区协调，公共 UI 提取不合并两者的职责。
-- WorkspaceLayout 统一持有 Paper / Layer Sidebar 的打开意图、Dock 空间分配及 Overlay 互斥；LayerDock 保留图层折叠状态和 Sidebar / Rail 共用的 useLayerActions。Rail 只负责快速选择、Link / Unlink 与 Add Layer；完整图层管理和每层 Material 参数入口位于 Sidebar。Toolbar 的 Brush / Eraser 是普通工具按钮，不管理业务 Popover。
+- WorkspaceLayout 统一持有 Paper / Layer Sidebar 的打开意图、Dock 空间分配及 Overlay 互斥；LayerDock 保留图层折叠状态和 Sidebar / Rail 共用的 useLayerActions。Rail 只负责快速选择、Link / Unlink 与 Add Layer；完整图层管理和每层 Material 参数入口位于 Sidebar。Toolbar 的 Brush / Eraser 通过公共 SelectionGroup 切换，不管理业务 Popover。
 - Rail / Sidebar 的添加入口固定在图层滚动区域外，共享按完整集合的当前激活层位置插入并激活新层的 App 语义；隐藏层与手动滚动不改变插入参照。设计理由及 SDK 边界见[图层新增与滚动边界](../../../../docs/adr/app-responsive-layout.md#图层新增与滚动边界)。
 - DrawingSurface 跨 Paper 切换保持挂载，使工具选择和橡皮宽度继续保留；不能因目录调整、条件渲染或按 Paper 设置 key 而重置。
 - React 负责 Canvas 宿主、输入绑定及销毁，高频 PointerEvent 处理留在 CanvasInput。Shader 草稿与目标由编辑会话提供，模板集合由模板服务提供；视图不复制长期数据来源。模板预览资源、播放和异步帧由预览控制器管理，并随该次模板库会话释放。
@@ -35,6 +35,7 @@
 | `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
+| `selection-group/SelectionGroup`、`SelectionGroupItem` | 受控互斥选择组，统一 radio 语义、单一 Tab 入口与方向键导航；选项复用 Button |
 | `switch/Switch` | 受控布尔输入，保持原生 checkbox change 接口 |
 | `slider/Slider` | 基于 Base UI 的受控滑块、当前值与离散刻度；公共层统一轨道、滑块及刻度几何 |
 | `feedback/Feedback` | 局部反馈、区域提示、状态及阻断反馈；不创建通知队列 |
@@ -73,6 +74,8 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变体的背景、文字或交互样式。禁用按钮不响应 hover 背景变化或按下位移。公共焦点轮廓使用独立的 `--control-focus`，当前值为 `#6f7fc7`，与当前主要浅色背景的对比度不低于 3:1；修改主题时需重新检查与实际相邻背景的对比度。
 
 Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` 变体用于带预览内容的菜单卡片，Hover 只突出边框和外圈，不给内容染色。两者共用 Button 的禁用、按下和键盘焦点行为；业务通过 Trigger 的 `render` 组合，保留菜单或 Popover 的语义。图层选择及 Tab 的受控选中外观仍归业务所有。按钮底色通过 `--button-bg` 交给公共组件绘制，避免重置分段图层按钮的 `background-clip`；业务选中态和列表透明底色也通过这个变量接入，不能直接覆盖背景而掩盖按下反馈。
+
+SelectionGroup 使用外部 `value` 作为唯一选中来源，`SelectionGroupItem` 通过字符串 `value` 标识选项。点击已选项不重复提交；点击和 Enter / Space 沿用 Button 的提交与按压反馈。整组只有选中且可交互的选项进入 Tab 顺序；选中值不在可交互选项中时，首个可交互选项作为入口，不自动改变选中值。方向键循环选择，Home / End 选择首尾，跳过禁用选项；`onValueChange` 返回 `false` 时保留键盘焦点及选中状态。外部选中或选项位置变化时揭示当前入口，只在焦点已位于组内时跟随移动焦点。横纵方向通过 `orientation` 声明，布局、尺寸及选中外观由业务提供。Layer Rail 与 Toolbar 共用该契约，图层有效性、激活失败和工具交互锁仍由业务处理。
 
 Button 在公共层用单一临时状态表示指针或键盘按下，通过 `data-pressing` 绘制反馈；松手、取消、移出、失焦或禁用时清除。在所有输入环境中将当前底色与 `--control-press-shade` 混合，且适用于菜单和 Popover 入口。按住立即反馈，松开或取消后按既有快速时长恢复；位移设为 0 时仍保留底色反馈。`aria-pressed`、`aria-checked`、`aria-selected` 和 `aria-expanded` 继续表示业务状态，不能复用为临时按下状态。普通按钮只观察输入事件，不为反馈新增 Pointer 捕获、取消默认事件或提前提交动作；消费者事件处理继续透传，原生滚动与点击取消语义保持不变。
 
