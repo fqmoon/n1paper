@@ -100,7 +100,8 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
   expect(css('#theme-inline-status').color).toBe('rgb(221, 81, 91)');
   expect(css('#theme-tools').backgroundColor).toBe('rgb(21, 31, 41)');
   expect(css('#theme-tools').borderColor).toBe('rgb(81, 91, 101)');
-  expect(css('#theme-selected-tool').backgroundColor).toBe('rgb(101, 111, 121)');
+  expect(css('#theme-tool-group [data-slot="selection-indicator"]').backgroundColor).toBe('rgb(101, 111, 121)');
+  expect(css('#theme-selected-tool').backgroundColor).toBe('rgba(0, 0, 0, 0)');
   const group = document.querySelector<HTMLElement>('#theme-tool-group')!;
   const tool = document.querySelector<HTMLElement>('#theme-selected-tool')!;
   const inset = tool.getBoundingClientRect().left - group.getBoundingClientRect().left;

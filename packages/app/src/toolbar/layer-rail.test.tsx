@@ -469,13 +469,12 @@ test.each([
     expect(strike.height).toBe('2px');
     expect(strike.backgroundColor).toBe(getComputedStyle(index).color);
   }
-  const indicator = getComputedStyle(button, '::before');
-  if (active) {
-    expect(indicator.width).toBe('3px');
-    expect(indicator.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-  } else {
-    expect(indicator.content).toBe('none');
-  }
+  expect(getComputedStyle(button, '::before').content).toBe('none');
+  const slider = strip.querySelector<HTMLElement>('[data-slot="selection-indicator"]')!;
+  const indicator = getComputedStyle(slider, '::before');
+  expect(indicator.width).toBe('3px');
+  expect(indicator.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(Math.abs(slider.getBoundingClientRect().top - button.getBoundingClientRect().top) < 0.5).toBe(active);
   act(() => button.click());
   expect(paper.layers.active).toBe(layer);
   expect(button.getAttribute('aria-checked')).toBe('true');
@@ -670,8 +669,12 @@ test('selection changes reveal the active layer, while manual scrolling preserve
   expectHitTarget(buttons[79]);
   const viewport = scroller.getBoundingClientRect();
   expect(buttons[79].getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.bottom);
+  const slider = scroller.querySelector<HTMLElement>('[data-slot="selection-indicator"]')!;
+  for (const animation of slider.getAnimations()) animation.finish();
+  expect(slider.getBoundingClientRect().top).toBeCloseTo(buttons[79].getBoundingClientRect().top, 1);
   scroller.scrollTop = 0;
   scroller.dispatchEvent(new Event('scroll'));
+  expect(slider.getBoundingClientRect().top).toBeCloseTo(buttons[79].getBoundingClientRect().top, 1);
   expect(paper.layers.active).toBe(paper.layers.items[79]);
   expect(buttons[79].getAttribute('aria-checked')).toBe('true');
   act(() => paper.layers.activate(paper.layers.items[0]));

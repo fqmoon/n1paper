@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps } from 'react';
+import clsx from 'clsx';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react';
 
 import { Button, type ButtonProps } from '../button/Button';
+import styles from './SelectionGroup.module.css';
 
 interface SelectionGroupContextValue {
   value: string | null;
@@ -28,12 +30,79 @@ function enabledItems(group: HTMLDivElement) {
     .filter((item) => item.closest(groupSelector) === group && !item.disabled);
 }
 
+interface IndicatorTarget {
+  value: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function useSelectionIndicator(groupRef: RefObject<HTMLDivElement | null>, indicatorRef: RefObject<HTMLSpanElement | null>, value: string | null) {
+  const targetRef = useRef<IndicatorTarget | null>(null);
+  const animationRef = useRef<Animation | null>(null);
+
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    const indicator = indicatorRef.current;
+    if (!group || !indicator) return;
+    const items = Array.from(group.querySelectorAll<HTMLButtonElement>(itemSelector))
+      .filter((item) => item.closest(groupSelector) === group);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => {
+      const selected = items.find((item) => item.getAttribute('aria-checked') === 'true');
+      if (!selected) {
+        animationRef.current?.cancel();
+        indicator.hidden = true;
+        targetRef.current = null;
+        return;
+      }
+      const groupRect = group.getBoundingClientRect();
+      const itemRect = selected.getBoundingClientRect();
+      const next = {
+        value,
+        x: itemRect.left - groupRect.left - group.clientLeft + group.scrollLeft,
+        y: itemRect.top - groupRect.top - group.clientTop + group.scrollTop,
+        width: itemRect.width,
+        height: itemRect.height,
+      };
+      const previous = targetRef.current;
+      indicator.toggleAttribute('data-disabled', selected.disabled);
+      if (previous?.value === value && previous.x === next.x && previous.y === next.y
+        && previous.width === next.width && previous.height === next.height) return;
+      const animate = previous && previous.value !== value && !reducedMotion.matches;
+      // Read the currently painted position before cancelling an interrupted move.
+      const current = animate ? getComputedStyle(indicator) : null;
+      const from = current ? { transform: current.transform, width: current.width, height: current.height } : null;
+      animationRef.current?.cancel();
+      const to = { transform: `translate(${next.x}px, ${next.y}px)`, width: `${next.width}px`, height: `${next.height}px` };
+      indicator.hidden = false;
+      Object.assign(indicator.style, to);
+      if (from) animationRef.current = indicator.animate([from, to], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      targetRef.current = next;
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(group);
+    for (const item of items) observer.observe(item);
+    const stopMotion = () => { if (reducedMotion.matches) animationRef.current?.cancel(); };
+    reducedMotion.addEventListener('change', stopMotion);
+    return () => {
+      observer.disconnect();
+      reducedMotion.removeEventListener('change', stopMotion);
+    };
+  });
+
+  useEffect(() => () => { animationRef.current?.cancel(); }, []);
+}
+
 /** Controlled, mutually exclusive buttons. Layout and selected appearance belong to the caller. */
 export function SelectionGroup({
   value, onValueChange, orientation = 'horizontal', disabled = false,
-  children, onKeyDown, ref, ...props
+  children, className, onKeyDown, ref, ...props
 }: SelectionGroupProps) {
   const groupRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const previousEntry = useRef<{ value: string | null; item: HTMLButtonElement | undefined; index: number } | null>(null);
   const select = (next: string) => !disabled && (next === value || onValueChange(next) !== false);
 
@@ -54,9 +123,12 @@ export function SelectionGroup({
     previousEntry.current = { value, item: entry, index };
   });
 
+  useSelectionIndicator(groupRef, indicatorRef, value);
+
   return <SelectionGroupContext.Provider value={{ value, disabled, select }}>
     <div
       {...props}
+      className={clsx(styles.root, className)}
       ref={(element) => {
         groupRef.current = element;
         if (typeof ref === 'function') return ref(element);
@@ -89,7 +161,10 @@ export function SelectionGroup({
         const next = items[nextPosition];
         if (select(next.dataset.value!)) next.focus({ preventScroll: true });
       }}
-    >{children}</div>
+    >
+      <span ref={indicatorRef} className={styles.indicator} data-slot="selection-indicator" aria-hidden="true" hidden />
+      {children}
+    </div>
   </SelectionGroupContext.Provider>;
 }
 
@@ -97,7 +172,7 @@ export interface SelectionGroupItemProps extends Omit<ButtonProps, 'value' | 'ro
   value: string;
 }
 
-export function SelectionGroupItem({ value, disabled = false, onClick, ...props }: SelectionGroupItemProps) {
+export function SelectionGroupItem({ value, disabled = false, onClick, className, ...props }: SelectionGroupItemProps) {
   const group = useContext(SelectionGroupContext);
   if (!group) throw new Error('SelectionGroupItem must be inside SelectionGroup');
   const selected = group.value === value;
@@ -106,6 +181,7 @@ export function SelectionGroupItem({ value, disabled = false, onClick, ...props 
   return <Button
     variant="ghost"
     {...props}
+    className={clsx(styles.item, className)}
     data-selection-item=""
     data-value={value}
     type="button"

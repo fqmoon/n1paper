@@ -832,6 +832,10 @@ test('tool selection shares radio navigation, one Tab entry and rejection of loc
     expect(selected.getAttribute('aria-checked')).toBe('true');
     expect(selected.tabIndex).toBe(0);
     expect(other.tabIndex).toBe(-1);
+    const slider = group.querySelector<HTMLElement>('[data-slot="selection-indicator"]')!;
+    for (const animation of slider.getAnimations()) animation.finish();
+    expect(slider.getBoundingClientRect().left).toBeCloseTo(selected.getBoundingClientRect().left, 1);
+    expect(slider.getBoundingClientRect().width).toBeCloseTo(selected.getBoundingClientRect().width, 1);
   }
   expect(callbacks.onSelectTool.mock.calls.flat()).toEqual(['erase', 'draw', 'erase', 'draw']);
   callbacks.onSelectTool.mockClear();

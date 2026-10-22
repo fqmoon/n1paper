@@ -35,7 +35,7 @@
 | `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
-| `selection-group/SelectionGroup`、`SelectionGroupItem` | 受控互斥选择组，统一 radio 语义、单一 Tab 入口与方向键导航；选项复用 Button |
+| `selection-group/SelectionGroup`、`SelectionGroupItem` | 受控互斥选择组，统一 radio 语义、单一 Tab 入口、方向键导航与选中滑块；选项复用 Button |
 | `switch/Switch` | 受控布尔输入，保持原生 checkbox change 接口 |
 | `slider/Slider` | 基于 Base UI 的受控滑块、当前值与离散刻度；公共层统一轨道、滑块及刻度几何 |
 | `feedback/Feedback` | 局部反馈、区域提示、状态及阻断反馈；不创建通知队列 |
@@ -76,6 +76,8 @@ Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变
 Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` 变体用于带预览内容的菜单卡片，Hover 只突出边框和外圈，不给内容染色。两者共用 Button 的禁用、按下和键盘焦点行为；业务通过 Trigger 的 `render` 组合，保留菜单或 Popover 的语义。图层选择及 Tab 的受控选中外观仍归业务所有。按钮底色通过 `--button-bg` 交给公共组件绘制，避免重置分段图层按钮的 `background-clip`；业务选中态和列表透明底色也通过这个变量接入，不能直接覆盖背景而掩盖按下反馈。
 
 SelectionGroup 使用外部 `value` 作为唯一选中来源，`SelectionGroupItem` 通过字符串 `value` 标识选项。点击已选项不重复提交；点击和 Enter / Space 沿用 Button 的提交与按压反馈。整组只有选中且可交互的选项进入 Tab 顺序；选中值不在可交互选项中时，首个可交互选项作为入口，不自动改变选中值。方向键循环选择，Home / End 选择首尾，跳过禁用选项；`onValueChange` 返回 `false` 时保留键盘焦点及选中状态。外部选中或选项位置变化时揭示当前入口，只在焦点已位于组内时跟随移动焦点。横纵方向通过 `orientation` 声明，布局、尺寸及选中外观由业务提供。Layer Rail 与 Toolbar 共用该契约，图层有效性、激活失败和工具交互锁仍由业务处理。
+
+SelectionGroup 在按钮后方绘制唯一的 `data-slot="selection-indicator"` 滑块，选中项背景不再逐项绘制。横纵切换共用 200ms、`cubic-bezier(0.22, 1, 0.36, 1)` 的位移动画，快速切换从当前绘制位置继续；首次显示、选中值不可见后的重新出现和尺寸变化直接对齐，减少动态效果偏好下不播放位移动画。指示器跟随滚动内容，不拦截命中与焦点。业务通过 `--selection-indicator-bg`、`--selection-indicator-border`、`--selection-indicator-shadow`、`--selection-indicator-padding`、`--selection-indicator-radius` 和 `--selection-indicator-clip` 指定既有外观；选中按钮保持透明并继续由 Button 绘制按压反馈。Layer Rail 的左侧标记随该滑块一起移动。
 
 Button 在公共层用单一临时状态表示指针或键盘按下，通过 `data-pressing` 绘制反馈；松手、取消、移出、失焦或禁用时清除。在所有输入环境中将当前底色与 `--control-press-shade` 混合，且适用于菜单和 Popover 入口。按住立即反馈，松开或取消后按既有快速时长恢复；位移设为 0 时仍保留底色反馈。`aria-pressed`、`aria-checked`、`aria-selected` 和 `aria-expanded` 继续表示业务状态，不能复用为临时按下状态。普通按钮只观察输入事件，不为反馈新增 Pointer 捕获、取消默认事件或提前提交动作；消费者事件处理继续透传，原生滚动与点击取消语义保持不变。
 
