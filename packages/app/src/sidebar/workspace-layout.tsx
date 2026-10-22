@@ -15,6 +15,7 @@ const LayoutContext = createContext<{
   root: HTMLElement | null;
   layout: SidebarLayout;
   setOpen(id: SidebarId, open: boolean): void;
+  closeOverlay(id: SidebarId): void;
 } | null>(null);
 
 /** Owns both sidebars' space allocation; observe the stable Workspace, not Canvas. */
@@ -106,17 +107,23 @@ export function WorkspaceLayout({ root, children, storage = localStorage(), init
     }
   }, [storage]);
 
-  return <LayoutContext.Provider value={{ root, layout, setOpen }}>{children}</LayoutContext.Provider>;
+  const closeOverlay = useCallback((id: SidebarId) => {
+    if (sidebarMode(currentLayout.current, id) === 'overlay') setOpen(id, false);
+  }, [setOpen]);
+
+  return <LayoutContext.Provider value={{ root, layout, setOpen, closeOverlay }}>{children}</LayoutContext.Provider>;
 }
 
 export function useWorkspaceSidebar(id: SidebarId) {
   const context = useContext(LayoutContext);
   const setOpen = useCallback((open: boolean) => context?.setOpen(id, open), [context?.setOpen, id]);
+  const closeOverlay = useCallback(() => context?.closeOverlay(id), [context?.closeOverlay, id]);
   if (!context) throw new Error('Sidebars require WorkspaceLayout');
   return {
     root: context.root,
     mode: sidebarMode(context.layout, id),
     desiredOpen: context.layout.open.includes(id),
     setOpen,
+    closeOverlay,
   };
 }

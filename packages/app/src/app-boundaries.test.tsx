@@ -400,17 +400,26 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
 });
 
 test.each([false, true])('clean Shader Editor restores Sidebar origin focus or Dock fallback when the origin is removed: %s', async (removeOrigin) => {
-  await renderReadyApp();
-  await openLayerSidebar();
-  const origin = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 1 Shader"]')!;
-  await clickAsUser(origin);
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
-  if (removeOrigin) await clickButton(document.querySelector('[aria-label="关闭图层侧栏"]'));
-  await clickAsUser(document.querySelector('[aria-label="关闭 Shader Editor"]'));
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
-  const expected = removeOrigin ? document.querySelector('.layer-dock-toggle') : origin;
-  await expect.poll(() => document.activeElement).toBe(expected);
-  expect(document.activeElement?.isConnected).toBe(true);
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1400, 900);
+    await renderReadyApp();
+    await openLayerSidebar();
+    expect(layerMode()).toBe('dock');
+    const origin = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 1 Shader"]')!;
+    await clickAsUser(origin);
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+    if (removeOrigin) await clickButton(document.querySelector('[aria-label="关闭图层侧栏"]'));
+    await clickAsUser(document.querySelector('[aria-label="关闭 Shader Editor"]'));
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
+    const expected = removeOrigin ? document.querySelector('.layer-dock-toggle') : origin;
+    await expect.poll(() => document.activeElement).toBe(expected);
+    expect(document.activeElement?.isConnected).toBe(true);
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
 });
 
 test('sidebar and Paper list interactions keep the drawing region and SDK idle', async () => {

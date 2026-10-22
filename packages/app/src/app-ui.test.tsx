@@ -1098,6 +1098,37 @@ test('Shader typing updates the editor without rendering Sidebar and applies the
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
 });
 
+test.each([360, 1000, 1280])('opening Shader Editor dismisses only the overlay Layer Sidebar at %ipx', async (width) => {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(width, 800);
+    await renderReadyApp(makeStore(), false);
+    const shell = document.querySelector<HTMLElement>('.app-shell')!;
+    const toggle = document.querySelector<HTMLButtonElement>('.layer-dock-toggle')!;
+    act(() => toggle.click());
+    const mode = width < 1280 ? 'overlay' : 'dock';
+    await vi.waitFor(() => expect(shell.dataset.layerMode).toBe(mode));
+    const paperMode = shell.dataset.paperMode;
+    const trigger = document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 0 Shader"]')!;
+    act(() => { trigger.focus(); trigger.click(); });
+
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+    expect(shell.dataset.layerMode).toBe(mode === 'overlay' ? 'hidden' : 'dock');
+    expect(document.querySelector('.layer-sidebar') !== null).toBe(mode === 'dock');
+    expect(toggle.getAttribute('aria-expanded')).toBe(String(mode === 'dock'));
+    expect(shell.dataset.paperMode).toBe(paperMode);
+
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(mode === 'overlay' ? toggle : trigger));
+    expect(shell.dataset.layerMode).toBe(mode === 'overlay' ? 'hidden' : 'dock');
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(previous.width, previous.height);
+  }
+});
+
 test.each([360, 1280])('writes applied parameters on the first opening and after reopening at %ipx', async (width) => {
   const previous = { width: window.innerWidth, height: window.innerHeight };
   const definitions: ShaderParamDefinition[] = [
@@ -1941,24 +1972,32 @@ function applyEditorDraft() {
 }
 
 test('Layer 1 激活时直接编辑 Layer 3，切换 Active 后仍只应用到 Layer 3 并恢复入口焦点', async () => {
-  const { first, second, third, material } = installShaderLayers();
-  await renderReadyApp(makeStore(), false);
-  const trigger = openLayerShaderAction('editor');
-  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('layer 3 shader');
-  expect(mocks.paper.layers.active).toBe(first);
-  changeEditorDraft('edited layer 3');
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 0 Shader"]')!.click());
-  expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('edited layer 3');
-  act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });
-  applyEditorDraft();
-  await vi.waitFor(() => expect(material.setShaderSource).toHaveBeenCalledWith('edited layer 3'));
-  await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-status"]')?.textContent ?? document.querySelector('[data-slot="shader-editor-footer"]')?.textContent).toContain('已应用'));
-  expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
-  expect(mocks.paper.layers.active).toBe(second);
-  expect(mocks.paper.layers.items[2]).toBe(third);
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
-  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
-  expect(document.querySelector('.layer-sidebar')).not.toBeNull();
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(1280, 800);
+    const { first, second, third, material } = installShaderLayers();
+    await renderReadyApp(makeStore(), false);
+    const trigger = openLayerShaderAction('editor');
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('layer 3 shader');
+    expect(mocks.paper.layers.active).toBe(first);
+    changeEditorDraft('edited layer 3');
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="编辑图层 0 Shader"]')!.click());
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('edited layer 3');
+    act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });
+    applyEditorDraft();
+    await vi.waitFor(() => expect(material.setShaderSource).toHaveBeenCalledWith('edited layer 3'));
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-status"]')?.textContent ?? document.querySelector('[data-slot="shader-editor-footer"]')?.textContent).toContain('已应用'));
+    expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
+    expect(mocks.paper.layers.active).toBe(second);
+    expect(mocks.paper.layers.items[2]).toBe(third);
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(document.querySelector('.layer-sidebar')).not.toBeNull();
+  } finally {
+    if (root) act(() => root?.unmount());
+    root = undefined;
+    await page.viewport(previous.width, previous.height);
+  }
 });
 
 test.each([17, 3])('非激活 Layer 的模板版本警告和异步应用都使用打开时的 Material：v%s', async (version) => {

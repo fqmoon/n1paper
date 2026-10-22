@@ -18,6 +18,7 @@ import type { AppTemplateStore } from '../templates/app-template-store';
 import { SaveAsTemplateDialog, type ShaderTemplate as LibraryShaderTemplate, type ShaderTemplateApplyResult, type ShaderTemplateLibraryDialogProps } from '../template-library';
 import type { LayerStripLayer } from '../toolbar/contracts';
 import { PaperDrawingRegion } from './paper-drawing-region';
+import { useWorkspaceSidebar } from '../sidebar/workspace-layout';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from '../input/drawing-feedback';
 
 interface ShaderEditBinding {
@@ -78,6 +79,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   templateStore, TemplateLibrary: TemplateLibraryView, resolutionScale, positionWindowMs,
   speedWindowMs, isPaperReady, runtimeError, reportError: setError, statusEvents,
 }: CurrentPaperEditorProps) {
+  const { closeOverlay: closeLayerSidebarOverlay } = useWorkspaceSidebar('layer');
   const [templates, setTemplates] = useState<readonly LibraryShaderTemplate[]>([]);
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
   const [saveTemplateDialogOpen, setSaveTemplateDialogOpen] = useState(false);
@@ -373,8 +375,12 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     shaderEditorFocusRef.current = origin;
     // Publish the full binding before synchronous session notifications.
     shaderBindingRef.current = binding;
-    if (!shaderSession.open(binding.target, binding.material.getShaderSource())) shaderBindingRef.current = null;
-  }, [captureBinding, shaderSession]);
+    if (!shaderSession.open(binding.target, binding.material.getShaderSource())) {
+      shaderBindingRef.current = null;
+      return;
+    }
+    closeLayerSidebarOverlay();
+  }, [captureBinding, shaderSession, closeLayerSidebarOverlay]);
   const requestShaderClose = () => {
     if (saveTemplateDialogOpen || templateLibraryOpen || shaderConfirmation) return false;
     if (shaderSession.isDirty()) {
