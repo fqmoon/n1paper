@@ -9,7 +9,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 
 import '../style.css';
 
-import { endTouch, hasMouseHover, settleFeedback, startTouch } from '@/test-support/input-feedback.helpers';
+import { endTouch as endNativeTouch, hasMouseHover, settleFeedback, startTouch as startNativeTouch } from '@/test-support/input-feedback.helpers';
 import { LayerSidebarToggle } from './layer-sidebar-toggle';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,6 +47,18 @@ function Harness({ paper, initialExpanded = false, onAnchor }: {
 
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
+let nativeTouchDown = false;
+
+async function startTouch(element: HTMLElement) {
+  await startNativeTouch(element);
+  nativeTouchDown = true;
+}
+
+async function endTouch(cancel = false) {
+  if (!nativeTouchDown) return;
+  await endNativeTouch(cancel);
+  nativeTouchDown = false;
+}
 
 async function mount(options: { initialExpanded?: boolean; onAnchor?(): void } = {}) {
   await page.viewport(520, 480);
@@ -138,6 +150,7 @@ function seek(animation: Animation, time: number) {
 }
 
 afterEach(async () => {
+  await endTouch(true);
   if (root) act(() => root?.unmount());
   root = undefined;
   host = undefined;
@@ -373,44 +386,214 @@ test.each(['left', 'top', 'bottom'] as const)('鼠标：点击立即切换并只
   expect(ui.surface()).toBe(surface);
 });
 
-test('触摸：按住与取消不提交，完整点击播放 0 → 峰值 → 0 并立即切换', async () => {
+test.each([false, true])('触摸：展开状态 %s 时按住保持与鼠标相同的位移，松手只回归一次并立即切换', async (initialExpanded) => {
+  const ui = await mount({ initialExpanded });
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const rect = button.getBoundingClientRect();
+  const center = centerOf(button);
+  const animate = vi.spyOn(surface, 'animate');
+  if (!hasMouseHover()) {
+    expect(matchMedia('(hover: none)').matches).toBe(true);
+    expect(matchMedia('(pointer: coarse)').matches).toBe(true);
+  }
+
+  await moveMouse(center);
+  await pressMouse(center);
+  await settleFeedback(surface);
+  const mouseShift = shiftOf(surface);
+  expect(mouseShift).toBeCloseTo(initialExpanded ? 12 : -14, 1);
+  await releaseMouse({ x: 4, y: 4 });
+  await moveMouse({ x: 4, y: 4 });
+  await settleFeedback(surface);
+  expect(button.getAttribute('aria-expanded')).toBe(String(initialExpanded));
+
+  const idleColor = getComputedStyle(surface).backgroundColor;
+  await startTouch(button);
+  try {
+    expect(button.dataset.input).toBe('touch');
+    expect(button.hasAttribute('data-pressing')).toBe(true);
+    expect(button.hasAttribute('data-hover')).toBe(false);
+    expect(getComputedStyle(surface).backgroundColor).not.toBe(idleColor);
+    expect(transformDurationOf(surface)).toBeCloseTo(0.08, 2);
+    await settleFeedback(surface);
+    expect(shiftOf(surface)).toBe(mouseShift);
+    // A held press stays at its peak after the outward transition has ended.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    expect(shiftOf(surface)).toBe(mouseShift);
+    expect(button.getAttribute('aria-expanded')).toBe(String(initialExpanded));
+    expect(button.getBoundingClientRect().toJSON()).toEqual(rect.toJSON());
+    expect(keyframeAnimations(surface)).toHaveLength(0);
+  } finally {
+    await endTouch(false);
+  }
+  expect(button.getAttribute('aria-expanded')).toBe(String(!initialExpanded));
+  expect(button.hasAttribute('data-pressing')).toBe(false);
+  expect(button.hasAttribute('data-hover')).toBe(false);
+  expect(button.hasAttribute('data-animating')).toBe(false);
+  expect(animate).not.toHaveBeenCalled();
+  expect(keyframeAnimations(surface)).toHaveLength(0);
+  const returns = surface.getAnimations().filter((effect) => effect instanceof CSSTransition
+    && effect.transitionProperty === 'transform');
+  expect(returns).toHaveLength(1);
+  const returning = returns[0]!;
+  expect(returning.effect!.getTiming().duration).toBe(180);
+  expect(seek(returning, 0)).toBeCloseTo(mouseShift, 1);
+  let previous = Math.abs(mouseShift);
+  for (const time of [30, 80, 140, 179]) {
+    const shift = Math.abs(seek(returning, time));
+    expect(shift).toBeLessThan(previous);
+    previous = shift;
+  }
+  await act(async () => { returning.finish(); });
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBe(0);
+  expect(getComputedStyle(surface).backgroundColor).toBe(idleColor);
+  expect(surface.getAnimations()).toHaveLength(0);
+  expect(animate).not.toHaveBeenCalled();
+  expect(ui.toggle()).toBe(button);
+  expect(ui.surface()).toBe(surface);
+});
+
+test('触摸：短按从释放时的当前位置直接回归，不补播峰值', async () => {
   const ui = await mount();
   const button = ui.toggle();
   const surface = ui.surface();
+  const animate = vi.spyOn(surface, 'animate');
+  const init = { bubbles: true, pointerType: 'touch', isPrimary: true, pointerId: 7, button: 0 };
+  // Sample inside the 80ms press synchronously; a remote CDP round trip can
+  // already outlast it. The held-press cases above use native touch events.
+  getComputedStyle(surface).transform;
+  act(() => button.dispatchEvent(new PointerEvent('pointerdown', init)));
+  const outward = surface.getAnimations().find((effect) => effect instanceof CSSTransition
+    && effect.transitionProperty === 'transform')!;
+  expect(outward).toBeDefined();
+  const sampled = seek(outward, 10);
+  expect(sampled).toBeLessThan(0);
+  expect(sampled).toBeGreaterThan(-14);
+  act(() => {
+    button.dispatchEvent(new PointerEvent('pointerup', init));
+    button.dispatchEvent(new PointerEvent('click', { ...init, detail: 1 }));
+  });
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(animate).not.toHaveBeenCalled();
+  const returning = surface.getAnimations().find((effect) => effect instanceof CSSTransition
+    && effect.transitionProperty === 'transform')!;
+  expect(returning).toBeDefined();
+  expect(seek(returning, 0)).toBeCloseTo(sampled, 1);
+  expect(Math.abs(seek(returning, 80))).toBeLessThan(Math.abs(sampled));
+  await act(async () => { returning.finish(); });
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBe(0);
+  expect(animate).not.toHaveBeenCalled();
+});
 
-  await startTouch(button);
-  try {
+test.each(['touch', 'pen'])('%s：取消或移出扩展热区只回归，不提交或重播位移', async (pointerType) => {
+  const ui = await mount();
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const center = centerOf(button);
+  const animate = vi.spyOn(surface, 'animate');
+  const dispatch = (type: string, x = center.x, y = center.y) => act(() => {
+    button.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerType, isPrimary: true, pointerId: 8,
+      button: 0, buttons: 1, clientX: x, clientY: y,
+    }));
+  });
+  // React derives onPointerLeave from the bubbling pointerout event.
+  for (const end of ['pointercancel', 'pointerout', 'pointermove']) {
+    dispatch('pointerdown');
+    expect(button.dataset.input).toBe(pointerType);
+    expect(transformDurationOf(surface)).toBeCloseTo(0.08, 2);
+    await settleFeedback(surface);
+    expect(shiftOf(surface)).toBeCloseTo(-14, 1);
+    if (end === 'pointermove') {
+      const rect = button.getBoundingClientRect();
+      // The transparent left extension still belongs to the held button.
+      dispatch('pointermove', rect.left - 19);
+      expect(button.hasAttribute('data-pressing')).toBe(true);
+      dispatch('pointermove', rect.left - 21);
+    } else dispatch(end);
+    expect(button.hasAttribute('data-pressing')).toBe(false);
+    expect(transformDurationOf(surface)).toBeCloseTo(0.18, 2);
+    await settleFeedback(surface);
     expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(button.dataset.input).toBe('touch');
-    expect(button.hasAttribute('data-pressing')).toBe(true);
-    // No hover displacement and no committed click while the finger is down.
     expect(shiftOf(surface)).toBe(0);
     expect(keyframeAnimations(surface)).toHaveLength(0);
-  } finally {
-    await endTouch(true);
   }
+  expect(animate).not.toHaveBeenCalled();
+});
+
+test('触摸：原生取消不提交，按住位移与颜色恢复', async () => {
+  const ui = await mount();
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const idleColor = getComputedStyle(surface).backgroundColor;
+  await startTouch(button);
   await settleFeedback(surface);
-  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(shiftOf(surface)).toBeCloseTo(-14, 1);
+  expect(getComputedStyle(surface).backgroundColor).not.toBe(idleColor);
+  await endTouch(true);
   expect(button.hasAttribute('data-input')).toBe(false);
   expect(button.hasAttribute('data-pressing')).toBe(false);
+  await settleFeedback(surface);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(shiftOf(surface)).toBe(0);
+  expect(getComputedStyle(surface).backgroundColor).toBe(idleColor);
+});
 
-  await startTouch(button);
-  await endTouch(false);
-  expect(button.getAttribute('aria-expanded')).toBe('true');
-  expect(button.hasAttribute('data-animating')).toBe(true);
-  const animations = keyframeAnimations(surface);
-  expect(animations).toHaveLength(1);
-  const animation = animations[0]!;
-  expect(seek(animation, 0)).toBeCloseTo(0, 1);
-  expect(seek(animation, 160)).toBeCloseTo(-14, 1);
-  expect(Math.abs(seek(animation, 339))).toBeLessThan(1);
-  await act(async () => { animation.finish(); });
-  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
-  expect(button.hasAttribute('data-animating')).toBe(false);
+test.each(['pointer', 'legacy mouse'])('笔输入：%s click 只回归一次，不补播触摸点击序列', async (clickKind) => {
+  const ui = await mount({ initialExpanded: true });
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const animate = vi.spyOn(surface, 'animate');
+  const init = { bubbles: true, pointerType: 'pen', isPrimary: true, pointerId: 9, button: 0 };
+  act(() => button.dispatchEvent(new PointerEvent('pointerdown', init)));
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBeCloseTo(12, 1);
+  act(() => {
+    button.dispatchEvent(new PointerEvent('pointerup', init));
+    // Old browsers may clear the source before delivering a plain MouseEvent.
+    button.dispatchEvent(new PointerEvent('lostpointercapture', init));
+    button.dispatchEvent(clickKind === 'pointer'
+      ? new PointerEvent('click', { ...init, detail: 1 })
+      : new MouseEvent('click', { bubbles: true, detail: 1 }));
+  });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(button.hasAttribute('data-pressing')).toBe(false);
+  expect(animate).not.toHaveBeenCalled();
   expect(keyframeAnimations(surface)).toHaveLength(0);
+  await settleFeedback(surface);
   expect(shiftOf(surface)).toBe(0);
   expect(ui.toggle()).toBe(button);
+});
+
+test('混合输入：鼠标和触摸交替打断回归时使用新方向，最终无残留', async () => {
+  const ui = await mount();
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const animate = vi.spyOn(surface, 'animate');
+  await startTouch(button);
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBeCloseTo(-14, 1);
+  await endTouch(false);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  await moveMouse(centerOf(button));
+  await pressMouse(centerOf(button));
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBeCloseTo(12, 1);
+  await releaseMouse(centerOf(button));
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  await startTouch(button);
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBeCloseTo(-14, 1);
+  expect(button.hasAttribute('data-hover')).toBe(false);
+  await endTouch(false);
+  await settleFeedback(surface);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(shiftOf(surface)).toBe(0);
+  expect(button.hasAttribute('data-animating')).toBe(false);
+  expect(animate).not.toHaveBeenCalled();
 });
 
 test('键盘：Tab 焦点可见，Enter 与 Space 立即切换并各自播放完整序列，按住不位移', async () => {
@@ -484,16 +667,17 @@ test('触摸：快速连续激活逐次生效，旧序列不覆盖新方向且�
   try {
     for (const expected of ['true', 'false', 'true'] as const) {
       await startTouch(button);
+      await settleFeedback(surface);
+      // Every press uses the direction before the Sidebar changes.
+      expect(shiftOf(surface)).toBeCloseTo(expected === 'true' ? -14 : 12, 1);
       await endTouch(false);
       expect(button.getAttribute('aria-expanded')).toBe(expected);
-      const animations = keyframeAnimations(surface);
-      expect(animations).toHaveLength(1);
-      // Every activation captures its own direction before the Sidebar changes.
-      expect(seek(animations[0]!, 160)).toBeCloseTo(expected === 'true' ? -14 : 12, 1);
+      expect(keyframeAnimations(surface)).toHaveLength(0);
+      expect(button.hasAttribute('data-animating')).toBe(false);
+      expect(surface.getAnimations().some((effect) => effect instanceof CSSTransition
+        && effect.transitionProperty === 'transform')).toBe(true);
     }
-    const last = keyframeAnimations(surface)[0]!;
-    await act(async () => { last.finish(); });
-    await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+    await settleFeedback(surface);
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(button.hasAttribute('data-animating')).toBe(false);
     expect(keyframeAnimations(surface)).toHaveLength(0);
@@ -504,12 +688,11 @@ test('触摸：快速连续激活逐次生效，旧序列不覆盖新方向且�
   }
 });
 
-test('混合输入：鼠标打断触摸序列时保留当前绘制位置并只播放回归', async () => {
+test('混合输入：鼠标打断键盘点击序列时保留当前绘制位置并只播放回归', async () => {
   const ui = await mount();
   const button = ui.toggle();
   const surface = ui.surface();
-  await startTouch(button);
-  await endTouch(false);
+  act(() => button.click());
   const sequence = keyframeAnimations(surface)[0]!;
   expect(seek(sequence, 160)).toBeCloseTo(-14, 1);
 
@@ -533,8 +716,7 @@ test('容器缩放：运行中的完整点击序列被清理，保留业务状�
   const ui = await mount();
   const button = ui.toggle();
   const surface = ui.surface();
-  await startTouch(button);
-  await endTouch(false);
+  act(() => button.click());
   const sequence = keyframeAnimations(surface)[0]!;
   expect(seek(sequence, 160)).toBeCloseTo(-14, 1);
   ui.host.style.width = '420px';
@@ -571,16 +753,22 @@ test('减少动态效果：Hover、按下与点击都不位移，切换照常且
     expect(shiftOf(surface)).toBe(0);
 
     await startTouch(button);
+    const pressedColor = getComputedStyle(surface).backgroundColor;
+    await settleFeedback(surface);
+    expect(button.hasAttribute('data-pressing')).toBe(true);
+    expect(shiftOf(surface)).toBe(0);
+    expect(transformDurationOf(surface)).toBe(0);
     await endTouch(false);
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(keyframeAnimations(surface)).toHaveLength(0);
     expect(shiftOf(surface)).toBe(0);
+    await settleFeedback(surface);
+    expect(getComputedStyle(surface).backgroundColor).not.toBe(pressedColor);
 
     // Turning the preference on during a running sequence cancels the decoration.
     await emulateReducedMotion(false);
     expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(false);
-    await startTouch(button);
-    await endTouch(false);
+    act(() => button.click());
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(keyframeAnimations(surface)).toHaveLength(1);
     await emulateReducedMotion(true);
@@ -640,8 +828,7 @@ test('清理：文稿切换取消运行中的动画，之后仍能继续切换',
   const button = ui.toggle();
   const surface = ui.surface();
 
-  await startTouch(button);
-  await endTouch(false);
+  act(() => button.click());
   const running = keyframeAnimations(surface);
   expect(running).toHaveLength(1);
 
@@ -652,8 +839,7 @@ test('清理：文稿切换取消运行中的动画，之后仍能继续切换',
   await vi.waitFor(() => expect(shiftOf(surface)).toBe(0));
   expect(button.hasAttribute('data-input')).toBe(false);
 
-  await startTouch(button);
-  await endTouch(false);
+  act(() => button.click());
   const next = keyframeAnimations(surface);
   expect(next).toHaveLength(1);
   expect(seek(next[0]!, 160)).toBeCloseTo(12, 1);

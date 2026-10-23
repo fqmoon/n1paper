@@ -92,6 +92,9 @@ export function LayerSidebarToggle({ expanded, onToggle, scope, ref }: LayerSide
     const onClick = (event: MouseEvent) => {
       const pointerType = event instanceof PointerEvent ? event.pointerType : '';
       const mouse = pointerType === 'mouse' || (event.detail > 0 && button.dataset.input === 'mouse');
+      // Physical clicks already got their outward motion on pointerdown. detail
+      // also covers browsers that deliver touch/pen clicks as plain MouseEvents.
+      const pointer = mouse || pointerType === 'touch' || pointerType === 'pen' || event.detail > 0;
       const start = getComputedStyle(surface).transform;
       const interruptedSequence = animation !== null;
       cancelAnimation();
@@ -101,7 +104,7 @@ export function LayerSidebarToggle({ expanded, onToggle, scope, ref }: LayerSide
       const opening = !latest.current.expanded;
       expectedOpen = opening;
       if (!reducedMotion.matches) {
-        if (!mouse || interruptedSequence) {
+        if (!pointer || interruptedSequence) {
           button.dataset.animating = '';
           // CSS transitions outrank WAAPI effects. A quick switch of input
           // must not leave an old mouse return hiding the new click sequence.
@@ -109,14 +112,14 @@ export function LayerSidebarToggle({ expanded, onToggle, scope, ref }: LayerSide
             if (effect instanceof CSSTransition && effect.transitionProperty === 'transform') effect.cancel();
           }
         }
-        if (mouse && interruptedSequence) {
+        if (pointer && interruptedSequence) {
           // Preserve the sampled WAAPI position before handing back to CSS.
           surface.style.transform = start;
           void getComputedStyle(surface).transform;
           delete button.dataset.animating;
           surface.style.removeProperty('transform');
         }
-        if (!mouse) {
+        if (!pointer) {
           const css = getComputedStyle(button);
           const peak = css.getPropertyValue(opening ? '--tab-open-press' : '--tab-close-press').trim();
           const outward = parseFloat(css.getPropertyValue('--tab-out-duration'));
@@ -134,7 +137,7 @@ export function LayerSidebarToggle({ expanded, onToggle, scope, ref }: LayerSide
             delete button.dataset.animating;
           }, () => { /* Superseded activations and unmount cancel their own effects. */ });
         }
-        // Mouse release already targets zero through CSS. It must not replay
+        // Pointer release already targets zero through CSS. It must not replay
         // the outward stage after the click changes aria-expanded.
       }
       latest.current.onToggle();

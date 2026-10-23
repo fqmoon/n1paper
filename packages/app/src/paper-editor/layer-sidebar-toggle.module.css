@@ -63,13 +63,13 @@
   }
 }
 
-.toggle[data-input='mouse'][data-pressing]:not([data-animating]) {
+.toggle[data-input][data-pressing]:not([data-animating]) {
   --button-indicator-motion-duration: var(--tab-press-duration);
 }
-.toggle[data-input='mouse'][data-pressing] > .surface {
+.toggle[data-input][data-pressing] > .surface {
   transform: translateX(var(--tab-open-press));
 }
-.toggle[aria-expanded='true'][data-input='mouse'][data-pressing] > .surface {
+.toggle[aria-expanded='true'][data-input][data-pressing] > .surface {
   transform: translateX(var(--tab-close-press));
 }
 
