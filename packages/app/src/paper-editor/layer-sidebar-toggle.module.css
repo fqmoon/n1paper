@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
 .toggle {
+  --tab-hit-extend-inline-start: 20px;
   --tab-open-hover: -10px;
   --tab-open-press: -14px;
   --tab-close-hover: 8px;
@@ -25,6 +26,13 @@
   border: 0;
   border-radius: var(--radius-control) 0 0 var(--radius-control);
   color: var(--foreground);
+}
+
+.toggle::before {
+  content: '';
+  position: absolute;
+  /* Extend only leftward; keep Canvas above/below and Sidebar controls available. */
+  inset: 0 0 0 calc(-1 * var(--tab-hit-extend-inline-start));
 }
 
 .surface {

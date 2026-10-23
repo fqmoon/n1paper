@@ -64,7 +64,8 @@ export function LayerSidebarToggle({ expanded, onToggle, scope, ref }: LayerSide
       const onMove = (event: PointerEvent) => {
         if (event.pointerType !== 'mouse') return;
         const rect = button.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX >= rect.right
+        const extendInlineStart = parseFloat(getComputedStyle(button).getPropertyValue('--tab-hit-extend-inline-start'));
+        if (event.clientX < rect.left - extendInlineStart || event.clientX >= rect.right
           || event.clientY < rect.top || event.clientY >= rect.bottom) releaseHover();
       };
       // Boundary events can be generated solely by moving the Sidebar. Only a

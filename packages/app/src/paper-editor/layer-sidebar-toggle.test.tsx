@@ -186,6 +186,48 @@ test('结构与语义：稳定根命中、内部 indicator 插槽与可访问状
   expect(button.hasAttribute('data-animating')).toBe(false);
 });
 
+test.each([false, true])('热区：展开状态 %s 时只向左扩成 44×44 正方形，上下不扩展，右侧保留给主体，布局仍为 24×44', async (initialExpanded) => {
+  const ui = await mount({ initialExpanded });
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const rect = button.getBoundingClientRect();
+  const center = centerOf(button);
+  const extendInlineStart = parseFloat(getComputedStyle(button).getPropertyValue('--tab-hit-extend-inline-start'));
+
+  expect(extendInlineStart).toBe(20);
+  expect(rect.width).toBe(24);
+  expect(rect.height).toBe(44);
+  expect(rect.width + extendInlineStart, '热区宽度必须等于高度，保持正方形').toBe(rect.height);
+  const leftHit = { x: rect.left - extendInlineStart + 1, y: center.y };
+  expect(document.elementFromPoint(leftHit.x, leftHit.y)).toBe(button);
+  for (const point of [
+    { x: rect.left - extendInlineStart - 1, y: center.y },
+    { x: center.x, y: rect.top - 1 },
+    { x: center.x, y: rect.bottom + 1 },
+  ]) {
+    expect(button.contains(document.elementFromPoint(point.x, point.y))).toBe(false);
+  }
+  const tailHit = document.elementFromPoint(rect.right + 2, center.y);
+  expect(tailHit).toBe(ui.anchor());
+  expect(button.contains(tailHit)).toBe(false);
+
+  // A native click in the transparent extension keeps the shared press and
+  // business click semantics, without moving or resizing the root surface.
+  await moveMouse(leftHit);
+  await pressMouse(leftHit);
+  expect(button.hasAttribute('data-pressing')).toBe(true);
+  await settleFeedback(surface);
+  expect(shiftOf(surface)).toBeCloseTo(initialExpanded ? 12 : -14, 1);
+  expect(button.getBoundingClientRect().toJSON()).toEqual(rect.toJSON());
+  await releaseMouse(leftHit);
+  expect(button.hasAttribute('data-pressing')).toBe(false);
+  expect(button.getAttribute('aria-expanded')).toBe(String(!initialExpanded));
+  await settleFeedback(surface);
+  expect(button.getBoundingClientRect().width).toBe(24);
+  expect(button.getBoundingClientRect().height).toBe(44);
+  expect(shiftOf(surface)).toBe(0);
+});
+
 test('鼠标：Hover 沿打开方向拉出、按下继续位移，命中区域与主体控件不受视觉位移影响', async () => {
   const onAnchor = vi.fn();
   const ui = await mount({ onAnchor });
@@ -218,8 +260,8 @@ test('鼠标：Hover 沿打开方向拉出、按下继续位移，命中区域�
   expect(shiftOf(surface)).toBeCloseTo(-14, 1);
   expect(button.getBoundingClientRect().toJSON()).toEqual(rect.toJSON());
 
-  // The painted slot moved, the root hit box did not. Keep the probes away from
-  // the rounded corners, which clip pointer hit testing.
+  // The painted slot moved, the root hit box did not. Probe the original
+  // layout bounds as well as the transparent left extension covered separately.
   for (const point of [
     { x: rect.left + rect.width / 2, y: rect.top + 1 },
     { x: rect.left + 1, y: rect.top + rect.height / 2 },
@@ -247,7 +289,7 @@ test('鼠标：Hover 沿打开方向拉出、按下继续位移，命中区域�
   expect(button.getAttribute('aria-expanded')).toBe('false');
 });
 
-test('鼠标：点击立即切换并只回归，点击后抑制反向 Hover 直到真实移出再进入', async () => {
+test.each(['left', 'top', 'bottom'] as const)('鼠标：点击立即切换并只回归，点击后抑制反向 Hover 直到从 %s 真实移出再进入', async (exitEdge) => {
   const ui = await mount();
   const button = ui.toggle();
   const surface = ui.surface();
@@ -289,8 +331,31 @@ test('鼠标：点击立即切换并只回归，点击后抑制反向 Hover 直�
   expect(button.hasAttribute('data-hover-blocked')).toBe(true);
   expect(shiftOf(surface)).toBe(0);
 
-  // Only a physical move outside the relocated hit box releases the lock.
-  await moveMouse(closedCenter);
+  // Physical moves within the left extension must keep the lock. Override the CSS
+  // source after locking to verify the controller reads the current left extent.
+  button.style.setProperty('--tab-hit-extend-inline-start', '32px');
+  const openRect = button.getBoundingClientRect();
+  const openCenter = centerOf(button);
+  const extendInlineStart = parseFloat(getComputedStyle(button).getPropertyValue('--tab-hit-extend-inline-start'));
+  for (const point of [
+    openCenter,
+    { x: openRect.left - extendInlineStart + 1, y: openCenter.y },
+  ]) {
+    expect(document.elementFromPoint(point.x, point.y)).toBe(button);
+    await moveMouse(point);
+    expect(button.hasAttribute('data-hover-blocked')).toBe(true);
+    expect(button.hasAttribute('data-hover')).toBe(false);
+    expect(shiftOf(surface)).toBe(0);
+  }
+
+  // Moving beyond the left extent or just outside the original height unlocks.
+  const outside = {
+    left: { x: openRect.left - extendInlineStart - 1, y: openCenter.y },
+    top: { x: openCenter.x, y: openRect.top - 1 },
+    bottom: { x: openCenter.x, y: openRect.bottom + 1 },
+  }[exitEdge];
+  expect(button.contains(document.elementFromPoint(outside.x, outside.y))).toBe(false);
+  await moveMouse(outside);
   expect(button.hasAttribute('data-hover-blocked')).toBe(false);
   await moveMouse(centerOf(button));
   await settleFeedback(surface);
