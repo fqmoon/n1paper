@@ -9,6 +9,10 @@ import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
  */
 export interface LayerShaderMetadata {
   readonly acceptStrokes: boolean;
+  /** Display name declared by the Shader source; absent when it declares none. */
+  readonly name?: string;
+  /** Single-line description declared by the Shader source; absent when it declares none. */
+  readonly description?: string;
 }
 
 /** Material capabilities shared by drawing tools; no view owns the target. */

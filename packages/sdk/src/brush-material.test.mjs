@@ -431,6 +431,42 @@ test('可恢复编译失败保留源码元数据，声明块自身有诊断时�
   expect(scanned.getShaderMetadata()).toEqual({ acceptStrokes: true });
 });
 
+test('可恢复编译失败仍保留源码声明的名称与说明', async () => {
+  const fallback = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async () => ({
+      candidate: null,
+      diagnostics: [{ line: 5, column: 1, message: 'compile failed' }],
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
+      warnings: [],
+    }),
+  });
+  const source = '/* @n1paper params\nn1_layer_accept_strokes bool false\nmeta name="墨水晕染" description="让笔迹边缘柔化"\n*/\nbroken body';
+  await fallback.setShaderSource(source);
+  expect(fallback.getShaderSource()).toBe(source);
+  expect(fallback.isUsingFallbackPipeline()).toBe(true);
+  expect(fallback.getShaderMetadata()).toEqual({ acceptStrokes: false, name: '墨水晕染', description: '让笔迹边缘柔化' });
+  expect(Object.isFrozen(fallback.getShaderMetadata())).toBe(true);
+  expect(fallback.getParameterDefinitions()).toEqual([]);
+  expect(fallback.getParameterValues()).toEqual({});
+
+  // A rejected declaration set still drops the declared name and description with the rest.
+  const scanned = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async (shaderSource) => {
+      const scan = scanShaderParameters(shaderSource);
+      return { candidate: null, diagnostics: scan.diagnostics, parameters: scan.parameters, warnings: scan.warnings };
+    },
+  });
+  const brokenSource = '/* @n1paper params\nmeta name="墨水晕染" description="让笔迹边缘柔化"\nn1_param_x f32 1\n*/\nbroken body';
+  expect(scanShaderParameters(brokenSource).diagnostics).toHaveLength(1);
+  await scanned.setShaderSource(brokenSource);
+  expect(scanned.getShaderSource()).toBe(brokenSource);
+  expect(scanned.getShaderMetadata()).toEqual({ acceptStrokes: true });
+});
+
 test('元数据随源码导出与导入，文件不新增独立字段', async () => {
   const sourcePaper = createPaper();
   const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime shader persisted in PAPER';

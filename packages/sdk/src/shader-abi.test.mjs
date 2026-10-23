@@ -96,6 +96,152 @@ test('n1_layer_accept_strokes publishes metadata without definitions, values or 
         .toEqual({ acceptStrokes: true });
 });
 
+test('meta line declares effect name and description as display metadata', () => {
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    const declared = scan('meta name="墨水晕染" description="让笔迹边缘柔化"');
+    expect(declared.diagnostics).toEqual([]);
+    expect(declared.warnings).toEqual([]);
+    expect(declared.metadata).toEqual({ acceptStrokes: true, name: '墨水晕染', description: '让笔迹边缘柔化' });
+    expect(Object.isFrozen(declared.metadata)).toBe(true);
+    // The line never becomes a parameter, a definition or a generated accessor.
+    expect(declared.parameters).toEqual(defaults);
+    expect(declared.definitions).toEqual([]);
+    const source = block('meta name="墨水晕染" description="让笔迹边缘柔化"\nn1_param_x f32 1 min=0 max=1');
+    const composed = composeShaderModule(source, SHADER_API_VERSION).source;
+    expect(composed).toContain('fn n1_param_x()');
+    expect(composed).not.toContain('fn 墨水晕染');
+
+    // Attributes are order-independent and each one is optional.
+    expect(scan('meta description="让笔迹边缘柔化" name="墨水晕染"').metadata)
+        .toEqual({ acceptStrokes: true, name: '墨水晕染', description: '让笔迹边缘柔化' });
+    expect(scan('meta name="墨水晕染"').metadata).toEqual({ acceptStrokes: true, name: '墨水晕染' });
+    expect(scan('meta description="让笔迹边缘柔化"').metadata).toEqual({ acceptStrokes: true, description: '让笔迹边缘柔化' });
+    expect(scan('meta name="墨水晕染"').metadata).not.toHaveProperty('description');
+    expect(scan('meta description="让笔迹边缘柔化"').metadata).not.toHaveProperty('name');
+
+    // Values are trimmed; an empty value counts as undeclared.
+    expect(scan('meta name="  墨水晕染  " description="  柔化  "').metadata)
+        .toEqual({ acceptStrokes: true, name: '墨水晕染', description: '柔化' });
+    expect(scan('meta name="   " description=""').metadata).toEqual({ acceptStrokes: true });
+    expect(scan('meta name="   "').metadata).not.toHaveProperty('name');
+
+    // A bare meta line is a valid no-op that still occupies the single meta line.
+    expect(scan('meta').metadata).toEqual({ acceptStrokes: true });
+    expect(scan('meta // 空声明').metadata).toEqual({ acceptStrokes: true });
+    expect(scan('  meta  ').metadata).toEqual({ acceptStrokes: true });
+    expect(scan('meta name="墨水晕染" // 行内注释').metadata).toEqual({ acceptStrokes: true, name: '墨水晕染' });
+
+    // The declaration combines with stroke metadata and keeps its own line.
+    const mixed = scanShaderParameters(`// license\n/* @n1paper params\n\n\tn1_layer_accept_strokes bool false\n\tmeta name="墨水晕染" description="让笔迹边缘柔化" // inline\n */`);
+    expect(mixed.diagnostics).toEqual([]);
+    expect(mixed.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染', description: '让笔迹边缘柔化' });
+    expect(mixed.definitions).toEqual([]);
+});
+
+test('malformed meta lines report meta-line diagnostics with a source line', () => {
+    const cases = [
+        ['meta name=帮助', 'expected a double-quoted string'],
+        ["meta name='帮助'", 'expected a double-quoted string'],
+        ['meta description="未闭合', 'the double quote is not closed'],
+        ['meta name="甲""乙"', 'unexpected text after the closing quote'],
+        ['meta name="甲" description=帮助', 'expected a double-quoted string'],
+        ['meta name="甲" description=', 'expected a double-quoted string'],
+        ['meta name="甲" name="乙"', 'Duplicate meta attribute'],
+        ['meta label="甲"', 'Invalid or unknown meta attribute "label"'],
+        ['meta note="甲"', 'Invalid or unknown meta attribute "note"'],
+        ['meta name="甲" control=number', 'Invalid or unknown meta attribute "control"'],
+        ['meta name="甲" extra', 'Invalid meta line'],
+        ['meta name="甲" description', 'Invalid meta line'],
+        ['meta name="甲" n1_param_y f32 1', 'Invalid meta line'],
+        ['meta=1', 'Invalid meta line'],
+        ['meta="x"', 'Invalid meta line'],
+        ['meta = 1', 'Invalid meta line'],
+    ];
+    for (const [declaration, message] of cases) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toHaveLength(1);
+        expect(result.diagnostics[0], declaration).toMatchObject({ line: 2, column: 1 });
+        expect(result.diagnostics[0].message, declaration).toContain(message);
+        expect(result.metadata, declaration).toEqual({ acceptStrokes: true });
+    }
+
+    // Lexical failures on the meta line are reported as meta errors, not parameter-format errors.
+    const unclosed = scan('meta description="unclosed').diagnostics;
+    expect(unclosed).toMatchObject([{ line: 2, message: expect.stringContaining('meta attribute') }]);
+    expect(unclosed[0].message).toContain('the double quote is not closed');
+
+    // A meta line never spans lines: the continuation is read as an ordinary parameter line.
+    expect(scan('meta name="甲"\ndescription="乙"').diagnostics).toMatchObject([{ line: 3 }]);
+});
+
+test('names that merely start with meta stay on the parameter path', () => {
+    // A legal custom parameter whose name contains meta still parses as a parameter.
+    const legal = scan('n1_param_meta f32 1 min=0 max=1\nn1_param_metadata bool true');
+    expect(legal.diagnostics).toEqual([]);
+    expect(legal.definitions).toMatchObject([
+        { name: 'n1_param_meta', type: 'f32' },
+        { name: 'n1_param_metadata', type: 'bool' },
+    ]);
+
+    // A line whose first token is not exactly `meta` stays a parameter line, so it reports a
+    // parameter-name error instead of a meta-line error.
+    for (const declaration of ['metadata f32 1 min=0 max=1', 'meta_x f32 1 min=0 max=1', 'metaX f32 1 min=0 max=1']) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toHaveLength(1);
+        expect(result.diagnostics[0].message, declaration).toContain('Unknown or conflicting shader parameter');
+        expect(result.diagnostics[0].message, declaration).not.toContain('meta line');
+        expect(result.metadata, declaration).toEqual({ acceptStrokes: true });
+    }
+});
+
+test('name is only valid on the meta line and stays unknown on a parameter line', () => {
+    for (const declaration of [
+        'n1_param_x f32 1 min=0 max=1 name="标签"',
+        'n1_param_x bool true name="标签"',
+        'n1_layer_accept_strokes bool false name="标签"',
+    ]) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toHaveLength(1);
+        expect(result.diagnostics[0].message, declaration).toContain('unknown shader parameter attribute');
+    }
+    // description keeps its parameter-line meaning next to the effect-level meta line.
+    const result = scan('meta name="墨水晕染" description="效果说明"\nn1_param_x f32 1 min=0 max=1 description="控件说明"');
+    expect(result.diagnostics).toEqual([]);
+    expect(result.metadata).toEqual({ acceptStrokes: true, name: '墨水晕染', description: '效果说明' });
+    expect(result.definitions[0]).toMatchObject({ name: 'n1_param_x', description: '控件说明' });
+});
+
+test('more than one meta line is a duplicate meta line error', () => {
+    for (const declaration of [
+        'meta\nmeta',
+        'meta name="   "\nmeta description="乙"',
+        'meta name="甲"\nmeta',
+        'meta\nmeta name="甲"',
+        'meta // 注释\nmeta name="甲"',
+    ]) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toMatchObject([{ line: 3, message: expect.stringContaining('Duplicate meta line') }]);
+        expect(result.metadata, declaration).toEqual({ acceptStrokes: true });
+    }
+});
+
+test('any block diagnostic drops the declared name and description together', () => {
+    const fallback = scan('meta name="墨水晕染" description="让笔迹边缘柔化"\nn1_param_x f32 1');
+    expect(fallback.diagnostics).toHaveLength(1);
+    expect(fallback.metadata).toEqual({ acceptStrokes: true });
+    expect(fallback.metadata).not.toHaveProperty('name');
+    expect(fallback.metadata).not.toHaveProperty('description');
+
+    const withStrokes = scan('n1_layer_accept_strokes bool false\nmeta name="墨水晕染"\nn1_param_x f32 1');
+    expect(withStrokes.diagnostics).toHaveLength(1);
+    expect(withStrokes.metadata).toEqual({ acceptStrokes: true });
+
+    // The declared value survives when the block itself is well formed.
+    const accepted = scan('n1_layer_accept_strokes bool false\nmeta name="墨水晕染"');
+    expect(accepted.diagnostics).toEqual([]);
+    expect(accepted.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染' });
+});
+
 test('compatible v13 and v14 source composes against the v15 runtime and exposes the pointer ABI', () => {
     for (const version of [COMPATIBLE_SHADER_API_VERSION, SHADER_API_VERSION - 1, SHADER_API_VERSION]) expect(isCompatibleShaderApiVersion(version)).toBe(true);
     for (const version of [0, 1, 2, 7, 10, 12, 16, 99, 13.5, Number.NaN]) expect(isCompatibleShaderApiVersion(version)).toBe(false);
