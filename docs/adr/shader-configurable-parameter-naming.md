@@ -7,6 +7,8 @@
 
 Layer Sidebar 的每个 Section 根据各自 Layer Material 的定义和值生成参数控件，支持非激活 Layer；模板库和 Shader Editor 入口绑定发起操作的显式 Layer。Shader Editor 也可编辑会话目标的已应用参数，仍不维护另一份参数值草稿。旧 Brush / Layer Params Popover 已删除，切换 Active Layer 不会将其他 Section 或已有 Editor 会话重定向到新目标。
 
+Shader Editor 支持调整界面不透明度和按住查看画布，目的是在编译 Shader、修改参数时直接对照当前 Paper 的实际渲染结果，同时保留编辑会话。源码草稿在应用后影响画布；参数控件直接修改会话目标已应用的 Material，有未应用草稿时仍对应已应用版本。临时查看画布时保留源码草稿、选区与滚动位置，结束后可继续编辑。
+
 下文按 API 版本保留历史决策；其中 v12 的画笔面板与 Editor 入口描述不再代表当前 App 布局。
 
 ## API v12 更新：参数运行时与持久化
