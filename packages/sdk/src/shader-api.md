@@ -305,13 +305,15 @@ n1_animation_continuous bool true
 | `bool` | `true` / `false` | `switch` | `switch` |
 | `color` | 严格 `#RRGGBBAA`，规范化为大写字符串 | `color_picker` | `color_picker` |
 
-数值参数必须同时声明 `min` 和 `max`，并满足 `min <= default <= max`；`i32` 范围也必须是有效 i32。`control` 只决定生成式参数面板的控件选择，数值参数仅支持 `number` 且可省略，不改变值类型。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、表达式、group 或 step。除 `label` 的双引号字符串外，不支持其他字符串。
+数值参数必须同时声明 `min` 和 `max`，并满足 `min <= default <= max`；`i32` 范围也必须是有效 i32。`control` 只决定生成式参数面板的控件选择，数值参数仅支持 `number` 且可省略，不改变值类型。名称遵循 WGSL 的 Unicode 标识符规则，保留原始码点，不做 Unicode normalization。属性顺序不限；未知或重复属性、多余字段、重复名称、非法名称和 API 名称冲突均报错。不支持跨行声明、表达式、group 或 step。除 `label` 和 `description` 的双引号字符串外，不支持其他字符串。
 
-`label` 可选，只改变参数面板上的显示名。内部标识符、生成的 WGSL 读取函数、存储键和导入导出都不变。写法是紧挨等号的双引号：`label="不透明度"`。引号内只允许字母（含汉字）、空格、连字符 `-` 和下划线 `_`。首尾空白会去掉；空字符串视为没有 `label`，显示名仍是去掉 `n1_param_` 前缀后的标识符。不支持单引号、数字、其他标点或转义。内建参数仍然不接受任何属性，包括 `label`。
+`label` 可选，只改变参数面板上的显示名，是固定文本，不参与语言选择或翻译。内部标识符、生成的 WGSL 读取函数、存储键和导入导出都不变。写法是紧挨等号的双引号：`label="不透明度"`。引号内只允许字母（含汉字）、空格、连字符 `-` 和下划线 `_`。首尾空白会去掉；空字符串视为没有 `label`，显示名仍是去掉 `n1_param_` 前缀后的标识符。不支持单引号、数字、其他标点或转义。内建参数仍然不接受任何属性，包括 `label` 和 `description`。
+
+`description` 可选，为参数提供一行帮助文本，用于参数面板的问号提示和控件说明。写法同样是紧挨等号的双引号：`description="控制笔画的不透明程度，数值越小越透明。"`。引号内允许数字、标点等普通文本，按原样保留，只去掉首尾空白；空字符串视为没有 `description`，不显示问号。它可以独立于 `label` 使用，不影响参数读取、默认值、取值范围和渲染语义。文本不能换行，不支持转义，因此不能包含双引号；`/*` 和 `*/` 会被当成注释标记，也不能出现在文本里。
 
 ```wgsl
-n1_param_opacity f32 0.8 min=0 max=1 label="不透明-度_A"
-n1_param_ink color #000000FF label="墨水颜色"
+n1_param_opacity f32 0.8 min=0 max=1 label="不透明-度_A" description="控制笔画的不透明程度，数值越小越透明。"
+n1_param_ink color #000000FF label="墨水颜色" description="叠加到笔迹上的颜色, 非预乘 RGBA"
 ```
 
 声明后，通过同名的 WGSL 无参函数读取当前值。例如上面的参数可用 `n1_param_ink()`、`n1_param_opacity()`、`n1_param_count()` 和 `n1_param_enabled()` 读取；返回类型分别为 `vec4f`、`f32`、`i32` 和 `bool`。颜色返回非预乘 RGBA，各分量在 `[0, 1]` 内。

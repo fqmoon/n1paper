@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
-/* Layout and settings-specific visuals only; the dialog shell, title row and help popup come from UI Foundation. */
+/* Layout and settings-specific visuals only; the dialog shell, title row and help chip come from UI Foundation. */
 
 .popup {
   display: grid;
@@ -12,9 +12,3 @@
 
 .section { display: grid; gap: 0.8rem; }
 .sectionTitle { margin: 0; font-size: 0.85rem; font-weight: 650; }
-.section .helpButton { width: 1.5rem; height: 1.5rem; border-radius: 50%; color: var(--text-secondary); }
-/* The portal wrapper must not create an extra grid row in the settings dialog. */
-.helpPortal { position: absolute; }
-/* Local stacking inside the dialog; positioning comes from the shared popover. */
-.helpPositioner { z-index: 1; }
-.helpPopup { width: min(17rem, calc(100vw - 2rem)); }

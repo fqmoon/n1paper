@@ -189,6 +189,84 @@ test('label is optional display text and stays out of generated WGSL', () => {
     expect(scan('n1_param_x f32 1 min=0 max=1 label="   "').definitions[0]).not.toHaveProperty('label');
 });
 
+test('description is optional single-line help text independent of label', () => {
+    const described = scan([
+        'n1_param_opacity f32 0.8 min=0 max=1 label="不透明度" description="  控制笔迹的遮盖强度 (0-100%)  "',
+        'n1_param_count i32 8 min=1 max=64 description="重复次数: 1 到 64"',
+        'n1_param_soft bool true description="true 时边缘更柔和?"',
+        'n1_param_ink color #000000FF description="墨水颜色, RGBA"',
+    ].join('\n'));
+    expect(described.diagnostics).toEqual([]);
+    expect(described.definitions.map(({ label, description }) => [label, description])).toEqual([
+        ['不透明度', '控制笔迹的遮盖强度 (0-100%)'],
+        [undefined, '重复次数: 1 到 64'],
+        [undefined, 'true 时边缘更柔和?'],
+        [undefined, '墨水颜色, RGBA'],
+    ]);
+    expect(described.definitions[0]).toMatchObject({ name: 'n1_param_opacity', defaultValue: Math.fround(0.8), min: 0, max: 1 });
+
+    // Attribute order is free and an inline comment may follow, like any other attribute.
+    const ordered = scan('n1_param_x f32 0.5 description="中间值" min=0 max=1 label="名称" // 说明\nn1_param_y bool false control=switch description="开关"');
+    expect(ordered.diagnostics).toEqual([]);
+    expect(ordered.definitions[0]).toMatchObject({ label: '名称', description: '中间值', min: 0, max: 1 });
+    expect(ordered.definitions[1]).toMatchObject({ description: '开关', control: 'switch' });
+    expect(ordered.definitions[1]).not.toHaveProperty('label');
+
+    // Text is taken verbatim between the quotes: spaces, punctuation and comment markers keep their meaning.
+    expect(scan('n1_param_x f32 1 min=0 max=1 description="a = b // c"').definitions[0].description).toBe('a = b // c');
+});
+
+test('empty or omitted description keeps definition identity, values and WGSL unchanged', () => {
+    const bare = { name: 'n1_param_x', line: 2, type: 'f32', defaultValue: 1, control: 'number', min: 0, max: 1 };
+    expect(scan('n1_param_x f32 1 min=0 max=1 description="   "').definitions[0]).toEqual(bare);
+    expect(scan('n1_param_x f32 1 min=0 max=1 label="   " description=""').definitions[0]).toEqual(bare);
+    expect(scan('n1_param_x f32 1 min=0 max=1').definitions[0]).toEqual(bare);
+
+    const withText = block('n1_param_x f32 1 min=0 max=1 description="控制笔迹的遮盖强度"');
+    const plain = block('n1_param_x f32 1 min=0 max=1');
+    const described = composeShaderModule(withText, SHADER_API_VERSION).source;
+    const accessor = 'fn n1_param_x() -> f32 { return bitcast<f32>(n1_internal_parameters.values[0].x); }';
+    expect(described).toContain(accessor);
+    expect(composeShaderModule(plain, SHADER_API_VERSION).source).toContain(accessor);
+    // Only the user body carries the text; generated declarations are identical.
+    const generated = (source) => source.split('\n').filter(line => line.startsWith('fn n1_param_'));
+    expect(generated(described)).toEqual(generated(composeShaderModule(plain, SHADER_API_VERSION).source));
+    expect(scanShaderParameters(withText).parameters).toEqual(scanShaderParameters(plain).parameters);
+});
+
+test('invalid description declarations are rejected like other attributes', () => {
+    for (const declaration of [
+        'n1_param_x f32 1 min=0 max=1 description=帮助',
+        'n1_param_x f32 1 min=0 max=1 description=\'帮助\'',
+        'n1_param_x f32 1 min=0 max=1 description="未闭合',
+        'n1_param_x f32 1 min=0 max=1 description="甲" description="乙"',
+        'n1_param_x f32 1 min=0 max=1 description="甲" label="乙" description="丙"',
+        'n1_param_x f32 1 min=0 max=1 description="甲" label="乙!" description="丙"',
+        'n1_param_x f32 1 min=0 max=1 description="甲" note="乙"',
+        'n1_param_x f32 1 min=0 max=1 description="甲" extra',
+        'n1_param_x f32 1 min=0 max=1 description="a""b"',
+        'n1_param_x f32 1 min=0 max=1 description="帮助" description=',
+        'n1_animation_pointer bool true description="指针"',
+        'n1_animation_continuous bool true description="持续"',
+        'n1_layer_accept_strokes bool false description="图层"',
+    ]) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toHaveLength(1);
+        expect(result.diagnostics[0], declaration).toMatchObject({ line: 2, column: 1 });
+        expect(result.definitions, declaration).toEqual([]);
+    }
+    expect(scan('n1_param_x f32 1 min=0 max=1 note="帮助"').diagnostics[0].message).toContain('unknown shader parameter attribute');
+    expect(scan('n1_param_x f32 1 min=0 max=1 description=帮助').diagnostics[0].message).toContain('expected a double-quoted string');
+
+    // Without escapes, a stray sentinel inside the text ends the parameter block or nests a comment.
+    expect(scan('n1_param_x f32 1 min=0 max=1 description="甲 */ 乙"').diagnostics).toMatchObject([{ line: 2 }]);
+    const nested = scan('n1_param_x f32 1 min=0 max=1 description="甲 /* 乙"').diagnostics;
+    expect(nested).toMatchObject([
+        { line: 2, message: 'Nested block comments in parameter blocks are not supported.' },
+        { line: 1, message: 'Unclosed @n1paper parameter block.' },
+    ]);
+});
+
 test('numeric parameters require min/max and reject the slider control', () => {
     for (const declaration of [
         'n1_param_x f32 1', 'n1_param_x i32 1', 'n1_param_x f32 1 min=0', 'n1_param_x f32 1 max=1',

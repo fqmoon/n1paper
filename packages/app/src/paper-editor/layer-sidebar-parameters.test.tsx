@@ -207,6 +207,26 @@ test('renders shader parameters and updates the active Material through guarded 
   expect(input(`${COLOR_PARAMETER} HEX`).value).toBe('#12345680');
 });
 
+test('shows parameter help for its Layer and removes the popup when that Layer is deleted', async () => {
+  const description = '此图层的大小，范围 0–10。';
+  const paper = createPaper(2, {
+    definitions: [{ ...definitions[0], description }],
+    initialValues: () => ({ n1_param_size: 2 }),
+  });
+  const { root } = mount(paper);
+  const original = paper.layers.items[0];
+  const setParameter = vi.spyOn(original.getBrushMaterial(), 'setParameter');
+  act(() => trigger(root).click());
+  const help = section()!.querySelector<HTMLButtonElement>('[aria-label="size说明"]')!;
+  const control = section()!.querySelector<HTMLElement>('[role="slider"]')!;
+  expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toBe(description);
+  act(() => help.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
+  expect(setParameter).not.toHaveBeenCalled();
+  act(() => paper.layers.remove(original));
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+});
+
 test('remounts parameter controls and closes the nested color panel when Material definitions change', () => {
   const { paper, root } = mount();
   const material = paper.layers.active.getBrushMaterial();

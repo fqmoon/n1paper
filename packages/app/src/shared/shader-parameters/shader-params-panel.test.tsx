@@ -168,6 +168,85 @@ test('uses a declared label for number and color names', () => {
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 墨水颜色 颜色面板"]')!.click());
 });
 
+test('description supplies help and accessible descriptions for numeric, switch, and color controls', async () => {
+  const descriptions = ['数值范围 0–10，支持 0.5。', '开关说明：启用 <效果>，不是 HTML。', '颜色说明：#RRGGBBAA，透明度 0–255。'];
+  const described = [definitions[0], definitions[4], definitions[5]].map((definition, index) => ({ ...definition, description: descriptions[index] }));
+  const onChange = vi.fn();
+  const container = render({ definitions: described, values, onChange });
+  const controls = [inputFor(container, described[0].name)!, inputFor(container, described[1].name)!, inputFor(container, described[2].name)!];
+  for (const [index, control] of controls.entries()) {
+    const ids = control.getAttribute('aria-describedby')!.split(' ');
+    expect(document.getElementById(ids[0])?.textContent).toBe(descriptions[index]);
+    // Help is available even before its popup is mounted.
+    expect(document.getElementById(ids[0])?.hidden).toBe(true);
+  }
+  await expect.element(controls[0]).toHaveAccessibleDescription(descriptions[0]);
+  await expect.element(controls[1]).toHaveAccessibleDescription(descriptions[1]);
+  await expect.element(controls[2]).toHaveAccessibleDescription(`${descriptions[2]} 当前颜色 ${values.n1_param_color}`);
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+  const help = container.querySelector<HTMLButtonElement>('[aria-label="enabled说明"]')!;
+  act(() => help.click());
+  await vi.waitFor(() => {
+    const popup = document.querySelector<HTMLElement>('[data-slot="help-popover"][data-open]')!;
+    expect(popup.textContent).toBe(descriptions[1]);
+    expect(popup.querySelector('效果')).toBeNull();
+  });
+  expect(onChange).not.toHaveBeenCalled();
+  act(() => help.click());
+  doubleClick(controls[0]);
+  expect(inputFor(container, described[0].name)!.getAttribute('aria-describedby')).toBe(controls[0].getAttribute('aria-describedby'));
+  key(inputFor(container, described[0].name)!, 'Escape');
+  openColor(container, described[2].name);
+  expect(document.querySelector('[aria-label="color HEX"]')?.getAttribute('aria-describedby')).toBe(`${controls[2].id}-description`);
+  expect(controls[2].getAttribute('aria-describedby')).toContain(`${controls[2].id}-current-color`);
+});
+
+test.each([{ disabled: true }, { parentOpen: false }])('closes help and blocks reopening while unavailable: %j', async (unavailable) => {
+  const props = { definitions: [{ ...definitions[4], description: '开关帮助' }], values, onChange: vi.fn(), getCurrentValue: (name: string) => values[name] ?? null };
+  const container = render(props);
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="enabled说明"]')!.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')).not.toBeNull());
+  act(() => root!.render(<ShaderParamsPanel {...props} {...unavailable} />));
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+  const help = container.querySelector<HTMLButtonElement>('[aria-label="enabled说明"]')!;
+  expect(help.disabled).toBe(true);
+  act(() => help.click());
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+  expect(props.onChange).not.toHaveBeenCalled();
+});
+
+test('absent, blank, and malformed descriptions omit help without hiding parameters', () => {
+  const container = render({
+    definitions: [definitions[0], { ...definitions[4], description: '  ' }, { ...definitions[5], description: 42 }] as unknown as ShaderParamDefinition[],
+    values, onChange: vi.fn(),
+  });
+  expect(container.querySelectorAll('label')).toHaveLength(3);
+  expect(container.querySelector('[aria-label$="说明"]')).toBeNull();
+  expect(container.querySelector('[aria-describedby]')).toBeNull();
+});
+
+test('keeps long names, help buttons, and values inside a narrow parameter panel', async () => {
+  await page.viewport(360, 800);
+  const definition = { ...definitions[0], label: '这是一个很长的参数显示名称'.repeat(4), description: '这是说明。'.repeat(80) };
+  const container = render({ definitions: [definition], values, onChange: vi.fn() });
+  container.style.width = '240px';
+  const label = container.querySelector('label')!;
+  const help = container.querySelector<HTMLButtonElement>('[aria-label$="说明"]')!;
+  const control = container.querySelector('[role="slider"]')!;
+  const helpBounds = help.getBoundingClientRect();
+  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  expect(helpBounds.width).toBeGreaterThanOrEqual(24);
+  expect(helpBounds.right).toBeLessThanOrEqual(control.getBoundingClientRect().left);
+  expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(container.getBoundingClientRect().right + 1);
+  act(() => help.click());
+  await vi.waitFor(() => {
+    const popup = document.querySelector<HTMLElement>('[data-slot="help-popover"][data-open]')!;
+    expect(popup.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+    expect(popup.getBoundingClientRect().right).toBeLessThanOrEqual(360);
+    expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
+  });
+});
+
 test('switch uses a pill track and moving thumb, and supports label clicks and Space', async () => {
   const onChange = vi.fn();
   const props = { definitions: [definitions[4]], values, onChange, getCurrentValue: (name: string) => values[name] ?? null };

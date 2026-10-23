@@ -26,6 +26,8 @@
 .parameterRow > [data-slot='switch'] { justify-self: end; }
 
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
+.labelWithHelp { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.labelWithHelp > .label { flex: 0 1 auto; }
 .parameterRow .number {
   box-sizing: border-box;
   width: 100%;

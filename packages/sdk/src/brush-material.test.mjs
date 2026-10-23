@@ -340,7 +340,7 @@ test('Shader 元数据缺省接受本层笔画，声明只改变元数据且不�
   const material = paper.layers.active.getBrushMaterial();
   expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
   expect(Object.isFrozen(material.getShaderMetadata())).toBe(true);
-  expect(material.getParameterDefinitions()).toMatchObject([{ name: 'n1_param_color', type: 'color' }]);
+  expect(material.getParameterDefinitions()).toMatchObject([{ name: 'n1_param_color', type: 'color', description: expect.stringMatching(/\S/) }]);
   expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
 
   const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime only shader';

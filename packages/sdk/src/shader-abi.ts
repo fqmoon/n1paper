@@ -38,8 +38,15 @@ export interface ShaderParameters {
 
 export type ShaderParamValue = string | number | boolean;
 
-type ParamLocation = { readonly name: string; readonly line: number; readonly label?: string };
-export type ShaderParamDefinition = ParamLocation & (
+/** Optional display text for a declared parameter; omitted when the source does not provide it. */
+interface ShaderParamText {
+    /** Display name replacing the identifier shown in the parameter panel. */
+    readonly label?: string;
+    /** Short single-line help text describing what the parameter changes. */
+    readonly description?: string;
+}
+
+export type ShaderParamDefinition = { readonly name: string; readonly line: number } & ShaderParamText & (
     | { readonly type: 'f32' | 'i32'; readonly defaultValue: number; readonly control: 'number'; readonly min: number; readonly max: number }
     | { readonly type: 'bool'; readonly defaultValue: boolean; readonly control: 'switch' }
     | { readonly type: 'color'; readonly defaultValue: string; readonly control: 'color_picker' }
@@ -94,22 +101,26 @@ function moduleDeclarationNames(source: string): Set<string> {
 }
 
 const LABEL_TEXT = /^[\p{L} _-]+$/u;
+/** Attributes whose value is one double-quoted, single-line string without escapes. */
+const QUOTED_ATTRIBUTES = new Set(['label', 'description']);
 
-/** Splits one parameter declaration. `label="..."` stays one token, including internal spaces. */
+/** Splits one parameter declaration. `label="..."` and `description="..."` stay one token, including internal spaces. */
 function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { error: string } {
     const tokens: string[] = [];
     let index = 0;
     while (index < text.length) {
         while (index < text.length && /\s/.test(text[index])) index++;
         if (index >= text.length || text.startsWith('//', index)) break;
-        if (text.startsWith('label=', index)) {
-            const valueStart = index + 'label='.length;
-            if (text[valueStart] !== '"') return { error: 'Invalid label; expected a double-quoted string.' };
+        const quotedKey = /^[A-Za-z][A-Za-z0-9_]*=/.exec(text.slice(index));
+        if (quotedKey !== null && QUOTED_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
+            const attribute = quotedKey[0].slice(0, -1);
+            const valueStart = index + quotedKey[0].length;
+            if (text[valueStart] !== '"') return { error: `Invalid ${attribute}; expected a double-quoted string.` };
             const end = text.indexOf('"', valueStart + 1);
-            if (end < 0) return { error: 'Invalid label; the double quote is not closed.' };
+            if (end < 0) return { error: `Invalid ${attribute}; the double quote is not closed.` };
             const after = end + 1;
             if (after < text.length && !/\s/.test(text[after]) && !text.startsWith('//', after)) {
-                return { error: 'Invalid label; unexpected text after the closing quote.' };
+                return { error: `Invalid ${attribute}; unexpected text after the closing quote.` };
             }
             tokens.push(text.slice(index, after));
             index = after;
@@ -122,9 +133,11 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
     return { tokens };
 }
 
-function declaredLabel(attributes: Map<string, string>): { label: string } | undefined {
+/** Quoted text attributes that ended up empty are omitted instead of reported as fields. */
+function declaredText(attributes: Map<string, string>): ShaderParamText {
     const label = attributes.get('label');
-    return label ? { label } : undefined;
+    const description = attributes.get('description');
+    return { ...(label ? { label } : {}), ...(description ? { description } : {}) };
 }
 
 /** Reads API v15 declarations without creating GPU resources or parameter instances. */
@@ -153,15 +166,17 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         }
         const attributes = new Map<string, string>();
         for (const token of tokens) {
-            const quotedLabel = /^label="([^"]*)"$/.exec(token);
-            if (quotedLabel) {
-                if (attributes.has('label')) { report(line, 'Duplicate shader parameter attribute "label".'); return; }
-                const label = quotedLabel[1].trim();
-                if (label !== '' && !LABEL_TEXT.test(label)) {
+            const quoted = /^([A-Za-z][A-Za-z0-9_]*)="([^"]*)"$/.exec(token);
+            if (quoted) {
+                const [, attribute, raw] = quoted;
+                if (!QUOTED_ATTRIBUTES.has(attribute)) { report(line, `Invalid or unknown shader parameter attribute "${token}".`); return; }
+                if (attributes.has(attribute)) { report(line, `Duplicate shader parameter attribute "${attribute}".`); return; }
+                const text = raw.trim();
+                if (attribute === 'label' && text !== '' && !LABEL_TEXT.test(text)) {
                     report(line, `Invalid label for "${name}"; use letters, Han characters, spaces, hyphens, or underscores.`);
                     return;
                 }
-                attributes.set('label', label);
+                attributes.set(attribute, text);
                 continue;
             }
             const attribute = /^(control|min|max)=([^=]+)$/.exec(token);
@@ -215,17 +230,17 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (min === null || max === null || min > defaultValue || defaultValue > max) {
                 report(line, `Expected valid min <= default <= max for "${name}".`); return;
             }
-            definitions.push({ name, line, ...declaredLabel(attributes), type, defaultValue, control: 'number', min, max });
+            definitions.push({ name, line, ...declaredText(attributes), type, defaultValue, control: 'number', min, max });
         } else if (type === 'bool') {
             if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'switch')) {
                 report(line, `Invalid bool declaration for "${name}".`); return;
             }
-            definitions.push({ name, line, ...declaredLabel(attributes), type, defaultValue: value === 'true', control: 'switch' });
+            definitions.push({ name, line, ...declaredText(attributes), type, defaultValue: value === 'true', control: 'switch' });
         } else if (type === 'color') {
             if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'color_picker')) {
                 report(line, `Invalid color declaration for "${name}"; expected #RRGGBBAA.`); return;
             }
-            definitions.push({ name, line, ...declaredLabel(attributes), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
+            definitions.push({ name, line, ...declaredText(attributes), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
         } else report(line, `Unknown shader parameter type "${type}".`);
     };
 

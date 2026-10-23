@@ -26,6 +26,8 @@ export interface NumericControlProps {
   /** Validates and encodes typed values without the drag policy's rounding or range clamping. */
   normalizeInput(value: number): number | null;
   label: string;
+  /** ID of persistent help text, retained when switching to text editing. */
+  'aria-describedby'?: string;
   /** Keeps the caller title when provided; otherwise the value and the interaction hints are shown. */
   title?: string;
   id?: string;
@@ -71,6 +73,7 @@ export function NumericControl({
   decimalPlaces = 2,
   normalizeInput,
   label,
+  'aria-describedby': describedBy,
   title,
   id,
   className,
@@ -342,6 +345,7 @@ export function NumericControl({
     type="text"
     inputMode="decimal"
     aria-label={label}
+    aria-describedby={describedBy}
     aria-invalid={draft !== fullDecimalValue(editRef.current?.initialValue ?? value) && inputCandidate(draft) === null}
     title={title ?? '输入数字，Enter 确认，Escape 取消'}
     className={clsx(styles.control, appearance === 'field' && styles.field, styles.editor, className)}
@@ -373,6 +377,7 @@ export function NumericControl({
       type="button"
       role="slider"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-orientation="horizontal"
       aria-valuemin={sliderMin}
       aria-valuemax={sliderMax}

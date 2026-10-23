@@ -33,6 +33,7 @@
 | `numeric-control/NumericControl` | 拖动、滚轮、键盘、文本草稿与同步读回 |
 | `menu/DropdownMenu` | 菜单原语、定位、Portal、导航和层级 |
 | `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |
+| `help/HelpPopover` | 帮助入口与说明浮层；复用 Button 与 Popover，业务提供 `label`、文字与 `container` |
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
 | `selection-group/SelectionGroup`、`SelectionGroupItem` | 受控互斥选择组，统一 radio 语义、单一 Tab 入口、方向键导航与选中滑块；选项复用 Button |
@@ -50,7 +51,7 @@ Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开
 | --- | --- | --- |
 | 工具浮层预设 | 共享 Popover 仍支持 `layer="tool"`，当前无旧 Layer / Eraser / Layer Params 业务消费者 | 该预设层级为 400；不表示仍有工具面板入口 |
 | 动态浮层 | Dialog、菜单、Shader 颜色子面板 | 使用 OverlayStack；子浮层在父 Dialog 之后注册 |
-| 容器内帮助 | Settings 帮助 | Portal 进入所属 Dialog，使用局部层级 1 |
+| 帮助浮层 | Settings、Shader 参数帮助 | 传入 `container` 时 Portal 进入所属容器并使用局部层级 1；省略 `container` 时加入 OverlayStack 层级。`disabled` 时不能打开，并关闭已显示的帮助 |
 | 全应用阻断 | 加载、设备故障、渲染故障 | 作用域和恢复策略由业务决定，不注册成普通 Popover |
 
 模态 Dialog（包括嵌套的 Dialog 和 AlertDialog）各自渲染配套 backdrop，层级高于父弹窗、低于自身 popup。公共 DialogContent 显式设置 Base UI Backdrop 的 `forceRender`，覆盖原语默认省略嵌套 backdrop 的行为；透明 backdrop 也必须阻挡底层点击。模板库打开重命名或删除确认时，底层卡片、菜单及关闭按钮均不能被点击；关闭子弹窗后恢复父弹窗交互和焦点。外部点击是否关闭子弹窗仍遵循对应原语和业务的关闭策略。
@@ -109,5 +110,7 @@ InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操
 静态启动失败出口独立保留在 HTML/boot 路径，运行期 React 渲染失败使用仍可渲染的后备页面。保存状态继续消费原有状态事件，订阅及计时器随 presenter 销毁清理。
 
 自动化主题验证使用临时 CSS 变量覆盖，检查实际控件及 Portal 视觉；正式主题设计、真机触屏和视觉验收需分别确认。
+
+帮助说明为普通文本，长串按固定帮助宽度换行，不撑宽浮层。
 
 已知的公共契约与维护风险见 [Hardening](../../../../docs/hardening/app-ui-foundation-maintenance.md)；该记录不改变本文的长期职责与交互约定。

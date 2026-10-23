@@ -4,9 +4,9 @@
 /* @n1paper params
 n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
-n1_param_pointer bool true control=switch label="指针"
-n1_param_pointer_radius f32 20 min=8 max=100 label="半径"
-n1_param_pointer_color color #1AC7FFB3 control=color_picker label="颜色"
+n1_param_pointer bool true control=switch label="指针" description="开启后，在鼠标或手写笔悬停于画布时显示光圈。"
+n1_param_pointer_radius f32 20 min=8 max=100 label="半径" description="设置指针光圈的半径，单位为 CSS 像素，不随画布缩放改变。"
+n1_param_pointer_color color #1AC7FFB3 control=color_picker label="颜色" description="设置指针光圈与光晕的颜色和不透明度。"
 */
 
 fn hud_over(previous: vec4f, color: vec3f, alpha: f32) -> vec4f {

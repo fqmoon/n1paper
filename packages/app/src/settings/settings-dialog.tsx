@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { CircleHelp, X } from 'lucide-react';
-import { useRef, type ReactNode, type RefObject } from 'react';
+import { X } from 'lucide-react';
+import { useRef } from 'react';
 
-import { Button } from '@/components/button/Button';
 import { DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
-import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger } from '@/components/popover/Popover';
+import { HelpPopover } from '@/components/help/HelpPopover';
 import { Slider } from '@/components/slider/Slider';
 
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
@@ -38,36 +37,6 @@ const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: stri
 
 function formatSmoothingStrength(value: number): string {
   return value === 0 ? '0（关闭）' : String(value);
-}
-
-interface HelpPopoverProps {
-  /** The dialog popup owns the local stacking, so the help stays inside it. */
-  container: RefObject<HTMLDivElement | null>;
-  label: string;
-  children: ReactNode;
-}
-
-/** Hover/click help chip shared by the input settings. */
-function HelpPopover({ container, label, children }: HelpPopoverProps) {
-  return (
-    <PopoverRoot>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" className={styles.helpButton} />} aria-label={label} openOnHover closeDelay={150}>
-        <CircleHelp size={16} aria-hidden="true" />
-      </PopoverTrigger>
-      <PopoverContent
-        layer="local"
-        container={container}
-        portalClassName={styles.helpPortal}
-        positionerClassName={styles.helpPositioner}
-        side="top"
-        sideOffset={8}
-        className={styles.helpPopup}
-        aria-label={label}
-      >
-        <PopoverDescription>{children}</PopoverDescription>
-      </PopoverContent>
-    </PopoverRoot>
-  );
 }
 
 export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {

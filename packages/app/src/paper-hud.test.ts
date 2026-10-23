@@ -20,6 +20,7 @@ test('HUD 默认开启独立 Pointer 开关，声明可调半径、颜色和按�
     defaultValue: true,
     control: 'switch',
     label: '指针',
+    description: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[1]).toMatchObject({
     name: 'n1_param_pointer_radius',
@@ -28,6 +29,7 @@ test('HUD 默认开启独立 Pointer 开关，声明可调半径、颜色和按�
     min: 8,
     max: 100,
     label: '半径',
+    description: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[2]).toMatchObject({
     name: 'n1_param_pointer_color',
@@ -35,5 +37,6 @@ test('HUD 默认开启独立 Pointer 开关，声明可调半径、颜色和按�
     defaultValue: '#1AC7FFB3',
     control: 'color_picker',
     label: '颜色',
+    description: expect.stringMatching(/\S/),
   });
 });

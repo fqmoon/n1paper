@@ -4,9 +4,9 @@
 // Graph paper: fixed two-level or zoom-adaptive grids with screen-space line widths.
 /* @n1paper params
 n1_layer_accept_strokes bool false
-n1_param_color color #6B859E18 control=color_picker label="颜色"
-n1_param_subdivisions i32 10 min=1 max=20 control=number label="细分数"
-n1_param_continuous bool false control=switch label="无级"
+n1_param_color color #6B859E18 control=color_picker label="颜色" description="设置网格线的颜色与不透明度。"
+n1_param_subdivisions i32 10 min=1 max=20 control=number label="细分数" description="设置每个大格的细分数；开启无级后，也决定相邻网格层级的间距比例。"
+n1_param_continuous bool false control=switch label="无级" description="开启后，网格随缩放在不同疏密层级间平滑过渡；关闭时使用固定间距。"
 */
 const BASE_SPACING: f32 = 0.1;
 const MINOR_WIDTH_PX: f32 = 0.7;

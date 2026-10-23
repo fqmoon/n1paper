@@ -3,7 +3,7 @@
 
 /* @n1paper params
 n1_animation_layer_switch_time f32 0.3
-n1_param_color color #000000FF label="颜色"
+n1_param_color color #000000FF label="颜色" description="设置本层笔画的颜色与不透明度，包含已绘制的笔画。"
 */
 
 const INACTIVE_LAYER_OPACITY: f32 = 0.4;

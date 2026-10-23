@@ -7,6 +7,7 @@ import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
+import { HelpPopover } from '@/components/help/HelpPopover';
 import { NumericControl } from '@/components/numeric-control/NumericControl';
 import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
 import { Switch } from '@/components/switch/Switch';
@@ -91,6 +92,30 @@ function parameterDisplayName(definition: ShaderParamDefinition): string {
   return definition.name.slice('n1_param_'.length);
 }
 
+function parameterDescription(definition: ShaderParamDefinition): string {
+  return typeof definition.description === 'string' ? definition.description.trim() : '';
+}
+
+function ParameterLabel({ definition, controlId, disabled, invalid = false }: {
+  definition: ShaderParamDefinition;
+  controlId: string;
+  disabled: boolean;
+  invalid?: boolean;
+}) {
+  const displayName = parameterDisplayName(definition);
+  const description = parameterDescription(definition);
+  const label = invalid
+    ? <span className={styles.label} title={description || displayName}>{displayName}</span>
+    : <label className={styles.label} htmlFor={controlId} title={description || displayName}>{displayName}</label>;
+  if (!description) return label;
+  return <div className={styles.labelWithHelp}>
+    {label}
+    <HelpPopover label={`${displayName}说明`} disabled={disabled}>{description}</HelpPopover>
+    {/* The control's description remains available while the popup is closed. */}
+    <span id={`${controlId}-description`} hidden>{description}</span>
+  </div>;
+}
+
 interface NumericParameterProps {
   definition: Extract<ShaderParamDefinition, { type: 'f32' | 'i32' }>;
   value: number;
@@ -129,6 +154,7 @@ function NumericParameter({ definition, value, controlId, disabled, onChange, ge
     step={definition.type === 'i32' ? 1 : (max - min) / 100}
     decimalPlaces={definition.type === 'i32' ? 0 : 2}
     label={parameterDisplayName(definition)}
+    aria-describedby={parameterDescription(definition) ? `${controlId}-description` : undefined}
     disabled={disabled}
     getCurrentValue={() => {
       const current = getCurrentValue(definition.name);
@@ -150,16 +176,18 @@ interface ColorParameterProps {
 // The nested color popup joins the shared overlay stack so it stays above its owning dialog.
 function ColorParameter({ definition, value, controlId, disabled, parentOpen, onChange }: ColorParameterProps) {
   const displayName = parameterDisplayName(definition);
+  const describedBy = parameterDescription(definition) ? `${controlId}-description` : undefined;
   const changeColor = (color: string) => {
     if (parentOpen && !disabled) onChange(definition.name, normalizeControlColor(color));
   };
   return <div className={styles.parameterRow} role="group" aria-label={displayName}>
-    <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>
+    <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} />
     {/* Keep the entry during parent exit, but reset the nested popup on close or lock. */}
     <PopoverRoot key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
       if (open && (!parentOpen || disabled)) details.cancel();
     }}>
-      <PopoverTrigger id={controlId} render={<Button variant="ghost" size="icon" className={styles.colorTrigger} />} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
+      <PopoverTrigger id={controlId} render={<Button variant="ghost" size="icon" className={styles.colorTrigger} />} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-describedby={describedBy ? `${describedBy} ${controlId}-current-color` : undefined} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
+        {describedBy && <span id={`${controlId}-current-color`} hidden>当前颜色 {value}</span>}
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
           <span style={{ backgroundColor: value.slice(0, 7) }} />
           <span style={{ backgroundColor: value }} />
@@ -170,7 +198,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
           <PopoverTitle>{displayName}</PopoverTitle>
           <PopoverClose aria-label={`关闭 ${displayName} 颜色面板`} />
         </PopoverHeader>
-        <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-disabled={disabled} inert={disabled || !parentOpen}>
+        <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-describedby={describedBy} aria-disabled={disabled} inert={disabled || !parentOpen}>
           <HexAlphaColorPicker
             className={styles.picker}
             color={value}
@@ -182,7 +210,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
           />
           <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
           {/* HexColorInput owns partial HEX parsing and alpha normalization; a plain Input cannot replace it. */}
-          <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
+          <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} aria-describedby={describedBy} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
         </div>
       </PopoverContent>
     </PopoverRoot>
@@ -207,15 +235,15 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
     {usable.map((definition) => {
       const value = isRecord(values) ? values[definition.name] : undefined;
       const controlId = `${id}-${definition.name}`;
-      const displayName = parameterDisplayName(definition);
-      const label = <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>;
+      const descriptionId = parameterDescription(definition) ? `${controlId}-description` : undefined;
+      const label = <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} />;
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
-        <span className={styles.label} title={displayName}>{displayName}</span>
+        <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} invalid />
         <InlineFeedback tone="error" role="status" className={styles.invalid}>参数值不可用</InlineFeedback>
       </div>;
       if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name}>
         {label}
-        <Switch id={controlId} checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
+        <Switch id={controlId} aria-describedby={descriptionId} checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
       return <div className={styles.parameterRow} key={definition.name}>

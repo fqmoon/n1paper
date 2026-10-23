@@ -181,6 +181,26 @@ test('keeps the fixed target parameters when another layer becomes active', () =
   expect(slider(container, RADIUS)!.textContent).toBe('2');
 });
 
+test('reads help from the applied Material and closes it when the editor becomes inactive', async () => {
+  const { paper, layers, session, container, render } = mount();
+  const description = '半径以像素为单位，范围 0–10。';
+  act(() => {
+    layers[0].state.definitions = [{ ...DEFAULT_DEFINITIONS[0], description }];
+    paper.emit('contentchange');
+    session.changeDraft('尚未应用的 Shader 草稿');
+  });
+  const control = container.querySelector<HTMLElement>('[role="slider"]')!;
+  expect(document.getElementById(control.getAttribute('aria-describedby')!)?.textContent).toBe(description);
+  const help = container.querySelector<HTMLButtonElement>('[aria-label="radius说明"]')!;
+  const setParameter = vi.spyOn(layers[0].getBrushMaterial(), 'setParameter');
+  act(() => help.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
+  expect(setParameter).not.toHaveBeenCalled();
+  render({ active: false });
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+  expect(container.querySelector<HTMLButtonElement>('[aria-label="radius说明"]')!.disabled).toBe(true);
+});
+
 test('writes numeric and bool parameters and follows external contentchange', () => {
   const { paper, layers, container } = mount();
   const state = layers[0].state;
