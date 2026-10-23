@@ -36,6 +36,8 @@ export function InlineFeedback({ tone = 'error', className, role, ...rest }: Inl
 export interface NoticeProps extends HTMLAttributes<HTMLDivElement> {
   /** Defaults to `warning`: area-level warnings, runtime errors and fallbacks. */
   tone?: FeedbackTone;
+  /** `floating` keeps the popover shadow over the drawing area; `inline` embeds the message in an existing surface. */
+  appearance?: 'floating' | 'inline';
   onDismiss?(): void;
   /** Visible dismiss text. Defaults to `关闭`. */
   dismissLabel?: string;
@@ -46,6 +48,7 @@ export interface NoticeProps extends HTMLAttributes<HTMLDivElement> {
 /** One area-level message. The owner decides when it is shown or cleared. */
 export function Notice({
   tone = 'warning',
+  appearance = 'floating',
   onDismiss,
   dismissLabel = '关闭',
   dismissAriaLabel,
@@ -59,7 +62,7 @@ export function Notice({
       data-slot="notice"
       data-tone={tone}
       role={role ?? (isAlertTone(tone) ? 'alert' : 'status')}
-      className={clsx('ui-notice', `ui-notice--${tone}`, className)}
+      className={clsx('ui-notice', `ui-notice--${tone}`, appearance === 'inline' && 'ui-notice--inline', className)}
       {...rest}
     >
       <div className="ui-notice-message">{children}</div>

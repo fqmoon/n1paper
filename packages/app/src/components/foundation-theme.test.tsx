@@ -74,6 +74,7 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
     <Switch id="theme-switch" aria-label="布尔" checked onChange={() => {}} />
     <InlineFeedback id="theme-feedback">局部失败</InlineFeedback>
     <Notice id="theme-notice">区域警告</Notice>
+    <Notice id="theme-inline-notice" appearance="inline">内嵌警告</Notice>
     <Status id="theme-status" visible>已保存</Status>
     <Status id="theme-inline-status" appearance="inline" tone="error" visible>应用失败</Status>
     <div id="theme-tools" className={toolbarStyles.toolbar}>
@@ -93,6 +94,10 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
   expect(css('#theme-feedback').color).toBe('rgb(221, 81, 91)');
   expect(css('#theme-notice').backgroundColor).toBe('rgb(61, 51, 21)');
   expect(css('#theme-notice').color).toBe('rgb(241, 211, 141)');
+  expect(css('#theme-notice').boxShadow).toContain('rgb(1, 2, 3)');
+  expect(css('#theme-inline-notice').backgroundColor).toBe('rgb(61, 51, 21)');
+  expect(css('#theme-inline-notice').color).toBe('rgb(241, 211, 141)');
+  expect(css('#theme-inline-notice').boxShadow).toBe('none');
   expect(css('#theme-status').backgroundColor).toBe('rgb(21, 31, 41)');
   expect(css('#theme-status').padding).toBe('10px 14px');
   expect(css('#theme-status').boxShadow).toContain('rgb(1, 2, 3)');

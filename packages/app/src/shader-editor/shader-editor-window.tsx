@@ -266,6 +266,7 @@ export function ShaderEditorWindow({
                 {shaderParameterWarnings.length > 0 && (
                   <Notice
                     tone="warning"
+                    appearance="inline"
                     role="region"
                     className={styles.warningBox}
                     data-slot="shader-parameter-warnings"
@@ -283,7 +284,7 @@ export function ShaderEditorWindow({
                   </Notice>
                 )}
                 {usingFallbackPipeline && (
-                  <Notice tone="warning" className={styles.warningBox} data-slot="shader-fallback-warning">
+                  <Notice tone="warning" appearance="inline" className={styles.warningBox} data-slot="shader-fallback-warning">
                     <div className={styles.warningBody}>
                       <strong>已应用，但 Shader 编译失败</strong>
                       <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
