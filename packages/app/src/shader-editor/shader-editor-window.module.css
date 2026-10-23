@@ -40,24 +40,11 @@
   z-index: 1;
   top: calc(0.4rem + 1px);
   right: calc(0.9rem + 1px + 2rem + 0.5rem);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  box-sizing: border-box;
   width: var(--view-controls-width);
-  height: 2rem;
-  padding-inline: 0.5rem;
-  border-radius: var(--radius-control);
-  background: var(--surface-bg-solid);
 }
-.opacityControl { flex: 1; min-width: 0; }
-.peekButton { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-/* Paint-only hiding preserves the mounted editor, focus, selection and scroll.
-   The dialog and transparent backdrop keep blocking input to the canvas. */
+/* Only the surface hides: the slider remains available throughout the gesture. */
 .modal[data-peeking] { animation: none; }
 .modal[data-peeking] .editorSurface { opacity: 0; pointer-events: none; }
-.modal[data-peeking] .viewControls { background: transparent; }
-.modal[data-peeking] .opacityControl { opacity: 0; pointer-events: none; }
 .editorBody { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; container-name: shader-editor; }
 .panes { display: flex; flex: 1; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; padding: 0.9rem; }
 .pane { display: flex; flex: 1; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; }
@@ -94,10 +81,8 @@
 }
 
 @media (max-width: 40rem) {
-  .modal { inset: 0; border-radius: 0; }
-  .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; }
-  .headerActions { display: contents; }
-  .viewControlsSpace { grid-column: 1 / -1; grid-row: 2; width: 100%; }
-  .viewControls { top: calc(0.4rem + 1px + 2rem + 0.25rem); right: calc(0.9rem + 1px); left: calc(0.9rem + 1px); width: auto; }
-  .closeButton { grid-column: 2; grid-row: 1; }
+  /* The control stays on the title row at every width: the header spacer keeps
+     the same width, so the narrow row only needs a width that still leaves the
+     title and the close button their space. */
+  .modal { inset: 0; border-radius: 0; --view-controls-width: min(18rem, calc(100vw - 12rem)); }
 }

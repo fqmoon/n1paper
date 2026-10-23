@@ -111,6 +111,36 @@ export function animationFrameRateSettingToFrameRate(setting: AnimationFrameRate
   }
 }
 
+export const SHADER_EDITOR_OPACITY_STORAGE_KEY = 'n1paper.app.shader-editor-opacity';
+export const DEFAULT_SHADER_EDITOR_OPACITY = 90;
+export const MIN_SHADER_EDITOR_OPACITY = 50;
+export const MAX_SHADER_EDITOR_OPACITY = 100;
+
+export function isShaderEditorOpacity(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= MIN_SHADER_EDITOR_OPACITY && value <= MAX_SHADER_EDITOR_OPACITY;
+}
+
+export function loadShaderEditorOpacity(storage: AppSettingsStorage | null = getDefaultStorage()): number {
+  if (!storage) return DEFAULT_SHADER_EDITOR_OPACITY;
+  try {
+    const value = storage.getItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
+    const opacity = Number(value);
+    return isShaderEditorOpacity(opacity) && String(opacity) === value ? opacity : DEFAULT_SHADER_EDITOR_OPACITY;
+  } catch {
+    return DEFAULT_SHADER_EDITOR_OPACITY;
+  }
+}
+
+export function saveShaderEditorOpacity(opacity: number, storage: AppSettingsStorage | null = getDefaultStorage()): void {
+  if (!storage || !isShaderEditorOpacity(opacity)) return;
+  try {
+    storage.setItem(SHADER_EDITOR_OPACITY_STORAGE_KEY, String(opacity));
+  } catch {
+    // A preference storage failure must not break App interaction.
+  }
+}
+
 function getDefaultStorage(): AppSettingsStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;

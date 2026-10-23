@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { SHADER_EDITOR_OPACITY_STORAGE_KEY } from '@/settings/app-settings';
 import { ShaderTemplateLibraryDialog } from '@/template-library';
 import { ShaderEditorWindow } from './shader-editor-window';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
@@ -23,6 +24,11 @@ afterEach(() => {
   if (root) act(() => root?.unmount());
   root = undefined;
   document.body.replaceChildren();
+  try {
+    window.localStorage.removeItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
+  } catch {
+    // The settings helper tolerates unavailable storage.
+  }
   vi.restoreAllMocks();
 });
 
@@ -157,7 +163,7 @@ function expectPeekRestored() {
   expect(getComputedStyle(editorPane('surface')).opacity).toBe(String(opacity));
 }
 
-test('fades the complete editor while keeping its opacity controls usable at zero', async () => {
+test('fades the complete editor down to its opacity floor without disabling it', async () => {
   renderEditor();
   await waitForEditorFocus();
   const input = document.querySelector<HTMLInputElement>('#shader-editor-opacity input')!;
@@ -171,36 +177,20 @@ test('fades the complete editor while keeping its opacity controls usable at zer
   expect(surface.contains(input)).toBe(false);
   expect(surface.contains(peekButton())).toBe(false);
   act(() => input.focus());
-  for (const [key, value] of [['Home', 0], ['End', 100], ['ArrowLeft', 99]] as const) {
+  for (const [key, value] of [['Home', 50], ['End', 100], ['ArrowLeft', 99]] as const) {
     await act(async () => { await userEvent.keyboard(`{${key}}`); });
     expect(input.value).toBe(String(value));
     expect(input.getAttribute('aria-valuetext')).toBe(`${value}%`);
     expect(getComputedStyle(surface).opacity).toBe(String(value / 100));
-    expect(surface.inert).toBe(value === 0);
+    expect(surface.inert).toBe(false);
     expect(document.activeElement).toBe(input);
     expect(getComputedStyle(peekButton()).opacity).toBe('1');
     expectCenterHit(document.querySelector<HTMLElement>('[data-slot="slider-thumb"]')!);
     expectCenterHit(peekButton());
-    if (value === 0) {
-      // Hidden editor controls must leave the Tab order; the visible controls
-      // still allow a hold preview and recovery without closing the editor.
-      await act(async () => { await userEvent.keyboard('{Tab}'); });
-      expect(document.activeElement).toBe(peekButton());
-      await act(async () => { await userEvent.keyboard('[Space>]'); });
-      try {
-        expectCanvasPeek();
-      } finally {
-        await act(async () => { await userEvent.keyboard('[/Space]'); });
-      }
-      expectPeekRestored();
-      await act(async () => { await userEvent.keyboard('{Tab}'); });
-      expect(document.activeElement).toBe(input);
-      expect(surface.inert).toBe(true);
-    }
   }
   await act(async () => { await userEvent.click(document.querySelector('[data-slot="slider-control"]')!); });
-  expect(input.value).toBe('50');
-  expect(getComputedStyle(surface).opacity).toBe('0.5');
+  expect(input.value).toBe('75');
+  expect(getComputedStyle(surface).opacity).toBe('0.75');
 });
 
 test('holds a canvas peek through pointer movement and restores the exact editing context on release', async () => {
@@ -233,7 +223,8 @@ test('holds a canvas peek through pointer movement and restores the exact editin
       await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: 2, y: 2 });
     });
     expectCanvasPeek();
-    expect(document.activeElement).toBe(textarea);
+    // The hold moves focus onto the preview button before the surface becomes inert.
+    expect(document.activeElement).toBe(peekButton());
   } finally {
     await act(async () => {
       await cdp().send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, x: 2, y: 2 });
@@ -242,7 +233,7 @@ test('holds a canvas peek through pointer movement and restores the exact editin
   await vi.waitFor(expectPeekRestored);
   expect(getComputedStyle(editorPane('surface')).opacity).toBe(previousOpacity);
   expect(document.querySelector('textarea')).toBe(textarea);
-  expect(document.activeElement).toBe(textarea);
+  expect(document.activeElement).toBe(peekButton());
   expect(textarea.selectionStart).toBe(5);
   expect(textarea.selectionEnd).toBe(12);
   expect(textarea.scrollTop).toBe(previousScroll);
@@ -667,6 +658,7 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     const headerActions = header.lastElementChild as HTMLElement;
     const helpLink = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
     const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
+    const opacityControl = modal.querySelector<HTMLElement>('[data-slot="shader-editor-opacity-control"]')!;
     const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
     const textEditor = textarea.closest<HTMLElement>('[data-slot="text-editor"]')!;
     const editorField = textEditor.parentElement as HTMLElement;
@@ -683,6 +675,14 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     expectContained(title, header);
     if (getComputedStyle(headerActions).display !== 'contents') expectContained(headerActions, header);
     expectContained(closeButton, header);
+    // The opacity control keeps the title row at narrow widths instead of taking a second row.
+    const headerRect = header.getBoundingClientRect();
+    const controlRect = opacityControl.getBoundingClientRect();
+    expect(headerRect.height).toBeLessThan(48);
+    expect(controlRect.top).toBeGreaterThanOrEqual(headerRect.top - 1);
+    expect(controlRect.bottom).toBeLessThanOrEqual(headerRect.bottom + 1);
+    expect(controlRect.left).toBeGreaterThanOrEqual(title.getBoundingClientRect().right - 1);
+    expectCenterHit(peekButton());
     expectContained(editorBody, modal);
     expectContained(codePane, editorBody);
     expectContained(editorField, codePane);

@@ -13,10 +13,15 @@ type ButtonSize = 'default' | 'icon' | 'stretch';
 interface ButtonProps extends ButtonPrimitive.Props {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /**
+   * Controlled temporary press feedback for a composite control that owns the
+   * gesture itself. Omit it to keep Button's own pointer and keyboard feedback.
+   */
+  pressing?: boolean;
 }
 
 function Button({
-  className, variant = 'default', size = 'default', disabled = false,
+  className, variant = 'default', size = 'default', disabled = false, pressing: controlledPressing,
   onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave,
   onLostPointerCapture, onKeyDown, onKeyUp, onBlur, ...props
 }: ButtonProps) {
@@ -27,7 +32,7 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
-      data-pressing={pressing && !disabled ? '' : undefined}
+      data-pressing={(controlledPressing ?? pressing) && !disabled ? '' : undefined}
       className={clsx(styles.root, styles[variant], styles[`size-${size}`], className)}
       {...props}
       disabled={disabled}

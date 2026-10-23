@@ -17,6 +17,10 @@ import {
   POSITION_SMOOTHING_STORAGE_KEY,
   loadPositionSmoothingStrength,
   savePositionSmoothingStrength,
+  DEFAULT_SHADER_EDITOR_OPACITY,
+  SHADER_EDITOR_OPACITY_STORAGE_KEY,
+  loadShaderEditorOpacity,
+  saveShaderEditorOpacity,
   SPEED_SMOOTHING_STORAGE_KEY,
   loadSpeedSmoothingStrength,
   saveSpeedSmoothingStrength,
@@ -159,5 +163,39 @@ describe('input position-smoothing strength setting', () => {
     const storage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(loadPositionSmoothingStrength(storage)).toBe(20);
     expect(() => savePositionSmoothingStrength(30, storage)).not.toThrow();
+  });
+});
+
+describe('shader editor opacity app setting', () => {
+  test('falls back to 90 when there is no saved value', () => {
+    expect(loadShaderEditorOpacity(createStorage())).toBe(DEFAULT_SHADER_EDITOR_OPACITY);
+  });
+
+  test.each([50, 73, 90, 100])('reads %s', (value) => {
+    const storage = createStorage(String(value));
+    expect(loadShaderEditorOpacity(storage)).toBe(value);
+    expect(storage.getItem).toHaveBeenCalledWith(SHADER_EDITOR_OPACITY_STORAGE_KEY);
+  });
+
+  test.each([null, '', '49', '101', '90.5', '090', 'auto'])('falls back to 90 for invalid value %s', (value) => {
+    expect(loadShaderEditorOpacity(createStorage(value))).toBe(DEFAULT_SHADER_EDITOR_OPACITY);
+  });
+
+  test('writes an in-range integer and ignores anything else', () => {
+    const storage = createStorage();
+    saveShaderEditorOpacity(64, storage);
+    expect(storage.setItem).toHaveBeenCalledWith(SHADER_EDITOR_OPACITY_STORAGE_KEY, '64');
+    expect(loadShaderEditorOpacity(storage)).toBe(64);
+
+    saveShaderEditorOpacity(49, storage);
+    saveShaderEditorOpacity(90.5, storage);
+    expect(loadShaderEditorOpacity(storage)).toBe(64);
+  });
+
+  test('tolerates unavailable storage', () => {
+    expect(loadShaderEditorOpacity(null)).toBe(DEFAULT_SHADER_EDITOR_OPACITY);
+    const storage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+    expect(loadShaderEditorOpacity(storage)).toBe(DEFAULT_SHADER_EDITOR_OPACITY);
+    expect(() => saveShaderEditorOpacity(80, storage)).not.toThrow();
   });
 });

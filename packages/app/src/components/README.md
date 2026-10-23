@@ -63,7 +63,7 @@ AlertDialog 点击遮罩时保持打开，并使用与 Shader Editor 相同的�
 
 业务共享参数 UI 只复用参数定义到控件的映射。Layer Sidebar 的每个 Section 绑定自己的 Layer，与激活状态无关；Shader Editor 参数面板绑定打开会话时的固定 Layer / Material。两者各自保留 revision、同步有效性检查及受保护写入，不通过公共 UI 合并目标选择策略。
 
-Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。Editor 不透明度作用于完整编辑表面，包括文字、参数、按钮、背景与阴影；调节滑杆和按住查看入口保持可见，0% 时隐藏表面不参与命中和键盘导航。按住查看仅临时覆盖显示，松手、取消、失焦或页面隐藏后恢复原不透明度，并保留草稿、选区和滚动位置；透明 backdrop 始终阻挡画布输入。
+Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍检查原始目标；退出动画期间不得因公共封装而提前释放需要保留的浮层层级。Shader Editor 的透明 backdrop、固定目标、草稿确认和拒绝关闭策略继续由 Editor 提供。Editor 不透明度作用于完整编辑表面，包括文字、参数、按钮、背景与阴影。独立的 `shader-editor/shader-editor-opacity-control.tsx` 组合左侧只比滑块大一圈的公共 Button 和右侧 50%–100% Slider。滑块使用与设置页相同的公共尺寸。眼睛图标放在左侧槽位内，其透明度实时跟随当前不透明度；槽位使用与轨道相同的灰色作为底色；滑块上不放图标，也不使用内阴影。隐藏时滑块移入槽中心，四周留出槽边，松手后回到恢复值，减少动态效果偏好下直接对齐。轨道右侧不显示数值，当前值与临时查看状态只由滑块的辅助文本说明。组件处理按住查看、拖入按钮及恢复手势；正常不透明度是应用级偏好，打开编辑器时恢复，不随文稿保存；临时查看不写入。Editor 仅提供这次会话中的正常值和临时隐藏状态。直接按住按钮时保留原不透明度，拖入按钮时正常值设为阈值 50%；松手、取消、失焦或页面隐藏后解除临时隐藏。按钮的 Hover、按压和焦点反馈由公共 Button 提供，拖入时也显示按压反馈；退出按钮区域保留少量位置容差。隐藏表面不参与命中和键盘导航，草稿、选区和滚动位置保留，透明 backdrop 始终阻挡画布输入。
 
 ## 样式与反馈
 
@@ -79,11 +79,11 @@ SelectionGroup 使用外部 `value` 作为唯一选中来源，`SelectionGroupIt
 
 SelectionGroup 以组的直接子元素 `data-slot="selection-indicator"` 在按钮后方绘制唯一滑块，选中项背景不再逐项绘制。横纵切换共用 200ms、`cubic-bezier(0.22, 1, 0.36, 1)` 的位移动画，快速切换从当前绘制位置继续；首次显示、选中值不可见后的重新出现和尺寸变化直接对齐，减少动态效果偏好下不播放位移动画。指示器跟随滚动内容，不拦截命中与焦点。业务通过 `--selection-indicator-bg`、`--selection-indicator-border`、`--selection-indicator-shadow`、`--selection-indicator-padding`、`--selection-indicator-radius` 和 `--selection-indicator-clip` 指定既有外观；选中按钮保持透明并继续由 Button 绘制按压反馈。Layer Rail 的左侧标记随该滑块一起移动。
 
-Button 在公共层用单一临时状态表示指针或键盘按下，通过 `data-pressing` 绘制反馈；松手、取消、移出、失焦或禁用时清除。在所有输入环境中将当前底色与 `--control-press-shade` 混合，且适用于菜单和 Popover 入口。按住立即反馈，松开或取消后按既有快速时长恢复；位移设为 0 时仍保留底色反馈。`aria-pressed`、`aria-checked`、`aria-selected` 和 `aria-expanded` 继续表示业务状态，不能复用为临时按下状态。普通按钮只观察输入事件，不为反馈新增 Pointer 捕获、取消默认事件或提前提交动作；消费者事件处理继续透传，原生滚动与点击取消语义保持不变。
+Button 默认用单一内部临时状态表示指针或键盘按下，通过 `data-pressing` 绘制反馈；复合控件自行接管连续手势时，可用受控 `pressing` 提供相同的临时反馈，未传入时维持内部行为。松手、取消、移出、失焦或禁用时清除。在所有输入环境中将当前底色与 `--control-press-shade` 混合，且适用于菜单和 Popover 入口。按住立即反馈，松开或取消后按既有快速时长恢复；位移设为 0 时仍保留底色反馈。`aria-pressed`、`aria-checked`、`aria-selected` 和 `aria-expanded` 继续表示业务状态，不能复用为临时按下状态。普通按钮只观察输入事件，不为反馈新增 Pointer 捕获、取消默认事件或提前提交动作；消费者事件处理继续透传，原生滚动与点击取消语义保持不变。
 
 NumericControl 的 `appearance="field"` 提供参数表单使用的边框、文字和 Hover 外观，同时适用于拖动按钮与文本编辑输入。业务只设置宽高与布局，不覆盖公共 Hover。
 
-Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块使用统一尺寸，两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。默认外观显示离散刻度；`appearance="compact"` 供工具栏横向排列标签、当前值和轨道，不显示刻度，沿用相同的拖动、键盘、焦点和标签关联语义。业务继续拥有取值、步长、格式化及帮助内容。
+Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块默认 `1.25rem`，可用 `--slider-thumb-size` 调整；紧凑外观两侧留白跟随滑块半径。滑块可放入不参与命中的装饰内容。两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。默认外观显示离散刻度；`appearance="compact"` 供工具栏横向排列标签、当前值和轨道，不显示刻度，`compact-end` 将标签与当前值放在轨道右侧。两种紧凑外观沿用相同的拖动、键盘、焦点和标签关联语义。`hideLabel` 在视觉上隐藏标签及其帮助区域，保留可访问名称，供已由图标和整体上下文说明用途的复合控件使用；`hideValue` 同样隐藏当前值读数，读数仍保留在滑块的辅助文本中。`trackRef` 供复合控件测量真实轨道位置；前置连接段与轨道同粗，起点标记、滑块位移及层级可分别通过 `--slider-track-leading-length`、`--slider-track-stop-height`、`--slider-thumb-transform` 和 `--slider-thumb-layer` 配置。当前值宽度可用 `--slider-value-width` 和 `--slider-value-min-width` 固定，缺省时紧凑外观仍为 `4ch`。`--slider-thumb-motion-duration` 与 `--slider-thumb-docking-duration` 分别控制静止时的位置过渡与拖动时的入槽位移；默认均为零，减少动态效果偏好下关闭动画。业务可在临时接管命中时通过 `--slider-thumb-pointer-events` 将命中交给配套操作区。业务继续拥有取值、步长、格式化及帮助内容。
 
 Button 的 `indicator` 变体供细条式操作使用：按钮命中区域保持透明，内部带 `data-slot="button-indicator"` 的直接子元素承接 Hover 与按下颜色，使用 `--button-bg` 作为基础色。Hover 仅在精确悬停输入下混入焦点色，按下沿用公共变暗与释放过渡；禁用和键盘焦点仍由 Button 维护。调用方只负责细条几何、圆角与受控选中时的基础色，不自行覆盖交互背景。槽位不参与命中，按钮根节点保持稳定的命中区域与焦点轮廓；需要装饰性位移时，调用方只为槽位给出 transform 目标，时长与曲线由公共层的 `--button-indicator-motion-duration`（默认 `0ms`）和 `--button-indicator-motion-easing`（默认 `ease-out`）决定。按下时底色仍然立即变化，位移继续按配置时长运行；未设置这两个变量的 indicator 不新增位移动画。Layer Sidebar 的业务封装位于 `paper-editor/layer-activation-rail.tsx`，保留整高点击区域与纵向滚动。背挂式 Layer Sidebar Toggle 拉片复用同一插槽承接相对位移：业务提供拉片几何与 transform 目标，公共层继续负责 Hover、按压颜色和过渡配置。
 

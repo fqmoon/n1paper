@@ -3,7 +3,7 @@
 
 import { Slider as BaseSlider } from '@base-ui/react/slider';
 import clsx from 'clsx';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import styles from './Slider.module.css';
 
@@ -19,19 +19,28 @@ export interface SliderProps {
   formatTick?(value: number): string;
   ariaValueText?: string;
   help?: ReactNode;
-  /** Compact toolbar layout without discrete tick labels. */
-  appearance?: 'default' | 'compact';
+  /** Track geometry for composite controls that visually connect to another region. */
+  trackRef?: Ref<HTMLDivElement>;
+  /** Hide the label/help row visually while retaining the slider's accessible name. */
+  hideLabel?: boolean;
+  /** Hide the current-value readout visually; the accessible value stays on the thumb. */
+  hideValue?: boolean;
+  /** Compact toolbar layout without discrete tick labels; `compact-end` also mirrors the label and value to the right of the track. */
+  appearance?: 'default' | 'compact' | 'compact-end';
+  /** Decorative thumb content. It does not participate in hit testing. */
+  thumb?: ReactNode;
 }
 
 /** A controlled range with a current-value label and optional discrete ticks. */
-export function Slider({ id, label, value, min, max, step, onValueChange, formatValue = String, formatTick = String, ariaValueText, help, appearance = 'default' }: SliderProps) {
-  const ticks = appearance === 'compact' ? [] : Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, index) => min + index * step);
+export function Slider({ id, label, value, min, max, step, onValueChange, formatValue = String, formatTick = String, ariaValueText, help, trackRef, hideLabel = false, hideValue = false, appearance = 'default', thumb }: SliderProps) {
+  const compact = appearance === 'compact' || appearance === 'compact-end';
+  const ticks = compact ? [] : Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, index) => min + index * step);
   const valueText = formatValue(value);
 
   return (
     <BaseSlider.Root
       id={id}
-      className={clsx(styles.field, appearance === 'compact' && styles.compact)}
+      className={clsx(styles.field, compact && styles.compact, appearance === 'compact-end' && styles.compactEnd)}
       data-slot="slider"
       min={min}
       max={max}
@@ -41,21 +50,23 @@ export function Slider({ id, label, value, min, max, step, onValueChange, format
       thumbAlignment="center"
     >
       <div className={styles.header}>
-        <div className={styles.labelWithHelp}>
+        <div className={clsx(styles.labelWithHelp, hideLabel && styles.visuallyHidden)}>
           <BaseSlider.Label className={styles.label}>{label}</BaseSlider.Label>
           {help}
         </div>
-        <BaseSlider.Value>{() => valueText}</BaseSlider.Value>
+        <BaseSlider.Value className={clsx(hideValue && styles.visuallyHidden)}>{() => valueText}</BaseSlider.Value>
       </div>
       <div className={styles.range}>
         <BaseSlider.Control className={styles.control} data-slot="slider-control">
-          <BaseSlider.Track className={styles.track} data-slot="slider-track">
+          <BaseSlider.Track ref={trackRef} className={styles.track} data-slot="slider-track">
             <BaseSlider.Indicator className={styles.indicator} />
             <BaseSlider.Thumb
               className={styles.thumb}
               data-slot="slider-thumb"
               aria-valuetext={ariaValueText ?? valueText}
-            />
+            >
+              {thumb}
+            </BaseSlider.Thumb>
           </BaseSlider.Track>
         </BaseSlider.Control>
         {ticks.length > 0 && <div className={styles.ticks} data-slot="slider-ticks" aria-hidden="true">

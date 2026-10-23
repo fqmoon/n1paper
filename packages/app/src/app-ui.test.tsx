@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
-import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
+import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SHADER_EDITOR_OPACITY_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
 import indexHtml from '../index.html?raw';
@@ -231,6 +231,7 @@ let root: Root | undefined;
 beforeEach(() => {
   try {
     window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
+    window.localStorage.removeItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
   } catch {
     // The settings helper is responsible for tolerating unavailable storage.
   }
@@ -244,6 +245,7 @@ afterEach(() => {
     window.localStorage.removeItem(RENDER_RESOLUTION_STORAGE_KEY);
     window.localStorage.removeItem(SPEED_SMOOTHING_STORAGE_KEY);
     window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
+    window.localStorage.removeItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
   } catch {
     // The settings helper is responsible for tolerating unavailable storage.
   }

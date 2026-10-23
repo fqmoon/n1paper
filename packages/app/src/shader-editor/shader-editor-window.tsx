@@ -3,7 +3,7 @@
 
 import type { BrushMaterial, ShaderDiagnostic } from 'n1paper';
 import clsx from 'clsx';
-import { CircleHelp, Eye, Library, Save, X } from 'lucide-react';
+import { CircleHelp, Library, Save, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -28,7 +28,6 @@ import {
   DialogTitle,
 } from '@/components/dialog/Dialog';
 import { Notice, Status } from '@/components/feedback/Feedback';
-import { Slider } from '@/components/slider/Slider';
 import {
   createShaderTemplateSnapshot,
   type ShaderEditorSession,
@@ -39,6 +38,8 @@ import {
   type ShaderEditorParameterMaterial,
   type ShaderEditorParameterPaper,
 } from './shader-editor-parameters';
+import { loadShaderEditorOpacity, saveShaderEditorOpacity } from '@/settings/app-settings';
+import { ShaderEditorOpacityControl, type ShaderEditorOpacityValue } from './shader-editor-opacity-control';
 import { TextEditor } from './text-editor';
 import styles from './shader-editor-window.module.css';
 
@@ -140,21 +141,9 @@ export function ShaderEditorWindow({
   const applyingRef = useRef(false);
   const [isApplying, setIsApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
-  const [editorOpacity, setEditorOpacity] = useState(90);
-  const [peekInput, setPeekInput] = useState<number | ' ' | 'Enter' | null>(null);
-  const peeking = peekInput !== null;
-
-  useEffect(() => {
-    if (!peeking) return;
-    const restore = () => setPeekInput(null);
-    const onVisibilityChange = () => { if (document.hidden) restore(); };
-    window.addEventListener('blur', restore);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('blur', restore);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [peeking]);
+  const [opacityState, setOpacityState] = useState<ShaderEditorOpacityValue>(() => ({ value: loadShaderEditorOpacity(), peeking: false }));
+  const { value: editorOpacity, peeking } = opacityState;
+  useEffect(() => { saveShaderEditorOpacity(editorOpacity); }, [editorOpacity]);
 
   function indicateInvalidDismissal() {
     indicateInvalidDialogDismissal(modalRef.current);
@@ -226,74 +215,21 @@ export function ShaderEditorWindow({
         backdropDataSlot="shader-editor-backdrop"
         data-slot="shader-editor-modal"
         className={styles.modal}
-        style={{ '--shader-editor-opacity': editorOpacity / 100 } as CSSProperties}
+        style={{ '--shader-editor-opacity': peeking ? 0 : editorOpacity / 100 } as CSSProperties}
         data-peeking={peeking ? '' : undefined}
-        onKeyDownCapture={(event) => {
-          // Reveal controls before keyboard navigation can reach a hidden target.
-          if (event.key === 'Tab') setPeekInput(null);
-        }}
         aria-label="Shader Editor"
       >
-        <div className={styles.viewControls}>
-          <div className={styles.opacityControl} title="Editor 整体不透明度">
-            <Slider
-              id="shader-editor-opacity"
-              label="不透明度"
-              value={editorOpacity}
-              min={0}
-              max={100}
-              step={1}
-              appearance="compact"
-              formatValue={(value) => `${value}%`}
-              onValueChange={setEditorOpacity}
-            />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className={styles.peekButton}
-            aria-label="按住查看画布"
-            title="按住查看画布（也可聚焦后按住空格或 Enter）"
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.button !== 0 || peekInput !== null) return;
-              // This hold gesture captures release outside the button and keeps
-              // the code's focus/selection, unlike an ordinary click action.
-              event.preventDefault();
-              event.currentTarget.setPointerCapture(event.pointerId);
-              setPeekInput(event.pointerId);
-            }}
-            onPointerUp={(event) => {
-              if (peekInput === event.pointerId) setPeekInput(null);
-            }}
-            onPointerCancel={(event) => {
-              if (peekInput === event.pointerId) setPeekInput(null);
-            }}
-            onLostPointerCapture={(event) => {
-              if (peekInput === event.pointerId) setPeekInput(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== ' ' && event.key !== 'Enter') return;
-              event.preventDefault();
-              if (peekInput === null) setPeekInput(event.key);
-            }}
-            onKeyUp={(event) => {
-              if (event.key !== ' ' && event.key !== 'Enter') return;
-              event.preventDefault();
-              if (peekInput === event.key) setPeekInput(null);
-            }}
-            onBlur={() => setPeekInput(null)}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <Eye size={18} aria-hidden="true" />
-          </Button>
-        </div>
-        <div className={styles.editorSurface} data-slot="shader-editor-surface" inert={editorOpacity === 0}>
+        <ShaderEditorOpacityControl
+          className={styles.viewControls}
+          value={opacityState}
+          onValueChange={setOpacityState}
+        />
+        <div className={styles.editorSurface} data-slot="shader-editor-surface" inert={peeking}>
           <DialogHeader className={styles.header} data-slot="shader-editor-header">
             <DialogTitle>Shader Editor</DialogTitle>
             <div className={styles.headerActions}>
               <div className={styles.viewControlsSpace} aria-hidden="true" />
-              <DialogClose ref={closeButtonRef} className={styles.closeButton} aria-label="关闭 Shader Editor" disabled={isApplying}>
+              <DialogClose ref={closeButtonRef} aria-label="关闭 Shader Editor" disabled={isApplying}>
                 <X size={18} aria-hidden="true" />
               </DialogClose>
             </div>
