@@ -92,7 +92,7 @@ Button 的 `size="stretch"` 不固定高度并清除默认内边距，供激活�
 
 公共控件的 Hover 视觉只在 `(hover: hover) and (pointer: fine)` 下应用，避免触摸浏览器保留 `:hover` 后残留底色。键盘 Focus、checked、pressed、expanded 和菜单 highlighted 等语义状态独立保留。MenuItem 使用独立的临时按下状态提供鼠标和触摸按住时的即时底色反馈，普通与危险项分别沿用对应主题色，禁用项不响应；松手、取消、移出、失焦或禁用时清除，并按公共快速时长恢复。反馈只观察指针事件，菜单激活、键盘导航与滚动仍由原语及浏览器维护。ListItemRow 在触摸等不具备精确悬停能力的环境中默认显示菜单；桌面继续通过 Hover、键盘焦点或浮层打开状态显示。修改公共反馈时需检查同类控件及业务消费者，不能只在业务 CSS 中重复修补。Agent 的接入和验证要求见 [UI 组件接入规则](../../../../.agents/rules/ui-components.md)。
 
-InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。Status 默认显示独立卡片，嵌入 Editor 等已有表面时使用 `appearance="inline"` 显示纯文本；颜色统一由 `tone` 决定。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
+InlineFeedback 用于局部错误，Notice 用于区域提示，Status 用于操作状态。Status 默认显示独立卡片，嵌入 Editor 等已有表面时使用 `appearance="inline"` 显示纯文本；Notice 默认以浮层阴影悬浮在画布上，嵌入 Editor 等已有表面时使用 `appearance="inline"` 去掉阴影；颜色统一由 `tone` 决定。NoticeRegion 让并存消息按实际高度排列。显示条件、清除时间、重试和错误提升由发起方决定；有局部反馈的模板操作不重复显示为区域错误。Shader 编译诊断详情仍由 Editor 解释。
 
 ### 画布 Toast 消息
 

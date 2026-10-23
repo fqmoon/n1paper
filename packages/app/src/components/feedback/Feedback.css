@@ -37,6 +37,11 @@
   pointer-events: auto;
 }
 
+/* Embedded in an existing surface: the surrounding frame already separates it. */
+.ui-notice--inline {
+  box-shadow: none;
+}
+
 .ui-notice--warning {
   border-color: var(--warning-border);
   background: var(--warning-bg);

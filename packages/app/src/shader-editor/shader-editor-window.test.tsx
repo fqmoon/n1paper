@@ -584,6 +584,8 @@ test('shows persisted fallback diagnostics without treating the applied source a
   expect(warning.textContent).toContain('默认渲染');
   expect(warning.textContent).toContain('第 12 行，第 8 列：expected expression');
   expect(warning.textContent).toContain('第 27 行：missing entry point');
+  expect(warning.classList.contains('ui-notice--inline')).toBe(true);
+  expect(getComputedStyle(warning).boxShadow).toBe('none');
   expect(document.querySelector('[data-apply-state="fallback"]')?.textContent).toContain('已应用');
 });
 
@@ -594,6 +596,8 @@ test('shows parameter warnings for an applied Shader independently of Fallback',
   const warning = document.querySelector('[data-slot="shader-parameter-warnings"]');
   expect(warning?.textContent).toContain('第 4 行');
   expect(warning?.textContent).toContain('n1_future');
+  expect(warning?.classList.contains('ui-notice--inline')).toBe(true);
+  expect(getComputedStyle(warning as HTMLElement).boxShadow).toBe('none');
   expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
 });
