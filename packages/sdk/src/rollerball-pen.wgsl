@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper params
+meta name="水性笔" description="绘制本层笔画，并在图层切换时平滑调整不透明度。"
 n1_animation_layer_switch_time f32 0.3
 n1_param_color color #000000FF label="颜色" description="设置本层笔画的颜色与不透明度，包含已绘制的笔画。"
 */

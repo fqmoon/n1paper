@@ -11,7 +11,7 @@ BVH 加速已索引前缀；索引不可用时的回退路径、关闭 BVH 的�
 
 相关实现：
 
-- `packages/sdk/src/stroke.wgsl`：线性路径的 AABB pruning 与精确距离查询
+- `packages/sdk/src/rollerball-pen.wgsl`：线性路径的 AABB pruning 与精确距离查询
 - `packages/sdk/src/shader-abi-prelude.wgsl`：`n1_stroke_bounds()` 的数据访问
 
 ## Hardening 目标

@@ -13,7 +13,7 @@ import { GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, SYSTEM_SHADE
 export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([
   Object.freeze({
     uuid: SYSTEM_SHADER_TEMPLATE_UUID,
-    name: '默认笔刷',
+    name: '水性笔',
     shaderSource: DEFAULT_WGSL_SOURCE,
     shaderApiVersion: SHADER_API_VERSION,
   }),

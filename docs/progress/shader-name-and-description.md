@@ -12,7 +12,7 @@
 ## Progress
 
 - Current: Phase 1–4 全部完成。Phase 3 的界面展示与缺省表现已于 2026-10-23 经用户人工验收通过（布局按当前实现）。SDK 与 App typecheck 均 0 错误；定向测试与完整测试的失败集合与未改动基线完全一致（仅本机 WebGPU device lost / Instance dropped），`npm run build` 退出码 0。
-- Next: 无（本任务收尾）。三个系统模板源码未改，「默认笔刷」「网格纸」「HUD」图层仍显示原占位文案，属 Out of Scope。
+- Next: 无（本任务收尾）。后续单独变更已在三个系统模板源码的参数块中补上 `meta` 名称与说明；「水性笔」「网格纸」「HUD」图层显示各自名称与问号说明。
 - Blocker: 无。
 
 ## Relevant Intent / Gate / Constraints
@@ -160,7 +160,7 @@ Notes：ADR 只记录决定与可观察后果，不写成实现步骤清单。
 
 ## Deferred / Out of Scope
 
-- 不改动三个系统模板源码，所以「默认笔刷」「网格纸」「HUD」图层仍显示现状文案；需要显示名称时是另外的内容改动。
+- 本计划不改动三个系统模板源码，所以当时「水性笔」「网格纸」「HUD」图层仍显示现状文案；后来由单独变更补上 `meta` 名称与说明（不属于本计划）。
 - 不做模板名与 Shader 名称的任何匹配、回填、缓存或优先级（见 [Shader 名称 ADR](../adr/0008-shader-name.md)）。
 - 不修改 Shader Editor 标题、另存为模板的默认名、模板库卡片标题。
 - 不新增参数 caption 翻译、多行说明、富文本或 Markdown 支持。

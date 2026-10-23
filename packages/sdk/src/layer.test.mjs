@@ -1014,7 +1014,7 @@ test('声明不使用本层笔画的 Layer 仍可写入、擦除并随 LAYER 文
     const eraseMark = vi.spyOn(exports, 'sd_erase_mark');
     const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
     try {
-        expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true });
+        expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true, name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' });
         await layer.getBrushMaterial().setShaderSource(declared);
         expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
         expect(layer.getBrushMaterial().getParameterDefinitions()).toEqual([]);

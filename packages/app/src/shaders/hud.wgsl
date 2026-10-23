@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper params
+meta name="HUD" description="在指针悬停时绘制光圈与光晕。"
 n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
 n1_param_pointer bool true control=switch label="指针" description="开启后，在鼠标或手写笔悬停于画布时显示光圈。"

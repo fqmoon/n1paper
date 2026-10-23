@@ -5,7 +5,7 @@
 
 ## 状态与决定
 
-已接受 (Accepted)。默认 [stroke.wgsl](../../packages/sdk/src/stroke.wgsl) 当前采用下述**方案 2：最小屏幕宽度 + SDF gradient AA**，优先保持缩小后细笔画的可见性与覆盖稳定性。方案 1 是此前的实现；方案 3、4 尚未实现。本记录合并原有的最小屏幕宽度与 fragment bounds gradient AA 两份 ADR，集中记录四种路线及当前实现边界。
+已接受 (Accepted)。默认 [rollerball-pen.wgsl](../../packages/sdk/src/rollerball-pen.wgsl) 当前采用下述**方案 2：最小屏幕宽度 + SDF gradient AA**，优先保持缩小后细笔画的可见性与覆盖稳定性。方案 1 是此前的实现；方案 3、4 尚未实现。本记录合并原有的最小屏幕宽度与 fragment bounds gradient AA 两份 ADR，集中记录四种路线及当前实现边界。
 
 ## 背景与术语
 
@@ -26,7 +26,7 @@
 | 方案 | 核心做法 | 亚像素细笔画的行为 | 实现状态 |
 | --- | --- | --- | --- |
 | 1. 原有 SDF gradient AA | 保留保存半径，用最近边界距离与 `fwidth` 构造 coverage ramp | 近边与远边的影响未被完整建模，亮度可能随亚像素相位波动 | 此前已实现，被方案 2 替代 |
-| 2. 最小屏幕宽度 + SDF gradient AA | 渲染半径至少 0.5px，AA 半宽限制为 0.5～1px | 缩小后保持至少 1px 的几何宽度，优先维持可见性 | **stroke.wgsl 当前采用** |
+| 2. 最小屏幕宽度 + SDF gradient AA | 渲染半径至少 0.5px，AA 半宽限制为 0.5～1px | 缩小后保持至少 1px 的几何宽度，优先维持可见性 | **rollerball-pen.wgsl 当前采用** |
 | 3. 解析 coverage | 计算笔画形状与像素区域的相交面积 | 保留真实几何，细线通过降低 coverage 表现得更淡 | 未实现 |
 | 4. 多采样 coverage | 在像素内多次采样，用平均值估计覆盖面积 | 近似真实覆盖，精度与成本取决于采样数及分布 | 未实现 |
 
@@ -77,7 +77,7 @@ coverage = clamp(0.5 + r_px - abs(d_px), 0, min(1, 2 * r_px))
 
 当前未采用此方案，避免增加每个像素的 BVH/SDF 求值成本。
 
-## stroke.wgsl 当前实现
+## rollerball-pen.wgsl 当前实现
 
 ### 渲染半径与 AA
 
