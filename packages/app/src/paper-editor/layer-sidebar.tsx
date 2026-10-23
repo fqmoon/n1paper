@@ -10,6 +10,7 @@ import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
+import { HelpPopover } from '@/components/help/HelpPopover';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
 import { LayerActivationRail } from './layer-activation-rail';
@@ -23,6 +24,10 @@ interface MaterialSnapshot {
   readonly values: Readonly<Record<string, ShaderParamValue>>;
   /** Whether the committed Shader source uses this Layer's own strokes. */
   readonly acceptStrokes: boolean;
+  /** Effect display name declared by the Shader source; empty when it declares none. */
+  readonly name: string;
+  /** Effect description declared by the Shader source; empty when it declares none. */
+  readonly description: string;
   readonly revision: number;
 }
 
@@ -33,6 +38,8 @@ const UNAVAILABLE_MATERIAL: MaterialSnapshot = Object.freeze({
   values: Object.freeze({}) as Readonly<Record<string, ShaderParamValue>>,
   // An unreadable Material must not hide the Section's activation entry point.
   acceptStrokes: true,
+  name: '',
+  description: '',
   revision: 0,
 });
 
@@ -61,12 +68,17 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
     let definitions: readonly ShaderParamDefinition[];
     let values: Readonly<Record<string, ShaderParamValue>>;
     let acceptStrokes: boolean;
+    let name: string;
+    let description: string;
     try {
       if (!paper.layers.items.includes(layer)) return UNAVAILABLE_MATERIAL;
       material = layer.getBrushMaterial();
       definitions = material.getParameterDefinitions();
       values = material.getParameterValues();
-      acceptStrokes = material.getShaderMetadata().acceptStrokes;
+      const metadata = material.getShaderMetadata();
+      acceptStrokes = metadata.acceptStrokes;
+      name = typeof metadata.name === 'string' ? metadata.name.trim() : '';
+      description = typeof metadata.description === 'string' ? metadata.description.trim() : '';
     } catch {
       return UNAVAILABLE_MATERIAL;
     }
@@ -75,13 +87,17 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
       && previous.material === material
       && previous.definitions === definitions
       && previous.values === values
-      && previous.acceptStrokes === acceptStrokes) return previous;
+      && previous.acceptStrokes === acceptStrokes
+      && previous.name === name
+      && previous.description === description) return previous;
     const sameTarget = previous !== null && previous.material === material && previous.definitions === definitions;
     const next: MaterialSnapshot = {
       material,
       definitions,
       values,
       acceptStrokes,
+      name,
+      description,
       // A metadata-only change must not remount the parameter controls.
       revision: (previous?.revision ?? 0) + (sameTarget ? 0 : 1),
     };
@@ -134,9 +150,12 @@ export function LayerSection({
   paper, layer, number, active, enabled, collapsed, actions, revealOwnerRef,
   canInteract, onActivate, onToggleCollapsed, onBeforeMaterialMutation, onEditShader, onOpenTemplateLibrary,
 }: LayerSectionProps) {
-  const { material, definitions, values, acceptStrokes, revision } = useLayerMaterial(paper, layer);
+  const { material, definitions, values, acceptStrokes, name, description, revision } = useLayerMaterial(paper, layer);
   const [error, setError] = useState('');
-  const label = `图层 ${number}${enabled ? '' : '（已禁用）'}`;
+  // The identity text stays name-free; the activation rail and action controls reuse it.
+  const layerLabel = `图层 ${number}${enabled ? '' : '（已禁用）'}`;
+  // The visible title row, the Section group name and the expand/collapse entry point share this text.
+  const displayLabel = name ? `${layerLabel} · ${name}` : layerLabel;
   const index = paper.layers.items.indexOf(layer);
   const pending = actions.duplicating || !actions.isCurrent(layer);
   const duplicating = actions.duplicatingLayer === layer;
@@ -228,9 +247,9 @@ export function LayerSection({
     revealOwnerRef.current = null;
     revealOnExpandRef.current = open;
     onToggleCollapsed();
-  }} className="layer-section" data-layer-id={layer.id} data-active={String(shownActive)} data-disabled={String(!enabled)} role="group" aria-label={label}>
+  }} className="layer-section" data-layer-id={layer.id} data-active={String(shownActive)} data-disabled={String(!enabled)} role="group" aria-label={displayLabel}>
     {acceptStrokes
-      ? <LayerActivationRail label={label} active={active} disabled={pending} onActivate={onActivate} />
+      ? <LayerActivationRail label={layerLabel} active={active} disabled={pending} onActivate={onActivate} />
       : <div className="layer-section-rail-placeholder" aria-hidden="true" />}
     <div className="layer-section-card">
       <ListItemRow
@@ -254,11 +273,14 @@ export function LayerSection({
           render={<ListItemRowButton />}
           className="layer-section-toggle"
           type="button"
-          aria-label={`${collapsed ? '展开' : '折叠'}${label}`}
+          aria-label={`${collapsed ? '展开' : '折叠'}${displayLabel}`}
           title={collapsed ? '展开' : '折叠'}
         >
           <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
-          <ListItemRowLabel className="layer-section-label">{label}</ListItemRowLabel>
+          <ListItemRowLabel className="layer-section-label">
+            <span className="layer-section-name-id">{layerLabel}</span>
+            {name && <span className="layer-section-name">{` · ${name}`}</span>}
+          </ListItemRowLabel>
         </Collapsible.Trigger>
       </ListItemRow>
       <Collapsible.Panel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
@@ -306,6 +328,10 @@ export function LayerSection({
               ><SquarePenIcon aria-hidden="true" />编辑</Button>
             </div>
           </div>
+          {name && <div className="layer-section-shader-meta">
+            <span className="layer-section-shader-name-text">{name}</span>
+            {description && <HelpPopover label={`${name}说明`} disabled={!canInteract()}>{description}</HelpPopover>}
+          </div>}
           <ShaderParamsPanel
             key={revision}
             definitions={definitions}

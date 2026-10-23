@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import defaultWgslSource from './stroke.wgsl?raw';
+import defaultWgslSource from './rollerball-pen.wgsl?raw';
 import { scanShaderParameters, SHADER_API_VERSION } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderMetadata, ShaderParameters, ShaderParamDefinition, ShaderParamValue } from './shader-abi.js';
 

@@ -676,7 +676,7 @@ test('N1Paper 最后一个 dynamic Layer 消失时释放 source', () => {
   expect(paper._continuousRenderSource).toBeNull();
 });
 
-test('新 Paper 与 newPaper 默认创建一层默认笔刷 Layer，并选中它', async () => {
+test('新 Paper 与 newPaper 默认创建一层水性笔 Layer，并选中它', async () => {
   const paper = await N1Paper.create({ canvas: { clientWidth: 1, clientHeight: 1 }, wasmUrl: '/n1paper-core.wasm' });
   for (const reset of [false, true]) {
     if (reset) expect(paper.newPaper()).toBeUndefined();

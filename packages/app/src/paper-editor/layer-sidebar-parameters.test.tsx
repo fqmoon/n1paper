@@ -10,7 +10,7 @@ import '../style.css';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 
-import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
+import type { LayerBrushMaterial, LayerShaderMetadata, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 import { WorkspaceLayout } from '@/sidebar/workspace-layout';
 import { LayerDock } from './layer-dock';
 
@@ -30,6 +30,8 @@ interface PaperLayout {
   initialValues(id: string): Record<string, ShaderParamValue>;
   /** Mirrors the SDK's write normalization so read-back can be exercised. */
   normalize?(name: string, value: ShaderParamValue): ShaderParamValue;
+  /** Read-only Shader metadata returned for every Layer; defaults to accepting strokes. */
+  metadata?: LayerShaderMetadata;
 }
 
 function createPaper(count = 2, layout?: PaperLayout): FakePaper {
@@ -45,7 +47,7 @@ function createPaper(count = 2, layout?: PaperLayout): FakePaper {
       [COLOR_PARAMETER]: '#000000FF',
     });
     const material: LayerBrushMaterial = {
-      getShaderMetadata: () => ({ acceptStrokes: true }),
+      getShaderMetadata: () => layout?.metadata ?? { acceptStrokes: true },
       getParameterDefinitions: () => activeDefinitions,
       getParameterValues: () => values,
       setParameter(name, value) {
@@ -777,4 +779,117 @@ test.each(['sidebar', 'layer', 'material'] as const)('closing or replacing the c
   expect(otherWrite).not.toHaveBeenCalled();
   expect(replacementWrite).not.toHaveBeenCalled();
   expect(material.getParameterValues()[COLOR_PARAMETER]).toBe(acceptedValue);
+});
+
+function metadataPaper(metadata: LayerShaderMetadata) {
+  return createPaper(1, {
+    definitions,
+    initialValues: () => ({ n1_param_size: 2, [COLOR_PARAMETER]: '#000000FF' }),
+    metadata,
+  });
+}
+
+test('shows the declared effect name and description in the Layer title and the additive effect row', async () => {
+  const name = '墨水晕染';
+  const description = '让笔迹边缘柔化，并保留纸面纹理。';
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name, description }));
+  act(() => trigger(root).click());
+  const sectionElement = section()!;
+  expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
+  expect(sectionElement.querySelector('.layer-section-name-id')?.textContent).toBe('图层 0');
+  expect(sectionElement.querySelector('.layer-section-name')?.textContent).toBe(` · ${name}`);
+  // The heading row keeps the fixed placeholder; the name lives in the row below it.
+  expect(sectionElement.querySelector('.layer-section-shader-header > span')?.textContent).toBe('渲染效果');
+  const meta = sectionElement.querySelector<HTMLElement>('.layer-section-shader-meta')!;
+  expect(meta).not.toBeNull();
+  expect(meta.querySelector('.layer-section-shader-name-text')?.textContent).toBe(name);
+  // The group name and the expand/collapse entry point carry the same text as the visible row.
+  expect(sectionElement.querySelector('.layer-section-toggle')?.getAttribute('aria-label')).toBe(`折叠图层 0 · ${name}`);
+
+  const help = meta.querySelector<HTMLButtonElement>(`[aria-label="${name}说明"]`)!;
+  expect(help).not.toBeNull();
+  act(() => help.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
+});
+
+test('keeps the effect section identical to the original when only a description is declared', () => {
+  const description = '只有说明，没有名称。';
+  const { root } = mount(metadataPaper({ acceptStrokes: true, description }));
+  act(() => trigger(root).click());
+  const sectionElement = section()!;
+  expect(sectionElement.getAttribute('aria-label')).toBe('图层 0');
+  expect(sectionElement.querySelector('.layer-section-name')).toBeNull();
+  // A description without a name keeps the additive row hidden: no name text and no help chip.
+  expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
+  expect(sectionElement.querySelector('[aria-label$="说明"]')).toBeNull();
+  // The heading row is the original placeholder plus the two entry points.
+  const header = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
+  expect(header.children).toHaveLength(2);
+  expect(header.querySelector(':scope > span')?.textContent).toBe('渲染效果');
+  const actions = header.querySelector<HTMLElement>('.layer-section-shader-actions')!;
+  expect([...actions.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['模板', '编辑']);
+});
+
+test('keeps the effect section identical to the original when the Shader declares neither name nor description', () => {
+  const { root } = mount(createPaper(1));
+  act(() => trigger(root).click());
+  const sectionElement = section()!;
+  expect(sectionElement.getAttribute('aria-label')).toBe('图层 0');
+  expect(sectionElement.querySelector('.layer-section-label')?.textContent).toBe('图层 0');
+  expect(sectionElement.querySelector('.layer-section-name')).toBeNull();
+  // No additive metadata row and no help chip at all.
+  expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
+  expect(sectionElement.querySelector('[aria-label$="说明"]')).toBeNull();
+  // The heading row is the original placeholder plus the two entry points.
+  const header = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
+  expect(header.children).toHaveLength(2);
+  expect(header.querySelector(':scope > span')?.textContent).toBe('渲染效果');
+  const actions = header.querySelector<HTMLElement>('.layer-section-shader-actions')!;
+  expect([...actions.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['模板', '编辑']);
+});
+
+test('names the activation rail and action controls by Layer number only when a Shader name is declared', () => {
+  const name = '超长名称的墨水晕染效果';
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name }));
+  act(() => trigger(root).click());
+  const sectionElement = section()!;
+  const labels = [
+    '激活图层 0', '上移图层 0', '下移图层 0', '复制图层 0',
+    '清空图层 0', '删除图层 0', '编辑图层 0 Shader', '打开图层 0 模板库',
+  ];
+  for (const label of labels) {
+    const control = sectionElement.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+    expect(control, label).not.toBeNull();
+    expect(control!.getAttribute('aria-label')).not.toContain(name);
+  }
+  // Only the visible title and the Section group name carry the effect name.
+  expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
+});
+
+test('restores the original heading row and puts the declared name and help on an additive row below it', async () => {
+  await page.viewport(360, 800);
+  const name = '超长名称的墨水晕染效果渲染管线说明';
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name, description: '说明文本。' }));
+  act(() => trigger(root).click());
+  const sectionElement = section()!;
+  const shaderHeader = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
+  const meta = sectionElement.querySelector<HTMLElement>('.layer-section-shader-meta')!;
+  const nameText = meta.querySelector<HTMLElement>('.layer-section-shader-name-text')!;
+  // The heading row keeps the placeholder and the entry points together, as before this task.
+  expect(shaderHeader.querySelector(':scope > span')?.textContent).toBe('渲染效果');
+  expect([...shaderHeader.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['模板', '编辑']);
+  // The additive row sits directly below the heading row.
+  expect(shaderHeader.getBoundingClientRect().bottom).toBeLessThanOrEqual(meta.getBoundingClientRect().top);
+  // A genuinely long name truncates inside the additive row instead of wrapping.
+  expect(meta.scrollWidth).toBeLessThanOrEqual(meta.clientWidth);
+  expect(nameText.scrollWidth).toBeGreaterThan(nameText.clientWidth);
+  expect(getComputedStyle(nameText).textOverflow).toBe('ellipsis');
+  expect(getComputedStyle(nameText).whiteSpace).toBe('nowrap');
+  // The help chip stays on the name row instead of being pushed away.
+  const help = meta.querySelector<HTMLElement>('[aria-label$="说明"]')!;
+  expect(help).not.toBeNull();
+  const nameRect = nameText.getBoundingClientRect();
+  const helpRect = help.getBoundingClientRect();
+  expect(helpRect.top).toBeLessThan(nameRect.bottom);
+  expect(helpRect.bottom).toBeGreaterThan(nameRect.top);
 });

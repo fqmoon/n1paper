@@ -318,10 +318,14 @@ button,
   background: var(--surface-bg-solid);
 }
 
-.layer-section[data-disabled='true'] .layer-section-label {
+.layer-section[data-disabled='true'] .layer-section-name-id {
   color: var(--text-secondary);
   text-decoration: line-through;
 }
+
+/* The effect name is metadata, not part of the Layer identity: it keeps the
+   secondary tone and never inherits the disabled strike-through. */
+.layer-section-name { color: var(--text-secondary); }
 
 /* The Header follows the Card's inner corners; the Panel continues below it
    when expanded, so the lower Header corners stay square. */
@@ -386,6 +390,23 @@ button,
 .layer-section-shader-header > span { flex: none; }
 .layer-section-shader-actions { display: flex; gap: 4px; }
 .layer-section-shader-actions button { padding-inline: 6px; font-size: 0.8125rem; gap: 4px; }
+/* The declared effect name and its help are additive metadata on their own row
+   below the fixed heading; a genuinely long name truncates instead of wrapping. */
+.layer-section-shader-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-bottom: 10px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.layer-section-shader-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .layer-section-error { margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
 
 .workspace-loading {

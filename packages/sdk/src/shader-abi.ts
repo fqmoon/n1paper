@@ -59,6 +59,10 @@ export type ShaderParamDefinition = { readonly name: string; readonly line: numb
 export interface ShaderMetadata {
     /** False when the effect declares that it does not use this layer's strokes. */
     readonly acceptStrokes: boolean;
+    /** Display name of the effect; omitted when the source does not declare one. */
+    readonly name?: string;
+    /** Single-line description of the effect; omitted when the source does not declare one. */
+    readonly description?: string;
 }
 
 /** Metadata used when a source omits the declaration or cannot provide a reliable declaration set. */
@@ -101,8 +105,37 @@ function moduleDeclarationNames(source: string): Set<string> {
 }
 
 const LABEL_TEXT = /^[\p{L} _-]+$/u;
-/** Attributes whose value is one double-quoted, single-line string without escapes. */
+/** Parameter attributes whose value is one double-quoted, single-line string without escapes. */
 const QUOTED_ATTRIBUTES = new Set(['label', 'description']);
+/** Metadata attributes on a `meta` line; `name` is only valid here, never on a parameter line. */
+const META_ATTRIBUTES = new Set(['name', 'description']);
+/**
+ * A `meta` metadata line: the keyword must be followed by whitespace, a comment, the end of the line,
+ * or `=`. The last form (`meta=1`) is a malformed meta line, not a parameter, so it must be routed
+ * to the meta-line diagnostics instead of the parameter tokenizer.
+ */
+const META_LINE = /^meta(?=\s|$|\/\/|=)/;
+const ATTRIBUTE_KEY = /^[A-Za-z][A-Za-z0-9_]*=/;
+
+type QuotedValueFailure = 'expected' | 'unclosed' | 'trailing';
+
+/** Locates the end of one double-quoted, single-line attribute value starting at `valueStart`. */
+function quotedValueEnd(text: string, valueStart: number): { end: number } | { failure: QuotedValueFailure } {
+    if (text[valueStart] !== '"') return { failure: 'expected' };
+    const end = text.indexOf('"', valueStart + 1);
+    if (end < 0) return { failure: 'unclosed' };
+    const after = end + 1;
+    if (after < text.length && !/\s/.test(text[after]) && !text.startsWith('//', after)) return { failure: 'trailing' };
+    return { end: after };
+}
+
+/** Diagnostic text for a malformed quoted attribute; metadata attributes name themselves as meta. */
+function quotedAttributeError(attribute: string, failure: QuotedValueFailure, meta: boolean): string {
+    const subject = meta ? `meta attribute "${attribute}"` : attribute;
+    if (failure === 'expected') return `Invalid ${subject}; expected a double-quoted string.`;
+    if (failure === 'unclosed') return `Invalid ${subject}; the double quote is not closed.`;
+    return `Invalid ${subject}; unexpected text after the closing quote.`;
+}
 
 /** Splits one parameter declaration. `label="..."` and `description="..."` stay one token, including internal spaces. */
 function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { error: string } {
@@ -111,19 +144,13 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
     while (index < text.length) {
         while (index < text.length && /\s/.test(text[index])) index++;
         if (index >= text.length || text.startsWith('//', index)) break;
-        const quotedKey = /^[A-Za-z][A-Za-z0-9_]*=/.exec(text.slice(index));
+        const quotedKey = ATTRIBUTE_KEY.exec(text.slice(index));
         if (quotedKey !== null && QUOTED_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
             const attribute = quotedKey[0].slice(0, -1);
-            const valueStart = index + quotedKey[0].length;
-            if (text[valueStart] !== '"') return { error: `Invalid ${attribute}; expected a double-quoted string.` };
-            const end = text.indexOf('"', valueStart + 1);
-            if (end < 0) return { error: `Invalid ${attribute}; the double quote is not closed.` };
-            const after = end + 1;
-            if (after < text.length && !/\s/.test(text[after]) && !text.startsWith('//', after)) {
-                return { error: `Invalid ${attribute}; unexpected text after the closing quote.` };
-            }
-            tokens.push(text.slice(index, after));
-            index = after;
+            const value = quotedValueEnd(text, index + quotedKey[0].length);
+            if ('failure' in value) return { error: quotedAttributeError(attribute, value.failure, false) };
+            tokens.push(text.slice(index, value.end));
+            index = value.end;
             continue;
         }
         const start = index;
@@ -133,11 +160,36 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
     return { tokens };
 }
 
+/** Splits one `meta` metadata line whose `meta` keyword has already been consumed. */
+function tokenizeMetaDeclaration(text: string): { entries: readonly { attribute: string; value: string }[] } | { error: string } {
+    const entries: { attribute: string; value: string }[] = [];
+    let index = 0;
+    while (index < text.length) {
+        while (index < text.length && /\s/.test(text[index])) index++;
+        if (index >= text.length || text.startsWith('//', index)) break;
+        const quotedKey = ATTRIBUTE_KEY.exec(text.slice(index));
+        if (quotedKey === null || !META_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
+            if (quotedKey === null) return { error: 'Invalid meta line; expected meta name="..." description="...".' };
+            return { error: `Invalid or unknown meta attribute "${quotedKey[0].slice(0, -1)}".` };
+        }
+        const attribute = quotedKey[0].slice(0, -1);
+        const valueStart = index + quotedKey[0].length;
+        const value = quotedValueEnd(text, valueStart);
+        if ('failure' in value) return { error: quotedAttributeError(attribute, value.failure, true) };
+        entries.push({ attribute, value: text.slice(valueStart + 1, value.end - 1).trim() });
+        index = value.end;
+    }
+    return { entries };
+}
+
 /** Quoted text attributes that ended up empty are omitted instead of reported as fields. */
-function declaredText(attributes: Map<string, string>): ShaderParamText {
-    const label = attributes.get('label');
-    const description = attributes.get('description');
-    return { ...(label ? { label } : {}), ...(description ? { description } : {}) };
+function declaredText<K extends string>(attributes: ReadonlyMap<string, string>, keys: readonly K[]): { [P in K]?: string } {
+    const declared: { [P in K]?: string } = {};
+    for (const key of keys) {
+        const value = attributes.get(key);
+        if (value) declared[key] = value;
+    }
+    return declared;
 }
 
 /** Reads API v15 declarations without creating GPU resources or parameter instances. */
@@ -150,8 +202,28 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     const seen = new Set<string>();
     const reserved = moduleDeclarationNames(RUNTIME_PRELUDE);
     const userNames = moduleDeclarationNames(source);
+    let metaSeen = false;
+    const metaAttributes = new Map<string, string>();
+
+    const parseMetaLine = (text: string, line: number) => {
+        if (metaSeen) { report(line, 'Duplicate meta line; only one meta line is allowed per parameter block.'); return; }
+        metaSeen = true;
+        const tokenized = tokenizeMetaDeclaration(text);
+        if ('error' in tokenized) { report(line, tokenized.error); return; }
+        const attributes = new Map<string, string>();
+        for (const { attribute, value } of tokenized.entries) {
+            if (attributes.has(attribute)) { report(line, `Duplicate meta attribute "${attribute}".`); return; }
+            attributes.set(attribute, value);
+        }
+        for (const [attribute, value] of attributes) {
+            if (value !== '') metaAttributes.set(attribute, value);
+        }
+    };
 
     const parseLine = (text: string, line: number) => {
+        const trimmed = text.trimStart();
+        const metaKeyword = META_LINE.exec(trimmed);
+        if (metaKeyword !== null) { parseMetaLine(trimmed.slice(metaKeyword[0].length), line); return; }
         const tokenized = tokenizeParameterDeclaration(text);
         if ('error' in tokenized) { report(line, tokenized.error); return; }
         const [name, type, value, ...tokens] = tokenized.tokens;
@@ -230,17 +302,17 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (min === null || max === null || min > defaultValue || defaultValue > max) {
                 report(line, `Expected valid min <= default <= max for "${name}".`); return;
             }
-            definitions.push({ name, line, ...declaredText(attributes), type, defaultValue, control: 'number', min, max });
+            definitions.push({ name, line, ...declaredText(attributes, ['label', 'description'] as const), type, defaultValue, control: 'number', min, max });
         } else if (type === 'bool') {
             if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'switch')) {
                 report(line, `Invalid bool declaration for "${name}".`); return;
             }
-            definitions.push({ name, line, ...declaredText(attributes), type, defaultValue: value === 'true', control: 'switch' });
+            definitions.push({ name, line, ...declaredText(attributes, ['label', 'description'] as const), type, defaultValue: value === 'true', control: 'switch' });
         } else if (type === 'color') {
             if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'color_picker')) {
                 report(line, `Invalid color declaration for "${name}"; expected #RRGGBBAA.`); return;
             }
-            definitions.push({ name, line, ...declaredText(attributes), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
+            definitions.push({ name, line, ...declaredText(attributes, ['label', 'description'] as const), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
         } else report(line, `Unknown shader parameter type "${type}".`);
     };
 
@@ -287,7 +359,9 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     // documented default while the diagnostics still describe the rejected source.
     return {
         parameters: Object.freeze(parameters),
-        metadata: diagnostics.length === 0 ? Object.freeze({ acceptStrokes }) : DEFAULT_SHADER_METADATA,
+        metadata: diagnostics.length === 0
+            ? Object.freeze({ acceptStrokes, ...declaredText(metaAttributes, ['name', 'description'] as const) })
+            : DEFAULT_SHADER_METADATA,
         definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
         diagnostics: Object.freeze(diagnostics.map(diagnostic => Object.freeze(diagnostic))),
         warnings: Object.freeze([]),

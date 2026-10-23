@@ -9,7 +9,7 @@ import {
 } from './paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 
-test('新 Paper 描述为网格背景、默认笔刷和顶层 HUD，并选中笔刷层', () => {
+test('新 Paper 描述为网格背景、水性笔和顶层 HUD，并选中笔刷层', () => {
   const options = newPaperOptions();
 
   expect(options.layers).toHaveLength(3);

@@ -67,6 +67,8 @@ Pipeline key runtime revision 升为 10；Material v3、Layer/Paper 格式和动
 
 Material 持有实际生效 Pipeline 的不可变解析配置。异步编译期间不改变当前配置；候选提交后配置与 Pipeline 一起切换。可恢复失败时保留用户源码、错误和 Warning，但有效配置来自默认 Shader。CPU 调度直接读取配置，GPU 通过每 Layer 现有 stage Uniform 读取相同值。
 
+参数块内的 `meta` 元数据行不属于可配置参数，它承载的 Shader 名称与说明是展示元数据，其声明语义、诊断与展示边界见 [Shader 名称是源码自带的展示元数据](./0008-shader-name.md)。
+
 ## 原因
 
 独立的 `animation on/off` 名称使配置声明与 Shader API 缺少对应关系；同名规范使声明和读取更容易理解，并可按显式注册规则扩展。布尔 `0/1` 保持数值声明形式统一。

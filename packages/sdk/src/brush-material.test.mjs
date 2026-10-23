@@ -2,9 +2,16 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { beforeEach, expect, test, vi } from 'vitest';
-import defaultWgslSource from './stroke.wgsl?raw';
+import defaultWgslSource from './rollerball-pen.wgsl?raw';
 import { SHADER_API_VERSION, scanShaderParameters } from './shader-abi.ts';
 import { createBrushMaterial } from './brush-material.ts';
+
+/** Metadata declared by the built-in default stroke shader. */
+const DEFAULT_METADATA = Object.freeze({
+  acceptStrokes: true,
+  name: '水性笔',
+  description: '绘制本层笔画，并在图层切换时平滑调整不透明度。',
+});
 
 const runtime = vi.hoisted(() => ({
   decodeLayerFile: null,
@@ -338,7 +345,7 @@ test('编译失败 fallback 不公开默认 shader 参数或隐式颜色控制',
 test('Shader 元数据缺省接受本层笔画，声明只改变元数据且不产生参数控件', async () => {
   const paper = createPaper();
   const material = paper.layers.active.getBrushMaterial();
-  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(material.getShaderMetadata()).toEqual(DEFAULT_METADATA);
   expect(Object.isFrozen(material.getShaderMetadata())).toBe(true);
   expect(material.getParameterDefinitions()).toMatchObject([{ name: 'n1_param_color', type: 'color', description: expect.stringMatching(/\S/) }]);
   expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
@@ -376,11 +383,11 @@ test('异步准备期间元数据保持已提交值，不可恢复失败不更�
       return { candidate: source, diagnostics: [], ...scanShaderParameters(source) };
     },
   });
-  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(material.getShaderMetadata()).toEqual(DEFAULT_METADATA);
 
   const pending = material.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\npending shader');
   await Promise.resolve();
-  expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(material.getShaderMetadata()).toEqual(DEFAULT_METADATA);
   releaseCandidate();
   await pending;
   expect(material.getShaderMetadata()).toEqual({ acceptStrokes: false });
@@ -393,7 +400,7 @@ test('异步准备期间元数据保持已提交值，不可恢复失败不更�
   await expect(failing.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nrejected shader'))
     .rejects.toThrow('pipeline failed');
   expect(failing.getShaderSource()).toBe(defaultWgslSource);
-  expect(failing.getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(failing.getShaderMetadata()).toEqual(DEFAULT_METADATA);
 });
 
 test('可恢复编译失败保留源码元数据，声明块自身有诊断时回落到默认值', async () => {
@@ -431,6 +438,42 @@ test('可恢复编译失败保留源码元数据，声明块自身有诊断时�
   expect(scanned.getShaderMetadata()).toEqual({ acceptStrokes: true });
 });
 
+test('可恢复编译失败仍保留源码声明的名称与说明', async () => {
+  const fallback = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async () => ({
+      candidate: null,
+      diagnostics: [{ line: 5, column: 1, message: 'compile failed' }],
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
+      warnings: [],
+    }),
+  });
+  const source = '/* @n1paper params\nn1_layer_accept_strokes bool false\nmeta name="墨水晕染" description="让笔迹边缘柔化"\n*/\nbroken body';
+  await fallback.setShaderSource(source);
+  expect(fallback.getShaderSource()).toBe(source);
+  expect(fallback.isUsingFallbackPipeline()).toBe(true);
+  expect(fallback.getShaderMetadata()).toEqual({ acceptStrokes: false, name: '墨水晕染', description: '让笔迹边缘柔化' });
+  expect(Object.isFrozen(fallback.getShaderMetadata())).toBe(true);
+  expect(fallback.getParameterDefinitions()).toEqual([]);
+  expect(fallback.getParameterValues()).toEqual({});
+
+  // A rejected declaration set still drops the declared name and description with the rest.
+  const scanned = createBrushMaterial({
+    assertAlive: vi.fn(),
+    isStrokeActive: () => false,
+    prepareShaderSource: async (shaderSource) => {
+      const scan = scanShaderParameters(shaderSource);
+      return { candidate: null, diagnostics: scan.diagnostics, parameters: scan.parameters, warnings: scan.warnings };
+    },
+  });
+  const brokenSource = '/* @n1paper params\nmeta name="墨水晕染" description="让笔迹边缘柔化"\nn1_param_x f32 1\n*/\nbroken body';
+  expect(scanShaderParameters(brokenSource).diagnostics).toHaveLength(1);
+  await scanned.setShaderSource(brokenSource);
+  expect(scanned.getShaderSource()).toBe(brokenSource);
+  expect(scanned.getShaderMetadata()).toEqual({ acceptStrokes: true });
+});
+
 test('元数据随源码导出与导入，文件不新增独立字段', async () => {
   const sourcePaper = createPaper();
   const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime shader persisted in PAPER';
@@ -447,7 +490,7 @@ test('元数据随源码导出与导入，文件不新增独立字段', async ()
   await targetPaper.importPaperFile(exported);
   expect(targetPaper.layers.items[0].getBrushMaterial().getShaderSource()).toBe(declared);
   expect(targetPaper.layers.items[0].getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
-  expect(targetPaper.layers.items[1].getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true });
+  expect(targetPaper.layers.items[1].getBrushMaterial().getShaderMetadata()).toEqual(DEFAULT_METADATA);
 });
 
 test('自定义参数验证类型、范围与规范化，并在定义提交时重置为声明默认值', async () => {

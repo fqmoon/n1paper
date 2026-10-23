@@ -69,7 +69,7 @@ static bool sweep_interval_hits(double ox, double oy, double vx, double vy,
 static bool uneven_capsule_hits(const StrokePoint *first, const StrokePoint *second,
     float x1, float y1, float x2, float y2, float eraser_radius)
 {
-    // Match stroke.wgsl before normalization, including its short-segment
+    // Match rollerball-pen.wgsl before normalization, including its short-segment
     // approximation and the first-endpoint tie break for equal radii.
     const float sx = second->x - first->x;
     const float sy = second->y - first->y;
