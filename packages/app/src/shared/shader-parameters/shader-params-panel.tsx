@@ -85,8 +85,10 @@ function normalizeControlColor(color: string): string {
   return `#${hex.length === 6 ? hex + 'FF' : hex}`;
 }
 
-function parameterDisplayName(name: string): string {
-  return name.slice('n1_param_'.length);
+function parameterDisplayName(definition: ShaderParamDefinition): string {
+  const label = typeof definition.label === 'string' ? definition.label.trim() : '';
+  if (label && /^[\p{L} _-]+$/u.test(label)) return label;
+  return definition.name.slice('n1_param_'.length);
 }
 
 interface NumericParameterProps {
@@ -126,7 +128,7 @@ function NumericParameter({ definition, value, controlId, disabled, onChange, ge
     dragSensitivity={200}
     step={definition.type === 'i32' ? 1 : (max - min) / 100}
     decimalPlaces={definition.type === 'i32' ? 0 : 2}
-    label={parameterDisplayName(definition.name)}
+    label={parameterDisplayName(definition)}
     disabled={disabled}
     getCurrentValue={() => {
       const current = getCurrentValue(definition.name);
@@ -147,7 +149,7 @@ interface ColorParameterProps {
 
 // The nested color popup joins the shared overlay stack so it stays above its owning dialog.
 function ColorParameter({ definition, value, controlId, disabled, parentOpen, onChange }: ColorParameterProps) {
-  const displayName = parameterDisplayName(definition.name);
+  const displayName = parameterDisplayName(definition);
   const changeColor = (color: string) => {
     if (parentOpen && !disabled) onChange(definition.name, normalizeControlColor(color));
   };
@@ -205,7 +207,7 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
     {usable.map((definition) => {
       const value = isRecord(values) ? values[definition.name] : undefined;
       const controlId = `${id}-${definition.name}`;
-      const displayName = parameterDisplayName(definition.name);
+      const displayName = parameterDisplayName(definition);
       const label = <label className={styles.label} htmlFor={controlId} title={displayName}>{displayName}</label>;
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
         <span className={styles.label} title={displayName}>{displayName}</span>

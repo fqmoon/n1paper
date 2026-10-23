@@ -38,7 +38,7 @@ export interface ShaderParameters {
 
 export type ShaderParamValue = string | number | boolean;
 
-type ParamLocation = { readonly name: string; readonly line: number };
+type ParamLocation = { readonly name: string; readonly line: number; readonly label?: string };
 export type ShaderParamDefinition = ParamLocation & (
     | { readonly type: 'f32' | 'i32'; readonly defaultValue: number; readonly control: 'number'; readonly min: number; readonly max: number }
     | { readonly type: 'bool'; readonly defaultValue: boolean; readonly control: 'switch' }
@@ -93,6 +93,40 @@ function moduleDeclarationNames(source: string): Set<string> {
     return names;
 }
 
+const LABEL_TEXT = /^[\p{L} _-]+$/u;
+
+/** Splits one parameter declaration. `label="..."` stays one token, including internal spaces. */
+function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { error: string } {
+    const tokens: string[] = [];
+    let index = 0;
+    while (index < text.length) {
+        while (index < text.length && /\s/.test(text[index])) index++;
+        if (index >= text.length || text.startsWith('//', index)) break;
+        if (text.startsWith('label=', index)) {
+            const valueStart = index + 'label='.length;
+            if (text[valueStart] !== '"') return { error: 'Invalid label; expected a double-quoted string.' };
+            const end = text.indexOf('"', valueStart + 1);
+            if (end < 0) return { error: 'Invalid label; the double quote is not closed.' };
+            const after = end + 1;
+            if (after < text.length && !/\s/.test(text[after]) && !text.startsWith('//', after)) {
+                return { error: 'Invalid label; unexpected text after the closing quote.' };
+            }
+            tokens.push(text.slice(index, after));
+            index = after;
+            continue;
+        }
+        const start = index;
+        while (index < text.length && !/\s/.test(text[index]) && !text.startsWith('//', index)) index++;
+        tokens.push(text.slice(start, index));
+    }
+    return { tokens };
+}
+
+function declaredLabel(attributes: Map<string, string>): { label: string } | undefined {
+    const label = attributes.get('label');
+    return label ? { label } : undefined;
+}
+
 /** Reads API v15 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
@@ -105,9 +139,10 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     const userNames = moduleDeclarationNames(source);
 
     const parseLine = (text: string, line: number) => {
-        const declaration = text.split('//', 1)[0].trim();
-        if (!declaration) return;
-        const [name, type, value, ...tokens] = declaration.split(/\s+/);
+        const tokenized = tokenizeParameterDeclaration(text);
+        if ('error' in tokenized) { report(line, tokenized.error); return; }
+        const [name, type, value, ...tokens] = tokenized.tokens;
+        if (name === undefined) return;
         if (!/^[_\p{XID_Start}][\p{XID_Continue}]*$/u.test(name) || name === '_' || name.startsWith('__')) {
             report(line, `Invalid shader parameter name "${name}".`); return;
         }
@@ -118,6 +153,17 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         }
         const attributes = new Map<string, string>();
         for (const token of tokens) {
+            const quotedLabel = /^label="([^"]*)"$/.exec(token);
+            if (quotedLabel) {
+                if (attributes.has('label')) { report(line, 'Duplicate shader parameter attribute "label".'); return; }
+                const label = quotedLabel[1].trim();
+                if (label !== '' && !LABEL_TEXT.test(label)) {
+                    report(line, `Invalid label for "${name}"; use letters, Han characters, spaces, hyphens, or underscores.`);
+                    return;
+                }
+                attributes.set('label', label);
+                continue;
+            }
             const attribute = /^(control|min|max)=([^=]+)$/.exec(token);
             if (!attribute) { report(line, `Invalid or unknown shader parameter attribute "${token}".`); return; }
             if (attributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
@@ -169,17 +215,17 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (min === null || max === null || min > defaultValue || defaultValue > max) {
                 report(line, `Expected valid min <= default <= max for "${name}".`); return;
             }
-            definitions.push({ name, line, type, defaultValue, control: 'number', min, max });
+            definitions.push({ name, line, ...declaredLabel(attributes), type, defaultValue, control: 'number', min, max });
         } else if (type === 'bool') {
             if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'switch')) {
                 report(line, `Invalid bool declaration for "${name}".`); return;
             }
-            definitions.push({ name, line, type, defaultValue: value === 'true', control: 'switch' });
+            definitions.push({ name, line, ...declaredLabel(attributes), type, defaultValue: value === 'true', control: 'switch' });
         } else if (type === 'color') {
             if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'color_picker')) {
                 report(line, `Invalid color declaration for "${name}"; expected #RRGGBBAA.`); return;
             }
-            definitions.push({ name, line, type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
+            definitions.push({ name, line, ...declaredLabel(attributes), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
         } else report(line, `Unknown shader parameter type "${type}".`);
     };
 

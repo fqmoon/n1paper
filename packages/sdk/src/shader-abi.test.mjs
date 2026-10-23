@@ -166,6 +166,29 @@ test('control choices and attribute order preserve storage types', () => {
     expect(scan('n1_param_x f32 .25 control=number min=0 max=1').diagnostics).toEqual([]);
 });
 
+test('label is optional display text and stays out of generated WGSL', () => {
+    const labeled = scan('n1_param_opacity f32 0.8 min=0 max=1 label="  不透明-度_A  "\nn1_param_ink color #000000FF label="墨水颜色"\nn1_param_soft bool true label=""');
+    expect(labeled.diagnostics).toEqual([]);
+    expect(labeled.definitions[0]).toMatchObject({ name: 'n1_param_opacity', label: '不透明-度_A' });
+    expect(labeled.definitions[1]).toMatchObject({ name: 'n1_param_ink', label: '墨水颜色' });
+    expect(labeled.definitions[2]).not.toHaveProperty('label');
+    expect(scan('n1_param_opacity f32 0.8 label="边缘 柔和" min=0 max=1').definitions[0]).toMatchObject({ label: '边缘 柔和', min: 0, max: 1 });
+    const source = block('n1_param_opacity f32 0.8 min=0 max=1 label="不透明-度_A"');
+    const composed = composeShaderModule(source, SHADER_API_VERSION).source;
+    expect(composed).toContain('fn n1_param_opacity()');
+    expect(composed).not.toContain('fn 不透明-度_A');
+    for (const declaration of [
+        'n1_param_x f32 1 min=0 max=1 label="层 1"',
+        'n1_param_x f32 1 min=0 max=1 label="透明度!"',
+        'n1_param_x f32 1 min=0 max=1 label=\'ink\'',
+        'n1_param_x f32 1 min=0 max=1 label="未闭合',
+        'n1_param_x f32 1 min=0 max=1 label="墨水" extra',
+        'n1_param_x f32 1 min=0 max=1 label="甲" label="乙"',
+        'n1_animation_pointer bool true label="指针"',
+    ]) expect(scan(declaration).diagnostics, declaration).toHaveLength(1);
+    expect(scan('n1_param_x f32 1 min=0 max=1 label="   "').definitions[0]).not.toHaveProperty('label');
+});
+
 test('numeric parameters require min/max and reject the slider control', () => {
     for (const declaration of [
         'n1_param_x f32 1', 'n1_param_x i32 1', 'n1_param_x f32 1 min=0', 'n1_param_x f32 1 max=1',

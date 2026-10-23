@@ -148,6 +148,26 @@ test('renders numeric, switch, and color picker controls with unique label targe
   expect(labelTargets.every((target) => document.getElementById(target))).toBe(true);
 });
 
+test('uses a declared label for number and color names', () => {
+  const container = render({
+    definitions: [
+      { name: 'n1_param_opacity', line: 1, type: 'f32', defaultValue: 0.8, control: 'number', min: 0, max: 1, label: '不透明-度_A' },
+      { name: 'n1_param_ink', line: 2, type: 'color', defaultValue: '#000000FF', control: 'color_picker', label: '墨水颜色' },
+    ],
+    values: { n1_param_opacity: 0.8, n1_param_ink: '#000000FF' },
+    onChange: vi.fn(),
+  });
+  expect(container.querySelector('[aria-label="不透明-度_A"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="编辑 墨水颜色"]')).not.toBeNull();
+  expect(container.textContent).not.toContain('opacity');
+  expect(container.textContent).not.toContain('ink');
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="编辑 墨水颜色"]')!.click());
+  const popup = document.querySelector<HTMLElement>('[data-slot="shader-color-popover"][data-open]')!;
+  expect(popup.getAttribute('aria-label')).toBe('墨水颜色 颜色面板');
+  expect(popup.textContent).toContain('墨水颜色');
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 墨水颜色 颜色面板"]')!.click());
+});
+
 test('switch uses a pill track and moving thumb, and supports label clicks and Space', async () => {
   const onChange = vi.fn();
   const props = { definitions: [definitions[4]], values, onChange, getCurrentValue: (name: string) => values[name] ?? null };

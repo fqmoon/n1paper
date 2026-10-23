@@ -32,6 +32,7 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     type: 'color',
     defaultValue: '#6B859E18',
     control: 'color_picker',
+    label: '颜色',
   });
   expect(scanned.definitions[1]).toMatchObject({
     name: 'n1_param_subdivisions',
@@ -40,12 +41,14 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     control: 'number',
     min: 1,
     max: 20,
+    label: '细分数',
   });
   expect(scanned.definitions[2]).toMatchObject({
     name: 'n1_param_continuous',
     type: 'bool',
     defaultValue: false,
     control: 'switch',
+    label: '无级',
   });
 });
 

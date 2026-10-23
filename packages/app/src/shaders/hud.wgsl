@@ -4,9 +4,9 @@
 /* @n1paper params
 n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
-n1_param_pointer bool true control=switch
-n1_param_pointer_radius f32 20 min=8 max=100
-n1_param_pointer_color color #1AC7FFB3 control=color_picker
+n1_param_pointer bool true control=switch label="指针"
+n1_param_pointer_radius f32 20 min=8 max=100 label="半径"
+n1_param_pointer_color color #1AC7FFB3 control=color_picker label="颜色"
 */
 
 fn hud_over(previous: vec4f, color: vec3f, alpha: f32) -> vec4f {
