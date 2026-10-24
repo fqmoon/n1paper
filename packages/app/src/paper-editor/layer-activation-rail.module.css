@@ -6,6 +6,7 @@
   --button-focus-offset: -2px;
   --button-press-offset: 0px;
   display: flex;
+  position: relative;
   justify-content: flex-end;
   align-items: stretch;
   box-sizing: border-box;
@@ -28,4 +29,19 @@
 
 .rail[aria-pressed='true'] .indicator {
   width: 5px;
+}
+
+/* Keep the layout at 20px while extending the touch target to 32px.
+   The transparent extension belongs to the Button, preserving native clicks
+   and vertical scrolling even where it overlaps the adjacent card. */
+@media (any-pointer: coarse) {
+  .rail.rail { z-index: 1; }
+
+  .rail::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 100%;
+    width: 12px;
+  }
 }

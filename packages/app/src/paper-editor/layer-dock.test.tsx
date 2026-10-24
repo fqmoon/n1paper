@@ -616,7 +616,7 @@ test.each([320, 360, 1280])('%ipx 下轨道覆盖 Section 全高，指示条靠�
     const indicator = rail.querySelector<HTMLElement>('.layer-section-indicator')!;
     const line = indicator.getBoundingClientRect();
     expect(rail.getAttribute('data-slot')).toBe('button');
-    expect(track.width).toBe(40);
+    expect(track.width).toBe(20);
     expect(track.left).toBe(content.getBoundingClientRect().left);
     expect(track.top).toBe(bounds.top);
     expect(track.bottom).toBe(bounds.bottom);
@@ -630,7 +630,8 @@ test.each([320, 360, 1280])('%ipx 下轨道覆盖 Section 全高，指示条靠�
     // Sample the hit box at both edges, through the empty area and over the line.
     section.scrollIntoView({ block: 'nearest' });
     const visibleTrack = rail.getBoundingClientRect();
-    for (const x of [1, 20, 35, 39]) {
+    const hitOffsets = matchMedia('(any-pointer: coarse)').matches ? [1, 10, 19, 21, 31] : [1, 10, 15, 19];
+    for (const x of hitOffsets) {
       for (const y of [1, visibleTrack.height / 2, visibleTrack.height - 1]) {
         expect(document.elementFromPoint(visibleTrack.left + x, visibleTrack.top + y)).toBe(rail);
       }
@@ -690,7 +691,7 @@ test('轨道空白处和边缘均可点击；标题文字、Chevron 和标题空
   const activate = vi.spyOn(dock.paper.layers, 'activate');
   const rail = page.getByRole('button', { name: '激活图层 1', exact: true });
   const second = dock.section(2);
-  for (const position of [{ x: 1, y: 1 }, { x: 20, y: 80 }, { x: 39, y: 120 }]) {
+  for (const position of [{ x: 1, y: 1 }, { x: 10, y: 80 }, { x: 19, y: 120 }]) {
     act(() => dock.paper.layers.activate(dock.paper.layers.items[0]));
     activate.mockClear();
     beforeMutation.mockClear();
@@ -790,7 +791,7 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   const inactive = dock.section(3).querySelector<HTMLElement>('.layer-section-rail')!;
   inactive.scrollIntoView({ block: 'start' });
   const track = inactive.getBoundingClientRect();
-  const x = track.left + 20;
+  const x = track.left + (matchMedia('(any-pointer: coarse)').matches ? 31 : 10);
   const y = Math.max(track.top, content.getBoundingClientRect().top) + 150;
   const initialScroll = content.scrollTop;
   const cancel = vi.fn();

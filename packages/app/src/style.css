@@ -302,7 +302,7 @@ button,
   --layer-section-radius: var(--radius-control);
   --layer-section-border: 1px;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   flex: none;
   min-width: 0;
 }

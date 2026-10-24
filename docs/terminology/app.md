@@ -12,7 +12,7 @@
 | 文稿管理 | 工作区（Workspace）, 工作区布局区域（Workspace Layout Area）, 文稿管理区域（Paper Management Area）, 文稿身份（Paper ID）, 文稿元数据（Paper Metadata）, 文稿正文（Paper Data）, 当前文稿（Current Paper） | 工作区与文稿持久化身份 |
 | 输入处理 | 绘制交互（Drawing）, 原始输入样本（Raw Input Sample）, 派生几何（Derived Geometry）, 视口相对速度（Viewport Speed）, 位置平滑（Position Smoothing）, 粗细平滑（Thickness Smoothing）, 半径后验回填（Radius Hindsight Backfill）, 平滑强度（Smoothing Strength）, 橡皮宽度（Eraser Width）, 指针捕获（Pointer Capture） | 宿主输入、平滑与手势状态 |
 | Shader 编辑与模板 | Shader 编辑会话（Shader Editor Session）, 源码草稿（Source Draft）, Shader 模板（Shader Template）, 模板名称（Template Name）, 模板库（Template Library）, 模板预览会话（Template Preview Session） | 源码编辑、模板记录与预览 |
-| 界面区域与状态 | 文稿侧栏（Paper Sidebar）, 图层侧栏（Layer Sidebar）, 图层快速选择条（Layer Rail）, 侧栏打开意图（Sidebar Open Intent）, 停靠侧栏（Dock）, 覆盖侧栏（Overlay）, 图层分区折叠状态（Layer Section Collapse State） | 侧栏职责、呈现方式与局部状态 |
+| 界面区域与状态 | 文稿侧栏（Paper Sidebar）, 图层侧栏（Layer Sidebar）, 图层激活条（Layer Activation Rail）, 图层快速选择条（Layer Rail）, 侧栏打开意图（Sidebar Open Intent）, 停靠侧栏（Dock）, 覆盖侧栏（Overlay）, 图层分区折叠状态（Layer Section Collapse State） | 侧栏职责、呈现方式与局部状态 |
 | 用户反馈 | 局部反馈（InlineFeedback）, 区域通知（Notice）, 操作状态（Status）, 阻断反馈（BlockingFeedback）, 画布 Toast（Canvas Toast） | 消息作用范围与生命周期 |
 
 ## Language
@@ -99,6 +99,9 @@ Shader 编辑会话中尚未应用的源码文本。它不会立即改变画布�
 
 **图层侧栏（Layer Sidebar）**:
 提供完整图层管理、各层 Shader 参数和编辑入口的侧栏面板。每个图层分区绑定自己的图层，不随激活图层切换而改换参数目标。
+
+**图层激活条（Layer Activation Rail）**:
+图层侧栏中位于各图层分区左侧、表示激活状态并可点击激活对应图层的竖条。它与侧栏外的图层快速选择条不同。
 
 **图层快速选择条（Layer Rail）**:
 用于快速切换激活图层、切换视图联动和添加图层的紧凑界面。它与提供完整管理功能的图层侧栏不同。
