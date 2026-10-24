@@ -99,7 +99,7 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD �
         material.setParameter('n1_param_subdivisions', 5);
         material.setParameter('n1_param_continuous', true);
         await material.setShaderSource(DEFAULT_WGSL_SOURCE);
-        expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
+        expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF', n1_param_inactive_opacity: Math.fround(0.4) });
         await material.setShaderSource(PAPER_BACKGROUND_SHADER_SOURCE);
         expect(material.getParameterValues()).toEqual(GRID_DEFAULT_VALUES);
         expect(await renderSample()).toEqual(initial);

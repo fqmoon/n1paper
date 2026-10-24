@@ -5,9 +5,8 @@
 title name="水性笔" description="绘制本层笔画，并在图层切换时平滑调整不透明度。"
 n1_animation_layer_switch_time f32 0.3
 n1_param_color color #000000FF label="颜色" description="设置本层笔画的颜色与不透明度，包含已绘制的笔画。"
+n1_param_inactive_opacity f32 0.4 min=0 max=1 label="非激活层不透明度" description="设置本层未激活时保留的不透明度比例，与颜色中的不透明度相乘；0 为完全透明，1 为不变淡。"
 */
-
-const INACTIVE_LAYER_OPACITY: f32 = 0.4;
 
 fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
     // Clamp clock rollback before unsigned subtraction.
@@ -22,7 +21,8 @@ fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
 
 fn layer_opacity() -> f32 {
     let is_active = n1_layer_is_active();
-    let stable = select(INACTIVE_LAYER_OPACITY, 1.0, is_active);
+    let inactive_opacity = n1_param_inactive_opacity();
+    let stable = select(inactive_opacity, 1.0, is_active);
     let duration = n1_animation_layer_switch_time();
     if (n1_animation_rate() == 0.0 || duration == 0.0) { return stable; }
     let changed_at = n1_layer_state_changed_at();
@@ -30,8 +30,8 @@ fn layer_opacity() -> f32 {
     let elapsed = layer_elapsed_seconds(n1_real_time(), changed_at);
     let t = smoothstep(0.0, duration, elapsed);
     return select(
-        mix(1.0, INACTIVE_LAYER_OPACITY, t),
-        mix(INACTIVE_LAYER_OPACITY, 1.0, t),
+        mix(1.0, inactive_opacity, t),
+        mix(inactive_opacity, 1.0, t),
         is_active,
     );
 }

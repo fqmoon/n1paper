@@ -173,6 +173,7 @@ function setSinglePointStroke(harness, x, y, radius) {
     device.queue.writeBuffer(strokeBuffers[1], 8, stroke);
     device.queue.writeBuffer(strokeBuffers[2], 0, new Float32Array([x - radius, y - radius, x + radius, y + radius]));
     device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x000000ff]));
+    device.queue.writeBuffer(parameterBuffer, 16, new Float32Array([0.4]));
 }
 
 test('真实 WebGPU Layer pipeline 逐层采样前序纹理、按 UV 效果变换并在 resize 后 present', async () => {
@@ -526,19 +527,29 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 });
 
 
-test('默认 Stroke 非激活态只将当前笔画 alpha 乘 0.4', async () => {
+test('默认 Stroke 的非激活不透明度参数只缩放当前笔画 alpha，激活态保持原色', async () => {
     const harness = await createHarness();
     try {
         const width = 32;
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
-        const active = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16, 0);
-        const inactive = await renderLayers(harness, [DEFAULT_WGSL_SOURCE], width, 16, 1);
-        expect(active.validationError).toBeNull();
-        expect(inactive.validationError).toBeNull();
-        const center = (8 * width + 8) * 4;
-        expect(active.images[0][center + 3]).toBe(255);
-        expectNearByte(inactive.images[0][center + 3], 102, 1);
-        expect(pixelAt(inactive.images[0], width, 0, 8)).toBe(0);
+        harness.device.queue.writeBuffer(harness.parameterBuffer, 0, new Uint32Array([0xCC331980]));
+        for (const opacity of [0.4, 0, 1, 0.75]) {
+            harness.device.queue.writeBuffer(harness.parameterBuffer, 16, new Float32Array([opacity]));
+            const active = await renderLayers(harness, [GRAY_STAGE, DEFAULT_WGSL_SOURCE], width, 16, 1);
+            const inactive = await renderLayers(harness, [GRAY_STAGE, DEFAULT_WGSL_SOURCE], width, 16, 2);
+            expect(active.validationError).toBeNull();
+            expect(inactive.validationError).toBeNull();
+            const activeColor = rgbaAt(active.images[1], width, 8, 8);
+            const inactiveColor = rgbaAt(inactive.images[1], width, 8, 8);
+            [204, 51, 25].forEach((channel, index) => {
+                const alpha = 128 / 255;
+                expectNearByte(activeColor[index], channel * alpha + 64 * (1 - alpha), 1);
+                expectNearByte(inactiveColor[index], channel * alpha * opacity + 64 * (1 - alpha * opacity), 1);
+            });
+            expect(activeColor[3]).toBe(255);
+            expect(inactiveColor[3]).toBe(255);
+            expect(rgbaAt(inactive.images[1], width, 0, 8)).toEqual([64, 64, 64, 255]);
+        }
     } finally { harness.destroy(); }
 });
 
@@ -547,9 +558,15 @@ test('默认 Stroke 从参数读取时长，duration=0 或暂停时直接输出�
     try {
         const width = 32;
         setSinglePointStroke(harness, 8.5 / width, -8.5 / width, 4 / width);
-        for (const [duration, rate, expected] of [[1, 30, 179], [0.3, 30, 255], [0, 30, 255], [1, 0, 255]]) {
+        for (const [duration, rate, opacity, isActive, expected] of [
+            [1, 30, 0.4, true, 179], [0.3, 30, 0.4, true, 255],
+            [0, 30, 0.4, true, 255], [1, 0, 0.4, true, 255],
+            [1, 30, 0.2, true, 153], [1, 30, 0.2, false, 153],
+            [0, 30, 0.2, false, 51], [1, 0, 0.2, false, 51],
+        ]) {
+            harness.device.queue.writeBuffer(harness.parameterBuffer, 16, new Float32Array([opacity]));
             const source = DEFAULT_WGSL_SOURCE.replace('n1_animation_layer_switch_time f32 0.3', `n1_animation_layer_switch_time f32 ${duration}`);
-            const { images, validationError } = await renderLayers(harness, [source], width, 16, 0, {
+            const { images, validationError } = await renderLayers(harness, [source], width, 16, isActive ? 0 : 1, {
                 stateChangedAtUs: 1000000, realTime: [1500000, 0], animationRate: rate,
             });
             expect(validationError).toBeNull();

@@ -454,7 +454,8 @@ test('Layer 将可恢复 shader 编译失败提交为默认 pipeline fallback', 
         expect(parameterWrite).toBeDefined();
         const slots = parameterWrite[2];
         expect(slots[0]).toBe(0x000000FF);
-        expect(slots.subarray(1).every(value => value === 0)).toBe(true);
+        expect(new Float32Array(slots.buffer, slots.byteOffset)[4]).toBe(Math.fround(0.4));
+        expect(slots.every((value, index) => index === 0 || index === 4 || value === 0)).toBe(true);
 
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
         await material.setShaderSource('recovered shader');
@@ -1499,7 +1500,8 @@ test('旧 Shader API 文件不尝试编译，保留源码并记录 incompatibili
         expect(parameterWrite).toBeDefined();
         const slots = parameterWrite[2];
         expect(slots[0]).toBe(0x000000FF);
-        expect(slots.subarray(1).every(value => value === 0)).toBe(true);
+        expect(new Float32Array(slots.buffer, slots.byteOffset)[4]).toBe(Math.fround(0.4));
+        expect(slots.every((value, index) => index === 0 || index === 4 || value === 0)).toBe(true);
     } finally {
         writeBuffer.mockRestore();
         mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
