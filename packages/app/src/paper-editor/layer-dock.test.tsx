@@ -1602,7 +1602,7 @@ test.each([320, 360].flatMap((width) => ['清空', '删除'].map((action) => ({ 
       expect(rect.right).toBeLessThanOrEqual(width);
       expect(getComputedStyle(button).visibility).toBe('visible');
       expect(Number(getComputedStyle(button).opacity)).toBeGreaterThan(0);
-      if (row === shaderHeader) expect(['模板', '编辑']).toContain(button.textContent);
+      if (row === shaderHeader) expect(['打开图层 0 模板库', '编辑图层 0 Shader']).toContain(button.getAttribute('aria-label'));
       else expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-toggle') ? '图层 0' : '');
       expect(button.title).not.toBe('');
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);

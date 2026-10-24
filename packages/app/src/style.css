@@ -378,34 +378,36 @@ button,
 }
 
 .layer-section-body { padding: 0 10px 12px; }
+/* One row carries the effect's parameter-group description and both entry
+   points; the name takes the remaining width and truncates instead of moving
+   the controls away. */
 .layer-section-shader-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 10px;
-  font-size: 0.8125rem;
-}
-.layer-section-shader-header > span { flex: none; }
-.layer-section-shader-actions { display: flex; gap: 4px; }
-.layer-section-shader-actions button { padding-inline: 6px; font-size: 0.8125rem; gap: 4px; }
-/* The declared effect name and its help are additive metadata on their own row
-   below the fixed heading; a genuinely long name truncates instead of wrapping. */
-.layer-section-shader-meta {
-  display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   font-size: 0.8125rem;
-  color: var(--text-secondary);
 }
-.layer-section-shader-name-text {
+/* The effect name names the parameter group below. It keeps the row's own type
+   and the truncation required for long names, plus the shared body tone. */
+.layer-section-shader-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-primary);
+}
+.layer-section-shader-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+/* The parameters belong to the effect described above, so they sit inset while
+   their controls keep the header's right edge. */
+.layer-section-params {
+  padding-left: 8px;
+  --shader-param-control-width: 7.5rem;
 }
 .layer-section-error { margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
 

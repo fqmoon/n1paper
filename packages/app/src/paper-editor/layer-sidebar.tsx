@@ -316,31 +316,30 @@ export function LayerSection({
             ><Trash2 aria-hidden="true" /></Button>
           </div>
           <div className="layer-section-shader-header">
-            <span>渲染效果</span>
+            <span className="layer-section-shader-title" title={name || undefined}>{name || '渲染效果'}</span>
+            {name && description && <HelpPopover label={`${name}说明`} disabled={!canInteract()}>{description}</HelpPopover>}
             <div className="layer-section-shader-actions">
-              <Button variant="outline" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
+              <Button variant="ghost" size="icon" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
                 disabled={pending || !canInteract()}
                 onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
-              ><LibraryBig aria-hidden="true" />模板</Button>
-              <Button variant="outline" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
+              ><LibraryBig aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
                 disabled={pending || !canInteract()}
                 onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
-              ><SquarePenIcon aria-hidden="true" />编辑</Button>
+              ><SquarePenIcon aria-hidden="true" /></Button>
             </div>
           </div>
-          {name && <div className="layer-section-shader-meta">
-            <span className="layer-section-shader-name-text">{name}</span>
-            {description && <HelpPopover label={`${name}说明`} disabled={!canInteract()}>{description}</HelpPopover>}
-          </div>}
-          <ShaderParamsPanel
-            key={revision}
-            definitions={definitions}
-            values={values}
-            getCurrentValue={getCurrentValue}
-            onChange={changeParameter}
-            disabled={!canInteract()}
-          />
-          {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
+          <div className="layer-section-params">
+            <ShaderParamsPanel
+              key={revision}
+              definitions={definitions}
+              values={values}
+              getCurrentValue={getCurrentValue}
+              onChange={changeParameter}
+              disabled={!canInteract()}
+            />
+            {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
+          </div>
         </div>
       </Collapsible.Panel>
     </div>

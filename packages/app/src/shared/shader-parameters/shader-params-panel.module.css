@@ -9,13 +9,15 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  /* One body tone for labels and values, matching the fields' own colour. */
+  color: var(--text-primary);
 }
 
 .empty { margin: 0; color: var(--text-secondary); font-size: 0.8125rem; }
 
 .parameterRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, min(8rem, 50%));
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(var(--shader-param-control-width, 8rem), 50%));
   align-items: center;
   gap: 0.5rem;
   min-width: 0;

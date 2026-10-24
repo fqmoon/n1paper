@@ -789,7 +789,7 @@ function metadataPaper(metadata: LayerShaderMetadata) {
   });
 }
 
-test('shows the declared effect name and description in the Layer title and the additive effect row', async () => {
+test('shows the declared effect name and description in the Layer title and the effect row', async () => {
   const name = '墨水晕染';
   const description = '让笔迹边缘柔化，并保留纸面纹理。';
   const { root } = mount(metadataPaper({ acceptStrokes: true, name, description }));
@@ -798,54 +798,57 @@ test('shows the declared effect name and description in the Layer title and the 
   expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
   expect(sectionElement.querySelector('.layer-section-name-id')?.textContent).toBe('图层 0');
   expect(sectionElement.querySelector('.layer-section-name')?.textContent).toBe(` · ${name}`);
-  // The heading row keeps the fixed placeholder; the name lives in the row below it.
-  expect(sectionElement.querySelector('.layer-section-shader-header > span')?.textContent).toBe('渲染效果');
-  const meta = sectionElement.querySelector<HTMLElement>('.layer-section-shader-meta')!;
-  expect(meta).not.toBeNull();
-  expect(meta.querySelector('.layer-section-shader-name-text')?.textContent).toBe(name);
+  // The name replaces the placeholder on the single effect row, and nothing repeats below it.
+  const header = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
+  const title = header.querySelector<HTMLElement>('.layer-section-shader-title')!;
+  expect(title.textContent).toBe(name);
+  expect(title.title).toBe(name);
+  expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
   // The group name and the expand/collapse entry point carry the same text as the visible row.
   expect(sectionElement.querySelector('.layer-section-toggle')?.getAttribute('aria-label')).toBe(`折叠图层 0 · ${name}`);
 
-  const help = meta.querySelector<HTMLButtonElement>(`[aria-label="${name}说明"]`)!;
+  const help = header.querySelector<HTMLButtonElement>(`[aria-label="${name}说明"]`)!;
   expect(help).not.toBeNull();
   act(() => help.click());
   await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
 });
 
-test('keeps the effect section identical to the original when only a description is declared', () => {
+test('keeps the effect row identical to the original when only a description is declared', () => {
   const description = '只有说明，没有名称。';
   const { root } = mount(metadataPaper({ acceptStrokes: true, description }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   expect(sectionElement.getAttribute('aria-label')).toBe('图层 0');
   expect(sectionElement.querySelector('.layer-section-name')).toBeNull();
-  // A description without a name keeps the additive row hidden: no name text and no help chip.
+  // A description without a name keeps the placeholder: no name text and no help chip.
   expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
   expect(sectionElement.querySelector('[aria-label$="说明"]')).toBeNull();
-  // The heading row is the original placeholder plus the two entry points.
+  // The row is the original placeholder plus the two entry points.
   const header = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
   expect(header.children).toHaveLength(2);
-  expect(header.querySelector(':scope > span')?.textContent).toBe('渲染效果');
+  expect(header.querySelector('.layer-section-shader-title')?.textContent).toBe('渲染效果');
   const actions = header.querySelector<HTMLElement>('.layer-section-shader-actions')!;
-  expect([...actions.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['模板', '编辑']);
+  expect([...actions.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
+    .toEqual(['打开图层 0 模板库', '编辑图层 0 Shader']);
 });
 
-test('keeps the effect section identical to the original when the Shader declares neither name nor description', () => {
+test('keeps the effect row identical to the original when the Shader declares neither name nor description', () => {
   const { root } = mount(createPaper(1));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   expect(sectionElement.getAttribute('aria-label')).toBe('图层 0');
   expect(sectionElement.querySelector('.layer-section-label')?.textContent).toBe('图层 0');
   expect(sectionElement.querySelector('.layer-section-name')).toBeNull();
-  // No additive metadata row and no help chip at all.
+  // No metadata and no help chip at all.
   expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
   expect(sectionElement.querySelector('[aria-label$="说明"]')).toBeNull();
-  // The heading row is the original placeholder plus the two entry points.
+  // The row is the original placeholder plus the two entry points.
   const header = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
   expect(header.children).toHaveLength(2);
-  expect(header.querySelector(':scope > span')?.textContent).toBe('渲染效果');
+  expect(header.querySelector('.layer-section-shader-title')?.textContent).toBe('渲染效果');
   const actions = header.querySelector<HTMLElement>('.layer-section-shader-actions')!;
-  expect([...actions.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['模板', '编辑']);
+  expect([...actions.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
+    .toEqual(['打开图层 0 模板库', '编辑图层 0 Shader']);
 });
 
 test('names the activation rail and action controls by Layer number only when a Shader name is declared', () => {
@@ -866,30 +869,29 @@ test('names the activation rail and action controls by Layer number only when a 
   expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
 });
 
-test('restores the original heading row and puts the declared name and help on an additive row below it', async () => {
+test('keeps a long declared name on the single effect row and truncates it beside the entry points', async () => {
   await page.viewport(360, 800);
   const name = '超长名称的墨水晕染效果渲染管线说明';
   const { root } = mount(metadataPaper({ acceptStrokes: true, name, description: '说明文本。' }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   const shaderHeader = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;
-  const meta = sectionElement.querySelector<HTMLElement>('.layer-section-shader-meta')!;
-  const nameText = meta.querySelector<HTMLElement>('.layer-section-shader-name-text')!;
-  // The heading row keeps the placeholder and the entry points together, as before this task.
-  expect(shaderHeader.querySelector(':scope > span')?.textContent).toBe('渲染效果');
-  expect([...shaderHeader.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['模板', '编辑']);
-  // The additive row sits directly below the heading row.
-  expect(shaderHeader.getBoundingClientRect().bottom).toBeLessThanOrEqual(meta.getBoundingClientRect().top);
-  // A genuinely long name truncates inside the additive row instead of wrapping.
-  expect(meta.scrollWidth).toBeLessThanOrEqual(meta.clientWidth);
+  const nameText = shaderHeader.querySelector<HTMLElement>('.layer-section-shader-title')!;
+  // The name takes the placeholder's slot; no second row repeats it.
+  expect(nameText.textContent).toBe(name);
+  expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
+  // A genuinely long name truncates on that row instead of wrapping or pushing the controls away.
+  expect(shaderHeader.scrollWidth).toBeLessThanOrEqual(shaderHeader.clientWidth);
   expect(nameText.scrollWidth).toBeGreaterThan(nameText.clientWidth);
   expect(getComputedStyle(nameText).textOverflow).toBe('ellipsis');
   expect(getComputedStyle(nameText).whiteSpace).toBe('nowrap');
-  // The help chip stays on the name row instead of being pushed away.
-  const help = meta.querySelector<HTMLElement>('[aria-label$="说明"]')!;
+  // The help chip and both entry points stay on the same row as the name.
+  const help = shaderHeader.querySelector<HTMLElement>('[aria-label$="说明"]')!;
   expect(help).not.toBeNull();
   const nameRect = nameText.getBoundingClientRect();
   const helpRect = help.getBoundingClientRect();
   expect(helpRect.top).toBeLessThan(nameRect.bottom);
   expect(helpRect.bottom).toBeGreaterThan(nameRect.top);
+  expect([...shaderHeader.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
+    .toEqual([`${name}说明`, '打开图层 0 模板库', '编辑图层 0 Shader']);
 });
