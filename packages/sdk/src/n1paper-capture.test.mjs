@@ -5,6 +5,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 // Use the built public SDK and real WASM; source tests otherwise mock the core.
 import { N1Paper } from '../dist/n1paper.js';
 import wasmUrl from '../dist/n1paper-core.wasm?url';
+import { decodeContainer, decodeJsonPayload, encodeContainer, encodeJsonPayload } from './paper-file/container.ts';
+import { decodeLayerFile } from './paper-file/layer-file.ts';
+import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
 
 const RED = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.25, 0.0, 0.0, 0.5); }';
 const BLUE = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }';
@@ -203,6 +206,66 @@ n1_animation_continuous bool true
     const later = await nextFrame();
     expect(later.animationTimeUs).toBe(0);
     near(Array.from(pixels(await capture()).slice(0, 4)), [0, 0, 0, 255]);
+  }
+});
+
+test.each([13, 14, 15])('真实 WASM 保留 API v%s 文稿的笔画，重新导出后按当前声明协议加载', async (shaderApiVersion) => {
+  await create([{}]);
+  await nextFrame(() => {
+    paper.beginStroke({ x: 0.25, y: -0.25, radius: 0.05 });
+    paper.addStrokePoint({ x: 0.35, y: -0.35, radius: 0.04 });
+    paper.endStroke();
+  });
+  const currentVersion = paper.layers.active.getBrushMaterial().getShaderApiVersion();
+  const original = decodePaperFile(paper.exportPaperFile());
+  const storedLayer = original.layers[0];
+  const expected = decodeLayerFile(storedLayer.file);
+  expect(expected.pointsData.byteLength).toBeGreaterThanOrEqual(24);
+  expect(expected.strokesData.byteLength).toBe(16);
+  expect(expected.timeline.pos).toBeGreaterThan(0);
+
+  const container = decodeContainer(storedLayer.file);
+  const descriptor = decodeJsonPayload(container.payloads[0]);
+  const legacySource = descriptor.brushMaterial.shaderSource
+    .replace('/* @n1paper meta', '/* @n1paper params')
+    .replace('\ntitle ', '\nmeta ');
+  descriptor.brushMaterial.shaderApiVersion = shaderApiVersion;
+  descriptor.brushMaterial.shaderSource = legacySource;
+  descriptor.brushMaterial.parameterValues = { n1_param_color: '#FF0000FF' };
+  storedLayer.file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+
+  let file = encodePaperFile(original);
+  for (const firstImport of [true, false]) {
+    const result = await paper.importPaperFile(file);
+    expect(result.shaderVersionWarnings).toEqual(firstImport ? [{
+      layerId: storedLayer.id,
+      fileShaderApiVersion: shaderApiVersion,
+      materialShaderApiVersion: currentVersion,
+    }] : []);
+    const material = paper.layers.active.getBrushMaterial();
+    expect(material.getShaderSource()).toBe(legacySource);
+    expect(material.isUsingFallbackPipeline()).toBe(true);
+    expect(material.getParameterDefinitions()).toEqual([]);
+    expect(material.getParameterValues()).toEqual({});
+    expect(material.getShaderCompilationDiagnostics()).toEqual([
+      expect.objectContaining({ message: expect.stringContaining(firstImport ? 'incompatible' : 'metadata block marker') }),
+    ]);
+    await nextFrame();
+    expect(pixels(await capture()).some((value, index) => index % 4 === 3 && value > 0)).toBe(true);
+
+    file = paper.exportPaperFile();
+    const restored = decodePaperFile(file);
+    expect(restored.activeLayerId).toBe(original.activeLayerId);
+    expect(restored.layers.map(({ id }) => id)).toEqual([storedLayer.id]);
+    const layer = decodeLayerFile(restored.layers[0].file);
+    expect(layer.pointsData).toEqual(expected.pointsData);
+    expect(layer.strokesData).toEqual(expected.strokesData);
+    expect(layer.timeline).toEqual(expected.timeline);
+    expect(layer.brushMaterial).toMatchObject({
+      shaderApiVersion: currentVersion,
+      shaderSource: legacySource,
+      parameterValues: {},
+    });
   }
 });
 

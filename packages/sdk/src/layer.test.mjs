@@ -1128,7 +1128,8 @@ test.each([13, 14, 15])('v%s 的 Material v4 保留源码与笔画，fallback �
         expect(target._strokePipeline).toBe(mockRenderer.sdfPipeline);
         // Coverage boundary: the mock WASM codec writes zero bytes, so this only proves the
         // file's points and strokes payloads are handed to the decoder instead of being dropped.
-        // Real stroke retention is covered by the real-WASM import tests.
+        // Real stroke retention and re-import after export are covered by the API v13–v15
+        // cases in n1paper-capture.test.mjs, using the built SDK and real WASM.
         expect(decodeStrokes).toHaveBeenCalledTimes(1);
         const decodeCall = decodeStrokes.mock.calls[0];
         expect(decodeCall[4]).toBe(decodedFile.pointsData.byteLength);

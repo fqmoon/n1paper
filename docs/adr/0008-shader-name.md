@@ -80,4 +80,3 @@ Shader 名称是**展示元数据**：它描述“这个效果叫什么、做什
 - [图层侧栏](../../packages/app/src/paper-editor/layer-sidebar.tsx)：标题行、效果区标题与问号帮助的展示位置。
 - [Shader API 指南](../../packages/sdk/src/shader-api.md)：面向 Shader 作者的声明写法与可观察行为。
 - [Shader 参数命名与声明决定](./shader-configurable-parameter-naming.md)：声明语法、诊断与回落约定。
-- [Shader 名称与说明的实施方案](../progress/shader-name-and-description.md)。
