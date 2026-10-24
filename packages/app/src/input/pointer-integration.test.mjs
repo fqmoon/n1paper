@@ -7,7 +7,7 @@ import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import { CanvasInput } from './canvas-input';
 
 const BASE = `@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0., 0., 1., 1.); }`;
-const POINTER = `/* @n1paper params
+const POINTER = `/* @n1paper meta
 n1_animation_pointer bool true
 */
 @fragment fn n1_fragment_main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -113,7 +113,7 @@ test('真实 SDK 非笔画层：App 拦截写入和擦除，保留 Pointer 与 U
   canvas.releasePointerCapture = (id) => { captured.delete(id); };
   let paper; let input;
   try {
-    paper = await N1Paper.create({ canvas, wasmUrl, layers: [{ shaderSource: `/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\n${BASE}` }] });
+    paper = await N1Paper.create({ canvas, wasmUrl, layers: [{ shaderSource: `/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\n${BASE}` }] });
     paper.setViewLinked(false);
     paper.animation.pause();
     let tool = 'draw';

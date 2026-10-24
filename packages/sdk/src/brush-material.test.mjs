@@ -336,7 +336,7 @@ test('编译失败 fallback 不公开默认 shader 参数或隐式颜色控制',
       warnings: [],
     }),
   });
-  await material.setShaderSource('/* @n1paper params\\nn1_param_ink color #123456FF\\n*/\\nbroken');
+  await material.setShaderSource('/* @n1paper meta\\nn1_param_ink color #123456FF\\n*/\\nbroken');
   expect(material.isUsingFallbackPipeline()).toBe(true);
   expect(material.getParameterDefinitions()).toEqual([]);
   expect(material.getParameterValues()).toEqual({});
@@ -350,7 +350,7 @@ test('Shader 元数据缺省接受本层笔画，声明只改变元数据且不�
   expect(material.getParameterDefinitions()).toMatchObject([{ name: 'n1_param_color', type: 'color', description: expect.stringMatching(/\S/) }]);
   expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF' });
 
-  const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime only shader';
+  const declared = '/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\nruntime only shader';
   await material.setShaderSource(declared);
   expect(material.getShaderSource()).toBe(declared);
   expect(material.getShaderMetadata()).toEqual({ acceptStrokes: false });
@@ -367,7 +367,7 @@ test('Shader 元数据缺省接受本层笔画，声明只改变元数据且不�
   expect(events).toEqual([]);
   expect(material.getShaderMetadata()).toEqual({ acceptStrokes: false });
 
-  await material.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool true\n*/\nruntime only shader');
+  await material.setShaderSource('/* @n1paper meta\nn1_layer_accept_strokes bool true\n*/\nruntime only shader');
   expect(material.getShaderMetadata()).toEqual({ acceptStrokes: true });
   expect(events).toEqual([{ type: 'contentchange', source: 'material' }]);
 });
@@ -385,7 +385,7 @@ test('异步准备期间元数据保持已提交值，不可恢复失败不更�
   });
   expect(material.getShaderMetadata()).toEqual(DEFAULT_METADATA);
 
-  const pending = material.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\npending shader');
+  const pending = material.setShaderSource('/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\npending shader');
   await Promise.resolve();
   expect(material.getShaderMetadata()).toEqual(DEFAULT_METADATA);
   releaseCandidate();
@@ -397,7 +397,7 @@ test('异步准备期间元数据保持已提交值，不可恢复失败不更�
     isStrokeActive: () => false,
     prepareShaderSource: async () => { throw new Error('pipeline failed'); },
   });
-  await expect(failing.setShaderSource('/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nrejected shader'))
+  await expect(failing.setShaderSource('/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\nrejected shader'))
     .rejects.toThrow('pipeline failed');
   expect(failing.getShaderSource()).toBe(defaultWgslSource);
   expect(failing.getShaderMetadata()).toEqual(DEFAULT_METADATA);
@@ -414,7 +414,7 @@ test('可恢复编译失败保留源码元数据，声明块自身有诊断时�
       warnings: [],
     }),
   });
-  const source = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nbroken body';
+  const source = '/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\nbroken body';
   await fallback.setShaderSource(source);
   expect(fallback.getShaderSource()).toBe(source);
   expect(fallback.isUsingFallbackPipeline()).toBe(true);
@@ -431,7 +431,7 @@ test('可恢复编译失败保留源码元数据，声明块自身有诊断时�
       return { candidate: null, diagnostics: scan.diagnostics, parameters: scan.parameters, warnings: scan.warnings };
     },
   });
-  const brokenSource = '/* @n1paper params\nn1_layer_accept_strokes bool false\nn1_param_x f32 1\n*/\nbroken body';
+  const brokenSource = '/* @n1paper meta\nn1_layer_accept_strokes bool false\nn1_param_x f32 1\n*/\nbroken body';
   expect(scanShaderParameters(brokenSource).diagnostics).toHaveLength(1);
   await scanned.setShaderSource(brokenSource);
   expect(scanned.getShaderSource()).toBe(brokenSource);
@@ -449,7 +449,7 @@ test('可恢复编译失败仍保留源码声明的名称与说明', async () =>
       warnings: [],
     }),
   });
-  const source = '/* @n1paper params\nn1_layer_accept_strokes bool false\nmeta name="墨水晕染" description="让笔迹边缘柔化"\n*/\nbroken body';
+  const source = '/* @n1paper meta\nn1_layer_accept_strokes bool false\ntitle name="墨水晕染" description="让笔迹边缘柔化"\n*/\nbroken body';
   await fallback.setShaderSource(source);
   expect(fallback.getShaderSource()).toBe(source);
   expect(fallback.isUsingFallbackPipeline()).toBe(true);
@@ -467,7 +467,7 @@ test('可恢复编译失败仍保留源码声明的名称与说明', async () =>
       return { candidate: null, diagnostics: scan.diagnostics, parameters: scan.parameters, warnings: scan.warnings };
     },
   });
-  const brokenSource = '/* @n1paper params\nmeta name="墨水晕染" description="让笔迹边缘柔化"\nn1_param_x f32 1\n*/\nbroken body';
+  const brokenSource = '/* @n1paper meta\ntitle name="墨水晕染" description="让笔迹边缘柔化"\nn1_param_x f32 1\n*/\nbroken body';
   expect(scanShaderParameters(brokenSource).diagnostics).toHaveLength(1);
   await scanned.setShaderSource(brokenSource);
   expect(scanned.getShaderSource()).toBe(brokenSource);
@@ -476,7 +476,7 @@ test('可恢复编译失败仍保留源码声明的名称与说明', async () =>
 
 test('元数据随源码导出与导入，文件不新增独立字段', async () => {
   const sourcePaper = createPaper();
-  const declared = '/* @n1paper params\nn1_layer_accept_strokes bool false\n*/\nruntime shader persisted in PAPER';
+  const declared = '/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\nruntime shader persisted in PAPER';
   await sourcePaper.layers.active.getBrushMaterial().setShaderSource(declared);
 
   const exported = sourcePaper.exportPaperFile();
@@ -500,7 +500,7 @@ test('自定义参数验证类型、范围与规范化，并在定义提交时�
     isStrokeActive: () => false,
     onParameterValuesChange: (values) => changes.push(values),
   });
-  const declaration = '/* @n1paper params\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 -2 min=-100 max=100\nn1_param_enabled bool false\nn1_param_tint color #abcdef80\n*/\nshader';
+  const declaration = '/* @n1paper meta\nn1_param_gain f32 0.25 min=0 max=1\nn1_param_count i32 -2 min=-100 max=100\nn1_param_enabled bool false\nn1_param_tint color #abcdef80\n*/\nshader';
   await material.setShaderSource(declaration);
   expect(material.getParameterDefinitions().map(({ name, type }) => ({ name, type }))).toEqual([
     { name: 'n1_param_gain', type: 'f32' },
@@ -608,7 +608,7 @@ test('删除、成功导入和销毁后使旧 PaperLayer 与 BrushMaterial handl
 test('export/import 持久化 BrushMaterial，且导出不清除当前 runtime 状态', async () => {
   const sourcePaper = createPaper();
   const sourceMaterial = sourcePaper.layers.active.getBrushMaterial();
-  const shader = '/* @n1paper params\nn1_param_ink color #000000FF\n*/\nruntime shader persisted in PAPER';
+  const shader = '/* @n1paper meta\nn1_param_ink color #000000FF\n*/\nruntime shader persisted in PAPER';
   await sourceMaterial.setShaderSource(shader);
   sourceMaterial.setParameter('n1_param_ink', '#12345678');
   const events = [];

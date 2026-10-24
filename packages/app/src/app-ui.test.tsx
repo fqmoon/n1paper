@@ -1230,7 +1230,7 @@ test('applying an unknown Shader parameter shows a diagnostic and a corrected ap
   vi.spyOn(mocks.material, 'isUsingFallbackPipeline').mockImplementation(() => diagnostics.length > 0);
   await renderReadyApp(makeStore());
   vi.mocked(Sidebar).mockClear();
-  const source = '/* @n1paper params\nggg f32 11\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+  const source = '/* @n1paper meta\nggg f32 11\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
   changeEditorDraft(source);
   expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
   mocks.material.setShaderSource.mockImplementationOnce(async () => {
@@ -1309,6 +1309,7 @@ test('shows and dismisses Shader API version warnings for the loaded Paper', asy
   const warning = document.querySelector<HTMLElement>('[data-slot="paper-shader-version-warning"]');
   expect(warning?.textContent).toContain('Layer 0（文件声明 Shader API v1，当前版本 v3）');
   expect(warning?.textContent).toContain('Layer 2（文件声明 Shader API v2，当前版本 v3）');
+  expect(warning?.textContent).toContain('版本不兼容当前 Shader API，已保留源码并使用默认渲染。');
   expect(warning?.textContent).not.toContain('Layer 1');
 
   act(() => warning?.querySelector('button')?.click());

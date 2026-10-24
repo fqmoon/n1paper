@@ -243,11 +243,13 @@ describe('standalone layer file', () => {
         expect(() => decodeLayerFile(file)).toThrow(/Incompatible layer file: brushMaterial\.version 3 is not supported; version 4 is required/);
     });
 
-    test('accepts a legacy Shader API version as decode metadata', () => {
+    // A stale declaration is transport-level metadata on decode: the source is kept for
+    // the caller to fall back on, so it must never fail the whole file.
+    test.each([2, 13, 14, 15])('accepts Shader API v%s as decode metadata', (shaderApiVersion) => {
         const decoded = decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
-            json.brushMaterial.shaderApiVersion = 2;
+            json.brushMaterial.shaderApiVersion = shaderApiVersion;
         }));
-        expect(decoded.brushMaterial.shaderApiVersion).toBe(2);
+        expect(decoded.brushMaterial.shaderApiVersion).toBe(shaderApiVersion);
     });
 
     test.each([
@@ -289,11 +291,11 @@ describe('standalone layer file', () => {
             .toThrow(/Incompatible layer file: brushMaterial\.version/);
     });
 
-    test('rejects a legacy Shader API version on encode', () => {
+    test.each([2, 13, 15])('rejects a non-current Shader API version v%s on encode', (shaderApiVersion) => {
         expect(() => encodeLayerFile({
             view,
             timeline,
-            brushMaterial: { ...material, shaderApiVersion: 2 },
+            brushMaterial: { ...material, shaderApiVersion },
             pointsData: points,
             strokesData: strokes,
         })).toThrow(/Incompatible layer file/);

@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v15）
+# Shader 编写指南（API v16）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -72,7 +72,7 @@ return source + previous * (1.0 - source_alpha);
 下面是一个完整示例：在文稿原点绘制半径为 0.05 world unit 的圆盘，使用自定义颜色参数，并对边缘做约 1px 的 AA。
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
 n1_param_color color #000000FF
 */
 
@@ -111,7 +111,7 @@ let visible = n1_stroke_created_at(stroke) <= timeline
 下面的完整示例绘制单点圆盘及连接相邻 Point 的变宽圆头线段。可修改半径或 coverage 公式来改变笔画外观。它仅使用公开 API，逐段遍历，适合学习与少量笔画；大量笔画时每个像素都遍历全部线段会比较慢。
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
 n1_param_color color #000000FF
 */
 
@@ -249,10 +249,10 @@ HOVER 的精确语义：
 
 默认快照为 `(0, 0, UNKNOWN, 0, 0)`。输入被清除时，`buttons` 与 `flags` 归零，而最后一次的 `position` 与 `pointer_type` 会被保留；因此不能把“坐标看起来有效”当作“指针仍然存在”，应依据 `flags` / `buttons` 判断当前状态。画布渲染尺寸变化后，静止指针的坐标会按新尺寸重新换算，无需新的输入事件即可保持对齐。
 
-Pointer 只在声明依赖后驱动重绘。在参数块中声明内建依赖：
+Pointer 只在声明依赖后驱动重绘。在元数据块中声明内建依赖：
 
 ```text
-/* @n1paper params
+/* @n1paper meta
 n1_animation_pointer bool true
 */
 ```
@@ -263,15 +263,15 @@ Pointer 更新合并到普通渲染帧：一帧使用最新快照，同一帧内
 
 ## 编写动画
 
-持续变化的效果需要在 Shader 源码中声明持续动画；仅调用时间函数不会自动刷新画面。参数块可以放在源码任意位置，例如放在入口函数之前：
+持续变化的效果需要在 Shader 源码中声明持续动画；仅调用时间函数不会自动刷新画面。元数据块可以放在源码任意位置，例如放在入口函数之前：
 
 ```text
-/* @n1paper params
+/* @n1paper meta
 n1_animation_continuous bool true
 */
 ```
 
-每份源码最多一个参数块，首行去除两端空白后必须精确为 `/* @n1paper params`，由 `*/` 结束。块内允许缩进、多空格、Tab、空行及 `//` 独立或行尾注释，不支持嵌套块注释。每个参数必须在同一行完整声明：
+每份源码最多一个元数据块，首行去除两端空白后必须精确为 `/* @n1paper meta`，由 `*/` 结束。元数据块统一承载效果名称与说明、内建声明和自定义参数。旧的 `/* @n1paper params` 标记会报错，其中的声明不会生效。块内允许缩进、多空格、Tab、空行及 `//` 独立或行尾注释，不支持嵌套块注释。每个参数必须在同一行完整声明：
 
 ```text
 <name> <type> <default> [key=value ...] [// inline comment]
@@ -287,10 +287,10 @@ n1_animation_continuous bool true
 
 ### 自定义参数
 
-在参数块中声明 `n1_param_*` 参数，可让用户在画笔面板中调整数值、开关或颜色。每行指定参数名称、类型和默认值。数值参数必须指定 `min` 和 `max`，`control` 可选：
+在元数据块中声明 `n1_param_*` 参数，可让用户在画笔面板中调整数值、开关或颜色。每行指定参数名称、类型和默认值。数值参数必须指定 `min` 和 `max`，`control` 可选：
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
     n1_param_ink color #000000FF control=color_picker
     n1_param_opacity f32 0.8 min=0 max=1 control=number
     n1_param_count i32 8 min=1 max=64
@@ -329,7 +329,7 @@ n1_param_ink color #000000FF label="墨水颜色" description="叠加到笔迹�
 下面的完整示例使用图层颜色覆盖一层轻微的呼吸效果：
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
 n1_animation_continuous bool true
 n1_param_color color #000000FF
 */
@@ -354,32 +354,32 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 Shader 可以用一行元数据声明自己的显示名称和一行说明。界面在图层侧栏显示名称，并通过问号帮助呈现说明；这行只描述效果本身，不参与渲染、笔画判定、参数校验或模板识别。
 
-写法是在参数块内新增一行 `meta`：
+写法是在元数据块内新增一行 `title`。旧的 `meta name="..." description="..."` 行会收到参数声明格式错误或未知参数名的诊断并整块回落，不做兼容。
 
 ```wgsl
-/* @n1paper params
-meta name="墨水晕染" description="让笔迹边缘柔化，并保留纸面纹理。"
+/* @n1paper meta
+title name="墨水晕染" description="让笔迹边缘柔化，并保留纸面纹理。"
 n1_param_ink color #000000FF
 */
 ```
 
 - `name` 与 `description` 都是可选属性，顺序不限；可以只写其中一个，也可以两者都写。只有 `description`、没有 `name` 是合法的：界面不显示名称，也不显示附加行，效果区与两者都未声明时一致。
-- 裸 `meta` 行（两个属性都不写）是合法的空操作，不改变任何显示，但它仍然占用下面的一行限额。
-- 同一参数块内至多一行 `meta` 行；出现第二行 `meta` 行会报错（duplicate meta line），无论其中是否带属性、取值是否为空。
-- `name` 只在 `meta` 行上有效。参数行上的 `name=` 不是合法属性，会报未知参数属性，不会被忽略；参数行上的 `description` 保持原义，只描述单个控件。
+- 裸 `title` 行（两个属性都不写）是合法的空操作，不改变任何显示，但它仍然占用下面的一行限额。
+- 同一元数据块内至多一行 `title` 行；出现第二行 `title` 行会报错（duplicate title line），无论其中是否带属性、取值是否为空。
+- `name` 只在 `title` 行上有效。参数行上的 `name=` 不是合法属性，会报未知参数属性，不会被忽略；参数行上的 `description` 保持原义，只描述单个控件。
 - 取值是单行文本：去掉首尾空白，不支持转义和多行，不能包含双引号、`/*` 或 `*/`。去掉首尾空白后为空视为未声明。
 - 声明属于展示元数据，不生成 WGSL 读取函数，不占参数名额，不进入参数值，也不改变渲染结果、动画调度或 Shader API 版本。
-- `meta` 行上的错误按元数据行报告，带行号并指明是 `meta` 行，例如未闭合引号、闭引号后有多余文本、属性重复或未知属性；`meta` 后紧跟 `=`（如 `meta=1`）同样按 `meta` 行错误报告。
-- 参数块内出现任何诊断时，整份声明回落到默认值，名称和说明一起消失，界面不再显示附加的名称与问号行；可恢复的 WGSL 编译失败保留已声明的名称和说明。
+- `title` 行上的错误按元数据行报告，带行号并指明是 `title` 行，例如未闭合引号、闭引号后有多余文本、属性重复或未知属性；`title` 后紧跟 `=`（如 `title=1`、`title = 1`）同样按 `title` 行错误报告。
+- 元数据块内出现任何诊断时，整份声明回落到默认值，名称和说明一起消失，界面不再显示附加的名称与问号行；可恢复的 WGSL 编译失败保留已声明的名称和说明。
 
 效果区标题始终是固定的「渲染效果」；名称与说明只出现在其下方的附加行，且仅当声明了名称时才出现：有名称时显示名称，若同时有说明则再带一个问号帮助；只有说明、没有名称时该行不出现，界面保持原样。
 
 ## 声明是否使用本层笔画
 
-Shader 可以在参数块中声明当前效果是否使用本层笔画，让书写界面知道该图层是否适合作为书写目标：
+Shader 可以在元数据块中声明当前效果是否使用本层笔画，让书写界面知道该图层是否适合作为书写目标：
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
 n1_layer_accept_strokes bool false
 */
 ```
@@ -388,12 +388,12 @@ n1_layer_accept_strokes bool false
 
 这条声明只是描述当前效果的元数据，不改变 Shader 的绘制结果：同一份源码加不加声明，渲染完全相同。它也不会删除或修改该图层已有的笔画，图层的顺序、启用状态、参数和 Shader 编辑都不受影响。
 
-声明只接受 `bool true` 或 `bool false`，不接受 `control`、`min`、`max` 等属性。它不生成同名读取函数，也不占用自定义参数名额。参数块仍然只有一份，需要和其他声明写在同一个块里；重复声明、缺失默认值、非法类型或属性按普通参数诊断规则报告行号和原因。
+声明只接受 `bool true` 或 `bool false`，不接受 `control`、`min`、`max` 等属性。它不生成同名读取函数，也不占用自定义参数名额。元数据块仍然只有一份，需要和其他声明写在同一个块里；重复声明、缺失默认值、非法类型或属性按普通参数诊断规则报告行号和原因。
 
 下面的完整示例绘制一层固定纸张底色，不读取任何笔画数据，因此声明 `false`：
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
 n1_layer_accept_strokes bool false
 */
 
@@ -457,10 +457,10 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 
 `n1_animation_rate()` 返回配置的 FPS，不是实测帧率；不限帧率时为 `-1.0`，暂停或 FPS 为 0 时为 `0.0`。为 0 时应直接绘制稳定外观。过渡按真实时间计时，暂停或页面隐藏不会冻结它；恢复后可能已经结束，调整动画时间也不会改变过渡进度。
 
-以下完整示例在切层后用 0.3 秒改变全屏颜色的透明度，同时保留 previous color。修改参数块中的时长即可调整过渡速度；用于笔画时，将 `opacity` 乘入笔画 coverage 对应的 alpha。
+以下完整示例在切层后用 0.3 秒改变全屏颜色的透明度，同时保留 previous color。修改元数据块中的时长即可调整过渡速度；用于笔画时，将 `opacity` 乘入笔画 coverage 对应的 alpha。
 
 ```wgsl
-/* @n1paper params
+/* @n1paper meta
 n1_animation_layer_switch_time f32 0.3
 n1_param_color color #000000FF
 */

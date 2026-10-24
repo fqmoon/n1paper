@@ -5,7 +5,7 @@
 
 ## 状态
 
-已接受。名称的声明位置由 Shader 参数块承载；本记录约束它是什么、不是什么，以及它在界面上出现的边界。
+已接受。名称的声明位置由 Shader 元数据块承载；本记录约束它是什么、不是什么，以及它在界面上出现的边界。自 Shader API v16 起，块标记由 `/* @n1paper params` 改为 `/* @n1paper meta`，名称行关键字由 `meta` 改为 `title`，声明语法不向后兼容。
 
 ## 背景与决定
 
@@ -31,15 +31,15 @@ Shader 名称是**展示元数据**：它描述“这个效果叫什么、做什
 
 ## 声明位置与语义约束
 
-- 声明写在 Shader 唯一的 `/* @n1paper params` 块内，作为一行元数据，与参数声明同块但不同类；不新开第二个块，也不使用第二套字符串规则。
-- 元数据行的关键字是 `meta`，写作 `meta name="..." description="..."`。`name` 与 `description` 都是可选属性，顺序不限；同一参数块内至多一行 `meta` 行，同一行内每个属性至多出现一次。裸 `meta` 行、或取值去首尾空白后为空的 `meta` 行（例如 `meta name="   "`）同样计入这一行数限制；任何第二行 `meta` 行（不论是否带属性、值是否为空）都是错误（duplicate meta line），整块回落。
-- `name` 只在 `meta` 行上有效；参数行上的 `name=` 不是合法属性，仍按未知参数属性报错，不得静默忽略。参数行上的 `description` 保持既有含义，只描述单个控件。
-- `meta` 行上的错误按元数据行错误报告：诊断带行号并指明问题出在 `meta` 行，不与参数格式错误混为一谈。
-- 单行文本，不支持转义和多行；取值去首尾空白后为空视为未声明。只有 `description`、没有 `name` 是合法的；既无 `name` 也无 `description` 的裸 `meta` 行也是合法的空操作，不改变任何展示，但它仍占用上面的一行 `meta` 行限额。
-- `meta` 行上的词法错误（例如 `meta description="unclosed` 未闭合引号、闭引号后多余文本）按 `meta` 行错误报告：诊断带行号并指明是 `meta` 行，不落回参数格式错误。`meta` 关键字后紧跟 `=` 的行（例如 `meta=1`、`meta="x"`、`meta = 1`）同样视为格式错误的 `meta` 行，按 `meta` 行错误报告，而不是参数错误；只有首个 token 恰好是 `meta` 的行才走元数据行分流，`metadata`、`meta_x`、`n1_param_meta` 等名字不受影响。
-- 声明的合法性沿用参数块的诊断机制：块内出现任何诊断时，整份源数据回落，名称与说明一起消失，界面回到通用文案，不保留半份声明。
+- 声明写在 Shader 唯一的 `/* @n1paper meta` 元数据块内，作为 `title` 行，与参数声明同块但不同类；元数据块统一承载展示信息、内建声明和自定义参数，不新开第二个块，也不使用第二套字符串规则。
+- 元数据行的关键字是 `title`，写作 `title name="..." description="..."`。`name` 与 `description` 都是可选属性，顺序不限；同一元数据块内至多一行 `title` 行，同一行内每个属性至多出现一次。裸 `title` 行、或取值去首尾空白后为空的 `title` 行（例如 `title name="   "`）同样计入这一行数限制；任何第二行 `title` 行（不论是否带属性、值是否为空）都是错误（duplicate title line），整块回落。
+- `name` 只在 `title` 行上有效；参数行上的 `name=` 不是合法属性，仍按未知参数属性报错，不得静默忽略。参数行上的 `description` 保持既有含义，只描述单个控件。
+- `title` 行上的错误按元数据行错误报告：诊断带行号并指明问题出在 `title` 行，不与参数格式错误混为一谈。
+- 单行文本，不支持转义和多行；取值去首尾空白后为空视为未声明。只有 `description`、没有 `name` 是合法的；既无 `name` 也无 `description` 的裸 `title` 行也是合法的空操作，不改变任何展示，但它仍占用上面的一行 `title` 行限额。
+- `title` 行上的词法错误（例如 `title description="unclosed` 未闭合引号、闭引号后多余文本）按 `title` 行错误报告：诊断带行号并指明是 `title` 行，不落回参数格式错误。`title` 关键字后紧跟 `=` 的行（例如 `title=1`、`title="x"`、`title = 1`）同样视为格式错误的 `title` 行，按 `title` 行错误报告，而不是参数错误；只有首个 token 恰好是 `title` 的行才走元数据行分流，`metadata`、`title_x`、`n1_param_title` 等名字不受影响。
+- 声明的合法性沿用元数据块的诊断机制：块内出现任何诊断时，整份源数据回落，名称与说明一起消失，界面回到通用文案，不保留半份声明。
 - 可恢复的 WGSL 编译失败不抹掉已声明的元数据：名称描述的是被应用的声明本身，而不是回落的默认渲染；此时参数控件仍然为空。
-- Shader API 版本保持不变。旧版本 SDK 读到该行会报声明格式错误并回落，这是有意的兼容行为——展示元数据不值得为它引入新的 API 版本分支。
+- API v16 将块标记由 `/* @n1paper params` 改为 `/* @n1paper meta`，同时把名称行关键字由 `meta` 改为 `title`。当前兼容范围仅包含 v16：旧块标记报错且其中的声明不生效，新块中的旧 `meta` 行进入普通参数校验并报错。声明旧 Shader API 的文件仍可导入，保留源码与笔画，报告版本诊断并使用默认 Shader；不编译旧源码，也不按当前协议恢复其参数值。版本兼容判断、SDK 导入结果和 App 版本提示机制继续保留，供以后扩展兼容范围。
 
 ## 展示规则
 
@@ -71,13 +71,13 @@ Shader 名称是**展示元数据**：它描述“这个效果叫什么、做什
 - 把 Shader 名称当作图层、Material 或模板的标识，用它做查找、去重或唯一约束。
 - 把名称做成独立持久化字段、独立设置项或参数面板里的一个条目。
 - 为名称引入语言选择、翻译、多行说明或富文本。
-- 为这项展示元数据升 Shader API 版本或改动文件格式。
+- 为展示元数据单独引入版本分支或兼容层。
 
 ## 依据与关联
 
-- [Shader 声明扫描与元数据](../../packages/sdk/src/shader-abi.ts)：参数块解析、`ShaderMetadata` 与诊断回落。
+- [Shader 声明扫描与元数据](../../packages/sdk/src/shader-abi.ts)：元数据块解析、`ShaderMetadata` 与诊断回落。
 - [Material 的元数据提交](../../packages/sdk/src/brush-material.ts)：源码提交时重建元数据，编译失败时只清空公开定义与参数值。
 - [图层侧栏](../../packages/app/src/paper-editor/layer-sidebar.tsx)：标题行、效果区标题与问号帮助的展示位置。
 - [Shader API 指南](../../packages/sdk/src/shader-api.md)：面向 Shader 作者的声明写法与可观察行为。
-- [Shader 参数命名与声明决定](./shader-configurable-parameter-naming.md)：参数块的既有语法、诊断与回落约定。
+- [Shader 参数命名与声明决定](./shader-configurable-parameter-naming.md)：声明语法、诊断与回落约定。
 - [Shader 名称与说明的实施方案](../progress/shader-name-and-description.md)。

@@ -3,16 +3,12 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 15 as const;
-/** Oldest public Shader API version whose source still composes against the current runtime. */
-export const COMPATIBLE_SHADER_API_VERSION = 13 as const;
+export const SHADER_API_VERSION = 16 as const;
+/** Oldest Shader API version whose source composes against the current runtime. */
+export const COMPATIBLE_SHADER_API_VERSION = 16 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
 
-/**
- * True when source declared for this version composes against the current Shader runtime.
- * Every version from the oldest compatible one up to the current one stays supported, so
- * adding new declarations never strands sources written for an earlier compatible version.
- */
+/** Versions in this declared compatibility range share the current runtime and parameter schema. */
 export function isCompatibleShaderApiVersion(shaderApiVersion: number): boolean {
     return Number.isInteger(shaderApiVersion)
         && shaderApiVersion >= COMPATIBLE_SHADER_API_VERSION
@@ -107,14 +103,14 @@ function moduleDeclarationNames(source: string): Set<string> {
 const LABEL_TEXT = /^[\p{L} _-]+$/u;
 /** Parameter attributes whose value is one double-quoted, single-line string without escapes. */
 const QUOTED_ATTRIBUTES = new Set(['label', 'description']);
-/** Metadata attributes on a `meta` line; `name` is only valid here, never on a parameter line. */
-const META_ATTRIBUTES = new Set(['name', 'description']);
+/** Metadata attributes on a `title` line; `name` is only valid here, never on a parameter line. */
+const TITLE_ATTRIBUTES = new Set(['name', 'description']);
 /**
- * A `meta` metadata line: the keyword must be followed by whitespace, a comment, the end of the line,
- * or `=`. The last form (`meta=1`) is a malformed meta line, not a parameter, so it must be routed
- * to the meta-line diagnostics instead of the parameter tokenizer.
+ * A `title` metadata line: the keyword must be followed by whitespace, a comment, the end of the line,
+ * or `=`. The last form (`title=1`) is a malformed title line, not a parameter, so it must be routed
+ * to the title-line diagnostics instead of the parameter tokenizer.
  */
-const META_LINE = /^meta(?=\s|$|\/\/|=)/;
+const TITLE_LINE = /^title(?=\s|$|\/\/|=)/;
 const ATTRIBUTE_KEY = /^[A-Za-z][A-Za-z0-9_]*=/;
 
 type QuotedValueFailure = 'expected' | 'unclosed' | 'trailing';
@@ -129,9 +125,9 @@ function quotedValueEnd(text: string, valueStart: number): { end: number } | { f
     return { end: after };
 }
 
-/** Diagnostic text for a malformed quoted attribute; metadata attributes name themselves as meta. */
-function quotedAttributeError(attribute: string, failure: QuotedValueFailure, meta: boolean): string {
-    const subject = meta ? `meta attribute "${attribute}"` : attribute;
+/** Diagnostic text for a malformed quoted attribute; title attributes name their declaration. */
+function quotedAttributeError(attribute: string, failure: QuotedValueFailure, title: boolean): string {
+    const subject = title ? `title attribute "${attribute}"` : attribute;
     if (failure === 'expected') return `Invalid ${subject}; expected a double-quoted string.`;
     if (failure === 'unclosed') return `Invalid ${subject}; the double quote is not closed.`;
     return `Invalid ${subject}; unexpected text after the closing quote.`;
@@ -160,17 +156,17 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
     return { tokens };
 }
 
-/** Splits one `meta` metadata line whose `meta` keyword has already been consumed. */
-function tokenizeMetaDeclaration(text: string): { entries: readonly { attribute: string; value: string }[] } | { error: string } {
+/** Splits one `title` metadata line whose `title` keyword has already been consumed. */
+function tokenizeTitleDeclaration(text: string): { entries: readonly { attribute: string; value: string }[] } | { error: string } {
     const entries: { attribute: string; value: string }[] = [];
     let index = 0;
     while (index < text.length) {
         while (index < text.length && /\s/.test(text[index])) index++;
         if (index >= text.length || text.startsWith('//', index)) break;
         const quotedKey = ATTRIBUTE_KEY.exec(text.slice(index));
-        if (quotedKey === null || !META_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
-            if (quotedKey === null) return { error: 'Invalid meta line; expected meta name="..." description="...".' };
-            return { error: `Invalid or unknown meta attribute "${quotedKey[0].slice(0, -1)}".` };
+        if (quotedKey === null || !TITLE_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
+            if (quotedKey === null) return { error: 'Invalid title line; expected title name="..." description="...".' };
+            return { error: `Invalid or unknown title attribute "${quotedKey[0].slice(0, -1)}".` };
         }
         const attribute = quotedKey[0].slice(0, -1);
         const valueStart = index + quotedKey[0].length;
@@ -192,7 +188,7 @@ function declaredText<K extends string>(attributes: ReadonlyMap<string, string>,
     return declared;
 }
 
-/** Reads API v15 declarations without creating GPU resources or parameter instances. */
+/** Reads API v16 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
     let acceptStrokes = DEFAULT_SHADER_METADATA.acceptStrokes;
@@ -202,28 +198,28 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     const seen = new Set<string>();
     const reserved = moduleDeclarationNames(RUNTIME_PRELUDE);
     const userNames = moduleDeclarationNames(source);
-    let metaSeen = false;
-    const metaAttributes = new Map<string, string>();
+    let titleSeen = false;
+    const titleAttributes = new Map<string, string>();
 
-    const parseMetaLine = (text: string, line: number) => {
-        if (metaSeen) { report(line, 'Duplicate meta line; only one meta line is allowed per parameter block.'); return; }
-        metaSeen = true;
-        const tokenized = tokenizeMetaDeclaration(text);
+    const parseTitleLine = (text: string, line: number) => {
+        if (titleSeen) { report(line, 'Duplicate title line; only one title line is allowed per metadata block.'); return; }
+        titleSeen = true;
+        const tokenized = tokenizeTitleDeclaration(text);
         if ('error' in tokenized) { report(line, tokenized.error); return; }
         const attributes = new Map<string, string>();
         for (const { attribute, value } of tokenized.entries) {
-            if (attributes.has(attribute)) { report(line, `Duplicate meta attribute "${attribute}".`); return; }
+            if (attributes.has(attribute)) { report(line, `Duplicate title attribute "${attribute}".`); return; }
             attributes.set(attribute, value);
         }
         for (const [attribute, value] of attributes) {
-            if (value !== '') metaAttributes.set(attribute, value);
+            if (value !== '') titleAttributes.set(attribute, value);
         }
     };
 
     const parseLine = (text: string, line: number) => {
         const trimmed = text.trimStart();
-        const metaKeyword = META_LINE.exec(trimmed);
-        if (metaKeyword !== null) { parseMetaLine(trimmed.slice(metaKeyword[0].length), line); return; }
+        const titleKeyword = TITLE_LINE.exec(trimmed);
+        if (titleKeyword !== null) { parseTitleLine(trimmed.slice(titleKeyword[0].length), line); return; }
         const tokenized = tokenizeParameterDeclaration(text);
         if ('error' in tokenized) { report(line, tokenized.error); return; }
         const [name, type, value, ...tokens] = tokenized.tokens;
@@ -323,30 +319,30 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         if (source.startsWith('//', index)) {
             const end = source.indexOf('\n', index);
             const comment = source.slice(index, end < 0 ? source.length : end);
-            if (/^\/\/\s*@n1paper\b/.test(comment)) report(line, 'Obsolete or invalid @n1paper directive; use /* @n1paper params.');
+            if (/^\/\/\s*@n1paper\b/.test(comment)) report(line, 'Obsolete or invalid @n1paper directive; use /* @n1paper meta.');
             index = end < 0 ? source.length : end;
         } else if (source.startsWith('/*', index)) {
             const start = index;
             const startLine = line;
             const firstLineEnd = source.indexOf('\n', start);
             const firstLine = source.slice(start, firstLineEnd < 0 ? source.length : firstLineEnd).trim();
-            const isParams = firstLine === '/* @n1paper params';
-            if (!isParams && /^\/\*\s*@n1paper\b/.test(firstLine)) report(startLine, 'Invalid @n1paper parameter block marker.');
-            if (isParams && hasBlock) report(startLine, 'Duplicate @n1paper parameter block; only one block is allowed.');
-            if (isParams) hasBlock = true;
+            const isMetadata = firstLine === '/* @n1paper meta';
+            if (!isMetadata && /^\/\*\s*@n1paper\b/.test(firstLine)) report(startLine, 'Invalid @n1paper metadata block marker; use /* @n1paper meta.');
+            if (isMetadata && hasBlock) report(startLine, 'Duplicate @n1paper metadata block; only one block is allowed.');
+            if (isMetadata) hasBlock = true;
             let depth = 1;
             let nested = false;
             index += 2;
             while (index < source.length && depth > 0) {
                 if (source.startsWith('/*', index)) {
                     depth++;
-                    if (isParams) { report(line, 'Nested block comments in parameter blocks are not supported.'); nested = true; }
+                    if (isMetadata) { report(line, 'Nested block comments in metadata blocks are not supported.'); nested = true; }
                     index += 2;
                 } else if (source.startsWith('*/', index)) { depth--; index += 2; }
                 else { if (source[index] === '\n') line++; index++; }
             }
-            if (isParams && depth > 0) report(startLine, 'Unclosed @n1paper parameter block.');
-            if (isParams && depth === 0 && !nested) {
+            if (isMetadata && depth > 0) report(startLine, 'Unclosed @n1paper metadata block.');
+            if (isMetadata && depth === 0 && !nested) {
                 const body = source.slice(firstLineEnd + 1, index - 2);
                 body.split('\n').forEach((text, offset) => parseLine(text, startLine + offset + 1));
             }
@@ -360,7 +356,7 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     return {
         parameters: Object.freeze(parameters),
         metadata: diagnostics.length === 0
-            ? Object.freeze({ acceptStrokes, ...declaredText(metaAttributes, ['name', 'description'] as const) })
+            ? Object.freeze({ acceptStrokes, ...declaredText(titleAttributes, ['name', 'description'] as const) })
             : DEFAULT_SHADER_METADATA,
         definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
         diagnostics: Object.freeze(diagnostics.map(diagnostic => Object.freeze(diagnostic))),

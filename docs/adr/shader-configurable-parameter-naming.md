@@ -11,6 +11,12 @@ Shader Editor 支持调整界面不透明度和按住查看画布，目的是在
 
 下文按 API 版本保留历史决策；其中 v12 的画笔面板与 Editor 入口描述不再代表当前 App 布局。
 
+## API v16 更新：统一元数据块与版本兼容策略
+
+声明统一位于单个 `/* @n1paper meta` 元数据块中，以 `*/` 结束，承载效果名称与说明、内建声明和自定义参数。块内的名称行由 `meta` 改为 `title`。旧的 `/* @n1paper params` 块标记不再接受，报告标记错误，其中的声明不生效；新块中的旧 `meta` 行按普通参数校验报错。参数声明格式、类型、读取方式和参数值语义保持不变。
+
+当前兼容范围仅包含 Shader API v16，原先对 v13 至 v15 源码的兼容编译行为结束；版本兼容判断、导入结果与 App 版本诊断链路继续保留，供以后扩展兼容范围。Material v4 中声明不兼容 Shader API 的 Layer 仍允许导入，保留源码与笔画，报告版本差异并使用默认 Shader，不编译旧源码，也不按当前协议恢复其参数值。Paper 不因某个 Layer 的 Shader API 不兼容而拒绝加载。当前版本声明或 WGSL 的可恢复错误仍沿用诊断和默认渲染语义。本节取代下文历史版本的块标记与 Shader API 兼容政策，Material、容器及笔画数据的格式校验边界保持不变。
+
 ## API v12 更新：参数运行时与持久化
 
 v12 将 v11 预留的自定义声明接入实际渲染和 App 参数面板，Material 升为 v4。为避免固定 Layer Color 与通用参数形成两套状态，颜色与数值、开关统一由 Shader 声明；源码是参数定义和默认值的唯一来源，Layer 拥有的 Material 保存当前值。本节取代 v11 中“不实现 Panel、GPU 访问器或 Uniform、参数值持久化、Toolbar 接入”及“Material v3”的阶段性范围；v11 声明语法、严格校验和内建动画配置继续沿用。旧 Layer Color 不迁移，Editor 不引入独立参数草稿模型。
@@ -67,7 +73,7 @@ Pipeline key runtime revision 升为 10；Material v3、Layer/Paper 格式和动
 
 Material 持有实际生效 Pipeline 的不可变解析配置。异步编译期间不改变当前配置；候选提交后配置与 Pipeline 一起切换。可恢复失败时保留用户源码、错误和 Warning，但有效配置来自默认 Shader。CPU 调度直接读取配置，GPU 通过每 Layer 现有 stage Uniform 读取相同值。
 
-参数块内的 `meta` 元数据行不属于可配置参数，它承载的 Shader 名称与说明是展示元数据，其声明语义、诊断与展示边界见 [Shader 名称是源码自带的展示元数据](./0008-shader-name.md)。
+元数据块内的 `title` 行（API v16 前称为 `meta`）不属于可配置参数，它承载的 Shader 名称与说明是展示元数据，其声明语义、诊断与展示边界见 [Shader 名称是源码自带的展示元数据](./0008-shader-name.md)。
 
 ## 原因
 

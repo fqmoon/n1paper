@@ -1225,6 +1225,29 @@ test('N1Paper 导入结果及 Shader 版本 warning 是深度不可变的', asyn
   expect(Object.isFrozen(result.shaderVersionWarnings[0])).toBe(true);
 });
 
+test('N1Paper 导入包含旧 Shader API Layer 的 Paper 正常加载并逐层汇总 warning', async () => {
+  const paper = importEditor();
+  runtime.layerImportWarnings = [
+    { fileShaderApiVersion: 13, materialShaderApiVersion: SHADER_API_VERSION },
+    null,
+    { fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
+  ];
+
+  const result = await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'middle', file: layerFile(1) },
+    { id: 'top', file: layerFile(2) },
+  ] }));
+
+  // A stale Shader API warns; it never turns the Paper import into a failure.
+  expect(paper._layerManager.layers).toHaveLength(3);
+  expect(result.shaderVersionWarnings).toEqual([
+    { layerId: 'bottom', fileShaderApiVersion: 13, materialShaderApiVersion: SHADER_API_VERSION },
+    { layerId: 'top', fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
+  ]);
+  expect(runtime.layerImportCalls).toBe(3);
+});
+
 test('N1Paper 导入后汇总使用 fallback pipeline 的 Layer', async () => {
   const paper = importEditor();
   runtime.fallbackLayerImportCalls = [1, 3];

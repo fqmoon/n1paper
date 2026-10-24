@@ -654,8 +654,8 @@ test('真实 SDK 为菜单卡片生成静态图像，关闭释放并重新打开
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
   const create = vi.spyOn(N1Paper, 'create');
   const previewTemplates: ShaderTemplate[] = [
-    { ...templates[0], shaderApiVersion: 8, shaderSource: '/* @n1paper params\nn1_param_color color #FF0000FF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_color(); }' },
-    { ...templates[1], shaderApiVersion: 8, shaderSource: '/* @n1paper params\nn1_param_tint color #0000FFFF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_tint(); }' },
+    { ...templates[0], shaderApiVersion: 8, shaderSource: '/* @n1paper meta\nn1_param_color color #FF0000FF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_color(); }' },
+    { ...templates[1], shaderApiVersion: 8, shaderSource: '/* @n1paper meta\nn1_param_tint color #0000FFFF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_param_tint(); }' },
     { ...templates[0], uuid: 'strokes', name: '笔迹', shaderApiVersion: 8, shaderSource: DEFAULT_WGSL_SOURCE },
   ];
   const container = document.createElement('div');
@@ -798,7 +798,7 @@ test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 ca
   const { N1Paper } = await import('n1paper');
   const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
   const create = vi.spyOn(N1Paper, 'create');
-  const shader = `/* @n1paper params
+  const shader = `/* @n1paper meta
 n1_animation_continuous bool true
 */
 @fragment fn n1_fragment_main() -> @location(0) vec4f {

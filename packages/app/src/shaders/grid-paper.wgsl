@@ -2,8 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 // Graph paper: fixed two-level or zoom-adaptive grids with screen-space line widths.
-/* @n1paper params
-meta name="网格纸" description="绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。"
+/* @n1paper meta
+title name="网格纸" description="绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。"
 n1_layer_accept_strokes bool false
 n1_param_color color #6B859E18 control=color_picker label="颜色" description="设置网格线的颜色与不透明度。"
 n1_param_subdivisions i32 10 min=1 max=20 control=number label="细分数" description="设置每个大格的细分数；开启无级后，也决定相邻网格层级的间距比例。"

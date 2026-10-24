@@ -430,7 +430,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
             data-slot="paper-shader-version-warning" tone="warning" dismissAriaLabel="关闭 Shader 版本警告"
             onDismiss={() => setShaderVersionWarningVisible(false)}
           >
-            此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不一致，已按当前版本尝试加载。
+            此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不兼容当前 Shader API，已保留源码并使用默认渲染。
           </Notice>}
           {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && <Notice
             data-slot="paper-shader-fallback-warning" tone="warning" dismissAriaLabel="关闭 Shader 警告"

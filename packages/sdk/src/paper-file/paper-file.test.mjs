@@ -88,6 +88,18 @@ describe('PAPER root file', () => {
         expect(() => decodePaperFile(paper)).toThrow(/Invalid PAPER layer 1: Incompatible layer file: brushMaterial\.version 3/);
     });
 
+    // A stale Shader API is compatibility metadata, not an unsupported file format: the whole
+    // PAPER stays decodable so the caller can import it and fall back per Layer.
+    test.each([2, 13, 15])('keeps a nested Shader API v%s layer decodable', (shaderApiVersion) => {
+        const legacyLayer = rewriteDescriptor(emptyLayer(2), (json) => {
+            json.brushMaterial.shaderApiVersion = shaderApiVersion;
+        });
+        const decoded = decodePaperFile(encodePaperFile({ layers: layers(emptyLayer(1), legacyLayer) }));
+
+        expect(decoded.layers).toHaveLength(2);
+        expect(decodeLayerFile(decoded.layers[1].file).brushMaterial.shaderApiVersion).toBe(shaderApiVersion);
+    });
+
     test('round-trips stable IDs, enabled state, active layer, and physical payload order', () => {
         const first = emptyLayer(1);
         const second = emptyLayer(2);
