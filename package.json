@@ -5,7 +5,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "npm run build:debug --workspace=n1paper && npm run dev --workspace=n1paper-app",
+        "dev": "node scripts/dev.mjs",
         "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-app",
         "pretest": "npm run build:debug --workspace=n1paper",
         "test": "vitest run"

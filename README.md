@@ -54,9 +54,10 @@
 # 项目编译
 
 - `npm run dev` 运行开发服务器
-  - 推荐从仓库根目录执行；该命令会先构建 SDK debug 产物，再启动 App dev。
-  - `packages/app` 不能直接独立执行 `npm run dev`。如需直接执行，必须先确保 `packages/sdk/dist` 已存在且是最新的；App 不直接解析 SDK source。
-  - SDK 修改后，已运行的 App dev 不会自动重编译 SDK。需要手动执行 `npm run build:debug --workspace=n1paper`，再启动或刷新 App dev。
+  - 推荐从仓库根目录执行；该命令会先构建 SDK debug 产物，再启动 App dev，并持续监听 SDK 构建输入的变化。
+  - SDK 源码、Shader 文档、WASM 源码与头文件、构建脚本及配置变更后，会防抖执行完整的 SDK debug 构建；构建串行运行，构建期间发生的新变化会继续触发重建。后续构建失败时会输出错误，并继续监听，修正后保存即可重试。
+  - 按 `Ctrl+C` 会一起停止 SDK 监听、正在运行的构建和 App dev。可通过 `npm run dev -- --port 8081 --strictPort` 向 App dev 传递 Vite 参数。
+  - `packages/app` 下的 `npm run dev` 仅启动 App，不包含 SDK 构建与监听；直接执行前必须确保 `packages/sdk/dist` 已存在且是最新的。App 不直接解析 SDK source。
   - [UB] Vite dev 模式下刷新页面时，可能短暂出现无样式内容闪烁（FOUC），并导致窄屏侧栏播放一次收起过渡；vite build + vite preview 下不复现，当前视为开发环境加载时序现象，不作为产品缺陷处理。
 - `npm run test` 测试
 - `npm run build` 打包
