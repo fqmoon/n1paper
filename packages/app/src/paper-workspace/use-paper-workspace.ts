@@ -110,7 +110,7 @@ export function usePaperWorkspace({
       const previous = snapshotCurrentPaper();
       currentPaper.beginTransition();
       let runtimeChanged = false;
-      let importResult: PaperImportResult = { shaderVersionWarnings: [] };
+      let importResult: PaperImportResult = { shaderVersionWarnings: [], shaderParameterWarnings: [] };
       try {
         const bytes = await workspace.loadPaper(id);
         importResult = await paper.importPaperFile(bytes);
@@ -166,7 +166,7 @@ export function usePaperWorkspace({
       const previous = snapshotCurrentPaper();
       currentPaper.beginTransition();
       let runtimeChanged = false;
-      let importResult: PaperImportResult = { shaderVersionWarnings: [] };
+      let importResult: PaperImportResult = { shaderVersionWarnings: [], shaderParameterWarnings: [] };
 
       // SDK import validates the file before its bytes are persisted to the Workspace.
       try {
@@ -193,7 +193,7 @@ export function usePaperWorkspace({
       const previous = snapshotCurrentPaper();
       currentPaper.beginTransition();
       let runtimeChanged = false;
-      let importResult: PaperImportResult = { shaderVersionWarnings: [] };
+      let importResult: PaperImportResult = { shaderVersionWarnings: [], shaderParameterWarnings: [] };
       try {
         runtimeChanged = true;
         importResult = await paper.importPaperFile(bytes);

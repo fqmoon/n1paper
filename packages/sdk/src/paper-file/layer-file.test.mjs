@@ -356,3 +356,80 @@ describe('standalone layer file', () => {
         expect(() => decodeLayerFile(encoded)).toThrow();
     });
 });
+
+// Saved parameter values are unvalidated input on read: only the declaring shader can
+// judge them, and an unusable value must not stop the whole file from loading.
+describe('persisted shader parameter values on read', () => {
+    const withParameters = (parameterValues) => rewriteDescriptor(validFile(), (json) => {
+        if (parameterValues === undefined) delete json.brushMaterial.parameterValues;
+        else json.brushMaterial.parameterValues = parameterValues;
+    });
+    const decodedParameters = (parameterValues) => decodeLayerFile(withParameters(parameterValues)).brushMaterial.parameterValues;
+
+    test.each([
+        ['valid values', { n1_param_ink: '#12345678', n1_param_gain: 0.5 }],
+        ['undeclared name', { n1_param_ghost: true }],
+        ['invalid name', { 'not a param': 1, '': 2 }],
+        ['lowercase color', { n1_param_ink: '#abcdef80' }],
+        ['f32 overflow', { n1_param_gain: 3.5e38 }],
+        ['f32 underflow', { n1_param_gain: 1e-50 }],
+        ['fractional i32', { n1_param_count: 1.5 }],
+        ['type mismatch', { n1_param_enabled: 'true' }],
+        ['null value', { n1_param_ink: null }],
+        ['array value', { n1_param_ink: [1, 2] }],
+        ['object value', { n1_param_ink: { nested: true } }],
+        ['null collection', null],
+        ['array collection', [{ n1_param_ink: '#12345678' }]],
+        ['scalar collection', 'garbage'],
+        ['number collection', 42],
+        ['boolean collection', true],
+    ])('decodes %s without judging its content', (_name, parameterValues) => {
+        expect(decodedParameters(parameterValues)).toEqual(parameterValues);
+    });
+
+    test('keeps a missing collection distinct from an explicit null one', () => {
+        expect(decodedParameters(undefined)).toEqual({});
+        expect(decodedParameters(null)).toBeNull();
+    });
+
+    test('keeps the stored collection and does not normalize it', () => {
+        const stored = { n1_param_ink: '#abcdef80', n1_param_ghost: 1 };
+        expect(decodedParameters(stored)).toEqual(stored);
+        expect(decodeLayerFile(validFile({ ...material, parameterValues: stored })).brushMaterial.parameterValues).toEqual(stored);
+    });
+
+    test('rejects re-encoding an unusable collection that was tolerated on read', () => {
+        const decoded = decodeLayerFile(withParameters(null));
+        expect(() => encodeLayerFile({
+            view: decoded.view,
+            timeline: decoded.timeline,
+            brushMaterial: decoded.brushMaterial,
+            pointsData: decoded.pointsData,
+            strokesData: decoded.strokesData,
+        })).toThrow(/Invalid layer file: parameterValues must be an object/);
+    });
+
+    test.each([
+        ['null collection', null],
+        ['array collection', [{ n1_param_ink: '#12345678' }]],
+        ['scalar collection', 'garbage'],
+        ['invalid name', { 'not a param': 1 }],
+        ['undeclared prefix', { n1_unknown: 1 }],
+        ['empty parameter name', { n1_param_: 1 }],
+        ['null value', { n1_param_ink: null }],
+        ['object value', { n1_param_ink: {} }],
+        ['array value', { n1_param_ink: [] }],
+        ['short color', { n1_param_ink: '#123456' }],
+        ['named color', { n1_param_ink: 'red' }],
+        ['infinite number', { n1_param_gain: Infinity }],
+        ['not-a-number value', { n1_param_gain: NaN }],
+    ])('rejects %s on encode', (_name, parameterValues) => {
+        expect(() => encodeLayerFile({
+            view,
+            timeline,
+            brushMaterial: { ...material, parameterValues },
+            pointsData: points,
+            strokesData: strokes,
+        })).toThrow(/Invalid layer file/);
+    });
+});

@@ -5,6 +5,7 @@ import { WebGPURenderer } from './webgpu-renderer.js';
 import createWasmModule from '#n1paper-core';
 import { Layer } from './layer.js';
 import type { LayerImportResult } from './layer.js';
+import type { PaperShaderParameterWarning } from './shader-parameter-recovery.js';
 import { LayerManager } from './layer-manager.js';
 import { LayerCompositor } from './layer-compositor.js';
 import { PaperLayers } from './paper-layers.js';
@@ -101,6 +102,8 @@ export interface PaperShaderVersionWarning {
 
 export interface PaperImportResult {
   readonly shaderVersionWarnings: readonly PaperShaderVersionWarning[];
+  /** Saved parameters ignored or replaced by declared defaults during this import. */
+  readonly shaderParameterWarnings: readonly PaperShaderParameterWarning[];
 }
 
 /** The operation selected once at the beginning of a Stroke gesture. */
@@ -1077,8 +1080,10 @@ export class N1Paper {
   /**
    * Imports a PAPER file, replacing the current contents only after the whole
    * file is ready. A rejected import preserves the old contents and Layer handles
-   * and emits no replacement notifications. Shader compilation diagnostics keep
-   * the stored source with fallback rendering and do not reject the import.
+   * and emits no replacement notifications. Invalid saved parameters are ignored
+   * or use declared defaults and are reported in the import result. Shader
+   * compilation diagnostics keep the stored source with fallback rendering and
+   * do not reject the import.
    * Success invalidates old handles and emits a content change with source 'load';
    * a view change with the same source is emitted only when the view changes.
    * @see N1Paper for operations allowed while replacement is pending.
@@ -1088,6 +1093,7 @@ export class N1Paper {
     const { layers, activeLayerId } = decodePaperFile(input);
     const candidates: { id: LayerId; layer: Layer; enabled: boolean }[] = [];
     const shaderVersionWarnings: PaperShaderVersionWarning[] = [];
+    const shaderParameterWarnings: PaperShaderParameterWarning[] = [];
     const replacement = this._beginReplacement(() => {
       for (const { layer } of candidates.splice(0).reverse()) {
         try { layer.destroy(); } catch (error) { console.error('Failed to release Paper candidate Layer', error); }
@@ -1100,7 +1106,10 @@ export class N1Paper {
         candidates.push({ id, layer, enabled });
         const result: LayerImportResult = await layer.importLayerFile(file);
         this._assertReplacement(replacement);
-        if (result?.shaderVersionWarning) {
+        for (const warning of result.shaderParameterWarnings) {
+          shaderParameterWarnings.push(Object.freeze({ ...warning, layerId: id }));
+        }
+        if (result.shaderVersionWarning) {
           shaderVersionWarnings.push(Object.freeze({
             layerId: id,
             fileShaderApiVersion: result.shaderVersionWarning.fileShaderApiVersion,
@@ -1123,7 +1132,10 @@ export class N1Paper {
       this._adoptLayerManager(nextManager, replacement);
       this.requestRender(); this._dispatchEvent('contentchange', 'load');
       if (viewChanged) this._dispatchEvent('viewchange', 'load');
-      return Object.freeze({ shaderVersionWarnings: Object.freeze(shaderVersionWarnings) });
+      return Object.freeze({
+        shaderVersionWarnings: Object.freeze(shaderVersionWarnings),
+        shaderParameterWarnings: Object.freeze(shaderParameterWarnings),
+      });
     } finally {
       this._finishReplacement(replacement);
     }

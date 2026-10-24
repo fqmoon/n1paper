@@ -18,6 +18,7 @@ const runtime = vi.hoisted(() => ({
   layerCreateErrorAt: null,
   fallbackLayerImportCalls: [],
   layerImportWarnings: [],
+  layerParameterWarnings: [],
   animationLayerImportCalls: [],
   layerImportGate: null,
   shaderSourceCalls: 0,
@@ -109,7 +110,10 @@ vi.mock('./layer.ts', () => ({
       if (runtime.layerImportGate) await runtime.layerImportGate;
       if (this.cleaned) throw new Error('Layer has been destroyed');
       Object.assign(this.viewer, runtime.decodeLayerFile(file).view);
-      return { shaderVersionWarning: runtime.layerImportWarnings[runtime.layerImportCalls - 1] ?? null };
+      return {
+        shaderVersionWarning: runtime.layerImportWarnings[runtime.layerImportCalls - 1] ?? null,
+        shaderParameterWarnings: runtime.layerParameterWarnings[runtime.layerImportCalls - 1] ?? [],
+      };
     }
     exportLayerFile() { return this.file; }
     destroy() {
@@ -150,6 +154,7 @@ beforeEach(() => {
   runtime.layerCreateErrorAt = null;
   runtime.fallbackLayerImportCalls = [];
   runtime.layerImportWarnings = [];
+  runtime.layerParameterWarnings = [];
   runtime.animationLayerImportCalls = [];
   runtime.layerImportGate = null;
   runtime.shaderSourceCalls = 0;
@@ -1246,6 +1251,81 @@ test('N1Paper 导入包含旧 Shader API Layer 的 Paper 正常加载并逐层�
     { layerId: 'top', fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
   ]);
   expect(runtime.layerImportCalls).toBe(3);
+});
+
+test('N1Paper 按图层顺序聚合参数恢复 warning 并附加 layerId', async () => {
+  const paper = importEditor();
+  runtime.layerImportWarnings = [
+    { fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
+    null,
+    null,
+  ];
+  runtime.layerParameterWarnings = [
+    [],
+    [
+      { code: 'invalid-value', parameterName: 'n1_param_gain', message: 'gain fell back' },
+      { code: 'unknown-parameter', parameterName: 'n1_param_ghost', message: 'ghost ignored' },
+    ],
+    [{ code: 'invalid-values', parameterName: null, message: 'collection replaced' }],
+  ];
+
+  const result = await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'middle', file: layerFile(1) },
+    { id: 'top', file: layerFile(2) },
+  ] }));
+
+  expect(result.shaderParameterWarnings).toEqual([
+    { layerId: 'middle', code: 'invalid-value', parameterName: 'n1_param_gain', message: 'gain fell back' },
+    { layerId: 'middle', code: 'unknown-parameter', parameterName: 'n1_param_ghost', message: 'ghost ignored' },
+    { layerId: 'top', code: 'invalid-values', parameterName: null, message: 'collection replaced' },
+  ]);
+  // Parameter recovery and Shader API version warnings stay independent.
+  expect(result.shaderVersionWarnings).toEqual([
+    { layerId: 'bottom', fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
+  ]);
+  expect(Object.isFrozen(result)).toBe(true);
+  expect(Object.isFrozen(result.shaderParameterWarnings)).toBe(true);
+  expect(result.shaderParameterWarnings.every((warning) => Object.isFrozen(warning))).toBe(true);
+  // The result owns its items so later mock or Layer state cannot rewrite them.
+  expect(result.shaderParameterWarnings[0]).not.toBe(runtime.layerParameterWarnings[1][0]);
+});
+
+test('N1Paper 无参数恢复时返回空的冻结 warning 数组', async () => {
+  const paper = importEditor();
+
+  const result = await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'top', file: layerFile(1) },
+  ] }));
+
+  expect(result.shaderParameterWarnings).toEqual([]);
+  expect(Object.isFrozen(result.shaderParameterWarnings)).toBe(true);
+});
+
+test('N1Paper 导入失败时不泄漏此前的参数恢复 warning', async () => {
+  const paper = importEditor();
+  const originalLayers = paper._layerManager.layers;
+  // The first candidate recovers a value; a later candidate fails, so nothing is adopted.
+  runtime.layerParameterWarnings = [
+    [{ code: 'invalid-value', parameterName: 'n1_param_gain', message: 'gain fell back' }],
+    [],
+  ];
+  runtime.layerImportErrorAt = 2;
+
+  await expect(paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'bottom', file: layerFile(0, 0) },
+    { id: 'top', file: layerFile(1) },
+  ] }))).rejects.toThrow('candidate import failed');
+  expect(paper._layerManager.layers).toEqual(originalLayers);
+
+  runtime.layerImportErrorAt = null;
+  runtime.layerParameterWarnings = [];
+  runtime.layerImportCalls = 0;
+  const result = await paper.importPaperFile(encodePaperFile({ layers: [
+    { id: 'only', file: layerFile(0) },
+  ] }));
+  expect(result.shaderParameterWarnings).toEqual([]);
 });
 
 test('N1Paper 导入后汇总使用 fallback pipeline 的 Layer', async () => {

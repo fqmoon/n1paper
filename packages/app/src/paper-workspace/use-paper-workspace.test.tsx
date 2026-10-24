@@ -13,7 +13,7 @@ import { usePaperWorkspace, type PaperLoadState } from './use-paper-workspace';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const emptyPaperImportResult = (): PaperImportResult => ({ shaderVersionWarnings: [] });
+const emptyPaperImportResult = (): PaperImportResult => ({ shaderVersionWarnings: [], shaderParameterWarnings: [] });
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -177,7 +177,7 @@ test('notifies after a successful selection but not after failed selection or im
   expect(onPaperLoaded).toHaveBeenCalledOnce();
 });
 
-test('forwards Shader API version warnings after a successful Paper load', async () => {
+test('forwards Paper import warnings after a successful Paper load', async () => {
   let currentPaperId = 'one';
   const workspace = {
     listPapers: async () => [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
@@ -188,6 +188,9 @@ test('forwards Shader API version warnings after a successful Paper load', async
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const importResult: PaperImportResult = {
     shaderVersionWarnings: [{ layerId: 'layer-2', fileShaderApiVersion: 2, materialShaderApiVersion: 3 }],
+    shaderParameterWarnings: [
+      { layerId: 'layer-2', code: 'invalid-value', parameterName: 'n1_param_color', message: '取值格式无法识别，已改用默认值。' },
+    ],
   };
   const imported = vi.fn(async () => importResult);
   const onPaperLoaded = vi.fn<(result?: PaperImportResult) => void>();
@@ -621,14 +624,21 @@ test('imports a Paper as the current Paper after flushing the previous Paper', a
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   vi.spyOn(autosave, 'flush').mockImplementation(async () => { calls.push('flush'); });
+  const importResult: PaperImportResult = {
+    shaderVersionWarnings: [],
+    shaderParameterWarnings: [
+      { layerId: 'layer-1', code: 'unknown-parameter', parameterName: 'n1_param_old', message: 'Shader 未声明该参数，已忽略。' },
+    ],
+  };
   const imported = vi.fn(async (bytes: Uint8Array) => {
     calls.push(`import:${bytes[0]}`);
-    return emptyPaperImportResult();
+    return importResult;
   });
+  const onPaperLoaded = vi.fn<(result?: PaperImportResult) => void>();
   const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
-  }, autosave);
+  }, autosave, undefined, onPaperLoaded);
 
   await act(async () => { await Promise.resolve(); });
   const file = {
@@ -646,6 +656,9 @@ test('imports a Paper as the current Paper after flushing the previous Paper', a
     { id: 'one', name: 'One' },
     { id: 'two', name: 'meeting-note' },
   ]);
+  // The imported file's original bytes are still what the Workspace persists.
+  expect(papers[1].bytes).toEqual(new Uint8Array([2]));
+  expect(onPaperLoaded).toHaveBeenCalledWith(importResult);
 });
 
 test('does not create a Paper for invalid import data and restores the runtime if creation fails', async () => {

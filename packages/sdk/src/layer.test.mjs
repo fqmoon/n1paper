@@ -873,41 +873,289 @@ test('Layer import parameter upload failure leaves imported state uncommitted', 
     }
 });
 
-test.each([
-    ['f32 overflow', 'n1_param_gain', 3.5e38],
-    ['f32 underflow', 'n1_param_gain', 1e-50],
-    ['i32 overflow', 'n1_param_count', 2147483648],
-    ['bool type mismatch', 'n1_param_enabled', 'true'],
-    ['color format mismatch', 'n1_param_ink', '#123456'],
-])('Layer 导入拒绝 %s 参数值并原子保留旧状态', async (_name, parameterName, invalidValue) => {
-    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
-    const sourceMaterial = source.getBrushMaterial();
-    const shader = '/* @n1paper meta\nn1_param_gain f32 0.5 min=0 max=1\nn1_param_count i32 1 min=-2147483648 max=2147483647\nn1_param_enabled bool false\nn1_param_ink color #000000FF\n*/\nimport candidate';
-    await sourceMaterial.setShaderSource(shader);
-    const container = decodeContainer(source.exportLayerFile());
+// Recovery fixtures describe the persisted side of an import. Encoding stays strict, so the
+// saved values are written straight into the descriptor JSON after a valid encode.
+const RECOVERY_SHADER = '/* @n1paper meta\nn1_param_gain f32 0.5 min=0 max=1\nn1_param_count i32 1 min=-100 max=100\nn1_param_enabled bool false\nn1_param_ink color #000000FF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+const RECOVERY_DEFAULTS = Object.freeze({
+    n1_param_gain: 0.5,
+    n1_param_count: 1,
+    n1_param_enabled: false,
+    n1_param_ink: '#000000FF',
+});
+const EMPTY_SHADER = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+
+function recoveryFile(parameterValues, { shaderSource = RECOVERY_SHADER, shaderApiVersion = SHADER_API_VERSION } = {}) {
+    const encoded = encodeLayerFile({
+        view: { left: 0, top: 0, zoom: 1 },
+        timeline: { pos: 0, end: 0 },
+        brushMaterial: {
+            type: 'wgsl', version: 4, shaderApiVersion: SHADER_API_VERSION, shaderSource,
+        },
+        pointsData: new Uint8Array(),
+        strokesData: new Uint8Array(),
+    });
+    const container = decodeContainer(encoded);
     const descriptor = decodeJsonPayload(container.payloads[0]);
-    descriptor.brushMaterial.parameterValues = {
-        n1_param_gain: 0.5,
-        n1_param_count: 1,
-        n1_param_enabled: false,
-        n1_param_ink: '#000000FF',
-        [parameterName]: invalidValue,
-    };
-    const file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+    descriptor.brushMaterial.shaderApiVersion = shaderApiVersion;
+    if (parameterValues !== undefined) descriptor.brushMaterial.parameterValues = parameterValues;
+    return encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+}
+
+function warningSummary(result) {
+    return result.shaderParameterWarnings.map(({ code, parameterName }) => [code, parameterName]);
+}
+
+test('Layer 导入逐项恢复参数：合法值保留，未知与非法名称被忽略', async () => {
+    const file = recoveryFile({
+        n1_param_gain: 0.75,
+        n1_param_ghost: 1,
+        'not a param': true,
+        n1_param_count: -12,
+        n1_param_enabled: true,
+        n1_param_ink: '#abcdef80',
+    });
     const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result.shaderVersionWarning).toBeNull();
+        expect(warningSummary(result)).toEqual([
+            ['unknown-parameter', 'n1_param_ghost'],
+            ['invalid-name', 'not a param'],
+        ]);
+        // A recovery item names the action and the parameter; the wording may evolve.
+        expect(result.shaderParameterWarnings.every((warning) => typeof warning.message === 'string' && warning.message.length > 0)).toBe(true);
+        expect(Object.isFrozen(result)).toBe(true);
+        expect(Object.isFrozen(result.shaderParameterWarnings)).toBe(true);
+        expect(result.shaderParameterWarnings.every((warning) => Object.isFrozen(warning))).toBe(true);
+
+        const material = target.getBrushMaterial();
+        expect(material.isUsingFallbackPipeline()).toBe(false);
+        expect(material.getShaderSource()).toBe(RECOVERY_SHADER);
+        expect(material.getParameterDefinitions()).toHaveLength(4);
+        expect(material.getParameterValues()).toEqual({
+            n1_param_gain: 0.75,
+            n1_param_count: -12,
+            n1_param_enabled: true,
+            n1_param_ink: '#ABCDEF80',
+        });
+    } finally { target.destroy(); }
+});
+
+test.each([
+    ['f32 overflow', 'n1_param_gain', 3.5e38, 0.5],
+    ['f32 non-zero underflow', 'n1_param_gain', 1e-50, 0.5],
+    ['declared min/max overflow', 'n1_param_gain', 10, 0.5],
+    ['i32 overflow', 'n1_param_count', 2147483648, 1],
+    ['i32 fractional value', 'n1_param_count', 1.5, 1],
+    ['bool type mismatch', 'n1_param_enabled', 'true', false],
+    ['color format mismatch', 'n1_param_ink', '#123456', '#000000FF'],
+    ['null value', 'n1_param_ink', null, '#000000FF'],
+    ['object value', 'n1_param_ink', { color: '#123456FF' }, '#000000FF'],
+])('Layer 导入把 %s 恢复为声明默认值，不做转换或夹取', async (_name, parameterName, invalidValue, expected) => {
+    const file = recoveryFile({ ...RECOVERY_DEFAULTS, [parameterName]: invalidValue });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const result = await target.importLayerFile(file);
+        expect(warningSummary(result)).toEqual([['invalid-value', parameterName]]);
+        // Only the broken parameter falls back; the value is the declared default, not a
+        // guessed conversion nor a clamped neighbour.
+        expect(target.getBrushMaterial().getParameterValues()).toEqual({
+            ...RECOVERY_DEFAULTS,
+            [parameterName]: expected,
+        });
+    } finally { target.destroy(); }
+});
+
+test.each([
+    ['null', null],
+    ['array', []],
+    ['string', 'garbage'],
+    ['number', 42],
+    ['boolean', true],
+])('Layer 导入在参数集合为 %s 时整组使用声明默认值并只报告一次', async (_name, parameterValues) => {
+    const file = recoveryFile(parameterValues);
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const result = await target.importLayerFile(file);
+        expect(warningSummary(result)).toEqual([['invalid-values', null]]);
+        expect(result.shaderParameterWarnings[0].message.length).toBeGreaterThan(0);
+        expect(target.getBrushMaterial().getParameterDefinitions()).toHaveLength(4);
+        expect(target.getBrushMaterial().getParameterValues()).toEqual({ ...RECOVERY_DEFAULTS });
+    } finally { target.destroy(); }
+});
+
+test('Layer 导入在缺少保存参数集合时使用默认值且不产生 warning', async () => {
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const result = await target.importLayerFile(recoveryFile(undefined));
+        expect(result.shaderParameterWarnings).toEqual([]);
+        expect(target.getBrushMaterial().getParameterValues()).toEqual({ ...RECOVERY_DEFAULTS });
+    } finally { target.destroy(); }
+});
+
+test('Layer 导入空集合与无参数 Shader 的等价空集合都不产生 warning', async () => {
+    const declared = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const undeclared = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        expect((await declared.importLayerFile(recoveryFile({}))).shaderParameterWarnings).toEqual([]);
+        expect(declared.getBrushMaterial().getParameterValues()).toEqual({ ...RECOVERY_DEFAULTS });
+
+        const emptyFile = recoveryFile({}, { shaderSource: EMPTY_SHADER });
+        const result = await undeclared.importLayerFile(emptyFile);
+        expect(result.shaderParameterWarnings).toEqual([]);
+        expect(undeclared.getBrushMaterial().getParameterDefinitions()).toEqual([]);
+        expect(undeclared.getBrushMaterial().getParameterValues()).toEqual({});
+    } finally { declared.destroy(); undeclared.destroy(); }
+});
+
+test('Layer 导入无参数 Shader 的额外保存值按未声明参数忽略且只报告一次', async () => {
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        // The value itself is also unusable, but an undeclared name is ignored by name
+        // alone and must not add a second, value-level warning.
+        const file = recoveryFile({ n1_param_ghost: 3.5e38 }, { shaderSource: EMPTY_SHADER });
+        const result = await target.importLayerFile(file);
+        expect(warningSummary(result)).toEqual([['unknown-parameter', 'n1_param_ghost']]);
+        expect(target.getBrushMaterial().getParameterDefinitions()).toEqual([]);
+        expect(target.getBrushMaterial().getParameterValues()).toEqual({});
+    } finally { target.destroy(); }
+});
+
+test('Layer 导入恢复后的参数在重新导出中只保留当前合法值', async () => {
+    const file = recoveryFile({
+        n1_param_gain: 0.75,
+        n1_param_ghost: 1,
+        'not a param': true,
+        n1_param_ink: '#123456',
+    });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const first = await target.importLayerFile(file);
+        expect(warningSummary(first)).toEqual([
+            ['unknown-parameter', 'n1_param_ghost'],
+            ['invalid-name', 'not a param'],
+            ['invalid-value', 'n1_param_ink'],
+        ]);
+
+        // The export writes the values that actually took effect: undeclared names are gone
+        // and the broken value was replaced by its declared default.
+        const exported = decodeLayerFile(target.exportLayerFile());
+        expect(exported.brushMaterial.shaderSource).toBe(RECOVERY_SHADER);
+        expect(exported.brushMaterial.parameterValues).toEqual({
+            n1_param_gain: 0.75,
+            n1_param_count: 1,
+            n1_param_enabled: false,
+            n1_param_ink: '#000000FF',
+        });
+
+        const reimported = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+        try {
+            const second = await reimported.importLayerFile(target.exportLayerFile());
+            expect(second.shaderParameterWarnings).toEqual([]);
+            expect(reimported.getBrushMaterial().getParameterValues()).toEqual(exported.brushMaterial.parameterValues);
+        } finally { reimported.destroy(); }
+    } finally { target.destroy(); }
+});
+
+test('Layer 导入保留主动 setParameter 的严格校验', async () => {
+    const file = recoveryFile({ n1_param_ghost: 1, n1_param_gain: 10 });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        await target.importLayerFile(file);
+        const material = target.getBrushMaterial();
+        expect(() => material.setParameter('n1_param_ghost', 1)).toThrow(/Unknown shader parameter/);
+        expect(() => material.setParameter('n1_param_gain', 10)).toThrow(/within \[0, 1\]/);
+        expect(() => material.setParameter('n1_param_ink', '#123456')).toThrow(/#RRGGBBAA/);
+    } finally { target.destroy(); }
+});
+
+test('Layer 导入编译失败时忽略保存参数且不产生参数恢复 warning', async () => {
+    const diagnostics = [{ line: 3, column: 4, message: 'expected expression' }];
+    const file = recoveryFile({ n1_param_ink: '#123456FF', n1_param_ghost: 1, n1_param_gain: 3.5e38 });
+    mockRenderer.getStrokePipeline = () => { throw new ShaderCompilationError(diagnostics); };
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result).toEqual({ shaderVersionWarning: null, shaderParameterWarnings: [] });
+        const material = target.getBrushMaterial();
+        expect(material.getShaderSource()).toBe(RECOVERY_SHADER);
+        expect(material.isUsingFallbackPipeline()).toBe(true);
+        expect(material.getShaderCompilationDiagnostics()).toEqual(diagnostics);
+        expect(material.getParameterDefinitions()).toEqual([]);
+        expect(material.getParameterValues()).toEqual({});
+        // The fallback source owns no editable parameters, so re-export writes none.
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.parameterValues).toEqual({});
+    } finally {
+        mockRenderer.getStrokePipeline = (shaderSource) => ({ shaderSource });
+        target.destroy();
+    }
+});
+
+test('Layer 导入声明错误时坏参数不产生次生未知参数错误', async () => {
+    const legacySource = '/* @n1paper params\nn1_param_ink color #000000FF\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
+    const file = recoveryFile({ n1_param_ink: '#123456FF', n1_param_ghost: 1 }, { shaderSource: legacySource });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const compile = vi.spyOn(mockRenderer, 'getStrokePipeline');
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result).toEqual({ shaderVersionWarning: null, shaderParameterWarnings: [] });
+        const material = target.getBrushMaterial();
+        expect(material.getShaderSource()).toBe(legacySource);
+        expect(material.isUsingFallbackPipeline()).toBe(true);
+        expect(material.getShaderCompilationDiagnostics()).toEqual([
+            expect.objectContaining({ message: expect.stringContaining('metadata block marker') }),
+        ]);
+        expect(material.getParameterDefinitions()).toEqual([]);
+        expect(material.getParameterValues()).toEqual({});
+        // A declared-but-unparseable source is never compiled as the current schema.
+        expect(compile).not.toHaveBeenCalled();
+    } finally { compile.mockRestore(); target.destroy(); }
+});
+
+test('Layer 导入旧 Shader API 时坏参数不产生参数恢复 warning，仅报告版本差异', async () => {
+    const file = recoveryFile(
+        { n1_param_ink: '#123456', 'not a param': true, n1_param_ghost: 1 },
+        { shaderSource: RECOVERY_SHADER, shaderApiVersion: SHADER_API_VERSION - 1 },
+    );
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const compile = vi.spyOn(mockRenderer, 'getStrokePipeline');
+    try {
+        const result = await target.importLayerFile(file);
+        expect(result.shaderVersionWarning).toEqual({
+            fileShaderApiVersion: SHADER_API_VERSION - 1,
+            materialShaderApiVersion: SHADER_API_VERSION,
+        });
+        expect(result.shaderParameterWarnings).toEqual([]);
+        expect(compile).not.toHaveBeenCalled();
+        expect(target.getBrushMaterial().getParameterDefinitions()).toEqual([]);
+        expect(target.getBrushMaterial().getParameterValues()).toEqual({});
+    } finally { compile.mockRestore(); target.destroy(); }
+});
+
+test('Layer 导入恢复参数后遇到不可恢复错误仍保留旧状态', async () => {
+    const file = recoveryFile({ n1_param_gain: 0.75, n1_param_ghost: 1, n1_param_ink: '#123456' });
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    target.viewer.left = 7;
     const oldContext = target._wasmCtx;
     const oldRenderContext = target.renderContext;
     const oldSource = target.getBrushMaterial().getShaderSource();
     const oldParameterValues = target.getBrushMaterial().getParameterValues();
-    target.viewer.left = 7;
+    const originalWriteBuffer = device.queue.writeBuffer.bind(device.queue);
+    const writeBuffer = vi.spyOn(device.queue, 'writeBuffer').mockImplementation((buffer, ...args) => {
+        if (buffer === target._parameterBuf) throw new Error('Layer parameter uniform failed');
+        return originalWriteBuffer(buffer, ...args);
+    });
     try {
-        await expect(target.importLayerFile(file)).rejects.toThrow(/parameter/i);
+        await expect(target.importLayerFile(file)).rejects.toThrow('Layer parameter uniform failed');
         expect(target._wasmCtx).toBe(oldContext);
         expect(target.renderContext).toBe(oldRenderContext);
         expect(target.viewer.left).toBe(7);
         expect(target.getBrushMaterial().getShaderSource()).toBe(oldSource);
         expect(target.getBrushMaterial().getParameterValues()).toBe(oldParameterValues);
-    } finally { source.destroy(); target.destroy(); }
+    } finally {
+        writeBuffer.mockRestore();
+        target.destroy();
+    }
 });
 
 test.each([SHADER_API_VERSION, SHADER_API_VERSION - 1])('Layer 拒绝 Shader API v%s 的 Material v3 并保留旧状态', async (shaderApiVersion) => {
@@ -1069,6 +1317,7 @@ test('旧 Shader API 文件不按当前 ABI 重编译，保留源码并进入 fa
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
             shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
+            shaderParameterWarnings: [],
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
@@ -1109,6 +1358,9 @@ test.each([13, 14, 15])('v%s 的 Material v4 保留源码与笔画，fallback �
         const result = await target.importLayerFile(file);
         expect(result).toEqual({
             shaderVersionWarning: { fileShaderApiVersion: shaderApiVersion, materialShaderApiVersion: SHADER_API_VERSION },
+            // A legacy schema is never parsed, so its saved values are not recovered
+            // and must not produce unknown-parameter noise.
+            shaderParameterWarnings: [],
         });
         expect(Object.isFrozen(result)).toBe(true);
         expect(Object.isFrozen(result.shaderVersionWarning)).toBe(true);
@@ -1228,6 +1480,7 @@ test('旧 Shader API 文件不尝试编译，保留源码并记录 incompatibili
     try {
         await expect(target.importLayerFile(file)).resolves.toEqual({
             shaderVersionWarning: { fileShaderApiVersion: 2, materialShaderApiVersion: SHADER_API_VERSION },
+            shaderParameterWarnings: [],
         });
         const material = target.getBrushMaterial();
         expect(compile).not.toHaveBeenCalled();

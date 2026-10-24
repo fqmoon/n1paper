@@ -9,7 +9,9 @@ import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-fil
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
 import { Brush } from './brush.js';
-import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS, DEFAULT_WGSL_SOURCE, normalizeShaderParameterValue } from './brush-material.js';
+import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS, DEFAULT_WGSL_SOURCE } from './brush-material.js';
+import { recoverShaderParameters } from './shader-parameter-recovery.js';
+import type { ShaderParameterRecoveryWarning } from './shader-parameter-recovery.js';
 import type { BrushMaterial } from './brush-material.js';
 import { scanShaderParameters, ShaderCompilationError, SHADER_PARAMETER_UNIFORM_CAPACITY, isCompatibleShaderApiVersion } from './shader-abi.js';
 import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
@@ -52,6 +54,7 @@ export interface LayerShaderVersionWarning {
 
 export interface LayerImportResult {
     readonly shaderVersionWarning: LayerShaderVersionWarning | null;
+    readonly shaderParameterWarnings: readonly ShaderParameterRecoveryWarning[];
 }
 
 interface StrokePipelineRenderer {
@@ -537,15 +540,11 @@ export class Layer {
                 : this._prepareFallbackStrokePipeline([
                     { line: null, column: null, message: `Shader API v${shaderApiVersion} is incompatible with v${materialShaderApiVersion}.` },
                 ], []);
-            const persistedSchema = schemaCompatible ? scanShaderParameters(shaderSource) : null;
-            const parameterDefinitions = persistedSchema && persistedSchema.diagnostics.length === 0 ? persistedSchema.definitions : [];
-            const parameterValues: Record<string, string | number | boolean> = Object.fromEntries(parameterDefinitions.map(definition => [definition.name, definition.defaultValue]));
-            if (schemaCompatible) for (const [name, value] of Object.entries(decoded.brushMaterial.parameterValues ?? {})) {
-                const definition = parameterDefinitions.find(item => item.name === name);
-                if (!definition) throw new TypeError(`Unknown persisted shader parameter "${name}"`);
-                try { parameterValues[name] = normalizeShaderParameterValue(definition, value); }
-                catch { throw new TypeError(`Invalid persisted shader parameter "${name}"`); }
-            }
+            // A failed source has no usable editable parameters. Its original diagnostics
+            // explain fallback; saved values must not turn it into a rejected import.
+            const recovered = preparedPipeline.diagnostics.length === 0
+                ? recoverShaderParameters(preparedPipeline.definitions, decoded.brushMaterial.parameterValues)
+                : null;
             this._assertAlive();
             if (this._currentDrawingStrokeId !== null || this._lastEraserPoint !== null) {
                 throw new Error('Cannot import a layer while a gesture is active');
@@ -554,7 +553,7 @@ export class Layer {
             const oldCtx = this._wasmCtx;
             const oldRenderContext = this.renderContext;
             // Upload the candidate's complete parameter layout before committing any live state.
-            const committedValues = preparedPipeline.diagnostics.length === 0 ? parameterValues : preparedPipeline.parameterValues;
+            const committedValues = recovered?.parameterValues ?? preparedPipeline.parameterValues;
             this._writeParameterUniform(committedValues, preparedPipeline.definitions);
             this._wasmCtx = candidateCtx;
             this.renderContext = candidateRenderContext;
@@ -564,8 +563,8 @@ export class Layer {
                 preparedPipeline.diagnostics,
                 preparedPipeline.parameters,
                 preparedPipeline.warnings,
-                schemaCompatible ? parameterValues : Object.freeze({}),
-                schemaCompatible ? parameterDefinitions : Object.freeze([]),
+                recovered?.parameterValues ?? Object.freeze({}),
+                recovered ? preparedPipeline.definitions : Object.freeze([]),
             );
             this._brush = importedBrush;
             candidateCtx = 0;
@@ -586,7 +585,10 @@ export class Layer {
             const shaderVersionWarning = schemaCompatible
                 ? null
                 : Object.freeze({ fileShaderApiVersion: shaderApiVersion, materialShaderApiVersion });
-            return Object.freeze({ shaderVersionWarning });
+            return Object.freeze({
+                shaderVersionWarning,
+                shaderParameterWarnings: recovered?.shaderParameterWarnings ?? Object.freeze([]),
+            });
         } finally {
             if (strokesPtr) exports.free(strokesPtr);
             if (pointsPtr) exports.free(pointsPtr);

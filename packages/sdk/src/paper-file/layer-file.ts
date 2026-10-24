@@ -14,7 +14,8 @@ export interface LayerTimeline { pos: number; end: number; }
 export interface BrushMaterialFileData {
     type: 'wgsl';
     version: 4;
-    parameterValues?: Readonly<Record<string, ShaderParamValue>>;
+    /** Unvalidated saved values; imports recover them against usable shader declarations. */
+    parameterValues?: unknown;
     /** The source file's declared Shader API version; it may be legacy on decode. */
     shaderApiVersion: number;
     shaderSource: string;
@@ -127,8 +128,7 @@ function validateBrushMaterial(value: unknown, allowLegacyShaderApiVersion = fal
         incompatible(`brushMaterial.shaderApiVersion ${shaderApiVersion} is not supported for encoding; version ${SHADER_API_VERSION} is required`);
     }
     if (typeof value.shaderSource !== 'string' || value.shaderSource.trim() === '') fail('brushMaterial.shaderSource must be a non-blank string');
-    const parameterValues = value.parameterValues === undefined ? undefined : validatePersistedParameterValues(value.parameterValues);
-    return { type: 'wgsl', version: BRUSH_MATERIAL_VERSION, shaderApiVersion, shaderSource: value.shaderSource, ...(parameterValues === undefined ? {} : { parameterValues }) };
+    return { type: 'wgsl', version: BRUSH_MATERIAL_VERSION, shaderApiVersion, shaderSource: value.shaderSource, ...(value.parameterValues === undefined ? {} : { parameterValues: value.parameterValues }) };
 }
 function validateDataDescriptor(value: unknown, name: string, supportedVersion: number, exactVersion = false): DataDescriptor {
     requireFields(value, ['chunk', 'version'], name);
@@ -163,7 +163,12 @@ export function encodeLayerFile({ view, timeline, brush, brushMaterial, pointsDa
     const normalizedView = validateView(view);
     const normalizedTimeline = validateTimeline(timeline);
     const normalizedBrush = brush === undefined ? undefined : validateBrush(brush);
-    const normalizedMaterial = validateBrushMaterial(brushMaterial);
+    const material = validateBrushMaterial(brushMaterial);
+    // Encoding remains strict; only the file import path tolerates unusable saved values.
+    const normalizedMaterial = {
+        ...material,
+        ...(material.parameterValues === undefined ? {} : { parameterValues: validatePersistedParameterValues(material.parameterValues) }),
+    };
     return encodeContainer({ payloads: [
         encodeJsonPayload({ view: normalizedView, timeline: normalizedTimeline, ...(normalizedBrush === undefined ? {} : { brush: normalizedBrush }), brushMaterial: normalizedMaterial, points: { chunk: 1, version: POINTS_VERSION }, strokes: { chunk: 2, version: STROKES_VERSION } }),
         points,
@@ -171,7 +176,7 @@ export function encodeLayerFile({ view, timeline, brush, brushMaterial, pointsDa
     ] });
 }
 
-/** Decode and validate a standalone LAYER container. */
+/** Decode a structurally valid LAYER; saved parameter values are recovered by Layer import. */
 export function decodeLayerFile(input: unknown): LayerFileData {
     const { payloads } = decodeContainer(input);
     if (payloads.length !== 3) fail('LAYER must contain exactly a descriptor, PNTS, and STRK payload');
@@ -180,14 +185,15 @@ export function decodeLayerFile(input: unknown): LayerFileData {
     const view = validateView(json.view);
     const timeline = validateTimeline(json.timeline);
     const brush = Object.prototype.hasOwnProperty.call(json, 'brush') ? validateBrush(json.brush) : null;
-    // Shader API mismatches are recoverable compatibility warnings. Import preserves the source and uses fallback rendering without parsing it as the current schema.
+    // Shader API mismatches are recoverable compatibility warnings. Keep saved
+    // parameter values unvalidated until import has usable shader declarations.
     const brushMaterial = validateBrushMaterial(json.brushMaterial, true);
     const points = validateDataDescriptor(json.points, 'points', POINTS_VERSION, true);
     const strokes = validateDataDescriptor(json.strokes, 'strokes', STROKES_VERSION);
     if (points.chunk === strokes.chunk) fail('points.chunk and strokes.chunk must differ');
     const pointsData = validatePayloadLayout(resolvePayload(payloads, points, 'points'), 'points', POINTS_STRIDE);
     const strokesData = validatePayloadLayout(resolvePayload(payloads, strokes, 'strokes'), 'strokes', STROKES_STRIDE);
-    return { brush, view, timeline, brushMaterial: { ...brushMaterial, parameterValues: brushMaterial.parameterValues ?? Object.freeze({}) }, pointsData: pointsData.slice(), strokesData: strokesData.slice() };
+    return { brush, view, timeline, brushMaterial: { ...brushMaterial, parameterValues: brushMaterial.parameterValues === undefined ? Object.freeze({}) : brushMaterial.parameterValues }, pointsData: pointsData.slice(), strokesData: strokesData.slice() };
 }
 
 export const LAYER_FILE_LAYOUT = Object.freeze({ pointsStride: POINTS_STRIDE, strokesStride: STROKES_STRIDE });

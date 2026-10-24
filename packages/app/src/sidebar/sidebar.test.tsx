@@ -107,7 +107,7 @@ function createDefaultBusiness() {
   const paper = {
     animation: { getTime: () => 0, setTime: () => {} },
     exportPaperFile: () => new Uint8Array(),
-    importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }),
+    importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [], shaderParameterWarnings: [] }),
     newPaper: () => {},
     isStrokeActive: false,
   };
@@ -528,7 +528,7 @@ test('loads and operates on Papers through the WorkspaceArea', async () => {
     },
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
-  const paper = { animation: { getTime: () => 0, setTime: () => {} }, exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] }), newPaper: () => {}, isStrokeActive: false };
+  const paper = { animation: { getTime: () => 0, setTime: () => {} }, exportPaperFile: () => new Uint8Array(), importPaperFile: async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [], shaderParameterWarnings: [] }), newPaper: () => {}, isStrokeActive: false };
   const currentPaper = new CurrentPaperSession({ paper, persistence: workspace });
   currentPaper.bind('one');
   const flush = vi.spyOn(autosave, 'flush');

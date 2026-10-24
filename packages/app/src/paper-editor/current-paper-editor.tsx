@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
 import type { BrushMaterial, N1Paper, PaperImportResult, PaperShaderVersionWarning } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import type { WorkspaceSession } from '../paper-workspace/workspace-session';
@@ -9,6 +9,7 @@ import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
 import type { PaperCanvasController } from './paper-canvas';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/dialog/AlertDialog';
 import { Notice, NoticeRegion } from '../components/feedback/Feedback';
+import { groupShaderParameterWarnings, ShaderParameterRecoveryNotice } from './shader-parameter-recovery-notice';
 import { dispatchPaperStatus, PaperStatusPanel } from '../paper-status-panel';
 import { ShaderEditorSessionWindow } from '../shader-editor/shader-editor-window';
 import type { ShaderTarget } from '../shader-editor/contracts';
@@ -88,6 +89,11 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   const [shaderFallbackWarningVisible, setShaderFallbackWarningVisible] = useState(false);
   const [shaderVersionWarnings, setShaderVersionWarnings] = useState<readonly DisplayedShaderVersionWarning[]>([]);
   const [shaderVersionWarningVisible, setShaderVersionWarningVisible] = useState(false);
+  // Persisted-parameter recovery belongs to one load of one file. Keeping the
+  // loaded result these states point at means a new load (a fresh object per
+  // successful load) reopens the notice without any extra reset step.
+  const [dismissedShaderParameterWarnings, setDismissedShaderParameterWarnings] = useState<object | null>(null);
+  const [expandedShaderParameterWarnings, setExpandedShaderParameterWarnings] = useState<object | null>(null);
   const [drawingBlocked, setDrawingBlocked] = useState<DrawingBlockedFeedback | null>(null);
   const shaderBindingRef = useRef<ShaderEditBinding | null>(null);
   const templateBindingRef = useRef<ShaderEditBinding | null>(null);
@@ -135,6 +141,10 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     setShaderVersionWarnings(warnings);
     setShaderVersionWarningVisible(warnings.length > 0);
   }, [paper, loadedPaper, deviceLost]);
+
+  const shaderParameterWarningGroups = useMemo(() => (paper && loadedPaper?.result
+    ? groupShaderParameterWarnings(paper.layers.items, loadedPaper.result.shaderParameterWarnings)
+    : []), [paper, loadedPaper]);
 
   // Async callbacks consult the latest document context, including transitions
   // that reuse the same runtime Paper for a different persisted document.
@@ -438,6 +448,18 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           >
             此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。
           </Notice>}
+          {!deviceLost && paperLoadState === 'ready' && loadedPaper !== null
+            && dismissedShaderParameterWarnings !== loadedPaper && shaderParameterWarningGroups.length > 0 && <ShaderParameterRecoveryNotice
+            groups={shaderParameterWarningGroups}
+            expanded={expandedShaderParameterWarnings === loadedPaper}
+            onToggleDetails={() => setExpandedShaderParameterWarnings(
+              (current) => (current === loadedPaper ? null : loadedPaper),
+            )}
+            onDismiss={() => {
+              setDismissedShaderParameterWarnings(loadedPaper);
+              setExpandedShaderParameterWarnings(null);
+            }}
+          />}
         </NoticeRegion>
       </div>
     </main>

@@ -68,7 +68,7 @@ const mocks = vi.hoisted(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
-    importPaperFile: vi.fn(async () => ({ shaderVersionWarnings: [] })),
+    importPaperFile: vi.fn(async () => ({ shaderVersionWarnings: [], shaderParameterWarnings: [] })),
     newPaper: vi.fn(async () => undefined),
     animation: { getTime: () => 0, setTime: vi.fn(), setFrameRate: vi.fn() },
     requestRender: vi.fn(),
@@ -211,7 +211,7 @@ beforeEach(() => {
     onPaperLoaded: vi.fn(),
     onPaperLoadFailed: vi.fn(),
     reportError: vi.fn(),
-    loadedPaper: { result: { shaderVersionWarnings: [] } },
+    loadedPaper: { result: { shaderVersionWarnings: [], shaderParameterWarnings: [] } },
   };
 });
 

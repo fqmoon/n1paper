@@ -79,6 +79,7 @@ vi.mock('./layer.ts', () => ({
           this.brushMaterial.setParameter(name, value);
         }
       }
+      return { shaderVersionWarning: null, shaderParameterWarnings: [] };
     }
 
     exportLayerFile() {

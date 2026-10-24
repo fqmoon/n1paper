@@ -12,6 +12,14 @@ import { decodePaperFile, encodePaperFile } from './paper-file/paper-file.ts';
 const RED = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.25, 0.0, 0.0, 0.5); }';
 const BLUE = '@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }';
 const GREEN_OVER = '@fragment fn n1_fragment_main(@builtin(position) p: vec4f) -> @location(0) vec4f { return vec4f(0.0, 0.25, 0.0, 0.5) + n1_previous_color(p.xy) * 0.5; }';
+const PARAMETER_SHADER = `/* @n1paper meta
+n1_param_ink color #0000FFFF
+n1_param_gain f32 0.5 min=0 max=1
+*/
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+  return vec4f(n1_param_ink().rgb * n1_param_gain(), 1.0);
+}`;
+
 let paper;
 let canvas;
 const bitmaps = [];
@@ -242,6 +250,9 @@ test.each([13, 14, 15])('真实 WASM 保留 API v%s 文稿的笔画，重新导�
       fileShaderApiVersion: shaderApiVersion,
       materialShaderApiVersion: currentVersion,
     }] : []);
+    // A legacy schema is never parsed against the current ABI, so its saved values
+    // are not recovered and must not add unknown-parameter noise.
+    expect(result.shaderParameterWarnings).toEqual([]);
     const material = paper.layers.active.getBrushMaterial();
     expect(material.getShaderSource()).toBe(legacySource);
     expect(material.isUsingFallbackPipeline()).toBe(true);
@@ -267,6 +278,133 @@ test.each([13, 14, 15])('真实 WASM 保留 API v%s 文稿的笔画，重新导�
       parameterValues: {},
     });
   }
+});
+
+test('真实 WASM 多层文稿逐层恢复参数，合法值参与渲染且笔画完整保留', async () => {
+  await create([{}, { shaderSource: PARAMETER_SHADER }]);
+  await nextFrame(() => {
+    paper.layers.activate(paper.layers.items[0]);
+    paper.beginStroke({ x: 0.25, y: -0.25, radius: 0.05 });
+    paper.addStrokePoint({ x: 0.35, y: -0.35, radius: 0.04 });
+    paper.endStroke();
+  });
+  const original = decodePaperFile(paper.exportPaperFile());
+  const expectedStrokes = decodeLayerFile(original.layers[0].file);
+  expect(expectedStrokes.pointsData.byteLength).toBeGreaterThanOrEqual(24);
+  expect(expectedStrokes.strokesData.byteLength).toBeGreaterThan(0);
+
+  // One saved value is legal but not the default, one is unusable and two names cannot
+  // be recovered. Only the shader layer carries them; the stroke layer stays untouched.
+  const storedLayer = original.layers[1];
+  const container = decodeContainer(storedLayer.file);
+  const descriptor = decodeJsonPayload(container.payloads[0]);
+  expect(descriptor.brushMaterial.shaderSource).toBe(PARAMETER_SHADER);
+  descriptor.brushMaterial.parameterValues = {
+    n1_param_ink: '#00ff00ff',
+    n1_param_gain: 4,
+    n1_param_ghost: 1,
+    'not a param': true,
+  };
+  storedLayer.file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+
+  const result = await paper.importPaperFile(encodePaperFile(original));
+  expect(result.shaderVersionWarnings).toEqual([]);
+  expect(result.shaderParameterWarnings.map(({ layerId, code, parameterName }) => [layerId, code, parameterName])).toEqual([
+    [storedLayer.id, 'invalid-value', 'n1_param_gain'],
+    [storedLayer.id, 'unknown-parameter', 'n1_param_ghost'],
+    [storedLayer.id, 'invalid-name', 'not a param'],
+  ]);
+  expect(result.shaderParameterWarnings.every((warning) => typeof warning.message === 'string' && warning.message.length > 0)).toBe(true);
+  expect(Object.isFrozen(result.shaderParameterWarnings)).toBe(true);
+  expect(result.shaderParameterWarnings.every((warning) => Object.isFrozen(warning))).toBe(true);
+
+  const material = paper.layers.items[1].getBrushMaterial();
+  expect(material.getShaderSource()).toBe(PARAMETER_SHADER);
+  expect(material.isUsingFallbackPipeline()).toBe(false);
+  expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+  expect(material.getParameterDefinitions().map((definition) => definition.name))
+    .toEqual(['n1_param_ink', 'n1_param_gain']);
+  // The legal value is normalized and keeps its non-default value; the out-of-range one
+  // uses the declared default instead of being clamped to the range maximum.
+  expect(material.getParameterValues()).toEqual({ n1_param_ink: '#00FF00FF', n1_param_gain: 0.5 });
+
+  // The restored colour and the defaulted gain actually reach the GPU output.
+  await nextFrame();
+  near(Array.from(pixels(await capture()).slice(0, 4)), [0, 128, 0, 255]);
+
+  // Hiding the shader layer shows the stroke layer still rendered after the import.
+  await nextFrame(() => paper.layers.items[1].setEnabled(false));
+  expect(pixels(await capture()).some((value, index) => index % 4 === 3 && value > 0)).toBe(true);
+  await nextFrame(() => paper.layers.items[1].setEnabled(true));
+
+  const reexported = decodePaperFile(paper.exportPaperFile());
+  const strokesAfterImport = decodeLayerFile(reexported.layers[0].file);
+  expect(strokesAfterImport.pointsData).toEqual(expectedStrokes.pointsData);
+  expect(strokesAfterImport.strokesData).toEqual(expectedStrokes.strokesData);
+  expect(strokesAfterImport.timeline).toEqual(expectedStrokes.timeline);
+  const layerAfterImport = decodeLayerFile(reexported.layers[1].file);
+  expect(layerAfterImport.brushMaterial.shaderSource).toBe(PARAMETER_SHADER);
+  expect(layerAfterImport.brushMaterial.shaderApiVersion).toBe(material.getShaderApiVersion());
+  // Recovery is lossy on re-export: ignored names are gone and the broken value was
+  // replaced by its default, so the saved collection holds only usable values.
+  expect(layerAfterImport.brushMaterial.parameterValues).toEqual({ n1_param_ink: '#00FF00FF', n1_param_gain: 0.5 });
+
+  // Re-importing the exported file recovers nothing and renders the same parameters.
+  const again = await paper.importPaperFile(encodePaperFile(reexported));
+  expect(again.shaderVersionWarnings).toEqual([]);
+  expect(again.shaderParameterWarnings).toEqual([]);
+  expect(paper.layers.items[1].getBrushMaterial().getParameterValues())
+    .toEqual({ n1_param_ink: '#00FF00FF', n1_param_gain: 0.5 });
+  await nextFrame();
+  near(Array.from(pixels(await capture()).slice(0, 4)), [0, 128, 0, 255]);
+  expect(decodeLayerFile(decodePaperFile(paper.exportPaperFile()).layers[0].file).pointsData)
+    .toEqual(expectedStrokes.pointsData);
+});
+
+test('真实 WASM 中编译失败的 Layer 携带无法恢复的参数时仍可打开且无参数 warning', async () => {
+  const broken = `/* @n1paper meta
+n1_param_ink color #0000FFFF
+*/
+@fragment fn n1_fragment_main() -> @location(0) vec4f {
+  return vec4f(undefined_symbol);
+}`;
+  await create([{}, { shaderSource: broken }]);
+  await nextFrame(() => {
+    paper.layers.activate(paper.layers.items[0]);
+    paper.beginStroke({ x: 0.25, y: -0.25, radius: 0.05 });
+    paper.endStroke();
+  });
+  expect(paper.layers.items[1].getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+  const original = decodePaperFile(paper.exportPaperFile());
+  const expectedStrokes = decodeLayerFile(original.layers[0].file);
+
+  const storedLayer = original.layers[1];
+  const container = decodeContainer(storedLayer.file);
+  const descriptor = decodeJsonPayload(container.payloads[0]);
+  descriptor.brushMaterial.parameterValues = { n1_param_ink: '#123456', n1_param_ghost: 1 };
+  storedLayer.file = encodeContainer({ payloads: [encodeJsonPayload(descriptor), ...container.payloads.slice(1)] });
+
+  const result = await paper.importPaperFile(encodePaperFile(original));
+  // The failed source owns no editable parameters, so its saved values are neither
+  // recovered nor reported; the original compile diagnostics explain the fallback.
+  expect(result.shaderParameterWarnings).toEqual([]);
+  expect(result.shaderVersionWarnings).toEqual([]);
+  const material = paper.layers.items[1].getBrushMaterial();
+  expect(material.getShaderSource()).toBe(broken);
+  expect(material.isUsingFallbackPipeline()).toBe(true);
+  expect(material.getShaderCompilationDiagnostics().length).toBeGreaterThan(0);
+  expect(material.getParameterDefinitions()).toEqual([]);
+  expect(material.getParameterValues()).toEqual({});
+
+  await nextFrame();
+  expect(pixels(await capture()).some((value, index) => index % 4 === 3 && value > 0)).toBe(true);
+
+  const restored = decodePaperFile(paper.exportPaperFile());
+  const layer = decodeLayerFile(restored.layers[1].file);
+  expect(layer.brushMaterial.shaderSource).toBe(broken);
+  expect(layer.brushMaterial.parameterValues).toEqual({});
+  expect(decodeLayerFile(restored.layers[0].file).pointsData).toEqual(expectedStrokes.pointsData);
+  expect(decodeLayerFile(restored.layers[0].file).strokesData).toEqual(expectedStrokes.strokesData);
 });
 
 test('真实默认 Stroke 有限切层提交最终透明度后停止调度，截图保留稳定画面', async () => {

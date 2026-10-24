@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/* Business layout for the persisted-parameter recovery notice. The Notice
+   itself, its tone and its dismiss control stay owned by the UI Foundation. */
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+/* A plain text action inside the message keeps the notice's own width rules. */
+.toggle {
+  font-size: 12px;
+  text-decoration: underline;
+  --button-focus-offset: 1px;
+}
+
+.details {
+  box-sizing: border-box;
+  max-height: min(35vh, 12rem);
+  margin: 8px 0 0;
+  padding: 0 4px 0 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+  list-style: none;
+}
+
+.details:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+}
+
+.layer + .layer { margin-top: 6px; }
+
+.layerTitle { font-weight: 600; }
+
+.items {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.action {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.parameter {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

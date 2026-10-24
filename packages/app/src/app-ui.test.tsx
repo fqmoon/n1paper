@@ -69,7 +69,7 @@ const mocks = vi.hoisted(() => {
       for (const listener of [...(paperListeners.get(type) ?? [])]) listener({ type, source: 'local' });
     },
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
-    importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [] })),
+    importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [], shaderParameterWarnings: [] })),
     newPaper: vi.fn(),
     animation: { setFrameRate: vi.fn() },
     requestRender: vi.fn(),
@@ -92,7 +92,9 @@ const mocks = vi.hoisted(() => {
     loadPaper: vi.fn(async () => new Uint8Array()),
     savePaper: vi.fn(async () => undefined),
   };
-  return { material, paper, workspace, autosaveInstances, statusPanels, drawingBlocked, makeLayer };
+  // Lets the mocked Workspace trigger a later load with its own import result.
+  const laterPaperLoad = { result: undefined as PaperImportResult | undefined };
+  return { material, paper, workspace, autosaveInstances, statusPanels, drawingBlocked, makeLayer, laterPaperLoad };
 });
 
 vi.mock('n1paper', () => ({
@@ -159,7 +161,7 @@ vi.mock('./paper-workspace/workspace-area', () => ({
   }: {
     onOpenSettings?: () => void;
     onPaperLoadFailed?: () => void;
-    onPaperLoaded?: () => void;
+    onPaperLoaded?: (result?: PaperImportResult) => void;
     onWorkspaceOperation?: (operation: () => Promise<void>) => Promise<void>;
     paper: { exportPaperFile(): Uint8Array };
     paperLoadState?: 'loading' | 'ready' | 'failed';
@@ -187,7 +189,7 @@ vi.mock('./paper-workspace/workspace-area', () => ({
         新建 Paper
       </button>
       <button type="button" data-testid="paper-failed" onClick={() => onPaperLoadFailed?.()}>标记 Paper 加载失败</button>
-      <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.()}>重新打开 Paper</button>
+      <button type="button" data-testid="paper-loaded" onClick={() => onPaperLoaded?.(mocks.laterPaperLoad.result)}>重新打开 Paper</button>
       <button
         type="button"
         data-testid="workspace-failing-operation"
@@ -255,6 +257,7 @@ afterEach(() => {
   mocks.autosaveInstances.length = 0;
   mocks.statusPanels.length = 0;
   mocks.drawingBlocked.listener = null;
+  mocks.laterPaperLoad.result = undefined;
   mocks.paper.clearDeviceLostListeners();
   mocks.paper.getShaderFallbackLayers.mockImplementation(() => []);
   mocks.paper.layers.items = [mocks.makeLayer('layer-1')];
@@ -524,6 +527,7 @@ test('keeps a long Shader warning and its close button within the 360px Canvas',
     mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map((id) => mocks.makeLayer(id));
     // Version and fallback warnings share the same layout; use the longer message.
     mocks.paper.importPaperFile.mockResolvedValueOnce({
+      shaderParameterWarnings: [],
       shaderVersionWarnings: [
         { layerId: 'layer-1', fileShaderApiVersion: 1, materialShaderApiVersion: 3 },
         { layerId: 'layer-3', fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
@@ -1299,6 +1303,7 @@ test('shows all fallback Layer numbers after initial Paper load and can be dismi
 test('shows and dismisses Shader API version warnings for the loaded Paper', async () => {
   mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map((id) => mocks.makeLayer(id));
   mocks.paper.importPaperFile.mockResolvedValueOnce({
+    shaderParameterWarnings: [],
     shaderVersionWarnings: [
       { layerId: 'layer-3', fileShaderApiVersion: 2, materialShaderApiVersion: 3 },
       { layerId: 'layer-1', fileShaderApiVersion: 1, materialShaderApiVersion: 3 },
@@ -1318,6 +1323,193 @@ test('shows and dismisses Shader API version warnings for the loaded Paper', asy
   // A later Paper load without a result clears the previous warning.
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
   expect(document.querySelector('[data-slot="paper-shader-version-warning"]')).toBeNull();
+});
+
+function shaderParameterRecoveryNotice() {
+  return document.querySelector<HTMLElement>('[data-slot="paper-shader-parameter-warning"]');
+}
+
+function shaderParameterRecoveryDetails(notice = shaderParameterRecoveryNotice()) {
+  return notice?.querySelector<HTMLElement>('ul[aria-label="Shader 参数恢复详情"]') ?? null;
+}
+
+test('reports persisted Shader parameter recovery without blocking the Paper', async () => {
+  mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map((id) => mocks.makeLayer(id));
+  const recovery = {
+    shaderVersionWarnings: [],
+    // The SDK reports in English; the App explains the outcome in Chinese.
+    shaderParameterWarnings: [
+      { layerId: 'layer-3', code: 'unknown-parameter' as const, parameterName: 'n1_param_color', message: 'Saved parameter is not declared by this shader; ignored.' },
+      { layerId: 'layer-1', code: 'invalid-value' as const, parameterName: 'n1_param_width', message: 'Expected a number but received a string; using the declared default.' },
+      { layerId: 'layer-1', code: 'invalid-values' as const, parameterName: null, message: 'Saved shader parameter values must be an object; using declared defaults.' },
+    ],
+  };
+  mocks.paper.importPaperFile.mockResolvedValueOnce(recovery);
+  await renderReadyApp(makeStore(), false);
+
+  // The Paper stays usable: only a non-blocking notice appears.
+  expect(document.querySelector('[data-testid="toolbar"]')).not.toBeNull();
+  expect(document.querySelector('[data-slot="paper-load-failure"]')).toBeNull();
+  const notice = shaderParameterRecoveryNotice();
+  expect(notice).not.toBeNull();
+  expect(document.querySelector('[data-slot="notice-region"]')!.contains(notice!)).toBe(true);
+  expect(notice!.textContent).toContain('部分图层保存的 Shader 参数无法恢复，已忽略无效项或改用默认值（2 个图层，共 3 项）。');
+
+  const toggle = notice!.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  const details = shaderParameterRecoveryDetails()!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.getAttribute('aria-controls')).toBe(details.id);
+  expect(toggle.textContent).toBe('查看详情');
+  expect(details.hidden).toBe(true);
+
+  act(() => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(toggle.textContent).toBe('收起详情');
+  expect(details.hidden).toBe(false);
+  const layerTitles = [...details.querySelectorAll(':scope > li > span')].map((element) => element.textContent);
+  expect(layerTitles).toEqual(['Layer 0', 'Layer 2']);
+  const layerItems = [...details.querySelectorAll(':scope > li')];
+  const layerZeroText = layerItems[0].textContent ?? '';
+  expect(layerZeroText).toContain('n1_param_width');
+  expect(layerZeroText).toContain('已用默认值');
+  expect(layerZeroText).toContain('保存的取值无效。');
+  // The invalid value keeps the SDK's specific detail for locating it.
+  expect(layerZeroText).toContain('Expected a number but received a string');
+  expect(layerZeroText).toContain('整组已用默认值');
+  expect(layerZeroText).toContain('保存的参数集合无效。');
+  expect(layerZeroText).not.toContain('must be an object');
+  const layerTwoText = layerItems[1].textContent ?? '';
+  expect(layerTwoText).toContain('n1_param_color');
+  expect(layerTwoText).toContain('已忽略');
+  expect(layerTwoText).toContain('当前 Shader 未声明该参数。');
+  // Ignored entries are explained by the App, not by the English SDK message.
+  expect(layerTwoText).not.toContain('not declared by this shader');
+  // A Layer without a warning is not part of the report.
+  expect(details.textContent).not.toContain('Layer 1');
+
+  act(() => toggle.click());
+  expect(details.hidden).toBe(true);
+
+  act(() => notice!.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 参数恢复提示"]')!.click());
+  expect(shaderParameterRecoveryNotice()).toBeNull();
+});
+
+test('resets the parameter recovery notice for each Paper load', async () => {
+  mocks.paper.layers.items = ['layer-1', 'layer-2'].map((id) => mocks.makeLayer(id));
+  mocks.paper.importPaperFile.mockResolvedValueOnce({
+    shaderVersionWarnings: [],
+    shaderParameterWarnings: [
+      { layerId: 'layer-1', code: 'invalid-name' as const, parameterName: '1bad', message: 'Invalid saved shader parameter name; ignored.' },
+    ],
+  });
+  await renderReadyApp(makeStore(), false);
+  const notice = shaderParameterRecoveryNotice()!;
+  expect(notice.textContent).toContain('（1 个图层，共 1 项）');
+
+  // Expanded and dismissed state never carry over to the next load.
+  act(() => notice.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+  expect(shaderParameterRecoveryDetails()!.hidden).toBe(false);
+  act(() => notice.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 参数恢复提示"]')!.click());
+  expect(shaderParameterRecoveryNotice()).toBeNull();
+
+  mocks.laterPaperLoad.result = {
+    shaderVersionWarnings: [],
+    shaderParameterWarnings: [
+      { layerId: 'layer-2', code: 'invalid-value' as const, parameterName: 'n1_param_gain', message: 'Expected a boolean but received a number; using the declared default.' },
+      { layerId: 'layer-2', code: 'unknown-parameter' as const, parameterName: 'n1_param_old', message: 'Saved parameter is not declared by this shader; ignored.' },
+    ],
+  };
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
+  const reopened = shaderParameterRecoveryNotice()!;
+  expect(reopened.textContent).toContain('（1 个图层，共 2 项）');
+  expect(reopened.querySelector<HTMLButtonElement>('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
+  expect(shaderParameterRecoveryDetails(reopened)!.hidden).toBe(true);
+
+  // A new Paper without recovery reports shows nothing at all.
+  mocks.laterPaperLoad.result = undefined;
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="paper-loaded"]')?.click());
+  expect(shaderParameterRecoveryNotice()).toBeNull();
+});
+
+test('stacks the parameter recovery notice with the other area notices', async () => {
+  mocks.paper.layers.items = ['layer-1', 'layer-2'].map((id) => mocks.makeLayer(id));
+  mocks.paper.getShaderFallbackLayers.mockReturnValue([{ id: 'layer-1' }]);
+  mocks.paper.importPaperFile.mockResolvedValueOnce({
+    shaderVersionWarnings: [{ layerId: 'layer-2', fileShaderApiVersion: 2, materialShaderApiVersion: 3 }],
+    shaderParameterWarnings: [
+      { layerId: 'layer-2', code: 'unknown-parameter' as const, parameterName: 'n1_param_color', message: 'Saved parameter is not declared by this shader; ignored.' },
+    ],
+  });
+  await renderReadyApp(makeStore(), false);
+
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>('[data-testid="workspace-failing-operation"]')!.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="paper-error"]')).not.toBeNull());
+
+  const region = document.querySelector<HTMLElement>('[data-slot="notice-region"]')!;
+  const error = document.querySelector<HTMLElement>('[data-slot="paper-error"]')!;
+  const version = document.querySelector<HTMLElement>('[data-slot="paper-shader-version-warning"]')!;
+  const fallback = document.querySelector<HTMLElement>('[data-slot="paper-shader-fallback-warning"]')!;
+  const parameter = shaderParameterRecoveryNotice()!;
+  for (const notice of [error, version, fallback, parameter]) {
+    expect(region.contains(notice)).toBe(true);
+    expect(getComputedStyle(notice).position).toBe('static');
+  }
+  const canvasArea = document.querySelector('.canvas-area')!;
+  for (const notice of [error, version, fallback, parameter]) expectMobileBounds(notice, canvasArea);
+  expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(version.getBoundingClientRect().top + 0.5);
+  expect(version.getBoundingClientRect().bottom).toBeLessThanOrEqual(fallback.getBoundingClientRect().top + 0.5);
+  expect(fallback.getBoundingClientRect().bottom).toBeLessThanOrEqual(parameter.getBoundingClientRect().top + 0.5);
+});
+
+test('keeps a long parameter recovery report scrollable inside the 360px Canvas', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await act(async () => { await page.viewport(360, 800); });
+    await document.fonts.ready;
+    mocks.paper.layers.items = ['layer-1', 'layer-2', 'layer-3'].map((id) => mocks.makeLayer(id));
+    const longName = 'n1_param_extremely_long_parameter_name_that_must_wrap_inside_the_notice';
+    mocks.paper.importPaperFile.mockResolvedValueOnce({
+      shaderVersionWarnings: [],
+      shaderParameterWarnings: Array.from({ length: 24 }, (_, index) => ({
+        layerId: index % 2 === 0 ? 'layer-1' : 'layer-3',
+        code: 'unknown-parameter' as const,
+        parameterName: `${longName}_${index}`,
+        message: 'Saved parameter is not declared by this shader; ignored.',
+      })),
+    });
+    const container = await renderReadyApp(makeStore(), false);
+    container.style.height = '100dvh';
+    const notice = shaderParameterRecoveryNotice()!;
+    const canvasArea = document.querySelector('.canvas-area')!;
+    expect(notice.textContent).toContain('（2 个图层，共 24 项）');
+    expectMobileBounds(notice, canvasArea);
+    expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth + 1);
+
+    const toggle = notice.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    const toggleRect = toggle.getBoundingClientRect();
+    expect(toggle.contains(document.elementFromPoint(toggleRect.left + toggleRect.width / 2, toggleRect.top + toggleRect.height / 2))).toBe(true);
+    act(() => toggle.click());
+
+    const details = shaderParameterRecoveryDetails(notice)!;
+    expect(details.hidden).toBe(false);
+    // The detail area is capped and scrolls instead of covering the Canvas.
+    const maxDetailsHeight = parseFloat(getComputedStyle(details).maxHeight);
+    expect(maxDetailsHeight).toBeGreaterThan(0);
+    expect(maxDetailsHeight).toBeLessThan(canvasArea.getBoundingClientRect().height);
+    expect(details.getBoundingClientRect().height).toBeLessThanOrEqual(maxDetailsHeight + 1);
+    expect(details.scrollHeight).toBeGreaterThan(details.clientHeight);
+    expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+    expectMobileBounds(details, notice);
+    expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(canvasArea.getBoundingClientRect().bottom);
+    act(() => { details.scrollTop = details.scrollHeight; });
+    expect(details.scrollTop).toBeGreaterThan(0);
+    expect(notice.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 参数恢复提示"]')).not.toBeNull();
+  } finally {
+    await act(async () => { await page.viewport(originalViewport.width, originalViewport.height); });
+  }
 });
 
 test('keeps the Sidebar available when the current Paper cannot be loaded', async () => {

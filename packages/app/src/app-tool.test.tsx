@@ -66,7 +66,7 @@ const mocks = vi.hoisted(() => {
       activeLayer = bytes[0] === 1 ? secondLayer : firstLayer;
       emit('viewchange', { source: 'load' });
       emit('contentchange', { source: 'load' });
-      return { shaderVersionWarnings: [] };
+      return { shaderVersionWarnings: [], shaderParameterWarnings: [] };
     }),
     newPaper: vi.fn(),
     animation: { setFrameRate: vi.fn() },

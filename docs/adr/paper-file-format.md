@@ -14,7 +14,9 @@
 
 Material 格式版本与 Shader API 版本是独立维度：v4 文件可以声明不同的 Shader API 版本。版本不匹配时保留源码、报告差异，直接使用默认 Shader，不尝试编译或恢复保存的参数值；正常导出仍记录当前 Shader API 版本、保留源码及当前公开参数值。API 元数据更新不代表源码已经迁移或成功编译。
 
-本次仅收紧 Material 读取边界，不改变 PAPER / LAYER 容器、PNTS、STRK、Brush 或 IndexedDB 的版本，也不改变 v4 参数值的严格校验和恢复规则。此处的跨 Shader API 行为取代 [Layer-local 激活状态与切层后缀重建](0002-layer-switch-full-rebuild.md#兼容性)和 [Shader 参数命名约定](shader-configurable-parameter-naming.md)中沿用当前 ABI 编译路径的旧兼容性说明，其余决策不变。
+保存参数值的读取边界：PAPER 与独立 LAYER 的读取仍严格校验 Material 固定字段、Material 版本、容器结构、PNTS / STRK、Brush、视图与 timeline，但保存的 `parameterValues` 内容不再作为格式错误拒绝文件，包括未知名称、非法名称、无效值以及显式非对象（含 `null` 与数组）。参数恢复发生在 Layer 导入并拿到可用源码声明之后：合法值恢复，未经声明的名称忽略，已声明但无法使用的值采用声明默认值，缺省集合无诊断，整组非对象结构只产生一次集合级诊断。源码元数据解析失败、WGSL 编译失败或 Shader API 不兼容时不恢复保存值，也不产生由此派生的诊断。恢复结果随导入结果报告，不阻止整份文稿加载；这些边界项以外的错误（包括 Material 固定字段、版本、容器、笔画、资源创建与 Uniform 上传失败）继续拒绝整份导入并保留当前文稿。正常导出只写入实际生效的公开参数值，被忽略或替换的原始值不保留。详见 [Shader 参数命名约定](shader-configurable-parameter-naming.md#参数读取边界更新不可恢复的保存值不再拒绝导入)。
+
+本次仅收紧 Material 读取边界，不改变 PAPER / LAYER 容器、PNTS、STRK、Brush 或 IndexedDB 的版本；参数集合内容的校验改为上文所述的导入时逐项恢复。此处的跨 Shader API 行为取代 [Layer-local 激活状态与切层后缀重建](0002-layer-switch-full-rebuild.md#兼容性)和 [Shader 参数命名约定](shader-configurable-parameter-naming.md)中沿用当前 ABI 编译路径的旧兼容性说明，其余决策不变。
 
 ## 背景
 文稿同时包含 WASM 管理的笔画与时间线数据，以及 JavaScript 管理的图层视图状态。协议需要支持完整文稿和单个图层的独立导入、导出，并能在未来扩展图层和数据类型。

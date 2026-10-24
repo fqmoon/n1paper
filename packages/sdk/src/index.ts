@@ -17,6 +17,10 @@ export type {
   StrokeSample,
   ToolType,
 } from './n1paper.js';
+export type {
+  ShaderParameterRecoveryWarning,
+  PaperShaderParameterWarning,
+} from './shader-parameter-recovery.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';
 export { PaperAnimation } from './paper-animation.js';

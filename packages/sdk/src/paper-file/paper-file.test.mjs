@@ -197,6 +197,40 @@ describe('PAPER root file', () => {
         expect(upgraded.layers.map((layer) => layer.id)).toEqual(decoded.layers.map((layer) => layer.id));
     });
 
+    // The PAPER precheck validates every nested LAYER structure, but saved parameter
+    // values stay unvalidated there so a single Layer can recover them on import.
+    test.each([
+        ['undeclared and invalid names', { n1_param_ghost: 1, 'not a param': true }],
+        ['invalid values', { n1_param_ink: '#123456', n1_param_gain: 3.5e38 }],
+        ['null collection', null],
+        ['array collection', [{ n1_param_ink: '#12345678' }]],
+    ])('keeps a nested Layer with %s decodable', (_name, parameterValues) => {
+        const unusableLayer = rewriteDescriptor(emptyLayer(2), (json) => {
+            json.brushMaterial.parameterValues = parameterValues;
+        });
+        const paper = encodePaperFile({ layers: layers(emptyLayer(1), unusableLayer) });
+
+        const decoded = decodePaperFile(paper);
+        expect(decoded.layers).toHaveLength(2);
+        expect(decodeLayerFile(decoded.layers[1].file).brushMaterial.parameterValues).toEqual(parameterValues);
+    });
+
+    test.each([
+        ['shader source', (json) => { json.brushMaterial.shaderSource = 1; }],
+        ['material version', (json) => { json.brushMaterial.version = 3; }],
+        ['material type', (json) => { json.brushMaterial.type = 'glsl'; }],
+        ['view zoom', (json) => { json.view.zoom = 100; }],
+        ['timeline range', (json) => { json.timeline.pos = 1; json.timeline.end = 0; }],
+    ])('still rejects a nested Layer with an invalid %s', (_name, mutate) => {
+        const malformedLayer = rewriteDescriptor(emptyLayer(2), (json) => {
+            json.brushMaterial.parameterValues = { n1_param_ghost: 1 };
+            mutate(json);
+        });
+        const paper = encodePaperFile({ layers: layers(emptyLayer(1), malformedLayer) });
+
+        expect(() => decodePaperFile(paper)).toThrow(/Invalid PAPER layer 1/);
+    });
+
     test('rejects unmapped payloads and malformed nested layers without type metadata', () => {
         const valid = encodePaperFile({ layers: layers(emptyLayer(1), emptyLayer(2)) });
         const container = decodeContainer(valid);
