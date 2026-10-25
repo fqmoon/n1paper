@@ -19,7 +19,8 @@ import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Input } from '@/components/input/Input';
 import { X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { scanShaderParameters } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
 import type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
@@ -254,6 +255,26 @@ function PreviewImage({ uuid, controller, preview, onSize, resolutionScale }: { 
   );
 }
 
+/**
+ * Shows the effect name and description the template's own Shader source declares, always leading
+ * with the API version so every menu starts the same way. The name joins that line; a source that
+ * declares neither name nor description, or one whose metadata block carries diagnostics and
+ * therefore falls back to its documented default, simply ends the header after the version line.
+ * The diagnostics themselves stay in the Shader Editor.
+ */
+function TemplateMenuHeader({ template }: { template: ShaderTemplate }) {
+  const { name, description } = useMemo(() => scanShaderParameters(template.shaderSource).metadata, [template.shaderSource]);
+  return (
+    <div className={styles.menuHeader}>
+      <p className={styles.menuTitle} data-slot="template-shader-heading">
+        {name && <>{name} <span className={styles.menuSeparator} aria-hidden="true">·</span>{' '}</>}
+        <span className={styles.menuApi}>Shader API {template.shaderApiVersion}</span>
+      </p>
+      {description && <p className={styles.menuDescription} data-slot="template-shader-description">{description}</p>}
+    </div>
+  );
+}
+
 export function ShaderTemplateLibrary({
   templates,
   templateWarning,
@@ -397,7 +418,7 @@ export function ShaderTemplateLibrary({
                       <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent aria-label={`${template.name} 操作`}>
-                      <p className={styles.menuMeta}>Shader API {template.shaderApiVersion}</p>
+                      <TemplateMenuHeader template={template} />
                       {warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{warning}</InlineFeedback>}
                       {preview?.warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{preview.warning}</InlineFeedback>}
                       <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>

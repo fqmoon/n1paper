@@ -367,6 +367,70 @@ test('opens a card menu without applying or leaving the grid, and protects syste
   expect(values.onApply).not.toHaveBeenCalled();
 });
 
+// The name and description come from the template's own source declaration, not from the template
+// record. They only describe the effect, so the menu shows them without changing the card itself.
+test('shows the effect name and description declared by the template source', () => {
+  const declared: ShaderTemplate = {
+    uuid: 'system-2',
+    name: '模板名称',
+    shaderSource: '/* @n1paper meta\ntitle name="墨水晕染" description="让笔迹边缘柔化，并保留纸面纹理。"\n*/',
+    shaderApiVersion: 3,
+    source: 'system',
+  };
+  const { container } = renderLibrary({ templates: [declared] });
+  expect(container.querySelector('[data-template-uuid="system-2"]')?.textContent).toBe('模板名称');
+
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-2"]')?.click());
+
+  const menu = document.querySelector('[role="menu"]')!;
+  // The API version shares the name's line instead of taking a line of its own.
+  expect(menu.querySelector('[data-slot="template-shader-heading"]')?.textContent).toBe('墨水晕染 · Shader API 3');
+  expect(menu.querySelector('[data-slot="template-shader-description"]')?.textContent).toBe('让笔迹边缘柔化，并保留纸面纹理。');
+  // The declared text is a display header, never a menu action.
+  expect(Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) => item.textContent)).toEqual(['应用']);
+});
+
+// Every menu leads with the version line; a description without a name sits below it.
+test('keeps the API version above a description that declares no name', () => {
+  const { container } = renderLibrary({
+    templates: [{
+      uuid: 'system-4',
+      name: '模板名称',
+      shaderSource: '/* @n1paper meta\ntitle description="只有说明。"\n*/',
+      shaderApiVersion: 3,
+      source: 'system',
+    }],
+  });
+  act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-4"]')?.click());
+
+  const menu = document.querySelector('[role="menu"]')!;
+  const header = menu.firstElementChild!;
+  expect(Array.from(header.children, (child) => child.textContent)).toEqual(['Shader API 3', '只有说明。']);
+});
+
+// Neither an absent declaration nor one rejected by metadata diagnostics may leave an empty header.
+test('starts the menu at the API version when the source declares no name or description', () => {
+  const cases = [
+    '/* @n1paper meta\nn1_param_ink color #000000FF\n*/',
+    '/* @n1paper meta\ntitle description="unclosed\n*/',
+  ];
+  for (const [index, shaderSource] of cases.entries()) {
+    const { container } = renderLibrary({
+      templates: [{ uuid: 'system-3', name: '模板名称', shaderSource, shaderApiVersion: 3, source: 'system' }],
+    });
+    act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-3"]')?.click());
+
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.querySelector('[data-slot="template-shader-description"]'), `case ${index}`).toBeNull();
+    // No name and no description leaves the header as the version line alone.
+    expect(document.querySelector('[data-slot="template-shader-heading"]')?.textContent, `case ${index}`).toBe('Shader API 3');
+
+    act(() => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+  }
+});
+
 for (const pointerType of ['mouse', 'touch']) {
   test(`${pointerType} 菜单目标同步，关闭时按实际指针恢复 hover`, async () => {
     const preview = {

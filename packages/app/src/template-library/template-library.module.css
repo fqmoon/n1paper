@@ -81,7 +81,13 @@
   white-space: nowrap;
 }
 
-.menuMeta { margin: 0; padding: 0.45rem 0.5rem; color: var(--text-secondary); font-size: 0.75rem; line-height: 1.4; }
+/* The effect name, one-line description and API version declared by the template's own Shader source. */
+.menuHeader { display: grid; gap: 0.15rem; padding: 0.45rem 0.5rem; overflow-wrap: anywhere; }
+.menuTitle { margin: 0; color: var(--text-primary); font-size: 0.8rem; font-weight: 550; line-height: 1.4; }
+.menuSeparator { color: var(--text-secondary); font-weight: 400; }
+/* The version shares the name's line but not its emphasis. */
+.menuApi { color: var(--text-secondary); font-size: 0.75rem; font-weight: 400; }
+.menuDescription { margin: 0; color: var(--text-secondary); font-size: 0.75rem; line-height: 1.4; }
 /* Tone visuals come from components/feedback; these rules only place the messages. */
 .menuWarning { margin: 0; padding: 0.45rem 0.5rem; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 10rem; overflow: auto; }
 .actionError { margin: 0 0 0.75rem; }
