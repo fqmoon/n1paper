@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import {
     GRID_PAPER_SHADER_TEMPLATE_UUID,
     HUD_SHADER_TEMPLATE_UUID,
+    RAINBOW_SHADER_TEMPLATE_UUID,
     ShaderTemplateReadOnlyError,
     type ShaderTemplate,
     type ShaderTemplateRecord,
@@ -171,7 +172,7 @@ test('manager owns system protection and UUID conflict checks', async () => {
         .rejects.toThrow(/already exists/);
 });
 
-test.each([GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID])('protects the built-in template %s as read-only', async (uuid) => {
+test.each([GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID])('protects the built-in template %s as read-only', async (uuid) => {
     const manager = new ShaderTemplateManager({
         userStore: new UserShaderTemplateStore({ persistence: persistence() }),
     });

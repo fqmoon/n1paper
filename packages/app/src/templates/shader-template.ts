@@ -27,6 +27,8 @@ export const DEFAULT_SHADER_TEMPLATE_UUID = SYSTEM_SHADER_TEMPLATE_UUID;
 export const GRID_PAPER_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000002';
 /** Stable identity for the built-in HUD system template. */
 export const HUD_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000004';
+/** Stable identity for the built-in rainbow brush system template. */
+export const RAINBOW_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000005';
 export class ShaderTemplateReadOnlyError extends Error {
     constructor(uuid: string) {
         super(`System shader template is read-only: ${uuid}`);
