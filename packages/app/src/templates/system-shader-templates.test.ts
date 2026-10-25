@@ -47,6 +47,15 @@ test('system templates declare a display name and description', () => {
     ]);
 });
 
+// 模板名称与源码声明的名称是两份独立数据，没有派生或回填关系（见术语表
+// 的“模板名称”）。这条用例只锁定 App 自带模板人工对齐的结果，防止改动其中
+// 一处时另一处悄悄漂移。
+test('system template names match the names declared by their own sources', () => {
+    for (const template of SYSTEM_SHADER_TEMPLATES) {
+        expect(scanShaderParameters(template.shaderSource).metadata.name, `${template.name} 的模板名称应与源码声明一致`).toBe(template.name);
+    }
+});
+
 // The Shader API has no module system: brush shaders share the stroke distance
 // field by copying one block between files. This guard fails as soon as the
 // copies drift apart, so the "keep every copy identical" contract in the block
