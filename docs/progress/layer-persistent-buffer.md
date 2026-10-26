@@ -1,0 +1,226 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
+# Implementation Plan：Layer 持久缓冲（storage buffer）
+
+## Goal
+
+声明了持久缓冲需求的图层获得一个跨帧可读写的 storage buffer：缺省单 buffer 原地读写本调用自己的元素，声明读取其他单元时用两个 buffer ping-pong。管线保持每层一次全屏 fragment 绘制，不引入第二颜色附件与第二套管线变体；未声明的图层不分配资源、输出不变。
+
+依据：[ADR-0010](../adr/0010-layer-persistent-buffer.md)、[设想来源](../idea/layer-accumulation-feedback.md)。
+
+## Progress
+
+- Current: Phase 0 已完成（ADR 结论改为持久缓冲、术语修订、旧计划替换）
+- Next: Phase 1（SDK 分配、重置、ping-pong 与帧计数）
+
+## Relevant Intent / Gate / Constraints
+
+Intent：让渐进式路径追踪（>16 位逐像素累积）与数据表类效果（尺寸独立于画布、可随机访问其他单元）可以在层内表达，同时不破坏逐层缓存与有效前缀复用。
+
+必须保持的 Gate：
+
+- 未声明持久缓冲的文稿渲染结果与改造前一致。
+- 现有 Shader 源码不需要修改。
+- 重建起点落在该层之前即视为历史作废。
+- ping-pong 失败帧不交换、不推进帧号；原地失败帧清空 buffer 并重置帧号。
+- 持久缓冲不参与合成、不参与呈现、不进入文稿文件、不参与前缀复用判断。
+- 超过 WebGPU buffer 限制时得到可报告的错误，不能静默。
+
+约束：
+
+- 每层最多一组持久缓冲（原地 1 个 buffer，ping-pong 2 个）。
+- 元素类型由声明指定（`f32` / `u32` / `vec2f` / `vec4f` 等），步长随之确定；分量 32 位，无 16 位限制。
+- 只对全屏单 quad 绘制有效；过绘与 `discard` 后的写入是作者责任。
+
+## Current State
+
+已核对的实现事实：
+
+- 每层持有一张 `persistTex` 作为颜色输出，以 clear 开始的渲染通道整屏重写，usage 为 `RENDER_ATTACHMENT | COPY_SRC | TEXTURE_BINDING`。
+- previous image、采样器与单层 uniform 绑定在 group(3)；group(2) 已占用 5 个 storage buffer。
+- 单层 uniform 为 32 字节，当前只写入 6 个字（24 字节）。
+- `SHADER_API_VERSION` 为 16，兼容下限同为 16。
+- 内建声明在元数据解析中以硬编码名字分支识别（如 `n1_animation_pointer`、`n1_layer_accept_strokes`），不产生参数与控件。
+- 合成器把内容脏、动画脏、指针脏合并为单一 `renderFrom`，原因信息在合并时丢失。
+- 渲染通道开始时只接受一个颜色附件。
+- `endFrame` 无条件 finish 与 submit；不完整帧不会阻止已编码指令执行。
+- 层已有守卫：一层不能同时读写同一张纹理。
+
+## Technical Direction
+
+**持久缓冲是 storage buffer，不是附件。** 管线不变，仍是一套 pipeline；声明层只改变绑定布局与绑定组。
+
+**两种访问模式由声明选择。** 缺省原地：单 buffer、本调用只读写自己的元素。声明 `n1_persist_random_access true` 时：两个 buffer，`prev` 只读、`current` 只写，提交成功后由 CPU 交换。交换是 CPU 侧动作，失败帧不交换。
+
+**元素类型写在声明里。** `n1_persist_elements <type> <count|canvas>`：`type` 决定元素步长，`count` 是元素个数，`canvas` 表示 `宽 × 高`。`vec4f canvas` 在 1080p 下 ≈ 33.2 MB。
+
+**声明形态沿用内建声明。** `n1_persist_elements <type> <count|canvas>` 触发分配；`n1_persist_random_access bool false` 选择 ping-pong。不生成参数控件。
+
+**帧号占用单层 uniform 的空余字。** 缓冲尺寸不变，WGSL 结构体追加一个 `u32`。
+
+**指针脏是否重置按层自身声明判断。** 上游指针层变化已由内容脏覆盖。
+
+**声明持久缓冲的层纳入动态层计数。** 复用既有持续调度；用户可见语义是全局暂停或帧率为 0 时持久缓冲不推进。
+
+**版本递增，兼容下限保持当前版本。**
+
+## Phases
+
+### Phase 0: 文档结论收敛
+
+Status: completed
+
+Purpose:
+- 让后续实现依据的边界正确。
+
+Changes:
+- ADR-0010 重写为"Layer 持久缓冲（storage buffer）"：两种访问模式、声明提案、软约定、失败语义、限制与来源、性能风险、替代方案。
+- 术语表条目改为"层持久缓冲"，同步修订"持久帧计数"与相关条目。
+- 设想记录标注已被 ADR 收敛、保留作来源。
+- 旧实现计划替换为本文件。
+
+Gate:
+- 三份文档之间不残留相互矛盾的表述。
+
+Notes:
+- 只改文档。旧版 MRT 方案保留在 ADR 的"考虑过的替代方案"。
+
+### Phase 1: SDK 分配、重置、ping-pong 与帧计数
+
+Status: pending
+
+Purpose:
+- 让声明的图层真正获得 buffer，并具备清零、交换、重置与帧号推进能力；此时 Shader 还不能读写它。
+
+Changes:
+- 元数据解析：新增 `n1_persist_elements <type> <count|canvas>` 与 `n1_persist_random_access bool false` 两个内建声明，不生成参数与控件；`ShaderParameters` 增加字段与默认值；非法元素类型、非法计数与非法形态给出带行号的诊断。
+- 层：按声明分配 buffer（原地 1 个、ping-pong 2 个，`usage` 含 `STORAGE | COPY_DST`），随层销毁、长度变化或 `canvas` 尺寸变化重建；持有 CPU 侧帧号与 `prev` / `current` 索引。
+- 绑定布局与绑定组：group(3) 增加 storage buffer 条目；ping-pong 预建两个绑定组（`prev` 各一张），随声明与尺寸变化失效。
+- 渲染器：新增 buffer 清零与清空方法（重置路径使用），新增按声明创建绑定组的入口。
+- 合成器：整帧成功后 ping-pong 交换 `prev` / `current` 并推进帧号；失败帧原地不动，且原地模式清空 buffer、帧号归零。
+- 单层 uniform：写入持久帧号，缓冲尺寸不变。
+- 诊断：buffer 大小超过 `maxStorageBufferBindingSize` / `maxBufferSize`、或 storage buffer 数量超过 `maxStorageBuffersPerShaderStage` 时报可读错误，不静默。
+- 版本常量与兼容下限按 Technical Direction 调整。
+
+Gate:
+- 未声明持久缓冲的全部现有 GPU 测试通过，不需要修改任何现有 Shader 源码。
+- 声明层能拿到正确尺寸的 buffer，清零与交换可被验证（内容固定为零即可）。
+- 超限场景得到可报告错误。
+
+Notes:
+- 现有 group(2) 已占 5 个 storage buffer，ping-pong 后共 7 个，默认上限 8；新增绑定前先确认余量。
+- `canvas` 长度用画布宽 × 高；固定元素个数时与画布尺寸无关，画布 resize 不重建。
+- Phase 1 与 Phase 2 的边界是刻意的：先在"Shader 不读写"的前提下打通资源生命周期，再接入 WGSL 入口。
+
+### Phase 2: Shader API 与 shader-api.md
+
+Status: pending
+
+Purpose:
+- 让 Shader 能读写持久缓冲、读取帧号，并把作者必须知道的规则写进指南。
+
+Changes:
+- prelude：新增持久缓冲绑定与读取/写入入口（`n1_persist_read(index)` / `n1_persist_write(index, value)`，类型为声明的元素类型）；`n1_persist_frame()`；`canvas` 长度时提供 `n1_persist_index(pixel_position)`（`y * width + x`）；单层 uniform 结构体追加帧号。
+- 绑定选择：原地与 ping-pong 使用不同的绑定，prelude 需按声明区分只读/读写或 `prev` / `current`。
+- `packages/sdk/src/shader-api.md`：新增章节，覆盖声明形态、元素布局与类型、读取/写入入口、帧号、越界与 robust access 语义、原地模式的软约定（跨单元读未定义）、`discard` 后写入的抑制与显式 `return` 建议、线性行主序索引、暂停语义、重置语义。
+- 提供两个完整示例：逐像素累积（原地）与数据表随机访问（ping-pong）。
+- 说明格式边界：元素步长由声明类型决定、分量 32 位无 16 位限制、无硬件过滤。
+
+Gate:
+- 每个新增入口都有可直接运行的示例。
+- 指南只描述 Shader 作者可观察与可使用的语义，不写内部资源布局。
+- 软约定（原地跨单元读未定义、越界读 0 / 写丢弃）在指南中有明确表述。
+
+Notes:
+- 遵守 `packages/sdk/src/shader-api.md` 的编写约定（见 `AGENTS.md` 的文档约定）。
+- 指南不承诺通用 GPGPU，明确线性流水线加单回路的边界。
+
+### Phase 3: 测试与守卫
+
+Status: pending
+
+Purpose:
+- 用测试固定 Gate，重点是"未声明路径不变""失败语义正确""重置无残留""超限报错"。
+
+Changes:
+- GPU 测试：未声明持久缓冲的层渲染结果与基准一致。
+- GPU 测试：原地与 ping-pong 的读写往返一致；ping-pong 下跨单元读取正确；原地模式下越界读为 0、越界写被丢弃。
+- GPU 测试：失败帧语义（ping-pong 不交换；原地清空并重置）。
+- GPU 测试：重置条件逐项验证；缩放、切层、撤销重做后无残留。
+- 元数据测试：两个声明的解析、缺省、`canvas` 与非法形态诊断。
+- 康奈尔盒子探针（可选，用于收敛类验证）：SDF 路径追踪 Shader 作为测试夹具，由像素坐标与帧号生成随机数，验证确定性、收敛、重置与失败不推进。分辨率与帧预算要小（建议 128×128、64 到 128 帧），收敛判据用窗口平均而非单帧比较。
+- 按 `.agents/rules/testing.md` 在仓库根目录运行完整测试并汇总结果。
+
+Gate:
+- 完整测试通过，或按测试规则给出部分结果与未执行范围。
+- 未声明持久缓冲路径的现有逐字节断言全部保留。
+
+Notes:
+- GPU 用例需要真实 WebGPU 环境；能力未确认时按规则记录，不跳过、不降低断言。
+
+### Phase 4: 最小性能验证
+
+Status: pending
+
+Purpose:
+- 在实现完成后，于本机 GPU 上确认持久缓冲路线不会明显慢于纹理 ping-pong，作为整个实现阶段的门。
+
+Changes:
+- 新增一个最小 GPU 基准：同一份逐像素累积计算，分别用 storage buffer（读上一帧 + 写本帧）与纹理 ping-pong 实现，测量本机 GPU 的每帧耗时。
+- 记录 GPU 型号、驱动、分辨率、帧数、两次实现的结果；Apple / 移动端标注为未验证。
+- 把结论写入 ADR 的"性能"一节。
+
+Gate:
+- 得到可复现的本机数字与 go / no-go 结论。
+- 性能风险在 ADR 中有对应结论。
+
+Notes:
+- 基准不属于正式测试套件，可以不并入 CI。
+- 验证放在实现之后，是因为需要真实实现才能测准；代价是若在目标设备上失败，回退到旧版 MRT 纹理设计意味着前面的阶段需要返工。
+- 若判定失败，先重写 ADR，再决定返工范围。
+
+### Phase 5: 文档收尾与验收
+
+Status: pending
+
+Purpose:
+- 确认长期资产与实现一致，并完成人工验收。
+
+Changes:
+- 回看 ADR-0010 与术语表，确认实现没有偏离已记录的语义；必要时补记。
+- 检查交叉链接与术语一致性（层持久缓冲、持久帧计数）。
+- 汇总验收结果，登记 `awaiting-human`。
+
+Gate:
+- ADR、术语、shader-api.md 与实现互不矛盾。
+- 验收方向逐条有对应结论。
+
+## Cross-cutting Changes
+
+- 元数据解析新增两个内建声明，影响 `ShaderParameters` 与解析测试期望值。
+- group(3) 绑定布局与绑定组创建接口变化，影响声明层的绑定组缓存。
+- 单层 uniform 追加帧号字段，影响编码函数、prelude 与元数据测试期望值。
+- 诊断输出新增 buffer 数量与最近一次重置原因，注意可序列化性与体积。
+- 新增测试夹具与测试规模常量（分辨率、帧预算、收敛阈值），集中定义便于统一调整。
+
+## Deferred / Out of Scope
+
+- 键盘输入（单独的未来事项）。
+- 收敛后自动停止（需要 Shader 向 SDK 回传状态）。
+- 每层多 buffer、fan-out、独立 GPGPU compute pass。
+- 光线追踪的场景 / 网格数据上传（简单场景硬编码在 Shader 里）。
+- 把持久缓冲引入呈现、截图或文稿文件。
+- 元素类型扩展到矩阵、结构体或打包位域（第一版仅标量 / 向量）。
+
+## Execution Notes
+
+执行 Agent 必须在完成任何阶段性任务后主动调用 `progress`，将实际结果与下一步原地登记到本 Implementation Plan（`docs/progress/layer-persistent-buffer.md`）；进入人工验收前登记 `awaiting-human`，人工验收结束后依据用户反馈再次调用 `progress` 更新状态。每次返回用户前，若有尚未登记的阶段性进展，必须先调用 `progress` 同步。用户也可以手动调用 `/progress`。无实质状态变化时不重复写入。不要求为进度登记中断连续执行或另开 Agent。
+
+执行时的额外约束：
+
+- 所有改动只保留在 Git working tree，不暂存、不提交。
+- 不修改依赖、锁文件或构建配置。
+- 每个 Phase 结束前先运行该 Phase 对应的最小测试范围。
+- Phase 4 是性能验证，放在实现之后；若判定失败，回退旧版 MRT 设计并返工前面的阶段。
+- 若 prelude 追加 `u32` 触发 uniform 对齐问题，暂停并登记，不要就地放大缓冲尺寸。

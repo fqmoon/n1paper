@@ -3,7 +3,7 @@
 
 # 跨帧累积与层内自环的设想
 
-> 本记录已由 [ADR：Layer 状态图像作为第二个颜色附件](../adr/0010-layer-feedback-state-texture.md) 收敛。资源形态最终定为「状态作为层的第二个颜色附件」，与本记录中“单缓冲加回写”的设想不同；下文保留作决策来源，不再作为实施依据。
+> 本记录已由 [ADR：Layer 持久缓冲（storage buffer）](../adr/0010-layer-persistent-buffer.md) 收敛。资源形态最终定为「层持久缓冲（storage buffer）」，与本记录中“单缓冲加回写”的设想不同；下文保留作决策来源，不再作为实施依据。
 
 ## 背景
 
