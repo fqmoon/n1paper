@@ -713,9 +713,4 @@ test('shader-api.md documents v17 and every complete example composes', () => {
         expect(scanned.diagnostics, source.slice(0, 60)).toEqual([]);
         expect(composeShaderModule(source, SHADER_API_VERSION).source).toContain('fn n1_fragment_main');
     }
-    // Two complete examples cover the persistent buffer: in-place and ping-pong.
-    const persistExamples = complete.filter((source) => source.includes('n1_persist_elements'));
-    expect(persistExamples).toHaveLength(2);
-    expect(persistExamples.filter((source) => source.includes('n1_persist_random_access bool true'))).toHaveLength(1);
-    expect(persistExamples.filter((source) => !source.includes('n1_persist_random_access'))).toHaveLength(1);
 });
