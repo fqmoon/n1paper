@@ -4,7 +4,7 @@
 import type { StrokeSample } from './n1paper.js';
 import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
-import { WebGPURenderer } from './webgpu-renderer.js';
+import { LAYER_TEXTURE_FORMAT, WebGPURenderer } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
@@ -203,11 +203,10 @@ export class Layer {
 
             const width = (renderer && renderer.canvas) ? renderer.canvas.width : 800;
             const height = (renderer && renderer.canvas) ? renderer.canvas.height : 600;
-            const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
             persistTex = this.device.createTexture({
                 label: 'layerPersistTexture',
                 size: { width, height },
-                format: canvasFormat,
+                format: LAYER_TEXTURE_FORMAT,
                 usage: GPUTextureUsage.RENDER_ATTACHMENT
                     | GPUTextureUsage.COPY_SRC
                     | GPUTextureUsage.TEXTURE_BINDING,
@@ -855,11 +854,10 @@ export class Layer {
             this._stageInputTexture = null;
         }
 
-        const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
         this.persistTex = this.device.createTexture({
             label: 'layerPersistTexture',
             size: { width: width, height: height },
-            format: canvasFormat,
+            format: LAYER_TEXTURE_FORMAT,
             usage: GPUTextureUsage.RENDER_ATTACHMENT
                 | GPUTextureUsage.COPY_SRC
                 | GPUTextureUsage.TEXTURE_BINDING,

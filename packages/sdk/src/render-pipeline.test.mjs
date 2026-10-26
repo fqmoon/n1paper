@@ -17,6 +17,7 @@ import {
 } from './test-support/render-harness.mjs';
 import { N1Paper } from './n1paper.ts';
 import { RenderFrameReason } from './render-scheduler.ts';
+import { LAYER_TEXTURE_FORMAT } from './webgpu-renderer.ts';
 
 const staticParameters = scanShaderParameters('').parameters;
 
@@ -223,7 +224,7 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
     const width = 4;
     const height = 2;
     renderer.resize(width, height);
-    const format = navigator.gpu.getPreferredCanvasFormat();
+    const format = LAYER_TEXTURE_FORMAT;
     // The production canvas only requires COPY_DST. Enable readback for this test.
     renderer.context.configure({
         device, format, alphaMode: 'premultiplied',
@@ -352,7 +353,7 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
     const { renderer, device } = harness;
     const width = 4;
     const height = 2;
-    const format = navigator.gpu.getPreferredCanvasFormat();
+    const format = LAYER_TEXTURE_FORMAT;
     const layers = [];
     try {
         renderer.resize(width, height);
@@ -433,7 +434,7 @@ test('GPU Layer 本地状态 Uniform 独立，激活切换复用稳定前缀，�
     const { renderer, device } = harness;
     const width = 4;
     const height = 2;
-    const format = navigator.gpu.getPreferredCanvasFormat();
+    const format = LAYER_TEXTURE_FORMAT;
     const layers = [];
     let paper;
     try {

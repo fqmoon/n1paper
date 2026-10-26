@@ -11,6 +11,7 @@ import {
 } from './test-support/render-harness.mjs';
 import { SHADER_STAGE_UNIFORM_SIZE, encodeShaderStageUniform } from './shader-stage-uniform.ts';
 import { scanShaderParameters } from './shader-abi.ts';
+import { LAYER_TEXTURE_FORMAT } from './webgpu-renderer.ts';
 
 const WIDTH = 128;
 const HEIGHT = 128;
@@ -18,7 +19,7 @@ const HEIGHT = 128;
 // Renders one real GPU frame with an explicit pointer snapshot and returns per-Layer pixels.
 async function renderWithPointer(harness, shaderSources, pointerState, activeLayerIndex = shaderSources.length - 1) {
     const { renderer, device } = harness;
-    const format = navigator.gpu.getPreferredCanvasFormat();
+    const format = LAYER_TEXTURE_FORMAT;
     renderer.resize(WIDTH, HEIGHT);
 
     const textures = [];

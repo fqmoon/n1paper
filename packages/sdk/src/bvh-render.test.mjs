@@ -2,7 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { WebGPURenderer } from './webgpu-renderer.ts';
+import { LAYER_TEXTURE_FORMAT, WebGPURenderer } from './webgpu-renderer.ts';
+import { readTexture } from './test-support/render-harness.mjs';
 import { StrokesGpuObject } from './strokes-gpu-object.ts';
 import { SpatialGpuObject } from './spatial-gpu-object.ts';
 
@@ -59,23 +60,19 @@ function spatialExports() {
 
 async function pixels(renderer, raw, spatial, uniforms) {
   const texture = renderer.device.createTexture({
-    size: { width: WIDTH, height: HEIGHT }, format: navigator.gpu.getPreferredCanvasFormat(),
+    size: { width: WIDTH, height: HEIGHT }, format: LAYER_TEXTURE_FORMAT,
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-  });
-  const readback = renderer.device.createBuffer({
-    size: WIDTH * HEIGHT * 4,
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
   });
   renderer.beginFrame();
   renderer.beginRenderPass(texture, uniforms, true);
   renderer.drawStrokes(raw.getBindGroup(), spatial.getBindGroup());
   renderer.endRenderPass();
-  renderer.currentEncoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow: WIDTH * 4 }, { width: WIDTH, height: HEIGHT });
   renderer.endFrame();
-  await readback.mapAsync(GPUMapMode.READ);
-  const result = new Uint8Array(readback.getMappedRange()).slice();
-  readback.unmap(); readback.destroy(); texture.destroy();
-  return result;
+  try {
+    return await readTexture(renderer.device, texture, WIDTH, HEIGHT);
+  } finally {
+    texture.destroy();
+  }
 }
 
 function createScene(paths, indexedCount = paths.length) {
@@ -226,8 +223,7 @@ test('writePointRange 扩容后保留已有 GPU prefix 并写入指定 offset', 
 test('默认 Shader 的线性 AA 将笔画边缘合成到透明累计图像', async () => {
   // At x = 38.5 / 64 the circle edge falls within the AA ramp, not at its center.
   const { bvh, brute } = await compareScene([{ points: [[0.5, -0.5, 0.096875]] }]);
-  const redOffset = navigator.gpu.getPreferredCanvasFormat().startsWith('bgra') ? 2 : 0;
-  const redAt = (pixels, x, y) => pixels[(y * WIDTH + x) * 4 + redOffset];
+  const redAt = (pixels, x, y) => pixels[(y * WIDTH + x) * 4];
   const alphaAt = (pixels, x, y) => pixels[(y * WIDTH + x) * 4 + 3];
   expect(bvh).toEqual(brute);
   expect(alphaAt(bvh, 32, 32)).toBe(255);
@@ -266,9 +262,7 @@ test('默认 Shader 的 BVH 与 brute-force 路径输出一致', async () => {
   spatial.sync(exports, 1); spatial.setQueryStrokeCount(exports, 1);
   const bvh = await pixels(renderer, raw, spatial, uniforms);
   const centerPixelOffset = (32 * WIDTH + 32) * 4;
-  const expectedColorPixel = navigator.gpu.getPreferredCanvasFormat() === 'bgra8unorm'
-    ? [191, 128, 64, 255]
-    : [64, 128, 191, 255];
+  const expectedColorPixel = [64, 128, 191, 255];
   expect([...bvh.slice(centerPixelOffset, centerPixelOffset + 4)]).toEqual(expectedColorPixel);
   const bvhStart = performance.now();
   for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
@@ -471,7 +465,7 @@ test('空 SpatialIndex 的占位 buffer 满足 group 2 静态绑定最小尺寸'
   spatial.setQueryStrokeCount(exports, 1);
   const texture = device.createTexture({
     size: { width: WIDTH, height: HEIGHT },
-    format: navigator.gpu.getPreferredCanvasFormat(),
+    format: LAYER_TEXTURE_FORMAT,
     usage: GPUTextureUsage.RENDER_ATTACHMENT,
   });
   device.pushErrorScope('validation');

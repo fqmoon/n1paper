@@ -8,6 +8,36 @@ import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-st
 import { DEFAULT_POINTER_STATE } from './pointer-state.js';
 import type { N1PointerState } from './pointer-state.js';
 
+/**
+ * Color format shared by Layer output textures and the canvas. Half floats keep the
+ * presentation path a single copy while giving accumulations enough precision to
+ * survive many frames; see docs/adr/0009-float16-layer-textures.md.
+ */
+export const LAYER_TEXTURE_FORMAT: GPUTextureFormat = 'rgba16float';
+
+/** Bytes per pixel for the color formats this renderer can read back. */
+export function bytesPerPixel(format: GPUTextureFormat): number {
+    switch (format) {
+        case 'rgba8unorm':
+        case 'bgra8unorm':
+            return 4;
+        case 'rgba16float':
+            return 8;
+        default:
+            throw new Error(`Unsupported frame format: ${format}`);
+    }
+}
+
+/** IEEE-754 binary16 bits to Number; the texture stores little-endian half floats. */
+export function decodeFloat16(bits: number): number {
+    const sign = bits & 0x8000 ? -1 : 1;
+    const exponent = (bits >> 10) & 0x1f;
+    const fraction = bits & 0x3ff;
+    if (exponent === 0) return sign * fraction * 2 ** -24;
+    if (exponent === 0x1f) return fraction ? Number.NaN : sign * Number.POSITIVE_INFINITY;
+    return sign * (1 + fraction / 1024) * 2 ** (exponent - 15);
+}
+
 /** Allocated size of the shared pointer uniform; only the first 24 bytes are read by WGSL. */
 const POINTER_UNIFORM_SIZE = 32;
 
@@ -179,7 +209,9 @@ export class WebGPURenderer {
             if (!context) throw new Error('Failed to get WebGPU canvas context');
             acquiredContext = context;
             this.context = context;
-            const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
+            // rgba16float is a mandated canvas format, but getPreferredCanvasFormat() only
+            // reports the 8-bit ones, so the canvas format has to be named explicitly.
+            const canvasFormat = LAYER_TEXTURE_FORMAT;
 
             context.configure({
                 device: acquiredDevice,
@@ -337,10 +369,11 @@ export class WebGPURenderer {
             format,
             usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
         });
+        // 1x1 all-zero pixel in the format's own bytes-per-pixel: transparent black.
         this.device.queue.writeTexture(
             { texture: this._baseTexture },
-            new Uint8Array([0, 0, 0, 0]),
-            { bytesPerRow: 4, rowsPerImage: 1 },
+            new Uint8Array(bytesPerPixel(format)),
+            { bytesPerRow: bytesPerPixel(format), rowsPerImage: 1 },
             { width: 1, height: 1, depthOrArrayLayers: 1 },
         );
         this._defaultStageIndexBuffer = this.device.createBuffer({
@@ -546,10 +579,8 @@ export class WebGPURenderer {
                 const pixels = new Uint8ClampedArray(width * height * 4);
                 let readback: Promise<void> = Promise.resolve();
                 if (texture) {
-                    if (texture.format !== 'rgba8unorm' && texture.format !== 'bgra8unorm') {
-                        throw new Error(`Unsupported frame format: ${texture.format}`);
-                    }
-                    const bytesPerRow = Math.ceil(width * 4 / 256) * 256;
+                    const pixelSize = bytesPerPixel(texture.format);
+                    const bytesPerRow = Math.ceil(width * pixelSize / 256) * 256;
                     buffer = this.device.createBuffer({
                         size: bytesPerRow * height,
                         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
@@ -571,11 +602,24 @@ export class WebGPURenderer {
                         if (settled) return;
                         if (error) throw new Error(error.message);
                         const mapped = new Uint8Array(readBuffer.getMappedRange());
-                        const bgra = texture.format === 'bgra8unorm';
+                        const format = texture.format;
+                        const bgra = format === 'bgra8unorm';
                         for (let y = 0; y < height; y += 1) {
                             for (let x = 0; x < width; x += 1) {
-                                const source = y * bytesPerRow + x * 4;
+                                const source = y * bytesPerRow + x * pixelSize;
                                 const target = (y * width + x) * 4;
+                                if (format === 'rgba16float') {
+                                    // Stored premultiplied; ImageData expects straight alpha in 8 bits.
+                                    const r = decodeFloat16(mapped[source] | (mapped[source + 1] << 8));
+                                    const g = decodeFloat16(mapped[source + 2] | (mapped[source + 3] << 8));
+                                    const b = decodeFloat16(mapped[source + 4] | (mapped[source + 5] << 8));
+                                    const alpha = decodeFloat16(mapped[source + 6] | (mapped[source + 7] << 8));
+                                    pixels[target] = alpha > 0 ? r * 255 / alpha : 0;
+                                    pixels[target + 1] = alpha > 0 ? g * 255 / alpha : 0;
+                                    pixels[target + 2] = alpha > 0 ? b * 255 / alpha : 0;
+                                    pixels[target + 3] = alpha * 255;
+                                    continue;
+                                }
                                 const alpha = mapped[source + 3];
                                 pixels[target] = alpha ? mapped[source + (bgra ? 2 : 0)] * 255 / alpha : 0;
                                 pixels[target + 1] = alpha ? mapped[source + 1] * 255 / alpha : 0;

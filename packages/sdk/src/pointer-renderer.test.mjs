@@ -53,7 +53,6 @@ beforeEach(() => {
     vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2, TEXTURE_BINDING: 4 });
     vi.stubGlobal('navigator', {
         gpu: {
-            getPreferredCanvasFormat: vi.fn(() => 'rgba8unorm'),
             requestAdapter: vi.fn(async () => ({ requestDevice: vi.fn(async () => device) })),
         },
     });

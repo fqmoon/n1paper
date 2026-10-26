@@ -5,7 +5,7 @@ import { expect } from 'vitest';
 import { scanShaderParameters } from '../shader-abi.ts';
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from '../shader-stage-uniform.ts';
 import { SpatialGpuObject } from '../spatial-gpu-object.ts';
-import { WebGPURenderer } from '../webgpu-renderer.ts';
+import { LAYER_TEXTURE_FORMAT, WebGPURenderer, bytesPerPixel, decodeFloat16 } from '../webgpu-renderer.ts';
 
 export async function createHarness() {
     const canvas = document.createElement('canvas');
@@ -55,7 +55,7 @@ export async function createHarness() {
     };
 }
 
-export function createLayerTexture(device, width, height, format) {
+export function createLayerTexture(device, width, height, format = LAYER_TEXTURE_FORMAT) {
     return device.createTexture({
         size: { width, height, depthOrArrayLayers: 1 },
         format,
@@ -63,8 +63,9 @@ export function createLayerTexture(device, width, height, format) {
     });
 }
 
-export async function readTexture(device, texture, width, height) {
-    const bytesPerRow = Math.ceil(width * 4 / 256) * 256;
+async function copyTextureToBytes(device, texture, width, height) {
+    const pixelSize = bytesPerPixel(texture.format);
+    const bytesPerRow = Math.ceil(width * pixelSize / 256) * 256;
     const buffer = device.createBuffer({
         size: bytesPerRow * height,
         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
@@ -79,21 +80,62 @@ export async function readTexture(device, texture, width, height) {
         device.queue.submit([encoder.finish()]);
         await buffer.mapAsync(GPUMapMode.READ);
         const padded = new Uint8Array(buffer.getMappedRange()).slice();
-        const pixels = new Uint8Array(width * height * 4);
-        for (let y = 0; y < height; y += 1) {
-            pixels.set(padded.subarray(y * bytesPerRow, y * bytesPerRow + width * 4), y * width * 4);
-        }
         buffer.unmap();
-        return pixels;
+        return { padded, bytesPerRow, pixelSize };
     } finally {
         buffer.destroy();
     }
 }
 
+/** Rounds a stored channel value to its 8-bit unorm equivalent. */
+function toByte(value) {
+    return Math.round(Math.min(1, Math.max(0, value)) * 255);
+}
+
+/** Reads a color texture back as premultiplied RGBA bytes, decoding half floats when present. */
+export async function readTexture(device, texture, width, height) {
+    const { padded, bytesPerRow, pixelSize } = await copyTextureToBytes(device, texture, width, height);
+    const pixels = new Uint8Array(width * height * 4);
+    const halfFloat = texture.format === 'rgba16float';
+    for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+            const source = y * bytesPerRow + x * pixelSize;
+            const target = (y * width + x) * 4;
+            if (halfFloat) {
+                for (let channel = 0; channel < 4; channel += 1) {
+                    pixels[target + channel] = toByte(decodeFloat16(padded[source + channel * 2] | (padded[source + channel * 2 + 1] << 8)));
+                }
+                continue;
+            }
+            pixels.set(padded.subarray(source, source + 4), target);
+        }
+    }
+    return pixels;
+}
+
+/** Reads a color texture back as premultiplied RGBA floats, without quantising to bytes. */
+export async function readTextureFloats(device, texture, width, height) {
+    const { padded, bytesPerRow, pixelSize } = await copyTextureToBytes(device, texture, width, height);
+    const pixels = new Float32Array(width * height * 4);
+    const halfFloat = texture.format === 'rgba16float';
+    for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+            const source = y * bytesPerRow + x * pixelSize;
+            const target = (y * width + x) * 4;
+            for (let channel = 0; channel < 4; channel += 1) {
+                pixels[target + channel] = halfFloat
+                    ? decodeFloat16(padded[source + channel * 2] | (padded[source + channel * 2 + 1] << 8))
+                    : padded[source + channel] / 255;
+            }
+        }
+    }
+    return pixels;
+}
+
 export async function renderLayers(harness, shaderSources, width, height, activeLayerIndex = shaderSources.length - 1,
-    { stateChangedAtUs = 0, realTime = [0, 0], animationRate = 0 } = {}) {
+    { stateChangedAtUs = 0, realTime = [0, 0], animationRate = 0, floatPixels = false } = {}) {
     const { renderer, device } = harness;
-    const format = navigator.gpu.getPreferredCanvasFormat();
+    const format = LAYER_TEXTURE_FORMAT;
     renderer.resize(width, height);
 
     const textures = [];
@@ -124,7 +166,9 @@ export async function renderLayers(harness, shaderSources, width, height, active
         renderer.endFrame(textures.at(-1));
         const validationError = await device.popErrorScope();
         validationScopeOpen = false;
-        const images = await Promise.all(textures.map((texture) => readTexture(device, texture, width, height)));
+        // Float readback keeps the values the shader wrote, for probes that must not be quantised.
+        const read = floatPixels ? readTextureFloats : readTexture;
+        const images = await Promise.all(textures.map((texture) => read(device, texture, width, height)));
         return { images, validationError };
     } finally {
         if (validationScopeOpen) await device.popErrorScope();
@@ -139,8 +183,7 @@ export function pixelAt(pixels, width, x, y = 0) {
 
 export function rgbaAt(pixels, width, x, y = 0) {
     const bytes = [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
-    return navigator.gpu.getPreferredCanvasFormat().startsWith('bgra')
-        ? [bytes[2], bytes[1], bytes[0], bytes[3]] : bytes;
+    return bytes;
 }
 
 export function expectNearByte(actual, expected, tolerance = 2) {

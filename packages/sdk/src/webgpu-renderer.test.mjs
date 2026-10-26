@@ -66,7 +66,6 @@ beforeEach(() => {
   vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2, TEXTURE_BINDING: 4 });
   vi.stubGlobal('navigator', {
     gpu: {
-      getPreferredCanvasFormat: vi.fn(() => 'rgba8unorm'),
       requestAdapter: vi.fn(async () => ({ requestDevice: vi.fn(async () => device) })),
     },
   });
@@ -111,17 +110,20 @@ test('creates and releases a transparent base texture and default stage binding'
   await renderer.init();
 
   expect(renderer.getBaseTexture()).toBe(baseTexture);
-  expect(context.configure).toHaveBeenCalledWith(expect.objectContaining({ alphaMode: 'premultiplied' }));
+  expect(context.configure).toHaveBeenCalledWith(expect.objectContaining({
+    alphaMode: 'premultiplied',
+    format: 'rgba16float',
+  }));
   expect(device.createTexture).toHaveBeenCalledWith({
     label: 'rendererBaseTexture',
     size: { width: 1, height: 1, depthOrArrayLayers: 1 },
-    format: 'rgba8unorm',
+    format: 'rgba16float',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
   expect(device.queue.writeTexture).toHaveBeenCalledWith(
     { texture: baseTexture },
-    new Uint8Array([0, 0, 0, 0]),
-    { bytesPerRow: 4, rowsPerImage: 1 },
+    new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0]),
+    { bytesPerRow: 8, rowsPerImage: 1 },
     { width: 1, height: 1, depthOrArrayLayers: 1 },
   );
   expect(device.createPipelineLayout.mock.calls[0][0].bindGroupLayouts).toHaveLength(4);
@@ -460,6 +462,43 @@ test.each(['rgba8unorm', 'bgra8unorm'])('%s readback 解行对齐并还原预乘
   const data = createImageBitmap.mock.calls[0][0];
   expect([data.width, data.height]).toEqual([2, 2]);
   expect(Array.from(data.data)).toEqual([128, 64, 32, 128, 0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]);
+  expect(readBuffer.unmap).toHaveBeenCalledOnce();
+  expect(readBuffer.destroy).toHaveBeenCalledOnce();
+  image.close();
+  renderer.destroy();
+});
+
+test('rgba16float readback 解半精度、解行对齐并还原预乘 alpha，透明像素归零', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  vi.stubGlobal('GPUMapMode', { READ: 1 });
+  const HALF = { 0: 0x0000, 0.0625: 0x2c00, 0.125: 0x3000, 0.25: 0x3400, 0.5: 0x3800, 1: 0x3c00 };
+  const padded = new Uint8Array(512);
+  const view = new DataView(padded.buffer);
+  const writePixel = (offset, [r, g, b, a]) => {
+    [r, g, b, a].forEach((value, channel) => view.setUint16(offset + channel * 2, HALF[value], true));
+  };
+  // Premultiplied half floats: r/a = 0.5, g/a = 0.25, b/a = 0.125.
+  writePixel(0, [0.25, 0.125, 0.0625, 0.5]);
+  writePixel(8, [0.25, 0.5, 0.75, 0]);
+  writePixel(256, [1, 0, 0, 1]);
+  writePixel(264, [0, 0, 0, 1]);
+  const readBuffer = {
+    mapAsync: vi.fn(async () => undefined),
+    getMappedRange: () => padded.buffer,
+    unmap: vi.fn(), destroy: vi.fn(),
+  };
+  device.createBuffer.mockReturnValueOnce(readBuffer);
+  device.pushErrorScope = vi.fn();
+  device.popErrorScope = vi.fn(async () => null);
+  encoder.copyTextureToBuffer = vi.fn();
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close: vi.fn() })));
+  const image = await renderer.captureImage({ format: 'rgba16float' }, 2, 2);
+  // Two RGBA16F pixels round up to the 256-byte row alignment.
+  expect(encoder.copyTextureToBuffer).toHaveBeenCalledWith(
+    { texture: { format: 'rgba16float' } }, expect.objectContaining({ bytesPerRow: 256 }), { width: 2, height: 2 });
+  const data = createImageBitmap.mock.calls[0][0];
+  expect(Array.from(data.data)).toEqual([128, 64, 32, 128, 0, 0, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255]);
   expect(readBuffer.unmap).toHaveBeenCalledOnce();
   expect(readBuffer.destroy).toHaveBeenCalledOnce();
   image.close();

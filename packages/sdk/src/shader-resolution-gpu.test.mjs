@@ -2,45 +2,36 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { createHarness, renderLayers, rgbaAt } from './test-support/render-harness.mjs';
+import { createHarness, renderLayers } from './test-support/render-harness.mjs';
 
 const WIDTH = 64;
 const HEIGHT = 64;
 
-// Packs an exact f32 bit pattern into one RGBA byte quad, so the readback proves the uploaded
-// value instead of an approximate normalised sample.
+// One value per output column, read back as the stored float so the probe is not quantised
+// by an 8-bit encode/decode round trip.
 const PROBE_SHADER = `
-fn pack_f32(value: f32) -> vec4f {
-    let bits = bitcast<u32>(value);
-    return vec4f(
-        f32(bits & 255u),
-        f32((bits >> 8u) & 255u),
-        f32((bits >> 16u) & 255u),
-        f32(bits >> 24u)) / 255.0;
-}
-
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     // One value per output column keeps both size pairs inside one real GPU frame.
     let column = u32(position.x);
-    if (column == 0u) { return pack_f32(n1_resolution().x); }
-    if (column == 1u) { return pack_f32(n1_resolution().y); }
-    if (column == 2u) { return pack_f32(n1_css_resolution().x); }
-    return pack_f32(n1_css_resolution().y);
+    if (column == 0u) { return vec4f(n1_resolution().x, 0.0, 0.0, 1.0); }
+    if (column == 1u) { return vec4f(n1_resolution().y, 0.0, 0.0, 1.0); }
+    if (column == 2u) { return vec4f(n1_css_resolution().x, 0.0, 0.0, 1.0); }
+    return vec4f(n1_css_resolution().y, 0.0, 0.0, 1.0);
 }`;
 
-function unpackF32(image, column) {
-    const [r, g, b, a] = rgbaAt(image, WIDTH, column, 0);
-    return new DataView(new Uint8Array([r, g, b, a]).buffer).getFloat32(0, true);
+function valueAt(image, column) {
+    return image[column * 4];
 }
 
 async function readSizeProbe(harness) {
-    const { images, validationError } = await renderLayers(harness, [PROBE_SHADER], WIDTH, HEIGHT);
+    const { images, validationError } = await renderLayers(
+        harness, [PROBE_SHADER], WIDTH, HEIGHT, 0, { floatPixels: true });
     expect(validationError).toBeNull();
     const image = images[0];
     return {
-        resolution: [unpackF32(image, 0), unpackF32(image, 1)],
-        cssResolution: [unpackF32(image, 2), unpackF32(image, 3)],
+        resolution: [valueAt(image, 0), valueAt(image, 1)],
+        cssResolution: [valueAt(image, 2), valueAt(image, 3)],
     };
 }
 

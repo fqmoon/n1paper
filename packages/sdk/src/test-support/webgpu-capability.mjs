@@ -3,6 +3,7 @@
 
 import { expect } from 'vitest';
 import { createHarness, renderLayers, rgbaAt } from './render-harness.mjs';
+import { LAYER_TEXTURE_FORMAT } from '../webgpu-renderer.ts';
 
 // WebGPU 能力探查以 browser session 为粒度，分两层：
 //
@@ -73,7 +74,8 @@ export async function probeWebGpuCapability() {
     expect(context, '必须能取得 WebGPU canvas context').toBeTruthy();
     context.configure({
         device,
-        format: report.preferredFormat ?? navigator.gpu.getPreferredCanvasFormat(),
+        // The project configures its canvas as half float, so the capability probe must too.
+        format: LAYER_TEXTURE_FORMAT,
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
         alphaMode: 'premultiplied',
     });

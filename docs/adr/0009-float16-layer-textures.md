@@ -5,7 +5,7 @@
 
 ## 状态
 
-提议 (Proposed)。尚未实施；代码实施并通过验收后改为已接受。
+已实施。Layer 输出纹理、base texture 与画布统一为 `rgba16float`，截图路径已扩展到半精度读取与解码（`packages/sdk/src/webgpu-renderer.ts` 的 `LAYER_TEXTURE_FORMAT`、`captureImage`）。自动化读回验证覆盖渲染、呈现拷贝与截图；16 位浮点内容在目标平台上的最终呈现观感仍需实际目视确认。
 
 ## 背景与决定
 

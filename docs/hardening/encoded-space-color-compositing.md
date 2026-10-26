@@ -7,8 +7,8 @@
 
 渲染管线全程在显示编码值上直接运算，不做线性化，也不做编码转换：
 
-- 画布按 `getPreferredCanvasFormat()` 配置，取到的是 8 位 unorm 的非 `-srgb` 变体，`alphaMode` 为 `premultiplied`（`packages/sdk/src/webgpu-renderer.ts:184-190`）。
-- Layer 纹理复用同一格式（`packages/sdk/src/layer.ts:206`、resize 时 `:858`）。
+- 画布显式配置为 `rgba16float`——规范强制支持的画布格式，不是 `getPreferredCanvasFormat()` 返回的 8 位变体；`alphaMode` 为 `premultiplied`（`packages/sdk/src/webgpu-renderer.ts:214`）。
+- Layer 输出纹理与 base texture 使用同一格式（`packages/sdk/src/webgpu-renderer.ts:16` 的 `LAYER_TEXTURE_FORMAT`，`packages/sdk/src/layer.ts:209`、resize 时 `:860`）。
 - Shader 输出的数值被当作已经编码好的显示值写入，硬件不做任何转换。
 - 预乘 alpha 的乘法与图层间合成都发生在同一个编码空间内。
 - 全仓库没有 gamma、sRGB 转换或近似幂次转换：唯一的 `pow` 出现在网格纸的间距计算里。
