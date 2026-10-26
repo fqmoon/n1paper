@@ -156,14 +156,34 @@ WebGPU 默认限制（来源 <https://www.w3.org/TR/webgpu/#limits>）：
 
 覆盖范围：**线性流水线加单回路**。
 
+## 调度边界（2026-10-27 修订）
+
+持久缓冲是数据能力，不是调度声明。声明它不改变动画调度：本层是否每帧持续重绘仍只由持续动画声明决定。
+
+两项正交：
+
+- 跨帧状态：该层拥有一份跨帧可读写的数据，推进频率等于该层被重绘的频率。
+- 持续重绘：该层每帧都重绘，因此每帧推进一次。
+
+实施过程中曾选择「声明持久缓冲即自动成为持续动画源」，理由是省掉作者一行声明。该决定已推翻，代价与理由：
+
+- 任何声明持久缓冲的文稿都会转入永续重绘，即使效果早已收敛；且没有「我已收敛，停止请求帧」的表达手段。核显上每个 `vec4f canvas` 层每帧约 0.55 ms。
+- 全局动画时钟随之启动，动画时间在一个从未声明需要时间的层里也在走，`frame` 事件的动画时间也随之变化。
+- 作者想表达「每次编辑更新一次数据表」无法表达。
+- 反向也不对等：暂停只掐连续路径，由编辑触发的一次性重绘仍会推进缓冲。
+
+因此「需要每帧推进」的例子（渐进式路径追踪、逐帧累积）必须显式声明持续动画；只把数据留在 GPU 上的例子（数据表）什么都不用额外声明，并在编辑时前进。
+
+本次修订不改变 WGSL 契约（函数、绑定、uniform 布局均不变），只改变宿主调度策略，因此不递增 Shader API 版本：递增会让既有 v17 素材在加载时被判为版本不匹配并回落默认 Shader，代价与收益不成比例。
+
 ## 验收方向
 
 逐条结论均来自真实 WebGPU adapter（Windows 主机 headless Chrome，`intel / xe-2lpg`，非 fallback）；同一 browser session 内的 WebGPU 能力测试已确认真实渲染与像素读回可用、`validationError` 为空。SDK 浏览器套件整轮通过（104 个文件 / 2025 个用例）。此前记录的 `未验证（需真 GPU）` 是因为那一轮本机 Chrome 落到 fallback adapter，与本记录结论不再冲突。
 
 - **未声明持久缓冲的文稿，渲染结果与改造前一致。**
   **已验证**：结构层面 `shader-abi.test.mjs`（未声明组合不含任何 persist 绑定或函数，stage uniform 仅新增 `persist_frame`）、`webgpu-renderer.test.mjs`（未声明源码仍用基础 pipeline layout）；渲染逐字节一致由 `render-pipeline.test.mjs` 等既有 GPU 逐字节用例在真实 adapter 上通过。
-- **声明持久缓冲的层在输入不变时持续推进，画面随帧数收敛。**
-  **已验证**：持续推进见 `n1paper-full-rebuild.test.mjs`（persist 层计入 `animatedLayerCount` 并标记 `animationDirtyFrom`，帧率为 0 / 暂停时不播放）；画面随帧数收敛由 `persist-gpu.test.mjs` 的原地累积用例（逐帧 `read + 1` 写回、帧号递增、累积值正确）在真实 adapter 上通过。
+- **未声明持续动画时，持久缓冲只在该层被重绘时前进一步；声明持续动画时每帧推进，画面随帧数收敛。**
+  **已验证**：调度口径见 `n1paper-full-rebuild.test.mjs`（只有持久缓冲声明的层不进入 `animatedLayerCount`、不标记 `animationDirtyFrom`、不创建连续 source；再加持续动画声明后仍计入，并受暂停与零帧率门槛约束）。画面随帧数收敛由 `persist-gpu.test.mjs` 的原地累积用例（逐帧 `read + 1` 写回、帧号递增、累积值正确）在真实 adapter 上通过。
 - **任一重置条件触发后，持久缓冲与帧号从零开始，不复用旧数据。**
   **已验证**：重置入口与触发路径见 `layer.test.mjs`（`_resetPersist` 同时清零与归零、固定长度声明变化重分配并重置、画布长度 resize 重置）、`n1paper-full-rebuild.test.mjs`（content-dirty 起点重置）；真实 buffer 内容归零由 `persist-gpu.test.mjs` 的重置用例（累积若干帧后重置，下一帧从零开始）在真实 adapter 上通过。
 - **渲染失败时：ping-pong 不交换、不推进帧号，重跑结果与首次一致；原地清空 buffer 并重置帧号。**
