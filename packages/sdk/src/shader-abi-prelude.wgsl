@@ -55,6 +55,8 @@ struct N1InternalStageUniforms {
     state_changed_at: vec2u,
     animation_continuous: u32,
     animation_layer_switch_time: f32,
+    // 持久帧计数；由同一个重置入口与持久缓冲一起归零。
+    persist_frame: u32,
 };
 
 struct N1InternalViewer {

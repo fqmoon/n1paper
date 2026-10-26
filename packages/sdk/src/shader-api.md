@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v16）
+# Shader 编写指南（API v17）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
 
@@ -195,6 +195,139 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 ```
 
 previous image 只含前面图层的本次累计结果，不是当前图层上一帧的图像；不能用它保存跨帧状态。调整图层顺序会改变输入图像，也会改变 `n1_layer_index()` 返回的零基序号。这个序号不是永久图层标识。
+
+## 持久缓冲（跨帧状态）
+
+需要跨帧保存累积值或数据表时，在元数据块中声明一个层持久缓冲：
+
+```text
+n1_persist_elements <type> <count|canvas>
+n1_persist_random_access bool false
+```
+
+- `n1_persist_elements` 出现即声明持久缓冲。`type` 是元素类型，`count` 是元素个数，或写 `canvas` 表示渲染宽 × 高。
+- `n1_persist_random_access` 缺省为 `false`（原地模式）；写 `true` 进入 ping-pong 模式，允许读取其他单元。
+- 两项都不生成参数控件，也不占自定义参数名额。未声明的图层不分配持久缓冲，行为与改造前完全一致。
+
+### 元素类型与布局
+
+| 类型 | 每个元素字节 | 说明 |
+| --- | --- | --- |
+| `f32` / `u32` / `i32` | 4 | 标量 |
+| `vec2f` / `vec2u` | 8 | 二分量 |
+| `vec4f` / `vec4u` | 16 | 四分量 |
+
+元素步长由类型决定，缓冲大小是元素个数 × 步长。分量都是 32 位，没有 16 位限制，`f32` 的 24 位尾数足以支撑长时间累积。缓冲是线性的行主序数组，索引为 `y * width + x`；它不能过采样器，需要插值时必须自行计算。
+
+`canvas` 长度等于渲染目标的宽 × 高，随渲染尺寸变化重新分配并从零开始；固定数字与画布无关，画布缩放不会重建它。
+
+### 读取与写入
+
+声明后可以使用：
+
+| 函数 | 返回值与用途 |
+| --- | --- |
+| `n1_persist_read(index: u32)` | 返回声明的元素类型，读取一个元素 |
+| `n1_persist_write(index: u32, value)` | 写入一个元素，参数类型即声明的元素类型 |
+| `n1_persist_frame()` | `u32`，持久帧计数；0 表示缓冲刚被清空 |
+| `n1_persist_index(pixel_position: vec2f)` | `u32`，仅在 `canvas` 长度时提供；把像素坐标限制到画布内后返回 `y * width + x` |
+
+越界访问遵循 robust buffer access：越界读返回该元素类型的零值（`f32` 为 `0.0`，`vec4f` 为 `vec4f(0.0)`），越界写被静默丢弃。索引是 `u32`，不要用负数或浮点数索引。
+
+### 原地模式（缺省）
+
+原地模式只有一个缓冲，本调用只能可靠地读写自己负责的元素。读取其他元素的结果是未定义的（存在竞态），不要依赖。逐像素独立的累积使用这个模式：
+
+```wgsl
+/* @n1paper meta
+title name="逐像素累积" description="逐帧把随机颜色累加到持久缓冲，并显示稳定平均值。"
+n1_animation_continuous bool true
+n1_persist_elements vec4f canvas
+*/
+
+// 由像素坐标与帧号生成 [0, 1] 伪随机数；确定性来自整数哈希，不用硬件随机。
+fn n1_example_random(seed: u32) -> f32 {
+    var value = seed * 747796405u + 2891336453u;
+    value = ((value >> ((value >> 28u) + 4u)) ^ value) * 277803737u;
+    return f32((value >> 22u) ^ value) / 4294967295.0;
+}
+
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let index = n1_persist_index(position.xy);
+    let frame = n1_persist_frame();
+    let seed = u32(position.x) * 1973u + u32(position.y) * 9277u + frame * 26699u;
+    let sample = vec4f(
+        n1_example_random(seed),
+        n1_example_random(seed ^ 0x9e3779b9u),
+        n1_example_random(seed ^ 0x85ebca6bu),
+        1.0,
+    );
+    // 原地模式：读自己的元素，累加后再写回。
+    let sum = n1_persist_read(index) + sample;
+    n1_persist_write(index, sum);
+    let average = sum / f32(frame + 1u);
+    return vec4f(average.rgb * average.a, average.a);
+}
+```
+
+### ping-pong 模式
+
+声明 `n1_persist_random_access bool true` 后，本帧从上一帧的结果读取，写入本帧的结果；只有整帧成功提交后才交换。因此可以安全地读取其他单元：
+
+```wgsl
+/* @n1paper meta
+title name="二维数据表扩散" description="用 ping-pong 持久缓冲维护一张与画布同尺寸的数据表，每帧向四邻域扩散。"
+n1_animation_continuous bool true
+n1_persist_elements f32 canvas
+n1_persist_random_access bool true
+*/
+
+fn n1_example_cell(position: vec2f) -> f32 {
+    return n1_persist_read(n1_persist_index(position));
+}
+
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let index = n1_persist_index(position.xy);
+    let frame = n1_persist_frame();
+    // 每帧在左上角注入脉冲；其余单元取上一帧四邻域的平均值。
+    var value = 0.25 * (
+        n1_example_cell(position.xy + vec2f(-1.0, 0.0))
+        + n1_example_cell(position.xy + vec2f(1.0, 0.0))
+        + n1_example_cell(position.xy + vec2f(0.0, -1.0))
+        + n1_example_cell(position.xy + vec2f(0.0, 1.0))
+    );
+    if (frame == 0u && all(position.xy < vec2f(2.0, 2.0))) { value = 1.0; }
+    // ping-pong：读上一帧，写本帧；提交成功后 SDK 才交换两张表。
+    n1_persist_write(index, value);
+    let gray = clamp(value, 0.0, 1.0);
+    return vec4f(gray, gray, gray, 1.0);
+}
+```
+
+固定长度（如 `n1_persist_elements f32 256`）与画布解耦，适合长度固定的数据表；此时不提供 `n1_persist_index()`，需要自行把单元编号换算成索引。
+
+### 写入与 `discard`
+
+`discard` 不会终止当前调用：它把调用降级为 helper invocation，之后的持久缓冲写入可能被抑制，但某些平台在采样率下仍可能发生。需要在 `discard` 之后跳过写入时，必须在写入前显式 `return`，不要依赖 `discard` 阻止写入：
+
+```wgsl
+// discard 之后代码仍会继续执行；要跳过写入，先 return。
+if (coverage <= 0.0) {
+    discard;
+    return vec4f(0.0);
+}
+n1_persist_write(index, accumulated);
+```
+
+### 暂停与重置
+
+持久缓冲是持续动画源：全局暂停或帧率为 0 时不推进，恢复后从冻结处继续，`n1_persist_frame()` 因此反映实际推进次数。
+
+以下情况会清空持久缓冲并把帧号归零：本层参数、源码、前序层内容或渲染尺寸变化，导入或切换文稿，启用状态切换，层序调整。重建起点落在该层之前即视为历史作废。指针变化不会无条件重置：只有声明了指针依赖的层，且本层指针输入变化时才按本层规则处理；上游指针层的变化已经由内容变化覆盖。
+
+ping-pong 模式下渲染失败时不交换、不推进帧号，下一帧从同一份结果重跑；原地模式无法回滚，失败帧会清空缓冲并重置帧号。
 
 ## 读取 Pointer 输入
 
@@ -433,6 +566,10 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 | `n1_layer_index()` | `u32`，当前图层在绘制顺序中的零基序号 |
 | `n1_previous_color(pixel_position: vec2f)` | `vec4f`，按像素坐标读取预乘 previous color |
 | `n1_sample_previous(uv: vec2f)` | `vec4f`，按 UV 线性采样预乘 previous color |
+| `n1_persist_read(index: u32)` | 声明的元素类型；读取持久缓冲的一个元素（需先声明 `n1_persist_elements`） |
+| `n1_persist_write(index: u32, value)` | 写入持久缓冲的一个元素（需先声明） |
+| `n1_persist_frame()` | `u32`，持久帧计数；0 表示缓冲刚被清空（需先声明） |
+| `n1_persist_index(pixel_position: vec2f)` | `u32`，`canvas` 长度的行主序索引（需先声明） |
 | `n1_stroke_count()` | `u32`，当前图层可访问的笔画数量 |
 | `n1_stroke(index: u32)` | `N1Stroke`，取得笔画句柄 |
 | `n1_stroke_point_begin(stroke: N1Stroke)` | `u32`，笔画首个 Point 的索引 |

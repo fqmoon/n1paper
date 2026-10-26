@@ -521,6 +521,36 @@ function splitLeadingDirectives(source: string): { prefix: string; body: string;
     return { prefix, body: source.slice(index), bodyLine: prefix.split('\n').length };
 }
 
+/**
+ * WGSL declarations and accessors for a declared persistent buffer. The result is empty when the
+ * source declares none, so undeclared modules keep the base runtime and binding layout untouched.
+ */
+function generatePersistPrelude(declaration: PersistBufferDeclaration | null, randomAccess: boolean): string {
+    if (declaration === null) return '';
+    const element = declaration.elementType;
+    // Ping-pong binds the frame's read source and write target separately; in-place uses one buffer.
+    const bindings = randomAccess
+        ? `@group(3) @binding(3) var<storage, read_write> n1_internal_persist_current: array<${element}>;
+@group(3) @binding(4) var<storage, read> n1_internal_persist_previous: array<${element}>;
+fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist_previous[index]; }
+fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist_current[index] = value; }`
+        : `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
+fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist[index]; }
+fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[index] = value; }`;
+    // The index helper only exists when the buffer tracks the render target, so it clamps like
+    // n1_previous_color and returns the row-major element for the pixel.
+    const indexHelper = declaration.length === 'canvas'
+        ? `
+fn n1_persist_index(pixel_position: vec2f) -> u32 {
+    let dimensions = vec2u(n1_resolution());
+    let pixel = clamp(vec2i(pixel_position), vec2i(0), vec2i(dimensions) - vec2i(1));
+    return u32(pixel.y) * dimensions.x + u32(pixel.x);
+}`
+        : '';
+    return `${bindings}
+fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_frame; }${indexHelper}`;
+}
+
 /** Composes a module while keeping WGSL directives before runtime declarations. */
 export function composeShaderModule(source: string, shaderApiVersion: number): ShaderComposition {
     if (!isCompatibleShaderApiVersion(shaderApiVersion)) {
@@ -536,8 +566,10 @@ export function composeShaderModule(source: string, shaderApiVersion: number): S
         if (definition.type === 'bool') return `fn ${definition.name}() -> bool { return ${slot}.x != 0u; }`;
         return `fn ${definition.name}() -> vec4f { let c = ${slot}.x; return vec4f(f32((c >> 24u) & 255u), f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0; }`;
     }).join('\n') : '';
-    const runtimeLines = RUNTIME_PRELUDE.split('\n').length + (generated ? generated.split('\n').length : 0);
-    const composed = `${prefix}${prefix === '' || prefix.endsWith('\n') ? '' : '\n'}${RUNTIME_PRELUDE}\n${generated}${generated ? '\n' : ''}${body}`;
+    const persistPrelude = generatePersistPrelude(scanned.parameters.n1_persist_elements, scanned.parameters.n1_persist_random_access);
+    const persistLines = persistPrelude === '' ? 0 : persistPrelude.split('\n').length;
+    const runtimeLines = RUNTIME_PRELUDE.split('\n').length + persistLines + (generated ? generated.split('\n').length : 0);
+    const composed = `${prefix}${prefix === '' || prefix.endsWith('\n') ? '' : '\n'}${RUNTIME_PRELUDE}\n${persistPrelude}${persistPrelude ? '\n' : ''}${generated}${generated ? '\n' : ''}${body}`;
     return {
         source: composed,
         userLineForComposedLine(line: number): number | null {

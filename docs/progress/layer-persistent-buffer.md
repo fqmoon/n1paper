@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 1 已完成（声明解析、buffer 分配/重置/ping-pong/帧计数、uniform 帧号、版本递增、device 上限请求、group(3) 绑定）
-- Next: Phase 2（Shader API 与 shader-api.md）
+- Current: Phase 2 已完成（Shader API 与 shader-api.md）
+- Next: Phase 3（测试与守卫）
 
 ## Relevant Intent / Gate / Constraints
 
@@ -128,26 +128,47 @@ Notes:
 
 ### Phase 2: Shader API 与 shader-api.md
 
-Status: pending
+Status: done
+
+Result:
+- 基础 prelude 的 `N1InternalStageUniforms` 追加 `persist_frame: u32`（偏移 24，struct 32 字节，与既有 32 字节单层 uniform 缓冲一致；既有成员偏移不变）。
+- `composeShaderModule` 按声明条件追加 persist 段：原地 `group(3) binding 3` 单 buffer；ping-pong `binding 3` current（read_write）+ `binding 4` previous（read）；提供 `n1_persist_read` / `n1_persist_write` / `n1_persist_frame`，`canvas` 长度额外提供 `n1_persist_index`（先 clamp 到画布再行主序 `y*width+x`）。未声明层不生成任何 persist 绑定或函数。
+- `shader-api.md` 升到 v17，新增“持久缓冲（跨帧状态）”章节与两个完整示例（原地逐像素累积、ping-pong 二维数据表扩散），API 速查表补齐，明确越界 robust access、原地软契约、`discard` 后显式 `return`、行主序、暂停与重置。
+- 测试：`shader-abi.test.mjs` 新增 6 个用例（原地/ping-pong 绑定、索引辅助仅 canvas、未声明无 persist 符号、逐类型行映射、文档一致性）；修正 `scripts/stroke-point-abi.test.mjs` 自 Phase 1 起写死的 v16 断言为 v17。
+- 证据：SDK `typecheck` 通过；SDK node 套件 4/4 通过；SDK 浏览器套件 38 failed / 645 passed（失败数与 Phase 1 基线一致、全为 GPU-only，通过数 +6 即新增用例）；App `typecheck` 通过。用 `naga-cli` v26 对真实 `composeShaderSource` 生成的 7 个 persist/组合样本与文档 9 个完整示例做离线 WGSL 校验，全部 Validation successful。
+
+Remaining:
+- 真 GPU 上验证声明层的绑定组、storage buffer 实际读写与越界行为（属 Phase 3 GPU 测试范围）。
 
 Purpose:
 - 让 Shader 能读写持久缓冲、读取帧号，并把作者必须知道的规则写进指南。
 
 Changes:
-- prelude：新增持久缓冲绑定与读取/写入入口（`n1_persist_read(index)` / `n1_persist_write(index, value)`，类型为声明的元素类型）；`n1_persist_frame()`；`canvas` 长度时提供 `n1_persist_index(pixel_position)`（`y * width + x`）；单层 uniform 结构体追加帧号。
-- 绑定选择：原地与 ping-pong 使用不同的绑定，prelude 需按声明区分只读/读写或 `prev` / `current`。
-- `packages/sdk/src/shader-api.md`：新增章节，覆盖声明形态、元素布局与类型、读取/写入入口、帧号、越界与 robust access 语义、原地模式的软约定（跨单元读未定义）、`discard` 后写入的抑制与显式 `return` 建议、线性行主序索引、暂停语义、重置语义。
-- 提供两个完整示例：逐像素累积（原地）与数据表随机访问（ping-pong）。
-- 说明格式边界：元素步长由声明类型决定、分量 32 位无 16 位限制、无硬件过滤。
+- `shader-abi-prelude.wgsl`：`N1InternalStageUniforms` 末尾追加 `persist_frame: u32`。该成员落在偏移 24，struct 由 24 字节变为 32 字节，正好等于既有 32 字节单层 uniform 缓冲；既有成员偏移与绑定布局不变。
+- `shader-abi.ts`：新增 `generatePersistPrelude(parameters)`，仅在 `n1_persist_elements !== null` 时生成并追加到 `RUNTIME_PRELUDE` 之后；未声明时返回空串，persist 段不出现（未声明层除基础 prelude 追加的 `persist_frame` 字段外与改造前逐字节相同）。`composeShaderModule` 把该段行数计入 `runtimeLines`，保证 `userLineForComposedLine` 仍准确。
+- 生成内容：
+  - 原地：`@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<T>;`；`n1_persist_read(index) -> T` 读它，`n1_persist_write(index, value: T)` 写它。
+  - ping-pong：`binding 3` 为 `n1_internal_persist_current`（`read_write`，本帧写），`binding 4` 为 `n1_internal_persist_previous`（`read`，本帧读）；`n1_persist_read` 读 previous，`n1_persist_write` 写 current。
+  - `n1_persist_frame() -> u32` 返回 `n1_internal_stage.persist_frame`。
+  - `n1_persist_index(pixel_position: vec2f) -> u32` 仅在 `length === 'canvas'` 时生成：先按 `n1_previous_color` 的方式把坐标限制到画布内，再按行主序返回 `y * width + x`。
+- `packages/sdk/src/shader-api.md`：标题与正文版本升到 v17；新增“持久缓冲”章节（声明语法、元素类型与布局、读写入口、帧号、越界 robust access、原地软契约、`discard` 后显式 `return`、线性行主序、暂停、重置、32 位无硬件过滤）；API 速查表新增条目；给出两个完整示例（原地逐像素累积；ping-pong 二维数据表扩散）。
+- 测试：`shader-abi.test.mjs` 新增组合断言（原地/ping-pong 绑定与函数、未声明层不含 persist 符号、canvas 与固定长度的 `n1_persist_index` 差异、行映射），并新增文档一致性用例（标题 v17、文档内完整 Shader 示例可组合且无诊断）。修正 `packages/sdk/scripts/stroke-point-abi.test.mjs` 中仍写死的 v16 版本断言为 v17。
 
 Gate:
-- 每个新增入口都有可直接运行的示例。
+- 未声明持久缓冲的组合结果与改造前一致（结构/逐字节断言）。
+- 每个新增入口都有可直接运行的完整示例。
 - 指南只描述 Shader 作者可观察与可使用的语义，不写内部资源布局。
-- 软约定（原地跨单元读未定义、越界读 0 / 写丢弃）在指南中有明确表述。
+- 软约定（原地跨单元读未定义、越界读 0 / 写丢弃、`discard` 后显式 `return`）在指南中有明确表述。
+- 新增 WGSL 通过 naga 离线校验（语法与类型）。
 
 Notes:
+- **方案：条件生成 persist 段，而非桩函数。** 未声明层的 pipeline layout 里没有 group(3) 的 storage 条目，任何引用该 binding 的桩函数都会让 pipeline 创建失败；ADR 也明确未声明层的布局与管线保持原样。因此 persist 段只在声明时出现：未声明层既没有 binding 也没有 `n1_persist_*` 函数，调用它们会得到明确的 WGSL 未知函数错误。这满足“未声明层不得获得引用不存在绑定的持久缓冲函数”。
+- **`persist_frame` 字段放在基础 prelude 而非条件段。** uniform 缓冲恒为 32 字节、word 6 恒被写入，追加字段不改变既有成员偏移；条件化 struct 会产生两份定义。这是对“未声明层布局不变”的最小偏离，且对未声明层无可观察影响（绑定布局、既有字段偏移与渲染结果均不变）。
+- **离线校验工具**：本机已装 `naga-cli`（`~/.cargo/bin/naga`，v26）。用 vite 的 `ssrLoadModule` 跑真实 `composeShaderSource` 生成 WGSL，再交给 naga 校验，避免复制生成逻辑。
+- **真 GPU 才能验证**：新 WGSL 在真实 pipeline layout 中能否创建 pipeline、绑定组、storage buffer 的实际读写与越界行为。
 - 遵守 `packages/sdk/src/shader-api.md` 的编写约定（见 `AGENTS.md` 的文档约定）。
 - 指南不承诺通用 GPGPU，明确线性流水线加单回路的边界。
+- 已知基线偏差：`packages/sdk/scripts/stroke-point-abi.test.mjs` 的 v16 断言自 Phase 1 起失败（Phase 1 未同步更新该文件），本阶段一并修正。
 
 ### Phase 3: 测试与守卫
 

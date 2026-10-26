@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
+import shaderApiDocumentation from './shader-api.md?raw';
 import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
 
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
@@ -636,4 +637,85 @@ test('persist buffer byte length resolves canvas and fixed declarations', () => 
     expect(persistBufferElementCount(canvas, 1920, 1080)).toBe(1920 * 1080);
     expect(persistBufferByteLength(canvas, 1920, 1080)).toBe(1920 * 1080 * 16);
     expect(persistBufferElementCount(canvas, 0, 1080)).toBe(0);
+});
+
+const persistSource = (declaration) => `/* @n1paper meta\n${declaration}\n*/\n@fragment\nfn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f { return vec4f(0.0); }`;
+
+test('a declared persistent buffer adds group(3) bindings and typed accessors to the composed module', () => {
+    const composed = composeShaderModule(persistSource('n1_persist_elements f32 64'), SHADER_API_VERSION).source;
+    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<f32>;');
+    expect(composed).toContain('fn n1_persist_read(index: u32) -> f32 { return n1_internal_persist[index]; }');
+    expect(composed).toContain('fn n1_persist_write(index: u32, value: f32) { n1_internal_persist[index] = value; }');
+    expect(composed).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_frame; }');
+    // The stage struct carries the frame count in its trailing 32-bit member.
+    expect(composed).toContain('persist_frame: u32,');
+    // In-place mode has no separate read source or write target.
+    expect(composed).not.toContain('n1_internal_persist_previous');
+    expect(composed).not.toContain('n1_internal_persist_current');
+    expect(composed.indexOf('fn n1_persist_read')).toBeLessThan(composed.indexOf('fn n1_fragment_main'));
+});
+
+test('ping-pong persistence reads the previous buffer and writes the current one', () => {
+    const composed = composeShaderModule(persistSource('n1_persist_elements vec4f 32\nn1_persist_random_access bool true'), SHADER_API_VERSION).source;
+    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist_current: array<vec4f>;');
+    expect(composed).toContain('@group(3) @binding(4) var<storage, read> n1_internal_persist_previous: array<vec4f>;');
+    expect(composed).toContain('fn n1_persist_read(index: u32) -> vec4f { return n1_internal_persist_previous[index]; }');
+    expect(composed).toContain('fn n1_persist_write(index: u32, value: vec4f) { n1_internal_persist_current[index] = value; }');
+});
+
+test('the index helper exists only for canvas-sized buffers and returns a row-major element', () => {
+    const canvas = composeShaderModule(persistSource('n1_persist_elements u32 canvas'), SHADER_API_VERSION).source;
+    expect(canvas).toContain('fn n1_persist_index(pixel_position: vec2f) -> u32');
+    expect(canvas).toContain('return u32(pixel.y) * dimensions.x + u32(pixel.x);');
+    const fixed = composeShaderModule(persistSource('n1_persist_elements u32 256'), SHADER_API_VERSION).source;
+    expect(fixed).not.toContain('fn n1_persist_index');
+});
+
+test('undeclared sources gain no persistent-buffer bindings, accessors or frame helper', () => {
+    const composed = composeShaderModule('@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }', SHADER_API_VERSION).source;
+    expect(composed).not.toContain('n1_internal_persist');
+    expect(composed).not.toContain('fn n1_persist_read');
+    expect(composed).not.toContain('fn n1_persist_write');
+    expect(composed).not.toContain('fn n1_persist_frame');
+    expect(composed).not.toContain('fn n1_persist_index');
+    // The base runtime itself is unchanged apart from the stage frame counter.
+    expect(composed).toContain('persist_frame: u32,');
+    expect(composed).toContain('fn n1_layer_state_changed_at()');
+    const stageStart = composed.indexOf('struct N1InternalStageUniforms {');
+    const stage = composed.slice(stageStart, composed.indexOf('\n};', stageStart));
+    expect([...stage.matchAll(/^ {4}([A-Za-z_]\w*):/gm)].map((match) => match[1]))
+        .toEqual(['layer_index', 'is_active', 'state_changed_at', 'animation_continuous', 'animation_layer_switch_time', 'persist_frame']);
+});
+
+test('persist composition keeps user line mapping for every element type and mode', () => {
+    for (const declaration of [
+        'n1_persist_elements f32 16',
+        'n1_persist_elements i32 canvas',
+        'n1_persist_elements vec2u canvas\nn1_persist_random_access bool true',
+        'n1_persist_elements vec4u 8',
+        'n1_persist_elements f32 canvas\nn1_param_gain f32 0.5 min=0 max=1',
+    ]) {
+        const source = persistSource(declaration);
+        const composed = composeShaderModule(source, SHADER_API_VERSION);
+        const composedLine = composed.source.split('\n').findIndex((line) => line.includes('fn n1_fragment_main')) + 1;
+        const userLine = source.split('\n').findIndex((line) => line.includes('fn n1_fragment_main')) + 1;
+        expect(composed.userLineForComposedLine(composedLine), declaration).toBe(userLine);
+        if (declaration.includes('n1_param_gain')) expect(composed.source).toContain('fn n1_param_gain() -> f32');
+    }
+});
+
+test('shader-api.md documents v17 and every complete example composes', () => {
+    expect(shaderApiDocumentation).toContain('# Shader 编写指南（API v17）');
+    const blocks = [...shaderApiDocumentation.matchAll(/```wgsl\n([\s\S]*?)```/g)].map((match) => match[1]);
+    const complete = blocks.filter((source) => source.includes('fn n1_fragment_main'));
+    for (const source of complete) {
+        const scanned = scanShaderParameters(source);
+        expect(scanned.diagnostics, source.slice(0, 60)).toEqual([]);
+        expect(composeShaderModule(source, SHADER_API_VERSION).source).toContain('fn n1_fragment_main');
+    }
+    // Two complete examples cover the persistent buffer: in-place and ping-pong.
+    const persistExamples = complete.filter((source) => source.includes('n1_persist_elements'));
+    expect(persistExamples).toHaveLength(2);
+    expect(persistExamples.filter((source) => source.includes('n1_persist_random_access bool true'))).toHaveLength(1);
+    expect(persistExamples.filter((source) => !source.includes('n1_persist_random_access'))).toHaveLength(1);
 });
