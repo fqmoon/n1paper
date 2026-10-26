@@ -5,7 +5,7 @@
 
 ## 状态
 
-已采纳，尚未实施。前置条件 [ADR：Layer 纹理与累积缓冲改用 16 位浮点](0009-float16-layer-textures.md) 已实施。
+已采纳，已实施；性能验证与真 GPU 验收待完成（见“验收方向”）。前置条件 [ADR：Layer 纹理与累积缓冲改用 16 位浮点](0009-float16-layer-textures.md) 已实施。
 
 本版取代此前的「状态作为层第二个颜色附件（MRT）」版本。更换原因：目标效果里，渐进式路径追踪需要超过 16 位的逐像素累积精度，数据表类效果需要尺寸独立于画布、可随机访问其他单元的存储；第二颜色附件把状态绑死在画布尺寸与 `rgba16float` 上，两者都做不到。旧版保留在"考虑过的替代方案"。
 
@@ -39,9 +39,9 @@ graph TD
     P1 -.->|"提交成功后交换"| P2["下一帧：current 成为 prev"]
 ```
 
-## Shader 契约（提案）
+## Shader 契约
 
-声明名与形态提案，最终以 `packages/sdk/src/shader-api.md` 为准：
+声明名与形态如下，最终以 `packages/sdk/src/shader-api.md` 为准：
 
 ```text
 n1_persist_elements vec4f canvas      // 元素类型 + 元素个数 = 画布宽 × 高
@@ -54,7 +54,7 @@ n1_persist_random_access bool false   // 缺省 false（原地）；true（ping-
 
 **元素布局**：元素步长由声明的元素类型决定，buffer 大小 = 元素数 × 步长。`vec4f canvas` 在 1080p 下为 `1920 × 1080 × 16 B ≈ 33.2 MB`（路径追踪每像素一个 `vec4f`）。分量是 32 位，因此没有 16 位限制。
 
-**入口**（提案）：`n1_persist_read(index)` / `n1_persist_write(index, value)`，返回值与参数类型即声明的元素类型；`n1_persist_frame()` 返回持久帧计数；`canvas` 长度时提供 `n1_persist_index(pixel_position)` 得到 `y * width + x`。
+**入口**：`n1_persist_read(index)` / `n1_persist_write(index, value)`，返回值与参数类型即声明的元素类型；`n1_persist_frame()` 返回持久帧计数；`canvas` 长度时提供 `n1_persist_index(pixel_position)` 得到 `y * width + x`。
 
 命名说明：此前的 `n1_layer_state_*` 提案因与现有 `n1_layer_state_changed_at()` 前缀冲突而放弃，最终采用 `n1_persist_*`。
 
@@ -158,14 +158,32 @@ WebGPU 默认限制（来源 <https://www.w3.org/TR/webgpu/#limits>）：
 
 ## 验收方向
 
-- 未声明持久缓冲的文稿，渲染结果与改造前一致。
-- 声明持久缓冲的层在输入不变时持续推进，画面随帧数收敛。
-- 任一重置条件触发后，持久缓冲与帧号从零开始，不复用旧数据。
-- 渲染失败时：ping-pong 不交换、不推进帧号，重跑结果与首次一致；原地清空 buffer 并重置帧号。
-- 缩放、切层、撤销重做后不出现状态残留。
-- 越界读返回 0、越界写被静默丢弃；原地模式下跨单元读取不保证结果。
-- 超过 buffer 限制时得到可报告的错误，而不是静默失败。
-- 重建起点落在声明持久缓冲的层之后时，该层颜色输出与前缀复用的结果不发生跳变。
+逐条标注当前结论：`已验证` 附可复核的测试或文件；`未验证（需真 GPU）` 表示本机 fallback adapter 无法完成真实渲染，需在具备真实 WebGPU adapter 的机器上执行。
+
+- **未声明持久缓冲的文稿，渲染结果与改造前一致。**
+  结构层面**已验证**：`shader-abi.test.mjs`（未声明组合不含任何 persist 绑定或函数，stage uniform 仅新增 `persist_frame`）、`webgpu-renderer.test.mjs`（未声明源码仍用基础 pipeline layout）。渲染逐字节一致**未验证（需真 GPU）**：既有 `render-pipeline.test.mjs` 等逐字节 GPU 用例保留，本机无法执行。
+- **声明持久缓冲的层在输入不变时持续推进，画面随帧数收敛。**
+  持续推进**已验证**：`n1paper-full-rebuild.test.mjs`（persist 层计入 `animatedLayerCount` 并标记 `animationDirtyFrom`，帧率为 0 / 暂停时不播放）。画面随帧数收敛**未验证（需真 GPU）**：`persist-gpu.test.mjs` 的原地累积用例。
+- **任一重置条件触发后，持久缓冲与帧号从零开始，不复用旧数据。**
+  重置入口与触发路径**已验证**：`layer.test.mjs`（`_resetPersist` 同时清零与归零、固定长度声明变化重分配并重置、画布长度 resize 重置）、`n1paper-full-rebuild.test.mjs`（content-dirty 起点重置）。真实 buffer 内容归零**未验证（需真 GPU）**：`persist-gpu.test.mjs` 的重置用例。
+- **渲染失败时：ping-pong 不交换、不推进帧号，重跑结果与首次一致；原地清空 buffer 并重置帧号。**
+  CPU 语义**已验证**：`n1paper-full-rebuild.test.mjs`（失败帧不推进、重试不视为历史重置、失败调用 `_handlePersistFailure`）、`layer.test.mjs`（ping-pong 不动 / 原地清零）。真实 buffer 行为**未验证（需真 GPU）**：`persist-gpu.test.mjs` 的失败语义用例。
+- **缩放、切层、撤销重做后不出现状态残留。**
+  非 GPU 契约**已验证**：`n1paper.test.mjs`（resize 走独立 `resizeDirtyFrom`，不再清空固定长度缓冲）、`layer.test.mjs`（固定长度保留 / 画布长度重置）、`n1paper-full-rebuild.test.mjs`（切层、reorder、撤销重做都经 content-dirty 重置路径）。真实像素无残留**未验证（需真 GPU）**。
+- **越界读返回 0、越界写被静默丢弃；原地模式下跨单元读取不保证结果。**
+  文档与 API 语义**已验证**（`shader-api.md`）。真实 GPU 行为**未验证（需真 GPU）**：`persist-gpu.test.mjs` 的越界用例。
+- **超过 buffer 限制时得到可报告的错误，而不是静默失败。**
+  **已验证**：`layer.test.mjs`（`maxStorageBufferBindingSize`、`maxBufferSize`、fragment storage 槽位 9/10）。
+- **重建起点落在声明持久缓冲的层之后时，该层颜色输出与前缀复用的结果不发生跳变。**
+  调度层面**已验证**：`n1paper-full-rebuild.test.mjs` 的前缀复用与 persist 重置用例。像素一致**未验证（需真 GPU）**：`render-pipeline.test.mjs` 的“suffix rebuild 与全链重建像素相同”用例。
+- **性能：buffer 路线不明显慢于纹理 ping-pong。**
+  **未验证（需真 GPU）**：`packages/sdk/benchmarks/` 已就绪，本机未取得计时。
+
+### 待办验收（需真 GPU）
+
+- 运行 `packages/sdk/src/persist-gpu.test.mjs` 的 6 个用例：未声明 vs 声明可见输出一致、原地累积 + 帧号、ping-pong 跨单元 + 交换往返、越界读 0 / 写丢弃、失败帧语义、重置无残留。
+- 运行性能基准：`cd packages/sdk && npx vitest run --config vitest.benchmark.config.mjs`，读取 `buffer-inplace`（9 槽位）/ `buffer-pingpong`（10）/ `texture-pingpong`（8）的 `msPerFrame`。
+- **回退判定规则**：本记录“重新评估条件”写的是“本机性能验证显示 buffer 明显慢于纹理：回退到第二颜色附件 MRT 方案”。**没有数值阈值**；go / no-go 由运行者对上述数字判断。
 
 ## 重新评估条件
 

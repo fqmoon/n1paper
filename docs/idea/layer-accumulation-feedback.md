@@ -73,7 +73,11 @@
 - 状态纹理与数据层方案的关系：两者并存、还是累积只在链尾有意义
 - 位于链中的累积层对下游缓存的影响是否需要额外限制
 
+> 上述问题已由 ADR 收敛：声明名称与语法见 `packages/sdk/src/shader-api.md`（`n1_persist_elements` / `n1_persist_random_access`）；声明持久缓冲的层本身即为持续动画源，无需额外声明；不提供手动清空累积入口；资源统一为 storage buffer（原地 / ping-pong 两种访问模式）；链中层的缓存与重置语义见 ADR。
+
 ## 验收方向
+
+> 本记录的验收方向已由 ADR 的“验收方向”取代；最终标准与逐条结论以 [ADR：Layer 持久缓冲（storage buffer）](../adr/0010-layer-persistent-buffer.md) 为准。
 
 - 未声明累积的文档，渲染结果与改造前逐字节一致
 - 声明累积的层在输入不变时持续推进，画面随帧数收敛

@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 4 harness 就绪，待真 GPU 数据
-- Next: 在真 GPU 机器上运行基准并回填 ADR 性能结论；之后 Phase 5（文档收尾与验收）
+- Current: Phase 5 文档与非 GPU 验收完成，待真 GPU 数据（性能风险仍开放）
+- Next: 在真 GPU 机器上运行 `persist-gpu.test.mjs`（6 用例）与性能基准，回填 ADR 验收结论与性能节；随后人工验收
 
 ## Relevant Intent / Gate / Constraints
 
@@ -261,19 +261,43 @@ Notes:
 
 ### Phase 5: 文档收尾与验收
 
-Status: pending
+Status: awaiting-gpu
+
+Result:
+- ADR：状态改为“已采纳，已实施；性能验证与真 GPU 验收待完成”；“Shader 契约（提案）”改为已实现措辞；“验收方向”逐条标注 `已验证` / `未验证（需真 GPU）` 并附证据；新增“待办验收（需真 GPU）”列出 6 个 `persist-gpu.test.mjs` 用例、性能基准与回退判定规则（**无数值阈值**，如实引用）。
+- `packages/sdk/src/shader-api.md`：修正重置段落——画布尺寸变化只重置 `canvas` 长度缓冲，固定长度缓冲保留内容与帧计数（与 ADR/实现一致）。
+- `docs/terminology/sdk.md`：`层持久缓冲` 补充“声明层即为持续动画源”“固定长度与画布尺寸无关，resize 保留内容与帧计数”。
+- `docs/idea/layer-accumulation-feedback.md`：确认已被 ADR 收敛的横幅与全部链接；“尚未确定”补注收敛结果，“验收方向”注明以 ADR 为准。
+- 一致性：ADR、术语、shader-api.md、idea 与实现互不矛盾；`shader-abi.test.mjs` 文档一致性用例通过。
+- 证据：SDK / App `typecheck` 通过；SDK 浏览器 44 failed / 651 passed（与基线逐条一致）；未重建 SDK dist，因此未重跑 App 套件。
+
+Remaining:
+- 真 GPU：运行 `packages/sdk/src/persist-gpu.test.mjs` 的 6 个用例与 `packages/sdk/benchmarks/` 性能基准，回填 ADR 的验收结论与性能节。**性能风险仍未关闭。**
+- 人工验收。
 
 Purpose:
-- 确认长期资产与实现一致，并完成人工验收。
+- 确认长期资产与实现一致，并汇总验收结果；性能与真 GPU 验收仍开放。
+
+Concrete Decisions:
+- 验收清单直接标注在 ADR 的“验收方向”一节：每条 `已验证`（附测试名/文件）或 `未验证（需真 GPU）`；另加“待办验收”小节列出 6 个 `persist-gpu.test.mjs` 用例与性能基准，以及回退判定规则（ADR 无数值阈值，如实引用）。
+- 修正 `shader-api.md` 重置段落：画布尺寸变化只重置 `canvas` 长度缓冲，固定长度缓冲保留内容与帧计数（与 ADR/实现一致）。
+- 术语表 `层持久缓冲` 补充“声明层是持续动画源”“固定长度与画布尺寸无关，resize 保留”；`持久帧计数` 保持。
+- idea 记录 `layer-accumulation-feedback.md`：确认已被 ADR 收敛的横幅与链接，补注最终验收标准以 ADR 为准。
+- 不重建 SDK dist、不重跑 App 套件（Phase 5 未要求；App `typecheck` 覆盖类型面）。
+- Phase 5 Status 记 `awaiting-gpu`（文档与非 GPU 验收完成，待真 GPU 数据）；**不声称性能风险已关闭**。
 
 Changes:
-- 回看 ADR-0010 与术语表，确认实现没有偏离已记录的语义；必要时补记。
-- 检查交叉链接与术语一致性（层持久缓冲、持久帧计数）。
-- 汇总验收结果，登记 `awaiting-human`。
+- `docs/adr/0010-layer-persistent-buffer.md`：验收方向逐条标注 + 待办验收/回退规则。
+- `packages/sdk/src/shader-api.md`：修正重置段落。
+- `docs/terminology/sdk.md`：更新层持久缓冲条目。
+- `docs/idea/layer-accumulation-feedback.md`：核对/补注。
+- `docs/progress/layer-persistent-buffer.md`：Progress / Status。
 
 Gate:
 - ADR、术语、shader-api.md 与实现互不矛盾。
-- 验收方向逐条有对应结论。
+- 验收方向逐条有结论（已验证 / 需真 GPU）。
+- 性能风险仍开放，待办验收与回退规则已记录。
+- 完整 `typecheck` 与 SDK 浏览器套件对比基线一致（44 failed / 651 passed）。
 
 ## Cross-cutting Changes
 
