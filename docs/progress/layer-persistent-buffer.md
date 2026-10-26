@@ -11,8 +11,17 @@
 
 ## Progress
 
-- Current: Phase 5 文档与非 GPU 验收完成，待真 GPU 数据（性能风险仍开放）
-- Next: 在真 GPU 机器上运行 `persist-gpu.test.mjs`（6 用例）与性能基准，回填 ADR 验收结论与性能节；随后人工验收
+- Current: 真 GPU 验收与性能验证已完成，ADR 与本文已同步；待人工验收
+- Next: 人工验收
+
+## Real-GPU 验收记录
+
+本机日常测试入口连接的是 Windows 主机上的 headless Chrome（`intel / xe-2lpg`，非 fallback），不再是 fallback adapter。本轮结果：
+
+- SDK 浏览器套件整轮通过：104 个测试文件 / 2025 个用例，退出码 0；app-browser、sdk-browser、sdk-node 三个 project 均在内（`pretest` 先重建 SDK debug 构建与 dist，App 侧用的就是新构建）。
+- `persist-gpu.test.mjs` 定向执行：6 个用例全部通过，同 session 的 WebGPU 能力测试也通过（真实渲染 + 像素读回，`validationError` 为空）。即前序 Phase 列为 Remaining 的「绑定、清零、ping-pong 读写、越界、失败语义、重置」均已验证。
+- 性能：已取得计时，同数据量下 buffer 比 16 位纹理 ping-pong 慢约 1.24 倍，`vec4f canvas` 端到端慢约 1.65 倍；判定不回退 MRT。为此基准新增了同数据量变体 `buffer-inplace-f16-parity`（`vec2f`，每像素 8 字节），与 `rgba16float` 纹理字节数一致。详见 [层持久缓冲性能测量记录](../investigations/layer-persist-buffer-performance.md)。
+- 此前 Phase 1/2/3/5 记录的「44 failed / 651 passed」等基线是被本机 fallback adapter 拖下来的，与本轮结论不再冲突；ADR 验收方向已按本轮结果改为全部已验证。
 
 ## Relevant Intent / Gate / Constraints
 
@@ -184,7 +193,7 @@ Result:
 - 可选康奈尔盒子探针跳过：本机无可用 GPU 渲染，收敛类验证由原地累积 GPU 用例覆盖。
 
 Remaining:
-- 真 GPU 上执行 `persist-gpu.test.mjs` 的 6 个用例（读写往返、越界、ping-pong 交换、失败语义、重置）；本机 fallback adapter 真实渲染失败（`mapAsync`/`Instance dropped`），未能执行。
+- 无。真 GPU 执行结果见「Real-GPU 验收记录」。
 
 Purpose:
 - 用测试固定 Gate，重点是"未声明路径不变""失败语义正确""重置无残留""超限报错"。
@@ -218,7 +227,7 @@ Notes:
 
 ### Phase 4: 最小性能验证
 
-Status: awaiting-gpu
+Status: done
 
 Result:
 - **resize 决策修复**：`LayerCompositor` 新增独立的 `resizeDirtyFrom` / `invalidateResizeFrom()`，`n1paper.resize()` 改走它；persist 重置只由普通 content-dirty（及指针依赖）驱动，画布 resize 不再清空固定长度缓冲；`canvas` 长度缓冲仍由 `Layer.resize()` 重分配并清零。先加会失败的非 GPU 用例（compositor：固定长度层 resize 不被 `_resetPersist`；layer：固定长度保留、canvas 长度重置），修复后转绿。ADR 与计划措辞同步消除“尺寸变化 vs 固定个数与画布尺寸无关”的歧义。
@@ -228,7 +237,7 @@ Result:
 - ADR 性能节加入基准位置与“尚未取得真实数字、风险未关闭”。
 
 Remaining:
-- 在具备真实 WebGPU adapter 的机器上运行 `npx vitest run --config vitest.benchmark.config.mjs`，读取三变体 `msPerFrame`，回填 ADR 性能节并给出 go / no-go。
+- 无。基准已在真实 adapter 上取得计时，结果与 go / no-go 见 [层持久缓冲性能测量记录](../investigations/layer-persist-buffer-performance.md)；ADR 性能节已同步。
 - 阈值未规定：计划与 ADR 都无数值阈值；`benchmarks/README.md` 中的 1.5× 仅为建议，不是 ADR 要求。
 
 Purpose:
@@ -261,7 +270,7 @@ Notes:
 
 ### Phase 5: 文档收尾与验收
 
-Status: awaiting-gpu
+Status: done（待人工验收）
 
 Result:
 - ADR：状态改为“已采纳，已实施；性能验证与真 GPU 验收待完成”；“Shader 契约（提案）”改为已实现措辞；“验收方向”逐条标注 `已验证` / `未验证（需真 GPU）` 并附证据；新增“待办验收（需真 GPU）”列出 6 个 `persist-gpu.test.mjs` 用例、性能基准与回退判定规则（**无数值阈值**，如实引用）。
@@ -272,11 +281,12 @@ Result:
 - 证据：SDK / App `typecheck` 通过；SDK 浏览器 44 failed / 651 passed（与基线逐条一致）；未重建 SDK dist，因此未重跑 App 套件。
 
 Remaining:
-- 真 GPU：运行 `packages/sdk/src/persist-gpu.test.mjs` 的 6 个用例与 `packages/sdk/benchmarks/` 性能基准，回填 ADR 的验收结论与性能节。**性能风险仍未关闭。**
-- 人工验收。
+- 人工验收。真 GPU 验收与性能回填均已完成，见「Real-GPU 验收记录」。
 
 Purpose:
-- 确认长期资产与实现一致，并汇总验收结果；性能与真 GPU 验收仍开放。
+- 确认长期资产与实现一致，并汇总验收结果；性能与真 GPU 验收当时仍开放。
+
+> 本节的 Purpose、Concrete Decisions 与证据是 Phase 5 当时的记录。后续真 GPU 验收与性能验证已完成，当前状态见开头的「Real-GPU 验收记录」与上方 Remaining。
 
 Concrete Decisions:
 - 验收清单直接标注在 ADR 的“验收方向”一节：每条 `已验证`（附测试名/文件）或 `未验证（需真 GPU）`；另加“待办验收”小节列出 6 个 `persist-gpu.test.mjs` 用例与性能基准，以及回退判定规则（ADR 无数值阈值，如实引用）。
