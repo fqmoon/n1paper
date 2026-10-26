@@ -11,7 +11,7 @@
 |------|------|------|
 | 文稿与编辑 | 图层（Layer）, 激活图层（Active Layer）, 图层启用状态（Layer Enabled State）, 笔画（Stroke）, 点（Point）, 笔画样本（Stroke Sample）, 画笔（Brush）, 基准半径（Base Radius）, 最终半径（Final Radius）, 进行中笔画（Active Stroke）, 已提交历史（Committed History）, 时间线（Timeline）, 笔画生命周期（Stroke Lifecycle）, 擦除预览（Erase Preview） | 图层、笔画输入与编辑历史 |
 | 视图与坐标 | 视图状态（View State）, 视图联动（View Linking）, 归一化视图坐标（Normalized View Coordinates）, 文稿坐标（World Space）, 渲染像素（Render Pixels）, CSS 像素（CSS Pixels） | 视图操作与坐标空间 |
-| Shader 与渲染 | 画笔材质（BrushMaterial）, Shader, 元数据块（Metadata Block）, Shader 名称（Shader Name）, 接受笔画声明（Accept Strokes Declaration）, 内建声明（Built-in Declarations）, 自定义参数（Custom Parameters）, 参数定义（Parameter Definition）, 参数默认值（Parameter Default）, 参数当前值（Parameter Value）, Pointer 快照（Pointer Snapshot）, 动画时间（Animation Time）, 真实时间（Real Time）, 前序图像（Previous Image）, 累计图像（Accumulated Image）, 参考几何（Reference Geometry）, 参考边界（Reference Bounds）, 渲染几何（Render Geometry） | 材质、声明、参数与图像语义 |
+| Shader 与渲染 | 画笔材质（BrushMaterial）, Shader, 元数据块（Metadata Block）, Shader 名称（Shader Name）, 接受笔画声明（Accept Strokes Declaration）, 内建声明（Built-in Declarations）, 自定义参数（Custom Parameters）, 参数定义（Parameter Definition）, 参数默认值（Parameter Default）, 参数当前值（Parameter Value）, Pointer 快照（Pointer Snapshot）, 动画时间（Animation Time）, 真实时间（Real Time）, 前序图像（Previous Image）, 累计图像（Accumulated Image）, 层状态图像（Layer State Image）, 状态帧计数（State Frame Count）, 参考几何（Reference Geometry）, 参考边界（Reference Bounds）, 渲染几何（Render Geometry） | 材质、声明、参数与图像语义 |
 | 文稿文件 | 文稿文件（Paper File）, 图层块（Layer Chunk）, 笔画数据（Stroke Data）, 权威状态（Authoritative State）, 文稿容器（Paper Container）, 图层容器（Layer Container）, 容器描述块（Descriptor Chunk）, 物理数据块（Chunk）, payload, PNTS / STRK, 保留 payload（Reserved Payload）, 文件版本（File Version）, 数据版本（Data Version）, Material 版本（Material Version）, Shader API 版本（Shader API Version） | 持久化数据、容器与版本边界 |
 
 ## Language
@@ -86,7 +86,7 @@
 图层拥有的 WGSL 渲染配置，简称“材质”，保存源码和按名称索引的当前参数值，参数定义与默认值来自源码。其作用覆盖本层笔画、背景及图像效果，不局限于画笔外观；源码和当前参数值随图层保存。
 
 **Shader**:
-使用 WGSL 编写、决定图层如何生成完整输出图像的程序。它可以读取本层笔画、前序图像和实时输入，也可以只绘制背景或其他图像效果。
+使用 WGSL 编写、决定图层如何生成完整输出图像的程序。它可以读取本层笔画、前序图像、层状态图像和实时输入，也可以只绘制背景或其他图像效果。
 
 **元数据块（Metadata Block）**:
 Shader 源码中以 `/* @n1paper meta` 标记的一份声明区域，承载效果名称与说明、内建声明和自定义参数。它的内容不全是可由用户修改的参数值。
@@ -122,10 +122,16 @@ Shader 对当前效果是否使用本层笔画的元数据声明，供宿主判�
 按 Unix epoch 表达、随系统时钟变化的时间。它不因动画暂停而冻结，但读取时间本身不会触发渲染。
 
 **前序图像（Previous Image）**:
-当前图层之前的图层在本次合成中的累计结果。它不是当前图层上一帧的输出，不能用于保存跨帧状态。
+当前图层之前的图层在本次合成中的累计结果。它不是当前图层上一帧的输出；跨帧状态保存在层状态图像中，不能借用前序图像。
 
 **累计图像（Accumulated Image）**:
-截至某个图层、包含该层处理结果的完整图像。后续图层以此作为前序图像继续处理。
+截至某个图层、包含该层处理结果的完整图像。后续图层以此作为前序图像继续处理。它描述合成顺序中的位置，不承诺内容是可视颜色；写入其他内容的数据层，其输出同样作为后续图层的输入。
+
+**层状态图像（Layer State Image）**:
+由图层声明产生、与该层颜色输出同时写入、并在下一帧作为采样源提供给同一层的纹理，用于保存跨帧状态。它用两张纹理交替，本帧读一张写另一张，帧提交成功后才交换；内容语义由 Shader 决定，可以是累计算值，也可以是任意数据。它不包含任何前序图层的内容，不参与合成与呈现，也不继承颜色输出的预乘 alpha 约定。
+
+**状态帧计数（State Frame Count）**:
+该层的层状态图像已经推进的帧数，由 SDK 维护并经单层 uniform 传给 Shader。零表示状态刚被清空、尚未写入任何结果。它计数的是状态推进次数，不是动画时间、真实时间或编辑历史位置。
 
 **参考几何（Reference Geometry）**:
 按保存的点位置与半径确定的笔画几何，也是橡皮擦命中判断的依据。Shader 的加宽、发光或变形不会自动改变它。
