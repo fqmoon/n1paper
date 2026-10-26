@@ -19,6 +19,7 @@ let renderer;
 beforeEach(() => {
   renderer = {
     canvas: { width: 480, height: 300 },
+    resize: vi.fn(),
     beginFrame: vi.fn(),
     getBaseTexture: vi.fn(() => baseTexture),
     clearCanvasTransparent: vi.fn(),
@@ -739,6 +740,11 @@ const persistParameters = Object.freeze({
   n1_persist_elements: Object.freeze({ elementType: 'f32', elementSize: 4, length: 16 }),
 });
 
+const canvasPersistParameters = Object.freeze({
+  ...staticParameters,
+  n1_persist_elements: Object.freeze({ elementType: 'f32', elementSize: 4, length: 'canvas' }),
+});
+
 test('声明持久缓冲的层纳入动态层计数并标记动画脏，暂停或零帧率时不播放', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'persist']);
   layers[1].shaderParameters = persistParameters;
@@ -749,4 +755,27 @@ test('声明持久缓冲的层纳入动态层计数并标记动画脏，暂停�
   // 缺省帧率为 0：有动态层也不播放，持久缓冲不推进。
   expect(paper._getEffectiveAnimationRate()).toBe(0);
   expect(paper._canPlayAnimation()).toBe(false);
+});
+
+test('画布 resize 保留固定长度持久缓冲，只重置画布长度缓冲', () => {
+  const { paper, layers } = paperWithLayers(['fixed', 'canvas']);
+  layers[0].shaderParameters = persistParameters;
+  layers[1].shaderParameters = canvasPersistParameters;
+  // 真实 Layer.resize 只对画布长度的缓冲重分配并清零；这里按同一契约模拟。
+  layers[0].resize = vi.fn();
+  layers[1].resize = vi.fn(() => layers[1]._resetPersist());
+
+  // 首次全链渲染从历史起点 0 开始，两个层都重置。
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  layers.forEach((layer) => { layer._resetPersist.mockClear(); layer._advancePersist.mockClear(); });
+
+  paper.resize(800, 600);
+  paper._renderOnce(101, RenderFrameReason.Ordinary);
+
+  // 固定长度：resize 不重置，帧计数继续推进。
+  expect(layers[0]._resetPersist).not.toHaveBeenCalled();
+  expect(layers[0]._advancePersist).toHaveBeenCalledTimes(1);
+  // 画布长度：Layer.resize 负责重分配/清零，帧号归零后本帧再推进。
+  expect(layers[1]._resetPersist).toHaveBeenCalledTimes(1);
+  expect(layers[1]._advancePersist).toHaveBeenCalledTimes(1);
 });

@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 3 已完成（测试与守卫）
-- Next: Phase 4（最小性能验证）
+- Current: Phase 4 harness 就绪，待真 GPU 数据
+- Next: 在真 GPU 机器上运行基准并回填 ADR 性能结论；之后 Phase 5（文档收尾与验收）
 
 ## Relevant Intent / Gate / Constraints
 
@@ -63,6 +63,8 @@ Intent：让渐进式路径追踪（>16 位逐像素累积）与数据表类效�
 
 **声明持久缓冲的层纳入动态层计数。** 复用既有持续调度；用户可见语义是全局暂停或帧率为 0 时持久缓冲不推进。
 
+**画布 resize 只重置画布长度的缓冲。** 固定长度缓冲与画布尺寸无关，resize 保留内容与帧计数；compositor 用独立的 resize 脏与普通 content-dirty 区分，避免清空固定长度表。
+
 **版本递增，兼容下限保持当前版本。**
 
 ## Phases
@@ -92,7 +94,7 @@ Status: done
 
 Result:
 - `n1_persist_elements <type> <count|canvas>` 与 `n1_persist_random_access bool false` 已接入元数据解析，`ShaderParameters` 新增字段与默认值，非法形态带行号诊断；`SHADER_API_VERSION` 递增到 17，兼容下限保持 16。
-- Layer 按声明分配 1 或 2 个 storage buffer（`STORAGE | COPY_DST`），长度/类型/画布尺寸变化重分配并重置；`_resetPersist` 同时清零 buffer 与帧计数，`_advancePersist` 推进帧号并交换 ping-pong 读源，`_handlePersistFailure` 区分 ping-pong（不动）与原地（清零重置）。
+- Layer 按声明分配 1 或 2 个 storage buffer（`STORAGE | COPY_DST`）；元素类型/长度变化、或 `canvas` 长度的画布尺寸变化，重分配并重置；固定长度缓冲不随画布 resize 重建。`_resetPersist` 同时清零 buffer 与帧计数，`_advancePersist` 推进帧号并交换 ping-pong 读源，`_handlePersistFailure` 区分 ping-pong（不动）与原地（清零重置）。
 - 单层 uniform word 6 写入持久帧号，缓冲仍为 32 字节；`WebGPURenderer.clearBuffer` 提供清零入口。
 - 合成器区分历史重置与动画推进，并用 `failedFrom` 区分失败重试；未声明层零分配、渲染路径不变。
 - 设备创建总是请求 `min(adapter.limits.maxStorageBuffersPerShaderStage, 10)`（若适配器暴露 `maxStorageBuffersInFragmentStage` 同样请求），现有 8 个 storage buffer 不动。
@@ -216,19 +218,41 @@ Notes:
 
 ### Phase 4: 最小性能验证
 
-Status: pending
+Status: awaiting-gpu
+
+Result:
+- **resize 决策修复**：`LayerCompositor` 新增独立的 `resizeDirtyFrom` / `invalidateResizeFrom()`，`n1paper.resize()` 改走它；persist 重置只由普通 content-dirty（及指针依赖）驱动，画布 resize 不再清空固定长度缓冲；`canvas` 长度缓冲仍由 `Layer.resize()` 重分配并清零。先加会失败的非 GPU 用例（compositor：固定长度层 resize 不被 `_resetPersist`；layer：固定长度保留、canvas 长度重置），修复后转绿。ADR 与计划措辞同步消除“尺寸变化 vs 固定个数与画布尺寸无关”的歧义。
+- 删除 `shader-api.md` 两个 persist 示例中冗余的 `n1_animation_continuous bool true`，并明确“声明持久缓冲的层本身即为动态层”；文档一致性用例仍通过。
+- 新增 `packages/sdk/benchmarks/persist-benchmark.test.mjs`、`packages/sdk/vitest.benchmark.config.mjs`、`packages/sdk/benchmarks/README.md`：buffer 原地（9 槽位）/ buffer ping-pong（10）/ texture ping-pong（8）三变体，128×128、warmup 8、64 帧，输出 adapter/limits/每变体 ms/帧。
+- 本机 dry-run：`[persist-benchmark] 未取得计时：WebGPU rendering failed: A valid external Instance reference no longer exists.`（优雅报告，测试通过）；naga 校验 3 份基准 WGSL 全部 Validation successful。
+- ADR 性能节加入基准位置与“尚未取得真实数字、风险未关闭”。
+
+Remaining:
+- 在具备真实 WebGPU adapter 的机器上运行 `npx vitest run --config vitest.benchmark.config.mjs`，读取三变体 `msPerFrame`，回填 ADR 性能节并给出 go / no-go。
+- 阈值未规定：计划与 ADR 都无数值阈值；`benchmarks/README.md` 中的 1.5× 仅为建议，不是 ADR 要求。
 
 Purpose:
-- 在实现完成后，于本机 GPU 上确认持久缓冲路线不会明显慢于纹理 ping-pong，作为整个实现阶段的门。
+- 在实现完成后，于真 GPU 上确认持久缓冲路线不会明显慢于纹理 ping-pong，作为整个实现阶段的门。
+
+Concrete Decisions:
+- 本机 WebGPU 不可用（fallback adapter，真实渲染失败），无法取得真实数字；本阶段交付可复现的基准 harness + 运行说明，真实数字留待用户在真 GPU 机器上运行。
+- 基准放在 `packages/sdk/benchmarks/persist-benchmark.test.mjs` + `packages/sdk/vitest.benchmark.config.mjs`，不并入 `npm test` / CI。
+- 变体（同一逐像素累积计算）：buffer 原地（9 个 fragment storage buffers）、buffer ping-pong（10 个）、texture ping-pong（8 个）；分辨率 128×128、warmup 8 帧、测量 64 帧（与计划建议一致）。
+- 指标：每帧 wall time（CPU 编码 + GPU 执行），明确标注不是 GPU-only 计时；记录 adapter info、device limits、分辨率、帧数、每变体 ms/帧。
+- 无 GPU 或渲染失败时 `runPersistBenchmark()` 返回 `{ available: false, reason }`；测试优雅报告“无可用 GPU / 未取得计时”，不崩溃、不输出假数字。
+- 阈值：计划与 ADR 都未给出数值阈值；go / no-go 是用户对数字的判断（“明显慢于纹理 ping-pong” 即回退旧 MRT 纹理设计）。不自行编造阈值当作 ADR 要求。
+- ADR 性能节：加入基准 harness 位置与“尚未取得真实数字、风险未关闭”的现状。
+- 离线验证：naga 校验基准用到的 WGSL；本机跑基准 dry-run 得到优雅报告。
 
 Changes:
-- 新增一个最小 GPU 基准：同一份逐像素累积计算，分别用 storage buffer（读上一帧 + 写本帧）与纹理 ping-pong 实现，测量本机 GPU 的每帧耗时。
-- 记录 GPU 型号、驱动、分辨率、帧数、两次实现的结果；Apple / 移动端标注为未验证。
-- 把结论写入 ADR 的"性能"一节。
+- 新增 `packages/sdk/benchmarks/persist-benchmark.test.mjs`、`packages/sdk/benchmarks/README.md`、`packages/sdk/vitest.benchmark.config.mjs`。
+- 更新 `docs/adr/0010-layer-persistent-buffer.md` 的“性能”一节。
+- 更新本计划的 Progress 与 Phase 4 Status。
 
 Gate:
-- 得到可复现的本机数字与 go / no-go 结论。
-- 性能风险在 ADR 中有对应结论。
+- 基准 harness 可在真 GPU 机器上复现；本机 dry-run 优雅报告无计时。
+- 不编造数字；真实 GPU 数字待用户执行。
+- ADR 性能节有对应说明。
 
 Notes:
 - 基准不属于正式测试套件，可以不并入 CI。

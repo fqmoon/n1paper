@@ -34,6 +34,7 @@ export interface PaperFrameOutput {
 /** Encodes the visible accumulation of ordered managed Layers; owns no Layer resources. */
 export class LayerCompositor {
   private contentDirtyFrom: number | null = 0;
+  private resizeDirtyFrom: number | null = null;
   private animationDirtyFrom: number | null = null;
   private pointerDirtyFrom: number | null = null;
   private failedFrom: number | null = null;
@@ -72,6 +73,7 @@ export class LayerCompositor {
       pendingStableFrame: this.pendingStable,
       animationDirtyFrom: this.animationDirtyFrom,
       contentDirtyFrom: this.contentDirtyFrom,
+      resizeDirtyFrom: this.resizeDirtyFrom,
       pointerDirtyFrom: this.pointerDirtyFrom,
       failedFrom: this.failedFrom,
     };
@@ -90,6 +92,15 @@ export class LayerCompositor {
 
   invalidateFrom(index: number): void {
     this.contentDirtyFrom = this.contentDirtyFrom === null ? index : Math.min(this.contentDirtyFrom, index);
+  }
+
+  /**
+   * A render-target resize re-renders the color suffix but does not invalidate persistent history:
+   * a Layer.resize already reallocates and clears canvas-length buffers, while fixed-length buffers
+   * stay independent of the canvas and must keep their contents and frame count.
+   */
+  invalidateResizeFrom(index: number): void {
+    this.resizeDirtyFrom = this.resizeDirtyFrom === null ? index : Math.min(this.resizeDirtyFrom, index);
   }
 
   /** Only visible, committed Layers can request animation frames. */
@@ -127,9 +138,10 @@ export class LayerCompositor {
     const entries = this.getEntries();
     // Persistent buffers distinguish a history reset (content edits) from a plain advance.
     const historyDirtyFrom = this.contentDirtyFrom;
+    const resizeDirtyFrom = this.resizeDirtyFrom;
     const pointerDirtyFrom = this.pointerDirtyFrom;
     let renderFrom: number | null = null;
-    for (const index of [this.contentDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom, this.failedFrom]) {
+    for (const index of [this.contentDirtyFrom, this.resizeDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom, this.failedFrom]) {
       if (index !== null) renderFrom = renderFrom === null ? index : Math.min(renderFrom, index);
     }
     if (renderFrom === null) return 'skipped';
@@ -183,6 +195,7 @@ export class LayerCompositor {
       // A retry after a failed frame is not a history reset; restoring the content marker keeps
       // ping-pong state intact while `failedFrom` still forces the suffix to re-render.
       this.contentDirtyFrom = historyDirtyFrom;
+      this.resizeDirtyFrom = resizeDirtyFrom;
       this.failedFrom = this.failedFrom === null ? renderFrom : Math.min(this.failedFrom, renderFrom);
       for (const layer of attempted) {
         try { layer._handlePersistFailure(); }
@@ -194,6 +207,7 @@ export class LayerCompositor {
     for (const layer of attempted) layer._advancePersist();
     for (const [layer, sample] of samples) this.samples.set(layer, sample);
     this.contentDirtyFrom = null;
+    this.resizeDirtyFrom = null;
     this.pointerDirtyFrom = null;
     this.output = {
       texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height,

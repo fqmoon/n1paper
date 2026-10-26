@@ -241,7 +241,6 @@ n1_persist_random_access bool false
 ```wgsl
 /* @n1paper meta
 title name="逐像素累积" description="逐帧把随机颜色累加到持久缓冲，并显示稳定平均值。"
-n1_animation_continuous bool true
 n1_persist_elements vec4f canvas
 */
 
@@ -278,7 +277,6 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 ```wgsl
 /* @n1paper meta
 title name="二维数据表扩散" description="用 ping-pong 持久缓冲维护一张与画布同尺寸的数据表，每帧向四邻域扩散。"
-n1_animation_continuous bool true
 n1_persist_elements f32 canvas
 n1_persist_random_access bool true
 */
@@ -323,7 +321,7 @@ n1_persist_write(index, accumulated);
 
 ### 暂停与重置
 
-持久缓冲是持续动画源：全局暂停或帧率为 0 时不推进，恢复后从冻结处继续，`n1_persist_frame()` 因此反映实际推进次数。
+持久缓冲是持续动画源：声明持久缓冲的层本身就是一个动态层，不需要再声明 `n1_animation_continuous`；全局暂停或帧率为 0 时不推进，恢复后从冻结处继续，`n1_persist_frame()` 因此反映实际推进次数。
 
 以下情况会清空持久缓冲并把帧号归零：本层参数、源码、前序层内容或渲染尺寸变化，导入或切换文稿，启用状态切换，层序调整。重建起点落在该层之前即视为历史作废。指针变化不会无条件重置：只有声明了指针依赖的层，且本层指针输入变化时才按本层规则处理；上游指针层的变化已经由内容变化覆盖。
 

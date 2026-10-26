@@ -2132,6 +2132,29 @@ test('canvas 长度的持久缓冲跟随渲染尺寸，尺寸变化重新分配�
     } finally { layer.destroy(); }
 });
 
+test('画布 resize 保留固定长度缓冲，只重置画布长度缓冲', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        // 固定长度：与画布尺寸无关，resize 不重分配也不清零，帧号保留。
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        layer._syncPersistBuffers();
+        const fixed = layer._persistBuffers.slice();
+        layer._advancePersist();
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 64 * 4, frame: 1 });
+        layer.resize(32, 32);
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 64 * 4, frame: 1, readIndex: 0 });
+        expect(layer._persistBuffers).toEqual(fixed);
+
+        // 画布长度：resize 重分配并清零，帧号归零。
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 canvas'));
+        layer._syncPersistBuffers();
+        layer._advancePersist();
+        expect(layer._getPersistState()).toMatchObject({ byteLength: 32 * 32 * 4, frame: 1 });
+        layer.resize(16, 16);
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 16 * 16 * 4, frame: 0, readIndex: 0 });
+    } finally { layer.destroy(); }
+});
+
 test('超过 maxStorageBufferBindingSize 的持久缓冲声明报错，不静默', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const count = Math.ceil(device.limits.maxStorageBufferBindingSize / 16) + 1;
