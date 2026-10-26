@@ -5,7 +5,7 @@ import { test } from 'vitest';
 import { createHarness, createLayerTexture } from '../src/test-support/render-harness.mjs';
 import { EXISTING_FRAGMENT_STORAGE_BUFFERS, LAYER_TEXTURE_FORMAT } from '../src/webgpu-renderer.ts';
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from '../src/shader-stage-uniform.ts';
-import { scanShaderParameters } from '../src/shader-abi.ts';
+import { PERSIST_ELEMENT_SIZES, scanShaderParameters } from '../src/shader-abi.ts';
 
 // 最小性能基准，不属于正式测试套件。在有真 WebGPU 的机器上运行：
 //
@@ -19,17 +19,17 @@ const HEIGHT = 128;
 const MEASURED_FRAMES = 64;
 const WARMUP_FRAMES = 8;
 const GPU_TIMEOUT_MS = 30000;
-const BYTES_PER_VEC4F = 16;
+const TEXTURE_BYTES_PER_PIXEL = 8;
 
-const BUFFER_SOURCE = (randomAccess) => `/* @n1paper meta
-n1_persist_elements vec4f canvas
+const BUFFER_SOURCE = (randomAccess, element = 'vec4f') => `/* @n1paper meta
+n1_persist_elements ${element} canvas
 ${randomAccess ? 'n1_persist_random_access bool true\n' : ''}*/
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let index = n1_persist_index(position.xy);
-    let accumulated = n1_persist_read(index) + vec4f(1.0);
+    let accumulated = n1_persist_read(index) + ${element}(1.0);
     n1_persist_write(index, accumulated);
-    return accumulated;
+    return ${element === 'vec4f' ? 'accumulated' : 'vec4f(accumulated, 0.0, 1.0)'};
 }`;
 
 // 纹理 ping-pong 把累积放在本层上一帧的颜色输出里，而不是 storage buffer。
@@ -97,11 +97,11 @@ async function measureFrames(device, renderFrame, { frames, warmup }) {
     return (performance.now() - start) / frames;
 }
 
-async function measureBufferVariant(harness, { width, height, frames, warmup, randomAccess }) {
+async function measureBufferVariant(harness, { width, height, frames, warmup, randomAccess, element = 'vec4f', name }) {
     const { renderer, device } = harness;
-    const source = BUFFER_SOURCE(randomAccess);
+    const source = BUFFER_SOURCE(randomAccess, element);
     renderer.resize(width, height);
-    const byteLength = width * height * BYTES_PER_VEC4F;
+    const byteLength = width * height * PERSIST_ELEMENT_SIZES[element];
     const buffers = randomAccess
         ? [createStorageBuffer(device, byteLength), createStorageBuffer(device, byteLength)]
         : [createStorageBuffer(device, byteLength)];
@@ -128,7 +128,9 @@ async function measureBufferVariant(harness, { width, height, frames, warmup, ra
     indexBuffer.destroy();
     for (const buffer of buffers) buffer.destroy();
     return {
-        name: randomAccess ? 'buffer-pingpong' : 'buffer-inplace',
+        name: name ?? (randomAccess ? 'buffer-pingpong' : 'buffer-inplace'),
+        element,
+        bytesPerPixel: PERSIST_ELEMENT_SIZES[element],
         storageBuffers: EXISTING_FRAGMENT_STORAGE_BUFFERS + (randomAccess ? 2 : 1),
         msPerFrame,
     };
@@ -161,7 +163,7 @@ async function measureTextureVariant(harness, { width, height, frames, warmup })
     const msPerFrame = await measureFrames(device, renderFrame, { frames, warmup });
     for (const texture of textures) texture.destroy();
     indexBuffer.destroy();
-    return { name: 'texture-pingpong', storageBuffers: EXISTING_FRAGMENT_STORAGE_BUFFERS, msPerFrame };
+    return { name: 'texture-pingpong', bytesPerPixel: TEXTURE_BYTES_PER_PIXEL, storageBuffers: EXISTING_FRAGMENT_STORAGE_BUFFERS, msPerFrame };
 }
 
 /**
@@ -189,10 +191,11 @@ export async function runPersistBenchmark({ width = WIDTH, height = HEIGHT, fram
             warmup,
             results: [
                 await measureBufferVariant(harness, { width, height, frames, warmup, randomAccess: false }),
+                await measureBufferVariant(harness, { width, height, frames, warmup, randomAccess: false, element: 'vec2f', name: 'buffer-inplace-f16-parity' }),
                 await measureBufferVariant(harness, { width, height, frames, warmup, randomAccess: true }),
                 await measureTextureVariant(harness, { width, height, frames, warmup }),
             ],
-            note: 'msPerFrame 是每帧 wall time（含 CPU 编码与 GPU 执行），不是 GPU-only 计时。',
+            note: 'msPerFrame 是每帧 wall time（含 CPU 编码与 GPU 执行），不是 GPU-only 计时；buffer-inplace 与 buffer-pingpong 每像素 16 字节，buffer-inplace-f16-parity 与 texture-pingpong 每像素 8 字节。',
         };
     } catch (error) {
         return { available: false, reason: `WebGPU rendering failed: ${describeError(error)}` };

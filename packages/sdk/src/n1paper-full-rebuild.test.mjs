@@ -745,16 +745,40 @@ const canvasPersistParameters = Object.freeze({
   n1_persist_elements: Object.freeze({ elementType: 'f32', elementSize: 4, length: 'canvas' }),
 });
 
-test('声明持久缓冲的层纳入动态层计数并标记动画脏，暂停或零帧率时不播放', () => {
+test('声明持久缓冲本身不请求持续帧：静态输入下不进入动态层、不标记动画脏', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'persist']);
   layers[1].shaderParameters = persistParameters;
   paper._syncDynamicLayerState();
-  // persist 层本身就是持续动画源，与 n1_animation_continuous 同等计入动态层。
+  // 持久缓冲是数据，不是调度声明：没有持续动画声明就不计入动态层，也不标记动画脏。
+  expect(paper._compositor.animatedLayerCount).toBe(0);
+  expect(paper._compositor.animationDirtyFrom).toBeNull();
+  // 即使显式开启 FPS，没有动态层也不创建连续 source，缓冲因此不会自己推进。
+  const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource');
+  paper.animation.setFrameRate(30);
+  expect(createSource).not.toHaveBeenCalled();
+  expect(paper._canPlayAnimation()).toBe(false);
+  createSource.mockRestore();
+});
+
+test('持久缓冲加持续动画声明时仍计入动态层，暂停或零帧率时不播放', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'persist']);
+  layers[1].shaderParameters = Object.freeze({ ...persistParameters, n1_animation_continuous: true });
+  paper._syncDynamicLayerState();
   expect(paper._compositor.animatedLayerCount).toBe(1);
   expect(paper._compositor.animationDirtyFrom).toBe(1);
   // 缺省帧率为 0：有动态层也不播放，持久缓冲不推进。
   expect(paper._getEffectiveAnimationRate()).toBe(0);
   expect(paper._canPlayAnimation()).toBe(false);
+  const source = { release: vi.fn(), setFrameRate: vi.fn() };
+  const createSource = vi.spyOn(paper._renderScheduler, 'createContinuousSource').mockReturnValue(source);
+  paper.animation.setFrameRate(30);
+  expect(createSource).toHaveBeenCalledTimes(1);
+  expect(paper._canPlayAnimation()).toBe(true);
+  // 暂停后释放连续 source，持久缓冲不再自行推进。
+  paper.animation.pause();
+  expect(source.release).toHaveBeenCalledOnce();
+  expect(paper._canPlayAnimation()).toBe(false);
+  createSource.mockRestore();
 });
 
 test('画布 resize 保留固定长度持久缓冲，只重置画布长度缓冲', () => {

@@ -3,7 +3,7 @@
 
 # Shader 编写指南（API v17）
 
-Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。下面的完整示例可以直接粘贴到编辑器中应用，分别替换当前图层的 Shader。
+Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。本文描述 API 的语义与约束，只给出说明用的短片段，不提供可整段粘贴的完整 Shader。
 
 ## 从最小 Shader 开始
 
@@ -56,7 +56,7 @@ let distance_css = length(delta_css);
 
 ## 颜色与叠加
 
-下面的示例自行声明 `n1_param_color color #000000FF`，通过生成的 `n1_param_color()` 读取非预乘 RGBA，范围为 `[0, 1]`。它不是固定 API；Shader 可使用其他参数名称，也可完全不声明颜色。previous color 和入口返回值使用**预乘 alpha**：RGB 已乘以 alpha。例如半透明红色应返回 `vec4f(0.5, 0.0, 0.0, 0.5)`。
+在元数据块中声明 `n1_param_color color #000000FF`，即可通过生成的 `n1_param_color()` 读取非预乘 RGBA，范围为 `[0, 1]`。它不是固定 API；Shader 可使用其他参数名称，也可完全不声明颜色。previous color 和入口返回值使用**预乘 alpha**：RGB 已乘以 alpha。例如半透明红色应返回 `vec4f(0.5, 0.0, 0.0, 0.5)`。
 
 将一个颜色覆盖到 previous color 上时，先按 coverage 计算 alpha，再进行 src-over 合成：
 
@@ -69,28 +69,7 @@ return source + previous * (1.0 - source_alpha);
 
 `coverage` 表示当前效果的覆盖程度，取值为 `[0, 1]`。coverage 为 0 时，结果保留 previous color。系统不会在返回值上再次自动叠加前面图层。
 
-下面是一个完整示例：在文稿原点绘制半径为 0.05 world unit 的圆盘，使用自定义颜色参数，并对边缘做约 1px 的 AA。
-
-```wgsl
-/* @n1paper meta
-n1_param_color color #000000FF
-*/
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let resolution = n1_resolution();
-    let viewer = n1_viewer();
-    let world_position = position.xy / vec2f(resolution.x, -resolution.x)
-        / viewer.zoom + vec2f(viewer.x, viewer.y);
-    let pixel_size = 1.0 / (resolution.x * viewer.zoom);
-    let distance = length(world_position) - 0.05;
-    let coverage = clamp(0.5 - distance / pixel_size, 0.0, 1.0);
-    let color = n1_param_color();
-    let alpha = color.a * coverage;
-    let previous = n1_previous_color(position.xy);
-    return vec4f(color.rgb * alpha, alpha) + previous * (1.0 - alpha);
-}
-```
+要在文稿原点画一个半径 0.05 world unit 的圆盘，先用 `n1_viewer()` 把像素坐标换算到 world 坐标、用 `1.0 / (resolution.x * viewer.zoom)` 得到像素尺寸，再以 `length(world_position) - 0.05` 求距离，把距离除以像素尺寸得到约 1px 的 AA。
 
 ## 读取并绘制笔画
 
@@ -108,71 +87,9 @@ let visible = n1_stroke_created_at(stroke) <= timeline
 
 `n1_stroke_erased_at()` 已包含擦除预览的有效状态。使用上述条件即可让撤销、重做和擦除预览正确影响绘制；不能假定所有可访问笔画都可见。
 
-下面的完整示例绘制单点圆盘及连接相邻 Point 的变宽圆头线段。可修改半径或 coverage 公式来改变笔画外观。它仅使用公开 API，逐段遍历，适合学习与少量笔画；大量笔画时每个像素都遍历全部线段会比较慢。
+遍历所有可访问笔画、逐段求到 Point 线段的距离并取最小值即可绘制变宽笔画；一个 Point 的笔画只画圆盘。距离场用 `fwidth()` 定 AA 宽度，笔画很多时每个像素都要遍历全部线段，开销随之上升。
 
-```wgsl
-/* @n1paper meta
-n1_param_color color #000000FF
-*/
-
-fn disk_distance(p: vec2f, point: N1Point) -> f32 {
-    return length(p - point.position) - point.radius;
-}
-
-fn segment_distance(p: vec2f, first: N1Point, second: N1Point) -> f32 {
-    let segment = second.position - first.position;
-    let h = length(segment);
-    let r0 = first.radius;
-    let r1 = second.radius;
-    if (h <= 1e-6 || abs(r0 - r1) >= h) {
-        if (r1 > r0) { return disk_distance(p, second); }
-        return disk_distance(p, first);
-    }
-    let tangent = segment / h;
-    let normal = vec2f(-tangent.y, tangent.x);
-    let offset = p - first.position;
-    let local = vec2f(dot(offset, tangent), abs(dot(offset, normal)));
-    let b = (r0 - r1) / h;
-    let a = sqrt(1.0 - b * b);
-    let k = a * local.x - b * local.y;
-    if (k < 0.0) { return length(local) - r0; }
-    if (k > a * h) { return length(local - vec2f(h, 0.0)) - r1; }
-    return b * local.x + a * local.y - r0;
-}
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let resolution = n1_resolution();
-    let viewer = n1_viewer();
-    let world_position = position.xy / vec2f(resolution.x, -resolution.x)
-        / viewer.zoom + vec2f(viewer.x, viewer.y);
-    let pixel_size = 1.0 / (resolution.x * viewer.zoom);
-    let timeline = n1_timeline_position();
-    var distance = 1e10;
-    for (var i = 0u; i < n1_stroke_count(); i++) {
-        let stroke = n1_stroke(i);
-        if (n1_stroke_created_at(stroke) > timeline
-            || n1_stroke_erased_at(stroke) <= timeline) { continue; }
-        let begin = n1_stroke_point_begin(stroke);
-        let count = n1_stroke_point_count(stroke);
-        if (count == 1u) {
-            distance = min(distance, disk_distance(world_position, n1_point(begin)));
-        }
-        for (var j = 0u; j + 1u < count; j++) {
-            distance = min(distance, segment_distance(
-                world_position, n1_point(begin + j), n1_point(begin + j + 1u)));
-        }
-    }
-    let aa_width = clamp(0.5 * fwidth(distance), 0.5 * pixel_size, pixel_size);
-    let coverage = clamp(0.5 - distance / (2.0 * aa_width), 0.0, 1.0);
-    let color = n1_param_color();
-    let alpha = color.a * coverage;
-    let previous = n1_previous_color(position.xy);
-    return vec4f(color.rgb * alpha, alpha) + previous * (1.0 - alpha);
-}
-```
-
-这个教学示例保留 Point 原有半径。如需让笔画的最小几何宽度为 1px，可对读取到的 Point 构造局部副本 `N1Point(point.position, max(point.radius, 0.5 * pixel_size))`，再传入距离函数。
+上述写法直接使用保存的 Point 半径。如需让笔画的最小几何宽度为 1px，可对读取到的 Point 构造局部副本 `N1Point(point.position, max(point.radius, 0.5 * pixel_size))`，再传入距离函数。
 
 `fwidth` 使用相邻 fragment 的导数，调用前不要根据像素位置提前 return 或 discard。AA 会让几何边界外的像素也获得部分 coverage；裁剪时需要留出边缘空间。
 
@@ -208,6 +125,7 @@ n1_persist_random_access bool false
 - `n1_persist_elements` 出现即声明持久缓冲。`type` 是元素类型，`count` 是元素个数，或写 `canvas` 表示渲染宽 × 高。
 - `n1_persist_random_access` 缺省为 `false`（原地模式）；写 `true` 进入 ping-pong 模式，允许读取其他单元。
 - 两项都不生成参数控件，也不占自定义参数名额。未声明的图层不分配持久缓冲，行为与改造前完全一致。
+- 声明持久缓冲不改变动画调度：本层是否每帧持续重绘仍由持续动画声明决定，详见后面的“暂停与重置”。
 
 ### 元素类型与布局
 
@@ -236,73 +154,11 @@ n1_persist_random_access bool false
 
 ### 原地模式（缺省）
 
-原地模式只有一个缓冲，本调用只能可靠地读写自己负责的元素。读取其他元素的结果是未定义的（存在竞态），不要依赖。逐像素独立的累积使用这个模式：
-
-```wgsl
-/* @n1paper meta
-title name="逐像素累积" description="逐帧把随机颜色累加到持久缓冲，并显示稳定平均值。"
-n1_persist_elements vec4f canvas
-*/
-
-// 由像素坐标与帧号生成 [0, 1] 伪随机数；确定性来自整数哈希，不用硬件随机。
-fn n1_example_random(seed: u32) -> f32 {
-    var value = seed * 747796405u + 2891336453u;
-    value = ((value >> ((value >> 28u) + 4u)) ^ value) * 277803737u;
-    return f32((value >> 22u) ^ value) / 4294967295.0;
-}
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let index = n1_persist_index(position.xy);
-    let frame = n1_persist_frame();
-    let seed = u32(position.x) * 1973u + u32(position.y) * 9277u + frame * 26699u;
-    let sample = vec4f(
-        n1_example_random(seed),
-        n1_example_random(seed ^ 0x9e3779b9u),
-        n1_example_random(seed ^ 0x85ebca6bu),
-        1.0,
-    );
-    // 原地模式：读自己的元素，累加后再写回。
-    let sum = n1_persist_read(index) + sample;
-    n1_persist_write(index, sum);
-    let average = sum / f32(frame + 1u);
-    return vec4f(average.rgb * average.a, average.a);
-}
-```
+原地模式只有一个缓冲，本调用只能可靠地读写自己负责的元素。读取其他元素的结果是未定义的（存在竞态），不要依赖。逐像素独立的累积使用这个模式：由 `n1_persist_index(position.xy)` 取得本像素的单元，读出旧值、加上本帧增量后写回同一个单元，需要显示平均值时再除以 `n1_persist_frame() + 1`。
 
 ### ping-pong 模式
 
-声明 `n1_persist_random_access bool true` 后，本帧从上一帧的结果读取，写入本帧的结果；只有整帧成功提交后才交换。因此可以安全地读取其他单元：
-
-```wgsl
-/* @n1paper meta
-title name="二维数据表扩散" description="用 ping-pong 持久缓冲维护一张与画布同尺寸的数据表，每帧向四邻域扩散。"
-n1_persist_elements f32 canvas
-n1_persist_random_access bool true
-*/
-
-fn n1_example_cell(position: vec2f) -> f32 {
-    return n1_persist_read(n1_persist_index(position));
-}
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let index = n1_persist_index(position.xy);
-    let frame = n1_persist_frame();
-    // 每帧在左上角注入脉冲；其余单元取上一帧四邻域的平均值。
-    var value = 0.25 * (
-        n1_example_cell(position.xy + vec2f(-1.0, 0.0))
-        + n1_example_cell(position.xy + vec2f(1.0, 0.0))
-        + n1_example_cell(position.xy + vec2f(0.0, -1.0))
-        + n1_example_cell(position.xy + vec2f(0.0, 1.0))
-    );
-    if (frame == 0u && all(position.xy < vec2f(2.0, 2.0))) { value = 1.0; }
-    // ping-pong：读上一帧，写本帧；提交成功后 SDK 才交换两张表。
-    n1_persist_write(index, value);
-    let gray = clamp(value, 0.0, 1.0);
-    return vec4f(gray, gray, gray, 1.0);
-}
-```
+声明 `n1_persist_random_access bool true` 后，本帧从上一帧的结果读取，写入本帧的结果；只有整帧成功提交后才交换。因此可以安全地读取其他单元：读任意单元都取上一帧的值，写只写本调用负责的单元。邻域类计算因此成立——例如每帧把自己的单元设为上一帧四邻域的平均值，就需要读取其他单元。
 
 固定长度（如 `n1_persist_elements f32 256`）与画布解耦，适合长度固定的数据表；此时不提供 `n1_persist_index()`，需要自行把单元编号换算成索引。
 
@@ -321,7 +177,7 @@ n1_persist_write(index, accumulated);
 
 ### 暂停与重置
 
-持久缓冲是持续动画源：声明持久缓冲的层本身就是一个动态层，不需要再声明 `n1_animation_continuous`；全局暂停或帧率为 0 时不推进，恢复后从冻结处继续，`n1_persist_frame()` 因此反映实际推进次数。
+持久缓冲的推进跟着本层的重绘走：每次本层被重绘时读上一帧、写本帧，帧号加一。输入完全不变时本层不会再被重绘，缓冲就停在原地，内容不会丢失；想让它每帧自己走下去（逐像素累积、收敛式效果），要另外声明持续动画。改动落在该层之后的图层时，本层不会重绘，缓冲同样不前进一步。全局暂停或帧率为 0 时不推进，恢复后从冻结处继续，`n1_persist_frame()` 因此反映实际推进次数。
 
 以下情况会清空持久缓冲并把帧号归零：本层参数、源码、前序层内容变化，导入或切换文稿，启用状态切换，层序调整。重建起点落在该层之前即视为历史作废。**画布尺寸变化只重置 `canvas` 长度的缓冲**：固定长度缓冲与画布尺寸无关，resize 时保留内容与帧计数，既不重分配也不清零。指针变化不会无条件重置：只有声明了指针依赖的层，且本层指针输入变化时才按本层规则处理；上游指针层的变化已经由内容变化覆盖。
 
@@ -457,25 +313,7 @@ n1_param_ink color #000000FF label="墨水颜色" description="叠加到笔迹�
 
 `n1_animation_time()` 返回从 0 开始的动画时间，以微秒计，`x` 为低 32 位，`y` 为高 32 位。转换为秒可使用 `f32(time.y) * 4294.967296 + f32(time.x) * 0.000001`；由于 `f32` 精度有限，长时间运行后细微时间变化的精度会下降。
 
-下面的完整示例使用图层颜色覆盖一层轻微的呼吸效果：
-
-```wgsl
-/* @n1paper meta
-n1_animation_continuous bool true
-n1_param_color color #000000FF
-*/
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let time = n1_animation_time();
-    let seconds = f32(time.y) * 4294.967296 + f32(time.x) * 0.000001;
-    let coverage = 0.15 + 0.1 * sin(seconds * 2.0);
-    let color = n1_param_color();
-    let alpha = color.a * coverage;
-    let previous = n1_previous_color(position.xy);
-    return vec4f(color.rgb * alpha, alpha) + previous * (1.0 - alpha);
-}
-```
+让覆盖率随动画时间做小幅正弦变化，就会得到覆盖在 previous color 上的呼吸效果。
 
 动画暂停、帧率为 0、页面不可见或文稿无法渲染时，动画时间停止推进。恢复后从冻结位置继续，不补算停止期间；新建或成功加载文稿后从 0 开始。动画时间不随文稿文件保存。Pointer 变化仍会在暂停或帧率为 0 时触发普通重绘，详见前面的“读取 Pointer 输入”。
 
@@ -521,20 +359,7 @@ n1_layer_accept_strokes bool false
 
 声明只接受 `bool true` 或 `bool false`，不接受 `control`、`min`、`max` 等属性。它不生成同名读取函数，也不占用自定义参数名额。元数据块仍然只有一份，需要和其他声明写在同一个块里；重复声明、缺失默认值、非法类型或属性按普通参数诊断规则报告行号和原因。
 
-下面的完整示例绘制一层固定纸张底色，不读取任何笔画数据，因此声明 `false`：
-
-```wgsl
-/* @n1paper meta
-n1_layer_accept_strokes bool false
-*/
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let uv = position.xy / n1_resolution();
-    let paper = mix(vec3f(0.97, 0.96, 0.92), vec3f(0.90, 0.88, 0.82), uv.y);
-    return vec4f(paper, 1.0);
-}
-```
+纸张、背景这类图像效果不读取笔画，应在元数据块中声明 `n1_layer_accept_strokes bool false`，再直接按像素位置返回底色。
 
 如果效果需要读取本层笔画（`n1_stroke_count()`、`n1_stroke()` 等），保持缺省的 `true`。即使声明为 `false`，这些函数仍然可以读取该层的笔画；这项声明不限制笔画访问。Shader 作者应让声明与效果一致，以便书写界面正确选择书写目标。
 
@@ -583,7 +408,6 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 
 自定义类型、函数和变量请使用自己的名字。`N1*` 与 `n1_*` 是系统保留命名空间，入口 `n1_fragment_main` 除外；不要依赖 `n1_internal_*`，也不要自行声明 `@group` / `@binding` GPU 资源。
 
-
 ## 激活状态与过渡效果
 
 用 `n1_layer_is_active()` 判断当前图层是否激活，`n1_layer_state_changed_at()` 读取它最近一次激活或失活的时间。重复激活当前图层不会重新计时；快速切层时，以最近一次变化为准。重排后图层序号会改变，状态变化时间仍属于原图层。新建或导入的图层时间为 0，应直接显示稳定外观。
@@ -592,39 +416,5 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 
 `n1_animation_rate()` 返回配置的 FPS，不是实测帧率；不限帧率时为 `-1.0`，暂停或 FPS 为 0 时为 `0.0`。为 0 时应直接绘制稳定外观。过渡按真实时间计时，暂停或页面隐藏不会冻结它；恢复后可能已经结束，调整动画时间也不会改变过渡进度。
 
-以下完整示例在切层后用 0.3 秒改变全屏颜色的透明度，同时保留 previous color。修改元数据块中的时长即可调整过渡速度；用于笔画时，将 `opacity` 乘入笔画 coverage 对应的 alpha。
+切层过渡用 `n1_real_time()` 减去 `n1_layer_state_changed_at()` 得到已过时间；按 `n1_animation_layer_switch_time()` 做 `smoothstep`，把结果乘进颜色的 alpha，就能在切层后的一段时间内改变透明度；用于笔画时把 opacity 乘入笔画 coverage 对应的 alpha。
 
-```wgsl
-/* @n1paper meta
-n1_animation_layer_switch_time f32 0.3
-n1_param_color color #000000FF
-*/
-
-fn elapsed_seconds(now: vec2u, since: vec2u) -> f32 {
-    // 系统时钟回拨时夹到零；先进行完整整数减法，再转换为浮点秒。
-    if (now.y < since.y || (now.y == since.y && now.x < since.x)) {
-        return 0.0;
-    }
-    let borrow = select(0u, 1u, now.x < since.x);
-    let low = now.x - since.x;
-    let high = now.y - since.y - borrow;
-    return f32(high) * 4294.967296 + f32(low) * 0.000001;
-}
-
-@fragment
-fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let is_active = n1_layer_is_active();
-    var opacity = select(0.4, 1.0, is_active);
-    let changed_at = n1_layer_state_changed_at();
-    let duration = n1_animation_layer_switch_time();
-    if (n1_animation_rate() != 0.0 && duration > 0.0 && any(changed_at != vec2u(0u))) {
-        let elapsed = elapsed_seconds(n1_real_time(), changed_at);
-        let t = smoothstep(0.0, duration, elapsed);
-        opacity = select(mix(1.0, 0.4, t), mix(0.4, 1.0, t), is_active);
-    }
-    let previous = n1_previous_color(position.xy);
-    let color = n1_param_color();
-    let alpha = color.a * opacity;
-    return vec4f(color.rgb * alpha, alpha) + previous * (1.0 - alpha);
-}
-```

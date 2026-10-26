@@ -83,7 +83,15 @@ export class Layer {
     private _persistStageBindGroups: [GPUBindGroup | null, GPUBindGroup | null] = [null, null];
     private _wasmCtx: number = 0;
     private _wasmDrawingCtx: number = 0;
+    /**
+     * The Layer's own color output for the current composite: the drawing result plus the effect,
+     * written whole each render and then fed to the next Layer as its previous image. It is cached
+     * across frames so an unchanged prefix can be reused, which is the only sense in which it
+     * "persists": its pixels are the visible image, not cross-frame state a Shader can read back.
+     * Cross-frame Shader state lives in `_persistBuffers` instead, which is unrelated storage.
+     */
     persistTex: GPUTexture | null = null;
+    /** Cross-frame storage buffers declared by `n1_persist_elements`; 0, 1, or 2 of them. */
     private _persistBuffers: GPUBuffer[] = [];
     private _persistFrame = 0;
     private _persistReadIndex = 0;
