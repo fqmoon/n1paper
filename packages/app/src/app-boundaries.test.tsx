@@ -115,15 +115,19 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('n1paper', () => ({
-  Brush: class Brush {
-    baseWidth: number;
-    constructor(options?: { baseWidth?: number }) {
-      this.baseWidth = options?.baseWidth ?? 0.003;
-    }
-  },
-  N1Paper: { version: 'test', create: mocks.create },
-}));
+vi.mock('n1paper', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('n1paper')>();
+  return {
+    ...actual,
+    Brush: class Brush {
+      baseWidth: number;
+      constructor(options?: { baseWidth?: number }) {
+        this.baseWidth = options?.baseWidth ?? 0.003;
+      }
+    },
+    N1Paper: { version: 'test', create: mocks.create },
+  };
+});
 
 // The composition root must see one stable ready runtime for the whole test.
 vi.mock('./app-runtime', () => ({

@@ -113,19 +113,23 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('n1paper', () => ({
-  Brush: class Brush {
-    baseWidth: number;
-    constructor(options?: { baseWidth: number }) {
-      this.baseWidth = options?.baseWidth ?? 0.003;
-      if (options) mocks.brushOptions.push({ ...options });
-    }
-  },
-  N1Paper: {
-    version: 'test',
-    create: vi.fn(async () => mocks.paper),
-  },
-}));
+vi.mock('n1paper', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('n1paper')>();
+  return {
+    ...actual,
+    Brush: class Brush {
+      baseWidth: number;
+      constructor(options?: { baseWidth: number }) {
+        this.baseWidth = options?.baseWidth ?? 0.003;
+        if (options) mocks.brushOptions.push({ ...options });
+      }
+    },
+    N1Paper: {
+      version: 'test',
+      create: vi.fn(async () => mocks.paper),
+    },
+  };
+});
 
 vi.mock('./paper-editor/paper-canvas', async () => {
   const React = await import('react');
