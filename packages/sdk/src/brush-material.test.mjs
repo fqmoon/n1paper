@@ -109,6 +109,9 @@ vi.mock('./layer.ts', () => ({
     eraseCancel() { return false; }
     _getShaderParameters() { return this.brushMaterial._getShaderParameters(); }
     _renderFullRebuild() { return true; }
+    _resetPersist() {}
+    _advancePersist() {}
+    _handlePersistFailure() {}
     resize() {}
     destroy() { this.destroyed = true; }
   },
@@ -333,7 +336,7 @@ test('编译失败 fallback 不公开默认 shader 参数或隐式颜色控制',
     prepareShaderSource: async (source) => ({
       candidate: null,
       diagnostics: [{ line: 1, column: 1, message: 'compile failed' }],
-      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false },
       warnings: [],
     }),
   });
@@ -414,7 +417,7 @@ test('可恢复编译失败保留源码元数据，声明块自身有诊断时�
     prepareShaderSource: async () => ({
       candidate: null,
       diagnostics: [{ line: 4, column: 1, message: 'compile failed' }],
-      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false },
       warnings: [],
     }),
   });
@@ -449,7 +452,7 @@ test('可恢复编译失败仍保留源码声明的名称与说明', async () =>
     prepareShaderSource: async () => ({
       candidate: null,
       diagnostics: [{ line: 5, column: 1, message: 'compile failed' }],
-      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false },
+      parameters: { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false },
       warnings: [],
     }),
   });

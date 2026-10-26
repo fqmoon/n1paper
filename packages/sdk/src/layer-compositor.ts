@@ -34,8 +34,10 @@ export interface PaperFrameOutput {
 /** Encodes the visible accumulation of ordered managed Layers; owns no Layer resources. */
 export class LayerCompositor {
   private contentDirtyFrom: number | null = 0;
+  private resizeDirtyFrom: number | null = null;
   private animationDirtyFrom: number | null = null;
   private pointerDirtyFrom: number | null = null;
+  private failedFrom: number | null = null;
   private dynamicLayerCount = 0;
   private output: PaperFrameOutput | null = null;
   private samples = new WeakMap<Layer, LayerSample>();
@@ -71,7 +73,9 @@ export class LayerCompositor {
       pendingStableFrame: this.pendingStable,
       animationDirtyFrom: this.animationDirtyFrom,
       contentDirtyFrom: this.contentDirtyFrom,
+      resizeDirtyFrom: this.resizeDirtyFrom,
       pointerDirtyFrom: this.pointerDirtyFrom,
+      failedFrom: this.failedFrom,
     };
   }
 
@@ -90,6 +94,15 @@ export class LayerCompositor {
     this.contentDirtyFrom = this.contentDirtyFrom === null ? index : Math.min(this.contentDirtyFrom, index);
   }
 
+  /**
+   * A render-target resize re-renders the color suffix but does not invalidate persistent history:
+   * a Layer.resize already reallocates and clears canvas-length buffers, while fixed-length buffers
+   * stay independent of the canvas and must keep their contents and frame count.
+   */
+  invalidateResizeFrom(index: number): void {
+    this.resizeDirtyFrom = this.resizeDirtyFrom === null ? index : Math.min(this.resizeDirtyFrom, index);
+  }
+
   /** Only visible, committed Layers can request animation frames. */
   syncAnimation(realTimeUs: number, activeLayerIndex: number, animationRate: number): void {
     this.dynamicLayerCount = 0;
@@ -98,6 +111,9 @@ export class LayerCompositor {
     this.getEntries().forEach(({ layer, enabled, stateChangedAtUs }, index) => {
       if (!enabled) return;
       const parameters = layer._getShaderParameters();
+      // A declared persistent buffer is itself a continuous animation source: it advances on
+      // unchanged input until paused, so it counts as dynamic like n1_animation_continuous.
+      const continuous = parameters.n1_animation_continuous || parameters.n1_persist_elements !== null;
       const duration = parameters.n1_animation_layer_switch_time;
       const hasSwitch = stateChangedAtUs > 0 && duration > 0;
       const activeSwitch = hasSwitch && !switchExpired(realTimeUs, stateChangedAtUs, duration);
@@ -108,9 +124,9 @@ export class LayerCompositor {
         && (sample.staticPlayback || switchExpired(sample.realTimeUs, stateChangedAtUs, duration));
       const pending = hasSwitch && !stable;
       this.pendingStable ||= pending;
-      if (parameters.n1_animation_continuous || activeSwitch || pending) this.dynamicLayerCount += 1;
+      if (continuous || activeSwitch || pending) this.dynamicLayerCount += 1;
       // Continuous shaders still respond to explicit ordinary requests while paused.
-      if (parameters.n1_animation_continuous || pending || (animationRate !== 0 && activeSwitch)) {
+      if (continuous || pending || (animationRate !== 0 && activeSwitch)) {
         this.animationDirtyFrom ??= index;
       }
     });
@@ -120,8 +136,12 @@ export class LayerCompositor {
     const renderer = this.getRenderer();
     if (!renderer) return 'skipped';
     const entries = this.getEntries();
+    // Persistent buffers distinguish a history reset (content edits) from a plain advance.
+    const historyDirtyFrom = this.contentDirtyFrom;
+    const resizeDirtyFrom = this.resizeDirtyFrom;
+    const pointerDirtyFrom = this.pointerDirtyFrom;
     let renderFrom: number | null = null;
-    for (const index of [this.contentDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom]) {
+    for (const index of [this.contentDirtyFrom, this.resizeDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom, this.failedFrom]) {
       if (index !== null) renderFrom = renderFrom === null ? index : Math.min(renderFrom, index);
     }
     if (renderFrom === null) return 'skipped';
@@ -133,6 +153,7 @@ export class LayerCompositor {
     let finalTexture: GPUTexture | null = null;
     let completed = false;
     const samples: [Layer, LayerSample][] = [];
+    const attempted: Layer[] = [];
     const realTimeUs = realTime[1] * 0x1_0000_0000 + realTime[0];
     try {
       // A prefix can only be reused if it precedes every outstanding change.
@@ -148,6 +169,10 @@ export class LayerCompositor {
         if (!enabled) continue;
         this.samples.delete(layer);
         const isActive = index === activeLayerIndex;
+        const resetPersist = (historyDirtyFrom !== null && historyDirtyFrom <= index)
+          || (pointerDirtyFrom !== null && pointerDirtyFrom <= index && layer._getShaderParameters().n1_animation_pointer);
+        if (resetPersist) layer._resetPersist();
+        attempted.push(layer);
         if (!layer._renderFullRebuild(previous, index, stateChangedAtUs, isActive) || !layer.persistTex) {
           completed = false;
           break;
@@ -166,9 +191,23 @@ export class LayerCompositor {
       // null ends an incomplete frame without presenting a partial accumulation.
       renderer.endFrame(finalTexture);
     }
-    if (!completed) return 'incomplete';
+    if (!completed) {
+      // A retry after a failed frame is not a history reset; restoring the content marker keeps
+      // ping-pong state intact while `failedFrom` still forces the suffix to re-render.
+      this.contentDirtyFrom = historyDirtyFrom;
+      this.resizeDirtyFrom = resizeDirtyFrom;
+      this.failedFrom = this.failedFrom === null ? renderFrom : Math.min(this.failedFrom, renderFrom);
+      for (const layer of attempted) {
+        try { layer._handlePersistFailure(); }
+        catch (error) { console.error('Failed to reset a persistent buffer after an incomplete frame', error); }
+      }
+      return 'incomplete';
+    }
+    this.failedFrom = null;
+    for (const layer of attempted) layer._advancePersist();
     for (const [layer, sample] of samples) this.samples.set(layer, sample);
     this.contentDirtyFrom = null;
+    this.resizeDirtyFrom = null;
     this.pointerDirtyFrom = null;
     this.output = {
       texture: finalTexture, width: renderer.canvas.width, height: renderer.canvas.height,

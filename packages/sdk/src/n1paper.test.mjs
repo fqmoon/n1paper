@@ -5,7 +5,7 @@ import { SHADER_API_VERSION } from './shader-abi.ts';
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false });
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
 const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
 
 const runtime = vi.hoisted(() => ({
@@ -80,6 +80,9 @@ vi.mock('./layer.ts', () => ({
       if (!this.fullRebuildSucceeds) return false;
       return true;
     }
+    _resetPersist() {}
+    _advancePersist() {}
+    _handlePersistFailure() {}
     getBrushMaterial() {
       return {
         isUsingFallbackPipeline: () => this.usesFallbackPipeline,
@@ -268,6 +271,7 @@ function editor(count = 2) {
       return changed;
     },
     _renderFullRebuild: () => true,
+    _resetPersist: () => {}, _advancePersist: () => {}, _handlePersistFailure: () => {},
     _getShaderParameters() { return this.shaderParameters ?? (this.animationEnabled ? continuousParameters : staticParameters); },
     animationEnabled: false,
     destroy: () => {},
@@ -2550,9 +2554,13 @@ test('resize 与成功 load 从零失效，load 动画仅扫描提交后的 Laye
   const paper = importEditor();
   paper.renderer.resize = vi.fn();
   paper._compositor.contentDirtyFrom = null;
+  paper._compositor.resizeDirtyFrom = null;
   paper.resize(8, 8);
-  expect(paper._compositor.contentDirtyFrom).toBe(0);
+  // resize 只从零重渲染颜色后缀，不算普通 content-dirty；固定长度持久缓冲因此保留。
+  expect(paper._compositor.resizeDirtyFrom).toBe(0);
+  expect(paper._compositor.contentDirtyFrom).toBeNull();
   paper._compositor.contentDirtyFrom = null;
+  paper._compositor.resizeDirtyFrom = null;
   runtime.animationLayerImportCalls = [2];
   await paper.importPaperFile(encodePaperFile({ layers: [
     { id: 'bottom', file: layerFile(0) }, { id: 'top', file: layerFile(1) },

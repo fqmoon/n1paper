@@ -53,7 +53,7 @@ beforeEach(() => {
     vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2, TEXTURE_BINDING: 4 });
     vi.stubGlobal('navigator', {
         gpu: {
-            requestAdapter: vi.fn(async () => ({ requestDevice: vi.fn(async () => device) })),
+            requestAdapter: vi.fn(async () => ({ limits: { maxStorageBuffersPerShaderStage: 16, maxStorageBuffersInFragmentStage: 16 }, requestDevice: vi.fn(async () => device) })),
         },
     });
 });

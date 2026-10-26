@@ -1028,7 +1028,7 @@ export class N1Paper {
     if (!(width > 0 && height > 0)) return;
     if (!this.renderer) throw new Error('N1Paper has not been initialized');
     this._compositor.invalidateOutput();
-    this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this.invalidateFrom(0); this.requestRender();
+    this.renderer.resize(width, height); this._layerManager.layers.forEach((layer: Layer) => layer.resize(width, height)); this._compositor.invalidateResizeFrom(0); this.requestRender();
   }
 
   /**

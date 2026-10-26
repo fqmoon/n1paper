@@ -4,7 +4,7 @@
 import type { StrokeSample } from './n1paper.js';
 import { Viewer } from './viewer.js';
 import { RenderContext } from './render-context.js';
-import { LAYER_TEXTURE_FORMAT, WebGPURenderer } from './webgpu-renderer.js';
+import { LAYER_TEXTURE_FORMAT, WebGPURenderer, EXISTING_FRAGMENT_STORAGE_BUFFERS } from './webgpu-renderer.js';
 import { decodeLayerFile, encodeLayerFile, LAYER_FILE_LAYOUT } from './paper-file/layer-file.js';
 import type { BrushFileInput } from './paper-file/layer-file.js';
 import type { WasmModule } from './runtime-types.js';
@@ -13,8 +13,8 @@ import { createBrushMaterial, DEFAULT_SHADER_PARAMETERS, DEFAULT_WGSL_SOURCE } f
 import { recoverShaderParameters } from './shader-parameter-recovery.js';
 import type { ShaderParameterRecoveryWarning } from './shader-parameter-recovery.js';
 import type { BrushMaterial } from './brush-material.js';
-import { scanShaderParameters, ShaderCompilationError, SHADER_PARAMETER_UNIFORM_CAPACITY, isCompatibleShaderApiVersion } from './shader-abi.js';
-import type { ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
+import { scanShaderParameters, ShaderCompilationError, SHADER_PARAMETER_UNIFORM_CAPACITY, isCompatibleShaderApiVersion, persistBufferByteLength } from './shader-abi.js';
+import type { PersistBufferDeclaration, ShaderCompilationDiagnostic, ShaderDiagnostic, ShaderParameters } from './shader-abi.js';
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 
 const BVH_REBUILD_POINT_THRESHOLD = 512;
@@ -79,9 +79,16 @@ export class Layer {
     private _stageIndexBuf!: GPUBuffer;
     private _stageBindGroup: GPUBindGroup | null = null;
     private _stageInputTexture: GPUTexture | null = null;
+    private _stageBindGroupPersistKey: string | null = null;
+    private _persistStageBindGroups: [GPUBindGroup | null, GPUBindGroup | null] = [null, null];
     private _wasmCtx: number = 0;
     private _wasmDrawingCtx: number = 0;
     persistTex: GPUTexture | null = null;
+    private _persistBuffers: GPUBuffer[] = [];
+    private _persistFrame = 0;
+    private _persistReadIndex = 0;
+    private _persistKey: string | null = null;
+    private _persistByteLength = 0;
     private _viewer!: Viewer;
     private _currentDrawingStrokeId: number | null = null;
     private _lastEraserPoint: { x: number; y: number } | null = null;
@@ -852,6 +859,8 @@ export class Layer {
             this.persistTex.destroy();
             this._stageBindGroup = null;
             this._stageInputTexture = null;
+            this._stageBindGroupPersistKey = null;
+            this._persistStageBindGroups = [null, null];
         }
 
         this.persistTex = this.device.createTexture({
@@ -862,12 +871,112 @@ export class Layer {
                 | GPUTextureUsage.COPY_SRC
                 | GPUTextureUsage.TEXTURE_BINDING,
         });
+        this._syncPersistBuffers();
+    }
+
+    /** Persistent-buffer bookkeeping for diagnostics and tests; no GPU reads occur. */
+    _getPersistState(): {
+        readonly bufferCount: number;
+        readonly frame: number;
+        readonly byteLength: number;
+        readonly readIndex: number;
+        readonly randomAccess: boolean;
+    } {
+        this._assertAlive();
+        return Object.freeze({
+            bufferCount: this._persistBuffers.length,
+            frame: this._persistFrame,
+            byteLength: this._persistByteLength,
+            readIndex: this._persistReadIndex,
+            randomAccess: this._getShaderParameters().n1_persist_random_access,
+        });
+    }
+
+    private _persistDeclaration(): PersistBufferDeclaration | null {
+        return this._getShaderParameters().n1_persist_elements;
+    }
+
+    /**
+     * Reconciles the persistent buffers with the committed declaration and the render size.
+     * A changed declaration, element type, or canvas length reallocates and resets state.
+     */
+    _syncPersistBuffers(): void {
+        const declaration = this._persistDeclaration();
+        const width = this.persistTex?.width ?? 0;
+        const height = this.persistTex?.height ?? 0;
+        const randomAccess = declaration !== null && this._getShaderParameters().n1_persist_random_access;
+        const key = declaration === null
+            ? null
+            : `${declaration.elementType}:${declaration.length}:${declaration.length === 'canvas' ? `${width}x${height}` : ''}:${randomAccess ? 'ping' : 'inplace'}`;
+        if (key === this._persistKey) return;
+        this._destroyPersistBuffers();
+        if (declaration === null) { this._persistKey = null; return; }
+        const byteLength = persistBufferByteLength(declaration, width, height);
+        if (byteLength <= 0) { this._persistKey = key; return; }
+        this._assertPersistWithinLimits(byteLength);
+        const bufferCount = randomAccess ? 2 : 1;
+        const buffers: GPUBuffer[] = [];
+        try {
+            for (let index = 0; index < bufferCount; index += 1) {
+                buffers.push(this.device.createBuffer({
+                    label: `layerPersistBuffer${index}`,
+                    size: byteLength,
+                    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+                }));
+            }
+        } catch (error) {
+            for (const buffer of buffers) { try { buffer.destroy(); } catch {} }
+            throw error;
+        }
+        this._persistBuffers = buffers;
+        this._persistByteLength = byteLength;
+        this._persistKey = key;
+        this._resetPersist();
+    }
+
+    private _assertPersistWithinLimits(byteLength: number): void {
+        const limits = this.device.limits;
+        if (limits && byteLength > limits.maxStorageBufferBindingSize) {
+            throw new Error(`Layer persistent buffer requires ${byteLength} bytes, exceeding maxStorageBufferBindingSize (${limits.maxStorageBufferBindingSize}).`);
+        }
+        if (limits && byteLength > limits.maxBufferSize) {
+            throw new Error(`Layer persistent buffer requires ${byteLength} bytes, exceeding maxBufferSize (${limits.maxBufferSize}).`);
+        }
+    }
+
+    /** Clears every persistent buffer and restarts the frame count; buffers and count share one entry. */
+    _resetPersist(): void {
+        this._persistFrame = 0;
+        this._persistReadIndex = 0;
+        for (const buffer of this._persistBuffers) this.renderer.clearBuffer(buffer);
+    }
+
+    /** Advances the frame count after a submitted frame; ping-pong also swaps its read source. */
+    _advancePersist(): void {
+        if (this._persistBuffers.length > 1) this._persistReadIndex ^= 1;
+        this._persistFrame += 1;
+    }
+
+    /** Failure semantics: ping-pong keeps its state, in-place cannot roll back so it restarts. */
+    _handlePersistFailure(): void {
+        if (this._persistBuffers.length !== 1) return;
+        this._resetPersist();
+    }
+
+    private _destroyPersistBuffers(): void {
+        const buffers = this._persistBuffers;
+        this._persistBuffers = [];
+        this._persistByteLength = 0;
+        this._persistFrame = 0;
+        this._persistReadIndex = 0;
+        for (const buffer of buffers) { try { buffer.destroy(); } catch {} }
     }
 
     /** Encode the complete accumulation through this Layer into persistTex. */
     _renderFullRebuild(previousTexture: GPUTexture = this.renderer.getBaseTexture(), layerIndex = 0, stateChangedAtUs = 0, isActive = true): boolean {
         this._assertAlive();
         if (!this.persistTex) return false;
+        this._syncPersistBuffers();
 
         this.device.queue.writeBuffer(this._viewUniBuf, 0, this._viewer.array as GPUAllowSharedBufferSource);
 
@@ -880,13 +989,34 @@ export class Layer {
         if (!bindGroup) return false;
 
         if (previousTexture === this.persistTex) throw new Error('A Layer cannot read and write the same texture');
-        if (this._stageInputTexture !== previousTexture || !this._stageBindGroup) {
-            this._stageBindGroup = this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf);
+        const persistParameters = this._getShaderParameters();
+        const declaration = persistParameters.n1_persist_elements;
+        // Base layers cache one stage bind group; declared layers cache one per ping-pong read slot.
+        const persistKey = declaration === null ? null : this._persistKey;
+        if (this._stageInputTexture !== previousTexture || this._stageBindGroupPersistKey !== persistKey) {
             this._stageInputTexture = previousTexture;
+            this._stageBindGroupPersistKey = persistKey;
+            this._persistStageBindGroups = [null, null];
+            this._stageBindGroup = declaration === null
+                ? this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf)
+                : null;
         }
-        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters(), isActive));
+        if (declaration !== null) {
+            const readIndex = this._persistBuffers.length > 1 ? this._persistReadIndex : 0;
+            let bindGroup = this._persistStageBindGroups[readIndex];
+            if (!bindGroup) {
+                const prev = this._persistBuffers[this._persistReadIndex];
+                const current = this._persistBuffers.length > 1 ? this._persistBuffers[1 - this._persistReadIndex] : prev;
+                bindGroup = this.renderer.createPersistStageBindGroup(
+                    previousTexture, this._stageIndexBuf, prev, current, persistParameters.n1_persist_random_access,
+                );
+                this._persistStageBindGroups[readIndex] = bindGroup;
+            }
+            this._stageBindGroup = bindGroup;
+        }
+        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters(), isActive, this._persistFrame));
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
-        renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup);
+        renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup ?? undefined);
         try {
             this.renderer.drawStrokes(bindGroup, spatialGpuObj.getBindGroup());
         } finally {
@@ -930,8 +1060,17 @@ export class Layer {
             this.persistTex = null;
             attempt(() => persistTex.destroy());
         }
+        const persistBuffers = this._persistBuffers;
+        this._persistBuffers = [];
+        this._persistByteLength = 0;
+        this._persistFrame = 0;
+        this._persistReadIndex = 0;
+        this._persistKey = null;
+        for (const buffer of persistBuffers) attempt(() => buffer.destroy());
         this._stageBindGroup = null;
         this._stageInputTexture = null;
+        this._stageBindGroupPersistKey = null;
+        this._persistStageBindGroups = [null, null];
         attempt(() => this._viewUniBuf.destroy());
         attempt(() => this._parameterBuf.destroy());
         attempt(() => this._stageIndexBuf.destroy());
@@ -963,6 +1102,17 @@ export class Layer {
         const scanned = scanShaderParameters(shaderSource);
         try {
             if (scanned.diagnostics.length > 0) throw new ShaderCompilationError(scanned.diagnostics);
+            if (scanned.parameters.n1_persist_elements !== null) {
+                const required = EXISTING_FRAGMENT_STORAGE_BUFFERS + (scanned.parameters.n1_persist_random_access ? 2 : 1);
+                const limit = this._fragmentStorageBufferLimit();
+                if (limit < required) {
+                    throw new ShaderCompilationError([{
+                        line: null,
+                        column: null,
+                        message: `Persistent buffer requires ${required} storage buffers in the fragment stage, exceeding the device limit (${limit}).`,
+                    }]);
+                }
+            }
             return {
                 pipeline: await this._getStrokePipeline(shaderSource, shaderApiVersion),
                 diagnostics: [],
@@ -975,6 +1125,13 @@ export class Layer {
             if (!(error instanceof ShaderCompilationError)) throw error;
             return this._prepareFallbackStrokePipeline(error.diagnostics, scanned.warnings);
         }
+    }
+
+    private _fragmentStorageBufferLimit(): number {
+        const limits = this.device.limits as { maxStorageBuffersPerShaderStage?: number; maxStorageBuffersInFragmentStage?: number } | undefined;
+        const perStage = limits?.maxStorageBuffersPerShaderStage ?? EXISTING_FRAGMENT_STORAGE_BUFFERS;
+        const fragment = limits?.maxStorageBuffersInFragmentStage;
+        return typeof fragment === 'number' ? Math.min(perStage, fragment) : perStage;
     }
 
     private _writeParameterUniform(values: Readonly<Record<string, string | number | boolean>>, definitions = this._brushMaterial.getParameterDefinitions()): void {

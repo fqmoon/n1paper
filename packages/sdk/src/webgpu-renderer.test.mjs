@@ -12,6 +12,7 @@ let baseTexture;
 let pass;
 let encoder;
 let canvas;
+let adapter;
 let resolveDeviceLost;
 
 /** Scene Uniform writes captured for one byte offset, as plain arrays. */
@@ -33,6 +34,7 @@ function createRenderer(onDeviceLost) {
   };
   encoder = {
     beginRenderPass: vi.fn(() => pass),
+    clearBuffer: vi.fn(),
     copyTextureToTexture: vi.fn(),
     finish: vi.fn(() => ({})),
   };
@@ -64,9 +66,13 @@ beforeEach(() => {
   vi.stubGlobal('GPUShaderStage', { FRAGMENT: 1, VERTEX: 2 });
   vi.stubGlobal('GPUBufferUsage', { COPY_DST: 1, UNIFORM: 2 });
   vi.stubGlobal('GPUTextureUsage', { COPY_DST: 1, RENDER_ATTACHMENT: 2, TEXTURE_BINDING: 4 });
+  adapter = {
+    limits: { maxStorageBuffersPerShaderStage: 16, maxStorageBuffersInFragmentStage: 16 },
+    requestDevice: vi.fn(async () => device),
+  };
   vi.stubGlobal('navigator', {
     gpu: {
-      requestAdapter: vi.fn(async () => ({ requestDevice: vi.fn(async () => device) })),
+      requestAdapter: vi.fn(async () => adapter),
     },
   });
 });
@@ -105,6 +111,17 @@ test('enforces frame and render pass ordering', async () => {
   renderer.destroy();
 });
 
+test('clearBuffer submits a full-size clear through its own command encoder', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  const buffer = { size: 64, destroy: vi.fn() };
+  renderer.clearBuffer(buffer);
+  expect(device.createCommandEncoder).toHaveBeenCalled();
+  expect(encoder.clearBuffer).toHaveBeenCalledWith(buffer, 0, 64);
+  expect(device.queue.submit).toHaveBeenCalled();
+  renderer.destroy();
+});
+
 test('creates and releases a transparent base texture and default stage binding', async () => {
   const renderer = createRenderer();
   await renderer.init();
@@ -132,6 +149,47 @@ test('creates and releases a transparent base texture and default stage binding'
   renderer.destroy();
   expect(baseTexture.destroy).toHaveBeenCalledOnce();
   expect(defaultIndexBuffer.destroy).toHaveBeenCalledOnce();
+});
+
+test('requests at most 10 storage buffers per shader stage, capped by the adapter', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  expect(adapter.requestDevice).toHaveBeenCalledWith({
+    requiredLimits: { maxStorageBuffersPerShaderStage: 10, maxStorageBuffersInFragmentStage: 10 },
+  });
+  renderer.destroy();
+});
+
+test('creates mode-specific persist stage bind groups', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  const inputTexture = { createView: vi.fn(() => ({})) };
+  const indexBuffer = {};
+  const prev = {};
+  const current = {};
+  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, prev, current, false);
+  const inplaceCall = device.createBindGroup.mock.calls.at(-1)[0];
+  expect(inplaceCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3]);
+  expect(inplaceCall.entries[3].resource.buffer).toBe(current);
+  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, prev, current, true);
+  const pingPongCall = device.createBindGroup.mock.calls.at(-1)[0];
+  expect(pingPongCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3, 4]);
+  expect(pingPongCall.entries[3].resource.buffer).toBe(current);
+  expect(pingPongCall.entries[4].resource.buffer).toBe(prev);
+  expect(inplaceCall.layout).not.toBe(pingPongCall.layout);
+  renderer.destroy();
+});
+
+test('uses the persist pipeline layout only for sources that declare a persistent buffer', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  await renderer.getStrokePipeline('@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }');
+  const baseLayout = device.createRenderPipelineAsync.mock.calls.at(-1)[0].layout;
+  const declared = '/* @n1paper meta\nn1_persist_elements f32 16\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }';
+  await renderer.getStrokePipeline(declared);
+  const persistLayout = device.createRenderPipelineAsync.mock.calls.at(-1)[0].layout;
+  expect(persistLayout).not.toBe(baseLayout);
+  renderer.destroy();
 });
 
 test('clearCanvasTransparent records a transparent full-canvas clear inside the active frame', async () => {

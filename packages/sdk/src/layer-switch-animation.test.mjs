@@ -11,6 +11,7 @@ import { N1Paper } from './n1paper.ts';
 
 const parameters = (duration = Math.fround(0.3), continuous = false) => Object.freeze({
   n1_animation_continuous: continuous, n1_animation_layer_switch_time: duration, n1_animation_pointer: false,
+  n1_persist_elements: null, n1_persist_random_access: false,
 });
 
 test('上层切换保留已稳定低层采样，最终稳定帧后释放 RAF', () => {
@@ -69,6 +70,7 @@ function scheduledPaper(run, configs = [parameters(), parameters()], fps = 15) {
     persistTex: { index }, config, succeeds: true,
     _getShaderParameters() { return this.config; },
     _renderFullRebuild: vi.fn(function () { return this.succeeds; }),
+    _resetPersist: vi.fn(), _advancePersist: vi.fn(), _handlePersistFailure: vi.fn(),
     getBrush: () => ({ baseWidth: 0.01 }), destroy() {},
   }));
   const paper = new N1Paper({ canvas: {}, wasmUrl: '/n1paper-core.wasm' });

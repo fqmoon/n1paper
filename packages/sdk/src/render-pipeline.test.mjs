@@ -243,6 +243,7 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
             renderer.endRenderPass();
             return true;
         },
+        _resetPersist() {}, _advancePersist() {}, _handlePersistFailure() {},
         destroy() {},
     };
     try {
@@ -374,6 +375,7 @@ test('Paper suffix rebuild 的最终像素与相同时刻全链重建相同', as
                     renderer.endRenderPass();
                     return true;
                 },
+                _resetPersist() {}, _advancePersist() {}, _handlePersistFailure() {},
                 destroy() {},
             };
             layers.push(layer);
@@ -472,6 +474,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
                     return true;
                 },
                 getBrush() { return { baseWidth: 0.003 }; },
+                _resetPersist() {}, _advancePersist() {}, _handlePersistFailure() {},
                 destroy() { stageIndex.destroy(); persistTex.destroy(); },
             });
         }
