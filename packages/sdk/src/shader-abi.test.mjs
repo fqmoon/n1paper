@@ -2,16 +2,16 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion } from './shader-abi.ts';
+import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
 
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v16 and built-in defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(16);
+test('API v17 and built-in defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(17);
     expect(COMPATIBLE_SHADER_API_VERSION).toBe(16);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:16;runtime:16;source');
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:17;runtime:17;source');
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false };
     expect(scanShaderParameters('').parameters).toEqual(defaults);
     expect(scanShaderParameters('').metadata).toEqual({ acceptStrokes: true });
     for (const source of [
@@ -30,7 +30,7 @@ test('API v16 and built-in defaults use canonical f32 values', () => {
 });
 
 test('n1_animation_pointer is a built-in bool dependency without controls or definitions', () => {
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false };
     const enabled = scan('n1_animation_pointer bool true');
     expect(enabled.diagnostics).toEqual([]);
     expect(enabled.warnings).toEqual([]);
@@ -54,7 +54,7 @@ test('n1_animation_pointer is a built-in bool dependency without controls or def
 });
 
 test('n1_layer_accept_strokes publishes metadata without definitions, values or accessors', () => {
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false };
     expect(scan('n1_animation_pointer bool true').metadata).toEqual({ acceptStrokes: true });
 
     const omitted = scan('n1_layer_accept_strokes bool false');
@@ -95,7 +95,7 @@ test('n1_layer_accept_strokes publishes metadata without definitions, values or 
 });
 
 test('title line declares effect name and description as display metadata', () => {
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false };
     const declared = scan('title name="墨水晕染" description="让笔迹边缘柔化"');
     expect(declared.diagnostics).toEqual([]);
     expect(declared.warnings).toEqual([]);
@@ -258,10 +258,11 @@ test('any block diagnostic drops the declared name and description together', ()
     expect(accepted.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染' });
 });
 
-test('the declared compatibility range currently accepts only v16 and the runtime exposes the pointer ABI', () => {
+test('the declared compatibility range currently accepts only v16 and v17 and the runtime exposes the pointer ABI', () => {
     expect(isCompatibleShaderApiVersion(SHADER_API_VERSION)).toBe(true);
+    expect(isCompatibleShaderApiVersion(COMPATIBLE_SHADER_API_VERSION)).toBe(true);
     expect(() => composeShaderModule('invalid body', SHADER_API_VERSION)).not.toThrow();
-    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 17, 99, 13.5, 16.5, Number.NaN]) {
+    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 18, 99, 13.5, 16.5, Number.NaN]) {
         expect(isCompatibleShaderApiVersion(version), `Shader API v${version}`).toBe(false);
         expect(() => composeShaderModule('invalid body', version)).toThrow(`Unsupported Shader API version: ${version}`);
     }
@@ -513,7 +514,7 @@ test('API v16 rejects the old params block without activating its declarations',
         message: 'Invalid @n1paper metadata block marker; use /* @n1paper meta.',
     }]);
     expect(result.metadata).toEqual({ acceptStrokes: true });
-    expect(result.parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false });
+    expect(result.parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
     expect(result.definitions).toEqual([]);
     expect(composeShaderModule(source, SHADER_API_VERSION).source).not.toContain('fn n1_param_ink()');
 });
@@ -569,4 +570,70 @@ test('composition keeps inline leading directives before the runtime', () => {
     expect(composed.source.indexOf('enable f16;')).toBeLessThan(composed.source.indexOf('struct N1Internal'));
     const bodyLine = composed.source.split('\n').findIndex(line => line.includes('invalid body')) + 1;
     expect(composed.userLineForComposedLine(bodyLine)).toBe(2);
+});
+
+const PERSIST_DEFAULTS = {
+    n1_animation_continuous: false,
+    n1_animation_layer_switch_time: 0,
+    n1_animation_pointer: false,
+    n1_persist_elements: null,
+    n1_persist_random_access: false,
+};
+
+test('n1_persist_elements and n1_persist_random_access are built-ins without definitions or accessors', () => {
+    const canvas = scan('n1_persist_elements vec4f canvas');
+    expect(canvas.diagnostics).toEqual([]);
+    expect(canvas.definitions).toEqual([]);
+    expect(canvas.parameters).toEqual({ ...PERSIST_DEFAULTS, n1_persist_elements: { elementType: 'vec4f', elementSize: 16, length: 'canvas' } });
+    expect(Object.isFrozen(canvas.parameters)).toBe(true);
+    expect(Object.isFrozen(canvas.parameters.n1_persist_elements)).toBe(true);
+
+    const fixed = scan('n1_persist_elements u32 262144\nn1_persist_random_access bool true');
+    expect(fixed.diagnostics).toEqual([]);
+    expect(fixed.definitions).toEqual([]);
+    expect(fixed.parameters).toEqual({
+        ...PERSIST_DEFAULTS,
+        n1_persist_elements: { elementType: 'u32', elementSize: 4, length: 262144 },
+        n1_persist_random_access: true,
+    });
+    expect(scan('n1_persist_random_access bool false').parameters).toEqual(PERSIST_DEFAULTS);
+
+    // Declarations never generate a same-named WGSL accessor or a parameter control.
+    const composed = composeShaderModule(block('n1_persist_elements f32 16'), SHADER_API_VERSION).source;
+    expect(composed).not.toContain('fn n1_persist_elements()');
+    expect(composed).toContain('fn n1_previous_color(');
+});
+
+test('invalid persist declarations report a diagnostic and fall back to defaults', () => {
+    for (const body of [
+        'n1_persist_elements',
+        'n1_persist_elements f32',
+        'n1_persist_elements f32 0',
+        'n1_persist_elements f32 -1',
+        'n1_persist_elements f32 1.5',
+        'n1_persist_elements f32 canvasx',
+        'n1_persist_elements f32 4294967296',
+        'n1_persist_elements mat4f canvas',
+        'n1_persist_elements f32 16 control=number',
+        'n1_persist_elements f32 16 label="x"',
+        'n1_persist_random_access true',
+        'n1_persist_random_access bool 1',
+        'n1_persist_random_access f32 false',
+    ]) {
+        const result = scan(body);
+        expect(result.diagnostics.length, body).toBeGreaterThan(0);
+        expect(result.parameters, body).toEqual(PERSIST_DEFAULTS);
+        expect(result.definitions, body).toEqual([]);
+    }
+    expect(scan('n1_persist_elements f32 16\nn1_persist_elements u32 16').diagnostics).toHaveLength(1);
+});
+
+test('persist buffer byte length resolves canvas and fixed declarations', () => {
+    const fixed = { elementType: 'f32', elementSize: 4, length: 100 };
+    expect(persistBufferElementCount(fixed, 8, 8)).toBe(100);
+    expect(persistBufferByteLength(fixed, 8, 8)).toBe(400);
+    const canvas = { elementType: 'vec4f', elementSize: 16, length: 'canvas' };
+    expect(persistBufferElementCount(canvas, 1920, 1080)).toBe(1920 * 1080);
+    expect(persistBufferByteLength(canvas, 1920, 1080)).toBe(1920 * 1080 * 16);
+    expect(persistBufferElementCount(canvas, 0, 1080)).toBe(0);
 });

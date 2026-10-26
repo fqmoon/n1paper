@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 0 已完成（ADR 结论改为持久缓冲、术语修订、旧计划替换）
-- Next: Phase 1（SDK 分配、重置、ping-pong 与帧计数）
+- Current: Phase 1 已完成（声明解析、buffer 分配/重置/ping-pong/帧计数、uniform 帧号、版本递增、device 上限请求、group(3) 绑定）
+- Next: Phase 2（Shader API 与 shader-api.md）
 
 ## Relevant Intent / Gate / Constraints
 
@@ -38,9 +38,9 @@ Intent：让渐进式路径追踪（>16 位逐像素累积）与数据表类效�
 已核对的实现事实：
 
 - 每层持有一张 `persistTex` 作为颜色输出，以 clear 开始的渲染通道整屏重写，usage 为 `RENDER_ATTACHMENT | COPY_SRC | TEXTURE_BINDING`。
-- previous image、采样器与单层 uniform 绑定在 group(3)；group(2) 已占用 5 个 storage buffer。
+- previous image、采样器与单层 uniform 绑定在 group(3)；fragment 阶段 storage buffer 共 8 个（group(0) 3 个 + group(2) 5 个），已用满默认上限。
 - 单层 uniform 为 32 字节，当前只写入 6 个字（24 字节）。
-- `SHADER_API_VERSION` 为 16，兼容下限同为 16。
+- `SHADER_API_VERSION` 原为 16；Phase 1 已递增到 17，兼容下限保持 16。
 - 内建声明在元数据解析中以硬编码名字分支识别（如 `n1_animation_pointer`、`n1_layer_accept_strokes`），不产生参数与控件。
 - 合成器把内容脏、动画脏、指针脏合并为单一 `renderFrom`，原因信息在合并时丢失。
 - 渲染通道开始时只接受一个颜色附件。
@@ -88,7 +88,19 @@ Notes:
 
 ### Phase 1: SDK 分配、重置、ping-pong 与帧计数
 
-Status: pending
+Status: done
+
+Result:
+- `n1_persist_elements <type> <count|canvas>` 与 `n1_persist_random_access bool false` 已接入元数据解析，`ShaderParameters` 新增字段与默认值，非法形态带行号诊断；`SHADER_API_VERSION` 递增到 17，兼容下限保持 16。
+- Layer 按声明分配 1 或 2 个 storage buffer（`STORAGE | COPY_DST`），长度/类型/画布尺寸变化重分配并重置；`_resetPersist` 同时清零 buffer 与帧计数，`_advancePersist` 推进帧号并交换 ping-pong 读源，`_handlePersistFailure` 区分 ping-pong（不动）与原地（清零重置）。
+- 单层 uniform word 6 写入持久帧号，缓冲仍为 32 字节；`WebGPURenderer.clearBuffer` 提供清零入口。
+- 合成器区分历史重置与动画推进，并用 `failedFrom` 区分失败重试；未声明层零分配、渲染路径不变。
+- 设备创建总是请求 `min(adapter.limits.maxStorageBuffersPerShaderStage, 10)`（若适配器暴露 `maxStorageBuffersInFragmentStage` 同样请求），现有 8 个 storage buffer 不动。
+- group(3) 绑定：原地 1 条 `storage`，ping-pong 再加 1 条 `read-only-storage`；声明层使用独立的 group(3) 布局与 pipeline layout，未声明层的布局/管线保持原样。ping-pong 为两个读源槽位各缓存一个 stage 绑定组，交替复用；槽位不足时该层回退到默认渲染并报告可读错误（原地 9 / ping-pong 10）。
+- 证据：`npm run typecheck --workspace=n1paper` 与 `--workspace=n1paper-app` 通过；全量 SDK 浏览器套件 639 通过 / 38 失败，失败集与改动前基线逐条一致；App 套件 34 失败 / 1276 通过，失败集与基线一致；新增测试覆盖声明解析、uniform 帧号、Layer 生命周期、合成器重置/推进/失败语义、limit 请求、persist 绑定布局与槽位不足错误。
+
+Remaining:
+- 真 GPU 上验证声明层的绑定、清零与 ping-pong 读写：本机 WebGPU 渲染不可用，buffer 分配/尺寸/重置与绑定组结构已在 `layer.test.mjs` / `webgpu-renderer.test.mjs` 中验证，真实清零与 ping-pong 往返未在真 GPU 验证。
 
 Purpose:
 - 让声明的图层真正获得 buffer，并具备清零、交换、重置与帧号推进能力；此时 Shader 还不能读写它。
@@ -109,9 +121,10 @@ Gate:
 - 超限场景得到可报告错误。
 
 Notes:
-- 现有 group(2) 已占 5 个 storage buffer，ping-pong 后共 7 个，默认上限 8；新增绑定前先确认余量。
+- **已核实并解决**：fragment 阶段现有 storage buffer 共 8 个（group(0) 3 个 + group(2) 5 个），已用满默认上限。设备创建改为总是请求 `min(adapter, 10)`，现有 buffer 不动；计划原先“group(2) 5 + ping-pong 2 = 7”的估算漏算了 group(0)，已在 ADR 更正。
 - `canvas` 长度用画布宽 × 高；固定元素个数时与画布尺寸无关，画布 resize 不重建。
-- Phase 1 与 Phase 2 的边界是刻意的：先在"Shader 不读写"的前提下打通资源生命周期，再接入 WGSL 入口。
+- Phase 1 与 Phase 2 的边界是刻意的：先在"Shader 不读写"的前提下打通资源生命周期与绑定，再接入 WGSL 入口。
+- 声明层使用独立的 group(3) 布局与 pipeline layout（原地 1 条、ping-pong 2 条），未声明层的布局与管线不变；这是对 ADR“一套 pipeline”的细化，已同步到 ADR。
 
 ### Phase 2: Shader API 与 shader-api.md
 
@@ -223,4 +236,6 @@ Gate:
 - 不修改依赖、锁文件或构建配置。
 - 每个 Phase 结束前先运行该 Phase 对应的最小测试范围。
 - Phase 4 是性能验证，放在实现之后；若判定失败，回退旧版 MRT 设计并返工前面的阶段。
+- **storage buffer 上限**：已在 Phase 1 解决——设备创建总是请求 `min(adapter, 10)`，现有 8 个 buffer 不动；槽位不足的声明层回退并报可读错误。
+- **版本**：Phase 1 已把 `SHADER_API_VERSION` 递增到 17，`COMPATIBLE_SHADER_API_VERSION` 保持 16。`packages/sdk/src/shader-api.md` 仍是 v16，留待 Phase 2 更新（本轮按约定未改该文件）。
 - 若 prelude 追加 `u32` 触发 uniform 对齐问题，暂停并登记，不要就地放大缓冲尺寸。

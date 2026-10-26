@@ -36,6 +36,7 @@ export class LayerCompositor {
   private contentDirtyFrom: number | null = 0;
   private animationDirtyFrom: number | null = null;
   private pointerDirtyFrom: number | null = null;
+  private failedFrom: number | null = null;
   private dynamicLayerCount = 0;
   private output: PaperFrameOutput | null = null;
   private samples = new WeakMap<Layer, LayerSample>();
@@ -72,6 +73,7 @@ export class LayerCompositor {
       animationDirtyFrom: this.animationDirtyFrom,
       contentDirtyFrom: this.contentDirtyFrom,
       pointerDirtyFrom: this.pointerDirtyFrom,
+      failedFrom: this.failedFrom,
     };
   }
 
@@ -120,8 +122,11 @@ export class LayerCompositor {
     const renderer = this.getRenderer();
     if (!renderer) return 'skipped';
     const entries = this.getEntries();
+    // Persistent buffers distinguish a history reset (content edits) from a plain advance.
+    const historyDirtyFrom = this.contentDirtyFrom;
+    const pointerDirtyFrom = this.pointerDirtyFrom;
     let renderFrom: number | null = null;
-    for (const index of [this.contentDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom]) {
+    for (const index of [this.contentDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom, this.failedFrom]) {
       if (index !== null) renderFrom = renderFrom === null ? index : Math.min(renderFrom, index);
     }
     if (renderFrom === null) return 'skipped';
@@ -133,6 +138,7 @@ export class LayerCompositor {
     let finalTexture: GPUTexture | null = null;
     let completed = false;
     const samples: [Layer, LayerSample][] = [];
+    const attempted: Layer[] = [];
     const realTimeUs = realTime[1] * 0x1_0000_0000 + realTime[0];
     try {
       // A prefix can only be reused if it precedes every outstanding change.
@@ -148,6 +154,10 @@ export class LayerCompositor {
         if (!enabled) continue;
         this.samples.delete(layer);
         const isActive = index === activeLayerIndex;
+        const resetPersist = (historyDirtyFrom !== null && historyDirtyFrom <= index)
+          || (pointerDirtyFrom !== null && pointerDirtyFrom <= index && layer._getShaderParameters().n1_animation_pointer);
+        if (resetPersist) layer._resetPersist();
+        attempted.push(layer);
         if (!layer._renderFullRebuild(previous, index, stateChangedAtUs, isActive) || !layer.persistTex) {
           completed = false;
           break;
@@ -166,7 +176,19 @@ export class LayerCompositor {
       // null ends an incomplete frame without presenting a partial accumulation.
       renderer.endFrame(finalTexture);
     }
-    if (!completed) return 'incomplete';
+    if (!completed) {
+      // A retry after a failed frame is not a history reset; restoring the content marker keeps
+      // ping-pong state intact while `failedFrom` still forces the suffix to re-render.
+      this.contentDirtyFrom = historyDirtyFrom;
+      this.failedFrom = this.failedFrom === null ? renderFrom : Math.min(this.failedFrom, renderFrom);
+      for (const layer of attempted) {
+        try { layer._handlePersistFailure(); }
+        catch (error) { console.error('Failed to reset a persistent buffer after an incomplete frame', error); }
+      }
+      return 'incomplete';
+    }
+    this.failedFrom = null;
+    for (const layer of attempted) layer._advancePersist();
     for (const [layer, sample] of samples) this.samples.set(layer, sample);
     this.contentDirtyFrom = null;
     this.pointerDirtyFrom = null;

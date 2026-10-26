@@ -13,6 +13,8 @@ const config = (pointer = false, continuous = false, duration = 0) => Object.fre
   n1_animation_continuous: continuous,
   n1_animation_layer_switch_time: duration,
   n1_animation_pointer: pointer,
+  n1_persist_elements: null,
+  n1_persist_random_access: false,
 });
 const hover = (x = 12, y = 24) => ({ x, y, pointerType: 1, buttons: 0, flags: 1 });
 
@@ -34,6 +36,7 @@ function withPaper(run, configs = [config(), config(true), config()]) {
     persistTex: { index }, parameters, succeeds: true,
     _getShaderParameters() { return this.parameters; },
     _renderFullRebuild: vi.fn(function () { return this.succeeds; }),
+    _resetPersist: vi.fn(), _advancePersist: vi.fn(), _handlePersistFailure: vi.fn(),
     getBrush: () => ({ baseWidth: 0.01 }), resize: vi.fn(), destroy: vi.fn(),
   }));
   const paper = new N1Paper({ canvas: renderer.canvas, wasmUrl: '/n1paper-core.wasm' });

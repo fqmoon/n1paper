@@ -3,7 +3,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false });
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
 const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
 
 vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
@@ -39,6 +39,7 @@ function makeLayer(spec) {
       if (!this.fullRebuildSucceeds) return false;
       return true;
     },
+    _resetPersist: vi.fn(), _advancePersist: vi.fn(), _handlePersistFailure: vi.fn(),
     getBrush() { return { baseWidth: 0.003 }; },
     setBrush() {},
     destroy() {},
@@ -688,4 +689,47 @@ test('暂停与零帧率提交静态状态，正帧率和不限帧率不依赖�
   paper.animation.resume();
   paper._renderOnce(103, RenderFrameReason.Ordinary);
   expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(24);
+});
+
+test('持久缓冲在内容变化时重置、动画帧只推进，失败帧不推进且重试不重置', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
+  const resetCounts = () => layers.map((layer) => layer._resetPersist.mock.calls.length);
+  const advanceCounts = () => layers.map((layer) => layer._advancePersist.mock.calls.length);
+  const clearPersistCalls = () => layers.forEach((layer) => {
+    layer._resetPersist.mockClear(); layer._advancePersist.mockClear(); layer._handlePersistFailure.mockClear();
+  });
+
+  // 首次渲染的内容起点为 0，所有参与层重置后各推进一次。
+  paper._renderOnce(100, RenderFrameReason.Ordinary);
+  expect(resetCounts()).toEqual([1, 1, 1]);
+  expect(advanceCounts()).toEqual([1, 1, 1]);
+  clearPersistCalls();
+
+  // 只有动画脏：不重置，只从动画层起推进。
+  layers[1].animationEnabled = true;
+  paper._syncDynamicLayerState();
+  paper._renderOnce(101, RenderFrameReason.Continuous);
+  expect(resetCounts()).toEqual([0, 0, 0]);
+  expect(advanceCounts()).toEqual([0, 1, 1]);
+  clearPersistCalls();
+
+  // 内容脏从该层起：该层及下游重置后推进，前缀不动。
+  paper.invalidateFrom(1);
+  paper._renderOnce(102, RenderFrameReason.Ordinary);
+  expect(resetCounts()).toEqual([0, 1, 1]);
+  expect(advanceCounts()).toEqual([0, 1, 1]);
+  clearPersistCalls();
+
+  // 失败帧不推进，调用失败语义；重试帧不视为历史重置。
+  layers[1].fullRebuildSucceeds = false;
+  paper._renderOnce(103, RenderFrameReason.Ordinary);
+  expect(layers[1]._handlePersistFailure).toHaveBeenCalledTimes(1);
+  expect(layers[1]._advancePersist).not.toHaveBeenCalled();
+  expect(paper._compositor.failedFrom).toBe(1);
+  clearPersistCalls();
+  layers[1].fullRebuildSucceeds = true;
+  paper._renderOnce(104, RenderFrameReason.Ordinary);
+  expect(resetCounts()).toEqual([0, 0, 0]);
+  expect(advanceCounts()).toEqual([0, 1, 1]);
+  expect(paper._compositor.failedFrom).toBeNull();
 });

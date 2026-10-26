@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 16 as const;
+export const SHADER_API_VERSION = 17 as const;
 /** Oldest Shader API version whose source composes against the current runtime. */
 export const COMPATIBLE_SHADER_API_VERSION = 16 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
@@ -24,12 +24,50 @@ export interface ShaderCompilationDiagnostic {
     message: string;
 }
 
+/** Supported persistent-buffer element types and their byte strides. */
+export const PERSIST_ELEMENT_SIZES = Object.freeze({
+    f32: 4,
+    u32: 4,
+    i32: 4,
+    vec2f: 8,
+    vec2u: 8,
+    vec4f: 16,
+    vec4u: 16,
+} as const);
+
+export type PersistElementType = keyof typeof PERSIST_ELEMENT_SIZES;
+
+/**
+ * Parsed `n1_persist_elements` declaration. The length is an element count, or
+ * `'canvas'` when it tracks the render-target size (width × height).
+ */
+export interface PersistBufferDeclaration {
+    readonly elementType: PersistElementType;
+    /** Bytes per element, derived from `elementType`. */
+    readonly elementSize: number;
+    readonly length: number | 'canvas';
+}
+
+/** Element count for a declaration; `canvas` resolves to width × height. */
+export function persistBufferElementCount(declaration: PersistBufferDeclaration, width: number, height: number): number {
+    return declaration.length === 'canvas' ? Math.max(0, width) * Math.max(0, height) : declaration.length;
+}
+
+/** Required buffer size in bytes for a declaration at the given render size. */
+export function persistBufferByteLength(declaration: PersistBufferDeclaration, width: number, height: number): number {
+    return persistBufferElementCount(declaration, width, height) * declaration.elementSize;
+}
+
 /** Registered configuration shared by CPU scheduling and the Shader runtime. */
 export interface ShaderParameters {
     readonly n1_animation_continuous: boolean;
     readonly n1_animation_layer_switch_time: number;
     /** Dependency declaration only; it produces no Material control or accessor. */
     readonly n1_animation_pointer: boolean;
+    /** Persistent buffer declaration; null when the source declares none. */
+    readonly n1_persist_elements: PersistBufferDeclaration | null;
+    /** True when the shader may read other elements from the previous frame (ping-pong). */
+    readonly n1_persist_random_access: boolean;
 }
 
 export type ShaderParamValue = string | number | boolean;
@@ -85,6 +123,13 @@ function parseI32(value: string): number | null {
     if (!/^[+-]?[0-9]+$/.test(value)) return null;
     const number = Number(value);
     return Number.isInteger(number) && number >= -2147483648 && number <= 2147483647 ? number : null;
+}
+
+/** Positive element count for `n1_persist_elements`, bounded by the u32 index space. */
+function parsePersistCount(value: string): number | null {
+    if (!/^[1-9][0-9]*$/.test(value)) return null;
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number <= 0xFFFFFFFF ? number : null;
 }
 
 /** Module-level names that would collide with a future generated accessor. */
@@ -188,9 +233,21 @@ function declaredText<K extends string>(attributes: ReadonlyMap<string, string>,
     return declared;
 }
 
-/** Reads API v16 declarations without creating GPU resources or parameter instances. */
+/** Reads API v17 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
-    const parameters = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false };
+    const parameters: {
+        n1_animation_continuous: boolean;
+        n1_animation_layer_switch_time: number;
+        n1_animation_pointer: boolean;
+        n1_persist_elements: PersistBufferDeclaration | null;
+        n1_persist_random_access: boolean;
+    } = {
+        n1_animation_continuous: false,
+        n1_animation_layer_switch_time: 0,
+        n1_animation_pointer: false,
+        n1_persist_elements: null,
+        n1_persist_random_access: false,
+    };
     let acceptStrokes = DEFAULT_SHADER_METADATA.acceptStrokes;
     const definitions: ShaderParamDefinition[] = [];
     const diagnostics: ShaderCompilationDiagnostic[] = [];
@@ -252,9 +309,28 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (attributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
             attributes.set(attribute[1], attribute[2]);
         }
-        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer' || name === 'n1_layer_accept_strokes') {
+        if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer' || name === 'n1_layer_accept_strokes'
+            || name === 'n1_persist_elements' || name === 'n1_persist_random_access') {
             if (attributes.size > 0) { report(line, 'Built-in parameters do not accept attributes.'); return; }
-            if (name === 'n1_layer_accept_strokes') {
+            if (name === 'n1_persist_elements') {
+                const elementSize = PERSIST_ELEMENT_SIZES[type as PersistElementType];
+                if (elementSize === undefined) {
+                    report(line, `Invalid shader parameter "${name}"; expected one of ${Object.keys(PERSIST_ELEMENT_SIZES).join(', ')}.`); return;
+                }
+                let length: number | 'canvas';
+                if (value === 'canvas') length = 'canvas';
+                else {
+                    const count = parsePersistCount(value);
+                    if (count === null) { report(line, `Invalid shader parameter "${name}"; expected a positive element count or canvas.`); return; }
+                    length = count;
+                }
+                parameters.n1_persist_elements = Object.freeze({ elementType: type as PersistElementType, elementSize, length });
+            } else if (name === 'n1_persist_random_access') {
+                if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
+                    report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
+                }
+                parameters.n1_persist_random_access = value === 'true';
+            } else if (name === 'n1_layer_accept_strokes') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
                     report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
                 }

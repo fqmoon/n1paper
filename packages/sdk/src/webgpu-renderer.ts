@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
-import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
+import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 import { DEFAULT_POINTER_STATE } from './pointer-state.js';
@@ -14,6 +14,11 @@ import type { N1PointerState } from './pointer-state.js';
  * survive many frames; see docs/adr/0009-float16-layer-textures.md.
  */
 export const LAYER_TEXTURE_FORMAT: GPUTextureFormat = 'rgba16float';
+
+/** Storage buffers already occupied by the fragment stage in groups 0 and 2 (3 + 5). */
+export const EXISTING_FRAGMENT_STORAGE_BUFFERS = 8;
+/** Highest storage-buffer count the renderer requests from the adapter for persistent buffers. */
+export const PERSIST_STORAGE_BUFFER_LIMIT = 10;
 
 /** Bytes per pixel for the color formats this renderer can read back. */
 export function bytesPerPixel(format: GPUTextureFormat): number {
@@ -80,7 +85,9 @@ export class WebGPURenderer {
     private _sceneUniBuf!: GPUBuffer;
     private _pointerUniBuf!: GPUBuffer;
     private _stageLayout!: GPUBindGroupLayout;
+    private _persistStageLayouts!: { readonly inplace: GPUBindGroupLayout; readonly pingPong: GPUBindGroupLayout };
     private _strokePipelineLayout!: GPUPipelineLayout;
+    private _persistPipelineLayouts!: { readonly inplace: GPUPipelineLayout; readonly pingPong: GPUPipelineLayout };
     private _strokeFormat!: GPUTextureFormat;
     private _strokePipelines = new Map<string, GPURenderPipeline>();
     private _strokePipelineCandidates = new Map<string, Promise<GPURenderPipeline>>();
@@ -152,6 +159,39 @@ export class WebGPURenderer {
         return this._createStageBindGroup(inputTexture, indexBuffer);
     }
 
+    /** Stage bind group for a declared persistent layer; the layout depends on the access mode. */
+    createPersistStageBindGroup(
+        inputTexture: GPUTexture,
+        indexBuffer: GPUBuffer,
+        prevBuffer: GPUBuffer,
+        currentBuffer: GPUBuffer,
+        randomAccess: boolean,
+    ): GPUBindGroup {
+        this._assertReady();
+        const entries: GPUBindGroupEntry[] = [
+            { binding: 0, resource: inputTexture.createView() },
+            { binding: 1, resource: this._sampler },
+            { binding: 2, resource: { buffer: indexBuffer } },
+            { binding: 3, resource: { buffer: currentBuffer } },
+        ];
+        if (randomAccess) entries.push({ binding: 4, resource: { buffer: prevBuffer } });
+        return this.device.createBindGroup({
+            layout: randomAccess ? this._persistStageLayouts.pingPong : this._persistStageLayouts.inplace,
+            entries,
+        });
+    }
+
+    /**
+     * Zeroes a storage buffer on the queue. Safe to call between frames and during an
+     * active frame: the clear is submitted before the not-yet-submitted frame encoder.
+     */
+    clearBuffer(buffer: GPUBuffer): void {
+        this._assertReady();
+        const encoder = this.device.createCommandEncoder();
+        encoder.clearBuffer(buffer, 0, buffer.size);
+        this.device.queue.submit([encoder.finish()]);
+    }
+
     private _createStageBindGroup(inputTexture: GPUTexture, indexBuffer: GPUBuffer): GPUBindGroup {
         return this.device.createBindGroup({
             layout: this._stageLayout,
@@ -188,8 +228,18 @@ export class WebGPURenderer {
                 throw new Error('Failed to get WebGPU adapter');
             }
 
+            // 持久缓冲需要额外的 fragment storage buffer 槽位；在加载任何文档之前总是请求
+            // min(adapter, 10)，避免设备创建依赖文档内容。
+            const requiredLimits: Record<string, number> = {
+                maxStorageBuffersPerShaderStage: Math.min(adapter.limits.maxStorageBuffersPerShaderStage, PERSIST_STORAGE_BUFFER_LIMIT),
+            };
+            const adapterFragmentLimit = (adapter.limits as { maxStorageBuffersInFragmentStage?: number }).maxStorageBuffersInFragmentStage;
+            if (typeof adapterFragmentLimit === 'number') {
+                requiredLimits.maxStorageBuffersInFragmentStage = Math.min(adapterFragmentLimit, PERSIST_STORAGE_BUFFER_LIMIT);
+            }
+
             // 请求设备
-            acquiredDevice = await adapter.requestDevice();
+            acquiredDevice = await adapter.requestDevice({ requiredLimits });
             this.device = acquiredDevice;
             void acquiredDevice.lost.then((info) => {
                 if (this.destroying || this.state === 'destroyed' || this.deviceLost) return;
@@ -307,21 +357,33 @@ export class WebGPURenderer {
             }],
         });
 
-        this._stageLayout = this.device.createBindGroupLayout({
-            entries: [{
-                binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
-                texture: { sampleType: 'float', viewDimension: '2d' },
-            }, {
-                binding: 1,
-                visibility: GPUShaderStage.FRAGMENT,
-                sampler: { type: 'filtering' },
-            }, {
-                binding: 2,
-                visibility: GPUShaderStage.FRAGMENT,
-                buffer: { type: 'uniform' },
-            }],
-        });
+        const stageEntries: GPUBindGroupLayoutEntry[] = [{
+            binding: 0,
+            visibility: GPUShaderStage.FRAGMENT,
+            texture: { sampleType: 'float', viewDimension: '2d' },
+        }, {
+            binding: 1,
+            visibility: GPUShaderStage.FRAGMENT,
+            sampler: { type: 'filtering' },
+        }, {
+            binding: 2,
+            visibility: GPUShaderStage.FRAGMENT,
+            buffer: { type: 'uniform' },
+        }];
+        this._stageLayout = this.device.createBindGroupLayout({ entries: stageEntries });
+
+        // 声明持久缓冲的层使用额外的 group(3) 布局；未声明层的布局与管线保持原样。
+        this._persistStageLayouts = {
+            inplace: this.device.createBindGroupLayout({ entries: [
+                ...stageEntries,
+                { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } },
+            ] }),
+            pingPong: this.device.createBindGroupLayout({ entries: [
+                ...stageEntries,
+                { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } },
+                { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+            ] }),
+        };
 
         this._uniformLayout = this.device.createBindGroupLayout({
             entries: [{
@@ -389,6 +451,14 @@ export class WebGPURenderer {
         });
 
         this._strokePipelineLayout = pipelineLayout;
+        this._persistPipelineLayouts = {
+            inplace: this.device.createPipelineLayout({
+                bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout, this._persistStageLayouts.inplace],
+            }),
+            pingPong: this.device.createPipelineLayout({
+                bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout, this._persistStageLayouts.pingPong],
+            }),
+        };
         const defaultShaderModule = this.device.createShaderModule({
             code: composeShaderSource(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION)
         });
@@ -438,6 +508,14 @@ export class WebGPURenderer {
         const pendingCandidate = this._strokePipelineCandidates.get(cacheKey);
         if (pendingCandidate) return pendingCandidate;
 
+        // 声明持久缓冲的源码使用额外的 group(3) 布局；未声明的源码保持原布局。
+        const declared = scanShaderParameters(shaderSource).parameters;
+        const pipelineLayout = declared.n1_persist_elements === null
+            ? this._strokePipelineLayout
+            : declared.n1_persist_random_access
+                ? this._persistPipelineLayouts.pingPong
+                : this._persistPipelineLayouts.inplace;
+
         const candidate = (async () => {
             for (const diagnostic of scanShaderAbiUsage(shaderSource)) {
                 console.warn(`Shader ABI v${shaderApiVersion} warning at user line ${diagnostic.line}: ${diagnostic.message}`);
@@ -456,7 +534,7 @@ export class WebGPURenderer {
             let pipeline: GPURenderPipeline;
             try {
                 pipeline = await this.device.createRenderPipelineAsync({
-                    layout: this._strokePipelineLayout,
+                    layout: pipelineLayout,
                     vertex: {
                         module: shaderModule,
                         entryPoint: 'n1_internal_fullscreen_vertex_main',

@@ -11,6 +11,7 @@ export function encodeShaderStageUniform(
     stateChangedAtUs: number,
     parameters: ShaderParameters,
     isActive: boolean,
+    persistFrame = 0,
 ): Uint8Array<ArrayBuffer> {
     const buffer = new ArrayBuffer(SHADER_STAGE_UNIFORM_SIZE);
     const words = new Uint32Array(buffer);
@@ -20,5 +21,7 @@ export function encodeShaderStageUniform(
     words[3] = Math.floor(stateChangedAtUs / 0x1_0000_0000) >>> 0;
     words[4] = parameters.n1_animation_continuous ? 1 : 0;
     new Float32Array(buffer)[5] = parameters.n1_animation_layer_switch_time;
+    // Word 6 occupies the struct's alignment padding; the WGSL field lands there in Phase 2.
+    words[6] = persistFrame >>> 0;
     return new Uint8Array(buffer);
 }

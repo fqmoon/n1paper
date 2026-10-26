@@ -5,7 +5,7 @@ import { SHADER_API_VERSION } from './shader-abi.ts';
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false });
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
 const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
 
 const runtime = vi.hoisted(() => ({
@@ -80,6 +80,9 @@ vi.mock('./layer.ts', () => ({
       if (!this.fullRebuildSucceeds) return false;
       return true;
     }
+    _resetPersist() {}
+    _advancePersist() {}
+    _handlePersistFailure() {}
     getBrushMaterial() {
       return {
         isUsingFallbackPipeline: () => this.usesFallbackPipeline,
@@ -268,6 +271,7 @@ function editor(count = 2) {
       return changed;
     },
     _renderFullRebuild: () => true,
+    _resetPersist: () => {}, _advancePersist: () => {}, _handlePersistFailure: () => {},
     _getShaderParameters() { return this.shaderParameters ?? (this.animationEnabled ? continuousParameters : staticParameters); },
     animationEnabled: false,
     destroy: () => {},

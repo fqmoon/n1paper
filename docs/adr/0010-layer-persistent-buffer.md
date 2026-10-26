@@ -98,7 +98,9 @@ WebGPU 默认限制（来源 <https://www.w3.org/TR/webgpu/#limits>）：
 
 1080p × 16 B ≈ 33.2 MB / 个 buffer，ping-pong 翻倍。超限必须是**被报告的错误**，不能静默截断。可写 storage buffer 不能在 vertex 阶段访问（WGSL：<https://www.w3.org/TR/WGSL/#address-spaces>）；层 Shader 是全屏 fragment（[ADR：保留全屏 Layer Shader](0004-fullscreen-layer-shader.md)），不受影响。
 
-现有预算：group(2) 已占用 5 个 storage buffer，ping-pong 再加 2 个 = 7，默认上限 8，余量只有 1。
+**storage buffer 槽位**：fragment 阶段现有 8 个（group(0) 3 个：points、strokes、erase flags；group(2) 5 个：segments 与 spatial BVH 数组），正好用满默认上限 `maxStorageBuffersPerShaderStage` = 8。因此创建 GPUDevice 时**总是**请求 `min(adapter.limits.maxStorageBuffersPerShaderStage, 10)`；若适配器暴露 `maxStorageBuffersInFragmentStage`，同样请求 `min(adapter, 10)`。请求在加载任何文档之前完成，不依赖文档内容；现有 buffer 一律不动、不合并。依据 Web3D Survey，约 99% 的上报适配器 ≥ 10（<https://web3dsurvey.com/webgpu/limits/maxStorageBuffersPerShaderStage>）。请求更好的 limits 可能带来少量性能代价，这是本方案接受的权衡。
+
+槽位需求：原地 = 8 + 1 = 9，ping-pong = 8 + 2 = 10。声明了持久缓冲但设备槽位不足的层得到**可读的、只影响该层**的错误：该层回退到默认渲染，诊断中报告所需的槽位数与设备上限；未声明的层不受影响。
 
 ## 注意事项
 
@@ -123,7 +125,7 @@ WebGPU 默认限制（来源 <https://www.w3.org/TR/webgpu/#limits>）：
 
 - **显存**：每个声明层 = 元素数 × 元素步长；ping-pong 翻倍。`vec4f canvas` 在 1080p 下每层约 33 MB。
 - **带宽**：fragment 直接读写 buffer，没有额外附件写出或拷贝；ping-pong 只是换绑定，不是拷贝。
-- **pipeline**：仍只有一套，不随层数或声明增长。
+- **pipeline**：渲染目标仍只有一套（不引入第二颜色附件）。声明持久缓冲的层使用额外的 group(3) 绑定布局（原地 1 条 `storage`，ping-pong 再加 1 条 `read-only-storage`），因此这些源码使用独立的 pipeline layout；未声明层的布局与管线保持原样，不产生新分配。
 - **绑定组**：声明层需要额外 storage buffer 绑定；ping-pong 需要两个绑定组（`prev` 各一张），预建后交替复用。
 - **渲染器接口**：绑定布局增加条目，需要按声明层创建对应绑定组。
 - **测试**：现有逐字节断言只在未声明层上继续成立；需要新增守卫用例"未声明持久缓冲的文稿渲染结果与改造前一致"。
