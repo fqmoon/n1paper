@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 2 已完成（Shader API 与 shader-api.md）
-- Next: Phase 3（测试与守卫）
+- Current: Phase 3 已完成（测试与守卫）
+- Next: Phase 4（最小性能验证）
 
 ## Relevant Intent / Gate / Constraints
 
@@ -172,26 +172,47 @@ Notes:
 
 ### Phase 3: 测试与守卫
 
-Status: pending
+Status: done
+
+Result:
+- 非 GPU 守卫：`n1paper-full-rebuild.test.mjs` 新增 persist 层动态层计数/动画脏/播放门槛用例；`layer.test.mjs` 新增固定长度声明变化（元素类型/个数/模式）重分配并重置、`maxBufferSize` 超限报错、精确槽位需求（原地 9 / ping-pong 10，上限 8 拒绝原地、10 允许两者）。既有 persist 重置/推进/失败语义、未声明零分配、canvas resize 重置、槽位不足、绑定组缓存用例保留。
+- **Bug 修复**：`LayerCompositor.syncAnimation` 未把 `n1_persist_elements` 层计入动态层计数，与计划 Technical Direction「声明持久缓冲的层纳入动态层计数」及 ADR 验收「声明持久缓冲的层在输入不变时持续推进」不符。先加用例暴露（`animatedLayerCount` 为 0），再让 persist 层与 `n1_animation_continuous` 同等参与 `dynamicLayerCount` 与 `animationDirtyFrom`。
+- 真 GPU 用例：新增 `persist-gpu.test.mjs`（未声明 vs 声明可见输出一致、原地累积+帧号、ping-pong 跨单元+交换往返、越界读 0/写丢弃、失败帧语义、重置无残留）；`render-harness.mjs` 新增 `readBuffer`。
+- 证据：SDK/App `typecheck` 通过；SDK node 4/4；SDK 浏览器 44 failed / 649 passed（Phase 3 前 38/645）；逐条比对确认既有 38 个失败完全一致，新增 6 个失败全部来自新 GPU 文件；naga 校验 GPU 用例中的 5 份 WGSL 全部 Validation successful。
+- 可选康奈尔盒子探针跳过：本机无可用 GPU 渲染，收敛类验证由原地累积 GPU 用例覆盖。
+
+Remaining:
+- 真 GPU 上执行 `persist-gpu.test.mjs` 的 6 个用例（读写往返、越界、ping-pong 交换、失败语义、重置）；本机 fallback adapter 真实渲染失败（`mapAsync`/`Instance dropped`），未能执行。
 
 Purpose:
 - 用测试固定 Gate，重点是"未声明路径不变""失败语义正确""重置无残留""超限报错"。
 
+Concrete Decisions:
+- **真 GPU 用例**集中在新增 `packages/sdk/src/persist-gpu.test.mjs`，沿用 `test-support/render-harness.mjs` 的 `createHarness()` 风格，用真实 `renderer`/`device` 直接建 buffer、绑定组、渲染并读回；本机 adapter 是 fallback 且真实渲染以 `Instance dropped in popErrorScope` 失败，这些用例只写出、不在本机通过。`render-harness.mjs` 新增 `readBuffer()`。
+- **非 GPU 守卫**复用现有 mock：`layer.test.mjs`（Layer 生命周期/绑定/限制）、`n1paper-full-rebuild.test.mjs`（compositor 重置/推进/失败）、`shader-abi.test.mjs`（解析/版本/条件 prelude/文档，Phase 2 已覆盖）。
+- **发现并修复 bug**：`LayerCompositor.syncAnimation` 未把 `n1_persist_elements` 层计入动态层计数，与计划 Technical Direction「声明持久缓冲的层纳入动态层计数」及 ADR 验收「声明持久缓冲的层在输入不变时持续推进」不符（idea 记录也要求复用既有持续调度）。先加能暴露它的非 GPU 用例，再让 persist 层与 `n1_animation_continuous` 同等参与 `dynamicLayerCount` 与 `animationDirtyFrom`。
+
 Changes:
-- GPU 测试：未声明持久缓冲的层渲染结果与基准一致。
-- GPU 测试：原地与 ping-pong 的读写往返一致；ping-pong 下跨单元读取正确；原地模式下越界读为 0、越界写被丢弃。
-- GPU 测试：失败帧语义（ping-pong 不交换；原地清空并重置）。
-- GPU 测试：重置条件逐项验证；缩放、切层、撤销重做后无残留。
-- 元数据测试：两个声明的解析、缺省、`canvas` 与非法形态诊断。
-- 康奈尔盒子探针（可选，用于收敛类验证）：SDF 路径追踪 Shader 作为测试夹具，由像素坐标与帧号生成随机数，验证确定性、收敛、重置与失败不推进。分辨率与帧预算要小（建议 128×128、64 到 128 帧），收敛判据用窗口平均而非单帧比较。
-- 按 `.agents/rules/testing.md` 在仓库根目录运行完整测试并汇总结果。
+- 非 GPU（`n1paper-full-rebuild.test.mjs`）：新增 persist 层动态计数/动画脏/播放门槛用例；保留既有重置、推进、失败帧用例。
+- 非 GPU（`layer.test.mjs`）：新增固定长度声明变化（元素类型/个数/模式）重分配并重置；`maxBufferSize` 超限报错；精确槽位需求（原地 9、ping-pong 10；上限 8 拒绝原地、10 同时允许两者）。
+- GPU（`persist-gpu.test.mjs`）：
+  - 未声明与声明持久缓冲的同一可见输出一致。
+  - 原地累积往返：逐帧 `read + 1` 写回，帧号从 0 递增，buffer 最终值正确。
+  - ping-pong 跨单元读取与交换往返：seed `prev`，验证 `current[i] = prev[(i+1)%N] + 1`，下一帧读回交换后的结果。
+  - 越界读 0、越界写丢弃。
+  - 失败帧语义对真实 buffer 的影响：ping-pong 保留内容与帧号；原地经 `clearBuffer` 清零。
+  - 重置无残留：累积若干帧后重置，下一帧从头开始。
+- 可选康奈尔盒子探针：本机无可用 GPU 渲染，跳过并说明；收敛类验证由原地累积 GPU 用例覆盖。
 
 Gate:
-- 完整测试通过，或按测试规则给出部分结果与未执行范围。
+- 非 GPU 守卫在本机可运行且通过；真 GPU 用例已写出，按测试规则记录未执行。
 - 未声明持久缓冲路径的现有逐字节断言全部保留。
+- 完整 SDK 浏览器套件不新增非 GPU 失败；失败集与 Phase 3 前一致（新增 GPU 用例另计）。
 
 Notes:
-- GPU 用例需要真实 WebGPU 环境；能力未确认时按规则记录，不跳过、不降低断言。
+- GPU 用例需要真实 WebGPU 环境；本机 adapter 为 fallback 且渲染失败，能力未确认时按规则记录，不跳过、不降低断言。
+- 不新增依赖或构建配置改动。
+- 已知基线：`packages/sdk/scripts/stroke-point-abi.test.mjs` 的 v16 断言已在 Phase 2 修正；根 `npm test` 的 sdk-node project 因根目录配置找不到 `scripts/**`，node 套件需在 `packages/sdk` 下单独跑。
 
 ### Phase 4: 最小性能验证
 

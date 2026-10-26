@@ -100,6 +100,9 @@ export class LayerCompositor {
     this.getEntries().forEach(({ layer, enabled, stateChangedAtUs }, index) => {
       if (!enabled) return;
       const parameters = layer._getShaderParameters();
+      // A declared persistent buffer is itself a continuous animation source: it advances on
+      // unchanged input until paused, so it counts as dynamic like n1_animation_continuous.
+      const continuous = parameters.n1_animation_continuous || parameters.n1_persist_elements !== null;
       const duration = parameters.n1_animation_layer_switch_time;
       const hasSwitch = stateChangedAtUs > 0 && duration > 0;
       const activeSwitch = hasSwitch && !switchExpired(realTimeUs, stateChangedAtUs, duration);
@@ -110,9 +113,9 @@ export class LayerCompositor {
         && (sample.staticPlayback || switchExpired(sample.realTimeUs, stateChangedAtUs, duration));
       const pending = hasSwitch && !stable;
       this.pendingStable ||= pending;
-      if (parameters.n1_animation_continuous || activeSwitch || pending) this.dynamicLayerCount += 1;
+      if (continuous || activeSwitch || pending) this.dynamicLayerCount += 1;
       // Continuous shaders still respond to explicit ordinary requests while paused.
-      if (parameters.n1_animation_continuous || pending || (animationRate !== 0 && activeSwitch)) {
+      if (continuous || pending || (animationRate !== 0 && activeSwitch)) {
         this.animationDirtyFrom ??= index;
       }
     });

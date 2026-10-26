@@ -2200,3 +2200,98 @@ test('ping-pong 层为两个读源槽位缓存 stage 绑定组并交替复用', 
         layer.destroy();
     }
 });
+
+test('固定长度声明变化（元素类型、个数、访问模式）重新分配并重置', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        layer._syncPersistBuffers();
+        const first = layer._persistBuffers.slice();
+        layer._advancePersist();
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 64 * 4, frame: 1 });
+
+        // 元素个数变化：重新分配、清零并重置帧号。
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 128'));
+        layer._syncPersistBuffers();
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 128 * 4, frame: 0, readIndex: 0 });
+        expect(layer._persistBuffers[0]).not.toBe(first[0]);
+
+        // 元素类型变化：步长随之改变，仍只有一个 buffer。
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f 8'));
+        layer._syncPersistBuffers();
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 8 * 16, frame: 0 });
+
+        // 访问模式变化：原地 → ping-pong，分配两个 buffer。
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f 8\nn1_persist_random_access bool true'));
+        layer._syncPersistBuffers();
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 2, byteLength: 8 * 16, frame: 0, readIndex: 0, randomAccess: true });
+
+        // 重复同步同一声明不重建。
+        const stable = layer._persistBuffers.slice();
+        layer._syncPersistBuffers();
+        expect(layer._persistBuffers).toEqual(stable);
+    } finally { layer.destroy(); }
+});
+
+test('超过 maxBufferSize 的持久缓冲声明报错，不静默', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const hadOwnLimits = Object.prototype.hasOwnProperty.call(device, 'limits');
+    const originalLimits = device.limits;
+    try {
+        // 上限设置得比 maxStorageBufferBindingSize 更小，单独触发 maxBufferSize 分支。
+        Object.defineProperty(device, 'limits', {
+            value: {
+                maxStorageBuffersPerShaderStage: 10,
+                maxStorageBuffersInFragmentStage: 10,
+                maxStorageBufferBindingSize: 1 << 30,
+                maxBufferSize: 64,
+            },
+            configurable: true,
+        });
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f 8'));
+        expect(() => layer._syncPersistBuffers()).toThrow(/maxBufferSize/);
+        expect(layer._getPersistState().bufferCount).toBe(0);
+        // 失败分配不缓存声明，重试仍然报错而不是静默跳过。
+        expect(() => layer._syncPersistBuffers()).toThrow(/maxBufferSize/);
+    } finally {
+        if (hadOwnLimits) Object.defineProperty(device, 'limits', { value: originalLimits, configurable: true });
+        else delete device.limits;
+        layer.destroy();
+    }
+});
+
+test('持久缓冲的 fragment storage 槽位需求为原地 9、ping-pong 10', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const hadOwnLimits = Object.prototype.hasOwnProperty.call(device, 'limits');
+    const originalLimits = device.limits;
+    const setLimit = (limit) => Object.defineProperty(device, 'limits', {
+        value: { maxStorageBuffersPerShaderStage: limit, maxStorageBuffersInFragmentStage: limit },
+        configurable: true,
+    });
+    try {
+        // 上限 8：原地（9）也拒绝，报告所需槽位。
+        setLimit(8);
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 16'));
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+        expect(layer.getBrushMaterial().getShaderCompilationDiagnostics()[0].message).toContain('requires 9 storage buffers');
+
+        // 上限 9：原地可用，ping-pong（10）拒绝。
+        setLimit(9);
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 32'));
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 32\nn1_persist_random_access bool true'));
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+        expect(layer.getBrushMaterial().getShaderCompilationDiagnostics()[0].message).toContain('requires 10 storage buffers');
+
+        // 上限 10：ping-pong 可用。
+        setLimit(10);
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64\nn1_persist_random_access bool true'));
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
+        layer._syncPersistBuffers();
+        expect(layer._getPersistState()).toMatchObject({ bufferCount: 2, byteLength: 64 * 4 });
+    } finally {
+        if (hadOwnLimits) Object.defineProperty(device, 'limits', { value: originalLimits, configurable: true });
+        else delete device.limits;
+        layer.destroy();
+    }
+});

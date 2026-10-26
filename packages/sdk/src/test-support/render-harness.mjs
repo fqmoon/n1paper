@@ -132,6 +132,25 @@ export async function readTextureFloats(device, texture, width, height) {
     return pixels;
 }
 
+/** Copies a storage/vertex buffer back to host memory as raw bytes. */
+export async function readBuffer(device, buffer, byteLength) {
+    const readback = device.createBuffer({
+        size: byteLength,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    try {
+        const encoder = device.createCommandEncoder();
+        encoder.copyBufferToBuffer(buffer, 0, readback, 0, byteLength);
+        device.queue.submit([encoder.finish()]);
+        await readback.mapAsync(GPUMapMode.READ);
+        const bytes = new Uint8Array(readback.getMappedRange()).slice();
+        readback.unmap();
+        return bytes;
+    } finally {
+        readback.destroy();
+    }
+}
+
 export async function renderLayers(harness, shaderSources, width, height, activeLayerIndex = shaderSources.length - 1,
     { stateChangedAtUs = 0, realTime = [0, 0], animationRate = 0, floatPixels = false } = {}) {
     const { renderer, device } = harness;

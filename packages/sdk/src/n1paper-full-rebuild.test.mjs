@@ -733,3 +733,20 @@ test('持久缓冲在内容变化时重置、动画帧只推进，失败帧不�
   expect(advanceCounts()).toEqual([0, 1, 1]);
   expect(paper._compositor.failedFrom).toBeNull();
 });
+
+const persistParameters = Object.freeze({
+  ...staticParameters,
+  n1_persist_elements: Object.freeze({ elementType: 'f32', elementSize: 4, length: 16 }),
+});
+
+test('声明持久缓冲的层纳入动态层计数并标记动画脏，暂停或零帧率时不播放', () => {
+  const { paper, layers } = paperWithLayers(['bottom', 'persist']);
+  layers[1].shaderParameters = persistParameters;
+  paper._syncDynamicLayerState();
+  // persist 层本身就是持续动画源，与 n1_animation_continuous 同等计入动态层。
+  expect(paper._compositor.animatedLayerCount).toBe(1);
+  expect(paper._compositor.animationDirtyFrom).toBe(1);
+  // 缺省帧率为 0：有动态层也不播放，持久缓冲不推进。
+  expect(paper._getEffectiveAnimationRate()).toBe(0);
+  expect(paper._canPlayAnimation()).toBe(false);
+});
