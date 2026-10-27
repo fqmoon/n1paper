@@ -10,6 +10,8 @@ import { GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, RAINBOW_SHAD
 /**
  * App-shipped, read-only templates. Keep their UUIDs stable: user data is
  * checked against this catalogue before it becomes part of the runtime view.
+ *
+ * Templates listed here are the stable presets every Paper starts from.
  */
 export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([
   Object.freeze({
@@ -37,3 +39,12 @@ export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze(
     shaderApiVersion: SHADER_API_VERSION,
   }),
 ]);
+
+/**
+ * App-shipped, read-only templates that are still being evaluated. They are
+ * deliberately separate from the stable catalogue so the library can present
+ * them apart and collapse them by default. The list is empty until an
+ * experimental effect ships; keeping the catalogue declared means the group
+ * needs no data-layer change when one does.
+ */
+export const EXPERIMENTAL_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([]);

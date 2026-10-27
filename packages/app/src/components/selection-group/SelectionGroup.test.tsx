@@ -4,7 +4,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 import { Button } from '../button/Button';
 import { SelectionGroup, SelectionGroupItem } from './SelectionGroup';
@@ -188,4 +188,25 @@ test('disabled groups have no Tab entry or selection side effects and recover wh
   radios()[0].focus();
   await act(async () => { await userEvent.keyboard('{ArrowRight}'); });
   expect(changed).toHaveBeenCalledExactlyOnceWith('b');
+});
+
+test('托盘、选中指示器与悬停色由公共层提供', async () => {
+  act(() => root.render(<SelectionGroup aria-label="选择" value="a" onValueChange={() => {}}>{choices()}</SelectionGroup>));
+  const group = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
+  const [a, b] = radios();
+  const indicator = host.querySelector<HTMLElement>('[data-slot="selection-indicator"]')!;
+
+  // One tray, one selected fill: consumers only add their own geometry.
+  expect(getComputedStyle(group).backgroundColor).toBe('rgba(0, 0, 0, 0.04)');
+  expect(getComputedStyle(group).borderRadius).toBe('12px');
+  expect(getComputedStyle(indicator).backgroundColor).toBe('rgb(255, 255, 255)');
+  expect(getComputedStyle(indicator).boxShadow).not.toBe('none');
+  expect(getComputedStyle(a).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  await page.getByRole('radio', { name: 'B' }).hover();
+  await vi.waitFor(() => expect(getComputedStyle(b).backgroundColor).toBe('rgba(0, 0, 0, 0.1)'));
+  // The selected item is drawn by the indicator and must not react as well.
+  await page.getByRole('radio', { name: 'A' }).hover();
+  await vi.waitFor(() => expect(getComputedStyle(a).backgroundColor).toBe('rgba(0, 0, 0, 0)'));
 });

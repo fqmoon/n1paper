@@ -16,16 +16,37 @@ import {
   DialogTitle,
 } from '@/components/dialog/Dialog';
 import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
+import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Input } from '@/components/input/Input';
-import { X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { scanShaderParameters } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
+import { CollapsePanel, CollapseRoot, CollapseToggle } from '@/components/collapse/Collapse';
 import type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 import styles from './template-library.module.css';
 import { TemplatePreviewController, previewPaperFactory, type TemplatePreview, type PreviewSize } from './preview-controller';
+import {
+  DEFAULT_PREVIEW_TIER,
+  declaredPreviewSize,
+  isPreviewTier,
+  type DeclaredPreviewSize,
+  type PreviewTier,
+} from './preview-tiers';
+import {
+  TEMPLATE_LIBRARY_GROUPS,
+  loadCollapsedGroups,
+  loadPreviewTier,
+  loadScrollAnchor,
+  saveCollapsedGroups,
+  savePreviewTier,
+  saveScrollAnchor,
+  type TemplateLibraryGroup,
+  type TemplateLibraryScrollAnchor,
+} from './library-preferences';
+import { applyScrollAnchor, readScrollAnchor } from './library-scroll-anchor';
 
 export type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
 
@@ -206,38 +227,23 @@ export interface ShaderTemplateLibraryProps {
   onDeleteTemplate?(uuid: string): void | Promise<void>;
   onError?(error: unknown): void;
   className?: string;
-  /** Uses the same CSS-to-render-pixel scale as the main Paper canvas. */
-  resolutionScale?: number;
+  /** Preview size tier. Presentation input only; the library reports the declared size back. */
+  previewTier?: PreviewTier;
+  /**
+   * The preview box size the current tier declares, in CSS px. This is a
+   * statement, not a measurement: the value holds whether or not the group is
+   * expanded and no card has rendered yet.
+   */
+  onDeclaredPreviewSize?(size: DeclaredPreviewSize): void;
   previews?: TemplatePreviewController;
-  onPreviewSize?(size: PreviewSize): void;
 }
 
-function PreviewImage({ uuid, controller, preview, onSize, resolutionScale }: { uuid: string; controller?: TemplatePreviewController; preview?: TemplatePreview; onSize?: (size: PreviewSize) => void; resolutionScale: number }) {
+function PreviewImage({ uuid, controller, preview }: { uuid: string; controller?: TemplatePreviewController; preview?: TemplatePreview }) {
   const area = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     controller?.setHost(uuid, area.current);
     return () => controller?.setHost(uuid, null);
   }, [controller, uuid]);
-  useLayoutEffect(() => {
-    const element = area.current;
-    if (!element || !onSize) return;
-    const measure = () => {
-      // Match the main Paper canvas: CSS size from the layout, render size
-      // from the same CSS-to-render-pixel scale, rounded independently per axis.
-      const cssWidth = element.clientWidth;
-      const cssHeight = element.clientHeight;
-      if (cssWidth > 0 && cssHeight > 0) onSize({
-        cssWidth,
-        cssHeight,
-        width: Math.max(1, Math.round(cssWidth * resolutionScale)),
-        height: Math.max(1, Math.round(cssHeight * resolutionScale)),
-      });
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, [onSize, resolutionScale]);
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -275,6 +281,19 @@ function TemplateMenuHeader({ template }: { template: ShaderTemplate }) {
   );
 }
 
+const GROUP_TITLES: Readonly<Record<TemplateLibraryGroup, string>> = {
+  user: '我的模板',
+  system: '系统预置',
+  experimental: '实验功能',
+};
+
+/** Empty copy stays truthful for the groups that can be empty on their own. */
+const GROUP_EMPTY_TEXT: Readonly<Record<TemplateLibraryGroup, string>> = {
+  user: '尚未保存模板',
+  system: '暂无系统预置',
+  experimental: '暂无实验模板',
+};
+
 export function ShaderTemplateLibrary({
   templates,
   templateWarning,
@@ -284,20 +303,32 @@ export function ShaderTemplateLibrary({
   onError,
   className,
   previews,
-  onPreviewSize,
-  resolutionScale = 1,
+  previewTier = DEFAULT_PREVIEW_TIER,
+  onDeclaredPreviewSize,
 }: ShaderTemplateLibraryProps) {
   const [openMenuUuid, setOpenMenuUuid] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<{ uuid: string; open: boolean } | null>(null);
   const nameDialogRef = useRef(nameDialog);
   useLayoutEffect(() => { nameDialogRef.current = nameDialog; }, [nameDialog]);
-  const [deleteUuid, setDeleteUuid] = useState<string | null>(null);
+  // The confirmation keeps its target until the exit animation finishes, so
+  // focus can return to the card that opened it.
+  const [deleteDialog, setDeleteDialog] = useState<{ uuid: string; open: boolean } | null>(null);
   const [busyAction, setBusyAction] = useState<'apply' | 'delete' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [fallbackWarning, setFallbackWarning] = useState(false);
+  // Collapsed groups are remembered per App, not per opening; the initial read
+  // already includes the default collapse of the experimental group.
+  const [collapsedGroups, setCollapsedGroups] = useState<TemplateLibraryGroup[]>(loadCollapsedGroups);
   const busyRef = useRef(false);
   const libraryRef = useRef<HTMLElement>(null);
   const pointer = useRef<{ x: number; y: number; type: string } | null>(null);
+
+  // The tier is the only size input: the card and the render target are both
+  // read from it, so no layout measurement feeds back into either.
+  const declaredSize = declaredPreviewSize(previewTier);
+  useLayoutEffect(() => {
+    onDeclaredPreviewSize?.(declaredSize);
+  }, [declaredSize, onDeclaredPreviewSize]);
 
   useEffect(() => {
     const track = (event: PointerEvent) => {
@@ -329,20 +360,28 @@ export function ShaderTemplateLibrary({
     return () => cancelAnimationFrame(frame);
   }, [openMenuUuid, previews]);
 
-  const groups = [
-    { source: 'user', title: '我的模板', templates: templates.filter((template) => template.source === 'user') },
-    { source: 'system', title: '系统预置', templates: templates.filter((template) => template.source === 'system') },
-  ];
-  const firstPreviewUuid = groups[0].templates[0]?.uuid ?? groups[1].templates[0]?.uuid;
+  const groups = TEMPLATE_LIBRARY_GROUPS.map((source) => ({
+    source,
+    title: GROUP_TITLES[source],
+    templates: templates.filter((template) => template.source === source),
+  })).filter((group) => group.source !== 'experimental' || group.templates.length > 0);
 
-  const templateToDelete = deleteUuid === null ? undefined : templates.find((template) => template.uuid === deleteUuid);
+  function setGroupExpanded(group: TemplateLibraryGroup, expanded: boolean) {
+    const next = expanded
+      ? collapsedGroups.filter((item) => item !== group)
+      : [...collapsedGroups, group];
+    setCollapsedGroups(next);
+    saveCollapsedGroups(next);
+  }
+
+  const templateToDelete = deleteDialog === null ? undefined : templates.find((template) => template.uuid === deleteDialog.uuid);
   const templateToRename = nameDialog === null ? undefined : templates.find((template) => template.uuid === nameDialog.uuid);
 
   useEffect(() => {
     if (openMenuUuid !== null && !templates.some((template) => template.uuid === openMenuUuid)) setOpenMenuUuid(null);
-    if (deleteUuid !== null && !templates.some((template) => template.uuid === deleteUuid)) setDeleteUuid(null);
+    if (deleteDialog !== null && !templates.some((template) => template.uuid === deleteDialog.uuid)) setDeleteDialog(null);
     if (nameDialog !== null && !templates.some((template) => template.uuid === nameDialog.uuid)) setNameDialog(null);
-  }, [deleteUuid, nameDialog, openMenuUuid, templates]);
+  }, [deleteDialog, nameDialog, openMenuUuid, templates]);
 
   function reportError(caught: unknown) {
     setActionError(describeError(caught));
@@ -367,12 +406,13 @@ export function ShaderTemplateLibrary({
   }
 
   async function confirmDelete() {
-    if (!templateToDelete || !onDeleteTemplate || busyRef.current) return;
+    const dialog = deleteDialog;
+    if (!templateToDelete || !dialog || !onDeleteTemplate || busyRef.current) return;
     busyRef.current = true;
     setBusyAction('delete');
     try {
       await onDeleteTemplate(templateToDelete.uuid);
-      setDeleteUuid(null);
+      setDeleteDialog((current) => current === dialog ? { ...dialog, open: false } : current);
     } catch (caught) {
       reportError(caught);
     } finally {
@@ -386,7 +426,7 @@ export function ShaderTemplateLibrary({
   }
 
   return (
-    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="模板库">
+    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="模板库" style={{ '--preview-tier-width': `${declaredSize.cssWidth}px` } as CSSProperties}>
       {busyAction === 'apply' && <p className={styles.empty} role="status">应用中…</p>}
       {actionError && <InlineFeedback className={styles.actionError}>{actionError}</InlineFeedback>}
       {fallbackWarning && (
@@ -395,48 +435,60 @@ export function ShaderTemplateLibrary({
         </Notice>
       )}
       {groups.map((group) => (
-        <section key={group.source} className={styles.group} aria-label={group.title}>
-          <h2 className={styles.groupTitle}>{group.title}</h2>
-          {group.templates.length > 0 ? (
-            <div className={styles.grid} data-slot="shader-template-grid" aria-label={`${group.title}列表`}>
-              {group.templates.map((template) => {
-                const warning = resolveWarning(templateWarning, template);
-                const preview = previews?.get(template);
-                return (
-                  <DropdownMenu key={template.uuid} open={openMenuUuid === template.uuid} onOpenChange={(open) => {
-                    setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
-                  }}>
-                    <DropdownMenuTrigger
-                      render={<Button variant="card" size="stretch" className={styles.card} />}
-                      data-template-uuid={template.uuid}
-                      aria-label={`${template.name} 的菜单`}
-                      disabled={busyAction !== null}
-                      onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
-                      onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
-                    >
-                      <PreviewImage uuid={template.uuid} controller={previews} preview={preview} resolutionScale={resolutionScale} onSize={template.uuid === firstPreviewUuid ? onPreviewSize : undefined} />
-                      <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent aria-label={`${template.name} 操作`}>
-                      <TemplateMenuHeader template={template} />
-                      {warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{warning}</InlineFeedback>}
-                      {preview?.warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{preview.warning}</InlineFeedback>}
-                      <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
-                        应用
-                      </DropdownMenuItem>
-                      {template.source === 'user' && onRenameTemplate && (
-                        <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>重命名</DropdownMenuItem>
-                      )}
-                      {template.source === 'user' && onDeleteTemplate && (
-                        <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteUuid(template.uuid)}>删除</DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                );
-              })}
-            </div>
-          ) : <p className={styles.empty}>{group.source === 'user' ? '尚未保存模板' : '暂无系统预置'}</p>}
-        </section>
+        <CollapseRoot
+          key={group.source}
+          open={!collapsedGroups.includes(group.source)}
+          onOpenChange={(open) => setGroupExpanded(group.source, open)}
+          render={<section className={styles.group} data-group-id={group.source} aria-label={group.title} />}
+        >
+          <CollapseToggle className={styles.groupToggle}>
+            <ChevronDown size={14} className={styles.groupToggleIcon} aria-hidden="true" />
+            {group.title}
+          </CollapseToggle>
+          {/* The panel stays unmounted while collapsed, so a closed group also
+              releases its previews instead of hiding live content. */}
+          <CollapsePanel>
+            {group.templates.length > 0 ? (
+              <div className={styles.grid} data-slot="shader-template-grid" aria-label={`${group.title}列表`}>
+                {group.templates.map((template) => {
+                  const warning = resolveWarning(templateWarning, template);
+                  const preview = previews?.get(template);
+                  return (
+                    <DropdownMenu key={template.uuid} open={openMenuUuid === template.uuid} onOpenChange={(open) => {
+                      setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
+                    }}>
+                      <DropdownMenuTrigger
+                        render={<Button variant="card" size="stretch" className={styles.card} />}
+                        data-template-uuid={template.uuid}
+                        aria-label={`${template.name} 的菜单`}
+                        disabled={busyAction !== null}
+                        onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
+                        onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
+                      >
+                        <PreviewImage uuid={template.uuid} controller={previews} preview={preview} />
+                        <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent aria-label={`${template.name} 操作`}>
+                        <TemplateMenuHeader template={template} />
+                        {warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{warning}</InlineFeedback>}
+                        {preview?.warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{preview.warning}</InlineFeedback>}
+                        <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
+                          应用
+                        </DropdownMenuItem>
+                        {template.source === 'user' && onRenameTemplate && (
+                          <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>重命名</DropdownMenuItem>
+                        )}
+                        {template.source === 'user' && onDeleteTemplate && (
+                          <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteDialog({ uuid: template.uuid, open: true })}>删除</DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  );
+                })}
+              </div>
+            ) : <p className={styles.empty}>{GROUP_EMPTY_TEXT[group.source]}</p>}
+          </CollapsePanel>
+        </CollapseRoot>
       ))}
 
       {onRenameTemplate && (
@@ -463,8 +515,18 @@ export function ShaderTemplateLibrary({
           }}
         />
       )}
-      <AlertDialog open={Boolean(templateToDelete)} onOpenChange={(open) => { if (!open && busyAction !== 'delete') setDeleteUuid(null); }}>
-        <AlertDialogContent finalFocus={() => deleteUuid ? focusCard(deleteUuid) : libraryRef.current}>
+      <AlertDialog
+        open={Boolean(deleteDialog?.open && templateToDelete)}
+        onOpenChange={(open) => {
+          if (!open && busyAction !== 'delete' && deleteDialog) {
+            setDeleteDialog((current) => current === deleteDialog ? { ...deleteDialog, open: false } : current);
+          }
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) setDeleteDialog((current) => current === deleteDialog ? null : current);
+        }}
+      >
+        <AlertDialogContent finalFocus={() => deleteDialog ? focusCard(deleteDialog.uuid) : libraryRef.current}>
           <AlertDialogHeader>
             <AlertDialogTitle>删除“{templateToDelete?.name}”？</AlertDialogTitle>
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
@@ -479,12 +541,17 @@ export function ShaderTemplateLibrary({
   );
 }
 
+/** The debounce that separates a pause in scrolling from a preference write. */
+const SCROLL_ANCHOR_WRITE_DELAY_MS = 200;
+
 export interface ShaderTemplateLibraryDialogProps extends ShaderTemplateLibraryProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   finalFocus?: DialogFinalFocus;
   /** Enables an independent preview session using the App's existing WASM asset. */
   wasmUrl?: string;
+  /** Uses the same CSS-to-render-pixel scale as the main Paper canvas. */
+  resolutionScale?: number;
 }
 
 /** A viewport Portal for the App-owned library, including its page-level close affordance. */
@@ -493,21 +560,39 @@ export function ShaderTemplateLibraryDialog({
   onOpenChange,
   wasmUrl,
   finalFocus,
+  resolutionScale = 1,
   ...libraryProps
 }: ShaderTemplateLibraryDialogProps) {
   const [previews, setPreviews] = useState<TemplatePreviewController | undefined>();
   const [, updatePreview] = useState(0);
-  const [previewSize, setPreviewSize] = useState<PreviewSize>();
-  const measurePreview = useCallback((size: PreviewSize) => {
-    // Keep one backing size and Paper for the entire opening, including layout changes.
-    setPreviewSize((previous) => previous ?? size);
+  const [previewTier, setPreviewTier] = useState<PreviewTier>(loadPreviewTier);
+  const [declaredPreview, setDeclaredPreview] = useState<DeclaredPreviewSize | null>(null);
+  // The scrolling body mounts one commit after the dialog opens (the popup needs
+  // a frame to enter), so the element is tracked as state rather than read from
+  // a ref once.
+  const [bodyElement, setBodyElement] = useState<HTMLDivElement | null>(null);
+  const latestAnchor = useRef<TemplateLibraryScrollAnchor | null>(null);
+
+  // Render size comes from the tier declaration and the App's resolution scale.
+  // Nothing measures a card, so the session can start before any card exists.
+  const previewSize = useMemo<PreviewSize | undefined>(() => declaredPreview === null ? undefined : {
+    cssWidth: declaredPreview.cssWidth,
+    cssHeight: declaredPreview.cssHeight,
+    width: Math.max(1, Math.round(declaredPreview.cssWidth * resolutionScale)),
+    height: Math.max(1, Math.round(declaredPreview.cssHeight * resolutionScale)),
+  }, [declaredPreview, resolutionScale]);
+
+  const handleDeclaredPreviewSize = useCallback((size: DeclaredPreviewSize) => {
+    setDeclaredPreview((previous) => previous && previous.cssWidth === size.cssWidth
+      && previous.cssHeight === size.cssHeight ? previous : size);
   }, []);
+
   useLayoutEffect(() => {
     if (!open || !wasmUrl || !previewSize) {
       setPreviews(undefined);
-      if (!open) setPreviewSize(undefined);
       return;
     }
+    // A tier change is a new render size, so the session is rebuilt rather than resized.
     let active = true;
     const session = new TemplatePreviewController(previewPaperFactory(wasmUrl), previewSize, () => {
       if (active) updatePreview((value) => value + 1);
@@ -516,17 +601,84 @@ export function ShaderTemplateLibraryDialog({
     return () => { active = false; session.dispose(); };
   }, [open, wasmUrl, previewSize]);
   useLayoutEffect(() => { previews?.sync(libraryProps.templates); }, [previews, libraryProps.templates]);
+
+  const saveLatestAnchor = useCallback(() => {
+    if (latestAnchor.current) saveScrollAnchor(latestAnchor.current);
+  }, []);
+
+  // Restore before the first paint. The library already applied the remembered
+  // collapse state in its first render, so the position is restored into the
+  // layout the user left, not into a temporary fully expanded one.
+  useLayoutEffect(() => {
+    if (!open || !bodyElement) return;
+    const anchor = loadScrollAnchor();
+    latestAnchor.current = anchor;
+    applyScrollAnchor(bodyElement, anchor);
+  }, [bodyElement, open]);
+
+  useEffect(() => {
+    if (!open || !bodyElement) return;
+    const body = bodyElement;
+    let frame: number | null = null;
+    let timer: number | null = null;
+    const capture = () => {
+      latestAnchor.current = readScrollAnchor(body) ?? latestAnchor.current;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { timer = null; saveLatestAnchor(); }, SCROLL_ANCHOR_WRITE_DELAY_MS);
+    };
+    const onScroll = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => { frame = null; capture(); });
+    };
+    body.addEventListener('scroll', onScroll, { passive: true });
+    // Collapsing a group or switching tiers reflows the content under a fixed
+    // scroll offset, so the anchor is re-recorded after that reflow too.
+    const observer = new ResizeObserver(capture);
+    const content = body.firstElementChild;
+    if (content) observer.observe(content);
+    return () => {
+      body.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (timer !== null) window.clearTimeout(timer);
+      // Closing writes the position the user left at, without waiting for the debounce.
+      if (body.isConnected) latestAnchor.current = readScrollAnchor(body) ?? latestAnchor.current;
+      saveLatestAnchor();
+    };
+  }, [bodyElement, open, saveLatestAnchor]);
+
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent finalFocus={finalFocus} className={styles.libraryModal} aria-label="模板库">
         <DialogHeader className={styles.libraryHeader}>
           <DialogTitle>模板库</DialogTitle>
-          <DialogClose aria-label="关闭模板库">
-            <X size={18} aria-hidden="true" />
-          </DialogClose>
+          <div className={styles.libraryHeaderActions}>
+            <SelectionGroup
+              className={styles.tierGroup}
+              aria-label="预览大小"
+              value={previewTier}
+              onValueChange={(value) => {
+                if (!isPreviewTier(value)) return false;
+                setPreviewTier(value);
+                savePreviewTier(value);
+              }}
+            >
+              <SelectionGroupItem className={styles.tierOption} value="small" aria-label="小">小</SelectionGroupItem>
+              <SelectionGroupItem className={styles.tierOption} value="medium" aria-label="中">中</SelectionGroupItem>
+              <SelectionGroupItem className={styles.tierOption} value="large" aria-label="大">大</SelectionGroupItem>
+            </SelectionGroup>
+            <DialogClose aria-label="关闭模板库">
+              <X size={18} aria-hidden="true" />
+            </DialogClose>
+          </div>
         </DialogHeader>
-        <DialogBody className={styles.libraryBody}>
-          <ShaderTemplateLibrary {...libraryProps} previews={previews} onPreviewSize={open ? measurePreview : undefined} />
+        <DialogBody ref={setBodyElement} className={styles.libraryBody}>
+          <ShaderTemplateLibrary
+            {...libraryProps}
+            previewTier={previewTier}
+            previews={previews}
+            onDeclaredPreviewSize={open ? handleDeclaredPreviewSize : undefined}
+          />
         </DialogBody>
       </DialogContent>
     </DialogRoot>

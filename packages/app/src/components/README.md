@@ -37,6 +37,7 @@
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
 | `selection-group/SelectionGroup`、`SelectionGroupItem` | 受控互斥选择组，统一 radio 语义、单一 Tab 入口、方向键导航与选中滑块；选项复用 Button |
+| `collapse/Collapse` | 分区折叠：`CollapseRoot`、`CollapseToggle`、`CollapsePanel`。原语负责展开语义与面板生命周期，公共层统一折叠标题外观；标题内容、箭头方向与面板是否保留挂载由调用方决定 |
 | `switch/Switch` | 受控布尔输入，保持原生 checkbox change 接口 |
 | `slider/Slider` | 基于 Base UI 的受控滑块、当前值与离散刻度；公共层统一轨道、滑块及刻度几何 |
 | `feedback/Feedback` | 局部反馈、区域提示、状态及阻断反馈；不创建通知队列 |
@@ -75,6 +76,10 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 Button 的 `variant` 与 `size` 使用独立样式类：尺寸不附带其他变体的背景、文字或交互样式。禁用按钮不响应 hover 背景变化或按下位移。公共焦点轮廓使用独立的 `--control-focus`，当前值为 `#6f7fc7`，与当前主要浅色背景的对比度不低于 3:1；修改主题时需重新检查与实际相邻背景的对比度。
 
 Button 的 `neutral` 变体用于 Rail、历史等中性底色动作；`card` 变体用于带预览内容的菜单卡片，Hover 只突出边框和外圈，不给内容染色。两者共用 Button 的禁用、按下和键盘焦点行为；业务通过 Trigger 的 `render` 组合，保留菜单或 Popover 的语义。普通 Button 的底色及业务选中态通过 `--button-bg` 交给公共组件绘制，列表透明底色也通过这个变量接入，不能直接覆盖背景而掩盖按下反馈。SelectionGroup 的选中背景由公共滑块绘制，业务通过下述滑块变量指定外观；选项按钮继续负责 Hover、按下和焦点反馈。
+
+`Collapse` 是分区折叠的唯一公共入口，图层侧栏分区与模板库分组共用它。`CollapseToggle` 默认渲染使用 Button 的 `disclosure` 变体的标题按钮：展开与收起都不带底色，只在精确悬停输入下由按钮自身画出整行静默底色，状态由 `aria-expanded` 与箭头方向表达；展开态若再叠一层选中底色，会被读成「被选中」而不是「已打开」。调用方可以把标题换成自己的行内按钮（图层侧栏用 ListItemRow 的行主操作，行负责连续底色），此时公共层不附加默认标题样式。`CollapsePanel` 沿用原语默认的不挂载策略，收起即卸载内容，适合需要随内容释放资源的场景；需要保留内容以做高度过渡时由调用方显式要求保留挂载并标记 `inert`、`aria-hidden`。面板被卸载时 `aria-controls` 不出现，因为它没有可指向的目标。
+
+SelectionGroup 的托盘底色、选中指示器的填充/边框/阴影与内边距默认值由公共层提供，业务只声明尺寸、布局和真正属于该场景的差异（例如图层快速选择条的纵向排列与当前层标记竖条）；组内未选中项在精确悬停输入下使用与托盘同色系的强调底色，选中项由指示器绘制、不再响应悬停。新增消费者不应各自重写这套外观。
 
 SelectionGroup 使用外部 `value` 作为唯一选中来源，`SelectionGroupItem` 通过字符串 `value` 标识选项。点击已选项不重复提交；点击和 Enter / Space 沿用 Button 的提交与按压反馈。整组只有选中且可交互的选项进入 Tab 顺序；选中值不在可交互选项中时，首个可交互选项作为入口，不自动改变选中值。方向键循环选择，Home / End 选择首尾，跳过禁用选项；`onValueChange` 返回 `false` 时保留键盘焦点及选中状态。外部选中或选项位置变化时揭示当前入口，只在焦点已位于组内时跟随移动焦点。横纵方向通过 `orientation` 声明，布局、尺寸及选中外观由业务提供。Layer Rail 与 Toolbar 共用该契约，图层有效性、激活失败和工具交互锁仍由业务处理。Rail 的图层禁用是业务状态，不等于选项控件禁用；已禁用的可绘制图层仍可选择。
 

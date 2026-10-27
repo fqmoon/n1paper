@@ -191,7 +191,78 @@ test('manager rejects persisted records conflicting with any supplied system UUI
     });
     const manager = new ShaderTemplateManager({ systemTemplates: [customSystem], userStore: store });
 
-    await expect(manager.initialize()).rejects.toThrow(/conflicts with system uuid/);
+    await expect(manager.initialize()).rejects.toThrow(/conflicts with a read-only uuid/);
     expect(manager.listTemplates()).toEqual([{ ...customSystem, source: 'system' }]);
     expect(store.listTemplateRecords()).toEqual([]);
+});
+
+test('merges experimental templates between systems and users as read-only entries', async () => {
+    const experimental: ShaderTemplate = {
+        ...systemTemplate,
+        uuid: '00000000-0000-4000-8000-000000000098',
+        name: 'Experimental',
+    };
+    const store = new UserShaderTemplateStore({
+        persistence: persistence([record('00000000-0000-4000-8000-000000000010', 'User', 100)]),
+    });
+    const manager = new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        experimentalTemplates: [experimental],
+        userStore: store,
+    });
+
+    await expect(manager.initialize()).resolves.toEqual([
+        { ...systemTemplate, source: 'system' },
+        { ...experimental, source: 'experimental' },
+        {
+            uuid: '00000000-0000-4000-8000-000000000010',
+            name: 'User',
+            shaderSource: 'User source',
+            shaderApiVersion: 3,
+            source: 'user',
+        },
+    ]);
+    expect(manager.listUserTemplates().map((template) => template.uuid))
+        .toEqual(['00000000-0000-4000-8000-000000000010']);
+});
+
+test('experimental templates share system protection and UUID reservation', async () => {
+    const experimental: ShaderTemplate = {
+        ...systemTemplate,
+        uuid: '00000000-0000-4000-8000-000000000098',
+        name: 'Experimental',
+    };
+    const store = new UserShaderTemplateStore({ persistence: persistence() });
+    const manager = new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        experimentalTemplates: [experimental],
+        userStore: store,
+        createUuid: () => experimental.uuid,
+    });
+    await manager.initialize();
+
+    await Promise.all([
+        expect(manager.renameTemplate(experimental.uuid, 'Changed')).rejects.toBeInstanceOf(ShaderTemplateReadOnlyError),
+        expect(manager.updateTemplate(experimental.uuid, { name: 'Changed' })).rejects.toBeInstanceOf(ShaderTemplateReadOnlyError),
+        expect(manager.overwriteTemplate({ ...experimental, name: 'Changed' })).rejects.toBeInstanceOf(ShaderTemplateReadOnlyError),
+        expect(manager.deleteTemplate(experimental.uuid)).rejects.toBeInstanceOf(ShaderTemplateReadOnlyError),
+        expect(manager.createTemplate({ name: 'Conflict', shaderSource: 'source', shaderApiVersion: 3 }))
+            .rejects.toThrow(/already exists/),
+    ]);
+
+    const conflictingStore = new UserShaderTemplateStore({
+        persistence: persistence([record(experimental.uuid, 'Conflicting user', 100)]),
+    });
+    const conflictingManager = new ShaderTemplateManager({
+        experimentalTemplates: [experimental],
+        userStore: conflictingStore,
+    });
+    await expect(conflictingManager.initialize()).rejects.toThrow(/conflicts with a read-only uuid/);
+});
+
+test('rejects a uuid shared by the system and experimental catalogues', () => {
+    expect(() => new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        experimentalTemplates: [systemTemplate],
+    })).toThrow(/Duplicate experimental shader template uuid/);
 });

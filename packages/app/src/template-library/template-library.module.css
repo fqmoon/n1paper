@@ -19,6 +19,33 @@
   padding: 0.75rem 0.9rem;
   border-bottom: 1px solid var(--surface-border);
 }
+
+/* The tier control shares the title row with the close affordance; both stay
+   below the close button's height so the header never grows because of it. */
+.libraryHeaderActions { display: flex; flex: none; align-items: center; gap: 0.5rem; }
+
+/* Tray, selected fill and hover come from SelectionGroup; only the compact
+   option geometry below belongs to the library. */
+.tierGroup { flex: none; }
+
+.tierOption {
+  display: flex;
+  /* 36×28: the tallest option that still fits the header row, which is sized by
+     the 32px close button once the group's own padding is added. */
+  width: 2.25rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tierOption[aria-checked='true'] { color: var(--text-primary); font-weight: 600; }
+
 .libraryBody { min-height: 0; overflow: auto; padding: 0.9rem; }
 
 .root {
@@ -27,23 +54,57 @@
   min-width: 0;
   min-height: 0;
   color: var(--text-primary);
+  /* The tier's declared preview width in CSS px; the view maps the tier here. */
+  --preview-tier-width: 168px;
+  /* Card chrome around the preview box: horizontal padding + border. */
+  --card-inline-chrome: calc(0.6rem * 2 + 2px);
+  /* Cards are not a second size decision: they are the preview plus its chrome. */
+  --card-width: calc(var(--preview-tier-width) + var(--card-inline-chrome));
 }
 
 .group + .group { margin-top: 1.25rem; }
-.groupTitle { margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.8rem; font-weight: 550; }
+
+/* The heading is the collapse control, so it is one full-width hit area.
+   Expanded-state appearance comes from the shared ghost variant, which already
+   paints it for disclosure headings; this rule only supplies the geometry and
+   the secondary heading type. */
+.groupToggle {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  margin: 0 0 0.5rem;
+  padding: 0 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 550;
+  text-align: left;
+}
+
+.groupToggleIcon { transition: transform var(--motion-fast) ease; }
+.groupToggle[aria-expanded='false'] .groupToggleIcon { transform: rotate(-90deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .groupToggleIcon { transition: none; }
+}
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 10rem);
+  /* Capping the track at the container keeps a narrow body from producing a
+     horizontally scrolling grid at any tier. */
+  grid-template-columns: repeat(auto-fill, min(var(--card-width), 100%));
   gap: 0.75rem;
   justify-content: start;
-  overflow: auto;
 }
 
 .grid .card {
   display: flex;
-  width: 10rem;
-  height: 8rem;
+  /* The declared width is capped so a narrow body compresses the preview
+     instead of letting the card leave the container. */
+  width: var(--card-width);
+  max-width: 100%;
   box-sizing: border-box;
   flex-direction: column;
   align-items: stretch;
@@ -58,9 +119,10 @@
 .preview {
   position: relative;
   display: block;
-  flex: 1;
-  min-height: 0;
+  flex: none;
   width: 100%;
+  /* Fixed 4:3: the tier declares the width, the ratio declares the height. */
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--surface-border) 35%, transparent);

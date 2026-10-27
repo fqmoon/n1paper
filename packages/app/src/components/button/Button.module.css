@@ -34,6 +34,11 @@
 .outline { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: inherit; }
 .neutral { border-color: var(--surface-border); --button-bg: var(--control-neutral-bg); color: var(--text-primary); }
 .card { border-color: var(--surface-border); --button-bg: var(--surface-bg); color: var(--text-primary); }
+/* A disclosure heading: the whole row is the hit area, so the control stays
+   transparent when expanded and only answers pointer hover. The arrow and the
+   revealed content carry the state; a selected-looking background would read as
+   a pressed or chosen value instead of an open section. */
+.disclosure { --button-bg: transparent; color: inherit; }
 /* Keep the hit area transparent; feedback is painted on the indicator slot.
    The slot also carries an opt-in transform motion so business geometry can
    displace it without the shared press feedback swallowing that transition. */
@@ -78,7 +83,8 @@
   .default:hover:not(:disabled) { --button-bg: var(--control-bg-hover); }
   .ghost:hover:not(:disabled),
   .outline:hover:not(:disabled),
-  .action:hover:not(:disabled) { --button-bg: var(--control-quiet-bg); }
+  .action:hover:not(:disabled),
+  .disclosure:hover:not(:disabled) { --button-bg: var(--control-quiet-bg); }
   .destructive:hover:not(:disabled) { --button-bg: var(--danger-bg-hover); }
   .indicator:hover:not(:disabled) > :global([data-slot='button-indicator']) {
     background-color: color-mix(in srgb, var(--button-bg) 70%, var(--control-focus));

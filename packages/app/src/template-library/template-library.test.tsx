@@ -12,6 +12,12 @@ import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
 import type { TemplatePreviewController } from './preview-controller';
+import {
+  COLLAPSED_GROUPS_STORAGE_KEY,
+  PREVIEW_TIER_STORAGE_KEY,
+  SCROLL_ANCHOR_STORAGE_KEY,
+} from './library-preferences';
+import { PREVIEW_TIERS, PREVIEW_TIER_SIZES } from './preview-tiers';
 
 import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
@@ -30,7 +36,22 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  // Template-library view preferences persist per App; keep cases isolated.
+  window.localStorage.removeItem(COLLAPSED_GROUPS_STORAGE_KEY);
+  window.localStorage.removeItem(SCROLL_ANCHOR_STORAGE_KEY);
+  window.localStorage.removeItem(PREVIEW_TIER_STORAGE_KEY);
 });
+
+function groupToggleLabels() {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-group-id] > [aria-expanded]'), (toggle) => toggle.textContent);
+}
+
+function groupToggle(label: string) {
+  const toggle = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-group-id] > [aria-expanded]'))
+    .find((candidate) => candidate.textContent === label);
+  if (!toggle) throw new Error(`No group named ${label}`);
+  return toggle;
+}
 
 function renderLibrary(overrides: Partial<React.ComponentProps<typeof ShaderTemplateLibrary>> = {}) {
   const container = document.createElement('div');
@@ -103,7 +124,8 @@ test('renders the library page through a viewport Portal', () => {
   expect(container.querySelector('[data-slot="shader-template-library"]')).toBeNull();
   expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).not.toBeNull();
   expect(document.querySelector('[data-slot="shader-template-library"]')).not.toBeNull();
-  expect(Array.from(document.querySelectorAll('h1, h2')).map((heading) => heading.textContent)).toEqual(['模板库', '我的模板', '系统预置']);
+  expect(Array.from(document.querySelectorAll('h1, h2')).map((heading) => heading.textContent)).toEqual(['模板库']);
+  expect(groupToggleLabels()).toEqual(['我的模板', '系统预置']);
 });
 
 test('keeps nested delete confirmation above the library and physically interactive', async () => {
@@ -465,7 +487,7 @@ for (const closeAction of ['escape', 'outside']) {
     act(() => {
       if (closeAction === 'escape') document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       else {
-        const outside = container.querySelector('h2')!;
+        const outside = container.querySelector<HTMLElement>('[data-slot="shader-template-library"]')!;
         outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0 }));
         outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
         outside.click();
@@ -622,6 +644,7 @@ test('fits long-name cards, card menus, and the template name dialog at 360px', 
     const libraryHeader = library.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
     const closeLibrary = library.querySelector<HTMLButtonElement>('[aria-label="关闭模板库"]')!;
     const libraryRoot = library.querySelector<HTMLElement>('[data-slot="shader-template-library"]')!;
+    const tierGroup = library.querySelector<HTMLElement>('[role="radiogroup"][aria-label="预览大小"]')!;
     const libraryBody = libraryRoot.parentElement as HTMLElement;
     const grid = library.querySelector<HTMLElement>('[data-slot="shader-template-grid"]')!;
     const longCard = library.querySelector<HTMLButtonElement>('[data-template-uuid="long-user-template"]')!;
@@ -636,6 +659,11 @@ test('fits long-name cards, card menus, and the template name dialog at 360px', 
     expectContained(grid, libraryBody);
     expectContained(longCard, grid);
     expectContained(cardName, longCard);
+    // The tier control shares the title row and stays within the close button's height.
+    expectContained(tierGroup, libraryHeader);
+    expect(tierGroup.getBoundingClientRect().height)
+      .toBeLessThanOrEqual(closeLibrary.getBoundingClientRect().height + 1);
+    expect(tierGroup.querySelectorAll('[role="radio"]')).toHaveLength(3);
     expect(getComputedStyle(cardName).textOverflow).toBe('ellipsis');
     expect(cardName.scrollWidth).toBeGreaterThan(cardName.clientWidth);
     expectCenterHit(longCard);
@@ -822,40 +850,35 @@ test.for([1, 1.5, 2])('真实预览 Shader 尺寸探针：%s 倍时 CSS 与渲�
   expect(paper.canvas.parentElement?.style.height).toBe(`${cssHeight}px`);
 });
 
-test('预览尺寸跟随实际布局与宿主设置倍率，bitmap 的尺寸不影响卡片布局', async () => {
-  vi.stubGlobal('devicePixelRatio', 2);
-  const onPreviewSize = vi.fn();
-  let resolutionScale = 1;
-  renderLibrary({ onPreviewSize, resolutionScale });
+test('预览尺寸来自档位声明，不随布局测量、字号或 bitmap 尺寸变化', async () => {
+  const onDeclaredPreviewSize = vi.fn();
+  renderLibrary({ onDeclaredPreviewSize, previewTier: 'medium' });
+  expect(onDeclaredPreviewSize).toHaveBeenLastCalledWith(PREVIEW_TIER_SIZES.medium);
   const area = document.querySelector<HTMLCanvasElement>('[data-template-uuid="user-1"] canvas')!.parentElement!;
-  const expectedSize = () => {
-    const cssWidth = area.clientWidth;
-    const cssHeight = area.clientHeight;
-    return {
-      cssWidth,
-      cssHeight,
-      width: Math.max(1, Math.round(cssWidth * resolutionScale)),
-      height: Math.max(1, Math.round(cssHeight * resolutionScale)),
-    };
-  };
-  expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
+  expect(area.clientWidth).toBe(PREVIEW_TIER_SIZES.medium.cssWidth);
+  expect(area.clientHeight).toBe(PREVIEW_TIER_SIZES.medium.cssHeight);
+  // The bitmap carries its own backing size and must not feed back into layout.
   const original = area.getBoundingClientRect();
   const canvas = area.querySelector('canvas')!;
   canvas.width = 1000;
   canvas.height = 1000;
   expect(area.getBoundingClientRect().width).toBe(original.width);
   expect(area.getBoundingClientRect().height).toBe(original.height);
-  resolutionScale = 1.5;
-  act(() => root!.render(<OverlayStackProvider><ShaderTemplateLibrary templates={templates} onApply={() => {}} onPreviewSize={onPreviewSize} resolutionScale={resolutionScale} /></OverlayStackProvider>));
-  expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
+  // Font size changes the card chrome around the preview box, not the box the
+  // renderer is built from.
   const previousFontSize = document.documentElement.style.fontSize;
   try {
     document.documentElement.style.fontSize = '20px';
     await vi.waitFor(() => {
-      expect(area.getBoundingClientRect().width).toBeGreaterThan(original.width);
-      expect(onPreviewSize).toHaveBeenLastCalledWith(expectedSize());
+      expect(area.getBoundingClientRect().width).toBe(original.width);
+      expect(onDeclaredPreviewSize).toHaveBeenLastCalledWith(PREVIEW_TIER_SIZES.medium);
     });
   } finally { document.documentElement.style.fontSize = previousFontSize; }
+  // A tier change is what declares a new size, and therefore rebuilds the session.
+  act(() => root!.render(<OverlayStackProvider><ShaderTemplateLibrary templates={templates} onApply={() => {}} previewTier="small" onDeclaredPreviewSize={onDeclaredPreviewSize} /></OverlayStackProvider>));
+  expect(onDeclaredPreviewSize).toHaveBeenLastCalledWith(PREVIEW_TIER_SIZES.small);
+  expect(area.clientWidth).toBe(PREVIEW_TIER_SIZES.small.cssWidth);
+  expect(area.clientHeight).toBe(PREVIEW_TIER_SIZES.small.cssHeight);
 });
 
 test('真实 WebGPU Hover 播放与暂停：菜单可用、时间续播、单 canvas/context，无逐帧 readback', async () => {
@@ -928,11 +951,13 @@ n1_animation_continuous bool true
   const backingSize = [paper.canvas.width, paper.canvas.height];
   const previousFontSize = document.documentElement.style.fontSize;
   try {
-    const width = area.getBoundingClientRect().width;
+    const cardWidth = card.getBoundingClientRect().width;
     document.documentElement.style.fontSize = '20px';
-    await vi.waitFor(() => expect(area.getBoundingClientRect().width).toBeGreaterThan(width));
-    // Allow the observer to deliver the new layout size.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    // A larger font grows the card chrome around the preview box. The box is
+    // declared by the tier, so the render target and the session stay put.
+    await vi.waitFor(() => expect(card.getBoundingClientRect().width).toBeGreaterThan(cardWidth));
+    expect(area.getBoundingClientRect().width).toBe(PREVIEW_TIER_SIZES.medium.cssWidth);
+    expect(area.getBoundingClientRect().height).toBe(PREVIEW_TIER_SIZES.medium.cssHeight);
     expect(create).toHaveBeenCalledOnce();
     expect([paper.canvas.width, paper.canvas.height]).toEqual(backingSize);
     expect(paper.canvas.parentElement).toBe(area);
@@ -965,4 +990,232 @@ test('输入能力：模板卡片 Hover 只突出外圈，触摸打开菜单且�
   await tap(card);
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
   if (!hasMouseHover()) expect(feedbackColors(card)).toEqual(before);
+});
+
+/** The declared card chrome from ADR 0011: padding and border horizontally, plus gap and the name line vertically. */
+const CARD_INLINE_CHROME = 21.2;
+const CARD_BLOCK_CHROME = 45.2;
+
+function manySystemTemplates(count: number): ShaderTemplate[] {
+  return Array.from({ length: count }, (_, index) => ({
+    uuid: `system-${index + 1}`,
+    name: `模板 ${index + 1}`,
+    shaderSource: 'system source',
+    shaderApiVersion: 3,
+    source: 'system' as const,
+  }));
+}
+
+const experimentalTemplate: ShaderTemplate = {
+  uuid: 'exp-1',
+  name: '实验模板',
+  shaderSource: 'experimental source',
+  shaderApiVersion: 3,
+  source: 'experimental',
+};
+
+function remountLibrary(overrides: Partial<React.ComponentProps<typeof ShaderTemplateLibrary>> = {}) {
+  act(() => root?.unmount());
+  root = undefined;
+  document.body.replaceChildren();
+  return renderLibrary(overrides);
+}
+
+function expectNoHorizontalOverflow(element: HTMLElement, container: HTMLElement) {
+  const articleRect = element.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  expect(articleRect.left).toBeGreaterThanOrEqual(containerRect.left - 1);
+  expect(articleRect.right).toBeLessThanOrEqual(containerRect.left + container.clientWidth + 1);
+}
+
+for (const tier of PREVIEW_TIERS) {
+  test(`档位 ${tier} 在 360px 视口下按声明尺寸推导卡片与列数`, async () => {
+    await with360pxViewport(async () => {
+      const declared = PREVIEW_TIER_SIZES[tier];
+      window.localStorage.setItem(PREVIEW_TIER_STORAGE_KEY, tier);
+      const container = document.createElement('div');
+      document.body.append(container);
+      act(() => {
+        root = createRoot(container);
+        root.render(
+          <OverlayStackProvider>
+            <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={manySystemTemplates(3)} onApply={vi.fn()} />
+          </OverlayStackProvider>,
+        );
+      });
+
+      const body = document.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
+      const grid = document.querySelector<HTMLElement>('[data-slot="shader-template-grid"]')!;
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-template-uuid]'));
+      expect(cards).toHaveLength(3);
+
+      for (const card of cards) {
+        const preview = card.querySelector('canvas')!.parentElement!;
+        expect(preview.getBoundingClientRect().width).toBeCloseTo(declared.cssWidth, 1);
+        expect(preview.getBoundingClientRect().height).toBeCloseTo(declared.cssHeight, 1);
+        // The card is the preview plus its chrome, never an independent size.
+        expect(card.getBoundingClientRect().width).toBeCloseTo(declared.cssWidth + CARD_INLINE_CHROME, 1);
+        expect(card.getBoundingClientRect().height).toBeCloseTo(declared.cssHeight + CARD_BLOCK_CHROME, 1);
+        expectNoHorizontalOverflow(card, body);
+      }
+      expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth + 1);
+
+      const firstTop = cards[0].getBoundingClientRect().top;
+      const firstRow = cards.filter((card) => Math.abs(card.getBoundingClientRect().top - firstTop) < 1);
+      expect(firstRow).toHaveLength(tier === 'small' ? 2 : 1);
+    });
+  });
+}
+
+test('没有实验模板时实验组整组不出现，用户组空态文案保持原样', () => {
+  const { container } = renderLibrary({ templates: [templates[0]] });
+
+  expect(container.querySelector('[data-group-id="experimental"]')).toBeNull();
+  expect(container.querySelector('section[aria-label="我的模板"]')?.textContent).toContain('尚未保存模板');
+  expect(container.querySelector('section[aria-label="系统预置"] [data-template-uuid="system-1"]')).not.toBeNull();
+});
+
+test('实验组默认收起，展开状态跨会话记忆', () => {
+  const withExperimental = [...templates, experimentalTemplate];
+  let view = renderLibrary({ templates: withExperimental });
+
+  expect(groupToggle('实验功能').getAttribute('aria-expanded')).toBe('false');
+  expect(view.container.querySelector('[data-template-uuid="exp-1"]')).toBeNull();
+  // Merely opening must not write a preference; only a user collapse does.
+  expect(window.localStorage.getItem(COLLAPSED_GROUPS_STORAGE_KEY)).toBeNull();
+
+  act(() => groupToggle('实验功能').click());
+  expect(groupToggle('实验功能').getAttribute('aria-expanded')).toBe('true');
+  expect(view.container.querySelector('[data-template-uuid="exp-1"]')).not.toBeNull();
+  expect(JSON.parse(window.localStorage.getItem(COLLAPSED_GROUPS_STORAGE_KEY)!)).toEqual([]);
+
+  view = remountLibrary({ templates: withExperimental });
+  expect(groupToggle('实验功能').getAttribute('aria-expanded')).toBe('true');
+  expect(view.container.querySelector('[data-template-uuid="exp-1"]')).not.toBeNull();
+});
+
+test('收起的分组卸载卡片，也不为组内模板挂载预览宿主', () => {
+  const preview = { get: vi.fn(), setHost: vi.fn(), hover: vi.fn(), leave: vi.fn(), setMenuTarget: vi.fn() };
+  const { container } = renderLibrary({
+    templates: [...templates, experimentalTemplate],
+    previews: preview as unknown as TemplatePreviewController,
+  });
+
+  expect(container.querySelector('[data-template-uuid="exp-1"]')).toBeNull();
+  expect(preview.setHost.mock.calls.some(([uuid]) => uuid === 'exp-1')).toBe(false);
+
+  act(() => groupToggle('实验功能').click());
+  expect(preview.setHost.mock.calls.some(([uuid, host]) => uuid === 'exp-1' && host !== null)).toBe(true);
+});
+
+test('用户组收起后卡片不在文档中，重新展开后恢复', () => {
+  const { container } = renderLibrary();
+
+  act(() => groupToggle('我的模板').click());
+  expect(groupToggle('我的模板').getAttribute('aria-expanded')).toBe('false');
+  expect(container.querySelector('[data-template-uuid="user-1"]')).toBeNull();
+  expect(container.querySelector('[data-template-uuid="system-1"]')).not.toBeNull();
+  expect(JSON.parse(window.localStorage.getItem(COLLAPSED_GROUPS_STORAGE_KEY)!)).toEqual(['experimental', 'user']);
+
+  act(() => groupToggle('我的模板').click());
+  expect(container.querySelector('[data-template-uuid="user-1"]')).not.toBeNull();
+});
+
+test('打开时按锚点恢复滚动位置，关闭时立即写回新的锚点', async () => {
+  const many = manySystemTemplates(8);
+  const container = document.createElement('div');
+  document.body.append(container);
+  const render = (open: boolean) => act(() => {
+    root ??= createRoot(container);
+    root.render(
+      <OverlayStackProvider>
+        <ShaderTemplateLibraryDialog open={open} onOpenChange={vi.fn()} templates={many} onApply={vi.fn()} />
+      </OverlayStackProvider>,
+    );
+  });
+
+  window.localStorage.setItem(SCROLL_ANCHOR_STORAGE_KEY, JSON.stringify({ kind: 'group', group: 'system', offset: -60 }));
+  render(true);
+
+  const body = document.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
+  const systemGroup = document.querySelector<HTMLElement>('[data-group-id="system"]')!;
+  expect(body.scrollTop).toBeGreaterThan(0);
+  expect(systemGroup.getBoundingClientRect().top - body.getBoundingClientRect().top).toBeCloseTo(-60, 0);
+
+  // Leaving at the top records a card anchor without waiting for the debounce.
+  body.scrollTop = 0;
+  render(false);
+  const stored = JSON.parse(window.localStorage.getItem(SCROLL_ANCHOR_STORAGE_KEY)!);
+  expect(stored).toMatchObject({ kind: 'card', uuid: 'system-1', group: 'system' });
+
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="模板库"]')).toBeNull());
+  render(true);
+  const reopenedBody = document.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
+  const reopenedCard = document.querySelector<HTMLElement>('[data-template-uuid="system-1"]')!;
+  expect(reopenedCard.getBoundingClientRect().top - reopenedBody.getBoundingClientRect().top).toBeCloseTo(stored.offset, 0);
+});
+
+test('换档按新声明尺寸重建预览会话并记住档位', async () => {
+  // The controller hosts each session's canvas in an offscreen element under
+  // <body>; a disposed session removes its host, so this observes the live
+  // session without depending on how many Papers the SDK created.
+  const livePreviewCanvases = () => Array.from(document.body.querySelectorAll<HTMLCanvasElement>(':scope > div > canvas'))
+    .filter((canvas) => (canvas.parentElement as HTMLElement | null)?.style.left === '-10000px');
+  const { default: wasmUrl } = await import('n1paper/n1paper-core.wasm?url');
+  const container = document.createElement('div');
+  document.body.append(container);
+  act(() => {
+    root = createRoot(container);
+    root.render(
+      <OverlayStackProvider>
+        <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={[templates[0]]} wasmUrl={wasmUrl} resolutionScale={2} onApply={vi.fn()} />
+      </OverlayStackProvider>,
+    );
+  });
+
+  await vi.waitFor(() => {
+    const canvases = livePreviewCanvases();
+    expect(canvases).toHaveLength(1);
+    expect([canvases[0].width, canvases[0].height])
+      .toEqual([PREVIEW_TIER_SIZES.medium.cssWidth * 2, PREVIEW_TIER_SIZES.medium.cssHeight * 2]);
+  });
+
+  act(() => document.querySelector<HTMLElement>('[role="radio"][aria-label="大"]')!.click());
+  // The old session is released rather than resized, and the new one is built
+  // from the newly declared size.
+  await vi.waitFor(() => {
+    const canvases = livePreviewCanvases();
+    expect(canvases).toHaveLength(1);
+    expect([canvases[0].width, canvases[0].height])
+      .toEqual([PREVIEW_TIER_SIZES.large.cssWidth * 2, PREVIEW_TIER_SIZES.large.cssHeight * 2]);
+  });
+  expect(window.localStorage.getItem(PREVIEW_TIER_STORAGE_KEY)).toBe('large');
+
+  act(() => { document.querySelector<HTMLElement>('[role="radio"][aria-label="小"]')!.click(); });
+  expect(document.querySelector('[role="radio"][aria-label="小"]')!.getAttribute('aria-checked')).toBe('true');
+  await vi.waitFor(() => {
+    const canvases = livePreviewCanvases();
+    expect(canvases).toHaveLength(1);
+    expect(canvases[0].width).toBe(PREVIEW_TIER_SIZES.small.cssWidth * 2);
+  });
+});
+
+test('档位选项在精确悬停输入下有反馈，与工具栏切换项一致', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  act(() => {
+    root = createRoot(container);
+    root.render(
+      <OverlayStackProvider>
+        <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={templates} onApply={vi.fn()} />
+      </OverlayStackProvider>,
+    );
+  });
+
+  const option = document.querySelector<HTMLElement>('[role="radio"][aria-label="大"]')!;
+  const before = feedbackColors(option);
+  await expectInputHover(option);
+  // The shared selection item answers fine-pointer hover with its own background;
+  // a selected item keeps its indicator-drawn background and does not change.
+  expect(feedbackColors(option)[0]).not.toBe(before[0]);
 });

@@ -10,13 +10,13 @@ import {
     type ShaderTemplateRecord,
     type ShaderTemplateUpdate,
 } from './shader-template';
-import { SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
+import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 import {
     UserShaderTemplateStore,
     type UserShaderTemplateStoreOptions,
 } from './user-shader-template-store';
 
-export type ShaderTemplateSource = 'system' | 'user';
+export type ShaderTemplateSource = 'system' | 'experimental' | 'user';
 
 /** A complete item in the merged template directory. */
 export interface ShaderTemplateDirectoryItem extends ShaderTemplate {
@@ -25,6 +25,7 @@ export interface ShaderTemplateDirectoryItem extends ShaderTemplate {
 
 export interface ShaderTemplateManagerOptions {
     systemTemplates?: readonly ShaderTemplate[];
+    experimentalTemplates?: readonly ShaderTemplate[];
     userStore?: UserShaderTemplateStore;
     userStoreOptions?: UserShaderTemplateStoreOptions;
     createUuid?: () => string;
@@ -44,29 +45,35 @@ function toDirectoryItem(template: ShaderTemplate, source: ShaderTemplateSource)
 }
 
 /**
- * Owns the runtime directory formed by immutable system templates and the
+ * Owns the runtime directory formed by immutable App-shipped templates and the
  * persisted user-template store. UUID ownership belongs here: the user store
  * only persists records after this manager has selected an available UUID.
+ * Every shipped template, stable or experimental, is read-only.
  */
 export class ShaderTemplateManager {
     readonly #systemTemplates: readonly ShaderTemplate[];
-    readonly #systemUuids: ReadonlySet<string>;
+    readonly #experimentalTemplates: readonly ShaderTemplate[];
+    readonly #readOnlyUuids: ReadonlySet<string>;
     readonly #userStore: UserShaderTemplateStore;
     readonly #createUuid: () => string;
     #userDirectoryAvailable = false;
 
     constructor(options: ShaderTemplateManagerOptions = {}) {
         const systemTemplates = parseShaderTemplateCollection(options.systemTemplates ?? SYSTEM_SHADER_TEMPLATES);
-        const systemUuids = new Set<string>();
-        for (const template of systemTemplates) {
-            if (systemUuids.has(template.uuid)) {
-                throw new Error(`Duplicate system shader template uuid: ${template.uuid}`);
+        const experimentalTemplates = parseShaderTemplateCollection(options.experimentalTemplates ?? EXPERIMENTAL_SHADER_TEMPLATES);
+        const readOnlyUuids = new Set<string>();
+        for (const [origin, templates] of [['system', systemTemplates], ['experimental', experimentalTemplates]] as const) {
+            for (const template of templates) {
+                if (readOnlyUuids.has(template.uuid)) {
+                    throw new Error(`Duplicate ${origin} shader template uuid: ${template.uuid}`);
+                }
+                readOnlyUuids.add(template.uuid);
             }
-            systemUuids.add(template.uuid);
         }
 
         this.#systemTemplates = systemTemplates.map(copyShaderTemplate);
-        this.#systemUuids = systemUuids;
+        this.#experimentalTemplates = experimentalTemplates.map(copyShaderTemplate);
+        this.#readOnlyUuids = readOnlyUuids;
         this.#userStore = options.userStore
             ?? new UserShaderTemplateStore(options.userStoreOptions);
         this.#createUuid = options.createUuid ?? (() => crypto.randomUUID());
@@ -74,11 +81,11 @@ export class ShaderTemplateManager {
 
     async initialize(): Promise<readonly ShaderTemplateDirectoryItem[]> {
         try {
-            await this.#userStore.initialize((records) => this.#assertNoSystemUuidConflicts(records));
+            await this.#userStore.initialize((records) => this.#assertNoReadOnlyUuidConflicts(records));
             this.#userDirectoryAvailable = true;
         } catch (error) {
-            // Before the first successful load only the immutable system
-            // catalogue is available. A later failed refresh preserves the
+            // Before the first successful load only the immutable App-shipped
+            // catalogues are available. A later failed refresh preserves the
             // prior valid user directory held by the user store.
             throw error;
         }
@@ -87,13 +94,14 @@ export class ShaderTemplateManager {
 
     listTemplates(): ShaderTemplateDirectoryItem[] {
         const systems = this.#systemTemplates.map((template) => toDirectoryItem(template, 'system'));
-        if (!this.#userDirectoryAvailable) return systems;
+        const experimentals = this.#experimentalTemplates.map((template) => toDirectoryItem(template, 'experimental'));
+        if (!this.#userDirectoryAvailable) return [...systems, ...experimentals];
 
         const users = this.#userStore
             .listTemplateRecords()
             .sort(compareUserRecords)
             .map((record) => toDirectoryItem(record, 'user'));
-        return [...systems, ...users];
+        return [...systems, ...experimentals, ...users];
     }
 
     listUserTemplates(): ShaderTemplateDirectoryItem[] {
@@ -145,22 +153,22 @@ export class ShaderTemplateManager {
     remove(uuid: string): Promise<void> { return this.deleteTemplate(uuid); }
 
     #assertAvailableUuid(uuid: string): void {
-        if (this.#systemUuids.has(uuid)
+        if (this.#readOnlyUuids.has(uuid)
             || this.#userStore.listTemplateRecords().some((record) => record.uuid === uuid)) {
             throw new Error(`Shader template uuid already exists: ${uuid}`);
         }
     }
 
-    #assertNoSystemUuidConflicts(records: readonly ShaderTemplateRecord[]): void {
+    #assertNoReadOnlyUuidConflicts(records: readonly ShaderTemplateRecord[]): void {
         for (const record of records) {
-            if (this.#systemUuids.has(record.uuid)) {
-                throw new Error(`Persisted shader template conflicts with system uuid: ${record.uuid}`);
+            if (this.#readOnlyUuids.has(record.uuid)) {
+                throw new Error(`Persisted shader template conflicts with a read-only uuid: ${record.uuid}`);
             }
         }
     }
 
     #assertMutableUuid(uuid: string): void {
-        if (this.#systemUuids.has(uuid)) throw new ShaderTemplateReadOnlyError(uuid);
+        if (this.#readOnlyUuids.has(uuid)) throw new ShaderTemplateReadOnlyError(uuid);
         this.#assertUserDirectoryAvailable();
     }
 

@@ -7,7 +7,8 @@ export interface ShaderTemplate {
   name: string;
   shaderSource: string;
   shaderApiVersion: number;
-  source: 'system' | 'user';
+  /** Where the record came from. Only 'user' records are editable. */
+  source: 'system' | 'experimental' | 'user';
 }
 
 export type ShaderTemplateWarningInput =

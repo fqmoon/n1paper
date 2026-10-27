@@ -1,10 +1,32 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
 
+/* One grouped control: a shared neutral tray, one indicator for the selected
+   item, and items that only differ by their own geometry. Selected fill, border
+   and shadow belong here so every consumer presents the same choice. */
 .root {
   position: relative;
   isolation: isolate;
   --button-press-offset: 0px;
+  --selection-group-padding: 2px;
+  --selection-indicator-bg: var(--control-selected-bg);
+  --selection-indicator-border: 1px solid var(--surface-border);
+  --selection-indicator-shadow: var(--shadow-control);
+  --selection-indicator-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 2px;
+  padding: var(--selection-group-padding);
+  border-radius: calc(var(--radius-control) + var(--selection-group-padding));
+  background: var(--control-neutral-bg);
+}
+
+/* Items share the group's background, so an unselected item answers pointer
+   hover with the group's own tone rather than the standalone quiet tone. The
+   selected item keeps its indicator fill and does not react. */
+@media (hover: hover) and (pointer: fine) {
+  .root .item:hover:not(:disabled):not([aria-checked='true']) { --button-bg: var(--control-neutral-bg-hover); }
 }
 
 .item { position: relative; z-index: 1; }

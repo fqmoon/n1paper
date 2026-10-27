@@ -32,6 +32,7 @@ const variants: Array<{ variant: ButtonProps['variant']; hoverColor: string }> =
   { variant: 'outline', hoverColor: 'rgb(238, 240, 250)' },
   { variant: 'destructive', hoverColor: 'rgba(198, 50, 54, 0.22)' },
   { variant: 'action', hoverColor: 'rgb(238, 240, 250)' },
+  { variant: 'disclosure', hoverColor: 'rgb(238, 240, 250)' },
 ];
 
 test.each(variants)('$variant buttons show hover feedback only while enabled', async ({ variant, hoverColor }) => {

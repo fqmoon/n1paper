@@ -141,7 +141,8 @@ export function saveShaderEditorOpacity(opacity: number, storage: AppSettingsSto
   }
 }
 
-function getDefaultStorage(): AppSettingsStorage | null {
+/** The browser preference backend; also the default for feature-owned preferences. */
+export function getDefaultStorage(): AppSettingsStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
   } catch {

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Collapsible } from '@base-ui/react/collapsible';
 import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, EyeOff, LibraryBig, Link, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
+import { CollapsePanel, CollapseRoot, CollapseToggle } from '@/components/collapse/Collapse';
 import { InlineFeedback } from '@/components/feedback/Feedback';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
@@ -243,7 +243,7 @@ export function LayerSection({
     }
   };
 
-  return <Collapsible.Root ref={sectionRef} open={!collapsed} onOpenChange={(open) => {
+  return <CollapseRoot ref={sectionRef} open={!collapsed} onOpenChange={(open) => {
     revealOwnerRef.current = null;
     revealOnExpandRef.current = open;
     onToggleCollapsed();
@@ -268,7 +268,7 @@ export function LayerSection({
           {enabled ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
         </Button>}
       >
-        <Collapsible.Trigger
+        <CollapseToggle
           ref={toggleRef}
           render={<ListItemRowButton />}
           className="layer-section-toggle"
@@ -281,9 +281,9 @@ export function LayerSection({
             <span className="layer-section-name-id">{layerLabel}</span>
             {name && <span className="layer-section-name">{` · ${name}`}</span>}
           </ListItemRowLabel>
-        </Collapsible.Trigger>
+        </CollapseToggle>
       </ListItemRow>
-      <Collapsible.Panel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
+      <CollapsePanel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
         <div className="layer-section-body">
           <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
             <Button variant="ghost" size="icon" type="button"
@@ -341,7 +341,7 @@ export function LayerSection({
             {error && <InlineFeedback tone="error" className="layer-section-error">{error}</InlineFeedback>}
           </div>
         </div>
-      </Collapsible.Panel>
+      </CollapsePanel>
     </div>
     <AlertDialog open={confirmationValid} onOpenChange={(next) => { if (!next) setConfirmation(null); }}>
       <AlertDialogContent finalFocus={() => confirmationTriggerRef.current}>
@@ -364,7 +364,7 @@ export function LayerSection({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </Collapsible.Root>;
+  </CollapseRoot>;
 }
 
 export interface LayerSidebarProps {

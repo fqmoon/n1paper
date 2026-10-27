@@ -83,3 +83,4 @@
 - [模板库视图](../../packages/app/src/template-library/template-library.tsx)：档位到 CSS 变量的映射。
 - [预览控制器](../../packages/app/src/template-library/preview-controller.ts)：按声明尺寸构造渲染目标。
 - [App 自适应布局与最低支持宽度](./app-responsive-layout.md)：360 CSS px 支持下限的来源。
+- [模板库的分组、折叠与界面状态](./0012-template-library-view-state.md)：档位默认值、偏好归属与打开期间不重排。
