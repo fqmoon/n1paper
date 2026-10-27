@@ -110,6 +110,15 @@ function centerOf(element: Element) {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
+/** Channels of the slot's own painted color; both the base and the hover tint are opaque. */
+function channelsOf(element: Element) {
+  const value = getComputedStyle(element).backgroundColor;
+  // Chromium keeps color-mix() results as `color(srgb ...)` with 0–1 channels.
+  const scale = value.startsWith('color(') ? 255 : 1;
+  const [r, g, b] = value.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(channel => Math.round(channel * scale));
+  return { r, g, b, sum: r + g + b, spread: Math.max(r, g, b) - Math.min(r, g, b) };
+}
+
 async function moveMouse(point: { x: number; y: number }) {
   await act(async () => {
     await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
@@ -300,6 +309,30 @@ test('鼠标：Hover 沿打开方向拉出、按下继续位移，命中区域�
   await act(async () => { await userEvent.click(ui.anchor()); });
   expect(onAnchor).toHaveBeenCalledOnce();
   expect(button.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('鼠标：Hover 只压暗卡面，不借用细条指示面的焦点色相', async () => {
+  const ui = await mount();
+  const button = ui.toggle();
+  const surface = ui.surface();
+  const idle = channelsOf(surface);
+
+  await moveMouse({ x: 4, y: 4 });
+  await settleFeedback(surface);
+  await moveMouse(centerOf(button));
+  await settleFeedback(surface);
+
+  if (!hasMouseHover()) {
+    // Without precise hover the slot keeps the resting color of the tab.
+    expect(channelsOf(surface)).toEqual(idle);
+    return;
+  }
+  const hovered = channelsOf(surface);
+  // The tab is a whole opaque card next to the neutral Layer Rail. Hover may only
+  // darken it; mixing in the focus color would tint it blue and read as a second,
+  // differently colored surface instead of a highlight.
+  expect(hovered.sum).toBeLessThan(idle.sum);
+  expect(hovered.spread).toBeLessThanOrEqual(4);
 });
 
 test.each(['left', 'top', 'bottom'] as const)('鼠标：点击立即切换并只回归，点击后抑制反向 Hover 直到从 %s 真实移出再进入', async (exitEdge) => {

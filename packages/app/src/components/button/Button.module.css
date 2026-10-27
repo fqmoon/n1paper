@@ -41,8 +41,17 @@
 .disclosure { --button-bg: transparent; color: inherit; }
 /* Keep the hit area transparent; feedback is painted on the indicator slot.
    The slot also carries an opt-in transform motion so business geometry can
-   displace it without the shared press feedback swallowing that transition. */
-.indicator { --button-bg: var(--surface-border); background-color: transparent; color: inherit; }
+   displace it without the shared press feedback swallowing that transition.
+   Hover tints toward the focus color by default, which reads as a highlight on
+   a thin strip; a large opaque slot overrides the variable with a neutral shade
+   so it keeps matching the surrounding neutral controls instead of turning into
+   a second, differently colored surface. */
+.indicator {
+  --button-bg: var(--surface-border);
+  --button-indicator-hover-bg: color-mix(in srgb, var(--button-bg) 70%, var(--control-focus));
+  background-color: transparent;
+  color: inherit;
+}
 .indicator > :global([data-slot='button-indicator']) {
   background-color: var(--button-bg);
   pointer-events: none;
@@ -87,7 +96,7 @@
   .disclosure:hover:not(:disabled) { --button-bg: var(--control-quiet-bg); }
   .destructive:hover:not(:disabled) { --button-bg: var(--danger-bg-hover); }
   .indicator:hover:not(:disabled) > :global([data-slot='button-indicator']) {
-    background-color: color-mix(in srgb, var(--button-bg) 70%, var(--control-focus));
+    background-color: var(--button-indicator-hover-bg);
   }
   .ghost[data-tone='danger']:hover:not(:disabled),
   .action[data-tone='danger']:hover:not(:disabled) { --button-bg: var(--danger-quiet-bg); }

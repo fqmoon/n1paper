@@ -13,6 +13,9 @@
   --tab-press-duration: 80ms;
   --tab-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --button-bg: var(--surface-bg-solid);
+  /* The tab is a large surface hanging next to the neutral Layer Rail, so its
+     hover darkens the surface instead of carrying the focus hue. */
+  --button-indicator-hover-bg: color-mix(in srgb, var(--button-bg) 90%, var(--control-press-shade));
   --button-press-offset: 0px;
   --button-focus-offset: -2px;
   --button-indicator-motion-duration: var(--tab-return-duration);
