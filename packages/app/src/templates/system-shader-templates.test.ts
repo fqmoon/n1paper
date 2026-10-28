@@ -84,13 +84,23 @@ test('experimental templates carry their own declared animation and persistence'
     })).toEqual([
         {
             name: '康奈尔盒路径追踪',
-            description: '用层持久缓冲逐像素累积采样，渐进收敛出康奈尔盒的全局光照。',
+            description: '在纸面下嵌一个康奈尔盒，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。',
             acceptStrokes: false,
             continuous: true,
             persist: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
             randomAccess: false,
         },
     ]);
+});
+
+// The camera is derived from the paper view, so the effect exposes a field of view
+// instead of the old free camera distance: a distance slider would break the
+// paper-anchored projection the template now relies on.
+test('experimental template exposes a field of view instead of a camera distance', () => {
+    const [template] = EXPERIMENTAL_SHADER_TEMPLATES;
+    const names = scanShaderParameters(template.shaderSource).definitions.map(({ name }) => name);
+    expect(names).toContain('n1_param_fov');
+    expect(names).not.toContain('n1_param_distance');
 });
 
 // The Shader API has no module system: brush shaders share the stroke distance

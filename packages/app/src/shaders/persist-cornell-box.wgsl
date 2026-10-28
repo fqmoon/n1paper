@@ -5,21 +5,24 @@
 // 每个像素用画布同尺寸的 vec4f 单元保存当前平均辐射亮度（rgb），每帧采样一条随机路径，
 // 以 1/(frame+1) 的权重并入平均值，收敛后画面不再变化。
 // 路径追踪只读取本像素自己的单元，因此用缺省的原地模式即可，不需要 ping-pong。
-// 累积推进依赖持续动画：暂停后冻结、恢复后从冻结处继续；参数、源码或画布尺寸变化会清空
+// 盒子嵌在纸面下面：纸面就是房间的敞口平面，视点永远停在纸面外侧，只能透过洞口看进房间。
+// 相机挂在视口上：纸面与成像平面平行，洞口的投影因此严格等于纸张映射——平移带着盒子走，
+// 缩放带着盒子变，视点相对洞口的偏移带来视差。视点离纸面的高度只由缩放和视角决定。
+// 洞口以外的像素直接铺灰色，不进入路径追踪，也不读写持久缓冲。
+// 累积推进依赖持续动画：暂停后冻结、恢复后从冻结处继续；参数、源码或视图变化会清空
 // 缓冲并把帧号归零，画面从噪声重新开始收敛。
 // 直接光用光源采样（NEE），只有相机射线直接命中光源时才累加自发光，避免重复计算。
-// 相机距离参数把相机沿视线后移，视野固定，于是房间在画面里变小；房间只接受从内侧命中的墙面，
-// 所以相机退到敞口之外时不会从外侧穿墙看到假的内部面，敞口周围只留极暗背景。
+// 房间只接受从内侧命中的墙面；洞口只放进盒内的射线，所以外表面永远不会露出来。
 
 /* @n1paper meta
-title name="康奈尔盒路径追踪" description="用层持久缓冲逐像素累积采样，渐进收敛出康奈尔盒的全局光照。"
+title name="康奈尔盒路径追踪" description="在纸面下嵌一个康奈尔盒，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_elements vec4f canvas
 n1_param_exposure f32 1.0 min=0.2 max=4.0 label="曝光"
 n1_param_light f32 20.0 min=0.0 max=60.0 label="灯光强度"
 n1_param_bounces i32 4 min=1 max=8 label="反弹次数"
-n1_param_distance f32 1.0 min=0.0 max=3.0 label="相机距离"
+n1_param_fov f32 55 min=20 max=110 label="视角" description="水平视场角，单位为度；数值越小，视点离纸面越远，透视越平缓。"
 */
 
 const N1_PI: f32 = 3.14159265;
@@ -28,26 +31,30 @@ const N1_RAY_EPS: f32 = 1.0e-3;
 // 未命中时的占位距离；与任何真实交点距离都不可混淆，所以直接用 t 判断是否命中。
 const N1_RAY_MISS: f32 = 1.0e9;
 
+// 洞口在纸面上的位置与大小：房间敞口就是这个矩形，盒子因此像是嵌在纸面下面。
+// 模板库预览是 4:3，默认视图（原点 0,0、zoom 1）的可见世界高 0.75（宽 1 除以宽高比），
+// 所以洞口取 0.525 见方（预览高度的七成），中心落在 4:3 的视野中心 (0.5, −0.375)，
+// 预览卡里正好居中。16:9 画布的可见高度只有 0.5625，默认视图下洞口下缘会出画约一成半。
+const N1_BOX_CENTER: vec2f = vec2f(0.5, -0.375);
+const N1_BOX_HALF: f32 = 0.2625;
+// 纸面与房间敞口重合：房间内部在 z < 1 一侧，视点永远停在纸面外侧。
+const N1_PAGE_Z: f32 = 1.0;
+// 洞口以外的像素直接铺灰色，不进入路径追踪，也不读写持久缓冲。
+const N1_OUTSIDE: vec4f = vec4f(0.22, 0.22, 0.22, 1.0);
+// 裁剪边向内缩这么多像素：抖动样本最多偏半个像素的对角线，内缩后所有采样仍落在洞口内，
+// 不会打到盒子外面拿回黑色。多出来的一像素灰色边框和洞口的暗边几乎看不出来。
+const N1_EDGE_INSET_PX: f32 = 1.5;
+
 // 房间内壁范围：x/y/z 都在 [-1, 1]，z = 1 正面敞开。
 const N1_ROOM_HALF: f32 = 1.0;
 // 天花板上的方形灯，位于 y = 1 平面上，居中放置。
 const N1_LIGHT_CENTER: vec2f = vec2f(0.0, 0.0);
 const N1_LIGHT_HALF: vec2f = vec2f(0.32, 0.32);
 
-// 相机退到敞口外后，主射线会从敞口旁边掠过；给一个极暗的中性背景，留白才像布景而不是漏洞。
-const N1_BACKGROUND: vec3f = vec3f(0.015);
-
 const N1_WALL: vec3f = vec3f(0.72);
 const N1_WALL_LEFT: vec3f = vec3f(0.16, 0.55, 0.16);
 const N1_WALL_RIGHT: vec3f = vec3f(0.62, 0.14, 0.12);
 const N1_BOX_WHITE: vec3f = vec3f(0.73);
-
-// 相机在敞口平面上并略微抬高；距离参数把它沿 -z 后移，视野固定，于是房间在画面中变小。
-const N1_CAMERA_HEIGHT: f32 = 0.15;
-const N1_OPENING_Z: f32 = 1.0;
-// 视角以画布宽度为基准：水平半视角固定，垂直方向按宽高比换算，画布变窄时上下看到更多。
-// 1.10 是垂直半视角 0.62 在 16:9 下的水平换算值（0.62 × 16 / 9 ≈ 1.10）。
-const N1_TAN_HALF_WIDTH: f32 = 1.10;
 
 // 两个盒子绕 Y 轴的旋转量预先算成 cos/sin 字面量，避免在 const 中调用内建函数。
 const N1_TALL_COS: f32 = 0.93969262; // cos(20°)
@@ -245,8 +252,7 @@ fn n1_trace(origin: vec3f, direction: vec3f, max_bounces: u32, state: ptr<functi
     for (var bounce = 0u; bounce < max_bounces; bounce++) {
         let hit = n1_intersect_scene(ray_origin, ray_direction);
         if (hit.t >= N1_RAY_MISS) {
-            // 只有主射线的出界算背景；反弹出界按全黑处理，避免把背景当成光源。
-            if (bounce == 0u) { radiance += N1_BACKGROUND; }
+            // 洞口只放进盒内的射线；边界漏网的射线与反弹出洞都按全黑处理。
             break;
         }
         // 只有相机射线直接看到灯面时才算自发光；之后的漫反射反弹交给光源采样，避免重复计一次。
@@ -270,18 +276,40 @@ fn n1_display(radiance: vec3f) -> vec3f {
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let resolution = n1_resolution();
+    let viewer = n1_viewer();
+    let aspect = resolution.x / max(resolution.y, 1.0);
+
+    // 相机挂在视口上：视口中心的世界坐标就是视点的横向位置，
+    // 离纸面的高度只由缩放与视角决定，于是洞口投影严格等于纸张映射。
+    let half_tan = tan(radians(clamp(n1_param_fov(), 20.0, 110.0)) * 0.5);
+    let view_center = vec2f(viewer.x + 0.5 / viewer.zoom, viewer.y - 0.5 / (aspect * viewer.zoom));
+
     let frame = n1_persist_frame();
     // 每帧给像素内位置一点抖动，累积起来相当于对像素做抗锯齿与软阴影采样。
     var state = n1_hash(u32(position.x) * 1973u + u32(position.y) * 9277u + frame * 26699u);
     let jitter = n1_random2(&state);
     let uv = (position.xy + jitter - vec2f(0.5)) / resolution;
     let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let aspect = resolution.x / max(resolution.y, 1.0);
-    let direction = normalize(vec3f(ndc.x * N1_TAN_HALF_WIDTH,
-        ndc.y * N1_TAN_HALF_WIDTH / aspect, -1.0));
+
+    // 裁剪掩码用像素中心算，不跟抖动走：覆盖率逐帧不变，边缘不会闪。
+    let center_uv = position.xy / resolution;
+    let center_ndc = vec2f(center_uv.x * 2.0 - 1.0, 1.0 - center_uv.y * 2.0);
+    let page_center = view_center + vec2f(center_ndc.x, center_ndc.y / aspect) * (0.5 / viewer.zoom);
+    let page_pixel = 1.0 / (resolution.x * viewer.zoom);
+    let inside = (N1_BOX_HALF - N1_EDGE_INSET_PX * page_pixel)
+        - max(abs(page_center.x - N1_BOX_CENTER.x), abs(page_center.y - N1_BOX_CENTER.y));
+    // 只留一像素宽的静态过渡带，洞口边缘不至于硬成锯齿。
+    let coverage = smoothstep(-0.5 * page_pixel, 0.5 * page_pixel, inside);
+    if (!(coverage > 0.0)) { return N1_OUTSIDE; }
+
+    // 房间坐标里洞口半边就是 1，所以视点横向位置是文稿偏移除以洞口半边；
+    // 高度 1/(2 × 半边 × 缩放 × 半视角正切) 正好让纸面平面按纸张比例投影。
+    let eye = vec3f((view_center.x - N1_BOX_CENTER.x) / N1_BOX_HALF,
+        (view_center.y - N1_BOX_CENTER.y) / N1_BOX_HALF,
+        N1_PAGE_Z + 1.0 / (2.0 * N1_BOX_HALF * viewer.zoom * half_tan));
+    let direction = normalize(vec3f(ndc.x * half_tan, ndc.y * half_tan / aspect, -1.0));
 
     let max_bounces = u32(clamp(n1_param_bounces(), 1, 8));
-    let eye = vec3f(0.0, N1_CAMERA_HEIGHT, N1_OPENING_Z + clamp(n1_param_distance(), 0.0, 3.0));
     let radiance_sample = n1_trace(eye, direction, max_bounces, &state);
 
     // 原地模式：只读写本像素自己的单元，保存的是当前平均值而不是累加和。
@@ -289,5 +317,5 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let previous = n1_persist_read(index).rgb;
     let mean = mix(previous, radiance_sample, 1.0 / f32(frame + 1u));
     n1_persist_write(index, vec4f(mean, 1.0));
-    return vec4f(n1_display(mean), 1.0);
+    return mix(N1_OUTSIDE, vec4f(n1_display(mean), 1.0), coverage);
 }
