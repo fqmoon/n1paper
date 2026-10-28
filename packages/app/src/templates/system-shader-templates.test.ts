@@ -61,7 +61,7 @@ test('system template names match the names declared by their own sources', () =
 test('registers the Cornell box path tracer as an immutable experimental template', () => {
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
         .toEqual([
-            { uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, name: '康奈尔盒路径追踪', shaderApiVersion: SHADER_API_VERSION },
+            { uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, name: 'Cornell Box Path Tracer', shaderApiVersion: SHADER_API_VERSION },
         ]);
     expect(Object.isFrozen(EXPERIMENTAL_SHADER_TEMPLATES)).toBe(true);
     expect(EXPERIMENTAL_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
@@ -83,9 +83,9 @@ test('experimental templates carry their own declared animation and persistence'
         };
     })).toEqual([
         {
-            name: '康奈尔盒路径追踪',
-            description: '在纸面下嵌一个康奈尔盒，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。',
-            acceptStrokes: false,
+            name: 'Cornell Box Path Tracer',
+            description: '在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。',
+            acceptStrokes: true,
             continuous: true,
             persist: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
             randomAccess: false,

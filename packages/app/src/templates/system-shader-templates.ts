@@ -49,7 +49,7 @@ export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze(
 export const EXPERIMENTAL_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([
   Object.freeze({
     uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID,
-    name: '康奈尔盒路径追踪',
+    name: 'Cornell Box Path Tracer',
     shaderSource: PERSIST_CORNELL_BOX_SHADER_SOURCE,
     shaderApiVersion: SHADER_API_VERSION,
   }),
