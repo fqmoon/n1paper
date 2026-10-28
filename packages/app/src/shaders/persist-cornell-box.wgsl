@@ -13,6 +13,8 @@
 // 缓冲并把帧号归零，画面从噪声重新开始收敛。
 // 直接光用光源采样（NEE），只有相机射线直接命中光源时才累加自发光，避免重复计算。
 // 房间只接受从内侧命中的墙面；洞口只放进盒内的射线，所以外表面永远不会露出来。
+// 显示时先按最亮通道把亮度压回可显示区间，再按归一化后的比值还原色相，所以亮度压缩
+// 不会改色：高亮处的颜色只会变亮、不会向白漂。
 // 球的位置来自笔画：只认时间线上最后一条可见笔画的最后一个 Point，其余点一律忽略，
 // 所以笔画本身不画出来，纯粹是位置输入；没有可见笔画时球停在房间中心。进行中的笔画
 // 也在笔画缓冲的末尾，因此落笔拖动时球实时跟手。
@@ -22,14 +24,15 @@
 // 命中它的路径直接结束。两盏灯共用同一个「灯光强度」参数，球的颜色由「球体颜色」参数给出。
 // 位置或颜色变化会由 SDK 在参数、内容变更时清空持久缓冲，画面从噪点重新收敛。
 
-// 球体颜色默认取纯蓝：自发光强度高，红绿分量稍微一亮，色调映射之后就会冲淡成白色。
+// 球体颜色只是色相与饱和度：显示时按最亮通道归一化后再压缩亮度，所以取色器里选什么色
+// 就显示什么色，亮度交给「灯光强度」；默认用一个常见的中蓝。
 /* @n1paper meta
 title name="Cornell Box Path Tracer" description="在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
 n1_animation_continuous bool true
 n1_persist_elements vec4f canvas
 n1_param_exposure f32 1.0 min=0.2 max=4.0 label="曝光"
 n1_param_light f32 20.0 min=0.0 max=60.0 label="灯光强度"
-n1_param_ball_color color #0003FFFF control=color_picker label="球体颜色" description="发光球的自发光颜色；亮度与天花板灯共用「灯光强度」，不透明度不参与计算。"
+n1_param_ball_color color #0058FFFF control=color_picker label="球体颜色" description="发光球的颜色，决定它的色相与饱和度；亮度与天花板灯共用「灯光强度」，不透明度不参与计算。"
 n1_param_bounces i32 4 min=1 max=8 label="反弹次数"
 n1_param_fov f32 55 min=20 max=110 label="视角" description="水平视场角，单位为度；数值越小，视点离纸面越远，透视越平缓。"
 */
@@ -398,9 +401,14 @@ fn n1_trace(origin: vec3f, direction: vec3f, center: vec3f, max_bounces: u32,
 
 fn n1_display(radiance: vec3f) -> vec3f {
     let exposed = radiance * n1_param_exposure();
+    // 亮度与色相分开压缩：只拿最亮的通道去走色调曲线得到幅度，逐通道的比值原样保留。
+    // 若逐通道各自压缩再截断，主通道一过顶就把比值抹平，颜色会在浅色区瞬间变白。
+    let peak = max(max(exposed.r, exposed.g), exposed.b);
+    if (!(peak > 0.0)) { return vec3f(0.0); }
     // ACES 近似曲线，把高动态范围压回可显示区间。
-    let mapped = (exposed * (2.51 * exposed + 0.03)) / (exposed * (2.43 * exposed + 0.59) + 0.14);
-    return pow(clamp(mapped, vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.2));
+    let mapped = (peak * (2.51 * peak + 0.03)) / (peak * (2.43 * peak + 0.59) + 0.14);
+    let hue = exposed / peak;
+    return pow(clamp(hue * clamp(mapped, 0.0, 1.0), vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.2));
 }
 
 @fragment

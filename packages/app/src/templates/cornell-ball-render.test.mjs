@@ -161,6 +161,19 @@ test('Cornell box takes the ball colour from the ball colour parameter', async (
     });
 });
 
+test('Cornell box keeps a desaturated ball colour instead of washing it to white', async () => {
+    await withPaper(async (paper) => {
+        const material = paper.layers.items[0].getBrushMaterial();
+        // A pale blue whose channels all exceed the tone curve's knee once the light
+        // strength is applied: only a hue-preserving display keeps it pale blue.
+        material.setParameter('n1_param_ball_color', '#6080C0FF');
+        const [r, g, b] = pixelAt(await capture(paper), pageToScreen(ROOM_CENTRE_PAGE));
+        expect(b, `pale blue ball: ${[r, g, b]}`).toBeGreaterThanOrEqual(230);
+        expect(b - r).toBeGreaterThanOrEqual(40);
+        expect(r).toBeGreaterThan(60);
+    });
+});
+
 test('Cornell box lights the room from the ball', async () => {
     // The plain back wall just right of the ball, outside its core.
     await withPaper(async (paper) => {
