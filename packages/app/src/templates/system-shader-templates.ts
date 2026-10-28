@@ -4,8 +4,9 @@
 import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION } from 'n1paper';
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
+import PERSIST_CORNELL_BOX_SHADER_SOURCE from '../shaders/persist-cornell-box.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID, SYSTEM_SHADER_TEMPLATE_UUID, type ShaderTemplate } from './shader-template';
+import { GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID, SYSTEM_SHADER_TEMPLATE_UUID, type ShaderTemplate } from './shader-template';
 
 /**
  * App-shipped, read-only templates. Keep their UUIDs stable: user data is
@@ -43,8 +44,13 @@ export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze(
 /**
  * App-shipped, read-only templates that are still being evaluated. They are
  * deliberately separate from the stable catalogue so the library can present
- * them apart and collapse them by default. The list is empty until an
- * experimental effect ships; keeping the catalogue declared means the group
- * needs no data-layer change when one does.
+ * them apart and collapse them by default.
  */
-export const EXPERIMENTAL_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([]);
+export const EXPERIMENTAL_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([
+  Object.freeze({
+    uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID,
+    name: '康奈尔盒路径追踪',
+    shaderSource: PERSIST_CORNELL_BOX_SHADER_SOURCE,
+    shaderApiVersion: SHADER_API_VERSION,
+  }),
+]);

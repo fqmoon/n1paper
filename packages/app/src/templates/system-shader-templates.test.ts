@@ -7,8 +7,8 @@ import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION, scanShaderParameters } from 'n
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { DEFAULT_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
-import { SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
+import { DEFAULT_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
+import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
 test('registers the default brush, grid paper, HUD and rainbow as immutable system templates', () => {
     expect(SYSTEM_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
@@ -54,6 +54,43 @@ test('system template names match the names declared by their own sources', () =
     for (const template of SYSTEM_SHADER_TEMPLATES) {
         expect(scanShaderParameters(template.shaderSource).metadata.name, `${template.name} 的模板名称应与源码声明一致`).toBe(template.name);
     }
+});
+
+// The experimental template is App-shipped like the stable ones, but stays in
+// its own read-only catalogue so the library can present it collapsed.
+test('registers the Cornell box path tracer as an immutable experimental template', () => {
+    expect(EXPERIMENTAL_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
+        .toEqual([
+            { uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, name: '康奈尔盒路径追踪', shaderApiVersion: SHADER_API_VERSION },
+        ]);
+    expect(Object.isFrozen(EXPERIMENTAL_SHADER_TEMPLATES)).toBe(true);
+    expect(EXPERIMENTAL_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
+});
+
+// The experimental effect accumulates per-pixel samples across frames, so the
+// catalogue entry must carry the declarations its source makes. A drifted entry
+// would preview and apply differently from the shipped source.
+test('experimental templates carry their own declared animation and persistence', () => {
+    expect(EXPERIMENTAL_SHADER_TEMPLATES.map((template) => {
+        const { metadata, parameters } = scanShaderParameters(template.shaderSource);
+        return {
+            name: metadata.name,
+            description: metadata.description,
+            acceptStrokes: metadata.acceptStrokes,
+            continuous: parameters.n1_animation_continuous,
+            persist: parameters.n1_persist_elements,
+            randomAccess: parameters.n1_persist_random_access,
+        };
+    })).toEqual([
+        {
+            name: '康奈尔盒路径追踪',
+            description: '用层持久缓冲逐像素累积采样，渐进收敛出康奈尔盒的全局光照。',
+            acceptStrokes: false,
+            continuous: true,
+            persist: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
+            randomAccess: false,
+        },
+    ]);
 });
 
 // The Shader API has no module system: brush shaders share the stroke distance
