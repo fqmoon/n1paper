@@ -39,11 +39,9 @@ fn layer_opacity() -> f32 {
 // ===========================================================================
 // Shared stroke drawing block — copied verbatim between shaders.
 //
-// The Shader API has no module system, so App/SDK-owned shaders that draw the
-// Layer's strokes with the renderer's 1px minimum width carry this block by
-// copy. Keep every copy identical, and paste a change into each of:
-//   packages/sdk/src/rollerball-pen.wgsl
-//   packages/app/src/shaders/rainbow.wgsl
+// The Shader API has no module system, so shaders that draw the Layer's
+// strokes with the renderer's 1px minimum width carry this block by copy.
+// Keep every copy identical, and paste a change into each of them.
 //
 // Caller contract:
 //   * call stroke_sdf() once on every fragment, before any early return.

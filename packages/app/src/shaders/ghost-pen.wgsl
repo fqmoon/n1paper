@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+/* @n1paper meta
+title name="重影笔" description="绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。"
+n1_param_ink_color color #111111FF label="墨色" description="笔画本体的颜色与不透明度。"
+n1_param_shadow_color color #D64532FF label="投影色" description="错开的那一块投影的颜色与不透明度。"
+n1_param_shadow_angle f32 -45 min=-180 max=180 label="方向" description="投影相对墨迹的方向，单位为度。0 向右，90 向上，-45 为右下。"
+n1_param_shadow_distance f32 7 min=0 max=160 label="偏移" description="投影与墨迹错开的距离，按缩放为 1 时的 CSS 像素计，并贴在纸面上，缩放时一起变大变小。0 表示与墨迹重合。"
+*/
+
+// ===========================================================================
+// Shared stroke drawing block — copied verbatim between shaders.
+//
+// The Shader API has no module system, so shaders that draw the Layer's
+// strokes with the renderer's 1px minimum width carry this block by copy.
+// Keep every copy identical, and paste a change into each of them.
+//
+// Caller contract:
+//   * call stroke_sdf() once on every fragment, before any early return.
+//     coverage uses fwidth(), whose derivative is undefined inside a
+//     divergent branch;
+//   * eraser hit testing keeps using stored radii; the minimum width only
+//     changes rendering;
+//   * positions and radii are world space, while pixel_size is one render
+//     pixel expressed in world space.
+// ===========================================================================
+
+// --- View mapping ----------------------------------------------------------
+
+fn view_to_world(position: vec2f, viewer: N1Viewer) -> vec2f {
+    return position / viewer.zoom + vec2f(viewer.x, viewer.y);
+}
+
+fn pixel_world_size(viewer: N1Viewer, resolution: vec2f) -> f32 {
+    return 1.0 / (resolution.x * viewer.zoom);
+}
+
+// --- Minimum stroke width --------------------------------------------------
+
+// Half a render pixel: the smallest saved radius that still renders as a solid
+// line instead of fading out as a sub-pixel hairline.
+const MIN_HALF_PX: f32 = 0.5;
+
+// Clamp a local copy only: stored geometry and eraser hit testing stay unchanged.
+fn render_point(index: u32, min_radius: f32) -> N1Point {
+    let point = n1_point(index);
+    return N1Point(point.position, max(point.radius, min_radius));
+}
+
+// --- Distance primitives ---------------------------------------------------
+
+struct N1DistanceSample {
+    distance: f32,
+};
+
+fn point_sample(world_position: vec2f, point: N1Point) -> N1DistanceSample {
+    let distance = length(world_position - point.position);
+    return N1DistanceSample(distance - point.radius);
+}
+
+fn uneven_capsule_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1DistanceSample {
+    let segment = second.position - first.position;
+    let h = length(segment);
+    let r0 = first.radius;
+    let r1 = second.radius;
+    // Guard before normalization: a contained sweep is exactly its larger disk.
+    if (h <= 1e-6 || abs(r0 - r1) >= h) {
+        if (r1 > r0) { return point_sample(world_position, second); }
+        return point_sample(world_position, first);
+    }
+
+    let tangent = segment / h;
+    let normal = vec2f(-tangent.y, tangent.x);
+    let offset = world_position - first.position;
+    let local = vec2f(dot(offset, tangent), abs(dot(offset, normal)));
+    // (b, a) is the unit outward normal of the upper common tangent.
+    let b = (r0 - r1) / h;
+    let a = sqrt(1.0 - b * b);
+    let k = a * local.x - b * local.y;
+    // Tangential projection partitions the two exposed arcs and the straight side.
+    if (k < 0.0) { return N1DistanceSample(length(local) - r0); }
+    if (k > a * h) { return N1DistanceSample(length(local - vec2f(h, 0.0)) - r1); }
+    return N1DistanceSample(b * local.x + a * local.y - r0);
+}
+
+fn segment_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1DistanceSample {
+    return uneven_capsule_sample(world_position, first, second);
+}
+
+// --- Spatial queries -------------------------------------------------------
+
+fn distance_to_centerline_bounds(position: vec2f, bounds: vec4f) -> f32 {
+    let outside = max(max(bounds.xy - position, vec2f(0.0)), position - bounds.zw);
+    return length(outside);
+}
+
+fn node_distance_lower_bound(position: vec2f, node: N1InternalSpatialBvhNode, min_radius: f32) -> f32 {
+    return distance_to_centerline_bounds(position, node.bounds) - max(node.max_radius, min_radius);
+}
+
+fn node_can_improve(position: vec2f, node: N1InternalSpatialBvhNode, min_distance: f32, min_radius: f32) -> bool {
+    return node_distance_lower_bound(position, node, min_radius) <= min_distance;
+}
+
+fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_index: u32,
+    min_distance: ptr<function, f32>, min_radius: f32) {
+    let stroke = n1_stroke(stroke_index);
+    if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { return; }
+    let bounds = n1_stroke_bounds(stroke);
+    let bound_distance = distance_to_centerline_bounds(
+        world_position, vec4f(bounds.min - vec2f(min_radius), bounds.max + vec2f(min_radius)));
+    // Stored Stroke bounds already include saved radii; this extra padding
+    // conservatively contains the view-dependent radius increase.
+    if (bound_distance > max(*min_distance, 0.0)) { return; }
+    let begin = n1_stroke_point_begin(stroke);
+    let count = n1_stroke_point_count(stroke);
+    if (count == 0u) { return; }
+    if (count == 1u) {
+        let sample = point_sample(world_position, render_point(begin, min_radius));
+        if (sample.distance < *min_distance) {
+            *min_distance = sample.distance;
+        }
+        return;
+    }
+    for (var point_index = begin; point_index + 1u < begin + count; point_index++) {
+        let sample = segment_sample(world_position,
+            render_point(point_index, min_radius), render_point(point_index + 1u, min_radius));
+        if (sample.distance < *min_distance) {
+            *min_distance = sample.distance;
+        }
+    }
+}
+
+// Distance to the nearest visible stroke, or `fallback` when the position lies
+// more than `padding` outside the draw bounds. Draw bounds already contain the
+// saved radii, so `padding` only has to add the minimum-width growth and the
+// antialias fringe. Committed strokes are queried through the spatial index;
+// anything outside it falls back to the linear scan.
+fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallback: f32) -> f32 {
+    let bounds = n1_draw_bounds();
+    let outside = max(max(bounds.min - world_position, vec2f(0.0)), world_position - bounds.max);
+    if (max(outside.x, outside.y) > padding) { return fallback; }
+
+    let timeline_position = n1_timeline_position();
+    var min_distance = 9999999.0;
+
+    let use_bvh = n1_internal_spatial.available != 0u
+        && n1_internal_spatial.stroke_bvh_root != 0xFFFFFFFFu
+        && n1_internal_spatial.stroke_bvh_root < arrayLength(&n1_internal_stroke_bvh_nodes);
+    if (use_bvh) {
+        var stroke_stack: array<u32, 64>;
+        var stroke_stack_size = 1u;
+        stroke_stack[0] = n1_internal_spatial.stroke_bvh_root;
+        loop {
+            if (stroke_stack_size == 0u) { break; }
+            stroke_stack_size--;
+            let node_index = stroke_stack[stroke_stack_size];
+            let node = n1_internal_stroke_bvh_nodes[node_index];
+            if (!node_can_improve(world_position, node, min_distance, min_radius)) { continue; }
+            if (node.left == 0xFFFFFFFFu) {
+                for (var leaf_offset = 0u; leaf_offset < node.count; leaf_offset++) {
+                    let stroke_index = n1_internal_stroke_leaf_indices[node.begin + leaf_offset];
+                    let stroke = n1_stroke(stroke_index);
+                    if (n1_stroke_created_at(stroke) > timeline_position || n1_stroke_erased_at(stroke) <= timeline_position) { continue; }
+                    let count = n1_stroke_point_count(stroke);
+                    let begin = n1_stroke_point_begin(stroke);
+                    if (count == 1u) {
+                        let sample = point_sample(world_position, render_point(begin, min_radius));
+                        if (sample.distance < min_distance) {
+                            min_distance = sample.distance;
+                        }
+                    } else if (count > 1u) {
+                        let root = n1_internal_stroke_segment_roots[stroke_index];
+                        var segment_stack: array<u32, 64>;
+                        var segment_stack_size = 1u;
+                        segment_stack[0] = root;
+                        loop {
+                            if (segment_stack_size == 0u) { break; }
+                            segment_stack_size--;
+                            let segment_node_index = segment_stack[segment_stack_size];
+                            let segment_node = n1_internal_segment_bvh_nodes[segment_node_index];
+                            if (!node_can_improve(world_position, segment_node, min_distance, min_radius)) { continue; }
+                            if (segment_node.left == 0xFFFFFFFFu) {
+                                for (var segment_offset = 0u; segment_offset < segment_node.count; segment_offset++) {
+                                    let segment = n1_internal_segments[segment_node.begin + segment_offset];
+                                    let first_index = segment.y;
+                                    let sample = segment_sample(world_position,
+                                        render_point(first_index, min_radius), render_point(first_index + 1u, min_radius));
+                                    if (sample.distance < min_distance) {
+                                        min_distance = sample.distance;
+                                    }
+                                }
+                            } else {
+                                if (segment_stack_size + 2u <= 64u) {
+                                    let left_bound = node_distance_lower_bound(
+                                        world_position, n1_internal_segment_bvh_nodes[segment_node.left], min_radius);
+                                    let right_bound = node_distance_lower_bound(
+                                        world_position, n1_internal_segment_bvh_nodes[segment_node.right], min_radius);
+                                    let left_first = left_bound < right_bound;
+                                    // The stack is LIFO: push the farther child first.
+                                    segment_stack[segment_stack_size] = select(segment_node.left, segment_node.right, left_first);
+                                    segment_stack[segment_stack_size + 1u] = select(segment_node.right, segment_node.left, left_first);
+                                    segment_stack_size += 2u;
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (stroke_stack_size + 2u <= 64u) {
+                let left_bound = node_distance_lower_bound(world_position, n1_internal_stroke_bvh_nodes[node.left], min_radius);
+                let right_bound = node_distance_lower_bound(world_position, n1_internal_stroke_bvh_nodes[node.right], min_radius);
+                let left_first = left_bound < right_bound;
+                stroke_stack[stroke_stack_size] = select(node.left, node.right, left_first);
+                stroke_stack[stroke_stack_size + 1u] = select(node.right, node.left, left_first);
+                stroke_stack_size += 2u;
+            }
+        }
+    }
+
+    let linear_begin = select(0u, n1_internal_spatial.indexed_stroke_count, use_bvh);
+    for (var stroke_index = linear_begin; stroke_index < n1_stroke_count(); stroke_index++) {
+        consider_stroke_linear(world_position, timeline_position, stroke_index, &min_distance, min_radius);
+    }
+    return min_distance;
+}
+
+// --- Coverage --------------------------------------------------------------
+
+struct N1StrokeSdf {
+    // Signed distance to the inked area in world space.
+    distance: f32,
+    // Antialiased coverage in [0, 1]; 0 means this fragment shows no ink.
+    coverage: f32,
+};
+
+fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
+    let min_radius = MIN_HALF_PX * pixel_size;
+    // Reserve the minimum-width growth plus the AA fringe, so a floored or
+    // antialiased edge is never clipped by the draw bounds.
+    let padding = min_radius + 2.0 * pixel_size;
+    let distance = stroke_distance(world_position, min_radius, padding, padding);
+    // Every fragment reaches the derivative after stroke_distance() reconverges.
+    // The 0.5px floor keeps sub-pixel strokes from fading away; the 1px cap
+    // keeps the fringe from widening where the distance gradient is steep.
+    let aa_width = clamp(0.5 * fwidth(distance), MIN_HALF_PX * pixel_size, pixel_size);
+    let coverage = clamp(0.5 - distance / (2.0 * aa_width), 0.0, 1.0);
+    return N1StrokeSdf(distance, coverage);
+}
+
+
+// --- Ghost shadow ----------------------------------------------------------
+//
+// The ghost is the same union shifted by a paper-space offset, not a slab
+// filled between the two copies. Ink stays on the sharp stroke SDF. The ghost
+// queries stroke_distance() itself, because the shifted query needs its own
+// draw-bounds padding.
+
+fn paper_css_length(css_px: f32) -> f32 {
+    let css_resolution = max(n1_css_resolution(), vec2f(1.0));
+    return max(css_px, 0.0) / css_resolution.x;
+}
+
+fn source_over(source: vec4f, destination: vec4f) -> vec4f {
+    return source + destination * (1.0 - source.a);
+}
+
+// Same 1px antialiased fringe as the ink, so the two copies read as one
+// silhouette drawn twice instead of a sharp cut against a soft one.
+fn ghost_coverage(distance: f32, pixel_size: f32) -> f32 {
+    let aa_width = clamp(0.5 * fwidth(distance), MIN_HALF_PX * pixel_size, pixel_size);
+    return clamp(0.5 - distance / (2.0 * aa_width), 0.0, 1.0);
+}
+
+@fragment
+fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let resolution = n1_resolution();
+    let viewer = n1_viewer();
+    let pixel_size = pixel_world_size(viewer, resolution);
+    let world_position = view_to_world(position.xy / vec2f(resolution.x, -resolution.x), viewer);
+
+    let shift = paper_css_length(n1_param_shadow_distance());
+    let radians = n1_param_shadow_angle() * 0.017453292519943295;
+    let ghost_offset = vec2f(cos(radians), sin(radians)) * shift;
+
+    let min_radius = MIN_HALF_PX * pixel_size;
+    // The shifted query reaches one offset past the draw bounds, so the cull
+    // has to carry the same fringe padding as the ink.
+    let shadow_padding = min_radius + 2.0 * pixel_size;
+    // Both distance fields run on every fragment: each coverage reads fwidth(),
+    // which is undefined inside a divergent branch.
+    let ink = stroke_sdf(world_position, pixel_size);
+    let shadow_distance = stroke_distance(world_position - ghost_offset, min_radius, shadow_padding, shadow_padding);
+    let shadow_coverage = ghost_coverage(shadow_distance, pixel_size);
+
+    var result = n1_previous_color(position.xy);
+    let shadow = n1_param_shadow_color();
+    let shadow_alpha = shadow.a * shadow_coverage;
+    if (shadow_alpha > 0.0) {
+        result = source_over(vec4f(shadow.rgb * shadow_alpha, shadow_alpha), result);
+    }
+    let ink_color = n1_param_ink_color();
+    let ink_alpha = ink_color.a * ink.coverage;
+    if (ink_alpha > 0.0) {
+        result = source_over(vec4f(ink_color.rgb * ink_alpha, ink_alpha), result);
+    }
+    return result;
+}

@@ -4,9 +4,10 @@
 import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION } from 'n1paper';
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
+import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
 import PERSIST_CORNELL_BOX_SHADER_SOURCE from '../shaders/persist-cornell-box.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID, SYSTEM_SHADER_TEMPLATE_UUID, type ShaderTemplate } from './shader-template';
+import { GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID, SYSTEM_SHADER_TEMPLATE_UUID, type ShaderTemplate } from './shader-template';
 
 /**
  * App-shipped, read-only templates. Keep their UUIDs stable: user data is
@@ -37,6 +38,12 @@ export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze(
     uuid: RAINBOW_SHADER_TEMPLATE_UUID,
     name: '彩虹',
     shaderSource: RAINBOW_SHADER_SOURCE,
+    shaderApiVersion: SHADER_API_VERSION,
+  }),
+  Object.freeze({
+    uuid: GHOST_PEN_SHADER_TEMPLATE_UUID,
+    name: '重影笔',
+    shaderSource: GHOST_PEN_SHADER_SOURCE,
     shaderApiVersion: SHADER_API_VERSION,
   }),
 ]);
