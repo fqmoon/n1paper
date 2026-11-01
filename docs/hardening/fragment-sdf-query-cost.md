@@ -7,34 +7,37 @@
 
 默认 material 的片元查询链路为 `n1_fragment_main` → `stroke_sdf()` → `stroke_distance()` → `point_sample` / `segment_sample` → `coverage`，实现集中在 `packages/sdk/src/rollerball-pen.wgsl`。以下事实来自读代码的静态核对，没有 profiling 或 benchmark 支撑，不作为已确认的交互性能问题：
 
-- 渲染 pass 绘制全屏三角形（`n1_internal_fullscreen_vertex_main`），`packages/sdk/src/webgpu-renderer.ts` 中未见 `setScissorRect` 调用或等价的脏矩形限制。只要片元落在 `n1_draw_bounds()` 外扩 `padding` 的范围内，该帧就会执行完整遍历；bounds 覆盖当前文档内容范围，而非单次改动的影响范围。
-- `stroke_sdf()` 内使用 `fwidth(distance)` 求 AA 宽度。导数在发散分支中未定义，因此契约要求每个片元都执行到该调用之后，早退只能位于其后。
-- BVH 叶子内每条被访问的线段都执行完整的 `uneven_capsule_sample()`：包含公共切线系数计算、`sqrt(1 - b * b)`、两段圆弧与侧边的三分支判定。当前没有在线段级使用更廉价的下界先行排除。
-- 压入 stroke 与 segment 子节点时，实现已计算 `left_bound` / `right_bound` 用于排序，但仍无条件压栈，`node_can_improve()` 判定发生在弹出时。
-- `n1_internal_draw_bounds` 在 `shader-abi-prelude.wgsl` 中声明并在默认 material 中读取，但本次静态检索未在 SDK 的 TS 与 C 源中定位到写入方。实施任何依赖该范围收缩的优化前，需先确认其写入路径与取值语义。
+- 渲染 pass 用 triangle-strip 绘制 4 个顶点（`n1_internal_fullscreen_vertex_main`，`draw(4)`）。仓库内没有 `setScissorRect` 或等价的脏矩形。每个 Layer 都对整幅目标执行片元着色，这是 [笔画 AA 与亚像素覆盖](../adr/stroke-antialiasing.md) 的既有决定：用 fullscreen stage 和 previous image 生成完整累计图像，不限制自定义 Shader 的绘制范围。
+- 昂贵查询已经按内容范围裁过，不是整屏都做遍历。`stroke_distance()` 在 `n1_draw_bounds()` 的 L∞ 距离大于 `padding` 时返回有限正距离，不进入 BVH。`padding = min_radius + 2 * pixel_size`，按最小半像素半径计为 2.5px，与反走样决定中的 evaluation bounds 一致。范围内的已索引笔画走会裁剪的 BVH，未索引后缀和 active stroke 走线性路径；线性路径有笔画级 AABB 裁剪，没有线段级裁剪。这不是访问每一条线段。
+- `n1_draw_bounds()` 是已提交、且按 timeline 可见的笔画 AABB 的并集，已含保存半径；它不是一次改动的影响范围。擦除预览在 flush 之前不收缩该范围。绘制过程中上传的是历史范围与 active stroke 范围的并集。空的可见集合是无效盒子（min 大于 max），片元会走范围外早退。
+- 写入路径是 `StrokeContext_recompute_aabb()` → `sd_get_aabb()` → `layer.ts` 的历史上传或活动笔迹并集 → `StrokesGpuObject.writeAabb()` → group 0 binding 3 的 `n1_internal_draw_bounds`。撤销、重做和擦除 flush 会按当前可见笔画重算。该范围只供默认 Shader 跳过远处查询，不限制 Shader 输出位置。
+- `stroke_sdf()` 在 `stroke_distance()` 汇合之后执行 `fwidth(distance)`。范围外返回的是 fallback 距离，不是 `discard`，也不是提前离开片元入口。导数在发散控制流中无定义，因此不能在这次调用之前按片元位置 `return` 或 `discard`。
+- BVH 节点在弹出时用中心线盒子距离减去 `max(node.max_radius, min_radius)` 裁剪。线段叶子最多 16 条，笔画叶子最多 4 条；叶子内每条被访问的线段仍执行完整的 `uneven_capsule_sample()`，没有更廉价的线段级下界。
+- 压入 stroke 与 segment 子节点时，`left_bound` / `right_bound` 只用于近端后压的排序，两个子节点都会入栈。`node_can_improve()` 在弹出时执行。`min_distance` 单调不增，所以压入时已无法改善的子节点可以不入栈；近端子节点随后可能收紧 `min_distance`，因此弹出时的判定不能去掉。
+- stroke 与 segment 遍历各有一个 `array<u32, 64>` 函数内栈，处理线段叶子时两者同时存活。这只说明私有数组存在；是否溢出到私有内存并影响 occupancy，没有测量。栈容量不足时跳过子树是另一份记录。
 
 ## Hardening 目标
 
-在不改变像素结果、timeline visibility、AA 契约与擦除参考几何一致性的前提下，评估下列候选的实际收益。收益必须以代表性文档规模与视图条件下的测量为准，不以结构推理代替测量，也不以“已有 BVH”作为必须实施的理由。
+在不改变像素结果、timeline visibility、AA 契约与擦除参考几何一致性的前提下，评估下列候选的实际收益。收益必须以代表性文档规模与视图条件下的测量为准，不以结构推理代替测量，也不以“已有 BVH”作为必须实施的理由。全屏合成本身不是待修复的疏忽。
 
 ## 待评估事项
 
-1. **脏区渲染。** 一次提交只影响新增或修改笔画的 AABB 外扩最小屏幕宽度与 AA 边缘后的矩形。评估以 scissor 限制绘制范围，或利用 `shader-abi-prelude.wgsl` 已有的 persist buffer 缓存查询结果、仅重算受影响区域的可行性。缓存失效条件需要明确列举并覆盖。
-2. **叶子内平方距离下界早退。** 在执行精确 `uneven_capsule_sample()` 前，用点到线段中心线的平方距离减去 `max(r0, r1)` 的平方作为下界，与 `min_distance` 比较；打不过时跳过精确计算。目标是省去 sqrt 与三分支，而非改变候选筛选语义。
-3. **等半径快路径。** 相邻 Point 的半径差显著小于渲染尺度时，公共切线构造退化为标准等半径胶囊。评估按 `|r0 - r1|` 与像素尺寸的关系选择快路径与精确路径，并给出误差上界。
-4. **压栈时剪枝。** `min_distance` 在遍历过程中单调不增，因此压入时下界已无法改善当前值的子节点，弹出后同样无法改善。评估将判定前移到压栈处以减少栈流量与无效弹出，同时保持近端后压的顺序。
-5. **栈的寄存器压力。** stroke 与 segment 遍历各使用一个 `array<u32, 64>` 函数内栈。本项只关注私有内存占用对 occupancy 的影响；栈容量不足时跳过子树的正确性问题属于另一份记录。
+1. **脏区渲染。** 视图不动且只有局部几何变化时，内容盒子内部的片元仍会重新查询。评估仅在这种情况下用 scissor 限制绘制范围，或用已有 persist buffer 缓存查询结果、只重算受影响区域。scissor 作用于最终颜色，缓存若只保存距离，二者的失效条件不同，必须分开列举。自定义 Shader 和整幅累计图像的合成不能被默认 material 的范围裁掉。
+2. **叶子内保守下界早退。** 精确 `uneven_capsule_sample()` 之前，用点到线段中心线的距离减去较大渲染半径作为下界。半径必须取抬到 `min_radius` 之后的值。设 `R` 为两端渲染半径的较大者：`min_distance + R <= 0` 时可以直接跳过；否则只在中心线距离的平方大于 `(min_distance + R)` 的平方时跳过。不得用“中心线距离平方减去 `R` 平方”去和线性的 `min_distance` 比较，那个量不是距离下界，会丢掉仍可能更近的线段。目标是省去开方与三分支，且不改变候选筛选结果。
+3. **等半径快路径。** 半径相等时现有公式仍计算 `sqrt(1)`，结果是精确的；跳过这条退化构造不会引入几何误差。半径差相对像素尺寸很小但非零时，公共切线才会退化成近似。只有后一种需要误差上界。
+4. **压栈时剪枝。** 压入时下界已无法改善 `min_distance` 的子节点可以不入栈，并保持近端后压。弹出时的 `node_can_improve()` 仍须保留。收益只是少做无效入栈和重复读节点，不是改变遍历到的几何。
+5. **栈的寄存器压力。** 本项只关注两个同时存活的 64 项栈对 occupancy 的影响。没有 spill 或占用率测量之前，不把它当成已确认的成本。
 
 ## 约束与验收
 
-- 不得在 `stroke_sdf()` 之前早退或 `discard`；AA 边缘不得被绘制范围或缓存边界裁剪。
-- 候选 3 产生的几何近似必须给出误差上界，并说明其对擦除命中一致性的含义：CPU/WASM eraser 与内置默认 Shader 的 Exact Uneven Capsule 参考几何当前一致，见 [橡皮擦空间查询成本](eraser-spatial-query-cost.md)。
-- 候选 4 与 [BVH 遍历与性能验证](bvh-traversal-and-benchmark.md) 要求的“栈满不得静默丢弃子树”性质不同：前者因 `min_distance` 单调不增而可证明安全，后者是容量不足时的回退策略，不得互相替代或合并论证。
-- 候选 2 仅作用于 BVH 叶子内部；未索引后缀与 active stroke 的线性路径裁剪属于 [Linear Stroke 查询裁剪](linear-path-stroke-pruning.md)，两者的收益需分别测量。
+- 不得在 `fwidth(distance)` 之前按片元位置 `return` 或 `discard`。范围外可以返回有限正距离，但所有片元必须在汇合之后求宽。AA 边缘不得被绘制范围或缓存边界裁剪。
+- 候选 1 的 scissor 在这些情况下必须覆盖全部受影响像素，或退回整屏：视图平移缩放、颜色与不透明度参数、图层切换动画、擦除预览、Undo/Redo、清空、导入，以及新几何的最小线宽与 AA 外扩。距离缓存还要在 active stroke 追加、timeline 可见性变化、`pixel_size` 改变最小渲染半径，以及索引重建导致的前缀边界变化时失效；颜色和不透明度本身不改变距离。
+- 候选 2 的下界必须保守，且使用渲染半径。它只作用于 BVH 叶子内部；未索引后缀与 active stroke 的线性路径裁剪属于 [Linear Stroke 查询裁剪](linear-path-stroke-pruning.md)，两者的收益需分别测量。
+- 候选 3 只有近似路径需要误差上界，并说明其对擦除命中一致性的含义：CPU/WASM eraser 与内置默认 Shader 的 Exact Uneven Capsule 参考几何当前一致，见 [橡皮擦空间查询成本](eraser-spatial-query-cost.md)。半径恰好相等的快路径不是近似。
+- 候选 4 与 [BVH 遍历与性能验证](bvh-traversal-and-benchmark.md) 要求的“栈满不得静默丢弃子树”性质不同：前者因 `min_distance` 单调不增而可证明安全，后者是容量不足时的回退策略，不得互相替代或合并论证。压栈裁剪也不能代替弹出裁剪。
 - 任一实施都应通过像素结果与线性精确查询参考的一致性验证，覆盖单点 Stroke、可变 radius、包含与相切退化、timeline visibility，以及 indexed prefix + committed suffix + active stroke 的组合。
 - 分别报告片元查询成本与端到端交互耗时；渲染之外还存在 `requestRender()` 合并、活动 Layer 及其后合成结果的重建，见 [滑窗口笔画回填成本](sliding-window-stroke-backfill-cost.md)。
-- 候选 1 若引入缓存，必须列举并验证失效条件：viewer 平移缩放、Undo/Redo、切层、清空、导入，以及索引重建导致的前缀边界变化。
 
 ## 验证基础与未覆盖范围
 
-本次仅静态核对 `rollerball-pen.wgsl`、`webgpu-renderer.ts` 与 `layer.ts`，未运行渲染测试，也未测量任何耗时。现有 BVH benchmark 的方法学限制见 [BVH 遍历与性能验证](bvh-traversal-and-benchmark.md)，因此本文不提供收益量级估计。`n1_internal_draw_bounds` 的写入方未确认，相关结论在确认前不得用于收缩绘制范围。
+静态核对覆盖 `rollerball-pen.wgsl`、`webgpu-renderer.ts`、`layer.ts`、`strokes-gpu-object.ts`、`sd.c` 与 `stroke_context.c`，并对照了反走样决定中的 fullscreen stage 与 evaluation bounds。未运行渲染测试，也未测量任何耗时。现有 BVH benchmark 的方法学限制见 [BVH 遍历与性能验证](bvh-traversal-and-benchmark.md)，因此本文不提供收益量级估计。
