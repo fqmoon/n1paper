@@ -104,6 +104,38 @@ fn node_can_improve(position: vec2f, node: N1InternalSpatialBvhNode, min_distanc
     return node_distance_lower_bound(position, node, min_radius) <= min_distance;
 }
 
+// min_distance only shrinks, so a child that already loses is not pushed.
+// The pop check stays: the nearer child can tighten min_distance before the
+// farther one runs. If the children that still qualify do not fit, push none.
+// That capacity fallback is separate from this prune.
+fn push_improving_children(
+    stack: ptr<function, array<u32, 64>>,
+    stack_size: ptr<function, u32>,
+    left: u32,
+    right: u32,
+    left_bound: f32,
+    right_bound: f32,
+    min_distance: f32,
+) {
+    let push_left = left_bound <= min_distance;
+    let push_right = right_bound <= min_distance;
+    let push_count = select(0u, 1u, push_left) + select(0u, 1u, push_right);
+    if (*stack_size + push_count > 64u) { return; }
+    if (push_left && push_right) {
+        let left_first = left_bound < right_bound;
+        // The stack is LIFO: push the farther child first.
+        (*stack)[*stack_size] = select(left, right, left_first);
+        (*stack)[*stack_size + 1u] = select(right, left, left_first);
+        *stack_size += 2u;
+    } else if (push_left) {
+        (*stack)[*stack_size] = left;
+        *stack_size += 1u;
+    } else if (push_right) {
+        (*stack)[*stack_size] = right;
+        *stack_size += 1u;
+    }
+}
+
 fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_index: u32,
     min_distance: ptr<function, f32>, min_radius: f32) {
     let stroke = n1_stroke(stroke_index);
@@ -193,28 +225,21 @@ fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallbac
                                     }
                                 }
                             } else {
-                                if (segment_stack_size + 2u <= 64u) {
-                                    let left_bound = node_distance_lower_bound(
-                                        world_position, n1_internal_segment_bvh_nodes[segment_node.left], min_radius);
-                                    let right_bound = node_distance_lower_bound(
-                                        world_position, n1_internal_segment_bvh_nodes[segment_node.right], min_radius);
-                                    let left_first = left_bound < right_bound;
-                                    // The stack is LIFO: push the farther child first.
-                                    segment_stack[segment_stack_size] = select(segment_node.left, segment_node.right, left_first);
-                                    segment_stack[segment_stack_size + 1u] = select(segment_node.right, segment_node.left, left_first);
-                                    segment_stack_size += 2u;
-                                }
+                                let left_bound = node_distance_lower_bound(
+                                    world_position, n1_internal_segment_bvh_nodes[segment_node.left], min_radius);
+                                let right_bound = node_distance_lower_bound(
+                                    world_position, n1_internal_segment_bvh_nodes[segment_node.right], min_radius);
+                                push_improving_children(&segment_stack, &segment_stack_size,
+                                    segment_node.left, segment_node.right, left_bound, right_bound, min_distance);
                             }
                         }
                     }
                 }
-            } else if (stroke_stack_size + 2u <= 64u) {
+            } else {
                 let left_bound = node_distance_lower_bound(world_position, n1_internal_stroke_bvh_nodes[node.left], min_radius);
                 let right_bound = node_distance_lower_bound(world_position, n1_internal_stroke_bvh_nodes[node.right], min_radius);
-                let left_first = left_bound < right_bound;
-                stroke_stack[stroke_stack_size] = select(node.left, node.right, left_first);
-                stroke_stack[stroke_stack_size + 1u] = select(node.right, node.left, left_first);
-                stroke_stack_size += 2u;
+                push_improving_children(&stroke_stack, &stroke_stack_size,
+                    node.left, node.right, left_bound, right_bound, min_distance);
             }
         }
     }
