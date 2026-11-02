@@ -5,13 +5,14 @@ import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material
 import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
+import { QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
 import { DEFAULT_POINTER_STATE } from './pointer-state.js';
 import type { N1PointerState } from './pointer-state.js';
 
 /**
- * Color format shared by Layer output textures and the canvas. Half floats keep the
- * presentation path a single copy while giving accumulations enough precision to
- * survive many frames; see docs/adr/0009-float16-layer-textures.md.
+ * Color format of Layer output textures and the base texture. Non-WebKit canvases use
+ * the same format so presentation stays one copy. WebKit presents through an 8-bit
+ * canvas instead; see docs/adr/0009-float16-layer-textures.md.
  */
 export const LAYER_TEXTURE_FORMAT: GPUTextureFormat = 'rgba16float';
 
@@ -89,6 +90,7 @@ export class WebGPURenderer {
     private _strokePipelineLayout!: GPUPipelineLayout;
     private _persistPipelineLayouts!: { readonly inplace: GPUPipelineLayout; readonly pingPong: GPUPipelineLayout };
     private _strokeFormat!: GPUTextureFormat;
+    private _quantizedPresent?: QuantizedCanvasPresent;
     private _strokePipelines = new Map<string, GPURenderPipeline>();
     private _strokePipelineCandidates = new Map<string, Promise<GPURenderPipeline>>();
     private _sampler!: GPUSampler;
@@ -215,7 +217,8 @@ export class WebGPURenderer {
         let acquiredContext: GPUCanvasContext | null = null;
         try {
             // 检查WebGPU支持
-            if (!navigator.gpu) {
+            const gpu = navigator.gpu;
+            if (!gpu) {
                 if (!window.isSecureContext) {
                     throw new Error('WebGPU requires a secure context (HTTPS/localhost)');
                 }
@@ -223,7 +226,7 @@ export class WebGPURenderer {
             }
 
             // 请求适配器
-            const adapter = await navigator.gpu.requestAdapter();
+            const adapter = await gpu.requestAdapter();
             if (!adapter) {
                 throw new Error('Failed to get WebGPU adapter');
             }
@@ -259,18 +262,16 @@ export class WebGPURenderer {
             if (!context) throw new Error('Failed to get WebGPU canvas context');
             acquiredContext = context;
             this.context = context;
-            // rgba16float is a mandated canvas format, but getPreferredCanvasFormat() only
-            // reports the 8-bit ones, so the canvas format has to be named explicitly.
-            const canvasFormat = LAYER_TEXTURE_FORMAT;
-
+            const present = selectCanvasPresent(LAYER_TEXTURE_FORMAT, gpu, navigator);
             context.configure({
                 device: acquiredDevice,
-                format: canvasFormat,
-                usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+                format: present.format,
+                usage: present.usage,
                 alphaMode: 'premultiplied',
             });
 
-            await this._createSdfPipeline(canvasFormat);
+            await this._createSdfPipeline(LAYER_TEXTURE_FORMAT);
+            if (present.quantize) this._quantizedPresent = await QuantizedCanvasPresent.create(acquiredDevice, present.format);
             this.state = 'ready';
         } catch (error) {
             this.destroying = true;
@@ -764,14 +765,18 @@ export class WebGPURenderer {
 
         try {
             if (activeTex) {
-                encoder.copyTextureToTexture(
-                    { texture: activeTex },
-                    { texture: this.context.getCurrentTexture() },
-                    {
-                        width: this.canvas.width,
-                        height: this.canvas.height,
-                    }
-                );
+                if (this._quantizedPresent) {
+                    this._quantizedPresent.draw(encoder, activeTex, this.context.getCurrentTexture());
+                } else {
+                    encoder.copyTextureToTexture(
+                        { texture: activeTex },
+                        { texture: this.context.getCurrentTexture() },
+                        {
+                            width: this.canvas.width,
+                            height: this.canvas.height,
+                        }
+                    );
+                }
             }
 
             const commandBuffer = encoder.finish();

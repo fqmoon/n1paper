@@ -151,6 +151,71 @@ test('creates and releases a transparent base texture and default stage binding'
   expect(defaultIndexBuffer.destroy).toHaveBeenCalledOnce();
 });
 
+test('copies a finished layer onto the half-float canvas outside WebKit', async () => {
+  const renderer = createRenderer();
+  await renderer.init();
+  const source = { createView: vi.fn() };
+  renderer.beginFrame();
+  renderer.endFrame(source);
+  expect(context.configure).toHaveBeenCalledWith(expect.objectContaining({
+    format: 'rgba16float',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+  }));
+  expect(device.createRenderPipeline.mock.calls[0][0].fragment.targets[0].format).toBe('rgba16float');
+  expect(encoder.copyTextureToTexture).toHaveBeenCalledWith(
+    { texture: source },
+    { texture },
+    { width: 100, height: 100 },
+  );
+  expect(encoder.beginRenderPass).not.toHaveBeenCalled();
+  renderer.destroy();
+});
+
+test('draws a half-float layer into an 8-bit canvas on WebKit without retargeting strokes', async () => {
+  vi.stubGlobal('navigator', {
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/119.0.6045.109 Mobile/15E148 Safari/604.1',
+    platform: 'iPhone',
+    maxTouchPoints: 5,
+    gpu: {
+      requestAdapter: vi.fn(async () => adapter),
+      getPreferredCanvasFormat: vi.fn(() => 'bgra8unorm'),
+    },
+  });
+  const renderer = createRenderer();
+  await renderer.init();
+
+  expect(context.configure).toHaveBeenCalledWith(expect.objectContaining({
+    alphaMode: 'premultiplied',
+    format: 'bgra8unorm',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT,
+  }));
+  expect(device.createTexture).toHaveBeenCalledWith(expect.objectContaining({ format: 'rgba16float' }));
+  expect(device.createRenderPipeline.mock.calls[0][0].fragment.targets[0].format).toBe('rgba16float');
+  expect(device.createRenderPipeline.mock.calls[1][0].fragment.targets[0].format).toBe('bgra8unorm');
+  expect(device.createRenderPipeline).toHaveBeenCalledTimes(2);
+
+  const sourceView = { source: true };
+  const source = { createView: vi.fn(() => sourceView) };
+  renderer.beginFrame();
+  renderer.endFrame(source);
+  expect(encoder.copyTextureToTexture).not.toHaveBeenCalled();
+  expect(encoder.beginRenderPass).toHaveBeenCalledWith({
+    colorAttachments: [{
+      view: texture.createView.mock.results.at(-1)?.value,
+      clearValue: { r: 0, g: 0, b: 0, a: 0 },
+      loadOp: 'clear',
+      storeOp: 'store',
+    }],
+  });
+  expect(pass.setPipeline).toHaveBeenCalledWith(device.createRenderPipeline.mock.results[1].value);
+  expect(device.createBindGroup).toHaveBeenCalledWith(expect.objectContaining({
+    entries: [{ binding: 0, resource: sourceView }],
+  }));
+  expect(pass.draw).toHaveBeenCalledWith(4);
+  expect(pass.end).toHaveBeenCalledOnce();
+  renderer.destroy();
+});
+
 test('requests at most 10 storage buffers per shader stage, capped by the adapter', async () => {
   const renderer = createRenderer();
   await renderer.init();
