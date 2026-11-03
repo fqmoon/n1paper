@@ -12,7 +12,7 @@
 - `n1_draw_bounds()` 是已提交、且按 timeline 可见的笔画 AABB 的并集，已含保存半径；它不是一次改动的影响范围。擦除预览在 flush 之前不收缩该范围。绘制过程中上传的是历史范围与 active stroke 范围的并集。空的可见集合是无效盒子（min 大于 max），片元会走范围外早退。
 - 写入路径是 `StrokeContext_recompute_aabb()` → `sd_get_aabb()` → `layer.ts` 的历史上传或活动笔迹并集 → `StrokesGpuObject.writeAabb()` → group 0 binding 3 的 `n1_internal_draw_bounds`。撤销、重做和擦除 flush 会按当前可见笔画重算。该范围只供默认 Shader 跳过远处查询，不限制 Shader 输出位置。
 - `stroke_sdf()` 在 `stroke_distance()` 汇合之后执行 `fwidth(distance)`。范围外返回的是 fallback 距离，不是 `discard`，也不是提前离开片元入口。导数在发散控制流中无定义，因此不能在这次调用之前按片元位置 `return` 或 `discard`。
-- BVH 节点在弹出时用中心线盒子距离减去 `max(node.max_radius, min_radius)` 裁剪。线段叶子最多 16 条，笔画叶子最多 4 条；叶子内每条被访问的线段仍执行完整的 `uneven_capsule_sample()`，没有更廉价的线段级下界。
+- BVH 节点在弹出时用中心线盒子距离减去 `max(node.max_radius, min_radius)` 裁剪。线段叶子最多 16 条，笔画叶子最多 4 条；叶子内每条被访问的线段仍调用 `uneven_capsule_sample()`。两端渲染半径恰好相等时按普通胶囊返回，不再计算公共切线；其余仍走完整公式。没有更廉价的线段级下界。
 - 压入 stroke 与 segment 子节点时，下界已经无法改善 `min_distance` 的子节点不会入栈；两个都还可能改善时仍按近端后压。`node_can_improve()` 在弹出时保留，因为近端子节点可能先收紧 `min_distance`。比较使用与弹出判定相同的 `<=`。两个待压子节点都放不下时仍然一个都不压；这是容量回退，不是这处裁剪的依据，也不能代替 [BVH 遍历与性能验证](bvh-traversal-and-benchmark.md) 要求的“栈满不得静默丢弃子树”。
 - stroke 与 segment 遍历各有一个 `array<u32, 16>` 函数内栈，处理线段叶子时两者同时存活。这只说明私有数组存在；是否溢出到私有内存并影响 occupancy，没有测量。栈容量不足时跳过子树是另一份记录。
 
@@ -20,6 +20,7 @@
 
 - [x] **压栈裁剪。** 下界已经无法改善 `min_distance` 的子节点不再入栈；两个都还可能改善时仍近端后压，弹出时的 `node_can_improve()` 仍保留。省下的只是不再写入、弹出和重读当时已经失败的孩子，不是少做叶子采样。既有像素一致性测试通过，没有单独的耗时测量，因此不把这项记成已确认的性能收益。两个待压子节点都放不下时仍然一个都不压；这是容量回退，不能代替 [BVH 遍历与性能验证](bvh-traversal-and-benchmark.md) 要求的“栈满不得静默丢弃子树”。
 - [x] **栈长度。** 两份遍历栈都是 16 项。正常对半建树的深度小于这个长度，不改变正常输入的遍历结果。没有占用率测量，不把缩短记成已确认的性能收益。
+- [x] **等半径快路径。** 两端渲染半径恰好相等时按普通胶囊返回，不再计算 `sqrt(1)`。结果与原公式相同，不是近似。半径接近但不相等的情况没有改。没有耗时测量，不把它记成已确认的性能收益。
 
 ## Hardening 目标
 
@@ -29,14 +30,13 @@
 
 1. **脏区渲染。** 视图不动且只有局部几何变化时，内容盒子内部的片元仍会重新查询。评估仅在这种情况下用 scissor 限制绘制范围，或用已有 persist buffer 缓存查询结果、只重算受影响区域。scissor 作用于最终颜色，缓存若只保存距离，二者的失效条件不同，必须分开列举。自定义 Shader 和整幅累计图像的合成不能被默认 material 的范围裁掉。
 2. **叶子内保守下界早退。** 精确 `uneven_capsule_sample()` 之前，用点到线段中心线的距离减去较大渲染半径作为下界。半径必须取抬到 `min_radius` 之后的值。设 `R` 为两端渲染半径的较大者：`min_distance + R <= 0` 时可以直接跳过；否则只在中心线距离的平方大于 `(min_distance + R)` 的平方时跳过。不得用“中心线距离平方减去 `R` 平方”去和线性的 `min_distance` 比较，那个量不是距离下界，会丢掉仍可能更近的线段。目标是省去开方与三分支，且不改变候选筛选结果。
-3. **等半径快路径。** 半径相等时现有公式仍计算 `sqrt(1)`，结果是精确的；跳过这条退化构造不会引入几何误差。半径差相对像素尺寸很小但非零时，公共切线才会退化成近似。只有后一种需要误差上界。
 
 ## 约束与验收
 
 - 不得在 `fwidth(distance)` 之前按片元位置 `return` 或 `discard`。范围外可以返回有限正距离，但所有片元必须在汇合之后求宽。AA 边缘不得被绘制范围或缓存边界裁剪。
 - 候选 1 的 scissor 在这些情况下必须覆盖全部受影响像素，或退回整屏：视图平移缩放、颜色与不透明度参数、图层切换动画、擦除预览、Undo/Redo、清空、导入，以及新几何的最小线宽与 AA 外扩。距离缓存还要在 active stroke 追加、timeline 可见性变化、`pixel_size` 改变最小渲染半径，以及索引重建导致的前缀边界变化时失效；颜色和不透明度本身不改变距离。
 - 候选 2 的下界必须保守，且使用渲染半径。它只作用于 BVH 叶子内部；未索引后缀与 active stroke 的线性路径裁剪属于 [Linear Stroke 查询裁剪](linear-path-stroke-pruning.md)，两者的收益需分别测量。
-- 候选 3 只有近似路径需要误差上界，并说明其对擦除命中一致性的含义：CPU/WASM eraser 与内置默认 Shader 的 Exact Uneven Capsule 参考几何当前一致，见 [橡皮擦空间查询成本](eraser-spatial-query-cost.md)。半径恰好相等的快路径不是近似。
+- 半径差很小但非零时，不得把它当成相等。那是近似，需要误差上界，并说明其对擦除命中一致性的含义：CPU/WASM eraser 与内置默认 Shader 的 Exact Uneven Capsule 参考几何当前一致，见 [橡皮擦空间查询成本](eraser-spatial-query-cost.md)。半径恰好相等的快路径不是近似。
 - 任一实施都应通过像素结果与线性精确查询参考的一致性验证，覆盖单点 Stroke、可变 radius、包含与相切退化、timeline visibility，以及 indexed prefix + committed suffix + active stroke 的组合。
 - 分别报告片元查询成本与端到端交互耗时；渲染之外还存在 `requestRender()` 合并、活动 Layer 及其后合成结果的重建，见 [滑窗口笔画回填成本](sliding-window-stroke-backfill-cost.md)。
 

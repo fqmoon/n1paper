@@ -101,6 +101,12 @@ fn uneven_capsule_sample(world_position: vec2f, first: N1Point, second: N1Point)
     let normal = vec2f(-tangent.y, tangent.x);
     let offset = world_position - first.position;
     let local = vec2f(dot(offset, tangent), abs(dot(offset, normal)));
+    // Equal radii are a stadium: the tangent normal is exactly (0, 1).
+    if (r0 == r1) {
+        if (local.x < 0.0) { return N1DistanceSample(length(local) - r0); }
+        if (local.x > h) { return N1DistanceSample(length(local - vec2f(h, 0.0)) - r0); }
+        return N1DistanceSample(local.y - r0);
+    }
     // (b, a) is the unit outward normal of the upper common tangent.
     let b = (r0 - r1) / h;
     let a = sqrt(1.0 - b * b);
