@@ -109,7 +109,7 @@ fn node_can_improve(position: vec2f, node: N1InternalSpatialBvhNode, min_distanc
 // farther one runs. If the children that still qualify do not fit, push none.
 // That capacity fallback is separate from this prune.
 fn push_improving_children(
-    stack: ptr<function, array<u32, 64>>,
+    stack: ptr<function, array<u32, 16>>,
     stack_size: ptr<function, u32>,
     left: u32,
     right: u32,
@@ -120,7 +120,7 @@ fn push_improving_children(
     let push_left = left_bound <= min_distance;
     let push_right = right_bound <= min_distance;
     let push_count = select(0u, 1u, push_left) + select(0u, 1u, push_right);
-    if (*stack_size + push_count > 64u) { return; }
+    if (*stack_size + push_count > 16u) { return; }
     if (push_left && push_right) {
         let left_first = left_bound < right_bound;
         // The stack is LIFO: push the farther child first.
@@ -182,7 +182,7 @@ fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallbac
         && n1_internal_spatial.stroke_bvh_root != 0xFFFFFFFFu
         && n1_internal_spatial.stroke_bvh_root < arrayLength(&n1_internal_stroke_bvh_nodes);
     if (use_bvh) {
-        var stroke_stack: array<u32, 64>;
+        var stroke_stack: array<u32, 16>;
         var stroke_stack_size = 1u;
         stroke_stack[0] = n1_internal_spatial.stroke_bvh_root;
         loop {
@@ -205,7 +205,7 @@ fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallbac
                         }
                     } else if (count > 1u) {
                         let root = n1_internal_stroke_segment_roots[stroke_index];
-                        var segment_stack: array<u32, 64>;
+                        var segment_stack: array<u32, 16>;
                         var segment_stack_size = 1u;
                         segment_stack[0] = root;
                         loop {
