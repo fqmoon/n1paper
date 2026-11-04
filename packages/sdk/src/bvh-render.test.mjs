@@ -393,6 +393,26 @@ test.each(UNEVEN_CAPSULE_CASES)('精确 Uneven Capsule SDF 下 $name 的 BVH 与
   }
 });
 
+// One indexed stroke packs a thick horizontal segment and a thin vertical
+// segment into the same leaf. The vertical segment is the nearer ink at some
+// fragments, so the thick segment's lower bound can sit on or outside the
+// current min_distance; equality must still sample. A second indexed stroke
+// lies inside the thick envelope, where min_distance + R <= 0. Reference is
+// the linear path, not a second SDF.
+test.each([
+  { label: '全量索引', indexedCount: 2 },
+  { label: '只索引前一笔', indexedCount: 1 },
+])('叶子内下界贴住与穿过包络时仍与线性查询一致（$label）', async ({ indexedCount }) => {
+  const { bvh, brute } = await compareScene([
+    { points: [[0.25, -0.5, 0.03125], [0.75, -0.5, 0.125], [0.75, -0.25, 0.03125]] },
+    { points: [[0.5, -0.5, 0.03125]] },
+  ], false, indexedCount);
+  expect(bvh).toEqual(brute);
+  expect(visiblePixelCount(bvh)).toBeGreaterThan(0);
+  expect(alphaAtPixel(bvh, 32, 32)).toBe(255);
+  expect(alphaAtPixel(bvh, 48, 32)).toBe(255);
+});
+
 function layeredZigzag(xBegin, yFirst, ySecond, count) {
   const radii = [0.02, 0.06, 0.03, 0.09, 0.025, 0.07, 0.05];
   return Array.from({ length: count }, (_, index) => [

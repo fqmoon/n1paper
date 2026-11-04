@@ -121,6 +121,31 @@ fn segment_sample(world_position: vec2f, first: N1Point, second: N1Point) -> N1D
     return uneven_capsule_sample(world_position, first, second);
 }
 
+// Squared distance to the finite centerline. Zero-length matches the
+// containment fallback: the sample is the first endpoint.
+fn centerline_distance_sq(world_position: vec2f, first: vec2f, second: vec2f) -> f32 {
+    let segment = second - first;
+    let h_sq = dot(segment, segment);
+    let offset = world_position - first;
+    if (h_sq <= 1e-12) { return dot(offset, offset); }
+    let t = clamp(dot(offset, segment) / h_sq, 0.0, 1.0);
+    let nearest = offset - segment * t;
+    return dot(nearest, nearest);
+}
+
+// True ink cannot sit outside the thicker rendered end, so centerline
+// distance minus R is a lower bound on the exact sample. Skip only when
+// that bound already cannot beat min_distance. Equality still samples:
+// updates are strict `<`. d² - R² is not a distance bound.
+fn segment_bound_cannot_improve(
+    world_position: vec2f, first: N1Point, second: N1Point, min_distance: f32,
+) -> bool {
+    let radius = max(first.radius, second.radius);
+    if (min_distance + radius <= 0.0) { return true; }
+    let limit = min_distance + radius;
+    return centerline_distance_sq(world_position, first.position, second.position) > limit * limit;
+}
+
 // --- Spatial queries -------------------------------------------------------
 
 fn distance_to_centerline_bounds(position: vec2f, bounds: vec4f) -> f32 {
@@ -250,8 +275,10 @@ fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallbac
                                 for (var segment_offset = 0u; segment_offset < segment_node.count; segment_offset++) {
                                     let segment = n1_internal_segments[segment_node.begin + segment_offset];
                                     let first_index = segment.y;
-                                    let sample = segment_sample(world_position,
-                                        render_point(first_index, min_radius), render_point(first_index + 1u, min_radius));
+                                    let first = render_point(first_index, min_radius);
+                                    let second = render_point(first_index + 1u, min_radius);
+                                    if (segment_bound_cannot_improve(world_position, first, second, min_distance)) { continue; }
+                                    let sample = segment_sample(world_position, first, second);
                                     if (sample.distance < min_distance) {
                                         min_distance = sample.distance;
                                     }
