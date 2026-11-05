@@ -7,11 +7,12 @@ import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION, scanShaderParameters } from 'n
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
 import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
+import OUTLINE_PEN_SHADER_SOURCE from '../shaders/outline-pen.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { DEFAULT_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
+import { DEFAULT_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
 import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
-test('registers the default brush, grid paper, HUD, rainbow and ghost brush as immutable system templates', () => {
+test('registers the default brush, grid paper, HUD, rainbow, ghost and outline brush as immutable system templates', () => {
     expect(SYSTEM_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
         .toEqual([
             { uuid: DEFAULT_SHADER_TEMPLATE_UUID, name: '水性笔', shaderApiVersion: SHADER_API_VERSION },
@@ -19,6 +20,7 @@ test('registers the default brush, grid paper, HUD, rainbow and ghost brush as i
             { uuid: HUD_SHADER_TEMPLATE_UUID, name: 'HUD', shaderApiVersion: SHADER_API_VERSION },
             { uuid: RAINBOW_SHADER_TEMPLATE_UUID, name: '彩虹', shaderApiVersion: SHADER_API_VERSION },
             { uuid: GHOST_PEN_SHADER_TEMPLATE_UUID, name: '重影笔', shaderApiVersion: SHADER_API_VERSION },
+            { uuid: OUTLINE_PEN_SHADER_TEMPLATE_UUID, name: '描边笔', shaderApiVersion: SHADER_API_VERSION },
         ]);
     expect(SYSTEM_SHADER_TEMPLATES[0].shaderSource).toBe(DEFAULT_WGSL_SOURCE);
     // The catalogue shares the App-owned sources installed on fresh Papers.
@@ -26,6 +28,7 @@ test('registers the default brush, grid paper, HUD, rainbow and ghost brush as i
     expect(SYSTEM_SHADER_TEMPLATES[2].shaderSource).toBe(PAPER_HUD_SHADER_SOURCE);
     expect(SYSTEM_SHADER_TEMPLATES[3].shaderSource).toBe(RAINBOW_SHADER_SOURCE);
     expect(SYSTEM_SHADER_TEMPLATES[4].shaderSource).toBe(GHOST_PEN_SHADER_SOURCE);
+    expect(SYSTEM_SHADER_TEMPLATES[5].shaderSource).toBe(OUTLINE_PEN_SHADER_SOURCE);
     expect(Object.isFrozen(SYSTEM_SHADER_TEMPLATES)).toBe(true);
     expect(SYSTEM_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
 });
@@ -33,7 +36,7 @@ test('registers the default brush, grid paper, HUD, rainbow and ghost brush as i
 // Brush templates accept the Layer's strokes; background and HUD do not.
 test('system templates declare their intended stroke usage', () => {
     expect(SYSTEM_SHADER_TEMPLATES.map((template) => scanShaderParameters(template.shaderSource).metadata.acceptStrokes))
-        .toEqual([true, false, false, true, true]);
+        .toEqual([true, false, false, true, true, true]);
 });
 
 // The shipped templates should display their own name and one-line description
@@ -48,6 +51,7 @@ test('system templates declare a display name and description', () => {
         { name: 'HUD', description: '在指针悬停时绘制光圈与光晕。' },
         { name: '彩虹', description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密与所在空间。' },
         { name: '重影笔', description: '绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。' },
+        { name: '描边笔', description: '把本层笔画填成实心，并在墨迹外侧描一圈边；重叠笔画合并成一个形状，只描最外轮廓。' },
     ]);
 });
 
@@ -111,7 +115,7 @@ test('experimental template exposes a field of view instead of a camera distance
 // field by copying one block between files. This guard fails as soon as the
 // copies drift apart. The participating files are named here, not inside the
 // block, so the SDK source does not mention App shaders.
-test('水性笔、彩虹与重影笔共享逐字节相同的笔画距离场块', () => {
+test('水性笔、彩虹、重影笔与描边笔共享逐字节相同的笔画距离场块', () => {
     const sharedBlock = (source: string, origin: string) => {
         const header = '// Shared stroke drawing block';
         const tail = 'return N1StrokeSdf(distance, coverage);\n}';
@@ -126,8 +130,10 @@ test('水性笔、彩虹与重影笔共享逐字节相同的笔画距离场块',
     const pen = sharedBlock(DEFAULT_WGSL_SOURCE, '水性笔');
     const rainbow = sharedBlock(RAINBOW_SHADER_SOURCE, '彩虹');
     const ghostPen = sharedBlock(GHOST_PEN_SHADER_SOURCE, '重影笔');
+    const outlinePen = sharedBlock(OUTLINE_PEN_SHADER_SOURCE, '描边笔');
     expect(rainbow).toBe(pen);
     expect(ghostPen).toBe(pen);
+    expect(outlinePen).toBe(pen);
     // One definition each, and both entry points go through it.
     for (const [origin, source] of [['水性笔', DEFAULT_WGSL_SOURCE], ['彩虹', RAINBOW_SHADER_SOURCE]] as const) {
         expect(source.split('fn stroke_sdf(').length - 1, `${origin} 中 stroke_sdf 定义唯一`).toBe(1);
@@ -135,4 +141,8 @@ test('水性笔、彩虹与重影笔共享逐字节相同的笔画距离场块',
     }
     expect(GHOST_PEN_SHADER_SOURCE.split('fn stroke_sdf(').length - 1, '重影笔 中 stroke_sdf 定义唯一').toBe(1);
     expect(GHOST_PEN_SHADER_SOURCE.split('let ink = stroke_sdf(').length - 1, '重影笔 的入口调用 stroke_sdf').toBe(1);
+    // The outline widens the query past stroke_sdf()'s fixed padding, so its
+    // entry calls stroke_distance() directly. The shared definition stays.
+    expect(OUTLINE_PEN_SHADER_SOURCE.split('fn stroke_sdf(').length - 1, '描边笔 中 stroke_sdf 定义唯一').toBe(1);
+    expect(OUTLINE_PEN_SHADER_SOURCE.split('let distance = stroke_distance(').length - 1, '描边笔 的共享块和加宽描边各查询一次距离场').toBe(2);
 });

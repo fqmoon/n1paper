@@ -31,6 +31,8 @@ export const HUD_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000004';
 export const RAINBOW_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000005';
 /** Stable identity for the built-in ghost brush system template. */
 export const GHOST_PEN_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000007';
+/** Stable identity for the built-in outline brush system template. */
+export const OUTLINE_PEN_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000008';
 /** Stable identity for the experimental Cornell box path-tracing template. */
 export const PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000006';
 export class ShaderTemplateReadOnlyError extends Error {
