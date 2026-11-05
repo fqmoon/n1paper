@@ -12,7 +12,7 @@ import {
     type ShaderTemplateRecord,
 } from './shader-template';
 import { ShaderTemplateManager } from './shader-template-manager';
-import { SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
+import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 import {
     UserShaderTemplateStore,
     type UserShaderTemplatePersistence,
@@ -60,7 +60,13 @@ test('returns complete source-tagged entries with systems first and sorted users
             record('00000000-0000-4000-8000-000000000010', 'Earlier UUID', 100),
         ]),
     });
-    const manager = new ShaderTemplateManager({ systemTemplates: [systemTemplate], userStore: store });
+    // Omitting experimentalTemplates loads the shipped catalogue, which these
+    // fixtures are not about.
+    const manager = new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        experimentalTemplates: [],
+        userStore: store,
+    });
 
     await expect(manager.initialize()).resolves.toEqual([
         { ...systemTemplate, source: 'system' },
@@ -84,7 +90,10 @@ test('returns complete source-tagged entries with systems first and sorted users
 test('lists built-in templates in catalogue order before user initialization', () => {
     const manager = new ShaderTemplateManager();
 
-    expect(manager.listTemplates()).toEqual(SYSTEM_SHADER_TEMPLATES.map((template) => ({ ...template, source: 'system' })));
+    expect(manager.listTemplates()).toEqual([
+        ...SYSTEM_SHADER_TEMPLATES.map((template) => ({ ...template, source: 'system' as const })),
+        ...EXPERIMENTAL_SHADER_TEMPLATES.map((template) => ({ ...template, source: 'experimental' as const })),
+    ]);
     expect(manager.getTemplate(GRID_PAPER_SHADER_TEMPLATE_UUID)).toEqual({
         ...SYSTEM_SHADER_TEMPLATES[1],
         source: 'system',
@@ -104,7 +113,11 @@ test('keeps systems visible when initialization fails and rejects the error', as
             },
         },
     });
-    const manager = new ShaderTemplateManager({ systemTemplates: [systemTemplate], userStore: store });
+    const manager = new ShaderTemplateManager({
+        systemTemplates: [systemTemplate],
+        experimentalTemplates: [],
+        userStore: store,
+    });
 
     await expect(manager.initialize()).rejects.toThrow('storage unavailable');
     expect(manager.listTemplates()).toEqual([{ ...systemTemplate, source: 'system' }]);
@@ -189,7 +202,11 @@ test('manager rejects persisted records conflicting with any supplied system UUI
     const store = new UserShaderTemplateStore({
         persistence: persistence([record(customSystem.uuid, 'Conflicting user', 100)]),
     });
-    const manager = new ShaderTemplateManager({ systemTemplates: [customSystem], userStore: store });
+    const manager = new ShaderTemplateManager({
+        systemTemplates: [customSystem],
+        experimentalTemplates: [],
+        userStore: store,
+    });
 
     await expect(manager.initialize()).rejects.toThrow(/conflicts with a read-only uuid/);
     expect(manager.listTemplates()).toEqual([{ ...customSystem, source: 'system' }]);
