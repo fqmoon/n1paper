@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ToolType } from 'n1paper';
 
-import { CanvasInput } from './canvas-input';
+import { CanvasInput, detectPrimaryPanModifier, type PrimaryPanModifier } from './canvas-input';
 
 let canvas: HTMLCanvasElement;
 let paper: any;
@@ -823,4 +823,212 @@ test('stops tracking and unsubscribes after destroy', () => {
   input.destroy();
   canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 50, clientY: 50 }));
   expect(paper.setPointerState).not.toHaveBeenCalled();
+});
+
+function usePrimaryModifier(primaryModifier: PrimaryPanModifier) {
+  input.destroy();
+  input = new CanvasInput({
+    canvas,
+    paper,
+    getActiveTool: () => activeTool,
+    getEraserWidth: () => eraserWidth,
+    primaryModifier,
+  });
+}
+
+function key(type: 'keydown' | 'keyup', code: string) {
+  const value = event(type, { code });
+  window.dispatchEvent(value);
+  return value;
+}
+
+function mouse(type: string, properties: Record<string, unknown> = {}) {
+  canvas.dispatchEvent(event(type, { pointerType: 'mouse', button: 0, ...properties }));
+}
+
+test('selects Command for Apple platforms and lets a reported platform override the legacy name', () => {
+  const nav = (platform: string, reported?: string) => ({ platform, userAgentData: reported === undefined ? undefined : { platform: reported } }) as Navigator;
+  expect(detectPrimaryPanModifier(nav('Win32', 'macOS'))).toBe('meta');
+  expect(detectPrimaryPanModifier(nav('Win32', 'iOS'))).toBe('meta');
+  expect(detectPrimaryPanModifier(nav('MacIntel', 'Windows'))).toBe('ctrl');
+  expect(detectPrimaryPanModifier(nav('iPhone', 'Windows'))).toBe('ctrl');
+  expect(detectPrimaryPanModifier(nav('iPad', 'Windows'))).toBe('ctrl');
+  expect(detectPrimaryPanModifier(nav('MacIntel'))).toBe('meta');
+  expect(detectPrimaryPanModifier(nav('iPhone'))).toBe('meta');
+  expect(detectPrimaryPanModifier(nav('iPad'))).toBe('meta');
+  expect(detectPrimaryPanModifier(nav('Linux x86_64'))).toBe('ctrl');
+});
+
+test.each([
+  ['ctrl', 'ControlLeft', 'MetaLeft'],
+  ['ctrl', 'ControlRight', 'MetaLeft'],
+  ['meta', 'MetaLeft', 'ControlLeft'],
+  ['meta', 'MetaRight', 'ControlLeft'],
+] as const)('%s %s pans with the left button and %s does not', (primaryModifier, armed, idle) => {
+  usePrimaryModifier(primaryModifier);
+  expect(canvas.style.cursor).toBe('crosshair');
+  const ignored = key('keydown', idle);
+  expect(ignored.defaultPrevented).toBe(false);
+  expect(canvas.style.cursor).toBe('crosshair');
+  mouse('pointerdown');
+  mouse('pointerup');
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
+
+  paper.beginStroke.mockClear();
+  const held = key('keydown', armed);
+  expect(held.defaultPrevented).toBe(false);
+  expect(canvas.style.cursor).toBe('grab');
+  mouse('pointerdown', { offsetX: 20, offsetY: 20 });
+  expect(canvas.style.cursor).toBe('grabbing');
+  mouse('pointermove', { offsetX: 40, offsetY: 30 });
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.pan.mock.calls[0][0]).toBeCloseTo(0.1);
+  expect(paper.pan.mock.calls[0][1]).toBeCloseTo(-0.05);
+  mouse('pointerup');
+  key('keyup', armed);
+  expect(canvas.style.cursor).toBe('crosshair');
+  expect(activeTool).toBe('draw');
+});
+
+test('keeps the primary modifier held when the other side is released, and ignores key repeat', () => {
+  usePrimaryModifier('ctrl');
+  key('keydown', 'ControlLeft');
+  key('keydown', 'ControlLeft');
+  key('keydown', 'ControlRight');
+  key('keyup', 'ControlLeft');
+  expect(canvas.style.cursor).toBe('grab');
+  mouse('pointerdown', { offsetX: 20 });
+  mouse('pointermove', { offsetX: 40 });
+  expect(paper.pan).toHaveBeenCalled();
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  mouse('pointerup');
+  key('keyup', 'ControlRight');
+  expect(canvas.style.cursor).toBe('crosshair');
+});
+
+test.each(['input', 'textarea', 'contenteditable'] as const)('Space yields to a focused %s, but the primary modifier still pans', (kind) => {
+  usePrimaryModifier('ctrl');
+  const field = kind === 'contenteditable' ? document.createElement('div') : document.createElement(kind);
+  if (kind === 'contenteditable') field.contentEditable = 'true';
+  document.body.append(field);
+  try {
+    field.focus();
+    expect(document.activeElement).toBe(field);
+    const space = key('keydown', 'Space');
+    expect(space.defaultPrevented).toBe(false);
+    expect(canvas.style.cursor).toBe('crosshair');
+    mouse('pointerdown');
+    expect(paper.beginStroke).toHaveBeenCalledOnce();
+    expect(paper.pan).not.toHaveBeenCalled();
+    mouse('pointerup');
+
+    paper.beginStroke.mockClear();
+    key('keydown', 'ControlLeft');
+    expect(canvas.style.cursor).toBe('grab');
+    mouse('pointerdown', { offsetX: 20 });
+    mouse('pointermove', { offsetX: 40 });
+    expect(paper.beginStroke).not.toHaveBeenCalled();
+    expect(paper.pan).toHaveBeenCalled();
+  } finally {
+    field.remove();
+  }
+});
+
+test('samples the pan modifiers only when the left button goes down', () => {
+  usePrimaryModifier('ctrl');
+  key('keydown', 'Space');
+  key('keydown', 'ControlLeft');
+  key('keyup', 'Space');
+  expect(canvas.style.cursor).toBe('grab');
+  mouse('pointerdown', { offsetX: 20 });
+  key('keyup', 'ControlLeft');
+  mouse('pointermove', { offsetX: 40 });
+  expect(paper.pan).toHaveBeenCalled();
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  mouse('pointerup');
+  expect(canvas.style.cursor).toBe('crosshair');
+
+  paper.pan.mockClear();
+  mouse('pointerdown');
+  key('keydown', 'ControlLeft');
+  mouse('pointermove', { offsetX: 40 });
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
+  mouse('pointerup');
+
+  key('keydown', 'Space');
+  key('keyup', 'ControlLeft');
+  expect(canvas.style.cursor).toBe('grab');
+  paper.beginStroke.mockClear();
+  mouse('pointerdown', { offsetX: 20 });
+  mouse('pointermove', { offsetX: 40 });
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.pan).toHaveBeenCalled();
+});
+
+test('primary modifier does not override the right button, middle button, touch, or pen', () => {
+  usePrimaryModifier('meta');
+  key('keydown', 'MetaLeft');
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 2 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 2, pointerType: 'mouse', button: 2 }));
+  expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.any(Object), 'erase');
+
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 3, pointerType: 'mouse', button: 1, offsetX: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 3, pointerType: 'mouse', button: 1, offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 3, pointerType: 'mouse', button: 1 }));
+  expect(paper.pan).toHaveBeenCalled();
+
+  paper.beginStroke.mockClear();
+  paper.pan.mockClear();
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 4, pointerType: 'touch' }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 4, pointerType: 'touch' }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 5, pointerType: 'pen', button: 2 }));
+  canvas.dispatchEvent(event('pointerup', { pointerId: 5, pointerType: 'pen', button: 2 }));
+  expect(paper.beginStroke.mock.calls.map((call: unknown[]) => call[1])).toEqual(['draw', 'draw']);
+  expect(paper.pan).not.toHaveBeenCalled();
+  expect(activeTool).toBe('draw');
+});
+
+test('blur clears a held primary modifier so the next left button draws', () => {
+  usePrimaryModifier('ctrl');
+  key('keydown', 'ControlLeft');
+  expect(canvas.style.cursor).toBe('grab');
+  window.dispatchEvent(new Event('blur'));
+  expect(canvas.style.cursor).toBe('crosshair');
+  mouse('pointerdown');
+  mouse('pointermove', { offsetX: 40 });
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
+});
+
+test('a disabled unlinked layer still rejects primary-modifier pan', () => {
+  usePrimaryModifier('ctrl');
+  paper.viewLinked = false;
+  paper.layers.active.enabled = false;
+  key('keydown', 'ControlLeft');
+  mouse('pointerdown');
+  mouse('pointermove', { offsetX: 40 });
+  expect(paper.pan).not.toHaveBeenCalled();
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+});
+
+test('wheel still zooms while the primary modifier is held', () => {
+  usePrimaryModifier('ctrl');
+  key('keydown', 'ControlLeft');
+  const wheel = event('wheel', { offsetX: 50, offsetY: 20, deltaY: 100, ctrlKey: true });
+  canvas.dispatchEvent(wheel);
+  expect(wheel.defaultPrevented).toBe(true);
+  expect(paper.zoomAt).toHaveBeenCalledWith(2 * Math.pow(0.999, 100), 0.25, -0.1);
+  expect(paper.pan).not.toHaveBeenCalled();
+});
+
+test.each(['AltLeft', 'ShiftLeft'])('%s does not arm temporary pan', (code) => {
+  usePrimaryModifier('ctrl');
+  const held = key('keydown', code);
+  expect(held.defaultPrevented).toBe(false);
+  expect(canvas.style.cursor).toBe('crosshair');
+  mouse('pointerdown', { altKey: true, shiftKey: true, metaKey: true });
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
 });

@@ -9,6 +9,19 @@ import { PointerTracker, type PointerSample } from './pointer-tracker';
 import type { DrawingBlockedListener } from './drawing-feedback';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerenter', 'pointerleave', 'gotpointercapture', 'lostpointercapture'] as const;
+const PRIMARY_PAN_CODES = {
+  ctrl: ['ControlLeft', 'ControlRight'],
+  meta: ['MetaLeft', 'MetaRight'],
+} as const;
+
+export type PrimaryPanModifier = 'ctrl' | 'meta';
+
+/** Command on Apple platforms, Ctrl elsewhere. A reported platform is authoritative; `navigator.platform` is only the fallback. */
+export function detectPrimaryPanModifier(nav: Navigator = navigator): PrimaryPanModifier {
+  const reported = (nav as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform;
+  if (reported) return reported === 'macOS' || reported === 'iOS' ? 'meta' : 'ctrl';
+  return nav.platform.startsWith('Mac') || nav.platform === 'iPhone' || nav.platform === 'iPad' ? 'meta' : 'ctrl';
+}
 
 /**
  * The subset of the Paper runtime CanvasInput needs to publish the Shader
@@ -36,6 +49,8 @@ export class CanvasInput {
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
   private readonly _paper: InputPaper & PointerPaper & InputEvents;
+  private readonly _primaryCodes: ReadonlySet<string>;
+  private readonly _heldPrimaryCodes = new Set<string>();
   private readonly _refreshDrawingPolicy = () => this._machine.refreshDrawingPolicy();
   private readonly _listeners: {
     pointerdown: (event: PointerEvent) => void;
@@ -64,6 +79,7 @@ export class CanvasInput {
     onDrawingBlocked,
     windowTarget = window,
     documentTarget = document,
+    primaryModifier = detectPrimaryPanModifier(),
   }: {
     canvas: HTMLCanvasElement;
     paper: InputPaper & PointerPaper & InputEvents;
@@ -77,10 +93,13 @@ export class CanvasInput {
     onDrawingBlocked?: DrawingBlockedListener;
     windowTarget?: Window;
     documentTarget?: Document;
+    /** Which key arms temporary pan. Tests inject this; the default follows the platform. */
+    primaryModifier?: PrimaryPanModifier;
   }) {
     this._canvas = canvas;
     this._windowTarget = windowTarget;
     this._documentTarget = documentTarget;
+    this._primaryCodes = new Set(PRIMARY_PAN_CODES[primaryModifier]);
     this._pointers = new Map();
     this._pointerTracker = new PointerTracker();
     this._pointerPaper = paper;
@@ -140,7 +159,9 @@ export class CanvasInput {
     if (event.pointerType !== 'mouse') return this._getActiveTool();
     if (event.button === 2) return 'erase';
     if (event.button === 1) return 'pan';
-    if (event.button === 0) return this._machine.isSpacePressed() ? 'pan' : this._getActiveTool();
+    if (event.button === 0) {
+      return this._machine.isSpacePressed() || this._machine.isPrimaryModifierPressed() ? 'pan' : this._getActiveTool();
+    }
     return null;
   }
 
@@ -314,12 +335,22 @@ export class CanvasInput {
   }
 
   _onKeyDown(event: KeyboardEvent) {
+    if (this._primaryCodes.has(event.code)) {
+      this._heldPrimaryCodes.add(event.code);
+      this._machine.setPrimaryModifierPressed(true);
+      return;
+    }
     if (event.code !== 'Space' || this._isEditableTarget()) return;
     event.preventDefault();
     this._machine.setSpacePressed(true);
   }
 
   _onKeyUp(event: KeyboardEvent) {
+    if (this._primaryCodes.has(event.code)) {
+      this._heldPrimaryCodes.delete(event.code);
+      this._machine.setPrimaryModifierPressed(this._heldPrimaryCodes.size > 0);
+      return;
+    }
     if (event.code === 'Space') this._machine.setSpacePressed(false);
   }
 
@@ -342,6 +373,7 @@ export class CanvasInput {
     }
     this._pointers.clear();
     this._pointerTracker.clear();
+    this._heldPrimaryCodes.clear();
     this._machine.reset();
     this._publishPointer();
   }

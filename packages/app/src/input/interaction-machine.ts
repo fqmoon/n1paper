@@ -49,6 +49,7 @@ export class InteractionMachine {
   private _erasing: boolean;
   private _state: InteractionState;
   private _spacePressed: boolean;
+  private _primaryModifierPressed: boolean;
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
   private readonly _onDrawingBlocked: DrawingBlockedListener;
@@ -83,6 +84,7 @@ export class InteractionMachine {
     this._erasing = false;
     this._state = 'none';
     this._spacePressed = false;
+    this._primaryModifierPressed = false;
     this._previousPoint = null;
     this._previousGesture = null;
     this._updateCursor();
@@ -251,6 +253,14 @@ export class InteractionMachine {
 
   isSpacePressed() { return this._spacePressed; }
 
+  setPrimaryModifierPressed(pressed: boolean) {
+    if (this._primaryModifierPressed === pressed) return;
+    this._primaryModifierPressed = pressed;
+    this._updateCursor();
+  }
+
+  isPrimaryModifierPressed() { return this._primaryModifierPressed; }
+
   endActiveStroke() {
     this._clearBlockedFeedback();
     try {
@@ -291,7 +301,7 @@ export class InteractionMachine {
 
   _updateCursor() {
     if (this._state === 'dragging-one' || this._state === 'dragging-two') this._setCursor('grabbing');
-    else if (this._state === 'none' && this._spacePressed) this._setCursor('grab');
+    else if (this._state === 'none' && (this._spacePressed || this._primaryModifierPressed)) this._setCursor('grab');
     else this._setCursor('crosshair');
   }
 
@@ -301,6 +311,7 @@ export class InteractionMachine {
       if (this._state === 'drawing') this._paper.cancelStroke();
     } finally {
       this._spacePressed = false;
+      this._primaryModifierPressed = false;
       this._enterNone();
       this._updateCursor();
     }
