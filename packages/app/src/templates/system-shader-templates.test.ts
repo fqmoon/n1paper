@@ -9,7 +9,7 @@ import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
 import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
 import OUTLINE_PEN_SHADER_SOURCE from '../shaders/outline-pen.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { DEFAULT_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
+import { DEFAULT_SHADER_TEMPLATE_UUID, FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
 import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
 test('registers the default brush, grid paper, HUD, rainbow, ghost and outline brush as immutable system templates', () => {
@@ -70,6 +70,7 @@ test('registers the Cornell box path tracer as an immutable experimental templat
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
         .toEqual([
             { uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, name: 'Cornell Box Path Tracer', shaderApiVersion: SHADER_API_VERSION },
+            { uuid: FALLING_LEAVES_SHADER_TEMPLATE_UUID, name: '落叶笔', shaderApiVersion: SHADER_API_VERSION },
         ]);
     expect(Object.isFrozen(EXPERIMENTAL_SHADER_TEMPLATES)).toBe(true);
     expect(EXPERIMENTAL_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
@@ -97,6 +98,14 @@ test('experimental templates carry their own declared animation and persistence'
             continuous: true,
             persist: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
             randomAccess: false,
+        },
+        {
+            name: '落叶笔',
+            description: '书写时从笔尖飞出落叶，落到纸面上后停住并轻轻摇晃。抬笔后叶子留在原处，不沿笔迹保留。',
+            acceptStrokes: false,
+            continuous: true,
+            persist: { elementType: 'vec4f', elementSize: 16, length: 25 },
+            randomAccess: true,
         },
     ]);
 });
