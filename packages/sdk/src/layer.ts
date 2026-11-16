@@ -80,7 +80,7 @@ export class Layer {
     private _stageBindGroup: GPUBindGroup | null = null;
     private _stageInputTexture: GPUTexture | null = null;
     private _stageBindGroupPersistKey: string | null = null;
-    private _persistStageBindGroups: [GPUBindGroup | null, GPUBindGroup | null] = [null, null];
+    private _persistStageBindGroup: GPUBindGroup | null = null;
     private _wasmCtx: number = 0;
     private _wasmDrawingCtx: number = 0;
     /**
@@ -91,9 +91,10 @@ export class Layer {
      * Cross-frame Shader state lives in `_persistBuffers` instead, which is unrelated storage.
      */
     persistTex: GPUTexture | null = null;
-    /** Cross-frame storage buffers declared by `n1_persist_elements`; 0, 1, or 2 of them. */
+    /** The declared persistent buffer, or none. Ping-pong stores both halves in this one buffer. */
     private _persistBuffers: GPUBuffer[] = [];
     private _persistFrame = 0;
+    /** Ping-pong read half, 0 or 1. In-place stays 0 and does not flip. */
     private _persistReadIndex = 0;
     private _persistKey: string | null = null;
     private _persistByteLength = 0;
@@ -868,7 +869,7 @@ export class Layer {
             this._stageBindGroup = null;
             this._stageInputTexture = null;
             this._stageBindGroupPersistKey = null;
-            this._persistStageBindGroups = [null, null];
+            this._persistStageBindGroup = null;
         }
 
         this.persistTex = this.device.createTexture({
@@ -919,24 +920,17 @@ export class Layer {
         if (key === this._persistKey) return;
         this._destroyPersistBuffers();
         if (declaration === null) { this._persistKey = null; return; }
-        const byteLength = persistBufferByteLength(declaration, width, height);
-        if (byteLength <= 0) { this._persistKey = key; return; }
+        const logicalByteLength = persistBufferByteLength(declaration, width, height);
+        if (logicalByteLength <= 0) { this._persistKey = key; return; }
+        // Ping-pong keeps the previous and next halves in one binding, so the allocation is doubled.
+        const byteLength = randomAccess ? logicalByteLength * 2 : logicalByteLength;
         this._assertPersistWithinLimits(byteLength);
-        const bufferCount = randomAccess ? 2 : 1;
-        const buffers: GPUBuffer[] = [];
-        try {
-            for (let index = 0; index < bufferCount; index += 1) {
-                buffers.push(this.device.createBuffer({
-                    label: `layerPersistBuffer${index}`,
-                    size: byteLength,
-                    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-                }));
-            }
-        } catch (error) {
-            for (const buffer of buffers) { try { buffer.destroy(); } catch {} }
-            throw error;
-        }
-        this._persistBuffers = buffers;
+        const buffer = this.device.createBuffer({
+            label: 'layerPersistBuffer',
+            size: byteLength,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
+        this._persistBuffers = [buffer];
         this._persistByteLength = byteLength;
         this._persistKey = key;
         this._resetPersist();
@@ -959,15 +953,17 @@ export class Layer {
         for (const buffer of this._persistBuffers) this.renderer.clearBuffer(buffer);
     }
 
-    /** Advances the frame count after a submitted frame; ping-pong also swaps its read source. */
+    /** Advances the frame count after a submitted frame; ping-pong also flips its read half. */
     _advancePersist(): void {
-        if (this._persistBuffers.length > 1) this._persistReadIndex ^= 1;
+        if (this._persistBuffers.length === 1 && this._getShaderParameters().n1_persist_random_access) {
+            this._persistReadIndex ^= 1;
+        }
         this._persistFrame += 1;
     }
 
-    /** Failure semantics: ping-pong keeps its state, in-place cannot roll back so it restarts. */
+    /** Failure semantics: ping-pong keeps its half, in-place cannot roll back so it restarts. */
     _handlePersistFailure(): void {
-        if (this._persistBuffers.length !== 1) return;
+        if (this._persistBuffers.length !== 1 || this._getShaderParameters().n1_persist_random_access) return;
         this._resetPersist();
     }
 
@@ -999,30 +995,28 @@ export class Layer {
         if (previousTexture === this.persistTex) throw new Error('A Layer cannot read and write the same texture');
         const persistParameters = this._getShaderParameters();
         const declaration = persistParameters.n1_persist_elements;
-        // Base layers cache one stage bind group; declared layers cache one per ping-pong read slot.
+        // Declared layers cache one stage bind group. The ping-pong half is in the uniform, not a second binding.
         const persistKey = declaration === null ? null : this._persistKey;
         if (this._stageInputTexture !== previousTexture || this._stageBindGroupPersistKey !== persistKey) {
             this._stageInputTexture = previousTexture;
             this._stageBindGroupPersistKey = persistKey;
-            this._persistStageBindGroups = [null, null];
+            this._persistStageBindGroup = null;
             this._stageBindGroup = declaration === null
                 ? this.renderer.createStageBindGroup(previousTexture, this._stageIndexBuf)
                 : null;
         }
         if (declaration !== null) {
-            const readIndex = this._persistBuffers.length > 1 ? this._persistReadIndex : 0;
-            let bindGroup = this._persistStageBindGroups[readIndex];
+            let bindGroup = this._persistStageBindGroup;
             if (!bindGroup) {
-                const prev = this._persistBuffers[this._persistReadIndex];
-                const current = this._persistBuffers.length > 1 ? this._persistBuffers[1 - this._persistReadIndex] : prev;
                 bindGroup = this.renderer.createPersistStageBindGroup(
-                    previousTexture, this._stageIndexBuf, prev, current, persistParameters.n1_persist_random_access,
+                    previousTexture, this._stageIndexBuf, this._persistBuffers[0], persistParameters.n1_persist_random_access,
                 );
-                this._persistStageBindGroups[readIndex] = bindGroup;
+                this._persistStageBindGroup = bindGroup;
             }
             this._stageBindGroup = bindGroup;
         }
-        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters(), isActive, this._persistFrame));
+        const persistHalf = persistParameters.n1_persist_random_access ? this._persistReadIndex : 0;
+        this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(layerIndex, stateChangedAtUs, this._getShaderParameters(), isActive, this._persistFrame, persistHalf));
         const renderer = this.renderer as WebGPURenderer & StrokePipelineRenderer;
         renderer.beginRenderPass(this.persistTex, this._uniformBindGroup, true, this._strokePipeline, this._stageBindGroup ?? undefined);
         try {
@@ -1078,7 +1072,7 @@ export class Layer {
         this._stageBindGroup = null;
         this._stageInputTexture = null;
         this._stageBindGroupPersistKey = null;
-        this._persistStageBindGroups = [null, null];
+        this._persistStageBindGroup = null;
         attempt(() => this._viewUniBuf.destroy());
         attempt(() => this._parameterBuf.destroy());
         attempt(() => this._stageIndexBuf.destroy());
@@ -1111,7 +1105,7 @@ export class Layer {
         try {
             if (scanned.diagnostics.length > 0) throw new ShaderCompilationError(scanned.diagnostics);
             if (scanned.parameters.n1_persist_elements !== null) {
-                const required = EXISTING_FRAGMENT_STORAGE_BUFFERS + (scanned.parameters.n1_persist_random_access ? 2 : 1);
+                const required = EXISTING_FRAGMENT_STORAGE_BUFFERS + 1;
                 const limit = this._fragmentStorageBufferLimit();
                 if (limit < required) {
                     throw new ShaderCompilationError([{

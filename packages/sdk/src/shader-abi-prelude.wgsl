@@ -57,6 +57,8 @@ struct N1InternalStageUniforms {
     animation_layer_switch_time: f32,
     // 持久帧计数；由同一个重置入口与持久缓冲一起归零。
     persist_frame: u32,
+    // 读半区下标（0 或 1）。只给 ping-pong 用，不是帧号。加大 uniform 时保留这个字，不要挪去当帧号。
+    persist_half: u32,
 };
 
 struct N1InternalViewer {

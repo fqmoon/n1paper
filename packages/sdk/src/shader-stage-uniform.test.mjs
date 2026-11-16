@@ -22,5 +22,9 @@ test('stage uniform keeps its size and encodes the persistent frame count in wor
     expect(words[3]).toBe(1);
     expect(words[6]).toBe(0x12345678);
     expect(words[7]).toBe(0);
+    const swapped = encodeShaderStageUniform(3, 0x1_0000_0001, parameters, true, 0x12345678, 1);
+    const swappedWords = new Uint32Array(swapped.buffer, swapped.byteOffset, SHADER_STAGE_UNIFORM_SIZE / 4);
+    expect(swappedWords[6]).toBe(0x12345678);
+    expect(swappedWords[7]).toBe(1);
     expect(encodeShaderStageUniform(0, 0, parameters, false).byteLength).toBe(SHADER_STAGE_UNIFORM_SIZE);
 });

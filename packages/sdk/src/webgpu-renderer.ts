@@ -161,25 +161,22 @@ export class WebGPURenderer {
         return this._createStageBindGroup(inputTexture, indexBuffer);
     }
 
-    /** Stage bind group for a declared persistent layer; the layout depends on the access mode. */
+    /** Stage bind group for a declared persistent layer. Both modes bind one storage buffer. */
     createPersistStageBindGroup(
         inputTexture: GPUTexture,
         indexBuffer: GPUBuffer,
-        prevBuffer: GPUBuffer,
-        currentBuffer: GPUBuffer,
+        buffer: GPUBuffer,
         randomAccess: boolean,
     ): GPUBindGroup {
         this._assertReady();
-        const entries: GPUBindGroupEntry[] = [
-            { binding: 0, resource: inputTexture.createView() },
-            { binding: 1, resource: this._sampler },
-            { binding: 2, resource: { buffer: indexBuffer } },
-            { binding: 3, resource: { buffer: currentBuffer } },
-        ];
-        if (randomAccess) entries.push({ binding: 4, resource: { buffer: prevBuffer } });
         return this.device.createBindGroup({
             layout: randomAccess ? this._persistStageLayouts.pingPong : this._persistStageLayouts.inplace,
-            entries,
+            entries: [
+                { binding: 0, resource: inputTexture.createView() },
+                { binding: 1, resource: this._sampler },
+                { binding: 2, resource: { buffer: indexBuffer } },
+                { binding: 3, resource: { buffer } },
+            ],
         });
     }
 
@@ -374,16 +371,13 @@ export class WebGPURenderer {
         this._stageLayout = this.device.createBindGroupLayout({ entries: stageEntries });
 
         // 声明持久缓冲的层使用额外的 group(3) 布局；未声明层的布局与管线保持原样。
+        // 两种访问模式都只再占一条可读写 storage 绑定。ping-pong 的半区由 stage uniform 选择。
+        const persistStorageEntry: GPUBindGroupLayoutEntry = {
+            binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' },
+        };
         this._persistStageLayouts = {
-            inplace: this.device.createBindGroupLayout({ entries: [
-                ...stageEntries,
-                { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } },
-            ] }),
-            pingPong: this.device.createBindGroupLayout({ entries: [
-                ...stageEntries,
-                { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } },
-                { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
-            ] }),
+            inplace: this.device.createBindGroupLayout({ entries: [...stageEntries, persistStorageEntry] }),
+            pingPong: this.device.createBindGroupLayout({ entries: [...stageEntries, persistStorageEntry] }),
         };
 
         this._uniformLayout = this.device.createBindGroupLayout({

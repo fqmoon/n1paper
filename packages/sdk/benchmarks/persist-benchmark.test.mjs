@@ -101,24 +101,18 @@ async function measureBufferVariant(harness, { width, height, frames, warmup, ra
     const { renderer, device } = harness;
     const source = BUFFER_SOURCE(randomAccess, element);
     renderer.resize(width, height);
-    const byteLength = width * height * PERSIST_ELEMENT_SIZES[element];
-    const buffers = randomAccess
-        ? [createStorageBuffer(device, byteLength), createStorageBuffer(device, byteLength)]
-        : [createStorageBuffer(device, byteLength)];
-    for (const buffer of buffers) renderer.clearBuffer(buffer);
+    const logicalByteLength = width * height * PERSIST_ELEMENT_SIZES[element];
+    const buffer = createStorageBuffer(device, randomAccess ? logicalByteLength * 2 : logicalByteLength);
+    renderer.clearBuffer(buffer);
     const output = createLayerTexture(device, width, height, LAYER_TEXTURE_FORMAT);
     const indexBuffer = createUniformBuffer(device);
     const pipeline = await renderer.getStrokePipeline(source);
-    const bindGroups = randomAccess
-        ? [
-            renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffers[0], buffers[1], true),
-            renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffers[1], buffers[0], true),
-        ]
-        : [renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffers[0], buffers[0], false)];
+    const bindGroup = renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffer, randomAccess);
     const renderFrame = (frame) => {
-        device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(0, 0, scanShaderParameters(source).parameters, true, frame));
+        const half = randomAccess ? frame % 2 : 0;
+        device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(0, 0, scanShaderParameters(source).parameters, true, frame, half));
         renderer.beginFrame([0, 0], [0, 0], 0);
-        renderer.beginRenderPass(output, harness.uniforms, true, pipeline, bindGroups[randomAccess ? frame % 2 : 0]);
+        renderer.beginRenderPass(output, harness.uniforms, true, pipeline, bindGroup);
         renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
         renderer.endRenderPass();
         renderer.endFrame(output);
@@ -126,12 +120,12 @@ async function measureBufferVariant(harness, { width, height, frames, warmup, ra
     const msPerFrame = await measureFrames(device, renderFrame, { frames, warmup });
     output.destroy();
     indexBuffer.destroy();
-    for (const buffer of buffers) buffer.destroy();
+    buffer.destroy();
     return {
         name: name ?? (randomAccess ? 'buffer-pingpong' : 'buffer-inplace'),
         element,
         bytesPerPixel: PERSIST_ELEMENT_SIZES[element],
-        storageBuffers: EXISTING_FRAGMENT_STORAGE_BUFFERS + (randomAccess ? 2 : 1),
+        storageBuffers: EXISTING_FRAGMENT_STORAGE_BUFFERS + 1,
         msPerFrame,
     };
 }

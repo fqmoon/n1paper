@@ -655,12 +655,15 @@ test('a declared persistent buffer adds group(3) bindings and typed accessors to
     expect(composed.indexOf('fn n1_persist_read')).toBeLessThan(composed.indexOf('fn n1_fragment_main'));
 });
 
-test('ping-pong persistence reads the previous buffer and writes the current one', () => {
+test('ping-pong persistence reads one half of a single buffer and writes the other', () => {
     const composed = composeShaderModule(persistSource('n1_persist_elements vec4f 32\nn1_persist_random_access bool true'), SHADER_API_VERSION).source;
-    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist_current: array<vec4f>;');
-    expect(composed).toContain('@group(3) @binding(4) var<storage, read> n1_internal_persist_previous: array<vec4f>;');
-    expect(composed).toContain('fn n1_persist_read(index: u32) -> vec4f { return n1_internal_persist_previous[index]; }');
-    expect(composed).toContain('fn n1_persist_write(index: u32, value: vec4f) { n1_internal_persist_current[index] = value; }');
+    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<vec4f>;');
+    expect(composed).not.toContain('@group(3) @binding(4)');
+    expect(composed).not.toContain('n1_internal_persist_previous');
+    expect(composed).not.toContain('n1_internal_persist_current');
+    expect(composed).toContain('fn n1_persist_read(index: u32) -> vec4f { return n1_internal_persist[n1_internal_persist_slot(index, false)]; }');
+    expect(composed).toContain('fn n1_persist_write(index: u32, value: vec4f) { n1_internal_persist[n1_internal_persist_slot(index, true)] = value; }');
+    expect(composed).toContain('select(n1_internal_stage.persist_half, 1u - n1_internal_stage.persist_half, writing)');
 });
 
 test('the index helper exists only for canvas-sized buffers and returns a row-major element', () => {
@@ -684,7 +687,7 @@ test('undeclared sources gain no persistent-buffer bindings, accessors or frame 
     const stageStart = composed.indexOf('struct N1InternalStageUniforms {');
     const stage = composed.slice(stageStart, composed.indexOf('\n};', stageStart));
     expect([...stage.matchAll(/^ {4}([A-Za-z_]\w*):/gm)].map((match) => match[1]))
-        .toEqual(['layer_index', 'is_active', 'state_changed_at', 'animation_continuous', 'animation_layer_switch_time', 'persist_frame']);
+        .toEqual(['layer_index', 'is_active', 'state_changed_at', 'animation_continuous', 'animation_layer_switch_time', 'persist_frame', 'persist_half']);
 });
 
 test('persist composition keeps user line mapping for every element type and mode', () => {

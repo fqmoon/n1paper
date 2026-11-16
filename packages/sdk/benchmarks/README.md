@@ -34,7 +34,7 @@ npx vitest run --config vitest.benchmark.config.mjs
 - `width` / `height` / `frames` / `warmup`：基准参数（默认 128×128、warmup 8、测量 64 帧）。
 - `results[].name`：`buffer-inplace`（原地，`vec4f`，每像素 16 字节，9 个 fragment storage buffers）、
   `buffer-inplace-f16-parity`（原地，`vec2f`，每像素 8 字节，与 16 位纹理同数据量，9 个）、
-  `buffer-pingpong`（ping-pong，`vec4f`，10 个）、`texture-pingpong`（`rgba16float` ping-pong，每像素 8 字节，8 个）。
+  `buffer-pingpong`（ping-pong，`vec4f`，9 个）、`texture-pingpong`（`rgba16float` ping-pong，每像素 8 字节，8 个）。
 - `results[].element` / `results[].bytesPerPixel`：载体元素类型与每像素字节数，用于判断两组对比是否同数据量。
 - `results[].msPerFrame`：该变体每帧平均 wall time。
 - `note`：`msPerFrame` 含 CPU 编码与 GPU 执行，不是 GPU-only 计时。

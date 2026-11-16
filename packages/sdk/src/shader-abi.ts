@@ -528,12 +528,17 @@ function splitLeadingDirectives(source: string): { prefix: string; body: string;
 function generatePersistPrelude(declaration: PersistBufferDeclaration | null, randomAccess: boolean): string {
     if (declaration === null) return '';
     const element = declaration.elementType;
-    // Ping-pong binds the frame's read source and write target separately; in-place uses one buffer.
+    // Both modes use one read_write binding. Ping-pong addresses the two halves of that buffer.
     const bindings = randomAccess
-        ? `@group(3) @binding(3) var<storage, read_write> n1_internal_persist_current: array<${element}>;
-@group(3) @binding(4) var<storage, read> n1_internal_persist_previous: array<${element}>;
-fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist_previous[index]; }
-fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist_current[index] = value; }`
+        ? `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
+fn n1_internal_persist_slot(index: u32, writing: bool) -> u32 {
+    let half = arrayLength(&n1_internal_persist) / 2u;
+    let which = select(n1_internal_stage.persist_half, 1u - n1_internal_stage.persist_half, writing);
+    if (index < half) { return which * half + index; }
+    return 0xffffffffu;
+}
+fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist[n1_internal_persist_slot(index, false)]; }
+fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[n1_internal_persist_slot(index, true)] = value; }`
         : `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
 fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist[index]; }
 fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[index] = value; }`;

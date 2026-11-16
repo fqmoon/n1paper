@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: 未开始
-- Next: Phase 1
+- Current: Phase 1 done
+- Next: Phase 2
 
 ## Relevant Intent / Gate / Constraints
 
@@ -27,6 +27,8 @@
 - 层持久缓冲的 GPU 内容不进文稿文件。本计划不改文稿格式。
 
 ## Current State
+
+Phase 1 已落地：随机访问已是一条绑定、一块两倍长度的缓冲。以下是实施前的快照。
 
 一份层持久缓冲由 `n1_persist_elements` 声明。`canvas` 是画布长度，数字是固定长度。`n1_persist_random_access` 为真时，片段阶段增加两个绑定：当前可写、上一帧只读。为假时只有一个可读写绑定。
 
@@ -50,7 +52,12 @@
 
 ### Phase 1
 
-Status: pending
+Status: done
+
+Result:
+- ping-pong 收成一条 group(3) 可读写 storage 绑定。随机访问只分配一块两倍长度的缓冲；读半区下标放在 stage uniform 末尾原空字（word 7，`persist_half`）。帧成功后翻转半区并加帧号，失败不翻转、不加帧号。原地仍是一块，失败仍整块清除并归零帧号。
+- 槽位需求改为 8+1。`PERSIST_STORAGE_BUFFER_LIMIT` 仍是 10。未递增 `SHADER_API_VERSION`，历史作废的清除条件未改。
+- 人工看过康奈尔盒子与落叶笔，现有画面正常。两支用户 Shader 都没改。
 
 Purpose:
 
