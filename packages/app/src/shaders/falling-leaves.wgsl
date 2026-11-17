@@ -6,7 +6,7 @@
 // stay on the paper after the button goes up. Pointer dependency is omitted on
 // purpose, because a pointer change would clear this table.
 /* @n1paper meta
-title name="落叶笔" description="书写时从笔尖飞出落叶，落到纸面上后停住并轻轻摇晃。抬笔后叶子留在原处，不沿笔迹保留。"
+title name="落叶笔" description="书写时从笔尖飞出落叶，飞行中绕叶片长轴翻滚，落到纸面上后停住并轻轻摇晃。抬笔后叶子留在原处，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_memory vec4f 25
@@ -16,6 +16,7 @@ n1_param_size f32 16 min=4 max=48 label="大小" description="叶子长度，按
 n1_param_drift f32 72 min=8 max=240 label="飘落距离" description="叶子从出生点飞出的纸面距离，按缩放为 1 时的 CSS 像素计。"
 n1_param_flight f32 1.4 min=0.4 max=4 label="飞行时间" description="从飞出到停住所用的秒数。动画暂停或帧率为 0 时时间不走。"
 n1_param_sway f32 10 min=0 max=40 label="摇晃" description="停住前后左右摆动的幅度，按缩放为 1 时的 CSS 像素计。0 表示不摇。"
+n1_param_roll f32 1 min=0 max=2 label="翻滚" description="飞行过程中绕叶片长轴转的圈数。0 表示保持正视图不翻。停住后保持飞完时的宽窄。"
 */
 
 const LEAF_SLOTS: u32 = 24u;
@@ -57,7 +58,18 @@ fn source_over(source: vec4f, destination: vec4f) -> vec4f {
     return source + destination * (1.0 - source.a);
 }
 
-fn leaf_coverage(world_position: vec2f, center: vec2f, rotation: f32, length_world: f32, pixel_size: f32) -> f32 {
+const LEAF_HALF_MAX: f32 = 0.34;
+
+// Half-width in units of L. +1 is the tip, -1 is the base, widest near the middle.
+// The base exponent is higher, so that end narrows sooner than the tip.
+fn leaf_half_factor(t: f32) -> f32 {
+    let tip = max(1.0 - t, 0.0);
+    let base = max(1.0 + t, 0.0);
+    if (tip == 0.0 || base == 0.0) { return 0.0; }
+    return 0.3398 * pow(tip, 1.15) * pow(base, 1.20);
+}
+
+fn leaf_coverage(world_position: vec2f, center: vec2f, rotation: f32, length_world: f32, pixel_size: f32, width_scale: f32) -> f32 {
     let local = world_position - center;
     let cosine = cos(rotation);
     let sine = sin(rotation);
@@ -65,10 +77,15 @@ fn leaf_coverage(world_position: vec2f, center: vec2f, rotation: f32, length_wor
         cosine * local.x - sine * local.y,
         sine * local.x + cosine * local.y,
     );
-    let pinch = mix(0.28, 1.0, smoothstep(-length_world, length_world * 0.35, point.y));
-    let radius = vec2f(length_world * 0.36 * pinch, max(length_world, pixel_size));
-    let q = point / radius;
-    let distance = (length(q) - 1.0) * min(radius.x, radius.y);
+    let beyond = abs(point.y) - length_world;
+    var distance = 0.0;
+    if (beyond >= 0.0) {
+        distance = length(vec2f(point.x, beyond));
+    } else {
+        let slim = pixel_size / max(length_world * LEAF_HALF_MAX, pixel_size);
+        let half = leaf_half_factor(point.y / length_world) * length_world * max(width_scale, slim);
+        distance = abs(point.x) - half;
+    }
     return 1.0 - smoothstep(0.0, max(pixel_size, length_world * 0.04), distance);
 }
 
@@ -159,7 +176,12 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let flutter = sin(now * 2.6 + particle.w * 6.2831853) * sway_world * smoothstep(0.15, 0.75, along);
         let center = particle.xy + side * (arch + flutter);
         let rotation = (particle.w - 0.5) * 1.4 + sin(now * 1.7 + particle.w * 4.0) * 0.35;
-        let coverage = leaf_coverage(world_position, center, rotation, length_world, pixel_size);
+        let turns = max(n1_param_roll(), 0.0);
+        let phase = fract(leaf_hash(bitcast<u32>(particle.w) + index * 17u + 3u) + f32(index) * 0.38196601125);
+        let roll = (phase + along * turns) * 6.2831853;
+        var width_scale = abs(cos(roll));
+        if (turns == 0.0) { width_scale = 1.0; }
+        let coverage = leaf_coverage(world_position, center, rotation, length_world, pixel_size, width_scale);
         let fade = smoothstep(0.0, 0.08, along);
         let shade = 0.62 + 0.38 * particle.w;
         let alpha = ink.a * coverage * fade;
