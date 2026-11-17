@@ -1349,7 +1349,7 @@ test('旧 Shader API 文件不按当前 ABI 重编译，保留源码并进入 fa
     }
 });
 
-// The compatibility mechanism survives, but the current range covers v16 and v17, so sources
+// The compatibility mechanism survives, but the current range starts at v16, so sources
 // written for earlier versions become diagnostic source in fallback.
 test.each([13, 14, 15])('v%s 的 Material v4 保留源码与笔画，fallback 到默认渲染且不恢复旧参数', async (shaderApiVersion) => {
     const legacySource = '/* @n1paper params\nn1_animation_continuous bool true\nn1_param_gain f32 0.75 min=0 max=1\n*/\nlegacy schema source';
@@ -1950,7 +1950,7 @@ test('Layer full-rebuild 无 active drawing 时使用 history，失败后仍可�
 test('默认笔画 Material 只声明有限切层动画', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: Math.fround(0.3), n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
+        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: Math.fround(0.3), n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false });
         expect(layer._isAnimationEnabled()).toBe(false);
     } finally { layer.destroy(); }
 });
@@ -1965,7 +1965,7 @@ test('未知参数产生诊断，提交和导入保留源码并使用默认配�
         expect(material.isUsingFallbackPipeline()).toBe(true);
         expect(material.getShaderCompilationDiagnostics()).toMatchObject([{ line: 2 }]);
         expect(material.getShaderParameterWarnings()).toEqual([]);
-        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: Math.fround(0.3), n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
+        expect(layer._getShaderParameters()).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: Math.fround(0.3), n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false });
         await copy.importLayerFile(layer.exportLayerFile());
         expect(copy.getBrushMaterial().getShaderSource()).toBe(source);
         expect(copy.getBrushMaterial().getShaderCompilationDiagnostics()).toEqual(material.getShaderCompilationDiagnostics());
@@ -2080,7 +2080,7 @@ const persistShader = (declaration) => `/* @n1paper meta\n${declaration}\n*/\n@f
 test('未声明的 Layer 不分配持久缓冲', () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        const empty = { kind: null, bufferCount: 0, frame: 0, byteLength: 0, readIndex: 0, randomAccess: false, buffer: null };
+        const empty = { kind: null, bufferCount: 0, frame: 0, byteLength: 0, readIndex: 0, randomAccess: false, buffer: null, pixel: null, memory: null };
         expect(layer._getPersistState()).toEqual(empty);
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toEqual(empty);
@@ -2200,7 +2200,8 @@ test('设备 storage buffer 槽位不足时声明持久缓冲的层得到可读�
         expect(material.getShaderCompilationDiagnostics()).toEqual([
             expect.objectContaining({ message: expect.stringContaining('requires 9 storage buffers') }),
         ]);
-        expect(layer._getShaderParameters().n1_persist_elements).toBeNull();
+        expect(layer._getShaderParameters().n1_persist_pixel).toBeNull();
+        expect(layer._getShaderParameters().n1_persist_memory).toBeNull();
         expect(layer._getPersistState().bufferCount).toBe(0);
         // 9 槽设备上原地模式仍可用。
         Object.defineProperty(device, 'limits', {
@@ -2353,7 +2354,8 @@ test('像素缓冲声明读取其他格子时回退，不分配缓冲', async ()
         expect(material.getShaderCompilationDiagnostics()).toEqual([
             expect.objectContaining({ message: expect.stringContaining('does not support n1_persist_random_access') }),
         ]);
-        expect(layer._getShaderParameters().n1_persist_elements).toBeNull();
+        expect(layer._getShaderParameters().n1_persist_pixel).toBeNull();
+        expect(layer._getShaderParameters().n1_persist_memory).toBeNull();
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: null, bufferCount: 0, frame: 0, buffer: null });
     } finally { layer.destroy(); }
@@ -2387,6 +2389,82 @@ test('持久缓冲的 fragment storage 槽位需求为原地和 ping-pong 都是
         expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 64 * 4 * 2 });
+    } finally {
+        if (hadOwnLimits) Object.defineProperty(device, 'limits', { value: originalLimits, configurable: true });
+        else delete device.limits;
+        layer.destroy();
+    }
+});
+
+const dualPersist = 'n1_persist_elements vec4f canvas\nn1_persist_elements vec4f 3\nn1_persist_random_access bool true';
+
+test('两份同时声明时内容变化不清任何一份，画布尺寸只重分配像素缓冲', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const cleared = [];
+    const originalClear = mockRenderer.clearBuffer;
+    mockRenderer.clearBuffer = (buffer) => { cleared.push(buffer); };
+    try {
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f canvas'));
+        layer._syncPersistBuffers();
+        layer._advancePersist();
+        const pixelOnly = layer._getPersistState().buffer;
+
+        await layer.getBrushMaterial().setShaderSource(persistShader(dualPersist));
+        layer._syncPersistBuffers();
+        const added = layer._getPersistState();
+        expect(added).toMatchObject({ kind: 'both', bufferCount: 2 });
+        expect(added.pixel.buffer).toBe(pixelOnly);
+        expect(added.pixel.frame).toBe(1);
+        expect(added.memory).toMatchObject({ frame: 0, readIndex: 0, randomAccess: true, byteLength: 3 * 16 * 2 });
+
+        layer._advancePersist();
+        cleared.length = 0;
+        const pixel = layer._getPersistState().pixel.buffer;
+        const memory = layer._getPersistState().memory.buffer;
+        layer._resetPersist();
+        expect(cleared).toEqual([]);
+        expect(layer._getPersistState().pixel).toMatchObject({ frame: 2, buffer: pixel });
+        expect(layer._getPersistState().memory).toMatchObject({ frame: 1, readIndex: 1, buffer: memory });
+
+        layer.resize(16, 16);
+        const resized = layer._getPersistState();
+        expect(resized.pixel.buffer).not.toBe(pixel);
+        expect(resized.pixel).toMatchObject({ frame: 0, byteLength: 16 * 16 * 16 });
+        expect(resized.memory).toMatchObject({ frame: 1, readIndex: 1, buffer: memory });
+
+        layer._advancePersist();
+        cleared.length = 0;
+        const pixelAfter = layer._getPersistState().pixel.buffer;
+        layer._handlePersistFailure();
+        expect(cleared).toEqual([pixelAfter]);
+        expect(layer._getPersistState().pixel).toMatchObject({ frame: 0, buffer: pixelAfter });
+        expect(layer._getPersistState().memory).toMatchObject({ frame: 2, readIndex: 0, buffer: memory });
+    } finally {
+        mockRenderer.clearBuffer = originalClear;
+        layer.destroy();
+    }
+});
+
+test('两份同时声明需要 10 个 fragment storage 槽', async () => {
+    const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const hadOwnLimits = Object.prototype.hasOwnProperty.call(device, 'limits');
+    const originalLimits = device.limits;
+    const setLimit = (limit) => Object.defineProperty(device, 'limits', {
+        value: { maxStorageBuffersPerShaderStage: limit, maxStorageBuffersInFragmentStage: limit },
+        configurable: true,
+    });
+    try {
+        setLimit(9);
+        await layer.getBrushMaterial().setShaderSource(persistShader(dualPersist));
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
+        expect(layer.getBrushMaterial().getShaderCompilationDiagnostics()[0].message).toContain('requires 10 storage buffers');
+
+        setLimit(10);
+        // 同一份源码不会重新准备管线，所以这里换一个仍然是两份缓冲的声明。
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f canvas\nn1_persist_elements vec4f 4\nn1_persist_random_access bool true'));
+        expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
+        layer._syncPersistBuffers();
+        expect(layer._getPersistState()).toMatchObject({ kind: 'both', bufferCount: 2 });
     } finally {
         if (hadOwnLimits) Object.defineProperty(device, 'limits', { value: originalLimits, configurable: true });
         else delete device.limits;

@@ -87,7 +87,8 @@ test('experimental templates carry their own declared animation and persistence'
             description: metadata.description,
             acceptStrokes: metadata.acceptStrokes,
             continuous: parameters.n1_animation_continuous,
-            persist: parameters.n1_persist_elements,
+            pixel: parameters.n1_persist_pixel,
+            memory: parameters.n1_persist_memory,
             randomAccess: parameters.n1_persist_random_access,
         };
     })).toEqual([
@@ -96,15 +97,17 @@ test('experimental templates carry their own declared animation and persistence'
             description: '在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。',
             acceptStrokes: true,
             continuous: true,
-            persist: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
-            randomAccess: false,
+            pixel: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
+            memory: { elementType: 'vec4f', elementSize: 16, length: 3 },
+            randomAccess: true,
         },
         {
             name: '落叶笔',
             description: '书写时从笔尖飞出落叶，落到纸面上后停住并轻轻摇晃。抬笔后叶子留在原处，不沿笔迹保留。',
             acceptStrokes: false,
             continuous: true,
-            persist: { elementType: 'vec4f', elementSize: 16, length: 25 },
+            pixel: null,
+            memory: { elementType: 'vec4f', elementSize: 16, length: 25 },
             randomAccess: true,
         },
     ]);

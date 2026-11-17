@@ -13,7 +13,7 @@ const config = (pointer = false, continuous = false, duration = 0) => Object.fre
   n1_animation_continuous: continuous,
   n1_animation_layer_switch_time: duration,
   n1_animation_pointer: pointer,
-  n1_persist_elements: null,
+  n1_persist_pixel: null, n1_persist_memory: null,
   n1_persist_random_access: false,
 });
 const hover = (x = 12, y = 24) => ({ x, y, pointerType: 1, buttons: 0, flags: 1 });

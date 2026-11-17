@@ -5,7 +5,7 @@
 
 ## 状态与决定
 
-已接受，未实施（2026-11-14）。修订 [ADR：Layer 持久缓冲](0010-layer-persistent-buffer.md) 的资源形态与重置条件。未实施前，代码与 `packages/sdk/src/shader-api.md` 仍按 0010：一层至多一份持久缓冲，历史作废时两种长度一起清掉。
+已接受，已实施（2026-11-17）。修订 [ADR：Layer 持久缓冲](0010-layer-persistent-buffer.md) 的资源形态与重置条件。实施顺序见 [Implementation Plan](../progress/layer-persist-buffers.md)。
 
 一层可以有两份可选的层持久缓冲，可以都不用、只用一份，或同时用。
 

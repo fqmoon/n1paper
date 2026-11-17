@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 //
-// 层持久缓冲 · 原地模式：康奈尔盒的渐进式路径追踪，盒内有一颗发光球。
-// 每个像素用画布同尺寸的 vec4f 单元保存当前平均辐射亮度（rgb），每帧采样一条随机路径，
-// 以 1/(frame+1) 的权重并入平均值，收敛后画面不再变化。
-// 路径追踪只读取本像素自己的单元，因此用缺省的原地模式即可，不需要 ping-pong。
+// 层持久缓冲：康奈尔盒的渐进式路径追踪，盒内有一颗发光球。
+// 每个像素用画布同尺寸的 vec4f 单元保存当前平均辐射亮度（rgb）和自己的样本计数（a 的位型）。
+// 每帧采样一条随机路径，以 1/(count+1) 的权重并入平均值，收敛后画面不再变化。
+// 像素缓冲原地读写。采样条件记在内存缓冲里，用 ping-pong 让所有像素读到上一份条件。
 // 盒子嵌在纸面下面：纸面就是房间的敞口平面，视点永远停在纸面外侧，只能透过洞口看进房间。
 // 相机挂在视口上：纸面与成像平面平行，洞口的投影因此严格等于纸张映射——平移带着盒子走，
 // 缩放带着盒子变，视点相对洞口的偏移带来视差。视点离纸面的高度只由缩放和视角决定。
 // 洞口以外的像素直接铺灰色，不进入路径追踪，也不读写持久缓冲。
-// 累积推进依赖持续动画：暂停后冻结、恢复后从冻结处继续；参数、源码或视图变化会清空
-// 缓冲并把帧号归零，画面从噪声重新开始收敛。
+// 累积推进依赖持续动画：暂停后冻结、恢复后从冻结处继续。
+// 视口、视角、反弹、灯光或球变了，条件对不上，本像素按权重 1 重写；曝光只影响显示，不写入条件。
+// 画布尺寸变化后像素缓冲是零，计数为 0，同样按权重 1 重算，不会把零值当成已有大量样本。
 // 直接光用光源采样（NEE），只有相机射线直接命中光源时才累加自发光，避免重复计算。
 // 房间只接受从内侧命中的墙面；洞口只放进盒内的射线，所以外表面永远不会露出来。
 // 显示时先按最亮通道把亮度压回可显示区间，再按归一化后的比值还原色相，所以亮度压缩
@@ -22,7 +23,7 @@
 // 陷进盒子里，因为盒子本来就是房间里的摆设。
 // 球是第二盏灯：它参与光源采样，把自身的颜色打进房间，同时遮挡天花板灯；球面不反光，
 // 命中它的路径直接结束。两盏灯共用同一个「灯光强度」参数，球的颜色由「球体颜色」参数给出。
-// 位置或颜色变化会由 SDK 在参数、内容变更时清空持久缓冲，画面从噪点重新收敛。
+// 球的位置或颜色写进失效条件。对不上时本像素丢掉旧平均，从这一条样本重新累积。
 
 // 球体颜色只是色相与饱和度：显示时按最亮通道归一化后再压缩亮度，所以取色器里选什么色
 // 就显示什么色，亮度交给「灯光强度」；默认用一个常见的中蓝。
@@ -30,6 +31,8 @@
 title name="Cornell Box Path Tracer" description="在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
 n1_animation_continuous bool true
 n1_persist_elements vec4f canvas
+n1_persist_elements vec4f 3
+n1_persist_random_access bool true
 n1_param_exposure f32 1.0 min=0.2 max=4.0 label="曝光"
 n1_param_light f32 20.0 min=0.0 max=60.0 label="灯光强度"
 n1_param_ball_color color #0058FFFF control=color_picker label="球体颜色" description="发光球的颜色，决定它的色相与饱和度；亮度与天花板灯共用「灯光强度」，不透明度不参与计算。"
@@ -419,15 +422,23 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
     // 相机挂在视口上：视口中心的世界坐标就是视点的横向位置，
     // 离纸面的高度只由缩放与视角决定，于是洞口投影严格等于纸张映射。
-    let half_tan = tan(radians(clamp(n1_param_fov(), 20.0, 110.0)) * 0.5);
+    let fov = clamp(n1_param_fov(), 20.0, 110.0);
+    let half_tan = tan(radians(fov) * 0.5);
     let view_center = vec2f(viewer.x + 0.5 / viewer.zoom, viewer.y - 0.5 / (aspect * viewer.zoom));
-
-    let frame = n1_persist_frame();
-    // 每帧给像素内位置一点抖动，累积起来相当于对像素做抗锯齿与软阴影采样。
-    var state = n1_hash(u32(position.x) * 1973u + u32(position.y) * 9277u + frame * 26699u);
-    let jitter = n1_random2(&state);
-    let uv = (position.xy + jitter - vec2f(0.5)) / resolution;
-    let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let max_bounces = u32(clamp(n1_param_bounces(), 1, 8));
+    let ball_center = n1_ball_center();
+    let ball_color = n1_param_ball_color().rgb;
+    // 会改变样本的输入。曝光不在这里：它只压缩显示，不改变路径。
+    let condition0 = vec4f(viewer.x, viewer.y, viewer.zoom, fov);
+    let condition1 = vec4f(n1_param_light(), f32(max_bounces), ball_center.x, ball_center.y);
+    let condition2 = vec4f(ball_center.z, ball_color);
+    // 只有左上角这一个调用写下一份条件，而且必须写在洞口外提前返回之前。
+    // 内存缓冲是 ping-pong：这一写进下一半，本帧其余调用读到的仍是上一半。
+    if (u32(position.x) == 0u && u32(position.y) == 0u) {
+        n1_persist_memory_write(0u, condition0);
+        n1_persist_memory_write(1u, condition1);
+        n1_persist_memory_write(2u, condition2);
+    }
 
     // 裁剪掩码用像素中心算，不跟抖动走：覆盖率逐帧不变，边缘不会闪。
     let center_uv = position.xy / resolution;
@@ -440,21 +451,31 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let coverage = smoothstep(-0.5 * page_pixel, 0.5 * page_pixel, inside);
     if (!(coverage > 0.0)) { return N1_OUTSIDE; }
 
+    let index = n1_persist_pixel_index(position.xy);
+    let stored = n1_persist_pixel_read(index);
+    let count = bitcast<u32>(stored.a);
+    let matches = all(n1_persist_memory_read(0u) == condition0)
+        && all(n1_persist_memory_read(1u) == condition1)
+        && all(n1_persist_memory_read(2u) == condition2);
+    // 计数为 0 包括新分配的零缓冲。条件对不上则丢掉旧平均，不能把零辐射当成大量样本。
+    let restart = count == 0u || !matches;
+    let sample_index = select(count, 0u, restart);
+    // 每帧给像素内位置一点抖动，累积起来相当于对像素做抗锯齿与软阴影采样。
+    var state = n1_hash(u32(position.x) * 1973u + u32(position.y) * 9277u + sample_index * 26699u);
+    let jitter = n1_random2(&state);
+    let uv = (position.xy + jitter - vec2f(0.5)) / resolution;
+    let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+
     // 房间坐标里洞口半边就是 1，所以视点横向位置是文稿偏移除以洞口半边；
     // 高度 1/(2 × 半边 × 缩放 × 半视角正切) 正好让纸面平面按纸张比例投影。
     let eye = vec3f((view_center.x - N1_BOX_CENTER.x) / N1_BOX_HALF,
         (view_center.y - N1_BOX_CENTER.y) / N1_BOX_HALF,
         N1_PAGE_Z + 1.0 / (2.0 * N1_BOX_HALF * viewer.zoom * half_tan));
     let direction = normalize(vec3f(ndc.x * half_tan, ndc.y * half_tan / aspect, -1.0));
-
-    let max_bounces = u32(clamp(n1_param_bounces(), 1, 8));
-    let ball_center = n1_ball_center();
     let radiance_sample = n1_trace(eye, direction, ball_center, max_bounces, &state);
 
-    // 原地模式：只读写本像素自己的单元，保存的是当前平均值而不是累加和。
-    let index = n1_persist_index(position.xy);
-    let previous = n1_persist_read(index).rgb;
-    let mean = mix(previous, radiance_sample, 1.0 / f32(frame + 1u));
-    n1_persist_write(index, vec4f(mean, 1.0));
+    let next = select(count + 1u, 1u, restart);
+    let mean = select(mix(stored.rgb, radiance_sample, 1.0 / f32(next)), radiance_sample, restart);
+    n1_persist_pixel_write(index, vec4f(mean, bitcast<f32>(next)));
     return mix(N1_OUTSIDE, vec4f(n1_display(mean), 1.0), coverage);
 }

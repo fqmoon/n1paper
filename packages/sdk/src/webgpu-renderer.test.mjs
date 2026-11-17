@@ -240,6 +240,14 @@ test('creates mode-specific persist stage bind groups', async () => {
   expect(pingPongCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3]);
   expect(pingPongCall.entries[3].resource.buffer).toBe(buffer);
   expect(inplaceCall.layout).not.toBe(pingPongCall.layout);
+  const memory = {};
+  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer, true, memory);
+  const dualCall = device.createBindGroup.mock.calls.at(-1)[0];
+  expect(dualCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3, 4]);
+  expect(dualCall.entries[3].resource.buffer).toBe(buffer);
+  expect(dualCall.entries[4].resource.buffer).toBe(memory);
+  expect(dualCall.layout).not.toBe(inplaceCall.layout);
+  expect(dualCall.layout).not.toBe(pingPongCall.layout);
   renderer.destroy();
 });
 

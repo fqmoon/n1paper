@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 2 done
-- Next: Phase 3
+- Current: Phase 3 done
+- Next: 无
 
 ## Relevant Intent / Gate / Constraints
 
@@ -124,7 +124,15 @@ Notes:
 
 ### Phase 3
 
-Status: pending
+Status: done
+
+Result:
+- 一份源码可以写两行 `n1_persist_elements`：一行 `canvas`、一行数字。只写一行时含义与 Phase 2 相同。两份同时存在时，读写和帧号分成 `n1_persist_pixel_*` 与 `n1_persist_memory_*`，不再生成 `n1_persist_frame()`。
+- `SHADER_API_VERSION` 为 18，`COMPATIBLE_SHADER_API_VERSION` 仍是 16。两份同时声明占 10 个槽，设备请求上限仍是 10。
+- 只声明像素缓冲时，历史脏和指针依赖仍清像素缓冲。两份都声明时，这两类变化不再清任何一份，帧号也不归零。新分配、画布尺寸变化、声明变化和原地写失败仍由宿主把失效的那一份写成零。
+- 康奈尔盒子同时声明 3 个 `vec4f` 的内存缓冲。左上角一个调用在洞口外返回之前写下一份条件，覆盖视口、视角、反弹、灯光和球，不包括曝光。样本计数放在像素的第四个分量里；条件对不上或计数为 0 时按权重 1 重写。
+- SDK typecheck 通过。SDK browser：能力测试、shader-abi、layer、webgpu-renderer、shader-stage-uniform、persist-gpu、brush-material 通过。App browser：能力测试、system-shader-templates、cornell-camera-render、cornell-ball-render 通过。落叶笔源码未改。
+- 人工看过康奈尔盒子：平移、缩放、视角、反弹、灯光或球变化后从噪声重新收敛；只改曝光不重开累积；改变画布大小后整幅按第一次采样重算。
 
 Purpose:
 

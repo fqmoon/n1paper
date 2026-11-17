@@ -3,7 +3,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_elements: null, n1_persist_random_access: false });
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false });
 const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
 
 vi.mock('#n1paper-core', () => ({ default: vi.fn() }));

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
-import { composeShaderModule, composeShaderSource, persistBufferKind, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
+import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 import { QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
@@ -86,9 +86,9 @@ export class WebGPURenderer {
     private _sceneUniBuf!: GPUBuffer;
     private _pointerUniBuf!: GPUBuffer;
     private _stageLayout!: GPUBindGroupLayout;
-    private _persistStageLayouts!: { readonly inplace: GPUBindGroupLayout; readonly pingPong: GPUBindGroupLayout };
+    private _persistStageLayouts!: { readonly inplace: GPUBindGroupLayout; readonly pingPong: GPUBindGroupLayout; readonly dual: GPUBindGroupLayout };
     private _strokePipelineLayout!: GPUPipelineLayout;
-    private _persistPipelineLayouts!: { readonly inplace: GPUPipelineLayout; readonly pingPong: GPUPipelineLayout };
+    private _persistPipelineLayouts!: { readonly inplace: GPUPipelineLayout; readonly pingPong: GPUPipelineLayout; readonly dual: GPUPipelineLayout };
     private _strokeFormat!: GPUTextureFormat;
     private _quantizedPresent?: QuantizedCanvasPresent;
     private _strokePipelines = new Map<string, GPURenderPipeline>();
@@ -161,22 +161,31 @@ export class WebGPURenderer {
         return this._createStageBindGroup(inputTexture, indexBuffer);
     }
 
-    /** Stage bind group for a declared persistent layer. Both modes bind one storage buffer. */
+    /**
+     * Stage bind group for a declared persistent layer. One buffer uses binding 3.
+     * When both buffers exist, binding 3 is the pixel buffer and binding 4 is the memory buffer.
+     * `randomAccess` only selects the single-buffer memory layout; the half index lives in the uniform.
+     */
     createPersistStageBindGroup(
         inputTexture: GPUTexture,
         indexBuffer: GPUBuffer,
         buffer: GPUBuffer,
         randomAccess: boolean,
+        memoryBuffer?: GPUBuffer,
     ): GPUBindGroup {
         this._assertReady();
+        const entries: GPUBindGroupEntry[] = [
+            { binding: 0, resource: inputTexture.createView() },
+            { binding: 1, resource: this._sampler },
+            { binding: 2, resource: { buffer: indexBuffer } },
+            { binding: 3, resource: { buffer } },
+        ];
+        if (memoryBuffer) entries.push({ binding: 4, resource: { buffer: memoryBuffer } });
         return this.device.createBindGroup({
-            layout: randomAccess ? this._persistStageLayouts.pingPong : this._persistStageLayouts.inplace,
-            entries: [
-                { binding: 0, resource: inputTexture.createView() },
-                { binding: 1, resource: this._sampler },
-                { binding: 2, resource: { buffer: indexBuffer } },
-                { binding: 3, resource: { buffer } },
-            ],
+            layout: memoryBuffer
+                ? this._persistStageLayouts.dual
+                : randomAccess ? this._persistStageLayouts.pingPong : this._persistStageLayouts.inplace,
+            entries,
         });
     }
 
@@ -371,13 +380,18 @@ export class WebGPURenderer {
         this._stageLayout = this.device.createBindGroupLayout({ entries: stageEntries });
 
         // 声明持久缓冲的层使用额外的 group(3) 布局；未声明层的布局与管线保持原样。
-        // 两种访问模式都只再占一条可读写 storage 绑定。ping-pong 的半区由 stage uniform 选择。
+        // 一份缓冲占 binding 3。两份同时存在时 binding 3 是像素缓冲，binding 4 是内存缓冲。
+        // ping-pong 的半区由 stage uniform 选择，不再占第二条绑定。
         const persistStorageEntry: GPUBindGroupLayoutEntry = {
             binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' },
+        };
+        const persistMemoryEntry: GPUBindGroupLayoutEntry = {
+            binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' },
         };
         this._persistStageLayouts = {
             inplace: this.device.createBindGroupLayout({ entries: [...stageEntries, persistStorageEntry] }),
             pingPong: this.device.createBindGroupLayout({ entries: [...stageEntries, persistStorageEntry] }),
+            dual: this.device.createBindGroupLayout({ entries: [...stageEntries, persistStorageEntry, persistMemoryEntry] }),
         };
 
         this._uniformLayout = this.device.createBindGroupLayout({
@@ -453,6 +467,9 @@ export class WebGPURenderer {
             pingPong: this.device.createPipelineLayout({
                 bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout, this._persistStageLayouts.pingPong],
             }),
+            dual: this.device.createPipelineLayout({
+                bindGroupLayouts: [this._strokeLayout, this._uniformLayout, this._spatialLayout, this._persistStageLayouts.dual],
+            }),
         };
         const defaultShaderModule = this.device.createShaderModule({
             code: composeShaderSource(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION)
@@ -503,14 +520,17 @@ export class WebGPURenderer {
         const pendingCandidate = this._strokePipelineCandidates.get(cacheKey);
         if (pendingCandidate) return pendingCandidate;
 
-        // 一份声明最多再占一条 group(3) storage 绑定。像素缓冲只能原地；只有内存缓冲读其他格子时用半区布局。
+        // 一份缓冲占一条 group(3) storage 绑定，两份同时存在占两条。像素缓冲只能原地；只有内存缓冲读其他格子时用半区。
         const declared = scanShaderParameters(shaderSource).parameters;
-        const persistKind = persistBufferKind(declared.n1_persist_elements, declared.n1_persist_random_access);
-        const pipelineLayout = persistKind === null
+        const hasPixel = declared.n1_persist_pixel !== null;
+        const hasMemory = declared.n1_persist_memory !== null;
+        const pipelineLayout = !hasPixel && !hasMemory
             ? this._strokePipelineLayout
-            : persistKind === 'memory' && declared.n1_persist_random_access
-                ? this._persistPipelineLayouts.pingPong
-                : this._persistPipelineLayouts.inplace;
+            : hasPixel && hasMemory
+                ? this._persistPipelineLayouts.dual
+                : hasMemory && declared.n1_persist_random_access
+                    ? this._persistPipelineLayouts.pingPong
+                    : this._persistPipelineLayouts.inplace;
 
         const candidate = (async () => {
             for (const diagnostic of scanShaderAbiUsage(shaderSource)) {

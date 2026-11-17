@@ -169,8 +169,9 @@ export class LayerCompositor {
         if (!enabled) continue;
         this.samples.delete(layer);
         const isActive = index === activeLayerIndex;
-        // History and pointer dependency clear only the pixel buffer and its frame.
-        // The memory buffer keeps both its contents and its frame.
+        // A pixel-only buffer is cleared on history or pointer invalidation.
+        // A memory buffer is kept. When both are declared, the shader judges staleness
+        // and _resetPersist leaves both buffers and their frames alone.
         const resetPersist = (historyDirtyFrom !== null && historyDirtyFrom <= index)
           || (pointerDirtyFrom !== null && pointerDirtyFrom <= index && layer._getShaderParameters().n1_animation_pointer);
         if (resetPersist) layer._resetPersist();

@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 17 as const;
+export const SHADER_API_VERSION = 18 as const;
 /** Oldest Shader API version whose source composes against the current runtime. */
 export const COMPATIBLE_SHADER_API_VERSION = 16 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
@@ -70,17 +70,24 @@ export function persistBufferKind(declaration: PersistBufferDeclaration | null, 
     return declaration.length === 'canvas' ? 'pixel' : 'memory';
 }
 
+/** Fragment storage bindings added by the declared buffers. Each buffer takes one slot. */
+export function persistStorageBufferCount(parameters: Pick<ShaderParameters, 'n1_persist_pixel' | 'n1_persist_memory'>): number {
+    return (parameters.n1_persist_pixel ? 1 : 0) + (parameters.n1_persist_memory ? 1 : 0);
+}
+
 /** Registered configuration shared by CPU scheduling and the Shader runtime. */
 export interface ShaderParameters {
     readonly n1_animation_continuous: boolean;
     readonly n1_animation_layer_switch_time: number;
     /** Dependency declaration only; it produces no Material control or accessor. */
     readonly n1_animation_pointer: boolean;
-    /** Persistent buffer declaration; null when the source declares none. */
-    readonly n1_persist_elements: PersistBufferDeclaration | null;
+    /** Canvas-length pixel buffer. Null when the source does not declare one. */
+    readonly n1_persist_pixel: PersistBufferDeclaration | null;
+    /** Fixed-count memory buffer. Null when the source does not declare one. */
+    readonly n1_persist_memory: PersistBufferDeclaration | null;
     /**
      * True when a memory buffer may read other elements from the previous frame.
-     * A pixel buffer rejects this; the combination is a diagnostic, not a second mode.
+     * A pixel buffer never uses this. Declaring it with only a pixel buffer is a diagnostic.
      */
     readonly n1_persist_random_access: boolean;
 }
@@ -248,19 +255,21 @@ function declaredText<K extends string>(attributes: ReadonlyMap<string, string>,
     return declared;
 }
 
-/** Reads API v17 declarations without creating GPU resources or parameter instances. */
+/** Reads API v18 declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters: {
         n1_animation_continuous: boolean;
         n1_animation_layer_switch_time: number;
         n1_animation_pointer: boolean;
-        n1_persist_elements: PersistBufferDeclaration | null;
+        n1_persist_pixel: PersistBufferDeclaration | null;
+        n1_persist_memory: PersistBufferDeclaration | null;
         n1_persist_random_access: boolean;
     } = {
         n1_animation_continuous: false,
         n1_animation_layer_switch_time: 0,
         n1_animation_pointer: false,
-        n1_persist_elements: null,
+        n1_persist_pixel: null,
+        n1_persist_memory: null,
         n1_persist_random_access: false,
     };
     let acceptStrokes = DEFAULT_SHADER_METADATA.acceptStrokes;
@@ -301,8 +310,11 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         if (!/^[_\p{XID_Start}][\p{XID_Continue}]*$/u.test(name) || name === '_' || name.startsWith('__')) {
             report(line, `Invalid shader parameter name "${name}".`); return;
         }
-        if (seen.has(name)) { report(line, `Duplicate shader parameter "${name}".`); return; }
-        seen.add(name);
+        // Two n1_persist_elements lines are one pixel buffer and one memory buffer, not a duplicate name.
+        if (name !== 'n1_persist_elements') {
+            if (seen.has(name)) { report(line, `Duplicate shader parameter "${name}".`); return; }
+            seen.add(name);
+        }
         if (value === undefined || type.includes('=')) {
             report(line, 'Expected "name type default [key=value ...]" on one line.'); return;
         }
@@ -341,7 +353,18 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
                     if (count === null) { report(line, `Invalid shader parameter "${name}"; expected a positive element count or canvas.`); return; }
                     length = count;
                 }
-                parameters.n1_persist_elements = Object.freeze({ elementType: type as PersistElementType, elementSize, length });
+                const declaration = Object.freeze({ elementType: type as PersistElementType, elementSize, length });
+                if (length === 'canvas') {
+                    if (parameters.n1_persist_pixel) {
+                        report(line, 'Duplicate n1_persist_elements canvas declaration.'); return;
+                    }
+                    parameters.n1_persist_pixel = declaration;
+                } else {
+                    if (parameters.n1_persist_memory) {
+                        report(line, 'Duplicate n1_persist_elements count declaration.'); return;
+                    }
+                    parameters.n1_persist_memory = declaration;
+                }
                 persistElementsLine = line;
             } else if (name === 'n1_persist_random_access') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
@@ -443,9 +466,11 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             }
         } else { if (source[index] === '\n') line++; index++; }
     }
-    if (parameters.n1_persist_elements?.length === 'canvas' && parameters.n1_persist_random_access) {
+    // Random access addresses the memory buffer. A pixel buffer is always in place, so the flag
+    // is rejected only when there is no memory buffer for it to apply to.
+    if (parameters.n1_persist_pixel && !parameters.n1_persist_memory && parameters.n1_persist_random_access) {
         report(persistRandomLine || persistElementsLine || 1, 'n1_persist_elements canvas does not support n1_persist_random_access.');
-        parameters.n1_persist_elements = null;
+        parameters.n1_persist_pixel = null;
         parameters.n1_persist_random_access = false;
     }
     if (definitions.length > SHADER_PARAMETER_UNIFORM_CAPACITY) {
@@ -545,41 +570,79 @@ function splitLeadingDirectives(source: string): { prefix: string; body: string;
     return { prefix, body: source.slice(index), bodyLine: prefix.split('\n').length };
 }
 
-/**
- * WGSL declarations and accessors for a declared persistent buffer. The result is empty when the
- * source declares none, so undeclared modules keep the base runtime and binding layout untouched.
- */
-function generatePersistPrelude(declaration: PersistBufferDeclaration | null, randomAccess: boolean): string {
-    const kind = persistBufferKind(declaration, randomAccess);
-    if (kind === null || declaration === null) return '';
-    const element = declaration.elementType;
-    const frameField = kind === 'pixel' ? 'persist_pixel_frame' : 'persist_memory_frame';
-    // Both kinds use one read_write binding. Only a memory buffer addresses two halves of that buffer.
-    const bindings = kind === 'memory' && randomAccess
-        ? `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
-fn n1_internal_persist_slot(index: u32, writing: bool) -> u32 {
-    let half = arrayLength(&n1_internal_persist) / 2u;
+/** In-place or ping-pong accessors for one storage binding. Ping-pong reads one half and writes the other. */
+function persistAccessors(
+    binding: number,
+    variable: string,
+    element: string,
+    readName: string,
+    writeName: string,
+    randomAccess: boolean,
+): string {
+    if (!randomAccess) {
+        return `@group(3) @binding(${binding}) var<storage, read_write> ${variable}: array<${element}>;
+fn ${readName}(index: u32) -> ${element} { return ${variable}[index]; }
+fn ${writeName}(index: u32, value: ${element}) { ${variable}[index] = value; }`;
+    }
+    const slot = `${variable}_slot`;
+    return `@group(3) @binding(${binding}) var<storage, read_write> ${variable}: array<${element}>;
+fn ${slot}(index: u32, writing: bool) -> u32 {
+    let half = arrayLength(&${variable}) / 2u;
     let which = select(n1_internal_stage.persist_half, 1u - n1_internal_stage.persist_half, writing);
     if (index < half) { return which * half + index; }
     return 0xffffffffu;
 }
-fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist[n1_internal_persist_slot(index, false)]; }
-fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[n1_internal_persist_slot(index, true)] = value; }`
-        : `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
-fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist[index]; }
-fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[index] = value; }`;
-    // The index helper only exists for the pixel buffer, so it clamps like n1_previous_color
-    // and returns the row-major element for the pixel.
-    const indexHelper = kind === 'pixel'
-        ? `
-fn n1_persist_index(pixel_position: vec2f) -> u32 {
+fn ${readName}(index: u32) -> ${element} { return ${variable}[${slot}(index, false)]; }
+fn ${writeName}(index: u32, value: ${element}) { ${variable}[${slot}(index, true)] = value; }`;
+}
+
+function persistFrameAccessor(name: string, field: string): string {
+    return `fn ${name}() -> u32 { return n1_internal_stage.${field}; }`;
+}
+
+/** Clamps like n1_previous_color and returns the row-major element for that pixel. */
+function persistIndexAccessor(name: string): string {
+    return `fn ${name}(pixel_position: vec2f) -> u32 {
     let dimensions = vec2u(n1_resolution());
     let pixel = clamp(vec2i(pixel_position), vec2i(0), vec2i(dimensions) - vec2i(1));
     return u32(pixel.y) * dimensions.x + u32(pixel.x);
-}`
-        : '';
-    return `${bindings}
-fn n1_persist_frame() -> u32 { return n1_internal_stage.${frameField}; }${indexHelper}`;
+}`;
+}
+
+/**
+ * WGSL declarations and accessors for the declared persistent buffers. The result is empty when the
+ * source declares none, so undeclared modules keep the base runtime and binding layout untouched.
+ * One buffer keeps the unprefixed names. Two buffers use pixel and memory names, so one frame
+ * count cannot stand for both.
+ */
+function generatePersistPrelude(
+    pixel: PersistBufferDeclaration | null,
+    memory: PersistBufferDeclaration | null,
+    randomAccess: boolean,
+): string {
+    if (pixel && memory) {
+        const pixelAccess = persistAccessors(3, 'n1_internal_persist_pixel', pixel.elementType, 'n1_persist_pixel_read', 'n1_persist_pixel_write', false);
+        const memoryAccess = persistAccessors(4, 'n1_internal_persist_memory', memory.elementType, 'n1_persist_memory_read', 'n1_persist_memory_write', randomAccess);
+        return `${pixelAccess}
+${memoryAccess}
+${persistFrameAccessor('n1_persist_pixel_frame', 'persist_pixel_frame')}
+${persistFrameAccessor('n1_persist_memory_frame', 'persist_memory_frame')}
+${persistIndexAccessor('n1_persist_pixel_index')}`;
+    }
+    const declaration = pixel ?? memory;
+    if (!declaration) return '';
+    const kind = pixel ? 'pixel' : 'memory';
+    const access = persistAccessors(
+        3,
+        'n1_internal_persist',
+        declaration.elementType,
+        'n1_persist_read',
+        'n1_persist_write',
+        kind === 'memory' && randomAccess,
+    );
+    const frameField = kind === 'pixel' ? 'persist_pixel_frame' : 'persist_memory_frame';
+    const indexHelper = kind === 'pixel' ? `\n${persistIndexAccessor('n1_persist_index')}` : '';
+    return `${access}\n${persistFrameAccessor('n1_persist_frame', frameField)}${indexHelper}`;
 }
 
 /** Composes a module while keeping WGSL directives before runtime declarations. */
@@ -597,7 +660,11 @@ export function composeShaderModule(source: string, shaderApiVersion: number): S
         if (definition.type === 'bool') return `fn ${definition.name}() -> bool { return ${slot}.x != 0u; }`;
         return `fn ${definition.name}() -> vec4f { let c = ${slot}.x; return vec4f(f32((c >> 24u) & 255u), f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0; }`;
     }).join('\n') : '';
-    const persistPrelude = generatePersistPrelude(scanned.parameters.n1_persist_elements, scanned.parameters.n1_persist_random_access);
+    const persistPrelude = generatePersistPrelude(
+        scanned.parameters.n1_persist_pixel,
+        scanned.parameters.n1_persist_memory,
+        scanned.parameters.n1_persist_random_access,
+    );
     const persistLines = persistPrelude === '' ? 0 : persistPrelude.split('\n').length;
     const runtimeLines = RUNTIME_PRELUDE.split('\n').length + persistLines + (generated ? generated.split('\n').length : 0);
     const composed = `${prefix}${prefix === '' || prefix.endsWith('\n') ? '' : '\n'}${RUNTIME_PRELUDE}\n${persistPrelude}${persistPrelude ? '\n' : ''}${generated}${generated ? '\n' : ''}${body}`;
