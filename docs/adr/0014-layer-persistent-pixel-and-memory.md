@@ -5,7 +5,7 @@
 
 ## 状态与决定
 
-已接受，已实施（2026-11-17）。修订 [ADR：Layer 持久缓冲](0010-layer-persistent-buffer.md) 的资源形态与重置条件。实施顺序见 [Implementation Plan](../progress/layer-persist-buffers.md)。
+已接受，已实施（2026-11-17）。修订 [ADR：Layer 持久缓冲](0010-layer-persistent-buffer.md) 的资源形态与重置条件。
 
 一层可以有两份可选的层持久缓冲，可以都不用、只用一份，或同时用。
 
@@ -35,5 +35,3 @@ Shader API 保持 18。兼容下限收到 18。没有已发布的文稿要按更
 ## 相关记录
 
 - [ADR：Layer 持久缓冲](0010-layer-persistent-buffer.md)：一份缓冲时的资源、访问模式与失败语义。本文修订其形态与重置条件。
-- [Implementation Plan](../progress/layer-persist-buffers.md)：两份缓冲的实施顺序。本文不规定阶段。
-- [Implementation Plan](../progress/persist-fixed-access.md)：固定访问模式，并停止因内容变化清除像素缓冲。

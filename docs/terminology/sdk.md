@@ -11,7 +11,7 @@
 |------|------|------|
 | 文稿与编辑 | 图层（Layer）, 激活图层（Active Layer）, 图层启用状态（Layer Enabled State）, 笔画（Stroke）, 点（Point）, 笔画样本（Stroke Sample）, 画笔（Brush）, 基准半径（Base Radius）, 最终半径（Final Radius）, 进行中笔画（Active Stroke）, 已提交历史（Committed History）, 时间线（Timeline）, 笔画生命周期（Stroke Lifecycle）, 擦除预览（Erase Preview） | 图层、笔画输入与编辑历史 |
 | 视图与坐标 | 视图状态（View State）, 视图联动（View Linking）, 归一化视图坐标（Normalized View Coordinates）, 文稿坐标（World Space）, 渲染像素（Render Pixels）, CSS 像素（CSS Pixels） | 视图操作与坐标空间 |
-| Shader 与渲染 | 画笔材质（BrushMaterial）, Shader, 元数据块（Metadata Block）, Shader 名称（Shader Name）, 接受笔画声明（Accept Strokes Declaration）, 内建声明（Built-in Declarations）, 自定义参数（Custom Parameters）, 参数定义（Parameter Definition）, 参数默认值（Parameter Default）, 参数当前值（Parameter Value）, Pointer 快照（Pointer Snapshot）, 动画时间（Animation Time）, 真实时间（Real Time）, 前序图像（Previous Image）, 累计图像（Accumulated Image）, 层持久缓冲（Layer Persistent Buffer）, 持久帧计数（Persistent Frame Count）, 参考几何（Reference Geometry）, 参考边界（Reference Bounds）, 渲染几何（Render Geometry） | 材质、声明、参数与图像语义 |
+| Shader 与渲染 | 画笔材质（BrushMaterial）, Shader, 元数据块（Metadata Block）, Shader 名称（Shader Name）, 接受笔画声明（Accept Strokes Declaration）, 内建声明（Built-in Declarations）, 自定义参数（Custom Parameters）, 参数定义（Parameter Definition）, 参数默认值（Parameter Default）, 参数当前值（Parameter Value）, Pointer 快照（Pointer Snapshot）, 动画时间（Animation Time）, 真实时间（Real Time）, 前序图像（Previous Image）, 累计图像（Accumulated Image）, 层持久缓冲（Layer Persistent Buffer）, 层持久像素缓冲（Layer Persistent Pixel Buffer）, 层持久内存缓冲（Layer Persistent Memory Buffer）, 持久帧计数（Persistent Frame Count）, 参考几何（Reference Geometry）, 参考边界（Reference Bounds）, 渲染几何（Render Geometry） | 材质、声明、参数与图像语义 |
 | 文稿文件 | 文稿文件（Paper File）, 图层块（Layer Chunk）, 笔画数据（Stroke Data）, 权威状态（Authoritative State）, 文稿容器（Paper Container）, 图层容器（Layer Container）, 容器描述块（Descriptor Chunk）, 物理数据块（Chunk）, payload, PNTS / STRK, 保留 payload（Reserved Payload）, 文件版本（File Version）, 数据版本（Data Version）, Material 版本（Material Version）, Shader API 版本（Shader API Version） | 持久化数据、容器与版本边界 |
 
 ## Language
@@ -128,10 +128,18 @@ Shader 对当前效果是否使用本层笔画的元数据声明，供宿主判�
 截至某个图层、包含该层处理结果的完整图像。后续图层以此作为前序图像继续处理。它描述合成顺序中的位置，不承诺内容是可视颜色；写入其他内容的数据层，其输出同样作为后续图层的输入。
 
 **层持久缓冲（Layer Persistent Buffer）**:
-由图层声明产生、供同一层跨帧读写的 storage buffer，用于保存跨帧持久数据。缺省单 buffer 原地读写本调用自己的元素；声明读取其他单元时用两个 buffer ping-pong，本帧读一张写另一张，帧提交成功后才交换。内容语义与元素类型由 Shader 决定，可以是累计算值，也可以是任意数据。它不包含任何前序图层的内容，不参与合成与呈现，也不继承颜色输出的预乘 alpha 约定。持久缓冲的推进跟着本层重绘走：本层每次被重绘前进一步，输入不变时不推进；它本身不是持续动画源，需要每帧推进时仍要声明 `n1_animation_continuous`。固定长度（数字元素个数）与画布尺寸无关，画布 resize 保留其内容与帧计数；`canvas` 长度随画布尺寸变化重新分配并重置。这里的“持久”指内容跨帧保留在 GPU 内存中，与把文稿写入文稿文件的持久化是两个不同概念，不宜互相代称。
+由图层声明、供同一层跨帧读写的 GPU storage buffer；一层可以没有、只用像素缓冲或内存缓冲，或两份同时有。它不包含前序图层的内容，也不参与合成；这里的“持久”指内容跨帧留在 GPU 中，与文稿持久化不是同一概念。
+
+**层持久像素缓冲（Layer Persistent Pixel Buffer）**:
+按像素寻址的层持久缓冲：一格是一个像素，长度永远是当前画布，只能原地读写本像素。它不是图层纹理，也不能当纹理采样；画布尺寸变化时重新分配并从零开始。
+_Avoid_: 图层纹理
+
+**层持久内存缓冲（Layer Persistent Memory Buffer）**:
+按 Shader 自己的索引寻址的层持久缓冲，元素个数不跟画布走，和画面没有空间关系。它本帧读上一半、写下一半，因此可以读到其他格子的上一帧值；这里的内存不是 CPU 内存，也不是文稿持久化。
+_Avoid_: CPU 内存, 文稿持久化
 
 **持久帧计数（Persistent Frame Count）**:
-该层的层持久缓冲已经推进的帧数，由 SDK 维护并经单层 uniform 传给 Shader。零表示持久缓冲刚被清空、尚未写入任何结果。它计数的是持久缓冲的推进次数，不是动画时间、真实时间或编辑历史位置。
+某一份层持久缓冲已经推进的帧数；像素缓冲和内存缓冲各自计数。零表示这一份刚被清空或刚分配，它不是动画时间、真实时间或编辑历史位置。
 
 **参考几何（Reference Geometry）**:
 按保存的点位置与半径确定的笔画几何，也是橡皮擦命中判断的依据。Shader 的加宽、发光或变形不会自动改变它。
