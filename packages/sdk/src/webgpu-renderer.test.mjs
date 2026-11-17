@@ -225,29 +225,26 @@ test('requests at most 10 storage buffers per shader stage, capped by the adapte
   renderer.destroy();
 });
 
-test('creates mode-specific persist stage bind groups', async () => {
+test('creates one persist stage layout for a single buffer and another when both exist', async () => {
   const renderer = createRenderer();
   await renderer.init();
   const inputTexture = { createView: vi.fn(() => ({})) };
   const indexBuffer = {};
   const buffer = {};
-  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer, false);
-  const inplaceCall = device.createBindGroup.mock.calls.at(-1)[0];
-  expect(inplaceCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3]);
-  expect(inplaceCall.entries[3].resource.buffer).toBe(buffer);
-  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer, true);
-  const pingPongCall = device.createBindGroup.mock.calls.at(-1)[0];
-  expect(pingPongCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3]);
-  expect(pingPongCall.entries[3].resource.buffer).toBe(buffer);
-  expect(inplaceCall.layout).not.toBe(pingPongCall.layout);
+  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer);
+  const singleCall = device.createBindGroup.mock.calls.at(-1)[0];
+  expect(singleCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3]);
+  expect(singleCall.entries[3].resource.buffer).toBe(buffer);
+  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer);
+  const repeatedCall = device.createBindGroup.mock.calls.at(-1)[0];
+  expect(repeatedCall.layout).toBe(singleCall.layout);
   const memory = {};
-  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer, true, memory);
+  renderer.createPersistStageBindGroup(inputTexture, indexBuffer, buffer, memory);
   const dualCall = device.createBindGroup.mock.calls.at(-1)[0];
   expect(dualCall.entries.map((entry) => entry.binding)).toEqual([0, 1, 2, 3, 4]);
   expect(dualCall.entries[3].resource.buffer).toBe(buffer);
   expect(dualCall.entries[4].resource.buffer).toBe(memory);
-  expect(dualCall.layout).not.toBe(inplaceCall.layout);
-  expect(dualCall.layout).not.toBe(pingPongCall.layout);
+  expect(dualCall.layout).not.toBe(singleCall.layout);
   renderer.destroy();
 });
 

@@ -3,7 +3,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false });
+const staticParameters = Object.freeze({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null });
 const continuousParameters = Object.freeze({ ...staticParameters, n1_animation_continuous: true });
 
 vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
@@ -692,33 +692,31 @@ test('暂停与零帧率提交静态状态，正帧率和不限帧率不依赖�
   expect(renderer.beginFrame.mock.calls.at(-1)[2]).toBe(24);
 });
 
-test('持久缓冲在内容变化时重置、动画帧只推进，失败帧不推进且重试不重置', () => {
+test('持久缓冲在内容变化时不清除、动画帧只推进，失败帧不推进且重试不清除', () => {
   const { paper, layers } = paperWithLayers(['bottom', 'middle', 'top']);
-  const resetCounts = () => layers.map((layer) => layer._resetPersist.mock.calls.length);
   const advanceCounts = () => layers.map((layer) => layer._advancePersist.mock.calls.length);
   const clearPersistCalls = () => layers.forEach((layer) => {
-    layer._resetPersist.mockClear(); layer._advancePersist.mockClear(); layer._handlePersistFailure.mockClear();
+    layer._advancePersist.mockClear(); layer._handlePersistFailure.mockClear();
   });
 
-  // 首次渲染的内容起点为 0，所有参与层重置后各推进一次。
+  // 首次渲染只推进。内容变化不再清缓冲。
   paper._renderOnce(100, RenderFrameReason.Ordinary);
-  expect(resetCounts()).toEqual([1, 1, 1]);
   expect(advanceCounts()).toEqual([1, 1, 1]);
+  expect(layers.every((layer) => layer._handlePersistFailure.mock.calls.length === 0)).toBe(true);
   clearPersistCalls();
 
-  // 只有动画脏：不重置，只从动画层起推进。
+  // 只有动画脏：只从动画层起推进。
   layers[1].animationEnabled = true;
   paper._syncDynamicLayerState();
   paper._renderOnce(101, RenderFrameReason.Continuous);
-  expect(resetCounts()).toEqual([0, 0, 0]);
   expect(advanceCounts()).toEqual([0, 1, 1]);
   clearPersistCalls();
 
-  // 内容脏从该层起：合成器调用重置入口。Layer 里这个入口只清像素缓冲。
+  // 内容脏从该层起：重绘并推进，不清任何一份缓冲。
   paper.invalidateFrom(1);
   paper._renderOnce(102, RenderFrameReason.Ordinary);
-  expect(resetCounts()).toEqual([0, 1, 1]);
   expect(advanceCounts()).toEqual([0, 1, 1]);
+  expect(layers.every((layer) => layer._handlePersistFailure.mock.calls.length === 0)).toBe(true);
   clearPersistCalls();
 
   // 失败帧不推进，调用失败语义；重试帧不视为历史重置。
@@ -730,8 +728,8 @@ test('持久缓冲在内容变化时重置、动画帧只推进，失败帧不�
   clearPersistCalls();
   layers[1].fullRebuildSucceeds = true;
   paper._renderOnce(104, RenderFrameReason.Ordinary);
-  expect(resetCounts()).toEqual([0, 0, 0]);
   expect(advanceCounts()).toEqual([0, 1, 1]);
+  expect(layers.every((layer) => layer._handlePersistFailure.mock.calls.length === 0)).toBe(true);
   expect(paper._compositor.failedFrom).toBeNull();
 });
 
@@ -785,11 +783,10 @@ test('画布 resize 保留固定长度持久缓冲，只重置画布长度缓冲
   const { paper, layers } = paperWithLayers(['fixed', 'canvas']);
   layers[0].shaderParameters = persistParameters;
   layers[1].shaderParameters = canvasPersistParameters;
-  // 真实 Layer.resize 只对画布长度的缓冲重分配并清零；这里按同一契约模拟。
+  // 真实 Layer.resize 只重分配画布长度的像素缓冲。这里用 mock 记录这次清零，合成器自己不再清除。
   layers[0].resize = vi.fn();
   layers[1].resize = vi.fn(() => layers[1]._resetPersist());
 
-  // 首次全链渲染从历史起点 0 开始，两个层都重置。
   paper._renderOnce(100, RenderFrameReason.Ordinary);
   layers.forEach((layer) => { layer._resetPersist.mockClear(); layer._advancePersist.mockClear(); });
 

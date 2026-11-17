@@ -89,7 +89,6 @@ test('experimental templates carry their own declared animation and persistence'
             continuous: parameters.n1_animation_continuous,
             pixel: parameters.n1_persist_pixel,
             memory: parameters.n1_persist_memory,
-            randomAccess: parameters.n1_persist_random_access,
         };
     })).toEqual([
         {
@@ -99,7 +98,6 @@ test('experimental templates carry their own declared animation and persistence'
             continuous: true,
             pixel: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
             memory: { elementType: 'vec4f', elementSize: 16, length: 3 },
-            randomAccess: true,
         },
         {
             name: '落叶笔',
@@ -108,7 +106,6 @@ test('experimental templates carry their own declared animation and persistence'
             continuous: true,
             pixel: null,
             memory: { elementType: 'vec4f', elementSize: 16, length: 25 },
-            randomAccess: true,
         },
     ]);
 });

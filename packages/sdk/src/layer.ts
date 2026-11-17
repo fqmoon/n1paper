@@ -900,14 +900,12 @@ export class Layer {
         readonly frame: number;
         readonly byteLength: number;
         readonly readIndex: number;
-        readonly randomAccess: boolean;
         readonly buffer: GPUBuffer | null;
         readonly pixel: { readonly frame: number; readonly byteLength: number; readonly buffer: GPUBuffer | null } | null;
         readonly memory: {
             readonly frame: number;
             readonly byteLength: number;
             readonly readIndex: number;
-            readonly randomAccess: boolean;
             readonly buffer: GPUBuffer | null;
         } | null;
     } {
@@ -916,7 +914,6 @@ export class Layer {
         const memoryLive = this._memoryPersist.buffer ? this._memoryPersist : null;
         const both = pixelLive !== null && memoryLive !== null;
         const single = both ? null : pixelLive ?? memoryLive;
-        const randomAccess = memoryLive !== null && this._getShaderParameters().n1_persist_random_access;
         const snapshot = (slot: PersistSlot) => Object.freeze({
             frame: slot.frame, byteLength: slot.byteLength, buffer: slot.buffer,
         });
@@ -926,10 +923,9 @@ export class Layer {
             frame: single?.frame ?? pixelLive?.frame ?? 0,
             byteLength: single?.byteLength ?? pixelLive?.byteLength ?? 0,
             readIndex: single?.readIndex ?? memoryLive?.readIndex ?? 0,
-            randomAccess,
             buffer: single?.buffer ?? null,
             pixel: pixelLive ? snapshot(pixelLive) : null,
-            memory: memoryLive ? Object.freeze({ ...snapshot(memoryLive), readIndex: memoryLive.readIndex, randomAccess }) : null,
+            memory: memoryLive ? Object.freeze({ ...snapshot(memoryLive), readIndex: memoryLive.readIndex }) : null,
         });
     }
 
@@ -951,9 +947,8 @@ export class Layer {
         }
         if (!memory) this._destroyPersistSlot(this._memoryPersist);
         else {
-            const randomAccess = parameters.n1_persist_random_access;
-            const key = `${memory.elementType}:${memory.length}:${randomAccess ? 'ping' : 'inplace'}`;
-            this._syncPersistSlot(this._memoryPersist, memory, width, height, randomAccess, key, 'layerPersistMemoryBuffer');
+            const key = `${memory.elementType}:${memory.length}:ping`;
+            this._syncPersistSlot(this._memoryPersist, memory, width, height, true, key, 'layerPersistMemoryBuffer');
         }
     }
 
@@ -993,31 +988,16 @@ export class Layer {
         }
     }
 
-    /**
-     * History and pointer invalidation clear a pixel-only buffer and its frame.
-     * A memory buffer is never cleared here. Once both are declared, the shader judges
-     * whether pixels are stale, so neither buffer nor its frame is cleared.
-     */
-    _resetPersist(): void {
-        if (this._memoryPersist.buffer) return;
-        this._clearPersistSlot(this._pixelPersist);
-    }
-
     /** Advances every declared buffer after a submitted frame. Memory ping-pong also flips its read half. */
     _advancePersist(): void {
-        if (this._memoryPersist.buffer && this._getShaderParameters().n1_persist_random_access) {
-            this._memoryPersist.readIndex ^= 1;
-        }
+        if (this._memoryPersist.buffer) this._memoryPersist.readIndex ^= 1;
         if (this._pixelPersist.buffer) this._pixelPersist.frame += 1;
         if (this._memoryPersist.buffer) this._memoryPersist.frame += 1;
     }
 
-    /** In-place failure cannot roll back, so each in-place buffer restarts. Memory ping-pong keeps its half. */
+    /** In-place pixel failure cannot roll back, so that buffer restarts. Memory ping-pong keeps its half. */
     _handlePersistFailure(): void {
         if (this._pixelPersist.buffer) this._clearPersistSlot(this._pixelPersist);
-        if (this._memoryPersist.buffer && !this._getShaderParameters().n1_persist_random_access) {
-            this._clearPersistSlot(this._memoryPersist);
-        }
     }
 
     private _clearPersistSlot(slot: PersistSlot): void {
@@ -1063,7 +1043,6 @@ export class Layer {
         if (!bindGroup) return false;
 
         if (previousTexture === this.persistTex) throw new Error('A Layer cannot read and write the same texture');
-        const persistParameters = this._getShaderParameters();
         const pixelBuffer = this._pixelPersist.buffer;
         const memoryBuffer = this._memoryPersist.buffer;
         // One stage bind group. Binding 3 is the only buffer, or the pixel buffer when both exist.
@@ -1071,7 +1050,6 @@ export class Layer {
         const persistKey = pixelBuffer || memoryBuffer
             ? `${this._pixelPersist.key ?? ''}|${this._memoryPersist.key ?? ''}`
             : null;
-        const randomAccess = memoryBuffer !== null && persistParameters.n1_persist_random_access;
         if (this._stageInputTexture !== previousTexture || this._stageBindGroupPersistKey !== persistKey) {
             this._stageInputTexture = previousTexture;
             this._stageBindGroupPersistKey = persistKey;
@@ -1088,14 +1066,13 @@ export class Layer {
                     previousTexture,
                     this._stageIndexBuf,
                     primary!,
-                    randomAccess,
                     pixelBuffer && memoryBuffer ? memoryBuffer : undefined,
                 );
                 this._persistStageBindGroup = stageBindGroup;
             }
             this._stageBindGroup = stageBindGroup;
         }
-        const persistHalf = randomAccess ? this._memoryPersist.readIndex : 0;
+        const persistHalf = memoryBuffer ? this._memoryPersist.readIndex : 0;
         this.device.queue.writeBuffer(this._stageIndexBuf, 0, encodeShaderStageUniform(
             layerIndex, stateChangedAtUs, this._getShaderParameters(), isActive,
             this._pixelPersist.frame, persistHalf, this._memoryPersist.frame,

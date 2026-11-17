@@ -9,7 +9,6 @@ const parameters = {
     n1_animation_layer_switch_time: 0,
     n1_animation_pointer: false,
     n1_persist_pixel: null, n1_persist_memory: null,
-    n1_persist_random_access: false,
 };
 
 test('stage uniform encodes separate pixel and memory frame counts around the half index', () => {

@@ -26,9 +26,9 @@ n1_persist_elements ${element} canvas
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let index = n1_persist_index(position.xy);
-    let accumulated = n1_persist_read(index) + ${element}(1.0);
-    n1_persist_write(index, accumulated);
+    let index = n1_persist_pixel_index(position.xy);
+    let accumulated = n1_persist_pixel_read(index) + ${element}(1.0);
+    n1_persist_pixel_write(index, accumulated);
     return ${element === 'vec4f' ? 'accumulated' : 'vec4f(accumulated, 0.0, 1.0)'};
 }`;
 

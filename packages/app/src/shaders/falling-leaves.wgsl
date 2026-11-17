@@ -10,7 +10,6 @@ title name="落叶笔" description="书写时从笔尖飞出落叶，落到纸�
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_elements vec4f 25
-n1_persist_random_access bool true
 n1_param_color color #D4652FFF label="颜色" description="落叶的颜色与不透明度。噪声会让每片叶子稍深或稍浅。"
 n1_param_count i32 12 min=1 max=24 label="数量" description="同时停在纸面上的落叶上限。超过后，新叶子替换最老的一片。"
 n1_param_size f32 16 min=4 max=48 label="大小" description="叶子长度，按缩放为 1 时的 CSS 像素计，贴在纸面上，缩放时一起变大变小。"
@@ -74,7 +73,7 @@ fn leaf_coverage(world_position: vec2f, center: vec2f, rotation: f32, length_wor
 }
 
 fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
-    let header = n1_persist_read(0u);
+    let header = n1_persist_memory_read(0u);
     var last_spawn = header.yz;
     var dt = now - header.w;
     if (!(header.w > 0.0) || !(dt > 0.0) || dt > 0.5) { dt = 0.0; }
@@ -92,7 +91,7 @@ fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
     var oldest_age = -1.0;
     for (var index = 0u; index < LEAF_SLOTS; index++) {
         if (index >= count) { break; }
-        let particle = n1_persist_read(index + 1u);
+        let particle = n1_persist_memory_read(index + 1u);
         if (!(particle.w > 0.0)) {
             slot = index;
             found_free = true;
@@ -107,12 +106,12 @@ fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
 
     for (var index = 0u; index < LEAF_SLOTS; index++) {
         if (index >= count) {
-            n1_persist_write(index + 1u, vec4f(0.0));
+            n1_persist_memory_write(index + 1u, vec4f(0.0));
             continue;
         }
-        var particle = n1_persist_read(index + 1u);
+        var particle = n1_persist_memory_read(index + 1u);
         if (spawn && index == slot) {
-            let seed = max(leaf_hash(n1_persist_frame() * 17u + index + 1u), 0.01);
+            let seed = max(leaf_hash(n1_persist_memory_frame() * 17u + index + 1u), 0.01);
             particle = vec4f(pen, 0.0, seed);
         } else if (particle.w > 0.0) {
             let direction = leaf_direction(particle.w);
@@ -124,9 +123,9 @@ fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
         } else {
             particle = vec4f(0.0);
         }
-        n1_persist_write(index + 1u, particle);
+        n1_persist_memory_write(index + 1u, particle);
     }
-    n1_persist_write(0u, vec4f(0.0, last_spawn, now));
+    n1_persist_memory_write(0u, vec4f(0.0, last_spawn, now));
 }
 
 @fragment
@@ -151,7 +150,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
     for (var index = 0u; index < LEAF_SLOTS; index++) {
         if (index >= count) { break; }
-        let particle = n1_persist_read(index + 1u);
+        let particle = n1_persist_memory_read(index + 1u);
         if (!(particle.w > 0.0)) { continue; }
         let direction = leaf_direction(particle.w);
         let along = clamp(particle.z / duration, 0.0, 1.0);

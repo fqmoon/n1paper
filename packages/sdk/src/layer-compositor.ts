@@ -136,10 +136,9 @@ export class LayerCompositor {
     const renderer = this.getRenderer();
     if (!renderer) return 'skipped';
     const entries = this.getEntries();
-    // Persistent buffers distinguish a history reset (content edits) from a plain advance.
+    // A failed frame restores these markers. Content changes no longer clear persistent buffers.
     const historyDirtyFrom = this.contentDirtyFrom;
     const resizeDirtyFrom = this.resizeDirtyFrom;
-    const pointerDirtyFrom = this.pointerDirtyFrom;
     let renderFrom: number | null = null;
     for (const index of [this.contentDirtyFrom, this.resizeDirtyFrom, this.animationDirtyFrom, this.pointerDirtyFrom, this.failedFrom]) {
       if (index !== null) renderFrom = renderFrom === null ? index : Math.min(renderFrom, index);
@@ -169,12 +168,6 @@ export class LayerCompositor {
         if (!enabled) continue;
         this.samples.delete(layer);
         const isActive = index === activeLayerIndex;
-        // A pixel-only buffer is cleared on history or pointer invalidation.
-        // A memory buffer is kept. When both are declared, the shader judges staleness
-        // and _resetPersist leaves both buffers and their frames alone.
-        const resetPersist = (historyDirtyFrom !== null && historyDirtyFrom <= index)
-          || (pointerDirtyFrom !== null && pointerDirtyFrom <= index && layer._getShaderParameters().n1_animation_pointer);
-        if (resetPersist) layer._resetPersist();
         attempted.push(layer);
         if (!layer._renderFullRebuild(previous, index, stateChangedAtUs, isActive) || !layer.persistTex) {
           completed = false;

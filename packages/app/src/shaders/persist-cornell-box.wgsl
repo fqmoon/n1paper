@@ -32,7 +32,6 @@ title name="Cornell Box Path Tracer" description="在纸面下嵌一个康奈尔
 n1_animation_continuous bool true
 n1_persist_elements vec4f canvas
 n1_persist_elements vec4f 3
-n1_persist_random_access bool true
 n1_param_exposure f32 1.0 min=0.2 max=4.0 label="曝光"
 n1_param_light f32 20.0 min=0.0 max=60.0 label="灯光强度"
 n1_param_ball_color color #0058FFFF control=color_picker label="球体颜色" description="发光球的颜色，决定它的色相与饱和度；亮度与天花板灯共用「灯光强度」，不透明度不参与计算。"

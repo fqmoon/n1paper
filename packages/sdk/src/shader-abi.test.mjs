@@ -10,9 +10,9 @@ const scan = (body) => scanShaderParameters(block(body));
 
 test('API v18 and built-in defaults use canonical f32 values', () => {
     expect(SHADER_API_VERSION).toBe(18);
-    expect(COMPATIBLE_SHADER_API_VERSION).toBe(16);
+    expect(COMPATIBLE_SHADER_API_VERSION).toBe(18);
     expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:18;runtime:18;source');
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     expect(scanShaderParameters('').parameters).toEqual(defaults);
     expect(scanShaderParameters('').metadata).toEqual({ acceptStrokes: true });
     for (const source of [
@@ -31,7 +31,7 @@ test('API v18 and built-in defaults use canonical f32 values', () => {
 });
 
 test('n1_animation_pointer is a built-in bool dependency without controls or definitions', () => {
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     const enabled = scan('n1_animation_pointer bool true');
     expect(enabled.diagnostics).toEqual([]);
     expect(enabled.warnings).toEqual([]);
@@ -55,7 +55,7 @@ test('n1_animation_pointer is a built-in bool dependency without controls or def
 });
 
 test('n1_layer_accept_strokes publishes metadata without definitions, values or accessors', () => {
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     expect(scan('n1_animation_pointer bool true').metadata).toEqual({ acceptStrokes: true });
 
     const omitted = scan('n1_layer_accept_strokes bool false');
@@ -96,7 +96,7 @@ test('n1_layer_accept_strokes publishes metadata without definitions, values or 
 });
 
 test('title line declares effect name and description as display metadata', () => {
-    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false };
+    const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     const declared = scan('title name="墨水晕染" description="让笔迹边缘柔化"');
     expect(declared.diagnostics).toEqual([]);
     expect(declared.warnings).toEqual([]);
@@ -259,12 +259,11 @@ test('any block diagnostic drops the declared name and description together', ()
     expect(accepted.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染' });
 });
 
-test('the declared compatibility range currently accepts v16 through v18 and the runtime exposes the pointer ABI', () => {
+test('the declared compatibility range currently accepts only v18 and the runtime exposes the pointer ABI', () => {
     expect(isCompatibleShaderApiVersion(SHADER_API_VERSION)).toBe(true);
     expect(isCompatibleShaderApiVersion(COMPATIBLE_SHADER_API_VERSION)).toBe(true);
-    expect(isCompatibleShaderApiVersion(17)).toBe(true);
     expect(() => composeShaderModule('invalid body', SHADER_API_VERSION)).not.toThrow();
-    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 19, 99, 13.5, 16.5, Number.NaN]) {
+    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 16, 17, 19, 99, 13.5, 16.5, Number.NaN]) {
         expect(isCompatibleShaderApiVersion(version), `Shader API v${version}`).toBe(false);
         expect(() => composeShaderModule('invalid body', version)).toThrow(`Unsupported Shader API version: ${version}`);
     }
@@ -516,7 +515,7 @@ test('API v16 rejects the old params block without activating its declarations',
         message: 'Invalid @n1paper metadata block marker; use /* @n1paper meta.',
     }]);
     expect(result.metadata).toEqual({ acceptStrokes: true });
-    expect(result.parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null, n1_persist_random_access: false });
+    expect(result.parameters).toEqual({ n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null });
     expect(result.definitions).toEqual([]);
     expect(composeShaderModule(source, SHADER_API_VERSION).source).not.toContain('fn n1_param_ink()');
 });
@@ -579,10 +578,9 @@ const PERSIST_DEFAULTS = {
     n1_animation_layer_switch_time: 0,
     n1_animation_pointer: false,
     n1_persist_pixel: null, n1_persist_memory: null,
-    n1_persist_random_access: false,
 };
 
-test('n1_persist_elements and n1_persist_random_access are built-ins without definitions or accessors', () => {
+test('n1_persist_elements is a built-in without definitions or accessors', () => {
     const canvas = scan('n1_persist_elements vec4f canvas');
     expect(canvas.diagnostics).toEqual([]);
     expect(canvas.definitions).toEqual([]);
@@ -590,15 +588,13 @@ test('n1_persist_elements and n1_persist_random_access are built-ins without def
     expect(Object.isFrozen(canvas.parameters)).toBe(true);
     expect(Object.isFrozen(canvas.parameters.n1_persist_pixel)).toBe(true);
 
-    const fixed = scan('n1_persist_elements u32 262144\nn1_persist_random_access bool true');
+    const fixed = scan('n1_persist_elements u32 262144');
     expect(fixed.diagnostics).toEqual([]);
     expect(fixed.definitions).toEqual([]);
     expect(fixed.parameters).toEqual({
         ...PERSIST_DEFAULTS,
         n1_persist_memory: { elementType: 'u32', elementSize: 4, length: 262144 },
-        n1_persist_random_access: true,
     });
-    expect(scan('n1_persist_random_access bool false').parameters).toEqual(PERSIST_DEFAULTS);
 
     // Declarations never generate a same-named WGSL accessor or a parameter control.
     const composed = composeShaderModule(block('n1_persist_elements f32 16'), SHADER_API_VERSION).source;
@@ -619,10 +615,8 @@ test('invalid persist declarations report a diagnostic and fall back to defaults
         'n1_persist_elements f32 16 control=number',
         'n1_persist_elements f32 16 label="x"',
         'n1_persist_random_access true',
-        'n1_persist_random_access bool 1',
-        'n1_persist_random_access f32 false',
-        'n1_persist_elements f32 canvas\nn1_persist_random_access bool true',
-        'n1_persist_random_access bool true\nn1_persist_elements vec4f canvas',
+        'n1_persist_random_access bool true',
+        'n1_persist_random_access bool false',
     ]) {
         const result = scan(body);
         expect(result.diagnostics.length, body).toBeGreaterThan(0);
@@ -644,48 +638,40 @@ test('persist buffer byte length resolves canvas and fixed declarations', () => 
 
 const persistSource = (declaration) => `/* @n1paper meta\n${declaration}\n*/\n@fragment\nfn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f { return vec4f(0.0); }`;
 
-test('a declared persistent buffer adds group(3) bindings and typed accessors to the composed module', () => {
+test('a declared memory buffer adds one ping-pong binding and typed accessors', () => {
     const composed = composeShaderModule(persistSource('n1_persist_elements f32 64'), SHADER_API_VERSION).source;
-    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<f32>;');
-    expect(composed).toContain('fn n1_persist_read(index: u32) -> f32 { return n1_internal_persist[index]; }');
-    expect(composed).toContain('fn n1_persist_write(index: u32, value: f32) { n1_internal_persist[index] = value; }');
-    expect(composed).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_memory_frame; }');
-    expect(composed).toContain('persist_memory_frame: u32,');
-    expect(composed).toContain('persist_pixel_frame: u32,');
-    // In-place mode has no separate read source or write target.
-    expect(composed).not.toContain('n1_internal_persist_previous');
-    expect(composed).not.toContain('n1_internal_persist_current');
-    expect(composed.indexOf('fn n1_persist_read')).toBeLessThan(composed.indexOf('fn n1_fragment_main'));
-});
-
-test('ping-pong persistence reads one half of a single buffer and writes the other', () => {
-    const composed = composeShaderModule(persistSource('n1_persist_elements vec4f 32\nn1_persist_random_access bool true'), SHADER_API_VERSION).source;
-    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<vec4f>;');
-    expect(composed).not.toContain('@group(3) @binding(4)');
-    expect(composed).not.toContain('n1_internal_persist_previous');
-    expect(composed).not.toContain('n1_internal_persist_current');
-    expect(composed).toContain('fn n1_persist_read(index: u32) -> vec4f { return n1_internal_persist[n1_internal_persist_slot(index, false)]; }');
-    expect(composed).toContain('fn n1_persist_write(index: u32, value: vec4f) { n1_internal_persist[n1_internal_persist_slot(index, true)] = value; }');
+    expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist_memory: array<f32>;');
+    expect(composed).toContain('fn n1_persist_memory_read(index: u32) -> f32 { return n1_internal_persist_memory[n1_internal_persist_memory_slot(index, false)]; }');
+    expect(composed).toContain('fn n1_persist_memory_write(index: u32, value: f32) { n1_internal_persist_memory[n1_internal_persist_memory_slot(index, true)] = value; }');
+    expect(composed).toContain('fn n1_persist_memory_frame() -> u32 { return n1_internal_stage.persist_memory_frame; }');
     expect(composed).toContain('select(n1_internal_stage.persist_half, 1u - n1_internal_stage.persist_half, writing)');
+    expect(composed).not.toContain('fn n1_persist_read(');
+    expect(composed).not.toContain('fn n1_persist_frame(');
+    expect(composed).not.toContain('@group(3) @binding(4)');
+    expect(composed.indexOf('fn n1_persist_memory_read')).toBeLessThan(composed.indexOf('fn n1_fragment_main'));
 });
 
-test('the index helper exists only for canvas-sized buffers and returns a row-major element', () => {
+test('a declared pixel buffer stays in place and keeps its own frame count', () => {
     const canvas = composeShaderModule(persistSource('n1_persist_elements u32 canvas'), SHADER_API_VERSION).source;
-    expect(canvas).toContain('fn n1_persist_index(pixel_position: vec2f) -> u32');
+    expect(canvas).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist_pixel: array<u32>;');
+    expect(canvas).toContain('fn n1_persist_pixel_read(index: u32) -> u32 { return n1_internal_persist_pixel[index]; }');
+    expect(canvas).toContain('fn n1_persist_pixel_index(pixel_position: vec2f) -> u32');
     expect(canvas).toContain('return u32(pixel.y) * dimensions.x + u32(pixel.x);');
-    expect(canvas).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_pixel_frame; }');
+    expect(canvas).toContain('fn n1_persist_pixel_frame() -> u32 { return n1_internal_stage.persist_pixel_frame; }');
+    expect(canvas).not.toContain('n1_internal_persist_pixel_slot');
+    expect(canvas).not.toContain('fn n1_persist_index(');
     const fixed = composeShaderModule(persistSource('n1_persist_elements u32 256'), SHADER_API_VERSION).source;
-    expect(fixed).not.toContain('fn n1_persist_index');
-    expect(fixed).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_memory_frame; }');
+    expect(fixed).not.toContain('fn n1_persist_pixel_index');
+    expect(fixed).toContain('fn n1_persist_memory_frame() -> u32 { return n1_internal_stage.persist_memory_frame; }');
 });
 
 test('undeclared sources gain no persistent-buffer bindings, accessors or frame helper', () => {
     const composed = composeShaderModule('@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }', SHADER_API_VERSION).source;
     expect(composed).not.toContain('n1_internal_persist');
-    expect(composed).not.toContain('fn n1_persist_read');
-    expect(composed).not.toContain('fn n1_persist_write');
-    expect(composed).not.toContain('fn n1_persist_frame');
-    expect(composed).not.toContain('fn n1_persist_index');
+    expect(composed).not.toContain('fn n1_persist_pixel_read');
+    expect(composed).not.toContain('fn n1_persist_memory_read');
+    expect(composed).not.toContain('fn n1_persist_pixel_frame');
+    expect(composed).not.toContain('fn n1_persist_memory_frame');
     // The base runtime carries both frame counts. Word order keeps the half index between them.
     expect(composed).toContain('persist_pixel_frame: u32,');
     expect(composed).toContain('persist_memory_frame: u32,');
@@ -700,7 +686,7 @@ test('persist composition keeps user line mapping for every element type and mod
     for (const declaration of [
         'n1_persist_elements f32 16',
         'n1_persist_elements i32 canvas',
-        'n1_persist_elements vec2f 4\nn1_persist_random_access bool true',
+        'n1_persist_elements vec2f 4',
         'n1_persist_elements vec4u 8',
         'n1_persist_elements f32 canvas\nn1_param_gain f32 0.5 min=0 max=1',
     ]) {
@@ -713,27 +699,22 @@ test('persist composition keeps user line mapping for every element type and mod
     }
 });
 
-test('canvas length with random access is rejected and generates no persistent accessors', () => {
+test('the removed random-access declaration is an unknown parameter', () => {
     const source = persistSource('n1_persist_elements vec2u canvas\nn1_persist_random_access bool true');
     const scanned = scanShaderParameters(source);
     expect(scanned.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
-        'n1_persist_elements canvas does not support n1_persist_random_access.',
+        'Unknown or conflicting shader parameter "n1_persist_random_access"; custom names must use n1_param_*.',
     ]);
-    expect(scanned.parameters.n1_persist_pixel).toBeNull();
+    expect(scanned.parameters.n1_persist_pixel).toEqual({ elementType: 'vec2u', elementSize: 8, length: 'canvas' });
     expect(scanned.parameters.n1_persist_memory).toBeNull();
-    expect(scanned.parameters.n1_persist_random_access).toBe(false);
-    const composed = composeShaderModule(source, SHADER_API_VERSION).source;
-    expect(composed).not.toContain('fn n1_persist_read');
-    expect(composed).not.toContain('fn n1_persist_index');
 });
 
 test('one canvas declaration and one count declare both buffers with separate accessors', () => {
-    const body = 'n1_persist_elements vec4f canvas\nn1_persist_elements vec4u 4\nn1_persist_random_access bool true';
+    const body = 'n1_persist_elements vec4f canvas\nn1_persist_elements vec4u 4';
     const scanned = scan(body);
     expect(scanned.diagnostics).toEqual([]);
     expect(scanned.parameters.n1_persist_pixel).toEqual({ elementType: 'vec4f', elementSize: 16, length: 'canvas' });
     expect(scanned.parameters.n1_persist_memory).toEqual({ elementType: 'vec4u', elementSize: 16, length: 4 });
-    expect(scanned.parameters.n1_persist_random_access).toBe(true);
     const composed = composeShaderModule(persistSource(body), SHADER_API_VERSION).source;
     expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist_pixel: array<vec4f>;');
     expect(composed).toContain('@group(3) @binding(4) var<storage, read_write> n1_internal_persist_memory: array<vec4u>;');
