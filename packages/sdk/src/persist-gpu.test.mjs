@@ -58,7 +58,7 @@ test('声明持久缓冲不改变层的可见输出', async () => {
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     return vec4f(position.x / ${WIDTH}.0, position.y / ${HEIGHT}.0, 0.25, 1.0);
 }`;
-        const declared = `/* @n1paper meta\nn1_persist_elements f32 canvas\n*/\n${body}`;
+        const declared = `/* @n1paper meta\nn1_persist_pixel f32 canvas\n*/\n${body}`;
         const buffer = createPersistBuffer(harness.device, WIDTH * HEIGHT * FLOAT_BYTES);
         harness.renderer.clearBuffer(buffer);
         const declaredPixels = await renderPersistFrame(harness, { source: declared, buffer, frame: 0 });
@@ -72,7 +72,7 @@ test('原地模式逐帧读取自己的元素、写回并读取持久帧号', as
     const harness = await createHarness();
     try {
         const source = `/* @n1paper meta
-n1_persist_elements f32 canvas
+n1_persist_pixel f32 canvas
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -100,7 +100,7 @@ test('ping-pong 模式读取上一帧的其他单元并写入本帧', async () =
     try {
         const size = 16;
         const source = `/* @n1paper meta
-n1_persist_elements f32 ${size}
+n1_persist_memory f32 ${size}
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -136,7 +136,7 @@ test('ping-pong 越界索引不会落到另一半', async () => {
     try {
         const size = 16;
         const source = `/* @n1paper meta
-n1_persist_elements f32 ${size}
+n1_persist_memory f32 ${size}
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -165,7 +165,7 @@ test('越界读返回 0，越界写被丢弃', async () => {
     const harness = await createHarness();
     try {
         const source = `/* @n1paper meta
-n1_persist_elements f32 canvas
+n1_persist_pixel f32 canvas
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -191,7 +191,7 @@ test('失败帧语义：原地清零，ping-pong 保留内容并可重试', asyn
     try {
         // 原地：成功一帧后失败无法回滚，清空 buffer 并重置帧号。
         const inplaceSource = `/* @n1paper meta
-n1_persist_elements f32 canvas
+n1_persist_pixel f32 canvas
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -213,7 +213,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
         // ping-pong：成功一帧后失败不交换、不推进，内容保留；重试同一帧结果一致。
         const pingSource = `/* @n1paper meta
-n1_persist_elements f32 16
+n1_persist_memory f32 16
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -239,7 +239,7 @@ test('重置后持久缓冲从零开始，不复用旧累积', async () => {
     const harness = await createHarness();
     try {
         const source = `/* @n1paper meta
-n1_persist_elements f32 canvas
+n1_persist_pixel f32 canvas
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {

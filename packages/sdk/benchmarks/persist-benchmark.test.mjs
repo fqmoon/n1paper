@@ -22,7 +22,7 @@ const GPU_TIMEOUT_MS = 30000;
 const TEXTURE_BYTES_PER_PIXEL = 8;
 
 const BUFFER_SOURCE = (element = 'vec4f') => `/* @n1paper meta
-n1_persist_elements ${element} canvas
+n1_persist_pixel ${element} canvas
 */
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {

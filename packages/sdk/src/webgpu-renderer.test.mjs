@@ -253,7 +253,7 @@ test('uses the persist pipeline layout only for sources that declare a persisten
   await renderer.init();
   await renderer.getStrokePipeline('@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }');
   const baseLayout = device.createRenderPipelineAsync.mock.calls.at(-1)[0].layout;
-  const declared = '/* @n1paper meta\nn1_persist_elements f32 16\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }';
+  const declared = '/* @n1paper meta\nn1_persist_memory f32 16\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(0.0); }';
   await renderer.getStrokePipeline(declared);
   const persistLayout = device.createRenderPipelineAsync.mock.calls.at(-1)[0].layout;
   expect(persistLayout).not.toBe(baseLayout);

@@ -38,8 +38,8 @@ export const PERSIST_ELEMENT_SIZES = Object.freeze({
 export type PersistElementType = keyof typeof PERSIST_ELEMENT_SIZES;
 
 /**
- * Parsed `n1_persist_elements` declaration. The length is an element count, or
- * `'canvas'` when it tracks the render-target size (width × height).
+ * One declared persistent buffer. Pixel declarations use length `'canvas'`.
+ * Memory declarations use a positive element count.
  */
 export interface PersistBufferDeclaration {
     readonly elementType: PersistElementType;
@@ -133,7 +133,7 @@ function parseI32(value: string): number | null {
     return Number.isInteger(number) && number >= -2147483648 && number <= 2147483647 ? number : null;
 }
 
-/** Positive element count for `n1_persist_elements`, bounded by the u32 index space. */
+/** Positive element count for `n1_persist_memory`, bounded by the u32 index space. */
 function parsePersistCount(value: string): number | null {
     if (!/^[1-9][0-9]*$/.test(value)) return null;
     const number = Number(value);
@@ -292,10 +292,10 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         if (!/^[_\p{XID_Start}][\p{XID_Continue}]*$/u.test(name) || name === '_' || name.startsWith('__')) {
             report(line, `Invalid shader parameter name "${name}".`); return;
         }
-        // Two n1_persist_elements lines are one pixel buffer and one memory buffer, not a duplicate name.
-        if (name !== 'n1_persist_elements') {
-            if (seen.has(name)) { report(line, `Duplicate shader parameter "${name}".`); return; }
-            seen.add(name);
+        if (seen.has(name)) { report(line, `Duplicate shader parameter "${name}".`); return; }
+        seen.add(name);
+        if (name === 'n1_persist_elements') {
+            report(line, 'Unknown shader parameter "n1_persist_elements"; use n1_persist_pixel <type> canvas or n1_persist_memory <type> <count>.'); return;
         }
         if (value === undefined || type.includes('=')) {
             report(line, 'Expected "name type default [key=value ...]" on one line.'); return;
@@ -321,31 +321,20 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             attributes.set(attribute[1], attribute[2]);
         }
         if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer' || name === 'n1_layer_accept_strokes'
-            || name === 'n1_persist_elements') {
+            || name === 'n1_persist_pixel' || name === 'n1_persist_memory') {
             if (attributes.size > 0) { report(line, 'Built-in parameters do not accept attributes.'); return; }
-            if (name === 'n1_persist_elements') {
+            if (name === 'n1_persist_pixel' || name === 'n1_persist_memory') {
                 const elementSize = PERSIST_ELEMENT_SIZES[type as PersistElementType];
                 if (elementSize === undefined) {
                     report(line, `Invalid shader parameter "${name}"; expected one of ${Object.keys(PERSIST_ELEMENT_SIZES).join(', ')}.`); return;
                 }
-                let length: number | 'canvas';
-                if (value === 'canvas') length = 'canvas';
-                else {
-                    const count = parsePersistCount(value);
-                    if (count === null) { report(line, `Invalid shader parameter "${name}"; expected a positive element count or canvas.`); return; }
-                    length = count;
-                }
-                const declaration = Object.freeze({ elementType: type as PersistElementType, elementSize, length });
-                if (length === 'canvas') {
-                    if (parameters.n1_persist_pixel) {
-                        report(line, 'Duplicate n1_persist_elements canvas declaration.'); return;
-                    }
-                    parameters.n1_persist_pixel = declaration;
+                if (name === 'n1_persist_pixel') {
+                    if (value !== 'canvas') { report(line, 'Invalid shader parameter "n1_persist_pixel"; expected canvas.'); return; }
+                    parameters.n1_persist_pixel = Object.freeze({ elementType: type as PersistElementType, elementSize, length: 'canvas' });
                 } else {
-                    if (parameters.n1_persist_memory) {
-                        report(line, 'Duplicate n1_persist_elements count declaration.'); return;
-                    }
-                    parameters.n1_persist_memory = declaration;
+                    const count = parsePersistCount(value);
+                    if (count === null) { report(line, 'Invalid shader parameter "n1_persist_memory"; expected a positive element count.'); return; }
+                    parameters.n1_persist_memory = Object.freeze({ elementType: type as PersistElementType, elementSize, length: count });
                 }
             } else if (name === 'n1_layer_accept_strokes') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {

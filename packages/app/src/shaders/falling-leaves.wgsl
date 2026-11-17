@@ -9,7 +9,7 @@
 title name="落叶笔" description="书写时从笔尖飞出落叶，落到纸面上后停住并轻轻摇晃。抬笔后叶子留在原处，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
-n1_persist_elements vec4f 25
+n1_persist_memory vec4f 25
 n1_param_color color #D4652FFF label="颜色" description="落叶的颜色与不透明度。噪声会让每片叶子稍深或稍浅。"
 n1_param_count i32 12 min=1 max=24 label="数量" description="同时停在纸面上的落叶上限。超过后，新叶子替换最老的一片。"
 n1_param_size f32 16 min=4 max=48 label="大小" description="叶子长度，按缩放为 1 时的 CSS 像素计，贴在纸面上，缩放时一起变大变小。"

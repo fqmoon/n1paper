@@ -2093,7 +2093,7 @@ test('未声明的 Layer 不分配持久缓冲', () => {
 test('内存缓冲按两倍长度分配，推进时翻转半区，失败不交换', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'memory', bufferCount: 1, frame: 0, byteLength: 64 * 4 * 2, readIndex: 0 });
         layer._advancePersist();
@@ -2110,7 +2110,7 @@ test('内存缓冲按两倍长度分配，推进时翻转半区，失败不交�
 test('canvas 长度的持久缓冲跟随渲染尺寸，尺寸变化重新分配并重置', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 canvas'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_pixel f32 canvas'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'pixel', bufferCount: 1, byteLength: 800 * 600 * 4, frame: 0 });
         layer._advancePersist();
@@ -2130,7 +2130,7 @@ test('画布 resize 保留固定长度缓冲，只重置画布长度缓冲', asy
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
         // 内存缓冲：与画布尺寸无关，resize 不重分配也不清零，帧号保留。
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         layer._syncPersistBuffers();
         const fixed = layer._getPersistState().buffer;
         layer._advancePersist();
@@ -2140,7 +2140,7 @@ test('画布 resize 保留固定长度缓冲，只重置画布长度缓冲', asy
         expect(layer._getPersistState().buffer).toBe(fixed);
 
         // 画布长度：resize 重分配并清零，帧号归零。
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 canvas'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_pixel f32 canvas'));
         layer._syncPersistBuffers();
         layer._advancePersist();
         expect(layer._getPersistState()).toMatchObject({ byteLength: 32 * 32 * 4, frame: 1 });
@@ -2153,7 +2153,7 @@ test('超过 maxStorageBufferBindingSize 的持久缓冲声明报错，不静默
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     const count = Math.ceil(device.limits.maxStorageBufferBindingSize / 16) + 1;
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader(`n1_persist_elements vec4f ${count}`));
+        await layer.getBrushMaterial().setShaderSource(persistShader(`n1_persist_memory vec4f ${count}`));
         expect(() => layer._syncPersistBuffers()).toThrow(/maxStorageBufferBindingSize/);
         expect(layer._getPersistState().bufferCount).toBe(0);
         // 失败分配不缓存声明，重试仍然报错而不是静默跳过。
@@ -2171,7 +2171,7 @@ test('设备 storage buffer 槽位不足时声明持久缓冲的层得到可读�
             configurable: true,
         });
         // 一份缓冲只再占 1 个槽：8 槽设备上回退，并报告所需的 9 个槽。
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         const material = layer.getBrushMaterial();
         expect(material.isUsingFallbackPipeline()).toBe(true);
         expect(material.getShaderCompilationDiagnostics()).toEqual([
@@ -2185,7 +2185,7 @@ test('设备 storage buffer 槽位不足时声明持久缓冲的层得到可读�
             value: { maxStorageBuffersPerShaderStage: 9, maxStorageBuffersInFragmentStage: 9 },
             configurable: true,
         });
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 32'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 32'));
         expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 32 * 4 * 2 });
@@ -2202,7 +2202,7 @@ test('ping-pong 层只绑定一块双倍缓冲，半区翻转不重建绑定组'
     const original = mockRenderer.createPersistStageBindGroup;
     mockRenderer.createPersistStageBindGroup = (...args) => { created.push(args); return original(...args); };
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 16'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 16'));
         layer._renderFullRebuild();
         expect(created.length).toBe(1);
         const buffer = layer._getPersistState().buffer;
@@ -2225,27 +2225,27 @@ test('ping-pong 层只绑定一块双倍缓冲，半区翻转不重建绑定组'
 test('固定长度声明变化（元素类型、个数）重新分配并重置', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         layer._syncPersistBuffers();
         const first = layer._getPersistState().buffer;
         layer._advancePersist();
         expect(layer._getPersistState()).toMatchObject({ kind: 'memory', bufferCount: 1, byteLength: 64 * 4 * 2, frame: 1, readIndex: 1 });
 
         // 元素个数变化：重新分配、清零并重置帧号。内存缓冲始终是两倍长度。
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 128'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 128'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'memory', bufferCount: 1, byteLength: 128 * 4 * 2, frame: 0, readIndex: 0 });
         expect(layer._getPersistState().buffer).not.toBe(first);
 
         // 元素类型变化：步长随之改变，仍只有一个 buffer。
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f 8'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory vec4f 8'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'memory', bufferCount: 1, byteLength: 8 * 16 * 2, frame: 0 });
 
         // 重复同步同一声明不重建。源码相同、声明不变时帧号和缓冲都留着。
         const stable = layer._getPersistState().buffer;
         layer._advancePersist();
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f 8'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory vec4f 8'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState().buffer).toBe(stable);
         expect(layer._getPersistState()).toMatchObject({ frame: 1, readIndex: 1 });
@@ -2267,7 +2267,7 @@ test('超过 maxBufferSize 的持久缓冲声明报错，不静默', async () =>
             },
             configurable: true,
         });
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f 8'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory vec4f 8'));
         expect(() => layer._syncPersistBuffers()).toThrow(/maxBufferSize/);
         expect(layer._getPersistState().bufferCount).toBe(0);
         // 失败分配不缓存声明，重试仍然报错而不是静默跳过。
@@ -2285,7 +2285,7 @@ test('内容变化没有清除入口，换成另一种声明时替换整份缓�
     const originalClear = mockRenderer.clearBuffer;
     mockRenderer.clearBuffer = (buffer) => { cleared.push(buffer); };
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         layer._syncPersistBuffers();
         cleared.length = 0;
         const memory = layer._getPersistState().buffer;
@@ -2294,7 +2294,7 @@ test('内容变化没有清除入口，换成另一种声明时替换整份缓�
         expect(layer._getPersistState()).toMatchObject({ kind: 'memory', frame: 1, readIndex: 1, byteLength: 64 * 4 * 2 });
         expect(layer._getPersistState().buffer).toBe(memory);
 
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 canvas'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_pixel f32 canvas'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'pixel', frame: 0 });
         expect(layer._getPersistState().buffer).not.toBe(memory);
@@ -2308,7 +2308,7 @@ test('内容变化没有清除入口，换成另一种声明时替换整份缓�
         expect(layer._getPersistState()).toMatchObject({ kind: 'pixel', frame: 0, readIndex: 0 });
         expect(layer._getPersistState().buffer).toBe(pixel);
 
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'memory', frame: 0, byteLength: 64 * 4 * 2 });
         expect(layer._getPersistState().buffer).not.toBe(pixel);
@@ -2321,7 +2321,7 @@ test('内容变化没有清除入口，换成另一种声明时替换整份缓�
 test('像素缓冲声明读取其他格子时回退，不分配缓冲', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 canvas\nn1_persist_random_access bool true'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_pixel f32 canvas\nn1_persist_random_access bool true'));
         const material = layer.getBrushMaterial();
         expect(material.isUsingFallbackPipeline()).toBe(true);
         expect(material.getShaderCompilationDiagnostics()).toEqual([
@@ -2345,18 +2345,18 @@ test('一份持久缓冲的 fragment storage 槽位需求是 9', async () => {
     try {
         // 上限 8：一份缓冲需要 9 个槽，拒绝并报告所需槽位。
         setLimit(8);
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 16'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 16'));
         expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(true);
         expect(layer.getBrushMaterial().getShaderCompilationDiagnostics()[0].message).toContain('requires 9 storage buffers');
 
         // 上限 9：一份缓冲可用。内存缓冲不再因为访问模式多要一个槽。
         setLimit(9);
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 32'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 32'));
         expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
 
         // 上限 10：内存缓冲仍是一块双倍缓冲。
         setLimit(10);
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements f32 64'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_memory f32 64'));
         expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ bufferCount: 1, byteLength: 64 * 4 * 2 });
@@ -2367,7 +2367,7 @@ test('一份持久缓冲的 fragment storage 槽位需求是 9', async () => {
     }
 });
 
-const dualPersist = 'n1_persist_elements vec4f canvas\nn1_persist_elements vec4f 3';
+const dualPersist = 'n1_persist_pixel vec4f canvas\nn1_persist_memory vec4f 3';
 
 test('两份同时声明时内容变化不清任何一份，画布尺寸只重分配像素缓冲', async () => {
     const layer = new Layer(mockRenderer, device, mockContext, mockWasmModule);
@@ -2375,7 +2375,7 @@ test('两份同时声明时内容变化不清任何一份，画布尺寸只重�
     const originalClear = mockRenderer.clearBuffer;
     mockRenderer.clearBuffer = (buffer) => { cleared.push(buffer); };
     try {
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f canvas'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_pixel vec4f canvas'));
         layer._syncPersistBuffers();
         layer._advancePersist();
         const pixelOnly = layer._getPersistState().buffer;
@@ -2431,7 +2431,7 @@ test('两份同时声明需要 10 个 fragment storage 槽', async () => {
 
         setLimit(10);
         // 同一份源码不会重新准备管线，所以这里换一个仍然是两份缓冲的声明。
-        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_elements vec4f canvas\nn1_persist_elements vec4f 4'));
+        await layer.getBrushMaterial().setShaderSource(persistShader('n1_persist_pixel vec4f canvas\nn1_persist_memory vec4f 4'));
         expect(layer.getBrushMaterial().isUsingFallbackPipeline()).toBe(false);
         layer._syncPersistBuffers();
         expect(layer._getPersistState()).toMatchObject({ kind: 'both', bufferCount: 2 });

@@ -735,12 +735,12 @@ test('持久缓冲在内容变化时不清除、动画帧只推进，失败帧�
 
 const persistParameters = Object.freeze({
   ...staticParameters,
-  n1_persist_elements: Object.freeze({ elementType: 'f32', elementSize: 4, length: 16 }),
+  n1_persist_memory: Object.freeze({ elementType: 'f32', elementSize: 4, length: 16 }),
 });
 
 const canvasPersistParameters = Object.freeze({
   ...staticParameters,
-  n1_persist_elements: Object.freeze({ elementType: 'f32', elementSize: 4, length: 'canvas' }),
+  n1_persist_pixel: Object.freeze({ elementType: 'f32', elementSize: 4, length: 'canvas' }),
 });
 
 test('声明持久缓冲本身不请求持续帧：静态输入下不进入动态层、不标记动画脏', () => {
