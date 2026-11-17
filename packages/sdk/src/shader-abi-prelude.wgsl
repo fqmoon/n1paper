@@ -55,10 +55,12 @@ struct N1InternalStageUniforms {
     state_changed_at: vec2u,
     animation_continuous: u32,
     animation_layer_switch_time: f32,
-    // 持久帧计数；由同一个重置入口与持久缓冲一起归零。
-    persist_frame: u32,
-    // 读半区下标（0 或 1）。只给 ping-pong 用，不是帧号。加大 uniform 时保留这个字，不要挪去当帧号。
+    // 像素缓冲自己的帧计数。清除像素缓冲时只归零这一份。
+    persist_pixel_frame: u32,
+    // 读半区下标（0 或 1）。只给内存缓冲的 ping-pong 用，不是帧号。不要挪去当帧号。
     persist_half: u32,
+    // 内存缓冲自己的帧计数。清除像素缓冲时不得归零这一份。
+    persist_memory_frame: u32,
 };
 
 struct N1InternalViewer {

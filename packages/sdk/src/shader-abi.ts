@@ -58,6 +58,18 @@ export function persistBufferByteLength(declaration: PersistBufferDeclaration, w
     return persistBufferElementCount(declaration, width, height) * declaration.elementSize;
 }
 
+/** Which buffer an existing declaration maps to. Canvas length is the pixel buffer; a count is the memory buffer. */
+export type PersistBufferKind = 'pixel' | 'memory';
+
+/**
+ * Canvas length is always the in-place pixel buffer. Combining it with random access is unsupported
+ * and maps to nothing. A numeric length is the memory buffer; random access only changes how it is addressed.
+ */
+export function persistBufferKind(declaration: PersistBufferDeclaration | null, randomAccess: boolean): PersistBufferKind | null {
+    if (declaration === null || (declaration.length === 'canvas' && randomAccess)) return null;
+    return declaration.length === 'canvas' ? 'pixel' : 'memory';
+}
+
 /** Registered configuration shared by CPU scheduling and the Shader runtime. */
 export interface ShaderParameters {
     readonly n1_animation_continuous: boolean;
@@ -66,7 +78,10 @@ export interface ShaderParameters {
     readonly n1_animation_pointer: boolean;
     /** Persistent buffer declaration; null when the source declares none. */
     readonly n1_persist_elements: PersistBufferDeclaration | null;
-    /** True when the shader may read other elements from the previous frame (ping-pong). */
+    /**
+     * True when a memory buffer may read other elements from the previous frame.
+     * A pixel buffer rejects this; the combination is a diagnostic, not a second mode.
+     */
     readonly n1_persist_random_access: boolean;
 }
 
@@ -252,6 +267,8 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     const definitions: ShaderParamDefinition[] = [];
     const diagnostics: ShaderCompilationDiagnostic[] = [];
     const report = (line: number, message: string) => diagnostics.push({ line, column: 1, message });
+    let persistElementsLine = 0;
+    let persistRandomLine = 0;
     const seen = new Set<string>();
     const reserved = moduleDeclarationNames(RUNTIME_PRELUDE);
     const userNames = moduleDeclarationNames(source);
@@ -325,11 +342,13 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
                     length = count;
                 }
                 parameters.n1_persist_elements = Object.freeze({ elementType: type as PersistElementType, elementSize, length });
+                persistElementsLine = line;
             } else if (name === 'n1_persist_random_access') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
                     report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
                 }
                 parameters.n1_persist_random_access = value === 'true';
+                persistRandomLine = line;
             } else if (name === 'n1_layer_accept_strokes') {
                 if (type !== 'bool' || (value !== 'true' && value !== 'false')) {
                     report(line, `Invalid shader parameter "${name}"; expected bool true or false.`); return;
@@ -423,6 +442,11 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
                 body.split('\n').forEach((text, offset) => parseLine(text, startLine + offset + 1));
             }
         } else { if (source[index] === '\n') line++; index++; }
+    }
+    if (parameters.n1_persist_elements?.length === 'canvas' && parameters.n1_persist_random_access) {
+        report(persistRandomLine || persistElementsLine || 1, 'n1_persist_elements canvas does not support n1_persist_random_access.');
+        parameters.n1_persist_elements = null;
+        parameters.n1_persist_random_access = false;
     }
     if (definitions.length > SHADER_PARAMETER_UNIFORM_CAPACITY) {
         report(1, `Shader declares ${definitions.length} custom parameters; the runtime limit is ${SHADER_PARAMETER_UNIFORM_CAPACITY}.`);
@@ -526,10 +550,12 @@ function splitLeadingDirectives(source: string): { prefix: string; body: string;
  * source declares none, so undeclared modules keep the base runtime and binding layout untouched.
  */
 function generatePersistPrelude(declaration: PersistBufferDeclaration | null, randomAccess: boolean): string {
-    if (declaration === null) return '';
+    const kind = persistBufferKind(declaration, randomAccess);
+    if (kind === null || declaration === null) return '';
     const element = declaration.elementType;
-    // Both modes use one read_write binding. Ping-pong addresses the two halves of that buffer.
-    const bindings = randomAccess
+    const frameField = kind === 'pixel' ? 'persist_pixel_frame' : 'persist_memory_frame';
+    // Both kinds use one read_write binding. Only a memory buffer addresses two halves of that buffer.
+    const bindings = kind === 'memory' && randomAccess
         ? `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
 fn n1_internal_persist_slot(index: u32, writing: bool) -> u32 {
     let half = arrayLength(&n1_internal_persist) / 2u;
@@ -542,9 +568,9 @@ fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[n1_inte
         : `@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<${element}>;
 fn n1_persist_read(index: u32) -> ${element} { return n1_internal_persist[index]; }
 fn n1_persist_write(index: u32, value: ${element}) { n1_internal_persist[index] = value; }`;
-    // The index helper only exists when the buffer tracks the render target, so it clamps like
-    // n1_previous_color and returns the row-major element for the pixel.
-    const indexHelper = declaration.length === 'canvas'
+    // The index helper only exists for the pixel buffer, so it clamps like n1_previous_color
+    // and returns the row-major element for the pixel.
+    const indexHelper = kind === 'pixel'
         ? `
 fn n1_persist_index(pixel_position: vec2f) -> u32 {
     let dimensions = vec2u(n1_resolution());
@@ -553,7 +579,7 @@ fn n1_persist_index(pixel_position: vec2f) -> u32 {
 }`
         : '';
     return `${bindings}
-fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_frame; }${indexHelper}`;
+fn n1_persist_frame() -> u32 { return n1_internal_stage.${frameField}; }${indexHelper}`;
 }
 
 /** Composes a module while keeping WGSL directives before runtime declarations. */

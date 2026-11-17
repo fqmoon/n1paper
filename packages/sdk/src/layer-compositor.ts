@@ -95,9 +95,9 @@ export class LayerCompositor {
   }
 
   /**
-   * A render-target resize re-renders the color suffix but does not invalidate persistent history:
-   * a Layer.resize already reallocates and clears canvas-length buffers, while fixed-length buffers
-   * stay independent of the canvas and must keep their contents and frame count.
+   * A render-target resize re-renders the color suffix but does not invalidate persistent history.
+   * Layer.resize reallocates and clears only the pixel buffer. The memory buffer keeps its contents
+   * and frame count, and is not reallocated when the canvas size changes.
    */
   invalidateResizeFrom(index: number): void {
     this.resizeDirtyFrom = this.resizeDirtyFrom === null ? index : Math.min(this.resizeDirtyFrom, index);
@@ -169,6 +169,8 @@ export class LayerCompositor {
         if (!enabled) continue;
         this.samples.delete(layer);
         const isActive = index === activeLayerIndex;
+        // History and pointer dependency clear only the pixel buffer and its frame.
+        // The memory buffer keeps both its contents and its frame.
         const resetPersist = (historyDirtyFrom !== null && historyDirtyFrom <= index)
           || (pointerDirtyFrom !== null && pointerDirtyFrom <= index && layer._getShaderParameters().n1_animation_pointer);
         if (resetPersist) layer._resetPersist();

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
-import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
+import { composeShaderModule, composeShaderSource, persistBufferKind, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 import { QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
@@ -503,11 +503,12 @@ export class WebGPURenderer {
         const pendingCandidate = this._strokePipelineCandidates.get(cacheKey);
         if (pendingCandidate) return pendingCandidate;
 
-        // 声明持久缓冲的源码使用额外的 group(3) 布局；未声明的源码保持原布局。
+        // 一份声明最多再占一条 group(3) storage 绑定。像素缓冲只能原地；只有内存缓冲读其他格子时用半区布局。
         const declared = scanShaderParameters(shaderSource).parameters;
-        const pipelineLayout = declared.n1_persist_elements === null
+        const persistKind = persistBufferKind(declared.n1_persist_elements, declared.n1_persist_random_access);
+        const pipelineLayout = persistKind === null
             ? this._strokePipelineLayout
-            : declared.n1_persist_random_access
+            : persistKind === 'memory' && declared.n1_persist_random_access
                 ? this._persistPipelineLayouts.pingPong
                 : this._persistPipelineLayouts.inplace;
 

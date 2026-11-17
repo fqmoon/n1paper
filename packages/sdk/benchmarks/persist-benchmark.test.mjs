@@ -21,9 +21,9 @@ const WARMUP_FRAMES = 8;
 const GPU_TIMEOUT_MS = 30000;
 const TEXTURE_BYTES_PER_PIXEL = 8;
 
-const BUFFER_SOURCE = (randomAccess, element = 'vec4f') => `/* @n1paper meta
+const BUFFER_SOURCE = (element = 'vec4f') => `/* @n1paper meta
 n1_persist_elements ${element} canvas
-${randomAccess ? 'n1_persist_random_access bool true\n' : ''}*/
+*/
 @fragment
 fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let index = n1_persist_index(position.xy);
@@ -97,20 +97,19 @@ async function measureFrames(device, renderFrame, { frames, warmup }) {
     return (performance.now() - start) / frames;
 }
 
-async function measureBufferVariant(harness, { width, height, frames, warmup, randomAccess, element = 'vec4f', name }) {
+async function measureBufferVariant(harness, { width, height, frames, warmup, element = 'vec4f', name }) {
     const { renderer, device } = harness;
-    const source = BUFFER_SOURCE(randomAccess, element);
+    const source = BUFFER_SOURCE(element);
     renderer.resize(width, height);
     const logicalByteLength = width * height * PERSIST_ELEMENT_SIZES[element];
-    const buffer = createStorageBuffer(device, randomAccess ? logicalByteLength * 2 : logicalByteLength);
+    const buffer = createStorageBuffer(device, logicalByteLength);
     renderer.clearBuffer(buffer);
     const output = createLayerTexture(device, width, height, LAYER_TEXTURE_FORMAT);
     const indexBuffer = createUniformBuffer(device);
     const pipeline = await renderer.getStrokePipeline(source);
-    const bindGroup = renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffer, randomAccess);
+    const bindGroup = renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffer, false);
     const renderFrame = (frame) => {
-        const half = randomAccess ? frame % 2 : 0;
-        device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(0, 0, scanShaderParameters(source).parameters, true, frame, half));
+        device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(0, 0, scanShaderParameters(source).parameters, true, frame, 0));
         renderer.beginFrame([0, 0], [0, 0], 0);
         renderer.beginRenderPass(output, harness.uniforms, true, pipeline, bindGroup);
         renderer.drawStrokes(harness.strokeBindGroup, harness.spatial.getBindGroup());
@@ -122,7 +121,7 @@ async function measureBufferVariant(harness, { width, height, frames, warmup, ra
     indexBuffer.destroy();
     buffer.destroy();
     return {
-        name: name ?? (randomAccess ? 'buffer-pingpong' : 'buffer-inplace'),
+        name: name ?? 'buffer-inplace',
         element,
         bytesPerPixel: PERSIST_ELEMENT_SIZES[element],
         storageBuffers: EXISTING_FRAGMENT_STORAGE_BUFFERS + 1,
@@ -184,12 +183,11 @@ export async function runPersistBenchmark({ width = WIDTH, height = HEIGHT, fram
             frames,
             warmup,
             results: [
-                await measureBufferVariant(harness, { width, height, frames, warmup, randomAccess: false }),
-                await measureBufferVariant(harness, { width, height, frames, warmup, randomAccess: false, element: 'vec2f', name: 'buffer-inplace-f16-parity' }),
-                await measureBufferVariant(harness, { width, height, frames, warmup, randomAccess: true }),
+                await measureBufferVariant(harness, { width, height, frames, warmup }),
+                await measureBufferVariant(harness, { width, height, frames, warmup, element: 'vec2f', name: 'buffer-inplace-f16-parity' }),
                 await measureTextureVariant(harness, { width, height, frames, warmup }),
             ],
-            note: 'msPerFrame 是每帧 wall time（含 CPU 编码与 GPU 执行），不是 GPU-only 计时；buffer-inplace 与 buffer-pingpong 每像素 16 字节，buffer-inplace-f16-parity 与 texture-pingpong 每像素 8 字节。',
+            note: 'msPerFrame 是每帧 wall time（含 CPU 编码与 GPU 执行），不是 GPU-only 计时；buffer-inplace 每像素 16 字节，buffer-inplace-f16-parity 与 texture-pingpong 每像素 8 字节。画布长度不再支持读取其他格子，因此不再测量 buffer-pingpong。',
         };
     } catch (error) {
         return { available: false, reason: `WebGPU rendering failed: ${describeError(error)}` };

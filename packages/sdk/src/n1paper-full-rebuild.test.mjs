@@ -714,7 +714,7 @@ test('持久缓冲在内容变化时重置、动画帧只推进，失败帧不�
   expect(advanceCounts()).toEqual([0, 1, 1]);
   clearPersistCalls();
 
-  // 内容脏从该层起：该层及下游重置后推进，前缀不动。
+  // 内容脏从该层起：合成器调用重置入口。Layer 里这个入口只清像素缓冲。
   paper.invalidateFrom(1);
   paper._renderOnce(102, RenderFrameReason.Ordinary);
   expect(resetCounts()).toEqual([0, 1, 1]);

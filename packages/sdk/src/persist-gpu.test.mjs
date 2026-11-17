@@ -28,7 +28,11 @@ async function renderPersistFrame(harness, { source, buffer, randomAccess, frame
     const readHalf = randomAccess ? (half ?? (frame % 2)) : 0;
     const output = createLayerTexture(device, width, height, LAYER_TEXTURE_FORMAT);
     const indexBuffer = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(0, 0, scanShaderParameters(source).parameters, true, frame, readHalf));
+    const parameters = scanShaderParameters(source).parameters;
+    const pixel = parameters.n1_persist_elements?.length === 'canvas';
+    device.queue.writeBuffer(indexBuffer, 0, encodeShaderStageUniform(
+        0, 0, parameters, true, pixel ? frame : 0, readHalf, pixel ? 0 : frame,
+    ));
     const pipeline = await renderer.getStrokePipeline(source);
     const stage = renderer.createPersistStageBindGroup(renderer.getBaseTexture(), indexBuffer, buffer, randomAccess);
     renderer.beginFrame([0, 0], [0, 0], 0);

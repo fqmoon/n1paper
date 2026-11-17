@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 1 done
-- Next: Phase 2
+- Current: Phase 2 done
+- Next: Phase 3
 
 ## Relevant Intent / Gate / Constraints
 
@@ -85,7 +85,14 @@ Notes:
 
 ### Phase 2
 
-Status: pending
+Status: done
+
+Result:
+- 现有声明按长度映射：`canvas` 是像素缓冲且必须原地，再写随机访问则诊断拒绝、不生成管线；数字长度是内存缓冲，随机访问仍用前后半区。一份源码仍最多一份缓冲。
+- 两份各自持有缓冲、帧号与失败处理。stage uniform 扩到 48 字节：word 6 是像素帧号，word 7 仍是半区下标，word 8 是内存帧号。`n1_persist_frame()` 返回本份声明的那一份。
+- 历史脏和指针依赖只清像素缓冲及其帧号。画布尺寸变化只重新分配像素缓冲。声明变化替换整份。原地写失败只清失败的那一份。未递增 Shader API 版本，槽位仍是 8+1。康奈尔盒子与落叶笔源码未改。
+- `npm run typecheck --workspace=n1paper` 通过。SDK browser：能力测试与 layer、shader-abi、shader-stage-uniform、persist-gpu、n1paper-full-rebuild、webgpu-renderer 通过；其中 layer 与能力测试在修正 uniform 长度断言后再跑为 95 通过。
+- 人工验收通过。视图改变、画布大小改变后，落叶笔的状态不被清除重置。
 
 Purpose:
 

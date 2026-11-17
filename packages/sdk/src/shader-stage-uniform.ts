@@ -3,7 +3,7 @@
 
 import type { ShaderParameters } from './shader-abi.js';
 
-export const SHADER_STAGE_UNIFORM_SIZE = 32;
+export const SHADER_STAGE_UNIFORM_SIZE = 48;
 
 /** Matches N1InternalStageUniforms; the timestamp is low/high Unix microseconds. */
 export function encodeShaderStageUniform(
@@ -11,8 +11,9 @@ export function encodeShaderStageUniform(
     stateChangedAtUs: number,
     parameters: ShaderParameters,
     isActive: boolean,
-    persistFrame = 0,
+    pixelFrame = 0,
     persistHalf = 0,
+    memoryFrame = 0,
 ): Uint8Array<ArrayBuffer> {
     const buffer = new ArrayBuffer(SHADER_STAGE_UNIFORM_SIZE);
     const words = new Uint32Array(buffer);
@@ -22,9 +23,10 @@ export function encodeShaderStageUniform(
     words[3] = Math.floor(stateChangedAtUs / 0x1_0000_0000) >>> 0;
     words[4] = parameters.n1_animation_continuous ? 1 : 0;
     new Float32Array(buffer)[5] = parameters.n1_animation_layer_switch_time;
-    // Word 6 is persist_frame. Word 7 is the ping-pong read half (0 or 1).
-    // Keep word 7 as the half index when this uniform grows; do not reuse it as a frame count.
-    words[6] = persistFrame >>> 0;
+    // Word 6 is the pixel buffer's frame. Word 7 stays the ping-pong read half.
+    // Word 8 is the memory buffer's frame. Do not reuse word 7 as a frame count.
+    words[6] = pixelFrame >>> 0;
     words[7] = persistHalf >>> 0;
+    words[8] = memoryFrame >>> 0;
     return new Uint8Array(buffer);
 }

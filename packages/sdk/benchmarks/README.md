@@ -32,9 +32,10 @@ npx vitest run --config vitest.benchmark.config.mjs
 
 - `adapter` / `limits`：实际 GPU 与设备限制。
 - `width` / `height` / `frames` / `warmup`：基准参数（默认 128×128、warmup 8、测量 64 帧）。
-- `results[].name`：`buffer-inplace`（原地，`vec4f`，每像素 16 字节，9 个 fragment storage buffers）、
-  `buffer-inplace-f16-parity`（原地，`vec2f`，每像素 8 字节，与 16 位纹理同数据量，9 个）、
-  `buffer-pingpong`（ping-pong，`vec4f`，9 个）、`texture-pingpong`（`rgba16float` ping-pong，每像素 8 字节，8 个）。
+- `results[].name`：`buffer-inplace`（原地像素缓冲，`vec4f`，每像素 16 字节，9 个 fragment storage buffers）、
+  `buffer-inplace-f16-parity`（原地像素缓冲，`vec2f`，每像素 8 字节，与 16 位纹理同数据量，9 个）、
+  `texture-pingpong`（`rgba16float` ping-pong，每像素 8 字节，8 个）。
+  画布长度再加读取其他格子已不支持，基准不再测量 `buffer-pingpong`。
 - `results[].element` / `results[].bytesPerPixel`：载体元素类型与每像素字节数，用于判断两组对比是否同数据量。
 - `results[].msPerFrame`：该变体每帧平均 wall time。
 - `note`：`msPerFrame` 含 CPU 编码与 GPU 执行，不是 GPU-only 计时。
@@ -48,7 +49,7 @@ npx vitest run --config vitest.benchmark.config.mjs
 就回退旧的 MRT 纹理设计。因此 go / no-go 是运行者对上述数字的判断，本基准不自行设定阈值。
 
 若需要一条可操作的建议（**不是 ADR 要求**）：把**每次运行内部**的比值作为判断依据，并优先看**同数据量**的一对
-（`buffer-inplace-f16-parity` 对 `texture-pingpong`，均为每像素 8 字节）。`buffer-inplace` / `buffer-pingpong` 的
+（`buffer-inplace-f16-parity` 对 `texture-pingpong`，均为每像素 8 字节）。`buffer-inplace` 的
 每像素字节数是纹理的 2 倍，与纹理直接相减得到的差额里同时包含带宽差异，不宜套用同一条阈值。
 
 本项目在 1080p 的实测为：同数据量一对约 1.24 倍，16 字节对 8 字节约 1.65 倍，结论为保留 buffer 路线，

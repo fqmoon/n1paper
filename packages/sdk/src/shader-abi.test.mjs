@@ -620,6 +620,8 @@ test('invalid persist declarations report a diagnostic and fall back to defaults
         'n1_persist_random_access true',
         'n1_persist_random_access bool 1',
         'n1_persist_random_access f32 false',
+        'n1_persist_elements f32 canvas\nn1_persist_random_access bool true',
+        'n1_persist_random_access bool true\nn1_persist_elements vec4f canvas',
     ]) {
         const result = scan(body);
         expect(result.diagnostics.length, body).toBeGreaterThan(0);
@@ -646,9 +648,9 @@ test('a declared persistent buffer adds group(3) bindings and typed accessors to
     expect(composed).toContain('@group(3) @binding(3) var<storage, read_write> n1_internal_persist: array<f32>;');
     expect(composed).toContain('fn n1_persist_read(index: u32) -> f32 { return n1_internal_persist[index]; }');
     expect(composed).toContain('fn n1_persist_write(index: u32, value: f32) { n1_internal_persist[index] = value; }');
-    expect(composed).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_frame; }');
-    // The stage struct carries the frame count in its trailing 32-bit member.
-    expect(composed).toContain('persist_frame: u32,');
+    expect(composed).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_memory_frame; }');
+    expect(composed).toContain('persist_memory_frame: u32,');
+    expect(composed).toContain('persist_pixel_frame: u32,');
     // In-place mode has no separate read source or write target.
     expect(composed).not.toContain('n1_internal_persist_previous');
     expect(composed).not.toContain('n1_internal_persist_current');
@@ -670,8 +672,10 @@ test('the index helper exists only for canvas-sized buffers and returns a row-ma
     const canvas = composeShaderModule(persistSource('n1_persist_elements u32 canvas'), SHADER_API_VERSION).source;
     expect(canvas).toContain('fn n1_persist_index(pixel_position: vec2f) -> u32');
     expect(canvas).toContain('return u32(pixel.y) * dimensions.x + u32(pixel.x);');
+    expect(canvas).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_pixel_frame; }');
     const fixed = composeShaderModule(persistSource('n1_persist_elements u32 256'), SHADER_API_VERSION).source;
     expect(fixed).not.toContain('fn n1_persist_index');
+    expect(fixed).toContain('fn n1_persist_frame() -> u32 { return n1_internal_stage.persist_memory_frame; }');
 });
 
 test('undeclared sources gain no persistent-buffer bindings, accessors or frame helper', () => {
@@ -681,20 +685,21 @@ test('undeclared sources gain no persistent-buffer bindings, accessors or frame 
     expect(composed).not.toContain('fn n1_persist_write');
     expect(composed).not.toContain('fn n1_persist_frame');
     expect(composed).not.toContain('fn n1_persist_index');
-    // The base runtime itself is unchanged apart from the stage frame counter.
-    expect(composed).toContain('persist_frame: u32,');
+    // The base runtime carries both frame counts. Word order keeps the half index between them.
+    expect(composed).toContain('persist_pixel_frame: u32,');
+    expect(composed).toContain('persist_memory_frame: u32,');
     expect(composed).toContain('fn n1_layer_state_changed_at()');
     const stageStart = composed.indexOf('struct N1InternalStageUniforms {');
     const stage = composed.slice(stageStart, composed.indexOf('\n};', stageStart));
     expect([...stage.matchAll(/^ {4}([A-Za-z_]\w*):/gm)].map((match) => match[1]))
-        .toEqual(['layer_index', 'is_active', 'state_changed_at', 'animation_continuous', 'animation_layer_switch_time', 'persist_frame', 'persist_half']);
+        .toEqual(['layer_index', 'is_active', 'state_changed_at', 'animation_continuous', 'animation_layer_switch_time', 'persist_pixel_frame', 'persist_half', 'persist_memory_frame']);
 });
 
 test('persist composition keeps user line mapping for every element type and mode', () => {
     for (const declaration of [
         'n1_persist_elements f32 16',
         'n1_persist_elements i32 canvas',
-        'n1_persist_elements vec2u canvas\nn1_persist_random_access bool true',
+        'n1_persist_elements vec2f 4\nn1_persist_random_access bool true',
         'n1_persist_elements vec4u 8',
         'n1_persist_elements f32 canvas\nn1_param_gain f32 0.5 min=0 max=1',
     ]) {
@@ -705,6 +710,19 @@ test('persist composition keeps user line mapping for every element type and mod
         expect(composed.userLineForComposedLine(composedLine), declaration).toBe(userLine);
         if (declaration.includes('n1_param_gain')) expect(composed.source).toContain('fn n1_param_gain() -> f32');
     }
+});
+
+test('canvas length with random access is rejected and generates no persistent accessors', () => {
+    const source = persistSource('n1_persist_elements vec2u canvas\nn1_persist_random_access bool true');
+    const scanned = scanShaderParameters(source);
+    expect(scanned.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+        'n1_persist_elements canvas does not support n1_persist_random_access.',
+    ]);
+    expect(scanned.parameters.n1_persist_elements).toBeNull();
+    expect(scanned.parameters.n1_persist_random_access).toBe(false);
+    const composed = composeShaderModule(source, SHADER_API_VERSION).source;
+    expect(composed).not.toContain('fn n1_persist_read');
+    expect(composed).not.toContain('fn n1_persist_index');
 });
 
 test('shader-api.md documents v17 and every complete example composes', () => {
