@@ -101,7 +101,7 @@ test('experimental templates carry their own declared animation and persistence'
         },
         {
             name: '落叶笔',
-            description: '书写时从笔尖飞出落叶，落到纸面上后停住并轻轻摇晃。抬笔后叶子留在原处，不沿笔迹保留。',
+            description: '书写时从笔尖飞出落叶，以随机的初速度下落并翻滚，各自活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
             acceptStrokes: false,
             continuous: true,
             pixel: null,
