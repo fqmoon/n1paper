@@ -8,30 +8,24 @@
 // including after the button goes up.
 // Pointer dependency is omitted on purpose, because a pointer change would clear this table.
 /* @n1paper meta
-title name="落叶笔" description="书写时从笔尖飞出落叶，以随机的初速度下落并翻滚，各自活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
+title name="落叶笔" description="书写时从笔尖飞出落叶，初速度大小随机、方向在整圈上均匀，并各自翻滚，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_memory vec4f 25
 n1_param_color color #D4652FFF label="颜色" description="落叶的颜色与不透明度。"
 n1_param_shade f32 0.8 min=0 max=1 label="明暗" description="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机。"
 n1_param_count i32 12 min=1 max=24 label="数量" description="同时存活的落叶上限。超过后，新叶子替换最老的一片。"
-n1_param_size f32 16 min=4 max=48 label="大小" description="叶子长度的分布中心，按 CSS 像素计。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
-n1_param_speed f32 62 min=0 max=240 label="初速度" description="初速度大小的分布中心，按 CSS 像素每秒计。每片叶子在此附近随机，不随文稿缩放变快。"
-n1_param_direction f32 0 min=-180 max=180 label="方向" description="初速度方向的分布中心，单位是度。0 朝下，正值偏向右侧。"
+n1_param_size f32 10 min=4 max=48 label="大小" description="叶子长度的分布中心，按 CSS 像素计。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
+n1_param_speed f32 62 min=0 max=240 label="初速度" description="初速度大小的分布中心，按 CSS 像素每秒计。每片叶子在此附近随机，不随文稿缩放变快。方向不由旋钮决定，在整圈上均匀分布。"
 n1_param_roll f32 1 min=0 max=4 label="转速" description="每秒翻滚圈数的分布中心。每片叶子在此附近随机，活着就一直转。"
 n1_param_life f32 1 min=0.3 max=12 label="生存时间" description="生存时间的分布中心，单位是秒。每片叶子在此附近随机，到自己的时间后淡出。动画暂停或帧率为 0 时时间不走。"
 */
 
 const LEAF_SLOTS: u32 = 24u;
 const LEAF_TIME_WINDOW_US: u32 = 60000000u;
-// Spreads around the parameter centers. Direction 0 is down. Size and lifetime spreads scale with the center.
+// One standard deviation is half the parameter center. Launch direction is uniform over the full circle.
 const LEAF_GRAVITY_CSS_PER_SEC2: f32 = 36.0;
-const LEAF_LAUNCH_SIGMA_CSS_PER_SEC: f32 = 18.0;
-const LEAF_DIR_SIGMA_RAD: f32 = 0.7;
-const LEAF_ROLL_SIGMA: f32 = 0.35;
-const LEAF_SIZE_SIGMA: f32 = 0.15;
-const LEAF_SHADE_SIGMA: f32 = 0.12;
-const LEAF_LIFE_SIGMA_SCALE: f32 = 0.25;
+const LEAF_RELATIVE_SIGMA: f32 = 0.5;
 
 fn leaf_hash(seed: u32) -> f32 {
     var x = seed * 747796405u + 2891336453u;
@@ -70,30 +64,33 @@ fn leaf_gaussian(bits: u32, salt: u32) -> f32 {
 
 fn launch_velocity(seed: f32) -> vec2f {
     let bits = bitcast<u32>(seed);
-    let speed = max(n1_param_speed() + leaf_gaussian(bits, 2654435769u) * LEAF_LAUNCH_SIGMA_CSS_PER_SEC, 0.0);
-    let angle = -1.5707963 + n1_param_direction() * 0.017453292 + leaf_gaussian(bits, 2246822519u) * LEAF_DIR_SIGMA_RAD;
+    let center = max(n1_param_speed(), 0.0);
+    let speed = max(center + leaf_gaussian(bits, 2654435769u) * center * LEAF_RELATIVE_SIGMA, 0.0);
+    let angle = leaf_hash(bits ^ 2246822519u) * 6.2831853;
     return vec2f(cos(angle), sin(angle)) * view_css_length(speed);
 }
 
 fn roll_turns_per_sec(seed: f32) -> f32 {
     let bits = bitcast<u32>(seed);
-    return max(n1_param_roll() + leaf_gaussian(bits, 3266489917u) * LEAF_ROLL_SIGMA, 0.0);
+    let center = max(n1_param_roll(), 0.0);
+    return max(center + leaf_gaussian(bits, 3266489917u) * center * LEAF_RELATIVE_SIGMA, 0.0);
 }
 
 fn leaf_size_scale(seed: f32) -> f32 {
     let bits = bitcast<u32>(seed);
-    return max(1.0 + leaf_gaussian(bits, 668265263u) * LEAF_SIZE_SIGMA, 0.05);
+    return max(1.0 + leaf_gaussian(bits, 668265263u) * LEAF_RELATIVE_SIGMA, 0.05);
 }
 
 fn leaf_shade(seed: f32) -> f32 {
     let bits = bitcast<u32>(seed);
-    return clamp(n1_param_shade() + leaf_gaussian(bits, 374761393u) * LEAF_SHADE_SIGMA, 0.0, 1.0);
+    let center = max(n1_param_shade(), 0.0);
+    return clamp(center + leaf_gaussian(bits, 374761393u) * center * LEAF_RELATIVE_SIGMA, 0.0, 1.0);
 }
 
 fn leaf_lifetime(seed: f32) -> f32 {
     let bits = bitcast<u32>(seed);
     let center = max(n1_param_life(), 0.05);
-    return max(center + leaf_gaussian(bits, 1442695041u) * center * LEAF_LIFE_SIGMA_SCALE, 0.05);
+    return max(center + leaf_gaussian(bits, 1442695041u) * center * LEAF_RELATIVE_SIGMA, 0.05);
 }
 
 fn is_table_owner(pixel: vec4f) -> bool {
