@@ -5,8 +5,8 @@
 title name="描边笔" description="把本层笔画填成实心，并在墨迹外侧描一圈边；重叠笔画合并成一个形状，只描最外轮廓。"
 n1_param_fill_color color #B8FF3CFF label="填充颜色" description="墨迹内部的填充颜色与不透明度，由颜色的 alpha 通道决定。"
 n1_param_outline_color color #4700C3FF label="描边颜色" description="墨迹外侧描边的颜色与不透明度，由颜色的 alpha 通道决定。"
-n1_param_outline_width f32 3 min=0 max=32 label="描边粗细" description="描边宽度，屏幕空间下单位为 CSS 像素；0 表示不描边。"
-n1_param_screen_space bool false label="屏幕空间" description="开启时描边宽度按屏幕 CSS 像素计，缩放画布时屏幕上的粗细不变；关闭时按纸面长度计，随缩放一起变宽。"
+n1_param_outline_width f32 3 min=0 max=32 label="描边粗细" description="描边宽度。跟随屏幕时单位为 CSS 像素，跟随文稿时为纸面长度；0 表示不描边。"
+n1_param_follow_screen bool false label="跟随屏幕" description="开启时只有描边粗细跟随屏幕，缩放时页面上的粗细不变；关闭时粗细跟随文稿，随缩放变宽。形状仍在文稿上。"
 */
 
 // ===========================================================================
@@ -317,9 +317,9 @@ fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
 // MIN_HALF_PX does for the saved stroke radius.
 const MIN_OUTLINE_PX: f32 = 1.0;
 
-// World-space outline width. Screen space keeps a fixed CSS-pixel width under
-// zoom; world space pins a fixed paper length. Both agree at zoom 1, so the
-// switch never makes the outline jump.
+// World-space outline width. Following the screen keeps a fixed CSS-pixel width
+// under zoom; following the document pins a fixed paper length. Both agree at
+// zoom 1, so the switch never makes the outline jump.
 fn outline_width_world(viewer: N1Viewer, pixel_size: f32) -> f32 {
     let requested = n1_param_outline_width();
     if (requested <= 0.0) { return 0.0; }
@@ -327,7 +327,7 @@ fn outline_width_world(viewer: N1Viewer, pixel_size: f32) -> f32 {
     let width = select(
         requested / css_resolution.x,
         requested * pixel_world_size(viewer, css_resolution),
-        n1_param_screen_space(),
+        n1_param_follow_screen(),
     );
     return max(width, MIN_OUTLINE_PX * pixel_size);
 }

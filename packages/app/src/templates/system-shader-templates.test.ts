@@ -49,7 +49,7 @@ test('system templates declare a display name and description', () => {
         { name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' },
         { name: '网格纸', description: '绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。' },
         { name: 'HUD', description: '在指针悬停时绘制光圈与光晕。' },
-        { name: '彩虹', description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密与所在空间。' },
+        { name: '彩虹', description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。' },
         { name: '重影笔', description: '绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。' },
         { name: '描边笔', description: '把本层笔画填成实心，并在墨迹外侧描一圈边；重叠笔画合并成一个形状，只描最外轮廓。' },
     ]);

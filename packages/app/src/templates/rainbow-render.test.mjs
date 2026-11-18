@@ -12,7 +12,7 @@ const WIDTH = 256;
 const HEIGHT = 256;
 const CENTER = 128;
 const PERIOD_US = 4194304;
-// Band width at density 1 is a canvas-space length: 1/64 of the canvas width.
+// Band width at density 1 is a normalized view length: 1/64 of the canvas width.
 const BAND_PX = WIDTH / 64;
 // The band boundary crosses the canvas centre at 45°, so colour probes sit
 // slightly below it, inside a solid band.
@@ -111,14 +111,14 @@ test('彩虹模板声明持续动画与三个影响画面的参数', () => {
     expect(scanned.diagnostics).toEqual([]);
     expect(scanned.metadata).toMatchObject({
         name: '彩虹',
-        description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密与所在空间。',
+        description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。',
         acceptStrokes: true,
     });
     expect(scanned.parameters.n1_animation_continuous).toBe(true);
     expect(scanned.definitions).toMatchObject([
         { name: 'n1_param_stripe_angle', type: 'f32', defaultValue: 45, min: 0, max: 360, label: '条带角度' },
         { name: 'n1_param_stripe_density', type: 'f32', defaultValue: 1, min: 0.25, max: 8, label: '条带密度' },
-        { name: 'n1_param_screen_space', type: 'bool', defaultValue: true, label: '屏幕空间' },
+        { name: 'n1_param_follow_screen', type: 'bool', defaultValue: true, label: '跟随屏幕' },
         { name: 'n1_param_flow_speed', type: 'f32', defaultValue: 1, min: Math.fround(0.1), max: 8, label: '流动速度' },
     ]);
 });
@@ -167,7 +167,7 @@ test('彩虹条带的方向、疏密与空间归属按参数改变，动画和�
         const dense = await captureFrame(paper, () => material.setParameter('n1_param_stripe_density', 2), 'density 2');
         expect(pixelAt(dense, CENTER + 7 * BAND_PX / 2)).toEqual(pixelAt(dense, CENTER));
         expect(pixelAt(dense, CENTER + BAND_PX / 2)).not.toEqual(pixelAt(dense, CENTER));
-        // Screen space: panning moves the ink but leaves the pattern fixed.
+        // Follow screen: panning moves the ink but leaves the pattern fixed.
         const screenBefore = await captureFrame(paper, () => material.setParameter('n1_param_stripe_density', 1), 'density 1');
         const screenPanned = await captureFrame(paper, () => paper.pan(PAN, 0), 'screen pan');
         expect(pixelAt(screenPanned, CENTER)).toEqual(pixelAt(screenBefore, CENTER));
@@ -176,7 +176,7 @@ test('彩虹条带的方向、疏密与空间归属按参数改变，动画和�
         // World space on the original view matches the screen pattern at zoom 1,
         // then travels with the document: one stripe width of pan moves the band
         // by exactly one stripe.
-        const worldBefore = await captureFrame(paper, () => material.setParameter('n1_param_screen_space', false), 'world space');
+        const worldBefore = await captureFrame(paper, () => material.setParameter('n1_param_follow_screen', false), 'world space');
         expect(pixelAt(worldBefore, CENTER)).toEqual(pixelAt(screenBefore, CENTER));
         const worldPanned = await captureFrame(paper, () => paper.pan(PAN, 0), 'world pan');
         expect(pixelAt(worldPanned, CENTER)).not.toEqual(pixelAt(worldBefore, CENTER));

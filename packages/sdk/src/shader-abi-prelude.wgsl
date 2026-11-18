@@ -18,7 +18,7 @@ struct N1Stroke {
     index: u32,
 };
 
-// Transient canvas-space pointer snapshot. position.xy is in render-target pixels
+// Transient pointer snapshot. position.xy is in render pixels,
 // with the origin at the top-left, and may leave the canvas during pointer capture.
 struct N1Pointer {
     position: vec2f,

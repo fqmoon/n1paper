@@ -2,11 +2,11 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="彩虹" description="以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密与所在空间。"
+title name="彩虹" description="以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。"
 n1_animation_continuous bool true
 n1_param_stripe_angle f32 45 min=0 max=360 label="条带角度" description="条带自身的方向，单位为度：0 为水平，数值增大时在屏幕上逆时针旋转。"
 n1_param_stripe_density f32 1 min=0.25 max=8 label="条带密度" description="条带疏密倍数，1 为默认宽度（画布宽度的 1/64）；数值越大，条带越窄越密。"
-n1_param_screen_space bool true label="屏幕空间" description="开启时条带固定在屏幕上，不随文稿平移和缩放；关闭时条带贴在文稿上，随文稿移动，并随缩放一起变宽。"
+n1_param_follow_screen bool true label="跟随屏幕" description="开启时条带跟随屏幕，不随文稿平移和缩放；关闭时条带跟随文稿，随文稿移动，并随缩放变宽。"
 n1_param_flow_speed f32 1 min=0.1 max=8 label="流动速度" description="彩虹流动速度的倍数，1 为默认速度，约 4.2 秒一个循环；数值越大流动越快。"
 */
 
@@ -320,9 +320,9 @@ fn rainbow_palette(index: u32) -> vec3f {
 }
 
 fn rainbow_stripes(screen_position: vec2f, world_position: vec2f) -> vec3f {
-    // Band width is a canvas-space length, not a pixel count, so the pattern
+    // Band width is a normalized view length, not a pixel count, so the pattern
     // keeps its proportions when the canvas resizes: 1/64 of the canvas width
-    // at density 1. Both spaces then coincide at zoom 1, and toggling the
+    // at density 1. Both modes then coincide at zoom 1, and toggling the
     // switch never makes the pattern jump.
     let band_width = 0.015625 / max(n1_param_stripe_density(), 1e-3);
     // The parameter names the band's own direction, so the normal is one
@@ -332,8 +332,8 @@ fn rainbow_stripes(screen_position: vec2f, world_position: vec2f) -> vec3f {
 
     let css_resolution = max(n1_css_resolution(), vec2f(1.0));
     var band_coordinate: f32;
-    if (n1_param_screen_space()) {
-        // Screen Y points downward; flip it so angles read counter-clockwise.
+    if (n1_param_follow_screen()) {
+        // Render-pixel Y points downward; flip it so angles read counter-clockwise.
         // The canvas centre stays put as the angle changes.
         let css_position = screen_position * css_resolution
             / max(n1_resolution(), vec2f(1.0));
@@ -346,8 +346,8 @@ fn rainbow_stripes(screen_position: vec2f, world_position: vec2f) -> vec3f {
         // World-space bands are pinned to the document instead of the viewport,
         // so panning and zooming never slide them across the ink. The anchor is
         // the document point at the centre of the zoom-1 view, so switching
-        // keeps the rotation centre in place. Sharing the canvas-space width
-        // means resize keeps both spaces in proportion; only zoom separates
+        // keeps the rotation centre in place. Sharing the normalized view width
+        // means resize keeps both modes in proportion; only zoom separates
         // them, since world bands grow with the document.
         let world_centre = vec2f(0.5, -0.5 * css_resolution.y / css_resolution.x);
         band_coordinate = dot(world_position - world_centre, normal) / band_width;

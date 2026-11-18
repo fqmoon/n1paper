@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// Graph paper: fixed two-level or zoom-adaptive grids with screen-space line widths.
+// Graph paper: fixed two-level or zoom-adaptive grids with render-pixel line widths.
 /* @n1paper meta
 title name="网格纸" description="绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。"
 n1_layer_accept_strokes bool false

@@ -49,8 +49,8 @@ export class Viewer {
     }
 
     /**
-     * world space -> view space
-     * 注意view space 是以左上角为原点的，而非中心点
+     * world space -> normalized view coordinates
+     * 原点在左上角，不是中心点
      */
     worldToView(pos: [number, number]): void {
         console.assert(pos.length === 2, "pos must be [x, y]");
@@ -59,8 +59,8 @@ export class Viewer {
     }
 
     /**
-     * view space -> world space
-     * 注意view space 是以左上角为原点的，而非中心点
+     * normalized view coordinates -> world space
+     * 原点在左上角，不是中心点
      */
     viewToWorld(pos: [number, number]): void {
         console.assert(pos.length === 2, "pos must be [x, y]");

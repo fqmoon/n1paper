@@ -781,7 +781,7 @@ export class Layer {
         this._assertPointInput(x, y, radius);
         const exports = this.wasmModule.instance.exports;
 
-        // Convert coordinates from view space to world space
+        // Convert normalized view coordinates to world space
         let pos: [number, number] = [x, y];
         this._viewer.viewToWorld(pos);
         const worldX = pos[0];
