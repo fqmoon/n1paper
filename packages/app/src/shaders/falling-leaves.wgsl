@@ -7,14 +7,15 @@
 // spawn from the live pointer and keep falling until their own lifetime ends,
 // including after the button goes up.
 // Pointer dependency is omitted on purpose, because a pointer change would clear this table.
-// The owner pixel also writes each leaf's color for the frame into a second table,
-// because the color depends on the leaf's age rather than on the pixel. Leaves wilt
-// from the start color to the end color along their lifetime.
+// The owner pixel also writes each leaf's color and shape for the frame into
+// separate tables, because both depend on the leaf's seed and age rather than on
+// the pixel. Leaves wilt from the start color to the end color along their
+// lifetime, and each one is one of four silhouettes with its own midrib bend.
 /* @n1paper meta
-title name="落叶笔" description="书写时从笔尖飞出落叶，初速度大小随机、方向在整圈上均匀，并各自翻滚，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
+title name="落叶笔" description="书写时从笔尖飞出落叶，叶形在四种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
-n1_persist_memory vec4f 49
+n1_persist_memory vec4f 73
 n1_param_start color #6FA83CFF label="起始色" description="新叶的颜色与不透明度，作为分布中心。每片叶子的色相、饱和度与明度都围绕它随机，色相在约正负 20 度内。"
 n1_param_end color #C8792AFF label="终止色" description="叶子枯萎到生命末尾时的颜色与不透明度，作为分布中心。默认黄橙，随机后覆盖红橙到黄。每片叶子的色相、饱和度与明度都围绕它随机。"
 n1_param_shade f32 0.8 min=0 max=1 label="明暗" description="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机。"
@@ -26,8 +27,10 @@ n1_param_life f32 1 min=0.3 max=12 label="生存时间" description="生存时�
 */
 
 const LEAF_SLOTS: u32 = 24u;
-// Slot 0 holds the spawn anchor and the clock; leaves occupy 1..24; colors follow them.
+// Slot 0 holds the spawn anchor and the clock; leaves occupy 1..24; colors and
+// shapes follow them.
 const LEAF_COLOR_BASE: u32 = LEAF_SLOTS + 1u;
+const LEAF_SHAPE_BASE: u32 = LEAF_COLOR_BASE + LEAF_SLOTS;
 const LEAF_TIME_WINDOW_US: u32 = 60000000u;
 // One standard deviation is half the parameter center. Launch direction is uniform over the full circle.
 const LEAF_GRAVITY_CSS_PER_SEC2: f32 = 36.0;
@@ -39,6 +42,13 @@ const LEAF_HUE_SIGMA: f32 = 0.055;
 const LEAF_CHROMA_RELATIVE_SIGMA: f32 = 0.22;
 // The wilt completes before the fade out begins, so the end color stays visible.
 const LEAF_COLOR_SPAN: f32 = 0.78;
+const LEAF_SPECIES_COUNT: u32 = 4u;
+// Profile peaks of the four species range from 1.00 to 1.48, so the bounding
+// circle can stay one constant without knowing which species a leaf is.
+const LEAF_PEAK_MAX: f32 = 1.5;
+// Standard deviation of the midrib bend and its clamp, in units of the leaf length.
+const LEAF_BEND_SIGMA: f32 = 0.12;
+const LEAF_BEND_LIMIT: f32 = 0.30;
 
 fn leaf_hash(seed: u32) -> f32 {
     var x = seed * 747796405u + 2891336453u;
@@ -180,18 +190,40 @@ fn source_over(source: vec4f, destination: vec4f) -> vec4f {
     return source + destination * (1.0 - source.a);
 }
 
-const LEAF_HALF_MAX: f32 = 0.34;
+// Species silhouettes: (a, b, width coefficient). +1 is the tip, -1 is the base.
+// The width coefficient already carries the species' aspect and the inverse of its
+// profile peak, so the widest point of a leaf is exactly the species' own width and
+// the render path needs no normalisation. Width follows the shape: a broad oval
+// leaf is never as long as a lanceolate one.
+fn leaf_species(index: u32) -> vec3f {
+    switch (index % LEAF_SPECIES_COUNT) {
+        case 0u: { return vec3f(0.70, 0.70, 0.40000); } // broad oval, width / length 0.80
+        case 1u: { return vec3f(1.15, 1.20, 0.29984); } // ovate, 0.60
+        case 2u: { return vec3f(0.50, 1.80, 0.27083); } // obovate, 0.80
+        default: { return vec3f(1.00, 2.50, 0.11479); } // lanceolate, 0.32
+    }
+}
 
-// Half-width in units of L. +1 is the tip, -1 is the base, widest near the middle.
-// The base exponent is higher, so that end narrows sooner than the tip.
-fn leaf_half_factor(t: f32) -> f32 {
+// Half-width profile in units of L before the width coefficient is applied.
+// The base exponent is usually higher, so that end narrows sooner than the tip.
+fn leaf_profile(t: f32, a: f32, b: f32) -> f32 {
     let tip = max(1.0 - t, 0.0);
     let base = max(1.0 + t, 0.0);
     if (tip == 0.0 || base == 0.0) { return 0.0; }
-    return 0.3398 * pow(tip, 1.15) * pow(base, 1.20);
+    return pow(tip, a) * pow(base, b);
 }
 
-fn leaf_coverage(view_position: vec2f, center: vec2f, rotation: f32, length_view: f32, pixel_size: f32, width_scale: f32) -> f32 {
+// Per-leaf shape: (a, b, width coefficient, midrib bend). Species are equally
+// likely, and the bend is the only continuous shape freedom. Everything here is
+// seed derived, so it is resolved once and cached instead of per pixel.
+fn leaf_shape(seed: f32) -> vec4f {
+    let bits = bitcast<u32>(seed);
+    let pick = u32(leaf_hash(bits ^ 3911253989u) * f32(LEAF_SPECIES_COUNT));
+    let bend = leaf_gaussian(bits, 2352718317u) * LEAF_BEND_SIGMA;
+    return vec4f(leaf_species(min(pick, LEAF_SPECIES_COUNT - 1u)), clamp(bend, -LEAF_BEND_LIMIT, LEAF_BEND_LIMIT));
+}
+
+fn leaf_coverage(view_position: vec2f, center: vec2f, rotation: f32, length_view: f32, pixel_size: f32, width_scale: f32, shape: vec4f) -> f32 {
     let local = view_position - center;
     let cosine = cos(rotation);
     let sine = sin(rotation);
@@ -199,14 +231,20 @@ fn leaf_coverage(view_position: vec2f, center: vec2f, rotation: f32, length_view
         cosine * local.x - sine * local.y,
         sine * local.x + cosine * local.y,
     );
+    let t = point.y / length_view;
     let beyond = abs(point.y) - length_view;
     var distance = 0.0;
     if (beyond >= 0.0) {
+        // Both ends sit on the axis, so the bend does not shift the cap.
         distance = length(vec2f(point.x, beyond));
     } else {
-        let slim = pixel_size / max(length_view * LEAF_HALF_MAX, pixel_size);
-        let half = leaf_half_factor(point.y / length_view) * length_view * max(width_scale, slim);
-        distance = abs(point.x) - half;
+        let peak_half = length_view * shape.z;
+        let slim = pixel_size / max(peak_half, pixel_size);
+        let half = leaf_profile(t, shape.x, shape.y) * peak_half * max(width_scale, slim);
+        // Each row is shifted sideways by the bend, which reads as a bent leaf
+        // once it is rolled and tilted.
+        let axis = shape.w * (1.0 - t * t) * length_view;
+        distance = abs(point.x - axis) - half;
     }
     return 1.0 - smoothstep(0.0, max(pixel_size, length_view * 0.04), distance);
 }
@@ -245,6 +283,7 @@ fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
         if (index >= count) {
             n1_persist_memory_write(index + 1u, vec4f(0.0));
             n1_persist_memory_write(LEAF_COLOR_BASE + index, vec4f(0.0));
+            n1_persist_memory_write(LEAF_SHAPE_BASE + index, vec4f(0.0));
             continue;
         }
         var particle = n1_persist_memory_read(index + 1u);
@@ -278,6 +317,12 @@ fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
             }
         }
         n1_persist_memory_write(LEAF_COLOR_BASE + index, ink);
+
+        // The shape is seed derived too, and the table is ping-ponged, so it is
+        // rewritten every frame even though it never changes for a live leaf.
+        var shape = vec4f(0.0);
+        if (particle.w > 0.0) { shape = leaf_shape(particle.w); }
+        n1_persist_memory_write(LEAF_SHAPE_BASE + index, shape);
     }
     n1_persist_memory_write(0u, vec4f(0.0, last_spawn, now));
 }
@@ -303,10 +348,11 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         if (particle.z >= life) { continue; }
         let along = particle.z / life;
         let center = particle.xy;
+        let shape = n1_persist_memory_read(LEAF_SHAPE_BASE + index);
         let length_view = max(view_css_length(n1_param_size()) * leaf_size_scale(particle.w), pixel_size);
         // Circle around the axis-aligned leaf, plus the coverage ramp, so the fringe is not clipped.
         let edge = max(pixel_size, length_view * 0.04);
-        let reach_x = length_view * (LEAF_HALF_MAX + 0.02) + edge;
+        let reach_x = length_view * (shape.z * LEAF_PEAK_MAX + abs(shape.w)) + edge;
         let reach_y = length_view + edge;
         let offset = view_position - center;
         if (dot(offset, offset) > reach_x * reach_x + reach_y * reach_y) { continue; }
@@ -314,7 +360,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let phase = fract(leaf_hash(bitcast<u32>(particle.w) + index * 17u + 3u) + f32(index) * 0.38196601125);
         let roll = (phase + particle.z * roll_turns_per_sec(particle.w)) * 6.2831853;
         let width_scale = abs(cos(roll));
-        let coverage = leaf_coverage(view_position, center, rotation, length_view, pixel_size, width_scale);
+        let coverage = leaf_coverage(view_position, center, rotation, length_view, pixel_size, width_scale, shape);
         let fade_in = smoothstep(0.0, 0.08, along);
         let fade_out = 1.0 - smoothstep(0.72, 1.0, along);
         let fade = fade_in * fade_out;

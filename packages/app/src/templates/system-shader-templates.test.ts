@@ -101,11 +101,11 @@ test('experimental templates carry their own declared animation and persistence'
         },
         {
             name: '落叶笔',
-            description: '书写时从笔尖飞出落叶，初速度大小随机、方向在整圈上均匀，并各自翻滚，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
+            description: '书写时从笔尖飞出落叶，叶形在四种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
             acceptStrokes: false,
             continuous: true,
             pixel: null,
-            memory: { elementType: 'vec4f', elementSize: 16, length: 49 },
+            memory: { elementType: 'vec4f', elementSize: 16, length: 73 },
         },
     ]);
 });
@@ -129,7 +129,7 @@ test('experimental falling leaves expose two color endpoints', () => {
     const { definitions, parameters } = scanShaderParameters(template.shaderSource);
     expect(definitions.filter(({ type }) => type === 'color').map(({ name }) => name))
         .toEqual(['n1_param_start', 'n1_param_end']);
-    expect(parameters.n1_persist_memory).toEqual({ elementType: 'vec4f', elementSize: 16, length: 49 });
+    expect(parameters.n1_persist_memory).toEqual({ elementType: 'vec4f', elementSize: 16, length: 73 });
 });
 
 // The Shader API has no module system: brush shaders share the stroke distance
