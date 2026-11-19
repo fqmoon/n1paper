@@ -20,7 +20,7 @@ n1_param_start color #6FA83CFF label="起始色" description="新叶的颜色与
 n1_param_end color #C8792AFF label="终止色" description="叶子枯萎到生命末尾时的颜色与不透明度，作为分布中心。默认黄橙，随机后覆盖红橙到黄。每片叶子的色相、饱和度与明度都围绕它随机。"
 n1_param_shade f32 0.8 min=0 max=1 label="明暗" description="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机。"
 n1_param_count i32 12 min=1 max=24 label="数量" description="同时存活的落叶上限。超过后，新叶子替换最老的一片。"
-n1_param_size f32 10 min=4 max=48 label="大小" description="叶子长度的分布中心，按 CSS 像素计。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
+n1_param_size f32 20 min=4 max=96 label="大小" description="叶子长度的分布中心，按 CSS 像素计，从叶柄到叶尖。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
 n1_param_speed f32 62 min=0 max=240 label="初速度" description="初速度大小的分布中心，按 CSS 像素每秒计。每片叶子在此附近随机，不随文稿缩放变快。方向不由旋钮决定，在整圈上均匀分布。"
 n1_param_roll f32 1 min=0 max=4 label="转速" description="每秒翻滚圈数的分布中心。每片叶子在此附近随机，活着就一直转。"
 n1_param_life f32 1 min=0.3 max=12 label="生存时间" description="生存时间的分布中心，单位是秒。每片叶子在此附近随机，到自己的时间后淡出。动画暂停或帧率为 0 时时间不走。"
@@ -191,16 +191,17 @@ fn source_over(source: vec4f, destination: vec4f) -> vec4f {
 }
 
 // Species silhouettes: (a, b, width coefficient). +1 is the tip, -1 is the base.
-// The width coefficient already carries the species' aspect and the inverse of its
-// profile peak, so the widest point of a leaf is exactly the species' own width and
-// the render path needs no normalisation. Width follows the shape: a broad oval
-// leaf is never as long as a lanceolate one.
+// The profile is sampled over t = y / length_view, and length_view is HALF the leaf
+// length, so the leaf spans 2 * length_view while its widest half-width is
+// width * peak * length_view. Therefore width / length = width * peak, and the
+// coefficient below is (w / L) / peak. Reading length_view as the full length
+// halves every leaf, which is exactly how the earlier values went wrong.
 fn leaf_species(index: u32) -> vec3f {
     switch (index % LEAF_SPECIES_COUNT) {
-        case 0u: { return vec3f(0.70, 0.70, 0.40000); } // broad oval, width / length 0.80
-        case 1u: { return vec3f(1.15, 1.20, 0.29984); } // ovate, 0.60
-        case 2u: { return vec3f(0.50, 1.80, 0.27083); } // obovate, 0.80
-        default: { return vec3f(1.00, 2.50, 0.11479); } // lanceolate, 0.32
+        case 0u: { return vec3f(0.70, 0.70, 0.80000); } // broad oval, width / length 0.80
+        case 1u: { return vec3f(1.15, 1.20, 0.59968); } // ovate, 0.60
+        case 2u: { return vec3f(0.50, 1.80, 0.54165); } // obovate, 0.80
+        default: { return vec3f(1.00, 2.50, 0.22958); } // lanceolate, 0.32
     }
 }
 
@@ -256,7 +257,9 @@ fn update_leaves(pen: vec2f, drawing: bool, now: f32) {
     if (!(header.w > 0.0) || !(dt > 0.0) || dt > 0.5) { dt = 0.0; }
 
     let count = min(LEAF_SLOTS, u32(max(n1_param_count(), 1)));
-    let spacing = max(view_css_length(max(n1_param_size(), 1.0)) * 0.65, 1e-5);
+    // Roughly a third of the leaf length, which is the spacing the leaves had
+    // before the size parameter became the full length instead of half of it.
+    let spacing = max(view_css_length(max(n1_param_size(), 1.0)) * 0.33, 1e-5);
     var spawn = drawing && length(pen - last_spawn) >= spacing;
     if (spawn) { last_spawn = pen; }
 
@@ -349,7 +352,10 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let along = particle.z / life;
         let center = particle.xy;
         let shape = n1_persist_memory_read(LEAF_SHAPE_BASE + index);
-        let length_view = max(view_css_length(n1_param_size()) * leaf_size_scale(particle.w), pixel_size);
+        // The profile samples t = y / length_view over |t| <= 1, so length_view is
+        // HALF the leaf length. Ask for the full length and halve it here; the other
+        // way round draws every leaf at half its requested size.
+        let length_view = max(view_css_length(n1_param_size()) * leaf_size_scale(particle.w) * 0.5, pixel_size);
         // Circle around the axis-aligned leaf, plus the coverage ramp, so the fringe is not clipped.
         let edge = max(pixel_size, length_view * 0.04);
         let reach_x = length_view * (shape.z * LEAF_PEAK_MAX + abs(shape.w)) + edge;
