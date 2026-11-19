@@ -18,7 +18,7 @@ n1_animation_continuous bool true
 n1_persist_memory vec4f 73
 n1_param_start color #6FA83CFF label="起始色" description="新叶的颜色与不透明度，作为分布中心。每片叶子的色相、饱和度与明度都围绕它随机，色相在约正负 20 度内。"
 n1_param_end color #C8792AFF label="终止色" description="叶子枯萎到生命末尾时的颜色与不透明度，作为分布中心。默认黄橙，随机后覆盖红橙到黄。每片叶子的色相、饱和度与明度都围绕它随机。"
-n1_param_shade f32 0.8 min=0 max=1 label="明暗" description="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机。"
+n1_param_shade f32 0.8 min=0 max=1 label="明暗" description="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机，最暗不低于中心的 56%。"
 n1_param_count i32 12 min=1 max=24 label="数量" description="同时存活的落叶上限。超过后，新叶子替换最老的一片。"
 n1_param_size f32 20 min=4 max=96 label="大小" description="叶子长度的分布中心，按 CSS 像素计，从叶柄到叶尖。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
 n1_param_speed f32 62 min=0 max=240 label="初速度" description="初速度大小的分布中心，按 CSS 像素每秒计。每片叶子在此附近随机，不随文稿缩放变快。方向不由旋钮决定，在整圈上均匀分布。"
@@ -40,6 +40,11 @@ const LEAF_RELATIVE_SIGMA: f32 = 0.5;
 // color gray.
 const LEAF_HUE_SIGMA: f32 = 0.055;
 const LEAF_CHROMA_RELATIVE_SIGMA: f32 = 0.22;
+// Shade multiplies the encoded color. Two standard deviations down is 56% of
+// the center, and the tail stops there, so a leaf stays colored unless the
+// center itself is black. Speed, size and lifetime keep the wider sigma.
+const LEAF_SHADE_RELATIVE_SIGMA: f32 = 0.22;
+const LEAF_SHADE_MIN_RATIO: f32 = 1.0 - 2.0 * LEAF_SHADE_RELATIVE_SIGMA;
 // The wilt completes before the fade out begins, so the end color stays visible.
 const LEAF_COLOR_SPAN: f32 = 0.78;
 const LEAF_SPECIES_COUNT: u32 = 3u;
@@ -107,7 +112,8 @@ fn leaf_size_scale(seed: f32) -> f32 {
 fn leaf_shade(seed: f32) -> f32 {
     let bits = bitcast<u32>(seed);
     let center = max(n1_param_shade(), 0.0);
-    return clamp(center + leaf_gaussian(bits, 374761393u) * center * LEAF_RELATIVE_SIGMA, 0.0, 1.0);
+    let shade = center + leaf_gaussian(bits, 374761393u) * center * LEAF_SHADE_RELATIVE_SIGMA;
+    return clamp(shade, center * LEAF_SHADE_MIN_RATIO, 1.0);
 }
 
 fn leaf_lifetime(seed: f32) -> f32 {
