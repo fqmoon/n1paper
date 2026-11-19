@@ -1,0 +1,4 @@
+# Emscripten build output (tools/build.sh: build/$MODE) and the clangd config
+# generated from .clangd.in by the same script.
+/build/
+/.clangd
