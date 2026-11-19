@@ -101,11 +101,11 @@ test('experimental templates carry their own declared animation and persistence'
         },
         {
             name: '落叶笔',
-            description: '书写时从笔尖飞出落叶，初速度大小随机、方向在整圈上均匀，并各自翻滚，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
+            description: '书写时从笔尖飞出落叶，初速度大小随机、方向在整圈上均匀，并各自翻滚，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
             acceptStrokes: false,
             continuous: true,
             pixel: null,
-            memory: { elementType: 'vec4f', elementSize: 16, length: 25 },
+            memory: { elementType: 'vec4f', elementSize: 16, length: 49 },
         },
     ]);
 });
@@ -118,6 +118,18 @@ test('experimental template exposes a field of view instead of a camera distance
     const names = scanShaderParameters(template.shaderSource).definitions.map(({ name }) => name);
     expect(names).toContain('n1_param_fov');
     expect(names).not.toContain('n1_param_distance');
+});
+
+// The leaves wilt from one color to the other along their lifetime, so the
+// effect exposes two color endpoints instead of a single fixed ink color.
+// A single color knob would make the wilt impossible to describe.
+test('experimental falling leaves expose two color endpoints', () => {
+    const template = EXPERIMENTAL_SHADER_TEMPLATES.find(({ uuid }) => uuid === FALLING_LEAVES_SHADER_TEMPLATE_UUID);
+    if (!template) throw new Error('落叶笔应登记在实验模板中');
+    const { definitions, parameters } = scanShaderParameters(template.shaderSource);
+    expect(definitions.filter(({ type }) => type === 'color').map(({ name }) => name))
+        .toEqual(['n1_param_start', 'n1_param_end']);
+    expect(parameters.n1_persist_memory).toEqual({ elementType: 'vec4f', elementSize: 16, length: 49 });
 });
 
 // The Shader API has no module system: brush shaders share the stroke distance
