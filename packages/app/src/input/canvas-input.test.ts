@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ToolType } from 'n1paper';
 
-import { CanvasInput, detectPrimaryPanModifier, type PrimaryPanModifier } from './canvas-input';
+import { CanvasInput, detectPrimaryPanModifier, type PrimaryPanModifier, type PrimaryPanPlatformInfo } from './canvas-input';
 
 let canvas: HTMLCanvasElement;
 let paper: any;
@@ -847,7 +847,8 @@ function mouse(type: string, properties: Record<string, unknown> = {}) {
 }
 
 test('selects Command for Apple platforms and lets a reported platform override the legacy name', () => {
-  const nav = (platform: string, reported?: string) => ({ platform, userAgentData: reported === undefined ? undefined : { platform: reported } }) as Navigator;
+  const nav = (platform: string, reported?: string): PrimaryPanPlatformInfo =>
+    ({ platform, userAgentData: reported === undefined ? undefined : { platform: reported } });
   expect(detectPrimaryPanModifier(nav('Win32', 'macOS'))).toBe('meta');
   expect(detectPrimaryPanModifier(nav('Win32', 'iOS'))).toBe('meta');
   expect(detectPrimaryPanModifier(nav('MacIntel', 'Windows'))).toBe('ctrl');

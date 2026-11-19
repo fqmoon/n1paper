@@ -16,9 +16,22 @@ const PRIMARY_PAN_CODES = {
 
 export type PrimaryPanModifier = 'ctrl' | 'meta';
 
+/**
+ * The slice of the browser's Navigator that primary-pan detection reads.
+ * Declared as a structural subset rather than `Navigator` so the rule can be
+ * exercised against platform combinations a real browser never produces
+ * (e.g. Win32 reporting macOS) without faking the whole interface. `navigator`
+ * itself still satisfies it.
+ */
+export interface PrimaryPanPlatformInfo {
+  readonly platform: string;
+  /** UA Client Hints platform: Chromium only, so its absence falls back to `platform`. */
+  readonly userAgentData?: { readonly platform?: string };
+}
+
 /** Command on Apple platforms, Ctrl elsewhere. A reported platform is authoritative; `navigator.platform` is only the fallback. */
-export function detectPrimaryPanModifier(nav: Navigator = navigator): PrimaryPanModifier {
-  const reported = (nav as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform;
+export function detectPrimaryPanModifier(nav: PrimaryPanPlatformInfo = navigator): PrimaryPanModifier {
+  const reported = nav.userAgentData?.platform;
   if (reported) return reported === 'macOS' || reported === 'iOS' ? 'meta' : 'ctrl';
   return nav.platform.startsWith('Mac') || nav.platform === 'iPhone' || nav.platform === 'iPad' ? 'meta' : 'ctrl';
 }
