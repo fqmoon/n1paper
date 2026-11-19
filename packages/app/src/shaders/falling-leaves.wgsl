@@ -10,9 +10,9 @@
 // The owner pixel also writes each leaf's color and shape for the frame into
 // separate tables, because both depend on the leaf's seed and age rather than on
 // the pixel. Leaves wilt from the start color to the end color along their
-// lifetime, and each one is one of four silhouettes with its own midrib bend.
+// lifetime, and each one is one of three silhouettes with its own midrib bend.
 /* @n1paper meta
-title name="落叶笔" description="书写时从笔尖飞出落叶，叶形在四种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
+title name="落叶笔" description="书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_memory vec4f 73
@@ -42,8 +42,8 @@ const LEAF_HUE_SIGMA: f32 = 0.055;
 const LEAF_CHROMA_RELATIVE_SIGMA: f32 = 0.22;
 // The wilt completes before the fade out begins, so the end color stays visible.
 const LEAF_COLOR_SPAN: f32 = 0.78;
-const LEAF_SPECIES_COUNT: u32 = 4u;
-// Profile peaks of the four species range from 1.00 to 1.48, so the bounding
+const LEAF_SPECIES_COUNT: u32 = 3u;
+// Profile peaks of the three species range from 1.00 to 1.48, so the bounding
 // circle can stay one constant without knowing which species a leaf is.
 const LEAF_PEAK_MAX: f32 = 1.5;
 // Standard deviation of the midrib bend and its clamp, in units of the leaf length.
@@ -198,10 +198,9 @@ fn source_over(source: vec4f, destination: vec4f) -> vec4f {
 // halves every leaf, which is exactly how the earlier values went wrong.
 fn leaf_species(index: u32) -> vec3f {
     switch (index % LEAF_SPECIES_COUNT) {
-        case 0u: { return vec3f(0.70, 0.70, 0.80000); } // broad oval, width / length 0.80
-        case 1u: { return vec3f(1.15, 1.20, 0.59968); } // ovate, 0.60
-        case 2u: { return vec3f(0.50, 1.80, 0.54165); } // obovate, 0.80
-        default: { return vec3f(1.00, 2.50, 0.22958); } // lanceolate, 0.32
+        case 0u: { return vec3f(1.15, 1.20, 0.59968); } // ovate, 0.60
+        case 1u: { return vec3f(0.50, 1.80, 0.54165); } // obovate, 0.80
+        default: { return vec3f(1.00, 2.50, 0.14349); } // lanceolate, 0.20
     }
 }
 
