@@ -6,12 +6,12 @@ import { N1Paper } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import { createHarness } from '../../../sdk/src/test-support/render-harness.mjs';
 import { FALLING_LEAVES_SHADER_TEMPLATE_UUID } from './shader-template';
-import { EXPERIMENTAL_SHADER_TEMPLATES } from './system-shader-templates';
+import { SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
-const template = EXPERIMENTAL_SHADER_TEMPLATES.find(({ uuid }) => uuid === FALLING_LEAVES_SHADER_TEMPLATE_UUID);
+const template = SYSTEM_SHADER_TEMPLATES.find(({ uuid }) => uuid === FALLING_LEAVES_SHADER_TEMPLATE_UUID);
 
 test('falling leaves shader compiles on the production pipeline', async () => {
-    expect(template, '落叶笔应登记在实验模板中').toBeTruthy();
+    expect(template, '落叶特效应登记在系统模板中').toBeTruthy();
     const harness = await createHarness();
     try {
         const pipeline = await harness.renderer.getStrokePipeline(template.shaderSource, template.shaderApiVersion);

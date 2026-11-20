@@ -33,10 +33,10 @@ export const RAINBOW_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-00000000000
 export const GHOST_PEN_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000007';
 /** Stable identity for the built-in outline brush system template. */
 export const OUTLINE_PEN_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000008';
+/** Stable identity for the built-in falling-leaves effect system template. */
+export const FALLING_LEAVES_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000009';
 /** Stable identity for the experimental Cornell box path-tracing template. */
 export const PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000006';
-/** Stable identity for the experimental falling-leaves template. */
-export const FALLING_LEAVES_SHADER_TEMPLATE_UUID = '00000000-0000-4000-8000-000000000009';
 export class ShaderTemplateReadOnlyError extends Error {
     constructor(uuid: string) {
         super(`Shader template is read-only: ${uuid}`);

@@ -11,7 +11,7 @@
 |------|------|------|
 | 文稿管理 | 工作区（Workspace）, 工作区布局区域（Workspace Layout Area）, 文稿管理区域（Paper Management Area）, 文稿身份（Paper ID）, 文稿元数据（Paper Metadata）, 文稿正文（Paper Data）, 当前文稿（Current Paper） | 工作区与文稿持久化身份 |
 | 输入处理 | 绘制交互（Drawing）, 原始输入样本（Raw Input Sample）, 派生几何（Derived Geometry）, 视口相对速度（Viewport Speed）, 位置平滑（Position Smoothing）, 粗细平滑（Thickness Smoothing）, 半径后验回填（Radius Hindsight Backfill）, 平滑强度（Smoothing Strength）, 橡皮宽度（Eraser Width）, 指针捕获（Pointer Capture） | 宿主输入、平滑与手势状态 |
-| Shader 编辑与模板 | Shader 编辑会话（Shader Editor Session）, 源码草稿（Source Draft）, Shader 模板（Shader Template）, 模板名称（Template Name）, 实验模板（Experimental Template）, 模板库（Template Library）, 模板预览会话（Template Preview Session）, 模板库界面偏好（Template Library View Preference） | 源码编辑、模板记录与预览 |
+| Shader 编辑与模板 | Shader 编辑会话（Shader Editor Session）, 源码草稿（Source Draft）, Shader 模板（Shader Template）, 模板名称（Template Name）, 系统模板（System Template）, 实验模板（Experimental Template）, 用户模板（User Template）, 模板库（Template Library）, 模板预览会话（Template Preview Session）, 模板库界面偏好（Template Library View Preference） | 源码编辑、模板记录与预览 |
 | 界面区域与状态 | 文稿侧栏（Paper Sidebar）, 图层侧栏（Layer Sidebar）, 图层激活条（Layer Activation Rail）, 图层快速选择条（Layer Rail）, 侧栏打开意图（Sidebar Open Intent）, 停靠侧栏（Dock）, 覆盖侧栏（Overlay）, 图层分区折叠状态（Layer Section Collapse State） | 侧栏职责、呈现方式与局部状态 |
 | 用户反馈 | 局部反馈（InlineFeedback）, 区域通知（Notice）, 操作状态（Status）, 阻断反馈（BlockingFeedback）, 画布 Toast（Canvas Toast） | 消息作用范围与生命周期 |
 
@@ -86,8 +86,14 @@ Shader 编辑会话中尚未应用的源码文本。它不会立即改变画布�
 **模板名称（Template Name）**:
 模板记录中的非空展示名称，用于模板库中的识别与管理；另存为模板时的初始名称来自占位命名，之后由用户按需重命名，并随模板记录持久化。它不是身份，与源码声明的 Shader 名称没有派生、回填或匹配关系；系统预置模板的名称是随 App 提供的常量，即使与对应源码声明同名，也只是人工保持一致。
 
+**系统模板（System Template）**:
+随 App 提供、不再处于评估阶段的 Shader 模板。它只读，在模板库中单独成组并默认展开；它不是用户模板，也不表示应用会把它装到新文稿上——新文稿的图层由 App 另行描述。
+
 **实验模板（Experimental Template）**:
 随 App 提供、仍处于评估阶段的 Shader 模板。它与系统模板一样只读，在模板库中单独成组并默认收起；它不是用户模板，也不表示可被改写的草稿。
+
+**用户模板（User Template）**:
+用户保存到 App 本地的 Shader 模板。它是三种模板来源中唯一可以改名和删除的一种，身份同样由 UUID 给出，不属于文稿数据。
 
 **模板库（Template Library）**:
 浏览、预览、应用和管理 Shader 模板的界面。模板集合及模板预览不属于当前文稿的笔画或编辑历史。

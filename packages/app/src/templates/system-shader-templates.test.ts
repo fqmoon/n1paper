@@ -9,15 +9,17 @@ import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
 import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
 import OUTLINE_PEN_SHADER_SOURCE from '../shaders/outline-pen.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
+import FALLING_LEAVES_SHADER_SOURCE from '../shaders/falling-leaves.wgsl?raw';
 import { DEFAULT_SHADER_TEMPLATE_UUID, FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
 import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
-test('registers the default brush, grid paper, HUD, rainbow, ghost and outline brush as immutable system templates', () => {
+test('registers the stable catalogue as immutable system templates in library order', () => {
     expect(SYSTEM_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
         .toEqual([
             { uuid: DEFAULT_SHADER_TEMPLATE_UUID, name: '水性笔', shaderApiVersion: SHADER_API_VERSION },
             { uuid: GRID_PAPER_SHADER_TEMPLATE_UUID, name: '网格纸', shaderApiVersion: SHADER_API_VERSION },
             { uuid: HUD_SHADER_TEMPLATE_UUID, name: 'HUD', shaderApiVersion: SHADER_API_VERSION },
+            { uuid: FALLING_LEAVES_SHADER_TEMPLATE_UUID, name: '落叶特效', shaderApiVersion: SHADER_API_VERSION },
             { uuid: RAINBOW_SHADER_TEMPLATE_UUID, name: '彩虹', shaderApiVersion: SHADER_API_VERSION },
             { uuid: GHOST_PEN_SHADER_TEMPLATE_UUID, name: '重影笔', shaderApiVersion: SHADER_API_VERSION },
             { uuid: OUTLINE_PEN_SHADER_TEMPLATE_UUID, name: '描边笔', shaderApiVersion: SHADER_API_VERSION },
@@ -26,17 +28,19 @@ test('registers the default brush, grid paper, HUD, rainbow, ghost and outline b
     // The catalogue shares the App-owned sources installed on fresh Papers.
     expect(SYSTEM_SHADER_TEMPLATES[1].shaderSource).toBe(PAPER_BACKGROUND_SHADER_SOURCE);
     expect(SYSTEM_SHADER_TEMPLATES[2].shaderSource).toBe(PAPER_HUD_SHADER_SOURCE);
-    expect(SYSTEM_SHADER_TEMPLATES[3].shaderSource).toBe(RAINBOW_SHADER_SOURCE);
-    expect(SYSTEM_SHADER_TEMPLATES[4].shaderSource).toBe(GHOST_PEN_SHADER_SOURCE);
-    expect(SYSTEM_SHADER_TEMPLATES[5].shaderSource).toBe(OUTLINE_PEN_SHADER_SOURCE);
+    expect(SYSTEM_SHADER_TEMPLATES[3].shaderSource).toBe(FALLING_LEAVES_SHADER_SOURCE);
+    expect(SYSTEM_SHADER_TEMPLATES[4].shaderSource).toBe(RAINBOW_SHADER_SOURCE);
+    expect(SYSTEM_SHADER_TEMPLATES[5].shaderSource).toBe(GHOST_PEN_SHADER_SOURCE);
+    expect(SYSTEM_SHADER_TEMPLATES[6].shaderSource).toBe(OUTLINE_PEN_SHADER_SOURCE);
     expect(Object.isFrozen(SYSTEM_SHADER_TEMPLATES)).toBe(true);
     expect(SYSTEM_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
 });
 
-// Brush templates accept the Layer's strokes; background and HUD do not.
+// Stroke templates accept the Layer's strokes; background, HUD and the
+// falling-leaves effect only consume the pointer and write their own buffers.
 test('system templates declare their intended stroke usage', () => {
     expect(SYSTEM_SHADER_TEMPLATES.map((template) => scanShaderParameters(template.shaderSource).metadata.acceptStrokes))
-        .toEqual([true, false, false, true, true, true]);
+        .toEqual([true, false, false, false, true, true, true]);
 });
 
 // The shipped templates should display their own name and one-line description
@@ -49,6 +53,7 @@ test('system templates declare a display name and description', () => {
         { name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' },
         { name: '网格纸', description: '绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。' },
         { name: 'HUD', description: '在指针悬停时绘制光圈与光晕。' },
+        { name: '落叶特效', description: '书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。' },
         { name: '彩虹', description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。' },
         { name: '重影笔', description: '绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。' },
         { name: '描边笔', description: '把本层笔画填成实心，并在墨迹外侧描一圈边；重叠笔画合并成一个形状，只描最外轮廓。' },
@@ -70,7 +75,6 @@ test('registers the Cornell box path tracer as an immutable experimental templat
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
         .toEqual([
             { uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, name: 'Cornell Box Path Tracer', shaderApiVersion: SHADER_API_VERSION },
-            { uuid: FALLING_LEAVES_SHADER_TEMPLATE_UUID, name: '落叶笔', shaderApiVersion: SHADER_API_VERSION },
         ]);
     expect(Object.isFrozen(EXPERIMENTAL_SHADER_TEMPLATES)).toBe(true);
     expect(EXPERIMENTAL_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
@@ -99,15 +103,30 @@ test('experimental templates carry their own declared animation and persistence'
             pixel: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
             memory: { elementType: 'vec4f', elementSize: 16, length: 3 },
         },
-        {
-            name: '落叶笔',
-            description: '书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
-            acceptStrokes: false,
-            continuous: true,
-            pixel: null,
-            memory: { elementType: 'vec4f', elementSize: 16, length: 73 },
-        },
     ]);
+});
+
+// The effect keeps its own per-leaf tables in layer persistent memory instead of
+// a per-pixel buffer, so its catalogue entry must carry that declaration.
+test('the falling-leaves system template carries its own declared animation and persistence', () => {
+    const template = SYSTEM_SHADER_TEMPLATES.find(({ uuid }) => uuid === FALLING_LEAVES_SHADER_TEMPLATE_UUID);
+    if (!template) throw new Error('落叶特效应登记在系统模板中');
+    const { metadata, parameters } = scanShaderParameters(template.shaderSource);
+    expect({
+        name: metadata.name,
+        description: metadata.description,
+        acceptStrokes: metadata.acceptStrokes,
+        continuous: parameters.n1_animation_continuous,
+        pixel: parameters.n1_persist_pixel,
+        memory: parameters.n1_persist_memory,
+    }).toEqual({
+        name: '落叶特效',
+        description: '书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。',
+        acceptStrokes: false,
+        continuous: true,
+        pixel: null,
+        memory: { elementType: 'vec4f', elementSize: 16, length: 73 },
+    });
 });
 
 // The camera is derived from the paper view, so the effect exposes a field of view
@@ -123,9 +142,9 @@ test('experimental template exposes a field of view instead of a camera distance
 // The leaves wilt from one color to the other along their lifetime, so the
 // effect exposes two color endpoints instead of a single fixed ink color.
 // A single color knob would make the wilt impossible to describe.
-test('experimental falling leaves expose two color endpoints', () => {
-    const template = EXPERIMENTAL_SHADER_TEMPLATES.find(({ uuid }) => uuid === FALLING_LEAVES_SHADER_TEMPLATE_UUID);
-    if (!template) throw new Error('落叶笔应登记在实验模板中');
+test('the falling-leaves system template exposes two color endpoints', () => {
+    const template = SYSTEM_SHADER_TEMPLATES.find(({ uuid }) => uuid === FALLING_LEAVES_SHADER_TEMPLATE_UUID);
+    if (!template) throw new Error('落叶特效应登记在系统模板中');
     const { definitions, parameters } = scanShaderParameters(template.shaderSource);
     expect(definitions.filter(({ type }) => type === 'color').map(({ name }) => name))
         .toEqual(['n1_param_start', 'n1_param_end']);

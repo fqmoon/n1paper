@@ -12,7 +12,7 @@
 // the pixel. Leaves wilt from the start color to the end color along their
 // lifetime, and each one is one of three silhouettes with its own midrib bend.
 /* @n1paper meta
-title name="落叶笔" description="书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
+title name="落叶特效" description="书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_memory vec4f 73

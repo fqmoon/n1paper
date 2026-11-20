@@ -15,7 +15,9 @@ import { FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GR
  * App-shipped, read-only templates. Keep their UUIDs stable: user data is
  * checked against this catalogue before it becomes part of the runtime view.
  *
- * Templates listed here are the stable presets every Paper starts from.
+ * This is the stable catalogue, not the set of Layers a fresh Paper installs:
+ * `newPaperOptions()` describes those separately. Membership here says the
+ * template is no longer being evaluated, nothing about being preinstalled.
  */
 export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze([
   Object.freeze({
@@ -34,6 +36,12 @@ export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze(
     uuid: HUD_SHADER_TEMPLATE_UUID,
     name: 'HUD',
     shaderSource: PAPER_HUD_SHADER_SOURCE,
+    shaderApiVersion: SHADER_API_VERSION,
+  }),
+  Object.freeze({
+    uuid: FALLING_LEAVES_SHADER_TEMPLATE_UUID,
+    name: '落叶特效',
+    shaderSource: FALLING_LEAVES_SHADER_SOURCE,
     shaderApiVersion: SHADER_API_VERSION,
   }),
   Object.freeze({
@@ -66,12 +74,6 @@ export const EXPERIMENTAL_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.f
     uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID,
     name: 'Cornell Box Path Tracer',
     shaderSource: PERSIST_CORNELL_BOX_SHADER_SOURCE,
-    shaderApiVersion: SHADER_API_VERSION,
-  }),
-  Object.freeze({
-    uuid: FALLING_LEAVES_SHADER_TEMPLATE_UUID,
-    name: '落叶笔',
-    shaderSource: FALLING_LEAVES_SHADER_SOURCE,
     shaderApiVersion: SHADER_API_VERSION,
   }),
 ]);
