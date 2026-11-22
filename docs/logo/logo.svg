@@ -8,7 +8,7 @@
    version="1.1"
    id="svg1"
    inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
-   sodipodi:docname="绘图.svg"
+   sodipodi:docname="logo.svg"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
@@ -23,9 +23,9 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="px"
-     inkscape:zoom="0.4046529"
-     inkscape:cx="54.367582"
-     inkscape:cy="259.48164"
+     inkscape:zoom="7.8594725"
+     inkscape:cx="394.0468"
+     inkscape:cy="417.33081"
      inkscape:window-width="1440"
      inkscape:window-height="830"
      inkscape:window-x="-6"
@@ -53,7 +53,7 @@
        sort_points="true" />
   </defs>
   <g
-     inkscape:label="图层 1"
+     inkscape:label="layer0"
      inkscape:groupmode="layer"
      id="layer1">
     <path
@@ -63,39 +63,29 @@
        sodipodi:nodetypes="czzzc"
        inkscape:path-effect="#path-effect2"
        inkscape:original-d="m 41.008747,428.44483 c 3.10811,9.07029 7.468312,11.34347 10.646433,9.69659 3.178048,-1.64687 108.42309,-238.92061 127.3689,-254.34359 18.94581,-15.42291 73.8956,179.26138 95.47838,180.18128 21.58286,0.91828 94.35669,-182.44245 107.90333,-241.91315"
-       transform="translate(4.9425075,-28.419418)" />
-    <text
-       xml:space="preserve"
-       style="font-size:97.0996px;writing-mode:lr-tb;direction:ltr;display:inline;fill:none;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:1"
-       x="615.12543"
-       y="307.93835"
-       id="text7"
-       transform="scale(0.99907642,1.0009244)"><tspan
-         sodipodi:role="line"
-         id="tspan7"
-         style="stroke-width:1"
-         x="615.12543"
-         y="307.93835" /></text>
+       transform="translate(4.9425075,-28.419418)"
+       inkscape:label="stroke" />
     <g
        id="g30"
        style="display:inline;stroke-width:0.123585"
-       transform="matrix(30.554325,0,0,30.610842,-2071.9078,-6739.3945)">
+       transform="matrix(30.554325,0,0,30.610842,-2071.9078,-6739.3945)"
+       inkscape:label="coord_group">
       <g
          id="g31"
          transform="translate(-0.08959501,0.89601636)"
-         style="stroke-width:0.123585">
+         style="stroke-width:0.123585"
+         inkscape:label="coord">
         <path
            id="path27"
            style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.163492;stroke-linecap:butt;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
            d="m 82.310265,230.96119 0.59771,0.34149 -0.59771,0.34508 m -1.125984,0.48304 v -1.66432 m -8.117724,0.8362 9.841418,0.002"
-           sodipodi:nodetypes="ccccccc" />
-        <ellipse
-           style="fill:none;fill-opacity:1;stroke:#000000;stroke-width:0.163492;stroke-linecap:butt;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+           sodipodi:nodetypes="ccccccc"
+           inkscape:label="axis" />
+        <path
            id="path28"
-           cx="81.18428"
-           cy="233.08257"
-           rx="0.39443406"
-           ry="0.52905971" />
+           style="fill:none;stroke:#000000;stroke-width:0.163492;stroke-linejoin:bevel"
+           inkscape:label="number0"
+           d="m 81.578714,233.08257 a 0.39443406,0.52905971 0 0 1 -0.394434,0.52906 0.39443406,0.52905971 0 0 1 -0.394434,-0.52906 0.39443406,0.52905971 0 0 1 0.394434,-0.52906 0.39443406,0.52905971 0 0 1 0.394434,0.52906 z" />
       </g>
     </g>
   </g>
