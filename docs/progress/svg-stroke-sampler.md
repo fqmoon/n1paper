@@ -1,0 +1,218 @@
+[//]: # (SPDX-License-Identifier: MIT)
+[//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
+
+# Implementation Plan
+
+## Goal
+
+新建 workspace 包 `packages/svg-stroke`，提供一条**纯算法**流水线：SVG path 位置 → 采样点列（stroke）。包内不含 Logo、App、SDK 的任何具体参数与用法，不依赖 DOM、WebGPU、文件系统或浏览器，测试全部在 node 中跑。
+
+**本轮唯一的产级代码就是这个包**。Logo 的坐标映射、容差、半径、以及「喂给 App 画出来」全部属于验证行为，只存在于测试里：不产出提交进仓库的点数据文件，不接入产品路径，不修改 App 的运行时代码。
+
+## Progress
+
+- Current: 算法包（Phase 1–3、5）已交付；Phase 4 本轮取消
+- Next: 无待办；接入产品时再开新计划（先落产品数据，再补漂移与渲染验证）
+
+## Relevant Intent / Gate / Constraints
+
+来自用户 Gate（本轮不可协商）：
+
+- 核心代码是一个**独立纯算法模块**：本质是采样算法，输入 SVG path 位置，输出 stroke。
+- 与 App、SDK 都没有关系：不 import `n1paper`，不 import App 代码，不依赖浏览器/DOM/WebGPU/fs。
+- 包只放通用算法；具体参数与使用方式是 App 的事情。
+- **只做算法模块。** 接到 App 里去画出来、以及任何 Logo 参数，都是测试行为，不是产品级代码。本轮不产出要提交的几何数据、不改 App 运行时。
+- 若需要中间数据格式，用 JSON。
+
+来自已确定的设计约定（`docs/idea/logo-centerline-strokes.md`）：
+
+- 采样精度用**容差**定义：折线允许偏离真实曲线多远；容差是输入，步长与点数是结果，不按参数或弧长均匀取。
+- 容差定义在**输出空间**（变换之后），不涉及「页级 SVG 单位 / 组内局部单位」的歧义——模块不认识画布。
+- 只取位置：颜色、粗细、端点形状、连接方式、填充都不从 SVG 读；半径由调用方给。
+- 一条笔画不能中途抬笔：断开的子路径各自成一条。
+- 采样在生成期完成；本轮不把采样结果当作要提交的产品数据，只在测试运行时临时生成。
+
+仓库约束：
+
+- 新建/编辑 `.js`、`.mjs`、`.md` 必须带 SPDX 头（`//` 或 `[//]: # (...)`）。
+- 没有 lint 脚本；各包用自己的 `typecheck`（`tsc --noEmit`）。
+- 测试按 `.agents/rules/testing.md`：常规入口是根 `npm test`；调试单个项目时用 `--project`，不得并行跑同一项目的两个进程。
+
+## Current State
+
+与本方案直接相关的仓库现状（已核对）：
+
+- 根 `package.json`：`workspaces: ["packages/*"]`，目前只有 `packages/app`、`packages/sdk`。
+- 根 `vitest.config.mjs` 的 `test.projects` 调度三个项目：`app-browser`、`sdk-browser`、`sdk-node`。**没有**任何非浏览器项目承载 App 侧代码。
+- `packages/app/vitest.config.mjs`（`app-browser`）没有显式 `include`，默认扫描整个 `packages/app`；`packages/sdk/vitest.config.mjs` 则显式 `include: ['src/**/*.test.mjs']`。本方案不在 App 新增 node 测试，所以不需要动这个配置；App 侧验证直接作为 `src/` 下的浏览器测试存在。
+- `packages/sdk/vitest.node.config.mjs` 是新项目的最小样板：`name: 'sdk-node'`、`include: ['scripts/**/*.test.mjs']`。
+- SDK 测试直接 `import './xxx.ts'`（vitest 转译），仓库内没有 tsx/ts-node 依赖；Node 版本 26，类型剥离默认可用，但方案不依赖它。
+- 浏览器测试里读不了文件；App 现有的渲染测试都是把输入写死在测试里（如 `cornell-ball-render.test.mjs`），或依赖构建期 `?raw`/`?url` 导入。
+- SDK 术语（`docs/terminology/sdk.md`）：**笔画（Stroke）**是带创建/擦除生命周期的编辑对象，**点（Point）**是文稿坐标位置 + 最终半径。本包输出的是**几何点列**，没有生命周期；命名与文档必须避免让人误认为它就是 SDK 的笔画对象。
+- `docs/logo/` 下：`logo.svg`（位置参考）、`README.md`。SVG 内 `path` 的 `d` 实际出现 `m`(5) `c`(1) `a`(2) `v`(1) `z`(2)，其中坐标轴那条 `d="m 82.31... 0.59771,0.34149 ..."` 依赖 `m` 之后多组坐标的隐式 lineto。中心线只在 `inkscape:original-d` 里。
+- `logo.svg` 的变换按 path 各自不同（已核对）：中心线 `path1` 自身 `translate(4.9425075,-28.419418)`；坐标轴 `path27` 与数字 0 `path28` 在 `g30 matrix(30.554325,0,0,30.610842,-2071.9078,-6739.3945)` 与 `g31 translate(-0.08959501,0.89601636)` 之下；`layer1` 无变换。
+- SDK 里 `BVH_REBUILD_POINT_THRESHOLD = 512`（`packages/sdk/src/layer.ts:20`）属于消费侧增量绘制成本，与本包无关，本方案不碰。
+- 文档现状：`docs/idea/logo-centerline-strokes.md` 仍写着「生成逻辑放 App，不放 SDK」，与本次 Gate 冲突，需在 Phase 5 改掉。
+- ADR 最新编号 0015，`docs/adr/` 有「新增机制/决定」的写作先例；无 `docs/progress/` 目录，本文件为第一份。
+
+## Technical Direction
+
+**新增一个 workspace 包，纯 TS + 零依赖 + 零构建，只用 node 项目测试；Logo 用例只作为 App 侧测试存在。**
+
+选择理由：
+
+- Gate 要求核心与 App/SDK 无关。放在 `packages/svg-stroke` 而不是 App 里，使「无浏览器依赖」可以被配置强制（`tsconfig` 无 DOM、`types: []`），而不是靠注释约定。
+- 零构建（`exports` 直接指向 `src/index.ts`）让包内测试与 App 侧测试都能经 Vite/vitest 转译消费同一份源码，不需要 `dist`。代价是暂不能直接用 `node` 运行（记为 Deferred）。
+- 纯函数接口以「变换 + 容差 + 半径」为全部外部输入，使容差的单位歧义在 API 上消失。
+
+## Phases
+
+### Phase 1: 包骨架与 Gate 强制
+
+Status: done
+
+Result:
+- 新建 `packages/svg-stroke/`：`package.json`（`private`、`exports` 指向 `src/index.ts`、`test`/`typecheck` 脚本、devDeps 仅 typescript + vitest）、`tsconfig.json`（lib 仅 `ES2022`、`types: []`、strict、`verbatimModuleSyntax`）、`vitest.node.config.mjs`（`svg-stroke-node`）。
+- 根 `vitest.config.mjs` 增加 `./packages/svg-stroke/vitest.node.config.mjs`；根 `npm install` 已更新 lockfile。
+- `test/purity.test.mjs` 四例：扫描非空、模块说明符黑名单（n1paper / node 内建 / 跨包相对路径 / react）、宿主全局黑名单、tsconfig 无 DOM 与空 types。已用临时 `src/probe.ts` 验证能捕获 `document`（红），删除后恢复绿。
+- `npx vitest run --project svg-stroke-node` 4 passed；`npm run typecheck --workspace=svg-stroke` 通过。
+
+Purpose:
+- 让「纯算法、无浏览器依赖」成为可执行的约束，而不是文档承诺。
+
+Changes:
+- 新建 `packages/svg-stroke/`：`package.json`（`"name": "svg-stroke"`、`"private": true`、`"type": "module"`、`exports` 指向 `./src/index.ts`、`scripts.test` / `scripts.typecheck`）、`tsconfig.json`（target/lib 仅 ES2022，`types: []`，`strict`，`noEmit`）、`vitest.node.config.mjs`（`name: 'svg-stroke-node'`，`include: ['test/**/*.test.mjs']`）。
+- 根 `vitest.config.mjs` 的 `projects` 增加该配置。
+- `test/purity.test.mjs`：扫描 `src/**/*.ts`，出现 `from 'n1paper'`、跨包相对路径、`node:fs`、`document`/`window`/`navigator` 即失败。
+- 根目录 `npm install`，让新包进 workspaces 与 lockfile。
+
+Gate:
+- 包内 `import` 不含 App/SDK；`tsc --noEmit` 在无 DOM 类型下通过。
+- `npx vitest run --project svg-stroke-node` 可独立跑；根 `npm test` 仍能调度全部项目。
+
+Notes:
+- `src/index.ts` 本阶段可以只有类型与空导出占位，Phase 2/3 填内容。
+- 不引入任何第三方依赖（解析器、几何库都不用）。
+
+### Phase 2: 路径解析与仿射
+
+Status: done
+
+Result:
+- `src/affine.ts`：`Vec2`/`Affine`、`IDENTITY_AFFINE`、`applyAffine`、`composeAffine(outer, inner)`、`translateAffine`、`scaleAffine`。
+- `src/svg-path.ts`：字符级扫描器（数字、单字符 arc flag、内部逗号），支持 `m/M l/L h/H v/V c/C s/S a/A z/Z`；`m` 后多组坐标为隐式 lineto；`s` 反射控制点；弧按规范端点→中心参数化后切成 ≤90° 三次贝塞尔；`rx`/`ry` 为 0 退化为直线；`q/t` 等未支持命令抛 `SvgPathSyntaxError` 并带命令名。
+- 实现细节两处被实测逼出：① 正好 90° 的弧因浮点会多切一刀，加入 `ARC_SWEEP_SLACK = 1e-5`（转角比）并补了 180°/270° 分段测试；② `Scanner` 不用构造器参数属性，因为 `node file.ts` 的 strip-only 模式不支持该语法。
+- `test/affine.test.mjs`（3 例）与 `test/svg-path.test.mjs`（17 例）通过；测试数据是合成路径，不用 Logo 的真实坐标，包内不出现任何用例数据。
+
+Purpose:
+- 把 SVG path 变成「只含直线与三次贝塞尔」的段列表，并消除组变换。
+
+Changes:
+- `src/affine.ts`：`{a,b,c,d,e,f}` 形式（`x' = a·x + c·y + e`，`y' = b·x + d·y + f`），提供 `apply` 与 `compose`（右乘，便于按祖先顺序叠加）。
+- `src/svg-path.ts`：
+  - 支持 `m/M l/L h/H v/V c/C s/S a/A z/Z`；`m`/`M` 之后的多组坐标按规范展开为 lineto；`s` 按反射控制点处理；数值解析支持紧凑写法（`0.59771,0.34149` 与 `-0.394434` 这类）。
+  - 弧转三次贝塞尔：按 SVG 规范的端点→中心参数化，切成 ≤90° 的段再逐段拟合；`rx` 或 `ry` 为 0 时按规范退化为直线。
+  - 输出 `PathSegment`：`{ kind: 'line' | 'cubic', ... }`，以及子路径边界信息（供拆条与闭合用）。
+  - 未支持的命令（如 `q/Q/t/T`）抛出带命令名的明确错误，而不是静默跳过。
+
+Gate:
+- 解析只保留位置；不读取 `style`、`stroke-width`、`fill`、`stroke-linecap`。
+- 无第三方依赖；不引入 DOM。
+
+Notes:
+- 弧的拟合误差约为 `2.7e-4 × r`（≤90° 一段的上界），远小于任何合理容差；该界由测试钉住，不靠注释。
+- 「每个 path 的祖先变换」由调用方合成后作为单个 affine 传入，解析器不遍历文档树。
+
+### Phase 3: 自适应细分与 stroke 组装
+
+Status: done
+
+Result:
+- `src/flatten.ts`：de Casteljau 二分；flatness 取「控制点到**弦段**（投影夹紧）的距离的最大值」，`≤ tolerance` 停；`MAX_SUBDIVISION_DEPTH = 16`；容差非有限正数抛 `RangeError`；transform 先作用于端点与控制点（仿射不变），容差因此在输出空间度量；闭合子路径末尾补回首点。
+- `src/strokes.ts`：每子路径一条 stroke；`radius` 支持数值或 `({ arcLength, index, strokeIndex }) => number`；相邻重复点（≤1e-12）合并；输出点仅 `{ x, y, radius }`。
+- **实现被测试否定过一次**：初版 flatness 用「到弦所在无限直线的距离 + 3/4 系数」，对共线但越过弦端点的曲线（`M0,0 C100,0 -100,0 0,0`）判为平坦，实测偏差 0.74 超过容差 0.25。改为夹紧投影的弦段距离并去掉系数后，论证变成「控制点距离 ≤ d ⇒ 控制凸包 ⊆ 弦的 stadium ⇒ 曲线 ⊆」的硬上界，实测全部满足。
+- `test/flatten.test.mjs`（8 例）与 `test/strokes.test.mjs`（9 例）通过；容差上界用 2000 点密采样对三条曲线 × 四档容差核对。
+- 合计 `npx vitest run --project svg-stroke-node` 41 passed；`npm run typecheck --workspace=svg-stroke` 通过。
+
+Purpose:
+- 实现容差契约本体：容差是输入，点数是结果；输出几何点列。
+
+Changes:
+- `src/flatten.ts`：de Casteljau 二分细分，flatness 取 `(3/4) · max(d(p1), d(p2))`（控制点到弦的距离），`≤ tolerance` 即停；设递归深度上限（如 24）防病态输入；`tolerance` 必须是有限正数，否则抛错。
+- `src/strokes.ts`：把子路径点列组装成 `Stroke`；闭合子路径末尾重复首点；丢弃显式重复（距离 ≤ 1e-12）的相邻点；只有 move 没有绘制段的子路径不产生笔画。
+- `src/index.ts`：导出 `svgPathToStrokes(d, options)` 与全部类型。
+- 公开契约（写入包 README，Phase 5 落笔）：
+  - `options.transform`：输入坐标 → 输出坐标，缺省为单位矩阵。
+  - `options.tolerance`：**输出空间**单位，保证任一点到所在弦的距离不超过它。
+  - `options.radius`：`number` 或 `(arcLength: number, index: number) => number`；半径不由 SVG 提供。
+  - 输出 `Stroke[]`，每个 `Stroke` 是 `{ points: { x, y, radius }[] }`。
+
+Gate:
+- 输出点只含 `x`、`y`、`radius`，不携带 SVG 或 SDK 的额外字段。
+- 容差语义严格在输出空间生效（同一份输入换 transform，点数随之变化）。
+- 包内不含任何具体用例常量。
+
+Notes:
+- 不做曲线平滑、不猜样式、不做半径渐变策略；这些都是调用方选择。
+- 细分深度上限与最坏深度在测试中核对，确保正常输入不会被上限截断。
+
+### Phase 4: App 侧验证（本轮取消）
+
+Status: pending
+
+Deviation:
+- 原计划让 App 测试用 `?raw` 读取 `docs/logo/logo.svg`，现场采样、现场画出来。用户指出 App 不该读 SVG：那会把一份位置参考变成 App 侧依赖，而本包又不产出任何 App 可用的数据。
+- 本轮删除该测试与 App 的 `devDependencies.svg-stroke`，App 侧不留任何与该包相关的代码。
+- 渲染验证推迟到产品接入：那时点数据以产品数据形式存在，测试消费那份数据，而不是重新解析 SVG。
+
+Notes（供后续接入参考，本轮不再执行）：
+- `?raw` 跨包读取 `docs/` 在 `server.fs.strict` 下是可行的，当时已验证，不需要 `server.fs.allow`。
+- 删除前通过的三例（SVG transform 与常量一致、采样得 5 条笔画、点落在目标正方形内）已随文件一起移除；它们的价值由包的 node 测试与本文的实测点数承接。
+- 本机 `app-browser` 能力探查失败（`Instance dropped in popErrorScope` → device lost），既有 `rainbow-render.test.mjs` 同样失败，与本次改动无关。按测试规则未加绕过参数、未跳过能力探查。
+### Phase 5: 容差定值、文档与 ADR
+
+Status: done
+
+Purpose:
+- 让容差从「机制已定」走到「数值已定」，并让文档与实现一致。
+
+Changes:
+- 一次性出图脚本（node + Playwright 2D canvas，`tmp/` 内，用完删除）对比 2–3 档容差。
+- 更新 `docs/idea/logo-centerline-strokes.md`、`docs/logo/README.md`、`packages/svg-stroke/README.md`，新增 `docs/adr/0016-svg-stroke-sampler.md`。
+
+Gate:
+- 文档中没有任何「只有看过对话才成立」的说明；实现与文档一致。
+- ADR 只记录不可逆或跨模块的取舍，不重述代码。
+
+Result:
+- 容差定为 **3e-4 文稿单位**（≈0.29 页级单位；400 px 画布上 0.12 px，1600 px 上 0.48 px）。
+- 出图对比 3e-3 / 1e-3 / 3e-4：3e-3 时数字 0 的圈已看出棱角，1e-3 基本看不出，3e-4 留出放大余量；合计点数 33 / 51 / 85。PNG 留在 `tmp/logo-tol-*.png`。
+- **更正了一处早前的错误数据**：先前记录的点数表是在坐标组的缩放空间（约 30.6 倍）里测的，把容差当成了页级单位；真实输出空间里的点数远少于此（3e-4 时中心线 45 点而非 237 点）。`docs/idea/logo-centerline-strokes.md` 已换成按输出空间实测的表。
+- SVG 文档级验证回补进本包：`test/fixtures/mixed-shapes.svg`（组变换 + 椭圆弧 + 隐式 lineto + baked outline）与 `test/svg-fixture.test.mjs`（8 例）——变换字面量与常量对齐、每个 path 的子路径条数、嵌套变换是合成而非替换、采样点仍在该椭圆上、中心线用 `inkscape:original-d` 而非烤出来的可见 `d`、闭合子路径首尾重合、容差收紧加点、放大变换只增加成本不改保证。SVG 读取只发生在包自己的 node 测试里。
+- 包内测试合计 49 例通过；`npm run typecheck --workspace=svg-stroke` 通过。
+
+Notes:
+- 实测点数（输出空间容差）：3e-3 → 33 点，1e-3 → 51，3e-4 → 85（中心线 45 + 坐标轴 7 + 数字 0 33），1e-4 → 126。
+
+## Cross-cutting Changes
+
+- 根 `vitest.config.mjs`：`projects` 由 3 项增至 4 项（新增 `svg-stroke-node`）。
+- `package-lock.json`：登记新 workspace 包。App 的 `package.json` 已恢复原状，没有任何依赖变化。
+- 术语：包输出的是「几何点列 / 采样点」，不称其为 SDK 的「笔画对象」；文档与类型注释统一这一措辞。
+
+## Deferred / Out of Scope
+
+- **接入产品**：把采样结果变成可见效果（模板预览 / 新建文稿内容），以及伴随它的提交型几何数据、漂移测试、渲染验证、版本字段与兼容策略——本轮整体不做。App 侧不读 `docs/logo/logo.svg`。
+- 非 4:3 画布下的布局表现。
+- 布局常量与 Cornell WGSL 里 `0.525` 等字面量的可校验一致性。
+- 沿 `beginStroke`/`addStrokePoint` 逐点回放时的 512 点重建成本实测。
+- `q/Q/t/T` 等未使用的 path 命令。
+- 包的构建产物与发布形态（当前 `exports` 指向 `src/index.ts`，只适合 Vite/vitest 消费）。
+
+## Execution Notes
+
+执行 Agent 必须在完成任何阶段性任务后主动调用 `progress`，将实际结果与下一步原地登记到本 Implementation Plan；进入人工验收前登记 `awaiting-human`，人工验收结束后依据用户反馈再次调用 `progress` 更新状态。每次返回用户前，若有尚未登记的阶段性进展，必须先调用 `progress` 同步。用户也可以手动调用 `/progress`。无实质状态变化时不重复写入。不要求为进度登记中断连续执行或另开 Agent。
+
+- 迭代时用 `npx vitest run --project svg-stroke-node`；交付前跑根 `npm test`（会先构建 SDK debug wasm）与 `npm run typecheck --workspace=svg-stroke`、`npm run typecheck --workspace=n1paper-app`。本机 WebGPU 不可用，`app-browser` 与 `sdk-browser` 的 GPU 用例会失败，那不是本包的回归。
+- 浏览器能力探查与本方案的 node 项目无关；不要因为新增 node 项目而调整 `vitest-browser-provider.mjs` 或测试端口。
+- `docs/logo/logo.svg` 不修改；它继续只是位置参考。App 与包都不读它，本轮不产生与其同步的提交型派生数据。
