@@ -1,0 +1,27 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 fqmoon (https://github.com/fqmoon) -->
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   width="100"
+   height="100"
+   viewBox="0 0 100 100">
+  <g id="frame" transform="matrix(2,0,0,2,-10,-10)">
+    <g id="marks" transform="translate(1,-2)">
+      <!-- Four quarter arcs of an ellipse, closed on itself. -->
+      <path
+         id="ellipse"
+         d="m 20,42 a 4,6 0 0 1 -4,6 4,6 0 0 1 -4,-6 4,6 0 0 1 4,-6 4,6 0 0 1 4,6 z" />
+      <!-- Three disconnected runs; the third uses an implicit lineto. -->
+      <path
+         id="axis"
+         d="m 20,30 1,0.5 -1,0.5 m -2,1 v -3 m -10,1.5 12,0.1" />
+    </g>
+  </g>
+  <!-- The visible d is a baked outline; the centerline lives in original-d. -->
+  <path
+     id="curve"
+     transform="translate(5,5)"
+     d="m 2,8 c 1,2 3,2 4,0 1,-2 3,-2 4,0 z"
+     inkscape:original-d="m 2,8 c 1,2 3,2 4,0 1,-2 3,-2 4,0" />
+</svg>

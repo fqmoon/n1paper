@@ -9,6 +9,7 @@ export default defineConfig({
       './packages/app/vitest.config.mjs',
       './packages/sdk/vitest.config.mjs',
       './packages/sdk/vitest.node.config.mjs',
+      './packages/svg-stroke/vitest.node.config.mjs',
     ],
     reporters: ['minimal'],
   },

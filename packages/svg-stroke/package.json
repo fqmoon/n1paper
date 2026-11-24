@@ -1,0 +1,23 @@
+{
+  "name": "svg-stroke",
+  "version": "0.1.0",
+  "description": "Pure SVG path to stroke sampling: turns path geometry into adaptive point sequences",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "fqmoon (https://github.com/fqmoon)",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run --config vitest.node.config.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.2"
+  }
+}
