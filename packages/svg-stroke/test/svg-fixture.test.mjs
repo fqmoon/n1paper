@@ -42,25 +42,25 @@ function attribute(target, name) {
 const ELLIPSE = svgPathToStrokes(attribute(element('ellipse'), 'd'), {
     tolerance: TOLERANCE,
     transform: MARKS_TO_OUTPUT,
-    radius: 0.5,
+    width: 0.5,
 });
 
 const AXIS = svgPathToStrokes(attribute(element('axis'), 'd'), {
     tolerance: TOLERANCE,
     transform: MARKS_TO_OUTPUT,
-    radius: 0.2,
+    width: 0.2,
 });
 
 const CENTERLINE = svgPathToStrokes(attribute(element('curve'), 'inkscape:original-d'), {
     tolerance: TOLERANCE,
     transform: CURVE_TO_OUTPUT,
-    radius: 0.3,
+    width: 0.3,
 });
 
 const OUTLINE = svgPathToStrokes(attribute(element('curve'), 'd'), {
     tolerance: TOLERANCE,
     transform: CURVE_TO_OUTPUT,
-    radius: 0.3,
+    width: 0.3,
 });
 
 test('the fixture still carries the transforms these cases assume', () => {
@@ -122,23 +122,23 @@ test('tightening the tolerance adds points and keeps every chord in budget', () 
     const loose = svgPathToStrokes(attribute(element('ellipse'), 'd'), {
         tolerance: 1e-1,
         transform: MARKS_TO_OUTPUT,
-        radius: 0.5,
+        width: 0.5,
     });
     const tight = svgPathToStrokes(attribute(element('ellipse'), 'd'), {
         tolerance: 1e-3,
         transform: MARKS_TO_OUTPUT,
-        radius: 0.5,
+        width: 0.5,
     });
     expect(tight[0].points.length).toBeGreaterThan(loose[0].points.length);
 });
 
 test('a scaled transform moves the sampling cost, not the guarantee', () => {
     const pathData = attribute(element('ellipse'), 'd');
-    const plain = svgPathToStrokes(pathData, { tolerance: TOLERANCE, radius: 0.5 });
+    const plain = svgPathToStrokes(pathData, { tolerance: TOLERANCE, width: 0.5 });
     const enlarged = svgPathToStrokes(pathData, {
         tolerance: TOLERANCE,
         transform: scaleAffine(4),
-        radius: 0.5,
+        width: 0.5,
     });
     expect(enlarged[0].points.length).toBeGreaterThan(plain[0].points.length);
     // Four times the size with the same tolerance means roughly twice the points per curve.

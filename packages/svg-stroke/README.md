@@ -3,22 +3,35 @@
 
 # svg-stroke
 
-把 SVG 路径的**位置**采样成笔画点列。纯算法，零依赖：不读文件、不碰 DOM、不依赖 WebGPU，也不认识 n1paper SDK。
+把 SVG 路径的**位置和线宽**采样成笔画点列。纯算法，零依赖：不读文件、不碰 DOM、不依赖 WebGPU，也不认识 n1paper SDK。
 
 ## 输入与输出
 
 ```ts
 svgPathToStrokes(pathData, {
+    width,              // 笔画宽度，输入空间的单位，见下
     tolerance,          // 输出空间单位，见下
     transform?,         // 输入坐标 → 输出坐标，缺省为单位矩阵
-    radius?,            // number 或 ({ arcLength, index, strokeIndex }) => number
 }): Stroke[]
 ```
 
 - `Stroke` 是 `{ points: { x, y, radius }[] }`，一个断开的子路径对应一条。
-- 输入只取位置。`style`、`stroke-width`、`fill`、端点形状都不读；半径由调用方给。
+- 位置来自路径数据；`radius` 由本包算出来，不是调用方给的。
 - 输出点的坐标就是 `transform` 作用后的坐标；本包不声明它是视图坐标还是文稿坐标。
 - 闭合子路径（`z`）末尾重复首点；相邻重合点会被合并；只有 `move` 没有绘制段的子路径不产生笔画。
+
+## 线宽与半径
+
+`width` 是**墨水宽度**（和 SVG 的 `stroke-width` 同一个语义），不是半径；单位是路径自身坐标系的单位，也就是 `transform` 之前的那一层。本包负责两件事：
+
+1. **半径是半宽**：`radius = width / 2`。
+2. **换算到输出空间**：乘以 `widthScale(transform) = sqrt(|det|)`。均匀缩放、旋转、平移下这就是唯一的缩放因子；非均匀变换下取面积等效的那个值，是保守选择。
+
+因此同一份路径数据配不同 `transform`，半径会跟着输出尺寸变，而调用方的 `width` 不变。
+
+- `width` 可以是数字（整条笔画同宽），也可以是 `({ arcLength, index, strokeIndex }) => number`，用来表达沿笔画变化的宽度（比如设计稿里中心线的锥度）。
+- 宽度为负、非有限值、或 `transform` 把平面压扁（`sqrt(|det|)` 为 0）都会抛错，不会静默产出半径 0。
+- 本包不读样式：`style`、`stroke-width` 属性、PowerStroke 的 `offset_points` 都由调用方解析后以 `width` 传进来。
 
 ## 容差
 
@@ -27,6 +40,8 @@ svgPathToStrokes(pathData, {
 保证是硬上界：判定时量的是控制点到**弦段**（投影夹紧到 `[0, 1]`）的距离，控制点都在 `tolerance` 以内即停。到弦段距离不超过 `d` 的点集是凸的（弦的 stadium），控制点凸包因此不会越界，曲线也不会。
 
 用弦段而不是弦所在直线是必需的：一条与弦共线、却越过弦端点的曲线，到直线的距离是 0，会被误判为平坦。
+
+宽度和容差是耦合的：同样的偏差在宽笔画上看不出，在细线上会露出多边形状。绑定方式（例如 `min(绝对上限, k × radius)`）由调用方决定，本包只接受一个容差值。
 
 ## 路径命令
 
@@ -38,8 +53,9 @@ svgPathToStrokes(pathData, {
 
 ## 不做的事
 
-- 不解析 SVG 文档：`transform` 属性、样式、组结构都由调用方处理，本包只收一个合成好的仿射。
-- 不做样式推导、平滑、半径渐变策略。
+- 不解析 SVG 文档：`transform` 属性、样式、组结构都由调用方处理，本包只收一个合成好的仿射和一个宽度。
+- 不读 `stroke-width`、不做 PowerStroke 的宽度插值：怎么把设计稿的宽度属性翻译成 `width`，是调用方的事。
+- 不做平滑、不做半径策略。
 - 不做持久化格式；产物怎么存是调用方的事。
 
 ## 开发
