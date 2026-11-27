@@ -11,4 +11,4 @@
 
 读位置时用中心线，不要用烤进可见路径的那圈轮廓。中心线存在 Inkscape 的 original path 里。
 
-采样由 `packages/svg-stroke` 完成（纯算法，只取位置）。App 不读这个文件：它是给人看的位置参考，不是运行期输入。布局、容差与半径也还没进产品，取值记录在 [中心线转笔画](../idea/logo-centerline-strokes.md)。
+采样由 `packages/svg-stroke` 完成（纯算法，取位置与线宽）。App 在**构建期**读这个文件，产出提交型数据 `packages/app/src/logo/logo-strokes.ts`；运行期不读 SVG，也不做采样。布局、容差与宽度的取值记录在 [中心线转笔画](../idea/logo-centerline-strokes.md)。

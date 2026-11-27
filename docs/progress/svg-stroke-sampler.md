@@ -200,9 +200,65 @@ Notes:
 - `package-lock.json`：登记新 workspace 包。App 的 `package.json` 已恢复原状，没有任何依赖变化。
 - 术语：包输出的是「几何点列 / 采样点」，不称其为 SDK 的「笔画对象」；文档与类型注释统一这一措辞。
 
+### Phase 6: 接入 App（宽度归包、构建期生成、新建入口）
+
+Status: done
+
+Purpose:
+- 让 Logo 轨迹真的出现在新建文稿里，并把"宽度"的语义收进采样包。
+
+Changes:
+- `packages/svg-stroke`：接口从"位置 + 调用方给的半径"改为"位置 + 线宽"，包的职责扩到半径（半宽 × `sqrt(|det|)`）。`widthScale()` 导出；宽度非有限/为负、仿射压扁平面都抛错。
+- `packages/app/scripts/logo-source.mjs`：读 `docs/logo/logo.svg`，按组嵌套解析 `matrix/translate/scale` 变换链与 `stroke-width` 继承，合成页方→world 的仿射后采样。
+- `packages/app/scripts/generate-logo-strokes.mjs`：写出 `src/logo/logo-strokes.ts`，`--check` 比对；App 的 `prebuild` 用 `--check`。
+- `packages/app/src/logo/`：提交型数据（5 条 / 85 点 / world / y 向上 / 半径 0.005127 与 0.002563）、`replayLogoStrokes()`、replay 测试。
+- 入口：`WorkspaceMenu` 新增「新建 Logo Paper」→ `usePaperWorkspace.createLogoPaper()` → `EditablePaper.newLogoPaper()`（`newPaper()` + replay）；boot 且 Workspace 为空时在持久化之前 replay。
+- `packages/app/vite.config.ts`：dev 监听 `docs/logo/logo.svg`，变更即重生成（实测触发成功）。
+- 测试：新增 node 项目 `app-node`（`packages/app/vitest.node.config.mjs`），`scripts/logo-strokes.test.mjs` 7 例（漂移、条数、包围盒、半径两档、闭合性、组嵌套继承、original-d 优先）。App 浏览器项目的 `exclude` 增加 `scripts/**`。
+
+Gate:
+- 提交数据与重新采样完全一致；85 点与文档表一致。
+- 改了 SVG 忘记重生成必须失败：`--check` 与 node 测试双保险。
+- App 运行期不读 SVG、不做采样。
+
+Result:
+- `npx vitest run --project app-node --project svg-stroke-node`：58 例通过；`svg-stroke` 51 例。
+- `npm run typecheck --workspace=svg-stroke` 与 `--workspace=n1paper-app` 通过。
+- 浏览器项目中 `paper-list-panel.test.tsx`（16 例，含新入口）与 `logo/replay.test.ts`（3 例）通过；GPU 用例未跑（本机无可用 device）。
+
+Notes:
+- 调查中确认：中心线是 `g30` 的兄弟，不在 30.55 组里。早前把组变换套到中心线会让点数从 45 变成 255（85 → 295），文档表格本身是对的。
+- 布局仿射锚在**页方中心**：`e = 0.5 - S·256`、`f = -0.375 + S·256`（`S = 0.525/512`）；锚在页原点会把内容推出页方。
+
+### Phase 7: 模板库预览换成同一份几何
+
+Status: done
+
+Purpose:
+- 删掉预览专用的三条合成轨迹，让缩略图与新建文稿画的是同一份内容。
+
+Changes:
+- `packages/app/src/template-library/preview-strokes.ts`：改写为"映射 + replay"。`previewLogoStrokes(width, height)` 把 world 数据映射到预览 view 空间（统一缩放 + 居中，FIT = 短边 80%），`populatePreviewStrokes()` 走 `replayStrokes()`；导出 `LOGO_CONTENT_BOUNDS` 供布局与测试读取。原来的直线 / 正弦 / 圆生成代码与常量全部删除。
+- `packages/app/src/logo/index.ts`：抽出通用的 `replayStrokes(strokes, sink)`，`replayLogoStrokes()` 变成它的固定入参调用。
+- 新增 `docs/adr/0017-template-preview-content.md`：记录"形状是内容、不是材质"与 80% 这个视觉决定。
+- 新增 `preview-strokes.test.ts`（5 例）：条数与点数、居中且落在预览框内、统一缩放且不镜像、sink 收到全部点、声明的包围盒与数据一致。
+
+Gate:
+- 预览与文稿共用一份几何，预览侧不再有自己的形状常量。
+- 映射只做缩放与平移，不镜像、不外推。
+
+Result:
+- 浏览器项目中 `preview-strokes.test.ts`（5）、`preview-controller.test.ts`、`logo/replay.test.ts`（3）合计 26 例通过。
+- `npm run typecheck --workspace=n1paper-app` 通过；node 项目 58 例通过；`--check` 报 up to date。
+- `template-library.test.tsx` 46 例中 5 例失败（真实 SDK 静态图像、三档尺寸探针、WebGPU hover）。**已用 `git stash` 在 HEAD 上复跑同一文件，失败集合完全相同**，是本机无可用 WebGPU 的既有环境问题，不是本次改动引入。
+
+Notes:
+- 预览是 4:3，与文稿页方相同，但尺寸小得多，所以不照搬文稿布局常量；两个消费者各自持有自己的映射。
+- 测试里"不镜像"用两个轴上首段方向的符号比对，而不是假设某个方向为正——数据里第一段就是向下的。
+
 ## Deferred / Out of Scope
 
-- **接入产品**：把采样结果变成可见效果（模板预览 / 新建文稿内容），以及伴随它的提交型几何数据、漂移测试、渲染验证、版本字段与兼容策略——本轮整体不做。App 侧不读 `docs/logo/logo.svg`。
+- **宽度的最终形状**：现在直接取 SVG `stroke-width` 两档；PowerStroke `offset_points` 的锥度怎么翻译成 `width` 函数未定。
 - 非 4:3 画布下的布局表现。
 - 布局常量与 Cornell WGSL 里 `0.525` 等字面量的可校验一致性。
 - 沿 `beginStroke`/`addStrokePoint` 逐点回放时的 512 点重建成本实测。
@@ -215,4 +271,4 @@ Notes:
 
 - 迭代时用 `npx vitest run --project svg-stroke-node`；交付前跑根 `npm test`（会先构建 SDK debug wasm）与 `npm run typecheck --workspace=svg-stroke`、`npm run typecheck --workspace=n1paper-app`。本机 WebGPU 不可用，`app-browser` 与 `sdk-browser` 的 GPU 用例会失败，那不是本包的回归。
 - 浏览器能力探查与本方案的 node 项目无关；不要因为新增 node 项目而调整 `vitest-browser-provider.mjs` 或测试端口。
-- `docs/logo/logo.svg` 不修改；它继续只是位置参考。App 与包都不读它，本轮不产生与其同步的提交型派生数据。
+- `docs/logo/logo.svg` 不修改。App 只在构建期读它（`packages/app/scripts/`），运行期不读；派生数据在 `packages/app/src/logo/logo-strokes.ts`，由 dev 监听与 `prebuild --check` 维持一致。
