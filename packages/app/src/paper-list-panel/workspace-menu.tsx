@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { DownloadIcon, EllipsisIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { DownloadIcon, EllipsisIcon, PenLineIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/button/Button';
 import {
@@ -25,12 +25,13 @@ import styles from './PaperListPanel.module.css';
 
 interface WorkspaceMenuProps {
   disabled?: boolean;
+  onCreateLogoPaper: () => void;
   onImport: (file: File) => void;
   onClearWorkspace: () => void;
   onExportWorkspace: () => Promise<void>;
 }
 
-export function WorkspaceMenu({ disabled = false, onImport, onClearWorkspace, onExportWorkspace }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ disabled = false, onCreateLogoPaper, onImport, onClearWorkspace, onExportWorkspace }: WorkspaceMenuProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [clearConfirmation, setClearConfirmation] = useState('');
@@ -53,6 +54,10 @@ export function WorkspaceMenu({ disabled = false, onImport, onClearWorkspace, on
         <EllipsisIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="Workspace 操作">
+        <DropdownMenuItem disabled={disabled} onClick={onCreateLogoPaper}>
+          <PenLineIcon />
+          新建 Logo Paper
+        </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} onClick={() => fileInput.current?.click()}>
           <UploadIcon />
           导入 Paper

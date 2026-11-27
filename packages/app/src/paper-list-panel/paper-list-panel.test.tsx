@@ -52,6 +52,7 @@ function createList(inSidebar = false) {
   const onRename = vi.fn();
   const onDuplicate = vi.fn();
   const onMoveToTop = vi.fn();
+  const onCreateLogoPaper = vi.fn();
   const onExport = vi.fn();
   const onExportWorkspace = vi.fn(async () => {});
   const onDelete = vi.fn();
@@ -65,6 +66,7 @@ function createList(inSidebar = false) {
           currentPaperId={currentPaperId}
           onSelect={onSelect}
           onCreate={onCreate}
+          onCreateLogoPaper={onCreateLogoPaper}
           onImport={onImport}
           onClearWorkspace={onClearWorkspace}
           onRename={onRename}
@@ -77,7 +79,7 @@ function createList(inSidebar = false) {
       </OverlayStackProvider>,
     );
   };
-  return { root, onSelect, onCreate, onImport, onClearWorkspace, onRename, onDuplicate, onMoveToTop, onExport, onExportWorkspace, onDelete };
+  return { root, onSelect, onCreate, onCreateLogoPaper, onImport, onClearWorkspace, onRename, onDuplicate, onMoveToTop, onExport, onExportWorkspace, onDelete };
 }
 
 function expectWithinViewport(element: HTMLElement) {
@@ -162,6 +164,19 @@ test('keeps only Paper selection and creation available in recovery mode', () =>
   create.click();
   expect(onSelect).toHaveBeenCalledWith('two');
   expect(onCreate).toHaveBeenCalledOnce();
+});
+
+test('creates a Logo Paper from the Workspace menu', () => {
+  const { root, onCreateLogoPaper } = createList();
+  act(() => renderList?.([], null));
+
+  act(() => root.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')?.click());
+  const logoItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === '新建 Logo Paper');
+  expect(logoItem).toBeDefined();
+  act(() => logoItem?.click());
+
+  expect(onCreateLogoPaper).toHaveBeenCalledOnce();
 });
 
 test('imports a selected file from the Workspace menu and ignores a cancelled selection', () => {

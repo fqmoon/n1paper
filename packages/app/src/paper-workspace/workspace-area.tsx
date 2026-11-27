@@ -17,6 +17,8 @@ interface EditablePaper {
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   /** May resolve asynchronously after installing a fresh Paper background. */
   newPaper(): void | Promise<void>;
+  /** A fresh Paper that already carries the Logo strokes as ordinary strokes. */
+  newLogoPaper(): void | Promise<void>;
 }
 
 /**
@@ -78,6 +80,7 @@ function WorkspaceAreaImpl({
           currentPaperId={paperWorkspace.currentPaperId}
           onSelect={paperWorkspace.selectPaper}
           onCreate={paperWorkspace.createPaper}
+          onCreateLogoPaper={paperWorkspace.createLogoPaper}
           onImport={paperWorkspace.importPaper}
           onClearWorkspace={paperWorkspace.clearWorkspace}
           onRename={paperWorkspace.renamePaper}

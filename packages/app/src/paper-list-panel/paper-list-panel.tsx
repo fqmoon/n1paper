@@ -27,6 +27,7 @@ export interface PaperListPanelProps {
   currentPaperId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void;
+  onCreateLogoPaper: () => void;
   onImport: (file: File) => void;
   onClearWorkspace: () => void;
   onRename: (id: string, name: string) => void;
@@ -44,6 +45,7 @@ export function PaperListPanel({
   currentPaperId,
   onSelect,
   onCreate,
+  onCreateLogoPaper,
   onImport,
   onClearWorkspace,
   onRename,
@@ -66,6 +68,7 @@ export function PaperListPanel({
         </Button>
         <WorkspaceMenu
           disabled={actionsDisabled}
+          onCreateLogoPaper={onCreateLogoPaper}
           onImport={onImport}
           onClearWorkspace={onClearWorkspace}
           onExportWorkspace={onExportWorkspace}

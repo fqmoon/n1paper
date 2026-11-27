@@ -1,8 +1,38 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { execFileSync } from 'node:child_process';
+
 import { defineConfig, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const LOGO_GENERATOR = new URL('./scripts/generate-logo-strokes.mjs', import.meta.url);
+const LOGO_SOURCE = new URL('../../docs/logo/logo.svg', import.meta.url);
+
+/**
+ * Regenerates the committed Logo stroke data when the reference document
+ * changes, so tuning the ink widths is a save away: the data module is
+ * re-rendered and Vite reloads whatever imports it.
+ */
+function logoStrokesWatch(): { name: string; apply: 'serve'; configureServer(server: ViteDevServer): void } {
+  return {
+    name: 'logo-strokes-watch',
+    apply: 'serve',
+    configureServer(server) {
+      server.watcher.add(LOGO_SOURCE.pathname);
+      const regenerate = (file: string) => {
+        if (file !== LOGO_SOURCE.pathname) return;
+        try {
+          execFileSync(process.execPath, [LOGO_GENERATOR.pathname], { stdio: 'inherit' });
+        } catch (error) {
+          server.config.logger.error(`logo strokes: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      };
+      server.watcher.on('change', regenerate);
+      server.watcher.on('add', regenerate);
+    },
+  };
+}
 
 function configureMarkdownCharset(server: Pick<ViteDevServer, 'middlewares'>) {
   server.middlewares.use((request, response, next) => {
@@ -14,7 +44,7 @@ function configureMarkdownCharset(server: Pick<ViteDevServer, 'middlewares'>) {
 }
 
 export default defineConfig({
-  plugins: [react(), {
+  plugins: [react(), logoStrokesWatch(), {
     name: 'markdown-charset',
     configureServer: configureMarkdownCharset,
     configurePreviewServer: configureMarkdownCharset,

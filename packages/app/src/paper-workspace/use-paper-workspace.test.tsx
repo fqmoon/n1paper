@@ -28,6 +28,7 @@ function renderHook(workspace: PaperWorkspace, paper: {
   exportPaperFile(): Uint8Array;
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   newPaper?(): void | Promise<void>;
+  newLogoPaper?(): void | Promise<void>;
 }, autosave: AutosaveScheduler, archiveWorkspace?: () => Promise<Blob>, onPaperLoaded?: (result?: PaperImportResult) => void, paperLoadState: PaperLoadState = 'ready', runWorkspaceOperation?: (operation: () => Promise<void>) => void | Promise<void>, onPaperLoadFailed?: () => void) {
   let result: ReturnType<typeof usePaperWorkspace> | undefined;
   const root = document.createElement('div');
@@ -45,7 +46,12 @@ function renderHook(workspace: PaperWorkspace, paper: {
       currentPaper,
       onPaperLoaded,
       onPaperLoadFailed,
-      paper: { ...paper, animation: paper.animation ?? { getTime: () => 0, setTime: () => {} }, newPaper: paper.newPaper ?? (() => {}) },
+      paper: {
+        ...paper,
+        animation: paper.animation ?? { getTime: () => 0, setTime: () => {} },
+        newPaper: paper.newPaper ?? (() => {}),
+        newLogoPaper: paper.newLogoPaper ?? (() => {}),
+      },
       autosave,
       paperLoadState,
       onWorkspaceOperation: runWorkspaceOperation ?? ((operation) => operation().catch(() => {})),

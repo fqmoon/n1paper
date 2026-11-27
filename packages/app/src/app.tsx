@@ -8,6 +8,7 @@ import type { PaperCanvasController } from './paper-editor/paper-canvas';
 import { OverlayStackProvider } from './components/overlay/OverlayStack';
 import { BlockingFeedback } from './components/feedback/Feedback';
 import { newPaperOptions } from './paper-background';
+import { replayLogoStrokes } from './logo';
 import { WorkspaceLayout } from './sidebar/workspace-layout';
 import { WorkspaceArea } from './paper-workspace/workspace-area';
 import { CurrentPaperEditor } from './paper-editor/current-paper-editor';
@@ -100,6 +101,11 @@ export function App({
     exportPaperFile: () => paper.exportPaperFile(),
     importPaperFile: (bytes: Uint8Array) => paper.importPaperFile(bytes),
     newPaper: () => paper.newPaper(newPaperOptions()),
+    newLogoPaper: async () => {
+      await paper.newPaper(newPaperOptions());
+      // The strokes are ordinary content: editable, erasable, undoable one by one.
+      replayLogoStrokes(paper);
+    },
   } : null, [paper]);
 
   return <OverlayStackProvider>

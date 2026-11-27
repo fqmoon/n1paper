@@ -13,6 +13,7 @@ import { dispatchPaperStatus } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
 import { newPaperOptions } from './paper-background';
+import { replayLogoStrokes } from './logo';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import type { ShaderEditorSession } from './shader-editor/shader-editor-session';
@@ -219,6 +220,9 @@ export function useAppRuntime({
         });
         if (disposed) return;
         nextPaper.animation.setFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
+        // An empty Workspace opens on the Logo Paper: the strokes are replayed
+        // before anything is persisted or observed, so no autosave is triggered.
+        if (storedPaperId === null) replayLogoStrokes(nextPaper);
         initializedPaper = nextPaper;
 
         // Subscribe immediately: N1Paper replays a loss that happened during

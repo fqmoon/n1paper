@@ -19,6 +19,8 @@ interface EditablePaper {
   importPaperFile(bytes: Uint8Array): Promise<PaperImportResult>;
   /** May resolve asynchronously after installing a fresh Paper background. */
   newPaper(): void | Promise<void>;
+  /** A fresh Paper that already carries the Logo strokes as ordinary strokes. */
+  newLogoPaper(): void | Promise<void>;
 }
 
 export type PaperLoadState = 'loading' | 'ready' | 'failed';
@@ -129,6 +131,7 @@ export function usePaperWorkspace({
   const createNewPaper = async (
     previous: PaperSnapshot | null,
     restorePreviousOnFailure = true,
+    fresh: 'blank' | 'logo' = 'blank',
   ) => {
     currentPaper.beginTransition();
     let runtimeChanged = false;
@@ -136,7 +139,8 @@ export function usePaperWorkspace({
       // A described new Paper compiles its Layers and swaps them before the
       // promise settles, so a rejection leaves the runtime untouched; export
       // must wait for that point to persist what was actually adopted.
-      await paper.newPaper();
+      if (fresh === 'logo') await paper.newLogoPaper();
+      else await paper.newPaper();
       runtimeChanged = true;
       const metadata = await workspace.createPaper(paper.exportPaperFile());
       currentPaper.bind(metadata.id);
@@ -154,6 +158,16 @@ export function usePaperWorkspace({
       if (paperLoadState === 'ready') await autosave.flush();
       const previous = snapshotCurrentPaper();
       await createNewPaper(previous);
+      await refreshPaperList();
+    });
+  };
+
+  const createLogoPaper = () => {
+    if (paperLoadState === 'loading') return;
+    onWorkspaceOperation(async () => {
+      if (paperLoadState === 'ready') await autosave.flush();
+      const previous = snapshotCurrentPaper();
+      await createNewPaper(previous, true, 'logo');
       await refreshPaperList();
     });
   };
@@ -315,6 +329,7 @@ export function usePaperWorkspace({
     currentPaperId,
     selectPaper,
     createPaper,
+    createLogoPaper,
     importPaper,
     duplicatePaper,
     renamePaper,

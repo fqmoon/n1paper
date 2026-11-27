@@ -15,6 +15,8 @@ export default defineConfig({
   },
   test: {
     name: 'app-browser',
+    // scripts/ holds build-time node checks; they run in the app-node project.
+    exclude: ['**/node_modules/**', '**/dist/**', 'scripts/**'],
     maxWorkers: 1,
     api: {
       port: 9000,
