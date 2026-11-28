@@ -1,7 +1,6 @@
 /.*
 !.gitignore
 !/.agents/
-/node_modules/
 /dist/
 /build/
 
@@ -15,3 +14,7 @@ __pycache__/
 *.wasm
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Installs and tool caches at any depth: a workspace package can be built on its own
+node_modules/
+.vite/

@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: 算法包（Phase 1–3、5）已交付；Phase 4 本轮取消
-- Next: 无待办；接入产品时再开新计划（先落产品数据，再补漂移与渲染验证）
+- Current: Phase 1–3、5–8 已交付；Phase 4 本轮取消
+- Next: 等粗细细档与轴的粗细定下来，并在用户修改 `logo.svg`（去掉数字 0）后重新生成数据
 
 ## Relevant Intent / Gate / Constraints
 
@@ -256,9 +256,59 @@ Notes:
 - 预览是 4:3，与文稿页方相同，但尺寸小得多，所以不照搬文稿布局常量；两个消费者各自持有自己的映射。
 - 测试里"不镜像"用两个轴上首段方向的符号比对，而不是假设某个方向为正——数据里第一段就是向下的。
 
+### Phase 8: 宽度档案落地（分段停靠点）
+
+Status: done
+
+Purpose:
+- 让粗细成为可调的参数，而不是把设计稿的 PowerStroke 翻译过来；机制放进采样包，取值留在 App。
+
+Changes:
+- `packages/svg-stroke`：`WidthContext` 增加 `progress`（按弧长归一化，起点 0、终点 1），半径赋值改成两趟（先定位置与累计长度，再求半径）；新增 `piecewiseWidth(stops)`（`[progress, width]` 停靠点之间线性插值，越界保持），导出 `WidthStop`。先前的 `linearWidth` 由它取代。
+- `packages/app/scripts/logo-source.mjs`：中心线改用 `piecewiseWidth([[0, 4], [0.02, 20], [1, 6]])`；采样从 id 白名单改成「文档里每条 path 按顺序采样」，源文件删掉一段几何不再需要改代码；中心线仍按 `path1` 识别，找不到直接报错。
+- 数据重生成：中心线 45 点，半径 0.002051 → 0.010249（在起手小钩内到顶）→ 0.003076；坐标轴与数字 0 仍是 0.002563。
+
+Gate:
+- 宽度档案机制在采样包，App 只给几个数，包不认识 Logo。
+- 文档里增删或改写几何不需要改 App 代码。
+- 提交数据与重新采样一致，`--check` 通过。
+
+Result:
+- `npx vitest run --project svg-stroke-node --project app-node` 63 例通过（新增相对位置、分段档案合法性、起手峰位、闭合性跟随文档）。
+- 两个包 `typecheck` 通过；`--check` 报 up to date。
+- 浏览器与 GPU 用例未跑（本机无可用 device）。
+
+Notes:
+- 起手小钩的底在弧长 1.7% 处，所以「细 → 粗」压在前 2%；第一个拐角在 39%，两者不是一回事。
+- 粗细的绝对档位未定，对照图由 `tmp/logo-width-variants.mjs` 生成，不入库。
+- 用户计划自己修改 `docs/logo/logo.svg`（去掉数字 0），本轮不动源文件。
+
+### Phase 9: 宽度改为按文档墨迹拟合
+
+Status: done
+
+Purpose:
+- 粗细不再手调。文档从「位置参考」升级为「墨迹参考」，宽度档案由构建期拟合得出，见 [ADR 0018](../adr/0018-logo-ink-reference.md)。
+
+Changes:
+- `packages/app/scripts/logo-source.mjs`：新增覆盖率拟合——文档可见 `d` 折线化后按 `fill-rule:nonzero` 扫描线填充，与「沿中心线扫掠圆」的覆盖比较对称差面积；从 2 个停点开始按 1% 位置网格贪心加点，宽度由加权最小二乘解出，直到面积差 ≤ 0.5%。停点最小间距 2%、上限 24，不达标直接抛错。
+- 删掉按路径节点、按弧长的手调宽度逻辑（`CENTRELINE_WIDTH` 及配套测量）。无 `inkscape:original-d` 的路径按自身 `stroke-width` 等宽绘制。
+- 隐藏元素（`display:none`、继承 `visibility:hidden`）不参与采样，数字 0 因此不导出。
+- 数据重生成：3 条笔画 / 49 点；中心线 46.7 → 19.2 页单位（半径 0.023948 → 0.009821），与文档 PowerStroke 声明的首尾值吻合；坐标轴 0.19619 × 30.58 = 6.00 页单位。
+- 测试改为：首尾宽度对齐 `offset_points × scale_width`、宽度不越出文档声明范围、每条等宽路径半径由自身 `stroke-width` 与组缩放推导（替换原先写死 0.002563 的断言）。
+
+Gate:
+- 拟合结果与文档的对称差 ≤ 0.5% 参考墨迹面积，不达标构建失败。
+- 拟合确定：同一份文档每次得到同一组停点，提交数据与重新拟合一致。
+- 构建期成本可接受（实测约 0.4 秒，纯 Node、无浏览器）。
+
+Result:
+- `app-node` 12 例、`svg-stroke-node` 55 例通过；两个包 `typecheck` 通过；`--check` 报 up to date；`npm run build --workspace=n1paper-app` 通过。
+- 浏览器与 GPU 用例未跑（本机无可用 device）。
+
 ## Deferred / Out of Scope
 
-- **宽度的最终形状**：现在直接取 SVG `stroke-width` 两档；PowerStroke `offset_points` 的锥度怎么翻译成 `width` 函数未定。
+- ~~**粗细的绝对档位**~~：已由 Phase 9 的覆盖率拟合取代——粗细不再是选出来的档位，而是按 0.5% 面积差从文档拟合出来的。
 - 非 4:3 画布下的布局表现。
 - 布局常量与 Cornell WGSL 里 `0.525` 等字面量的可校验一致性。
 - 沿 `beginStroke`/`addStrokePoint` 逐点回放时的 512 点重建成本实测。
