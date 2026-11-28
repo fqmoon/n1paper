@@ -23,6 +23,12 @@ export interface Stroke {
 export interface WidthContext {
     /** Distance travelled along this stroke, in output space, up to this point. */
     readonly arcLength: number;
+    /**
+     * How far along the stroke this point sits, from 0 at the first point to 1
+     * at the last, measured by arc length so uneven sampling cannot skew it.
+     * A stroke with no length reports 0 everywhere.
+     */
+    readonly progress: number;
     /** Index of the point within its stroke. */
     readonly index: number;
     /** Index of the stroke within the result. */
@@ -38,6 +44,49 @@ export type StrokeWidth = number | ((context: WidthContext) => number);
 
 export interface SvgToStrokesOptions extends FlattenOptions {
     readonly width: StrokeWidth;
+}
+
+/**
+ * A width stated as `[progress, width]` stops, interpolated linearly between
+ * them and held constant outside the first and last. Progress runs 0 to 1 along
+ * a stroke, so a stop is a fraction of the stroke rather than a distance.
+ */
+export type WidthStop = readonly [progress: number, width: number];
+
+/**
+ * Builds a width from progress/width stops. Two stops are a plain ramp; three
+ * can make a stroke that thickens and then thins, which is what a mark with a
+ * pressed entry and a tapered exit needs. Widths are ink widths in input units.
+ */
+export function piecewiseWidth(stops: readonly WidthStop[]): StrokeWidth {
+    if (!Array.isArray(stops) || stops.length < 2) {
+        throw new RangeError('piecewiseWidth needs at least two stops');
+    }
+    let previous = Number.NEGATIVE_INFINITY;
+    for (const stop of stops) {
+        const [progress, width] = stop;
+        if (!Number.isFinite(progress) || !Number.isFinite(width) || width < 0) {
+            throw new RangeError(`width stops need a finite progress and a finite non-negative width, received ${stop}`);
+        }
+        if (progress < previous) {
+            throw new RangeError(`width stops must be ordered by progress, received ${progress} after ${previous}`);
+        }
+        previous = progress;
+    }
+
+    return ({ progress }) => {
+        if (progress <= stops[0][0]) return stops[0][1];
+        for (let index = 1; index < stops.length; index += 1) {
+            const [to, toWidth] = stops[index];
+            if (progress <= to) {
+                const [from, fromWidth] = stops[index - 1];
+                const span = to - from;
+                const ratio = span > 0 ? (progress - from) / span : 1;
+                return fromWidth + (toWidth - fromWidth) * ratio;
+            }
+        }
+        return stops[stops.length - 1][1];
+    };
 }
 
 /** Points closer than this are treated as the same point. */
@@ -71,12 +120,13 @@ function radiusAt(
     source: StrokeWidth,
     scale: number,
     arcLength: number,
+    progress: number,
     index: number,
     strokeIndex: number,
 ): number {
     const width = typeof source === 'number'
         ? source
-        : source({ arcLength, index, strokeIndex });
+        : source({ arcLength, progress, index, strokeIndex });
     if (!Number.isFinite(width) || width < 0) {
         throw new RangeError(`width must be a finite non-negative number, received ${width}`);
     }
@@ -98,19 +148,34 @@ export function svgPathToStrokes(pathData: string, options: SvgToStrokesOptions)
 
     const strokes: Stroke[] = [];
     for (const [strokeIndex, subpath] of flattened.entries()) {
-        const points: StrokePoint[] = [];
+        // Positions and distances first: a width that varies along the stroke
+        // needs the whole length before it can state any one radius.
+        const positions: Vec2[] = [];
+        const arcLengths: number[] = [];
         let arcLength = 0;
         for (const point of subpath.points) {
-            const previous = points[points.length - 1];
+            const previous = positions[positions.length - 1];
             if (previous && samePoint(previous, point)) continue;
             if (previous) arcLength += Math.hypot(point.x - previous.x, point.y - previous.y);
-            points.push({
-                x: point.x,
-                y: point.y,
-                radius: radiusAt(widthSource, scale, arcLength, points.length, strokeIndex),
-            });
+            positions.push(point);
+            arcLengths.push(arcLength);
         }
-        if (points.length > 0) strokes.push({ points });
+        if (positions.length === 0) continue;
+
+        const total = arcLength;
+        const points: StrokePoint[] = positions.map((point, index) => ({
+            x: point.x,
+            y: point.y,
+            radius: radiusAt(
+                widthSource,
+                scale,
+                arcLengths[index],
+                total > 0 ? arcLengths[index] / total : 0,
+                index,
+                strokeIndex,
+            ),
+        }));
+        strokes.push({ points });
     }
     return strokes;
 }

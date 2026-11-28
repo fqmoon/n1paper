@@ -29,8 +29,10 @@ svgPathToStrokes(pathData, {
 
 因此同一份路径数据配不同 `transform`，半径会跟着输出尺寸变，而调用方的 `width` 不变。
 
-- `width` 可以是数字（整条笔画同宽），也可以是 `({ arcLength, index, strokeIndex }) => number`，用来表达沿笔画变化的宽度（比如设计稿里中心线的锥度）。
-- 宽度为负、非有限值、或 `transform` 把平面压扁（`sqrt(|det|)` 为 0）都会抛错，不会静默产出半径 0。
+- `width` 可以是数字（整条笔画同宽），也可以是 `({ arcLength, progress, index, strokeIndex }) => number`，用来表达沿笔画变化的宽度。
+- `progress` 是点在笔画里的相对位置，按弧长量出，起点 0、终点 1：细分的疏密不会让它偏斜。宽度档案用 `progress` 表达，与画布尺寸和变换都无关。
+- `piecewiseWidth([[0, 4], [0.02, 20], [1, 6]])` 是用 `progress` 写宽度档案的现成实现：按 `[progress, width]` 停靠点线性插值，第一个点之前和最后一个点之后保持不变。两个停靠点就是一条匀变；三个停靠点才能先粗后细。两端都是墨水宽度，不是半径。
+- 宽度为负、非有限值、或 `transform` 把平面压扁（`sqrt(|det|)` 为 0）都会抛错，不会静默产出半径 0。宽度为 0 会如实产出半径 0，是否可绘制由调用方判断。
 - 本包不读样式：`style`、`stroke-width` 属性、PowerStroke 的 `offset_points` 都由调用方解析后以 `width` 传进来。
 
 ## 容差
@@ -55,6 +57,7 @@ svgPathToStrokes(pathData, {
 
 - 不解析 SVG 文档：`transform` 属性、样式、组结构都由调用方处理，本包只收一个合成好的仿射和一个宽度。
 - 不读 `stroke-width`、不做 PowerStroke 的宽度插值：怎么把设计稿的宽度属性翻译成 `width`，是调用方的事。
+- 不替调用方挑宽度档案：只提供逐点求值点和分段线性停靠点这一种现成曲线，停靠值与形状由调用方定。
 - 不做平滑、不做半径策略。
 - 不做持久化格式；产物怎么存是调用方的事。
 

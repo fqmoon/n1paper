@@ -3,7 +3,7 @@
 
 import { expect, test } from 'vitest';
 import { scaleAffine, translateAffine } from '../src/affine.ts';
-import { svgPathToStrokes, widthScale } from '../src/strokes.ts';
+import { piecewiseWidth, svgPathToStrokes, widthScale } from '../src/strokes.ts';
 
 const TOLERANCE = 0.01;
 
@@ -59,6 +59,50 @@ test('points carry position and radius only, with no parser or host fields', () 
         expect(Object.keys(point).sort()).toEqual(['radius', 'x', 'y']);
     }
     expect(Object.keys(stroke)).toEqual(['points']);
+});
+
+test('progress runs from 0 to 1 by arc length, so uneven sampling cannot skew a taper', () => {
+    const seen = [];
+    // Three points at 0, 1 and 10: index-based progress would call the middle
+    // point halfway, arc length calls it a tenth of the way.
+    svgPathToStrokes('M0,0 L1,0 L10,0 M0,5 L3,5', {
+        tolerance: TOLERANCE,
+        width(context) {
+            seen.push([context.strokeIndex, context.index, Number(context.progress.toFixed(6))]);
+            return 0.2;
+        },
+    });
+    expect(seen).toEqual([[0, 0, 0], [0, 1, 0.1], [0, 2, 1], [1, 0, 0], [1, 1, 1]]);
+});
+
+test('piecewiseWidth ramps between stops and holds outside them', () => {
+    const [stroke] = svgPathToStrokes('M0,0 L1,0 L10,0', {
+        tolerance: TOLERANCE,
+        width: piecewiseWidth([[0, 4], [0.1, 1], [1, 2]]),
+    });
+    // Progress 0, 0.1 and 1: widths 4, 1, 2; radius is half of it.
+    expect(stroke.points.map((point) => point.radius)).toEqual([2, 0.5, 1]);
+});
+
+test('piecewiseWidth can thicken and then thin, which a two-stop ramp cannot', () => {
+    const [stroke] = svgPathToStrokes('M0,0 L1,0 L2,0 L10,0', {
+        tolerance: TOLERANCE,
+        width: piecewiseWidth([[0, 1], [0.1, 5], [1, 3]]),
+    });
+    const radii = stroke.points.map((point) => point.radius);
+    expect(radii[0]).toBeCloseTo(0.5, 12);
+    expect(radii[1]).toBeCloseTo(2.5, 12);
+    // Width falls from 5 to 3 across the rest of the stroke: 0.1 of 0.9 of the way.
+    expect(radii[2]).toBeCloseTo((5 - 2 * ((0.2 - 0.1) / 0.9)) / 2, 12);
+    expect(radii[3]).toBeCloseTo(1.5, 12);
+});
+
+test('piecewiseWidth rejects stops it cannot draw', () => {
+    expect(() => piecewiseWidth([])).toThrow(RangeError);
+    expect(() => piecewiseWidth([[0, 1]])).toThrow(RangeError);
+    expect(() => piecewiseWidth([[0, 1], [0.5, 2], [0.4, 3]])).toThrow(RangeError);
+    expect(() => piecewiseWidth([[0, 1], [0.5, -2]])).toThrow(RangeError);
+    expect(() => piecewiseWidth([[0, 1], [Number.NaN, 2]])).toThrow(RangeError);
 });
 
 test('the transform is applied to the produced points', () => {
