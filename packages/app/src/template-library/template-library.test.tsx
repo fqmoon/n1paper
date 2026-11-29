@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { PaperEvent } from 'n1paper';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import libraryCssSource from './template-library.module.css?raw';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
 import type { TemplatePreviewController } from './preview-controller';
@@ -610,6 +611,17 @@ test('keeps template deletion labeled confirm while the request is pending', asy
   expect(confirm.getAttribute('aria-busy')).toBe('true');
   expect(confirm.disabled).toBe(true);
   await act(async () => { finishDelete(); await pending; });
+});
+
+test('sizes the library shell by the visible viewport so a bottom browser toolbar stays clear', () => {
+  // The test browser has no retractable browser UI, so vh and dvh resolve to the
+  // same height here and no geometry assertion can tell them apart. The
+  // declaration itself is the guard: static vh sized the shell by the larger
+  // viewport, which let the shell's bottom edge fall behind a bottom toolbar.
+  const shell = /\.libraryModal\s*\{([^}]*)\}/.exec(libraryCssSource)?.[1] ?? '';
+  expect(shell).toContain('inset: 8dvh auto auto 50%');
+  expect(shell).toContain('max-height: 84dvh');
+  expect(shell).not.toMatch(/\d+vh/);
 });
 
 test('fits long-name cards, card menus, and the template name dialog at 360px', async () => {

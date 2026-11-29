@@ -5,10 +5,14 @@
 
 .libraryModal {
   position: fixed;
-  inset: 8vh auto auto 50%;
+  /* Dynamic viewport units follow the visible area while mobile browser UI is
+     showing, the same basis the App shell uses (100dvh). Static vh would size
+     this shell by the larger viewport and let the bottom edge slip behind a
+     bottom toolbar. */
+  inset: 8dvh auto auto 50%;
   display: flex;
   width: min(calc(100vw - 2rem), 48rem);
-  max-height: 84vh;
+  max-height: 84dvh;
   flex-direction: column;
   overflow: hidden;
   transform: translateX(-50%);

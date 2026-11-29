@@ -8,7 +8,9 @@
   --text-editor-gutter-background: rgb(34 40 51 / 4%);
   --view-controls-width: 18rem;
   position: fixed;
-  inset: 5vh 4vw;
+  /* Same visible-viewport basis as the App shell (100dvh): static vh follows the
+     larger viewport and drops the footer behind a mobile browser toolbar. */
+  inset: 5dvh 4vw;
   display: flex;
   flex-direction: column;
   border: 0 solid transparent;

@@ -20,7 +20,9 @@
 
 .details {
   box-sizing: border-box;
-  max-height: min(35vh, 12rem);
+  /* The notice lives over the Canvas, which follows the visible viewport (100dvh);
+     the cap uses the same basis so it cannot exceed the space actually shown. */
+  max-height: min(35dvh, 12rem);
   margin: 8px 0 0;
   padding: 0 4px 0 0;
   overflow-x: hidden;
