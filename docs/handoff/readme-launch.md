@@ -51,7 +51,7 @@
 ````markdown
 # -1paper
 
-<img src="docs/assets/logo.gif" alt="The -1paper logo drawn as real ink strokes, with a rainbow shader flowing through the letters" width="640">
+<img src="docs/assets/logo.webp" alt="The -1paper logo drawn as real ink strokes, with a rainbow shader flowing through the letters" width="640">
 
 **A Shadertoy-like handwriting notebook — every layer is an editable WGSL shader.**
 
@@ -103,7 +103,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 Compile errors come back with a line number and the reason. Applying re-renders the layer.
 
-<img src="docs/assets/stroke-writing.gif" alt="A single pen stroke written across the page, with leaves flying out of the pen tip as it moves" width="900">
+<img src="docs/assets/stroke-writing.webp" alt="A single pen stroke written across the page, with leaves flying out of the pen tip as it moves" width="900">
 
 ## Your agent can write these
 
@@ -245,35 +245,63 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 
 ## 6. 素材规格
 
-素材必须在当前设备之外产出：本机没有 `emcc`，也拿不到 WebGPU 设备（只有 `/dev/dri/card0`，无 render 节点），既构建不了 App 也渲染不出画面。
+素材的渲染必须在能取到 WebGPU 的设备上完成。本机当前已有 `emcc`、`emcmake`、`cmake` 与 `envsubst`，构建 App 不构成障碍（早先"本机没有 emcc"的结论已过时）；但没有 `/dev/dri`，取不到 GPU 设备，渲染不出画面。
 
 ### 规格
 
 | 文件 | 内容 | 尺寸 | 帧 | 备注 |
 | --- | --- | --- | --- | --- |
-| `docs/assets/logo.gif` | Logo Paper 静止时彩虹在墨迹里流动 | 640 宽 | 20fps × 84 帧 = 4.2s | 无需对齐，理由见下 |
-| `docs/assets/stroke-writing.gif` | 一笔书写，落叶从笔尖飞散 | 960 宽 | 25fps × 4–5s | 单次播放，不要求循环 |
+| `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640 宽 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
+| `docs/assets/stroke-writing.webp` | 一笔书写，落叶从笔尖飞散 | 960 宽 | 25fps × 4–5s | 单次播放，不循环 |
 | `docs/assets/paper.png` | 有真实内容的文稿全景，含左右侧栏 | 1600×1000 | — | 空画布无效 |
 | `docs/assets/guide.png` | 同画面叠 1/2/3 标注 | 同上 | — | 标注需与实际界面一致 |
 | `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 800 宽 | — | 与 §3 架构一节一致 |
 
-### 无缝循环
+格式（2026-12-01 定）：两张动图用动画 WebP，三张静态留 PNG。静态三张不换的理由是 UI 截图里的小字用有损编码会发虚，而无损 WebP 相对 PNG 只省三成，不值得为它多一种格式；`og:image` 本来也必须是静态 PNG。
 
-彩虹 shader 一个调色板循环是 4.194304 秒（`flow_speed = 1`）。84 帧 × 50ms = 4200ms，与周期差 5.7ms，即相位误差 0.14%、条带位移不到 0.1%——肉眼不可见，不需要任何相位对齐裁切。
+### 平台验证（2026-12-01 实测）
+
+动画 WebP 能在 README 里播，是实测结论，不是推断：
+
+- README 里引用仓库内相对路径的 `.webp`，GitHub 渲染成 `<img src="/owner/repo/raw/<branch>/...">`，**不经 camo 代理**（camo 只管外部 URL）。响应头是 `content-type: image/webp`，字节与仓库文件一致，没有转成 PNG。
+- 取一个专门验证此事的仓库（README 内嵌 12 帧动画 WebP）核对：`VP8X` + `ANIM` + 12 个 `ANMF` 全部原样下发；用无头 Chromium 加载该文件，每 180ms 采样 6 次得到 4 种不同画面，确在播放。
+- 采样必须密：先试 700ms 间隔采三帧，三张像素完全相同，几乎据此得出"GitHub 只给首帧"的错误结论。
+- 官方"支持的文件类型"清单不含 WebP，但那份清单管的是**上传附件**（拖进评论框、贴进 issue），不是仓库内文件被 README 引用。两条路不同：README 引用可用，直接上传 `.webp` 附件不要指望。
+
+残余限制：动画 WebP 在 github.com 与站点里正常，但链接预览（Slack、微信）、部分 Markdown 编辑器与邮件客户端未必播放。读者是要点进页面的人，接受这个限制。
+
+### 循环精度
+
+彩虹 shader 一个调色板循环是 4.194304 秒（`flow_speed = 1`），而帧间隔只能取整毫秒（ImageMagick 更粗，见下），总时长无法与周期严格相等。84 帧 × 50ms = 4200ms，与周期差 5.7ms，即相位误差 0.14%、条带位移不到 0.1%——肉眼不可见，不需要任何相位对齐裁切。改用 `img2webp` 的 1ms 粒度可让总时长落在 4194ms，残差再降两个数量级，但不是必需。
+
+换到 WebP 后，GIF 时代"帧数必须凑 84"的理由已不存在，帧数可按观感自由取，只要总时长贴近周期。
 
 ### 编码
 
+本机现成的编码器只有 ImageMagick（链接 libwebp 1.3.2，实测能写动画 WebP）。系统没有 ffmpeg；Playwright 自带的那份是最小构建，只有 PNG 与 VP9，没有 WebP 编码器；Python 也没有 Pillow。
+
 ```bash
-ffmpeg -framerate 20 -i frames/%04d.png \
-  -vf "scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3" \
-  -loop 0 logo.gif
+# logo：84 帧 × 50ms，无限循环
+convert -delay 5 -loop 0 -resize 640x -filter Lanczos -quality 82 \
+  frames/logo/%04d.png docs/assets/logo.webp
+
+# 书写：单次播放，不进循环
+convert -delay 4 -loop 1 -resize 960x -filter Lanczos -quality 82 \
+  frames/stroke/%04d.png docs/assets/stroke-writing.webp
 ```
 
-GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–4MB；超过 4MB 时优先降宽度，而不是降帧率。
+- `-delay` 以 1/100 秒给，实测按 10ms 取整（5→50ms、3→30ms、7→70ms、1→10ms），所以帧间隔只能是 10ms 的倍数。
+- `-quality` 必须拿真实帧调，纯色测试图看不出差别（60 与 95 体积完全一致）。
+- 需要 1ms 粒度、逐帧不同时长或 `-min_size` 时改用 libwebp 的 `img2webp`（Ubuntu `webp` 包，约 1MB），本机尚未安装。
+- 真彩色编码，GIF 那套调色板量化与抖动参数不再需要。
 
 ### 录制方式
 
-优先用脚本按固定间隔抓帧再合成（尺寸、帧率、循环都可控、可重录），其次才是系统录屏后裁切。书写段需要 `pointerType: 'pen'` 且带压力的合成事件，否则 App 会按缺失压力给出的基准宽度画成等宽笔画，看不出起收笔。
+抓帧必须发生在能取到 WebGPU 的浏览器里。通路直接用 `docs/dev/browser-test-environment.md` 记录的那套：命令在 WSL，真浏览器是 Windows 主机的 Chrome，经 Playwright browser server 连接；App 由 WSL 里的 vite 提供（base 已是 `/n1paper/`），截下的帧落在 WSL 磁盘。
+
+- **不要按墙钟定时连拍**：截图耗时不定，会丢帧或帧距不均，相位也不可复现。shader 的动画时间取自页面内的高精度时钟，可在页面加载前替换成固定步长的虚拟时间轴，每步等一帧渲染完成后再截图。这样每帧相位由算术决定，可重录、可换帧率、可只重录一段。
+- 截图时把设备像素比设成 2 再缩到目标宽度，比 1 倍直抓清楚。
+- 书写段需要 `pointerType: 'pen'` 且带压力的合成事件，否则 App 会按缺失压力给出的基准宽度画成等宽笔画，看不出起收笔。
 
 ---
 
@@ -306,13 +334,18 @@ GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–
 
 ### 7.3 仓库卫生
 
-- [ ] **全历史扫凭据**：转 public 等于公开全部 `git log`，删掉的文件仍在历史里。扫出即先改写历史，转完再改来不及
+- [ ] **全历史扫凭据（必做，阻塞发布）**——未扫完不得执行 §8 第 1 步。转 public 等于公开全部 `git log`：删掉的文件仍挂在旧提交的 blob 上，`git clone` 之后一条 `git log -p` 或逐 blob 检索就能翻出来。
+  - 扫描对象是**全部提交可达的 blob**，不是当前工作区：`git rev-list --objects --all` 取出清单后逐个 `git cat-file` 匹配，或用 `gitleaks` / `trufflehog` 的历史模式。本仓库 747 个提交，量不大。
+  - 不只扫令牌，也扫半凭据与个人信息：内网地址、隧道域名与端口、带参数的入口、CI 日志里 echo 过的变量、本机绝对路径里的用户名、真实笔记内容与截图。
+  - 命中后不看历史改写，**先轮换凭据**（该动作独立于仓库，且不必等改写完成），再决定是否改写历史；公开之后改写历史已无意义，内容在那段时间里已被 clone、被 fork、被快照。
+  - 注意点：`docs/handoff/` 这类过程文档、`tmp/`、`.pi/`、`.playwright*/` 下的运行残留，以及隧道配置在改名之前的形态。
+  - 状态（2026-12-01）：已列为必做，暂未执行。
 - [ ] 部署分支已定且与 `dev` 对齐（`master` 曾落后 60+ 提交，直接部署会发出旧版）
 - [ ] 公开范围确认：`docs/`（ADR、CONTEXT、dev 等）与 `.agents/` 是否随仓库公开
 - [ ] Issue 模板就位
 - [ ] 本文档删除
 
-顺序不可颠倒：**素材到位 → README 定稿 → 站点可验（本地）→ 仓库公开 → 站点上线 → 对外宣布**。先公开再补动图，首发就没有"真实渲染的动画 logo"了。
+顺序不可颠倒：**素材到位 → README 定稿 → 站点可验（本地）→ 全历史扫凭据 → 仓库公开 → 站点上线 → 对外宣布**。先公开再补动图，首发就没有"真实渲染的动画 logo"了；先公开再扫凭据，则扫出来也无法撤回。
 
 ---
 
