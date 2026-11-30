@@ -275,52 +275,64 @@ GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–
 
 ---
 
-## 7. 发布前检查清单
+## 7. 发布前检查清单（含站点预置）
+
+目标：**转 public 之后只剩下十个分钟的动作**。凡是能提前做的，全部提前做掉——尤其能提前**验证**的部分，因为验证才是耗时的那一半。
+
+### 7.1 内容
 
 - [ ] 五份素材已进仓库，README 中无一处破图
 - [ ] 三步与真实界面对得上（文稿列表、画笔、图层侧栏、Shader Editor、导出入口）
 - [ ] 英文 `README.md` 与 `README.zh-CN.md` 互链正确
 - [ ] `WHY.md`、`CONTRIBUTING.md`、`docs/guide.md` 就位
-- [ ] **全历史扫凭据**：转 public 等于公开全部 `git log`，删掉的文件仍在历史里。扫出即先改写历史，转完再改来不及
-- [ ] 确定部署分支，并让它与 `dev` 对齐（`master` 曾落后 60+ 提交，直接部署会发出旧版）
+- [ ] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
 - [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
 - [ ] 已知限制三条例齐，0.x 一条与导出绑在一起
+
+### 7.2 站点预置（全部可在私有仓库完成并验证）
+
+- [ ] `base` 改为 `command === 'build' ? '/n1paper/' : '/'`
+- [ ] 子路径冒烟进 CI：构建后把 `dist` 挂到 `/n1paper/` 下，请求 `index.html`、打包 JS、`.wasm`，非 200 即失败。防的是"CI 绿而站点白屏"
+- [ ] `pages.yml` 预置：只声明 `workflow_dispatch`，**不接 push**。这样它存在于私有仓库也不会红，切换时点一次 Run 即可
+- [ ] **真机验收在本地做，不等 Pages**：`npm run build` 后在 `/n1paper/` 下起静态服务器，在有 GPU 的机器上打开，写、存、刷新重开、导出全跑一遍
+- [ ] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 回 README 链接）
+- [ ] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
+- [ ] favicon
+- [ ] 版本号可见（`N1Paper.version` / `wasmVersion`）
+- [ ] 帮助入口（到 `docs/guide.md`）
+
+### 7.3 仓库卫生
+
+- [ ] **全历史扫凭据**：转 public 等于公开全部 `git log`，删掉的文件仍在历史里。扫出即先改写历史，转完再改来不及
+- [ ] 部署分支已定且与 `dev` 对齐（`master` 曾落后 60+ 提交，直接部署会发出旧版）
 - [ ] 公开范围确认：`docs/`（ADR、CONTEXT、dev 等）与 `.agents/` 是否随仓库公开
 - [ ] Issue 模板就位
 - [ ] 本文档删除
 
-顺序不可颠倒：**素材到位 → README 定稿 → 仓库公开 → 站点上线 → 对外宣布**。先公开再补动图，首发就没有"真实渲染的动画 logo"了。
+顺序不可颠倒：**素材到位 → README 定稿 → 站点可验（本地）→ 仓库公开 → 站点上线 → 对外宣布**。先公开再补动图，首发就没有"真实渲染的动画 logo"了。
 
 ---
 
-## 8. 发布之后：GitHub Pages 上线
+## 8. 站点切换（public 之后，约十分钟）
 
-站点在**仓库转 public 之后**做，不早于转公开。原因只有一条：免费账号的私有仓库开不了 Pages，开关在转 public 那一刻才出现。
+只所以只需要十分钟，是因为验证已经在 §7.2 做完了。
 
-三层时间线要分清：转 public（仓库可见）≠ 站点可用 ≠ 对外宣布。中间没有人访问，正是低风险窗口。
+### 切换步骤
 
-| 时刻 | 动作 | 谁能看到 |
+| 序 | 动作 | 耗时 |
 | --- | --- | --- |
-| T1 | 仓库转 public | 理论上任何人，实际没人知道 |
-| T2 | Settings → Pages → Source 选 GitHub Actions，触发部署 | 同上 |
-| T3 | 真机验收（写、存、导出、刷新重开） | 同上 |
-| T4 | 对外宣布 | 才开始有人来 |
+| 1 | 仓库转 public | 1 分钟 |
+| 2 | Settings → Pages → Source 选 **GitHub Actions** | 1 分钟 |
+| 3 | Actions → 手动跑一次 `pages.yml` | 2 分钟 |
+| 4 | 打开站点：页面 200、`.wasm` 200、能写字、刷新后文稿还在 | 3 分钟 |
+| 5 | `pages.yml` 加上 `push` 触发并提交 | 2 分钟 |
+| 6 | 对外宣布 | — |
 
-### T2 要改的代码
+### 三个约束
 
-1. **`base`**：`packages/app/vite.config.ts` 改为 `base: command === 'build' ? '/n1paper/' : '/'`。不配则 JS/CSS/wasm 在 `/n1paper/` 下全部 404。dev 不受影响。
-2. **deploy job**：复用 `.github/workflows/ci.yml` 的 build，追加 `upload-pages-artifact`（`packages/app/dist`）与 `deploy-pages`；需要 `pages: write`、`id-token: write` 与 `environment: github-pages`。
-3. **子路径冒烟**：构建后把 dist 挂到 `/n1paper/` 下起静态服务器，请求 `index.html`、打包后的 JS 与 `.wasm`，非 200 即失败。防的是"CI 绿而站点白屏"。
-
-### T3 之前应补的体验项（按优先级）
-
-| 优先 | 项 | 现状 |
-| --- | --- | --- |
-| 1 | WebGPU 不可用时的提示页 | 目前直接把 SDK 的英文异常 `WebGPU not supported by this browser or device` 显示在启动遮罩上，中文界面配一句英文报错，没有浏览器版本建议，也没有回 README 的链接 |
-| 2 | 站点元信息 | `index.html` 只有 `<title>`；缺 `meta description` 与 `og:image`（用静态 PNG，不要 GIF），分享预览为空 |
-| 3 | 版本号可见 | 全仓库不显示 `0.26.0`；`N1Paper.version` / `wasmVersion` 已有，放进状态栏或帮助弹层 |
-| 4 | favicon | 没有，浏览器标签是空白文档图标 |
-| 5 | 帮助入口 | 应用内帮助不做，站点上至少要有一条到 `docs/guide.md` 的路径 |
+- **免费账号下 Pages 的开关只在公开仓库出现**，所以第 2 步不可能提前。若账号有 GitHub Pro，可把第 1、2 步提到 public 前完成，窗口降为零。
+- **`pages.yml` 必须先于 public 存在**。`workflow_dispatch` 意味着它不会自动跑，因此不会在私有阶段变红，也不会因为 Pages 未开启而失败。
+- **部署权限**：`pages: write`、`id-token: write`、`environment: github-pages`，三者缺一。
 
 ### 之后
 
