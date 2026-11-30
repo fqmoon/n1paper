@@ -735,7 +735,7 @@ test('moves a Paper to the top, refreshes the list, and does not flush autosave'
   expect(flush).not.toHaveBeenCalled();
 });
 
-test('creates a fresh runtime Paper after deleting the last Paper', async () => {
+test('creates a fresh Logo Paper after deleting the last Paper', async () => {
   let currentPaperId: string | null = 'one';
   const papers = [{ id: 'one', name: 'One' }];
   const createPaper = vi.fn(async (bytes: Uint8Array) => {
@@ -756,24 +756,27 @@ test('creates a fresh runtime Paper after deleting the last Paper', async () => 
   } as unknown as PaperWorkspace;
   const autosave = new AutosaveScheduler({ saveCurrentPaper: async () => {}, showError: () => {} });
   const newPaper = vi.fn();
+  const newLogoPaper = vi.fn();
   const imported = vi.fn(async () => emptyPaperImportResult());
   const hook = renderHook(workspace, {
-    exportPaperFile: () => newPaper.mock.calls.length === 0 ? new Uint8Array([9]) : new Uint8Array([4]),
+    exportPaperFile: () => newLogoPaper.mock.calls.length === 0 ? new Uint8Array([9]) : new Uint8Array([4]),
     importPaperFile: imported,
     newPaper,
+    newLogoPaper,
   }, autosave);
 
   await act(async () => { await Promise.resolve(); });
   act(() => hook.result.deletePaper('one'));
   await act(async () => { await Promise.resolve(); });
 
-  expect(newPaper).toHaveBeenCalledOnce();
+  expect(newLogoPaper).toHaveBeenCalledOnce();
+  expect(newPaper).not.toHaveBeenCalled();
   expect(createPaper).toHaveBeenCalledOnce();
   expect(imported).not.toHaveBeenCalled();
   expect(hook.result.currentPaperId).toBe('new');
 });
 
-test('discards pending autosave and waits before clearing the Workspace and creating a blank Paper', async () => {
+test('discards pending autosave and waits before clearing the Workspace and creating a Logo Paper', async () => {
   let currentPaperId: string | null = 'one';
   const papers = [{ id: 'one', name: 'One' }];
   const calls: string[] = [];
@@ -806,10 +809,13 @@ test('discards pending autosave and waits before clearing the Workspace and crea
     calls.push(`import:${bytes[0]}`);
     return emptyPaperImportResult();
   });
-  const newPaper = vi.fn(() => { calls.push('new'); });  const hook = renderHook(workspace, {
+  const newPaper = vi.fn();
+  const newLogoPaper = vi.fn(() => { calls.push('logo'); });
+  const hook = renderHook(workspace, {
     exportPaperFile: () => new Uint8Array([9]),
     importPaperFile: imported,
     newPaper,
+    newLogoPaper,
   }, autosave);
 
   await act(async () => { await Promise.resolve(); });
@@ -821,7 +827,7 @@ test('discards pending autosave and waits before clearing the Workspace and crea
   expect(workspace.clear).not.toHaveBeenCalled();
   await act(async () => { releaseAutosave?.(); });
   expect(workspace.clear).toHaveBeenCalledOnce();
-  expect(calls).toEqual(['discard', 'wait', 'clear', 'new', 'create']);
+  expect(calls).toEqual(['discard', 'wait', 'clear', 'logo', 'create']);
   expect(hook.result.currentPaperId).toBe('blank');
   expect(hook.result.papers).toEqual([{ id: 'blank', name: 'Blank' }]);
 });
@@ -1177,6 +1183,7 @@ test('notifies App and discards autosave when clear cannot create its replacemen
     exportPaperFile: () => new Uint8Array([1]),
     importPaperFile: async () => emptyPaperImportResult(),
     newPaper: vi.fn(),
+    newLogoPaper: vi.fn(),
   }, autosave, undefined, undefined, 'ready', (nextOperation) => { operation = nextOperation(); }, onPaperLoadFailed);
 
   await act(async () => { await Promise.resolve(); });

@@ -274,7 +274,8 @@ export function usePaperWorkspace({
         const nextPaperId = await workspace.deletePaper(id);
         workspaceChanged = true;
         if (nextPaperId === null) {
-          await createNewPaper(previous, false);
+          // An empty Workspace opens on the Logo Paper, not on a blank one.
+          await createNewPaper(previous, false, 'logo');
         } else {
           const importResult = await paper.importPaperFile(await workspace.loadPaper(nextPaperId));
           currentPaper.bind(nextPaperId);
@@ -305,7 +306,9 @@ export function usePaperWorkspace({
       try {
         await workspace.clear();
         workspaceChanged = true;
-        await createNewPaper(previous, false);
+        // Clearing leaves the Workspace empty, which is the same state a first
+        // launch starts from: it opens on the Logo Paper, not on a blank one.
+        await createNewPaper(previous, false, 'logo');
       } catch (caught) {
         if (workspaceChanged) {
           // clear() has removed the previous persisted identity, so even a

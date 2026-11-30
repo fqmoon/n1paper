@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import type { NewPaperOptions } from 'n1paper';
+import { replayLogoAcrossLayers, type LayeredStrokeSink } from './logo';
 import { PAPER_BACKGROUND_SHADER_SOURCE } from './paper-background';
 import GHOST_PEN_SHADER_SOURCE from './shaders/ghost-pen.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from './shaders/rainbow.wgsl?raw';
@@ -42,4 +43,15 @@ export function newLogoPaperOptions(): NewPaperOptions {
     ],
     activeLayerIndex: LOGO_PAPER_ACTIVE_LAYER_INDEX,
   };
+}
+
+/**
+ * Draws the Logo onto a Paper that was just described by `newLogoPaperOptions()`,
+ * one copy per brush Layer, and returns to the blank ink Layer.
+ *
+ * Every entry point that opens on a Logo Paper calls this, so the Layer indices
+ * are read in one place and cannot drift from the description above.
+ */
+export function replayLogoPaperStrokes<Layer>(paper: LayeredStrokeSink<Layer>): void {
+  replayLogoAcrossLayers(paper, LOGO_PAPER_INK_LAYER_INDICES);
 }

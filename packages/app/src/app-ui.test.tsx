@@ -43,6 +43,11 @@ const mocks = vi.hoisted(() => {
       items: [firstLayer],
       active: firstLayer,
       add: vi.fn(() => firstLayer),
+      // The real Layer list activates a Layer; keeping that behavior here lets a
+      // test observe which Layers the Logo replay visited and where it returned.
+      activate: vi.fn((layer: ReturnType<typeof makeLayer>) => {
+        paper.layers.active = layer;
+      }),
     },
     getShaderFallbackLayers: vi.fn(() => [] as { id: string }[]),
     activeBrush: { baseWidth: 0.02 },
@@ -71,6 +76,9 @@ const mocks = vi.hoisted(() => {
     exportPaperFile: vi.fn(() => new Uint8Array([1, 2, 3])),
     importPaperFile: vi.fn(async (): Promise<PaperImportResult> => ({ shaderVersionWarnings: [], shaderParameterWarnings: [] })),
     newPaper: vi.fn(),
+    beginStroke: vi.fn(),
+    addStrokePoint: vi.fn(),
+    endStroke: vi.fn(),
     animation: { setFrameRate: vi.fn() },
     requestRender: vi.fn(),
     resize: vi.fn(),
@@ -842,9 +850,12 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   expect(appContainer.hasAttribute('inert')).toBe(false);
 });
 
-test('creates the first runtime Paper from the App description when the Workspace has none', async () => {
+test('creates the first runtime Paper as a Logo Paper when the Workspace has none', async () => {
   installBootMarkup();
   mocks.workspace.getCurrentPaperId.mockImplementationOnce(() => null);
+  const logoLayers = Array.from({ length: 5 }, (_, index) => mocks.makeLayer(`layer-${index + 1}`));
+  mocks.paper.layers.items = logoLayers;
+  mocks.paper.layers.active = logoLayers[3];
   const create = vi.spyOn(N1Paper, 'create').mockResolvedValue(mocks.paper as never);
   const container = document.createElement('div');
   document.body.append(container);
@@ -857,13 +868,21 @@ test('creates the first runtime Paper from the App description when the Workspac
   });
 
   await vi.waitFor(() => expect(document.querySelector('[data-testid="toolbar"]')).not.toBeNull());
-  const options = create.mock.calls[0][0] as unknown as { layers?: unknown[]; activeLayerIndex?: number };
-  expect(options.layers).toHaveLength(3);
-  expect(options.layers?.[0]).toEqual({ shaderSource: expect.any(String) });
-  expect(options.layers?.[1]).toEqual({});
-  expect(options.layers?.[2]).toEqual({ shaderSource: PAPER_POINTER_RING_SHADER_SOURCE });
-  expect(options.activeLayerIndex).toBe(1);
-  // The described Layers are what the blank Paper persists.
+  const options = create.mock.calls[0][0] as unknown as { layers?: { shaderSource?: string }[]; activeLayerIndex?: number };
+  const layers = options.layers ?? [];
+  // Grid paper, the two brushes that carry the Logo, the blank ink Layer the user
+  // starts on, and the leaves effect on top. The pointer ring is not part of it.
+  expect(layers).toHaveLength(5);
+  expect(layers.map((layer) => layer.shaderSource === undefined)).toEqual([false, false, false, true, false]);
+  expect(layers.map((layer) => layer.shaderSource)).not.toContain(PAPER_POINTER_RING_SHADER_SOURCE);
+  expect(options.activeLayerIndex).toBe(3);
+  // The Logo is drawn once per brush Layer before anything is persisted, and the
+  // replay returns to the Layer the user starts on.
+  expect(mocks.paper.beginStroke).toHaveBeenCalledTimes(6);
+  expect(mocks.paper.endStroke).toHaveBeenCalledTimes(6);
+  expect(mocks.paper.layers.activate.mock.calls.map(([layer]) => layer)).toEqual([logoLayers[1], logoLayers[2], logoLayers[3]]);
+  expect(mocks.paper.layers.active).toBe(logoLayers[3]);
+  // The described Layers are what the Logo Paper persists.
   expect(mocks.workspace.createPaper).toHaveBeenCalledWith(mocks.paper.exportPaperFile.mock.results[0].value);
 });
 

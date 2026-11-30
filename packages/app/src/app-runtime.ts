@@ -12,8 +12,7 @@ import type { PaperCanvasController } from './paper-editor/paper-canvas';
 import { dispatchPaperStatus } from './paper-status-panel';
 import { installPaperDebugApi } from './debug-paper';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
-import { newPaperOptions } from './paper-background';
-import { replayLogoStrokes } from './logo';
+import { newLogoPaperOptions, replayLogoPaperStrokes } from './logo-paper';
 import { PaperWorkspace } from './paper-workspace/paper-workspace';
 import type { PaperLoadState } from './paper-workspace/use-paper-workspace';
 import type { ShaderEditorSession } from './shader-editor/shader-editor-session';
@@ -216,13 +215,13 @@ export function useAppRuntime({
         const nextPaper = await N1Paper.create({
           canvas,
           wasmUrl,
-          ...(storedPaperId === null ? newPaperOptions() : {}),
+          ...(storedPaperId === null ? newLogoPaperOptions() : {}),
         });
         if (disposed) return;
         nextPaper.animation.setFrameRate(animationFrameRateSettingToFrameRate(animationFrameRateSetting));
         // An empty Workspace opens on the Logo Paper: the strokes are replayed
         // before anything is persisted or observed, so no autosave is triggered.
-        if (storedPaperId === null) replayLogoStrokes(nextPaper);
+        if (storedPaperId === null) replayLogoPaperStrokes(nextPaper);
         initializedPaper = nextPaper;
 
         // Subscribe immediately: N1Paper replays a loss that happened during

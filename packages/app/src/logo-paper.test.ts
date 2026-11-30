@@ -14,6 +14,7 @@ import {
   LOGO_PAPER_INK_LAYER_INDICES,
   LOGO_PAPER_RAINBOW_LAYER_INDEX,
   newLogoPaperOptions,
+  replayLogoPaperStrokes,
 } from './logo-paper';
 
 test('Logo Paper 描述为网格纸、重影笔、彩虹、水性笔和落叶特效，并选中水性笔层', () => {
@@ -67,4 +68,31 @@ test('每次返回独立的描述，调用方修改不会影响下一次新建',
   first.layers = [{ shaderSource: 'caller-owned shader' }];
 
   expect(newLogoPaperOptions().layers).toHaveLength(5);
+});
+
+test('重放 Logo 只落在重影笔与彩虹层，并回到入口的活动层', () => {
+  type Layer = { name: string };
+  const layers: Layer[] = ['grid', 'ghost', 'rainbow', 'ink', 'leaves'].map((name) => ({ name }));
+  const state = { active: layers[3] };
+  const drawnOn: string[] = [];
+  const activated: string[] = [];
+  const paper = {
+    layers: {
+      items: layers,
+      get active() { return state.active; },
+      activate(layer: Layer) {
+        activated.push(layer.name);
+        state.active = layer;
+      },
+    },
+    beginStroke() { drawnOn.push(state.active.name); },
+    addStrokePoint() {},
+    endStroke() {},
+  };
+
+  replayLogoPaperStrokes(paper);
+
+  expect([...new Set(drawnOn)]).toEqual(['ghost', 'rainbow']);
+  expect(activated).toEqual(['ghost', 'rainbow', 'ink']);
+  expect(paper.layers.active).toBe(layers[3]);
 });
