@@ -43,7 +43,7 @@ Workspace 访问只暴露该范围的只读或读写事务；模板访问使用�
 1. 每份 Paper 同时具有同 ID 的 metadata 和 data。
 2. 空 Workspace 的 `currentPaperId` 为 `null`。
 3. 非空 Workspace 的 `currentPaperId` 指向真实存在的 Paper。
-4. 数据层允许 Workspace 暂时为空；是否自动创建空白 Paper 由 App 启动流程决定。
+4. 数据层允许 Workspace 暂时为空；是否自动创建新 Paper 由 App 启动流程决定。
 
 当前实现允许数据库不存在时从版本 0 初始化为 V3，并允许 V2 增加模板 store 后非破坏升级到 V3；已有 V1 或高于 V3 的数据库报告不兼容，不进行破坏性重建。不承诺其他旧 schema 迁移、修复损坏记录或多 Workspace 支持。读取到类型错误、正文缺失或无效当前引用时应报告错误，不静默猜测或修复。
 

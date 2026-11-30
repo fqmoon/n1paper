@@ -10,6 +10,7 @@
 | 分类 | 术语 | 备注 |
 |------|------|------|
 | 文稿管理 | 工作区（Workspace）, 工作区布局区域（Workspace Layout Area）, 文稿管理区域（Paper Management Area）, 文稿身份（Paper ID）, 文稿元数据（Paper Metadata）, 文稿正文（Paper Data）, 当前文稿（Current Paper） | 工作区与文稿持久化身份 |
+| 文稿创建 | 空白文稿（Blank Paper）, Logo 文稿（Logo Paper）, 新文稿层描述（Fresh Paper Layer Description）, 空工作区（Empty Workspace） | 新文稿的种类、层组成与建纸判据 |
 | 输入处理 | 绘制交互（Drawing）, 原始输入样本（Raw Input Sample）, 派生几何（Derived Geometry）, 视口相对速度（Viewport Speed）, 位置平滑（Position Smoothing）, 粗细平滑（Thickness Smoothing）, 半径后验回填（Radius Hindsight Backfill）, 平滑强度（Smoothing Strength）, 橡皮宽度（Eraser Width）, 指针捕获（Pointer Capture） | 宿主输入、平滑与手势状态 |
 | Shader 编辑与模板 | Shader 编辑会话（Shader Editor Session）, 源码草稿（Source Draft）, Shader 模板（Shader Template）, 模板名称（Template Name）, 系统模板（System Template）, 实验模板（Experimental Template）, 用户模板（User Template）, 模板库（Template Library）, 模板预览会话（Template Preview Session）, 模板库界面偏好（Template Library View Preference） | 源码编辑、模板记录与预览 |
 | 界面区域与状态 | 文稿侧栏（Paper Sidebar）, 图层侧栏（Layer Sidebar）, 图层激活条（Layer Activation Rail）, 图层快速选择条（Layer Rail）, 侧栏打开意图（Sidebar Open Intent）, 停靠侧栏（Dock）, 覆盖侧栏（Overlay）, 图层分区折叠状态（Layer Section Collapse State） | 侧栏职责、呈现方式与局部状态 |
@@ -39,6 +40,24 @@ App 为一份文稿保存的完整文稿文件字节。它与用于列表展示�
 
 **当前文稿（Current Paper）**:
 工作区当前选中、由编辑区域打开的文稿。它与该文稿内部的激活图层是两个不同层级的选择。
+
+### 文稿创建
+
+**空白文稿（Blank Paper）**:
+自下而上由网格纸、水性笔所在的空白图层和指针光圈组成的三层新文稿，不含 Logo 笔画。它是新文稿两种固定形态之一，也是唯一带指针光圈层的形态。
+_Avoid_: 用「三层文稿」泛指任何三层的东西——三层只对应空白文稿
+
+**Logo 文稿（Logo Paper）**:
+由网格纸、重影笔、彩虹、水性笔所在的空白图层和落叶特效组成的五层新文稿。Logo 笔画在建纸时作为普通笔画分别落到重影笔层与彩虹层，激活层是中间那层空白水性笔，整份文稿不含指针光圈层。层数不随创建入口变化。
+_Avoid_: 三层 Logo 文稿；把「幽灵笔」当作重影笔的别名；把 Logo 笔画当成不可编辑的特殊内容
+
+**新文稿层描述（Fresh Paper Layer Description）**:
+创建新文稿时使用的一份层配方，决定建纸那一刻的层集合、各层 Shader 源码和激活层。它不同于文稿文件里持久化的图层：建纸之后用户增删图层、替换 Shader 都不会回头改变这份描述，描述本身也不随文稿保存。
+_Avoid_: 把层描述当成文稿现有的图层；把它当成可持久化的文稿设置
+
+**空工作区（Empty Workspace）**:
+工作区中不含任何文稿的状态，也是建纸判据：工作区为空时创建的文稿恒为 Logo 文稿，覆盖首次启动、清空工作区和删除最后一张文稿三种情形。它不指界面上的工作区布局区域为空。
+_Avoid_: 用它指界面区域为空或当前没有选中文稿
 
 ### 输入处理
 
