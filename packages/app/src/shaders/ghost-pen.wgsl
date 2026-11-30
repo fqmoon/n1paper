@@ -23,7 +23,11 @@ n1_param_shadow_distance f32 7 min=0 max=160 label="偏移" description="投影�
 //   * eraser hit testing keeps using stored radii; the minimum width only
 //     changes rendering;
 //   * positions and radii are world space, while pixel_size is one render
-//     pixel expressed in world space.
+//     pixel expressed in world space;
+//   * pass the largest distance your effect still consumes as max_distance.
+//     Beyond it the function returns that same number as a sentinel meaning
+//     "no ink within range", never a distance, so choose a band wide enough
+//     that the sentinel already reads as zero contribution.
 // ===========================================================================
 
 // --- View mapping ----------------------------------------------------------
@@ -41,6 +45,13 @@ fn pixel_world_size(viewer: N1Viewer, resolution: vec2f) -> f32 {
 // Half a render pixel: the smallest saved radius that still renders as a solid
 // line instead of fading out as a sub-pixel hairline.
 const MIN_HALF_PX: f32 = 0.5;
+
+// One pixel of AA padding plus one pixel of derivative guard. Added to the
+// minimum radius it equals the ADR's evaluation bounds (2.5px): the 2x2 quad
+// straddling a visible edge has to stay inside the queried band, because
+// fwidth() reads the neighbouring fragments' distance. Past the band the value
+// is a constant, so a clipped quad would lose the gradient the AA width needs.
+const AA_MARGIN_PX: f32 = 2.0;
 
 // Clamp a local copy only: stored geometry and eraser hit testing stay unchanged.
 fn render_point(index: u32, min_radius: f32) -> N1Point {
@@ -195,18 +206,23 @@ fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_
     }
 }
 
-// Distance to the nearest visible stroke, or `fallback` when the position lies
-// more than `padding` outside the draw bounds. Draw bounds already contain the
-// saved radii, so `padding` only has to add the minimum-width growth and the
-// antialias fringe. Committed strokes are queried through the spatial index;
-// anything outside it falls back to the linear scan.
-fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallback: f32) -> f32 {
+// Distance to the nearest visible stroke, clamped to `max_distance`. Positions
+// further than `max_distance` outside the draw bounds return `max_distance`
+// itself, which is a sentinel for "no ink within range" rather than a
+// distance: a clamped query at the edge of the band produces the same value,
+// so callers can read it as no contribution without branching. Draw bounds
+// already contain the saved radii, so `max_distance` only has to add the
+// minimum-width growth and the antialias fringe. Committed strokes are queried
+// through the spatial index; anything outside it falls back to the linear scan.
+fn stroke_distance(world_position: vec2f, min_radius: f32, max_distance: f32) -> f32 {
     let bounds = n1_draw_bounds();
     let outside = max(max(bounds.min - world_position, vec2f(0.0)), world_position - bounds.max);
-    if (max(outside.x, outside.y) > padding) { return fallback; }
+    if (max(outside.x, outside.y) > max_distance) { return max_distance; }
 
     let timeline_position = n1_timeline_position();
-    var min_distance = 9999999.0;
+    // The band bounds the traversal exactly like the draw-bounds cull: once a
+    // node's lower bound passes it, no point below can be nearer than declared.
+    var min_distance = max_distance;
 
     let use_bvh = n1_internal_spatial.available != 0u
         && n1_internal_spatial.stroke_bvh_root != 0xFFFFFFFFu
@@ -296,8 +312,8 @@ fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
     let min_radius = MIN_HALF_PX * pixel_size;
     // Reserve the minimum-width growth plus the AA fringe, so a floored or
     // antialiased edge is never clipped by the draw bounds.
-    let padding = min_radius + 2.0 * pixel_size;
-    let distance = stroke_distance(world_position, min_radius, padding, padding);
+    let max_distance = min_radius + AA_MARGIN_PX * pixel_size;
+    let distance = stroke_distance(world_position, min_radius, max_distance);
     // Every fragment reaches the derivative after stroke_distance() reconverges.
     // The 0.5px floor keeps sub-pixel strokes from fading away; the 1px cap
     // keeps the fringe from widening where the distance gradient is steep.
@@ -312,7 +328,7 @@ fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
 // The ghost is the same union shifted by a paper-space offset, not a slab
 // filled between the two copies. Ink stays on the sharp stroke SDF. The ghost
 // queries stroke_distance() itself, because the shifted query needs its own
-// draw-bounds padding.
+// draw-bounds range.
 
 // World-space offset. A CSS-pixel length would be normalised by the viewport
 // width, so the same document would show a different ghost on a phone and on a
@@ -345,13 +361,13 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let ghost_offset = vec2f(cos(radians), sin(radians)) * shift;
 
     let min_radius = MIN_HALF_PX * pixel_size;
-    // The shifted query reaches one offset past the draw bounds, so the cull
-    // has to widen by the shift on top of the ink's own fringe padding.
-    let shadow_padding = shift + min_radius + 2.0 * pixel_size;
+    // The shifted query reaches one offset past the draw bounds, so the band
+    // has to widen by the shift on top of the ink's own fringe margin.
+    let shadow_max_distance = shift + min_radius + AA_MARGIN_PX * pixel_size;
     // Both distance fields run on every fragment: each coverage reads fwidth(),
     // which is undefined inside a divergent branch.
     let ink = stroke_sdf(world_position, pixel_size);
-    let shadow_distance = stroke_distance(world_position - ghost_offset, min_radius, shadow_padding, shadow_padding);
+    let shadow_distance = stroke_distance(world_position - ghost_offset, min_radius, shadow_max_distance);
     let shadow_coverage = ghost_coverage(shadow_distance, pixel_size);
 
     var result = n1_previous_color(position.xy);

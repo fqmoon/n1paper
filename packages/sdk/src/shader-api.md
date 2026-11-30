@@ -93,7 +93,7 @@ let visible = n1_stroke_created_at(stroke) <= timeline
 
 `fwidth` 使用相邻 fragment 的导数，调用前不要根据像素位置提前 return 或 discard。AA 会让几何边界外的像素也获得部分 coverage；裁剪时需要留出边缘空间。
 
-`n1_stroke_bounds()` 返回单笔画的参考 AABB，`n1_draw_bounds()` 返回当前绘制数据的整体参考 AABB；`min`、`max` 使用 world unit，已包含保存半径。它们可用于跳过远处的几何查询，但不限制 Shader 输出位置；如果加宽、发光或偏移，需要自行扩张查询范围。空笔画集合时优先用 `n1_stroke_count()` 判断，边界不能代替可见性过滤。
+`n1_stroke_bounds()` 返回单笔画的参考 AABB，`n1_draw_bounds()` 返回当前绘制数据的整体参考 AABB；`min`、`max` 使用 world unit，已包含保存半径。它们可用于跳过远处的几何查询，但不限制 Shader 输出位置；如果加宽、发光或偏移，需要自行扩张查询范围。查询范围只需覆盖效果自己的范围：更远的位置不必求出真实距离，只要让这些位置读作「没有贡献」即可，于是远处的几何可以成段跳掉。空笔画集合时优先用 `n1_stroke_count()` 判断，边界不能代替可见性过滤。
 
 橡皮擦按保存的 Point 位置与半径判断命中，命中后擦除整条笔画。Shader 加宽、发光或变形只改变视觉效果，不改变命中范围。
 

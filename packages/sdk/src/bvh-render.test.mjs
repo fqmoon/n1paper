@@ -3,6 +3,8 @@
 
 import { expect, test } from 'vitest';
 import { LAYER_TEXTURE_FORMAT, WebGPURenderer } from './webgpu-renderer.ts';
+import { DEFAULT_WGSL_SOURCE } from './brush-material.js';
+import { composeShaderSource, SHADER_API_VERSION } from './shader-abi.ts';
 import { readTexture } from './test-support/render-harness.mjs';
 import { StrokesGpuObject } from './strokes-gpu-object.ts';
 import { SpatialGpuObject } from './spatial-gpu-object.ts';
@@ -154,7 +156,7 @@ function createScene(paths, indexedCount = paths.length) {
   return { pointData, strokes, exports };
 }
 
-async function compareScene(paths, benchmark = false, indexedCount = paths.length, viewer = [0, 0, 1, 0]) {
+async function mountScene(paths, indexedCount = paths.length, viewer = [0, 0, 1, 0]) {
   const canvas = document.createElement('canvas'); canvas.width = WIDTH; canvas.height = HEIGHT;
   const renderer = new WebGPURenderer(canvas); await renderer.init(); renderer.resize(WIDTH, HEIGHT);
   const scene = createScene(paths, indexedCount);
@@ -171,16 +173,29 @@ async function compareScene(paths, benchmark = false, indexedCount = paths.lengt
   const view = renderer.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(view, 0, new Float32Array(viewer));
   const parameterBuffer = renderer.device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); renderer.device.queue.writeBuffer(parameterBuffer, 0, new Uint32Array([0x4080bfff]));
   const uniforms = renderer.createLayerUniformBindGroup(view, parameterBuffer); const spatial = new SpatialGpuObject(renderer.device, renderer.getSpatialLayout());
-  spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1); const bvh = await pixels(renderer, raw, spatial, uniforms);
-  const bvhStart = performance.now();
-  if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
-  const bvhMs = performance.now() - bvhStart;
-  spatial.setUseBvhForDebug(false); const brute = await pixels(renderer, raw, spatial, uniforms);
-  const bruteStart = performance.now();
-  if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
-  const bruteMs = performance.now() - bruteStart;
-  if (benchmark) console.info(`[bvh benchmark] long/self-crossing/multi-stroke: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
-  spatial.destroy(); raw.destroy(); view.destroy(); parameterBuffer.destroy(); renderer.destroy(); return { bvh, brute };
+  spatial.sync(scene.exports, 1); spatial.setQueryStrokeCount(scene.exports, 1);
+  return {
+    renderer, raw, spatial, uniforms,
+    dispose() { spatial.destroy(); raw.destroy(); view.destroy(); parameterBuffer.destroy(); renderer.destroy(); },
+  };
+}
+
+async function compareScene(paths, benchmark = false, indexedCount = paths.length, viewer = [0, 0, 1, 0]) {
+  const { renderer, raw, spatial, uniforms, dispose } = await mountScene(paths, indexedCount, viewer);
+  try {
+    const bvh = await pixels(renderer, raw, spatial, uniforms);
+    const bvhStart = performance.now();
+    if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
+    const bvhMs = performance.now() - bvhStart;
+    spatial.setUseBvhForDebug(false); const brute = await pixels(renderer, raw, spatial, uniforms);
+    const bruteStart = performance.now();
+    if (benchmark) for (let index = 0; index < 8; index++) await pixels(renderer, raw, spatial, uniforms);
+    const bruteMs = performance.now() - bruteStart;
+    if (benchmark) console.info(`[bvh benchmark] long/self-crossing/multi-stroke: BVH ${bvhMs.toFixed(2)}ms, brute-force ${bruteMs.toFixed(2)}ms (8 GPU readback frames)`);
+    return { bvh, brute };
+  } finally {
+    dispose();
+  }
 }
 
 function alphaAtPixel(pixels, x, y) {
@@ -325,6 +340,134 @@ test('near-first 遍历多层 stroke/segment BVH 后仍保持重叠区域像素�
     { points: [overlap] },
   ]);
   expect(bvh).toEqual(brute);
+});
+
+// --- Bounded distance query probe ------------------------------------------
+//
+// stroke_distance() is shared source, not a binding, so the contract is checked
+// by reading its return value back as f32. One query per fragment: the entry
+// index is floor(x) + floor(y) * columns, and each fragment overwrites one slot
+// of a storage buffer. The prelude already owns group 3 bindings 0..2 (previous
+// image, sampler, stage), so the probe uses 3 and 4.
+
+const PROBE_COLUMNS = 16;
+
+function probeSource(columns) {
+  return `${DEFAULT_WGSL_SOURCE}
+@group(3) @binding(3) var<storage, read> n1_probe_queries: array<vec4f>;
+@group(3) @binding(4) var<storage, read_write> n1_probe_results: array<f32>;
+
+@fragment
+fn n1_probe_distance(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let index = u32(position.x) + u32(position.y) * ${columns}u;
+  let query = n1_probe_queries[index];
+  n1_probe_results[index] = stroke_distance(query.xy, 0.0, query.z);
+  return vec4f(0.0);
+}
+`;
+}
+
+// `useBvh` false scans every stroke without a stack. That is the reference: a
+// huge band on the BVH path would instead maximise the sixteen-slot stack and
+// silently drop subtrees, so the reference itself could come back too large.
+async function probeDistances(mounted, queries, useBvh) {
+  const device = mounted.renderer.device;
+  const rows = Math.ceil(queries.length / PROBE_COLUMNS);
+  const total = rows * PROBE_COLUMNS;
+  const queryData = new Float32Array(total * 4);
+  queries.forEach((query, index) => queryData.set([query[0], query[1], query[2], 0], index * 4));
+  for (let index = queries.length; index < total; index++) queryData.set([queries[0][0], queries[0][1], queries[0][2], 0], index * 4);
+  const queryBuffer = device.createBuffer({ size: queryData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(queryBuffer, 0, queryData);
+  const resultBytes = total * 4;
+  const resultBuffer = device.createBuffer({ size: resultBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const readback = device.createBuffer({ size: resultBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const target = device.createTexture({ size: { width: PROBE_COLUMNS, height: rows }, format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const emptyLayout = device.createBindGroupLayout({ entries: [] });
+  const ioLayout = device.createBindGroupLayout({ entries: [
+    { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+    { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } },
+  ] });
+  const module = device.createShaderModule({ code: composeShaderSource(probeSource(PROBE_COLUMNS), SHADER_API_VERSION) });
+  const errors = (await module.getCompilationInfo()).messages.filter((message) => message.type === 'error');
+  expect(errors.map((message) => `${message.lineNum}:${message.linePos} ${message.message}`)).toEqual([]);
+  const pipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [mounted.renderer.getStrokeLayout(), emptyLayout, mounted.renderer.getSpatialLayout(), ioLayout] }),
+    vertex: { module, entryPoint: 'n1_internal_fullscreen_vertex_main' },
+    fragment: { module, entryPoint: 'n1_probe_distance', targets: [{ format: 'rgba8unorm' }] },
+    primitive: { topology: 'triangle-strip' },
+  });
+  mounted.spatial.setUseBvhForDebug(useBvh);
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{ view: target.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' }],
+  });
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, mounted.raw.getBindGroup());
+  pass.setBindGroup(1, device.createBindGroup({ layout: emptyLayout, entries: [] }));
+  pass.setBindGroup(2, mounted.spatial.getBindGroup());
+  pass.setBindGroup(3, device.createBindGroup({ layout: ioLayout, entries: [
+    { binding: 3, resource: { buffer: queryBuffer } },
+    { binding: 4, resource: { buffer: resultBuffer } },
+  ] }));
+  pass.draw(4);
+  pass.end();
+  encoder.copyBufferToBuffer(resultBuffer, 0, readback, 0, resultBytes);
+  device.queue.submit([encoder.finish()]);
+  await readback.mapAsync(GPUMapMode.READ);
+  const values = new Float32Array(readback.getMappedRange().slice(0, resultBytes));
+  readback.unmap();
+  readback.destroy(); resultBuffer.destroy(); queryBuffer.destroy(); target.destroy();
+  const bands = new Float32Array(queries.map((query) => query[2]));
+  return { values, bands };
+}
+
+test('带界距离查询在带内返回真实距离、带外返回 band 哨兵', async () => {
+  // Two short strokes in opposite corners plus one point stroke, so the
+  // draw-bounds rectangle covers the empty middle: that middle is exactly where
+  // an unbounded query descends the tree to produce a distance nobody uses.
+  const paths = [
+    { points: [[0.2, -0.8, 0.02], [0.3, -0.8, 0.02]] },
+    { points: [[0.8, -0.2, 0.02], [0.9, -0.2, 0.02]] },
+    { points: [[0.55, -0.55, 0.05]] },
+  ];
+  const band = 0.05;
+  const queries = [
+    [0.25, -0.76],  // in band, outside the ink
+    [0.52, -0.7],   // inside the draw-bounds rectangle, far from every stroke
+    [0.25, -0.72],  // just past the band
+    [0.55, -0.05],  // outside the draw bounds entirely
+    [0.55, -0.55],  // centre of the point stroke
+    [0.25, -0.785], // shallow interior of a two-point stroke
+  ].map(([x, y]) => [x, y, band]);
+  const mounted = await mountScene(paths);
+  try {
+    const banded = await probeDistances(mounted, queries, true);
+    const reference = await probeDistances(mounted, queries.map(([x, y]) => [x, y, 1e9]), false);
+    const exact = reference.values;
+    const actual = banded.values;
+    const limit = banded.bands;
+    for (const index of queries.keys()) {
+      if (exact[index] >= 0) {
+        // Outside the ink the two paths agree bit for bit inside the band, and
+        // the result beyond it is the band itself, never an unseen distance.
+        expect(actual[index], `query ${index}`).toBe(Math.min(exact[index], limit[index]));
+      } else {
+        // Inside the ink the bucket is the same value the unbounded query gives.
+        expect(actual[index], `query ${index}`).toBe(exact[index]);
+      }
+    }
+    // The empty middle of the rectangle: the exact answer is several times the
+    // band, and it is the whole reason the bounded query exists.
+    expect(exact[1]).toBeGreaterThan(limit[1] * 2);
+    expect(actual[1]).toBe(limit[1]);
+    expect(actual[2]).toBe(limit[2]);
+    expect(actual[3]).toBe(limit[3]);
+    expect(actual[4]).toBeLessThan(0);
+    expect(actual[5]).toBeLessThan(0);
+  } finally {
+    mounted.dispose();
+  }
 });
 
 // Dyadic geometry makes the containment comparisons exact in f32. Probes lie

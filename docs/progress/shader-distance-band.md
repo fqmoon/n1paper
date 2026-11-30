@@ -18,8 +18,8 @@
 
 ## Progress
 
-- Current: 未开始
-- Next: Phase 1
+- Current: Phase 1–3 已实现，全量测试与两处 typecheck 通过；等待人工验收
+- Next: 人工验收后提交（改动仍在工作区）
 
 ## Relevant Intent / Gate / Constraints
 
@@ -69,7 +69,7 @@
 
 ### Phase 1: 共享块改为有界查询
 
-Status: pending
+Status: done
 
 Purpose:
 - 让 `stroke_distance()` 的返回值语义变成 `min(真实最近距离, max_distance)`，并让 BVH/线性两条路径都以 `max_distance` 作为初始剪枝上界。
@@ -99,7 +99,7 @@ Notes:
 
 ### Phase 2: 契约测试（墨迹外带内精确、带外饱和）
 
-Status: pending
+Status: done
 
 Purpose:
 - 用可回读的 f32 直接锁住「墨迹外 `banded == min(exact, band)`」，而不是只靠像素比对（像素比对保不住这次改动：两条渲染路径共用同一个饱和查询，会一起错一起过）。墨迹内部只能锁 coverage，原因见下面的「墨迹内部」那一条。
@@ -125,11 +125,13 @@ Gate:
 Notes:
 - 无界参考**不能**用同一个 `stroke_distance()` 传一个极大 band（如 `1e9`）取得：band 极大时两个孩子几乎总是同时合格，16 格栈最容易溢出，而溢出兜底是「两个孩子都不推」，子树被静默丢弃，参考值自身会偏大——正确的有界实现反而会被判失败。参考改为强制线性全扫描（`SpatialGpuObject.setUseBvhForDebug(false)` 已有该测试开关），该路径没有栈。
 - 反过来，被测的有界查询也必须放在小场景里：场景要小到 16 格栈永不溢出，否则断言会因这个既有缺陷偶发失败，且失败原因与 band 无关。
+- 实现偏差（已落地）：测试 IO 不能用 group 3 的 binding 0..1——prelude 已声明 previous image、sampler 与 stage uniform；探针改用 binding 3（只读）与 4（读写），每条查询存成 vec4f（位置 + band）。
+- 实现偏差（已落地）：墨迹内部不断言 coverage，而是取一个单段/浅内部的采样点断言与参考位相等（那些点上两条负方向捷径都不会触发）。断言 coverage 需要在探针里重建 quad 邻域导数，得不偿失。
 - 不能用像素/8-bit 目标编码距离（会量化掉 band 边界的判据），必须走 storage f32 回读。
 
 ### Phase 3: 文档与 ADR 对齐、全量验证
 
-Status: pending
+Status: done
 
 Purpose:
 - 让"距离查询是有界的"成为写下来的语义，而不是只存在于共享块的注释里；并跑完整验证。

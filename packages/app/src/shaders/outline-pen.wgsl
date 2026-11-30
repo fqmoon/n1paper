@@ -23,7 +23,11 @@ n1_param_follow_screen bool false label="跟随屏幕" description="开启时只
 //   * eraser hit testing keeps using stored radii; the minimum width only
 //     changes rendering;
 //   * positions and radii are world space, while pixel_size is one render
-//     pixel expressed in world space.
+//     pixel expressed in world space;
+//   * pass the largest distance your effect still consumes as max_distance.
+//     Beyond it the function returns that same number as a sentinel meaning
+//     "no ink within range", never a distance, so choose a band wide enough
+//     that the sentinel already reads as zero contribution.
 // ===========================================================================
 
 // --- View mapping ----------------------------------------------------------
@@ -41,6 +45,13 @@ fn pixel_world_size(viewer: N1Viewer, resolution: vec2f) -> f32 {
 // Half a render pixel: the smallest saved radius that still renders as a solid
 // line instead of fading out as a sub-pixel hairline.
 const MIN_HALF_PX: f32 = 0.5;
+
+// One pixel of AA padding plus one pixel of derivative guard. Added to the
+// minimum radius it equals the ADR's evaluation bounds (2.5px): the 2x2 quad
+// straddling a visible edge has to stay inside the queried band, because
+// fwidth() reads the neighbouring fragments' distance. Past the band the value
+// is a constant, so a clipped quad would lose the gradient the AA width needs.
+const AA_MARGIN_PX: f32 = 2.0;
 
 // Clamp a local copy only: stored geometry and eraser hit testing stay unchanged.
 fn render_point(index: u32, min_radius: f32) -> N1Point {
@@ -195,18 +206,23 @@ fn consider_stroke_linear(world_position: vec2f, timeline_position: u32, stroke_
     }
 }
 
-// Distance to the nearest visible stroke, or `fallback` when the position lies
-// more than `padding` outside the draw bounds. Draw bounds already contain the
-// saved radii, so `padding` only has to add the minimum-width growth and the
-// antialias fringe. Committed strokes are queried through the spatial index;
-// anything outside it falls back to the linear scan.
-fn stroke_distance(world_position: vec2f, min_radius: f32, padding: f32, fallback: f32) -> f32 {
+// Distance to the nearest visible stroke, clamped to `max_distance`. Positions
+// further than `max_distance` outside the draw bounds return `max_distance`
+// itself, which is a sentinel for "no ink within range" rather than a
+// distance: a clamped query at the edge of the band produces the same value,
+// so callers can read it as no contribution without branching. Draw bounds
+// already contain the saved radii, so `max_distance` only has to add the
+// minimum-width growth and the antialias fringe. Committed strokes are queried
+// through the spatial index; anything outside it falls back to the linear scan.
+fn stroke_distance(world_position: vec2f, min_radius: f32, max_distance: f32) -> f32 {
     let bounds = n1_draw_bounds();
     let outside = max(max(bounds.min - world_position, vec2f(0.0)), world_position - bounds.max);
-    if (max(outside.x, outside.y) > padding) { return fallback; }
+    if (max(outside.x, outside.y) > max_distance) { return max_distance; }
 
     let timeline_position = n1_timeline_position();
-    var min_distance = 9999999.0;
+    // The band bounds the traversal exactly like the draw-bounds cull: once a
+    // node's lower bound passes it, no point below can be nearer than declared.
+    var min_distance = max_distance;
 
     let use_bvh = n1_internal_spatial.available != 0u
         && n1_internal_spatial.stroke_bvh_root != 0xFFFFFFFFu
@@ -296,8 +312,8 @@ fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
     let min_radius = MIN_HALF_PX * pixel_size;
     // Reserve the minimum-width growth plus the AA fringe, so a floored or
     // antialiased edge is never clipped by the draw bounds.
-    let padding = min_radius + 2.0 * pixel_size;
-    let distance = stroke_distance(world_position, min_radius, padding, padding);
+    let max_distance = min_radius + AA_MARGIN_PX * pixel_size;
+    let distance = stroke_distance(world_position, min_radius, max_distance);
     // Every fragment reaches the derivative after stroke_distance() reconverges.
     // The 0.5px floor keeps sub-pixel strokes from fading away; the 1px cap
     // keeps the fringe from widening where the distance gradient is steep.
@@ -310,7 +326,7 @@ fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
 // The outline needs the same union distance field as the shared block, but
 // with a query range widened by the outline width, so it calls the shared
 // stroke_distance() directly instead of stroke_sdf(): the latter fixes its
-// padding to the minimum-width growth and the AA fringe only.
+// band to the minimum-width growth and the AA fringe only.
 
 // Smallest outline width that still renders as a solid band instead of fading
 // out as a sub-pixel sliver. One render pixel, playing the same role as
@@ -344,8 +360,8 @@ fn outline_sdf(world_position: vec2f, pixel_size: f32) -> N1OutlineSdf {
     let width = outline_width_world(n1_viewer(), pixel_size);
     // Expand the query range by the outline width so n1_draw_bounds() never
     // clips the band, plus the minimum-width growth and the AA fringe.
-    let padding = width + min_radius + 2.0 * pixel_size;
-    let distance = stroke_distance(world_position, min_radius, padding, padding);
+    let max_distance = width + min_radius + AA_MARGIN_PX * pixel_size;
+    let distance = stroke_distance(world_position, min_radius, max_distance);
     // Both boundaries share one AA width, derived from the same distance field
     // and therefore scaling with zoom exactly like the default pen.
     let aa_width = clamp(0.5 * fwidth(distance), MIN_HALF_PX * pixel_size, pixel_size);
