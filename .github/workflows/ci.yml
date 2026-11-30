@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+# Build and verify the SDK and the App on a clean machine.
+#
+# Browser tests are not run here, and it is not an oversight: they assert on
+# rendered pixels, and GitHub runners have no GPU. The projects listed under
+# "Node-only tests" are the ones that need neither a browser nor a GPU.
+
+name: CI
+
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # The WASM core is built from C. Pin the emsdk: newer releases rename the
+      # wasm exports, and scripts/verify-core-exports.mjs expects the 3.1.74
+      # glue shape.
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 3.1.74
+
+      # wasm/tools/build.sh renders .clangd with envsubst (gettext).
+      - name: Ensure gettext
+        run: command -v envsubst || (sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext)
+
+      - run: npm ci
+
+      # The SDK must be built before anything typechecks the App: the App imports
+      # `n1paper`, and its type declarations live in packages/sdk/dist, which only
+      # exists after this build.
+      - name: Build SDK (C -> WASM, then the bundle and types)
+        run: npm run build --workspace=n1paper
+
+      - name: Typecheck
+        run: |
+          npm run typecheck --workspace=n1paper
+          npm run typecheck --workspace=n1paper-app
+          npm run typecheck --workspace=svg-stroke
+
+      - name: Build App
+        run: npm run build --workspace=n1paper-app
+
+      - name: Node-only tests
+        run: npx vitest run --project sdk-node --project app-node --project svg-stroke-node
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-dist
+          path: packages/app/dist
+          retention-days: 7

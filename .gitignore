@@ -1,6 +1,7 @@
 /.*
 !.gitignore
 !/.agents/
+!/.github/
 /dist/
 /build/
 
