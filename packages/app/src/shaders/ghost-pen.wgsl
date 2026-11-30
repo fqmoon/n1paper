@@ -6,7 +6,7 @@ title name="重影笔" description="绘制实心笔画，并沿固定方向错�
 n1_param_ink_color color #111111FF label="墨色" description="笔画本体的颜色与不透明度。"
 n1_param_shadow_color color #D64532FF label="投影色" description="错开的那一块投影的颜色与不透明度。"
 n1_param_shadow_angle f32 -45 min=-180 max=180 label="方向" description="投影相对墨迹的方向，单位为度。0 向右，90 向上，-45 为右下。"
-n1_param_shadow_distance f32 7 min=0 max=160 label="偏移" description="投影与墨迹错开的距离，按缩放为 1 时的 CSS 像素计，并贴在纸面上，缩放时一起变大变小。0 表示与墨迹重合。"
+n1_param_shadow_distance f32 7 min=0 max=160 label="偏移" description="投影与墨迹错开的纸面距离，与笔宽同尺度（1000 = 1 个世界单位，笔宽 3 即 0.003）。只随纸面缩放，不受缩放倍率、画布尺寸、屏幕与设备影响。0 表示与墨迹重合。"
 */
 
 // ===========================================================================
@@ -314,9 +314,12 @@ fn stroke_sdf(world_position: vec2f, pixel_size: f32) -> N1StrokeSdf {
 // queries stroke_distance() itself, because the shifted query needs its own
 // draw-bounds padding.
 
-fn paper_css_length(css_px: f32) -> f32 {
-    let css_resolution = max(n1_css_resolution(), vec2f(1.0));
-    return max(css_px, 0.0) / css_resolution.x;
+// World-space offset. A CSS-pixel length would be normalised by the viewport
+// width, so the same document would show a different ghost on a phone and on a
+// desktop. The parameter shares the brush width scale instead (1000 = 1 world
+// unit), which keeps the offset independent of zoom, canvas size and device.
+fn paper_length(value: f32) -> f32 {
+    return max(value, 0.0) * 0.001;
 }
 
 fn source_over(source: vec4f, destination: vec4f) -> vec4f {
@@ -337,14 +340,14 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let pixel_size = pixel_world_size(viewer, resolution);
     let world_position = view_to_world(position.xy / vec2f(resolution.x, -resolution.x), viewer);
 
-    let shift = paper_css_length(n1_param_shadow_distance());
+    let shift = paper_length(n1_param_shadow_distance());
     let radians = n1_param_shadow_angle() * 0.017453292519943295;
     let ghost_offset = vec2f(cos(radians), sin(radians)) * shift;
 
     let min_radius = MIN_HALF_PX * pixel_size;
     // The shifted query reaches one offset past the draw bounds, so the cull
-    // has to carry the same fringe padding as the ink.
-    let shadow_padding = min_radius + 2.0 * pixel_size;
+    // has to widen by the shift on top of the ink's own fringe padding.
+    let shadow_padding = shift + min_radius + 2.0 * pixel_size;
     // Both distance fields run on every fragment: each coverage reads fwidth(),
     // which is undefined inside a divergent branch.
     let ink = stroke_sdf(world_position, pixel_size);
