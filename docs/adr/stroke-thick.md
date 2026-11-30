@@ -24,13 +24,13 @@
 App 输入适配层保留原始位置、pressure 与 pointer timestamp，不在 `InputPoint` 中携带派生速度。drawing 交互从速度估计器取得 viewportSpeed，并读取 SDK 按 Layer 持有的 Brush baseWidth，在传入 SDK 前计算半径：
 
 ```text
-pressureFactor = pressure == -1 ? 1 : 0.4 + 0.6 × pressure
+pressureFactor = pressure == -1 ? 0.4 : 0.4 + 0.6 × pressure
 normalizedSpeed = clamp-with-rules(viewportSpeed, 0, 7)
 speedFactor = max(0.3, 1 - normalizedSpeed × 0.1)
 radius = baseWidth × pressureFactor × speedFactor
 ```
 
-缺失 pressure 以 -1 表示；实际 pressure 必须是有限的 [0, 1] 值，App 在计算半径时拒绝非法值。速度规范化规则为：NaN、-Infinity 和负值映射为 0，+Infinity 和大于 7 的值映射为 7。这是 App 的计算规则，SDK 不根据 pressure 或速度重算半径。
+缺失 pressure 以 -1 表示，并使用基线 0.4，而不是满宽。鼠标报告恒定值，触摸按平台上报一个与笔不可比的数值，两者都无法当作真实笔压，因此都归为缺失；只有 pen 的真实 pressure 会在 0.4～1.0 之间改变宽度。这样同一 Brush 在鼠标、触摸与笔之间保持相同粗细，不会因为设备不同而让手机上写出的字比桌面上细一截。Brush 的默认 baseWidth 为 0.008 world，配合基线 0.4 使默认档位的屏幕上粗细与旧的满宽因子、0.003 world 组合接近。实际 pressure 必须是有限的 [0, 1] 值，App 在计算半径时拒绝非法值。速度规范化规则为：NaN、-Infinity 和负值映射为 0，+Infinity 和大于 7 的值映射为 7。这是 App 的计算规则，SDK 不根据 pressure 或速度重算半径。
 
 在线半径与后验修正复用同一公式，逐点 pressure 和每笔锁定的 baseWidth 不变。原始采样时间只用于 App 输入处理，不等于 SDK 的 Stroke 时间或 Shader 的 render time。
 

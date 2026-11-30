@@ -122,7 +122,7 @@ vi.mock('n1paper', async (importOriginal) => {
     Brush: class Brush {
       baseWidth: number;
       constructor(options?: { baseWidth?: number }) {
-        this.baseWidth = options?.baseWidth ?? 0.003;
+        this.baseWidth = options?.baseWidth ?? 0.008;
       }
     },
     N1Paper: { version: 'test', create: mocks.create },

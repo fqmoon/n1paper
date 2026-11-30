@@ -251,10 +251,10 @@ test('renders Draw as the initially selected tool and renders Draw Context with 
   expect(contextSlot.querySelector('input[aria-label="Color"]')).toBeNull();
 });
 
-test('uses the default width of 3', () => {
+test('uses the default width slot of 8', () => {
   createToolbar();
   act(() => paper.setBrush(new Brush()));
-  expect(widthValue()).toBe(3);
+  expect(widthValue()).toBe(8);
 });
 
 test('scales width proportionally with pointer drag and preserves fractional increments', () => {

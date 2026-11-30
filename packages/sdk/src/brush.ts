@@ -9,7 +9,7 @@ export interface BrushOptions {
 export class Brush {
     baseWidth: number;
 
-    constructor({ baseWidth = 0.003 }: BrushOptions = {}) {
+    constructor({ baseWidth = 0.008 }: BrushOptions = {}) {
         this.baseWidth = baseWidth;
     }
 }

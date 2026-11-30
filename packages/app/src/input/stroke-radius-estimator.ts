@@ -13,7 +13,10 @@ function strokeRadius(baseWidth: number, point: InputPoint, viewportSpeed: numbe
   if (!Number.isFinite(point.pressure) || (point.pressure !== -1 && (point.pressure < 0 || point.pressure > 1))) {
     throw new TypeError('Stroke pressure must be -1 (missing) or a finite number in [0, 1]');
   }
-  const pressureFactor = point.pressure === -1 ? 1 : 0.4 + 0.6 * point.pressure;
+  // A missing pressure keeps the baseline width instead of the heaviest one: mouse
+  // and touch both report no usable pen pressure, so a phone must not draw thicker
+  // than a desktop for the same Brush. 0.4 is the lightest reported value.
+  const pressureFactor = point.pressure === -1 ? 0.4 : 0.4 + 0.6 * point.pressure;
   const speed = Number.isNaN(viewportSpeed) || viewportSpeed < 0
     ? 0 : Math.min(viewportSpeed, 7);
   return baseWidth * pressureFactor * Math.max(0.3, 1 - speed * 0.1);

@@ -2,3 +2,5 @@
 /dist/
 /src/wasm/
 /node_modules/
+# Vitest browser failure screenshots / attachments
+/.vitest/

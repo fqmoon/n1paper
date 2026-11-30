@@ -161,7 +161,11 @@ export class CanvasInput {
       type: event.type,
       x: offsetX / rect.width,
       y: -offsetY / rect.width,
-      pressure: pointerEvent.pointerType === 'mouse' || pointerEvent.pressure == null ? -1 : pointerEvent.pressure,
+      // Only a pen raises the stroke width. A mouse reports a constant, and a touch
+      // reports a platform-specific value that is not comparable with a pen's, so
+      // both count as missing pressure (baseline width).
+      pressure: pointerEvent.pointerType === 'pen' && pointerEvent.pressure != null
+        ? pointerEvent.pressure : -1,
       timestampUs: Math.round((performance.timeOrigin + event.timeStamp) * 1000),
     };
   }
