@@ -103,7 +103,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 Compile errors come back with a line number and the reason. Applying re-renders the layer.
 
-<img src="docs/assets/stroke-writing.webp" alt="A single pen stroke written across the page, with leaves flying out of the pen tip as it moves" width="900">
+<img src="docs/assets/stroke-writing.webp" alt="The word -1paper written by hand across a grid page, with leaves flying out of the pen tip as it moves" width="900">
 
 ## Your agent can write these
 
@@ -252,7 +252,7 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 | 文件 | 内容 | 尺寸 | 帧 | 备注 |
 | --- | --- | --- | --- | --- |
 | `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640 宽 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
-| `docs/assets/stroke-writing.webp` | 一笔书写，落叶从笔尖飞散 | 960 宽 | 25fps × 4–5s | 单次播放，不循环 |
+| `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧 |
 | `docs/assets/paper.png` | 有真实内容的文稿全景，含左右侧栏 | 1600×1000 | — | 空画布无效 |
 | `docs/assets/guide.png` | 同画面叠 1/2/3 标注 | 同上 | — | 标注需与实际界面一致 |
 | `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 800 宽 | — | 与 §3 架构一节一致 |
@@ -280,20 +280,16 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 
 本机现成的编码器只有 ImageMagick（链接 libwebp 1.3.2，实测能写动画 WebP）。系统没有 ffmpeg；Playwright 自带的那份是最小构建，只有 PNG 与 VP9，没有 WebP 编码器；Python 也没有 Pillow。
 
-```bash
-# logo：84 帧 × 50ms，无限循环
-convert -delay 5 -loop 0 -resize 640x -filter Lanczos -quality 82 \
-  frames/logo/%04d.png docs/assets/logo.webp
+两份动图都已脚本化，命令见 [`tools/readme-assets/README.md`](../../tools/readme-assets/README.md)：
 
-# 书写：单次播放，不进循环
-convert -delay 4 -loop 1 -resize 960x -filter Lanczos -quality 82 \
-  frames/stroke/%04d.png docs/assets/stroke-writing.webp
+```bash
+node tools/readme-assets/capture-logo.mjs && node tools/readme-assets/encode-logo.mjs
+node tools/readme-assets/capture-stroke.mjs && node tools/readme-assets/encode-stroke.mjs
 ```
 
-- `-delay` 以 1/100 秒给，实测按 10ms 取整（5→50ms、3→30ms、7→70ms、1→10ms），所以帧间隔只能是 10ms 的倍数。
-- `-quality` 必须拿真实帧调，纯色测试图看不出差别（60 与 95 体积完全一致）。
-- 需要 1ms 粒度、逐帧不同时长或 `-min_size` 时改用 libwebp 的 `img2webp`（Ubuntu `webp` 包，约 1MB），本机尚未安装。
-- 真彩色编码，GIF 那套调色板量化与抖动参数不再需要。
+合成用 libwebp 的 `img2webp`（Ubuntu `webp` 包）：`-delay` 按毫秒给，质量参数真的生效。当前取值 logo 为主 640 宽、q75、无限循环；书写为主 1600×619、40ms 一帧、q80、只播一次。
+
+ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画忽略 `-quality`——质量 20 与 90 输出字节数完全相同——没有调体积的手段。
 
 ### 录制方式
 
