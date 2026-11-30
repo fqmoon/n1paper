@@ -32,7 +32,7 @@ Logo 的中心线要从 `docs/logo/logo.svg` 变成引擎里的笔画（见 [`do
 - App 不读 `docs/logo/logo.svg`，只在构建期读它：几何烘成提交型数据（`packages/app/src/logo/logo-strokes.ts`），运行期只做 replay。参考文件不会变成运行期依赖。
 - 宽度进包之后，容差与宽度的耦合（细线更容易露多边形）可以在包内保持一致，而不需要每个调用方自己拼一遍；代价是本包不再只关心位置，接口面从"位置 + 容差"变成"位置 + 宽度 + 容差"。
 - `exports` 直接指向 `src/index.ts`，只适合 Vite/vitest 消费；要用 `node` 直接运行需要构建步骤。实现上避开了一处会挡住类型剥离的语法（构造器参数属性），但没有为此加构建。
-- 渲染验证需要 WebGPU，本机目前拿不到可用 device（既有 GPU 测试同样失败）。等有产品数据时再补渲染验证，见 `docs/progress/svg-stroke-sampler.md` 登记的阻断。
+- 产品数据侧的渲染验证尚未执行。几何已经以提交型数据的形式进入 App（见 [`docs/idea/logo-centerline-strokes.md`](../idea/logo-centerline-strokes.md)），但本机一直拿不到可用的 WebGPU device（既有 GPU 测试同样失败），所以「这份几何画出来对不对」目前只有点列层面的测试作证，没有像素级证据。这一条仍然开放。
 
 ## 被否的方案
 
