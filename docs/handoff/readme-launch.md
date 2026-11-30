@@ -11,7 +11,9 @@
 - 去向：发布前删除（见 §7 发布前检查清单，待确认）。
 - 不覆盖：workflow 文件全文、素材录制的操作步骤细节。
 
-已落地：`.github/workflows/ci.yml`（2026-11-30，单提交 `9b0f293`）。它只做构建与校验——装依赖、建 SDK、typecheck、建 App、node-only 测试、上传 `app-dist`——**不包含部署**，部署见 §8。浏览器测试有意排除（runner 无 GPU）。
+已落地：`.github/workflows/ci.yml`（2026-11-30，单提交 `9b0f293`）。它只做构建与校验——装依赖、建 SDK、typecheck、建 App、node-only 测试、子路径校验、上传 `app-dist`——**不包含部署**，部署见 §8。浏览器测试有意排除（runner 无 GPU）。
+
+站点预置已完成（2026-11-30）：`base` 统一为 `/n1paper/`、子路径校验进 CI、`pages.yml` 就位（仅 `workflow_dispatch`）。本地隧道配置移入不入库的 `packages/app/vite.tunnel.config.ts`。
 
 ---
 
@@ -289,12 +291,13 @@ GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–
 - [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
 - [ ] 已知限制三条例齐，0.x 一条与导出绑在一起
 
-### 7.2 站点预置（全部可在私有仓库完成并验证）
+### 7.2 站点预置（已全部完成）
 
-- [ ] `base` 改为 `command === 'build' ? '/n1paper/' : '/'`
-- [ ] 子路径冒烟进 CI：构建后把 `dist` 挂到 `/n1paper/` 下，请求 `index.html`、打包 JS、`.wasm`，非 200 即失败。防的是"CI 绿而站点白屏"
-- [ ] `pages.yml` 预置：只声明 `workflow_dispatch`，**不接 push**。这样它存在于私有仓库也不会红，切换时点一次 Run 即可
-- [ ] **真机验收在本地做，不等 Pages**：`npm run build` 后在 `/n1paper/` 下起静态服务器，在有 GPU 的机器上打开，写、存、刷新重开、导出全跑一遍
+- [x] **地址定案**：`https://fqmoon.github.io/n1paper/`（项目页，不用 CNAME，`paper.fqmoon.cc` 与发布无关）
+- [x] `base` 统一为 `/n1paper/`（dev 同 base），配错时本地即可发现
+- [x] 子路径校验进 CI：`npm run verify:subpath --workspace=n1paper-app`。从 `vite.config.ts` 读 base，把 `dist` 挂在 base 下逐一拉取 `index.html` 引用的 URL，并校验 `.wasm` 的 MIME
+- [x] `pages.yml` 就位，仅 `workflow_dispatch`，私有阶段不会红
+- [ ] **真机验收**（仍需在有关 GPU 的机器上做）：写、存、刷新重开、导出全跑一遍
 - [ ] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 回 README 链接）
 - [ ] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [ ] favicon
@@ -315,7 +318,7 @@ GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–
 
 ## 8. 站点切换（public 之后，约十分钟）
 
-只所以只需要十分钟，是因为验证已经在 §7.2 做完了。
+只所以只需要十分钟，是因为验证已经在 §7.2 做完了，`pages.yml` 也已经在仓库里。
 
 ### 切换步骤
 
@@ -323,16 +326,26 @@ GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–
 | --- | --- | --- |
 | 1 | 仓库转 public | 1 分钟 |
 | 2 | Settings → Pages → Source 选 **GitHub Actions** | 1 分钟 |
-| 3 | Actions → 手动跑一次 `pages.yml` | 2 分钟 |
-| 4 | 打开站点：页面 200、`.wasm` 200、能写字、刷新后文稿还在 | 3 分钟 |
+| 3 | Actions → 手动跑一次 `Deploy site` | 2 分钟 |
+| 4 | 打开 `https://fqmoon.github.io/n1paper/`：页面 200、`.wasm` 200、能写字、刷新后文稿还在 | 3 分钟 |
 | 5 | `pages.yml` 加上 `push` 触发并提交 | 2 分钟 |
 | 6 | 对外宣布 | — |
 
 ### 三个约束
 
 - **免费账号下 Pages 的开关只在公开仓库出现**，所以第 2 步不可能提前。若账号有 GitHub Pro，可把第 1、2 步提到 public 前完成，窗口降为零。
-- **`pages.yml` 必须先于 public 存在**。`workflow_dispatch` 意味着它不会自动跑，因此不会在私有阶段变红，也不会因为 Pages 未开启而失败。
+- **`pages.yml` 已经先于 public 存在**。`workflow_dispatch` 意味着它不会自动跑，因此不会在私有阶段变红，也不会因为 Pages 未开启而失败。
 - **部署权限**：`pages: write`、`id-token: write`、`environment: github-pages`，三者缺一。
+
+### 本地调试通路
+
+隧道的 server 设置移入不入库的 `packages/app/vite.tunnel.config.ts`，入口是 `https://paper.fqmoon.cc/n1paper/`（根路径会重定向到 base）。启动：
+
+```bash
+npm run dev -- --config vite.tunnel.config.ts
+```
+
+systemd 单元 `n1paper-dev.service` 的 `ExecStart` 已带上这个参数。
 
 ### 之后
 
