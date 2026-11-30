@@ -9,7 +9,9 @@
 
 - 状态：方案，未执行。仓库里目前没有改动。
 - 去向：发布前删除（见 §7 发布前检查清单，待确认）。
-- 不覆盖：CI 具体配置、Pages 工作流语法、素材录制的操作步骤细节。
+- 不覆盖：workflow 文件全文、素材录制的操作步骤细节。
+
+已落地：`.github/workflows/ci.yml`（2026-11-30，单提交 `9b0f293`）。它只做构建与校验——装依赖、建 SDK、typecheck、建 App、node-only 测试、上传 `app-dist`——**不包含部署**，部署见 §8。浏览器测试有意排除（runner 无 GPU）。
 
 ---
 
@@ -279,19 +281,55 @@ GIF 每帧 256 色，彩虹渐变必须靠抖动才能不出色带。预计 2–
 - [ ] 三步与真实界面对得上（文稿列表、画笔、图层侧栏、Shader Editor、导出入口）
 - [ ] 英文 `README.md` 与 `README.zh-CN.md` 互链正确
 - [ ] `WHY.md`、`CONTRIBUTING.md`、`docs/guide.md` 就位
-- [ ] Pages 工作流可用：`base: '/n1paper/'`、`.wasm` MIME 正确、emsdk 可构建
+- [ ] **全历史扫凭据**：转 public 等于公开全部 `git log`，删掉的文件仍在历史里。扫出即先改写历史，转完再改来不及
+- [ ] 确定部署分支，并让它与 `dev` 对齐（`master` 曾落后 60+ 提交，直接部署会发出旧版）
 - [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
 - [ ] 已知限制三条例齐，0.x 一条与导出绑在一起
 - [ ] 公开范围确认：`docs/`（ADR、CONTEXT、dev 等）与 `.agents/` 是否随仓库公开
-- [ ] 默认分支确认为 `master`；`packages/app/vite.config.ts` 的未提交改动先落一次提交
 - [ ] Issue 模板就位
 - [ ] 本文档删除
 
-顺序不可颠倒：**素材到位 → README 定稿 → 仓库公开**。先公开再补动图，首发就没有"真实渲染的动画 logo"了。
+顺序不可颠倒：**素材到位 → README 定稿 → 仓库公开 → 站点上线 → 对外宣布**。先公开再补动图，首发就没有"真实渲染的动画 logo"了。
 
 ---
 
-## 8. 方案里已按默认写入的取值
+## 8. 发布之后：GitHub Pages 上线
+
+站点在**仓库转 public 之后**做，不早于转公开。原因只有一条：免费账号的私有仓库开不了 Pages，开关在转 public 那一刻才出现。
+
+三层时间线要分清：转 public（仓库可见）≠ 站点可用 ≠ 对外宣布。中间没有人访问，正是低风险窗口。
+
+| 时刻 | 动作 | 谁能看到 |
+| --- | --- | --- |
+| T1 | 仓库转 public | 理论上任何人，实际没人知道 |
+| T2 | Settings → Pages → Source 选 GitHub Actions，触发部署 | 同上 |
+| T3 | 真机验收（写、存、导出、刷新重开） | 同上 |
+| T4 | 对外宣布 | 才开始有人来 |
+
+### T2 要改的代码
+
+1. **`base`**：`packages/app/vite.config.ts` 改为 `base: command === 'build' ? '/n1paper/' : '/'`。不配则 JS/CSS/wasm 在 `/n1paper/` 下全部 404。dev 不受影响。
+2. **deploy job**：复用 `.github/workflows/ci.yml` 的 build，追加 `upload-pages-artifact`（`packages/app/dist`）与 `deploy-pages`；需要 `pages: write`、`id-token: write` 与 `environment: github-pages`。
+3. **子路径冒烟**：构建后把 dist 挂到 `/n1paper/` 下起静态服务器，请求 `index.html`、打包后的 JS 与 `.wasm`，非 200 即失败。防的是"CI 绿而站点白屏"。
+
+### T3 之前应补的体验项（按优先级）
+
+| 优先 | 项 | 现状 |
+| --- | --- | --- |
+| 1 | WebGPU 不可用时的提示页 | 目前直接把 SDK 的英文异常 `WebGPU not supported by this browser or device` 显示在启动遮罩上，中文界面配一句英文报错，没有浏览器版本建议，也没有回 README 的链接 |
+| 2 | 站点元信息 | `index.html` 只有 `<title>`；缺 `meta description` 与 `og:image`（用静态 PNG，不要 GIF），分享预览为空 |
+| 3 | 版本号可见 | 全仓库不显示 `0.26.0`；`N1Paper.version` / `wasmVersion` 已有，放进状态栏或帮助弹层 |
+| 4 | favicon | 没有，浏览器标签是空白文档图标 |
+| 5 | 帮助入口 | 应用内帮助不做，站点上至少要有一条到 `docs/guide.md` 的路径 |
+
+### 之后
+
+- 每次推部署分支自动发布；`dev` 不入站。
+- 本站点无账号、无同步、无遥测；`IndexedDB` 按 origin 隔离，换地址即等于换一份空存储。
+
+---
+
+## 9. 方案里已按默认写入的取值
 
 以下取自在本次讨论中未获明确回应、按推荐默认写入草案的项。任一项要改，只影响对应小节：
 
