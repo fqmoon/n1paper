@@ -106,7 +106,7 @@ coverage = clamp(0.5 - min_distance / (2 * aa_width), 0, 1)
 
 evaluation bounds 内评估 BVH/SDF，之外使用有限的正距离 `eval_padding`；所有 fragment 在分支汇合之后执行 `fwidth(min_distance)`，随后 visible bounds 外返回 previous image。`fwidth()` 之前不按 fragment 位置退出或 discard，避免在分歧控制流中求导。derivative guard 将 evaluation 外的 fallback 与可见 AA 边缘隔开。
 
-evaluation bounds 同时是查询自身的上界：超出它不求真值，所以带内遍历的剪枝阈值与界外返回的常值就是同一个数。返回值因此是「真实距离」与该上界的较小者——带内与不设上界的查询逐位一致，带外恒为常值。它不改变可见范围，也不改变 Shader API。
+evaluation bounds 同时是查询自身的上界：超出它不求真值，所以带内遍历的剪枝阈值与界外返回的常值就是同一个数。墨迹一侧按同一余量饱和，因此返回值是真实距离夹在这两条边界之间；两条边界的性质、余量取值的依据与配置写法见 [笔画距离查询双侧有界](stroke-distance-query-bounds.md)。本决策不改变可见范围，也不改变 Shader API。
 
 ## 后果与验证边界
 

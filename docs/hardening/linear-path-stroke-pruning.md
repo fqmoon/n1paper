@@ -21,7 +21,15 @@ BVH 加速已索引前缀；索引不可用时的回退路径、关闭 BVH 的�
 ## 待评估事项
 
 - 对 Stroke AABB 未能裁掉的长笔画，评估 segment-level AABB pruning 的收益与开销。
-- 评估是否存在语义安全的完全覆盖后提前退出；不要未经验证地恢复旧的 `min_distance <= -anti_alias` early exit。
+
+## 已落地的查询边界
+
+完全覆盖后的提前退出已实现，契约与依据见 [笔画距离查询双侧有界](../adr/stroke-distance-query-bounds.md)。形式上与旧的 `min_distance <= -anti_alias` 不同：
+
+- 近界由调用方声明，与远界一起构成 `clamp(exact, near, far)`；不用近界的效果传一个不可达的负值，夹取退化为空操作。
+- 退出条件是落进声明的近界，不是 `d < 0`。旧实现在零点退出且没有任何余量，会把 2×2 quad 邻域的距离截断，`fwidth()` 与 AA 宽度跟着变；现在近界的绝对值至少是两个像素（1px AA padding + 1px derivative guard），因为距离场是 1-Lipschitz 的，相邻片元最多差一个像素，所以整个 quad 仍然精确。
+- 契约由 `packages/sdk/src/bvh-render.test.mjs` 的 fragment 探针守住：深处返回正好近界，边缘与浅内部的采样点与关掉近界时逐位相同。
+- 与 `segment_bound_cannot_improve()` 的负方向捷径是两套机制。当前值已经比该段半径还深时旧捷径先生效，新近界更深时才轮到它；两种情况结果都正确，但收益会缩水。所以不要把粗笔画内部的加速归因于这个改动，实际收益只覆盖半径小于近界的笔画。
 
 ## 约束与验收
 

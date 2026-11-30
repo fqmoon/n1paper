@@ -352,6 +352,10 @@ test('near-first 遍历多层 stroke/segment BVH 后仍保持重叠区域像素�
 
 const PROBE_COLUMNS = 16;
 
+// The neutral near bound: unreachable, so the clamp becomes a no-op and the
+// query keeps returning exact interior distances.
+const NO_NEAR_BOUND = -1e30;
+
 function probeSource(columns) {
   return `${DEFAULT_WGSL_SOURCE}
 @group(3) @binding(3) var<storage, read> n1_probe_queries: array<vec4f>;
@@ -361,7 +365,7 @@ function probeSource(columns) {
 fn n1_probe_distance(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let index = u32(position.x) + u32(position.y) * ${columns}u;
   let query = n1_probe_queries[index];
-  n1_probe_results[index] = stroke_distance(query.xy, 0.0, query.z);
+  n1_probe_results[index] = stroke_distance(query.xy, 0.0, query.z, query.w);
   return vec4f(0.0);
 }
 `;
@@ -375,8 +379,8 @@ async function probeDistances(mounted, queries, useBvh) {
   const rows = Math.ceil(queries.length / PROBE_COLUMNS);
   const total = rows * PROBE_COLUMNS;
   const queryData = new Float32Array(total * 4);
-  queries.forEach((query, index) => queryData.set([query[0], query[1], query[2], 0], index * 4));
-  for (let index = queries.length; index < total; index++) queryData.set([queries[0][0], queries[0][1], queries[0][2], 0], index * 4);
+  queries.forEach((query, index) => queryData.set([query[0], query[1], query[2], query[3]], index * 4));
+  for (let index = queries.length; index < total; index++) queryData.set([queries[0][0], queries[0][1], queries[0][2], queries[0][3]], index * 4);
   const queryBuffer = device.createBuffer({ size: queryData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(queryBuffer, 0, queryData);
   const resultBytes = total * 4;
@@ -418,11 +422,12 @@ async function probeDistances(mounted, queries, useBvh) {
   const values = new Float32Array(readback.getMappedRange().slice(0, resultBytes));
   readback.unmap();
   readback.destroy(); resultBuffer.destroy(); queryBuffer.destroy(); target.destroy();
-  const bands = new Float32Array(queries.map((query) => query[2]));
-  return { values, bands };
+  const near = new Float32Array(queries.map((query) => query[2]));
+  const far = new Float32Array(queries.map((query) => query[3]));
+  return { values, near, far };
 }
 
-test('带界距离查询在带内返回真实距离、带外返回 band 哨兵', async () => {
+test('带界距离查询在带内返回真实距离、带外返回 far 哨兵', async () => {
   // Two short strokes in opposite corners plus one point stroke, so the
   // draw-bounds rectangle covers the empty middle: that middle is exactly where
   // an unbounded query descends the tree to produce a distance nobody uses.
@@ -431,26 +436,26 @@ test('带界距离查询在带内返回真实距离、带外返回 band 哨兵',
     { points: [[0.8, -0.2, 0.02], [0.9, -0.2, 0.02]] },
     { points: [[0.55, -0.55, 0.05]] },
   ];
-  const band = 0.05;
+  const far = 0.05;
   const queries = [
-    [0.25, -0.76],  // in band, outside the ink
+    [0.25, -0.76],  // in range, outside the ink
     [0.52, -0.7],   // inside the draw-bounds rectangle, far from every stroke
-    [0.25, -0.72],  // just past the band
+    [0.25, -0.72],  // just past the far bound
     [0.55, -0.05],  // outside the draw bounds entirely
     [0.55, -0.55],  // centre of the point stroke
     [0.25, -0.785], // shallow interior of a two-point stroke
-  ].map(([x, y]) => [x, y, band]);
+  ].map(([x, y]) => [x, y, NO_NEAR_BOUND, far]);
   const mounted = await mountScene(paths);
   try {
     const banded = await probeDistances(mounted, queries, true);
-    const reference = await probeDistances(mounted, queries.map(([x, y]) => [x, y, 1e9]), false);
+    const reference = await probeDistances(mounted, queries.map(([x, y]) => [x, y, NO_NEAR_BOUND, 1e9]), false);
     const exact = reference.values;
     const actual = banded.values;
-    const limit = banded.bands;
+    const limit = banded.far;
     for (const index of queries.keys()) {
       if (exact[index] >= 0) {
-        // Outside the ink the two paths agree bit for bit inside the band, and
-        // the result beyond it is the band itself, never an unseen distance.
+        // Outside the ink the two paths agree bit for bit inside the interval,
+        // and the result beyond it is the bound itself, never an unseen distance.
         expect(actual[index], `query ${index}`).toBe(Math.min(exact[index], limit[index]));
       } else {
         // Inside the ink the bucket is the same value the unbounded query gives.
@@ -458,13 +463,53 @@ test('带界距离查询在带内返回真实距离、带外返回 band 哨兵',
       }
     }
     // The empty middle of the rectangle: the exact answer is several times the
-    // band, and it is the whole reason the bounded query exists.
+    // bound, and it is the whole reason the bounded query exists.
     expect(exact[1]).toBeGreaterThan(limit[1] * 2);
     expect(actual[1]).toBe(limit[1]);
     expect(actual[2]).toBe(limit[2]);
     expect(actual[3]).toBe(limit[3]);
     expect(actual[4]).toBeLessThan(0);
     expect(actual[5]).toBeLessThan(0);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test('近界在墨迹内部饱和，且不影响边缘片元的数值', async () => {
+  // One thick disc so the interior is deep enough to saturate, and probes that
+  // straddle the boundary, inside it, and in the middle.
+  const paths = [{ points: [[0.5, -0.5, 0.2]] }];
+  const far = 0.5;
+  const near = -0.05;
+  const positions = [
+    [0.5, -0.29],  // just outside the edge
+    [0.5, -0.31],  // just inside the edge
+    [0.5, -0.33],  // shallower than the near bound
+    [0.5, -0.4],   // deeper than the near bound
+    [0.5, -0.5],   // centre, deepest
+  ];
+  const mounted = await mountScene(paths);
+  try {
+    const bounded = await probeDistances(mounted, positions.map(([x, y]) => [x, y, near, far]), true);
+    const unbounded = await probeDistances(mounted, positions.map(([x, y]) => [x, y, NO_NEAR_BOUND, far]), true);
+    const exact = unbounded.values;
+    const actual = bounded.values;
+    const limit = bounded.near;
+    // The reference really is deeper than the bound, otherwise the clamp would
+    // be untested.
+    expect(exact[4]).toBeLessThan(near);
+    expect(exact[3]).toBeLessThan(near);
+    // Saturated interior returns the bound itself, not an unseen distance.
+    expect(actual[3]).toBe(limit[3]);
+    expect(actual[4]).toBe(limit[4]);
+    // Shallow interior and the fringe keep the exact value: the bound never
+    // leaks into a fragment whose 2x2 quad touches the visible edge.
+    for (const index of [0, 1, 2]) {
+      expect(actual[index], `query ${index}`).toBe(exact[index]);
+    }
+    expect(exact[0]).toBeGreaterThan(0);
+    expect(exact[1]).toBeLessThan(0);
+    expect(exact[2]).toBeGreaterThan(near);
   } finally {
     mounted.dispose();
   }
