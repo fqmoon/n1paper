@@ -7,8 +7,9 @@ import { useAppRuntime } from './app-runtime';
 import type { PaperCanvasController } from './paper-editor/paper-canvas';
 import { OverlayStackProvider } from './components/overlay/OverlayStack';
 import { BlockingFeedback } from './components/feedback/Feedback';
+import { newLogoPaperOptions, LOGO_PAPER_INK_LAYER_INDICES } from './logo-paper';
 import { newPaperOptions } from './paper-background';
-import { replayLogoStrokes } from './logo';
+import { replayLogoAcrossLayers } from './logo';
 import { WorkspaceLayout } from './sidebar/workspace-layout';
 import { WorkspaceArea } from './paper-workspace/workspace-area';
 import { CurrentPaperEditor } from './paper-editor/current-paper-editor';
@@ -102,9 +103,11 @@ export function App({
     importPaperFile: (bytes: Uint8Array) => paper.importPaperFile(bytes),
     newPaper: () => paper.newPaper(newPaperOptions()),
     newLogoPaper: async () => {
-      await paper.newPaper(newPaperOptions());
+      await paper.newPaper(newLogoPaperOptions());
       // The strokes are ordinary content: editable, erasable, undoable one by one.
-      replayLogoStrokes(paper);
+      // The Logo is drawn on two brushes, so the ghost and rainbow Layers each
+      // hold their own copy and the ink Layer stays empty for the user.
+      replayLogoAcrossLayers(paper, LOGO_PAPER_INK_LAYER_INDICES);
     },
   } : null, [paper]);
 

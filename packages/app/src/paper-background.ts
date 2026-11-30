@@ -12,6 +12,7 @@ export const PAPER_BACKGROUND_SHADER_SOURCE = GRID_PAPER_WGSL_SOURCE;
  * The App-owned fresh-Paper description: a graph paper background Layer, a
  * plain ink Layer, and a topmost pointer-ring Layer. The ink Layer stays active.
  * The SDK owns no paper appearance, so every new Paper describes its own Layers.
+ * Logo Papers describe their own Layers in `logo-paper.ts`.
  */
 export function newPaperOptions(): NewPaperOptions {
   return {

@@ -3,7 +3,7 @@
 
 import { expect, test } from 'vitest';
 
-import { LOGO_STROKES, replayLogoStrokes, type StrokeSample } from './index';
+import { LOGO_STROKES, replayLogoAcrossLayers, replayLogoStrokes, type StrokeSample } from './index';
 
 function recorder() {
     const events: string[] = [];
@@ -53,4 +53,61 @@ test('the replay issues no coordinate conversion of its own', () => {
     // World space and view space coincide on a fresh Paper; a conversion here
     // would move the opening points away from the committed data.
     expect(strokeStarts).toEqual(LOGO_STROKES.map((stroke) => stroke[0]));
+});
+
+test('draws the Logo into every listed Layer and restores the Layer active on entry', () => {
+    const layers = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    let active = layers[0];
+    const order: string[] = [];
+    const strokes: string[] = [];
+    const sink = {
+        layers: {
+            items: layers,
+            get active() {
+                return active;
+            },
+            activate(layer: (typeof layers)[number]) {
+                active = layer;
+                order.push(layer.id);
+            },
+        },
+        beginStroke() {
+            strokes.push(`${active.id}:begin`);
+        },
+        addStrokePoint() {},
+        endStroke() {
+            strokes.push(`${active.id}:end`);
+        },
+    };
+
+    replayLogoAcrossLayers(sink, [1, 2]);
+
+    // One stroke set per Layer, in the given order, then back to the entry Layer.
+    expect(order).toEqual(['b', 'c', 'a']);
+    expect(strokes.filter((event) => event.endsWith(':begin'))).toEqual(
+        ['b', 'c'].flatMap((id) => Array.from({ length: LOGO_STROKES.length }, () => `${id}:begin`)),
+    );
+    expect(sink.layers.active).toBe(layers[0]);
+});
+
+test('restores the entry Layer even when a Layer index is out of range', () => {
+    const layers = [{ id: 'a' }, { id: 'b' }];
+    let active = layers[0];
+    const sink = {
+        layers: {
+            items: layers,
+            get active() {
+                return active;
+            },
+            activate(layer: (typeof layers)[number]) {
+                active = layer;
+            },
+        },
+        beginStroke() {},
+        addStrokePoint() {},
+        endStroke() {},
+    };
+
+    expect(() => replayLogoAcrossLayers(sink, [1, 9])).toThrow(RangeError);
+    expect(active).toBe(layers[0]);
 });

@@ -45,3 +45,37 @@ export function replayStrokes(strokes: readonly (readonly StrokeSample[])[], tar
 export function replayLogoStrokes(target: StrokeSink): void {
     replayStrokes(LOGO_STROKES, target);
 }
+
+/** What drawing across Layers needs from a Paper; tests pass a recorder instead. */
+export interface LayeredStrokeSink<Layer> extends StrokeSink {
+    readonly layers: {
+        readonly items: readonly Layer[];
+        readonly active: Layer;
+        activate(layer: Layer): void;
+    };
+}
+
+/**
+ * Draws the same Logo into each listed Layer, then returns to the Layer that was
+ * active on entry.
+ *
+ * The strokes are committed per Layer, so each one renders them with its own
+ * Shader: the ghost pen adds its shadow, the rainbow paints the band, and both
+ * stay editable, erasable and undoable on their own Layer.
+ */
+export function replayLogoAcrossLayers<Layer>(
+    target: LayeredStrokeSink<Layer>,
+    layerIndices: readonly number[],
+): void {
+    const restore = target.layers.active;
+    try {
+        for (const index of layerIndices) {
+            const layer = target.layers.items[index];
+            if (!layer) throw new RangeError(`Logo Layer index ${index} is out of range`);
+            target.layers.activate(layer);
+            replayLogoStrokes(target);
+        }
+    } finally {
+        target.layers.activate(restore);
+    }
+}
