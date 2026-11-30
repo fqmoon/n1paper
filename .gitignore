@@ -5,6 +5,10 @@
 /dist/
 /build/
 
+# The author's tunnel config for paper.fqmoon.cc: a local file that merges into
+# vite.config.ts, never published and never committed.
+/packages/app/vite.tunnel.config.ts
+
 /TAGS
 /tags
 /tmp

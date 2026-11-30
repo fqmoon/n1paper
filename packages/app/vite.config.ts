@@ -44,6 +44,10 @@ function configureMarkdownCharset(server: Pick<ViteDevServer, 'middlewares'>) {
 }
 
 export default defineConfig({
+  // The published site is a GitHub Pages project page, so every asset URL needs the
+  // repository prefix. Dev uses the same base: the app then takes the same path
+  // locally as it will in production, and a missing prefix shows up here first.
+  base: '/n1paper/',
   plugins: [react(), logoStrokesWatch(), {
     name: 'markdown-charset',
     configureServer: configureMarkdownCharset,

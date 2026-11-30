@@ -18,6 +18,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/verify-dist.mjs",
+    "verify:subpath": "node scripts/verify-subpath.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "generate:logo": "node scripts/generate-logo-strokes.mjs",

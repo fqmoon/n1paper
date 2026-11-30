@@ -62,6 +62,12 @@ jobs:
       - name: Build App
         run: npm run build --workspace=n1paper-app
 
+      # A build can be complete and still ship URLs outside its base, which then
+      # only fails on the deployed site. This serves dist under the declared base
+      # and fetches every URL the document references.
+      - name: Verify the build under its published base
+        run: npm run verify:subpath --workspace=n1paper-app
+
       - name: Node-only tests
         run: npx vitest run --project sdk-node --project app-node --project svg-stroke-node
 
