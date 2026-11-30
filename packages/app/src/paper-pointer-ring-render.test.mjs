@@ -6,9 +6,9 @@ import { N1Paper } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import { CanvasInput } from './input/canvas-input';
 import { newPaperOptions } from './paper-background';
-import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 
-// The HUD composites over the previous Layer. Use opaque, known bases so that
+// The pointer ring composites over the previous Layer. Use opaque, known bases so that
 // untouched pixels identify the lower Layer exactly and ring pixels can be
 // recognised as a translucent blend rather than a replacement.
 const GRAY_BASE = `
@@ -51,7 +51,7 @@ function readBitmap(bitmap) {
 /** Capture the first successful frame caused by the action. */
 function waitForImage(paper, action) {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { cleanup(); reject(new Error('HUD render frame timed out')); }, 5000);
+        const timer = setTimeout(() => { cleanup(); reject(new Error('pointer-ring render frame timed out')); }, 5000);
         const cleanup = () => {
             clearTimeout(timer);
             paper.removeEventListener('frame', frame);
@@ -156,7 +156,7 @@ function expectCssProfile(profile) {
 test.for([[1, 1], [1.5, 1.5], [2, 2], [2, 1.5]])('CSS 圆环的半径、线厚和柔光在 backing 倍率 %j 下保持稳定', async ([scaleX, scaleY]) => {
     const { paper, canvas } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ], 1, scaleX, scaleY);
     let input;
     try {
@@ -169,7 +169,7 @@ test.for([[1, 1], [1.5, 1.5], [2, 2], [2, 1.5]])('CSS 圆环的半径、线厚�
         for (const key of ['radius', 'thickness', 'glow']) {
             expect(Math.abs(horizontal[key] - vertical[key])).toBeLessThanOrEqual(1);
         }
-        // Changing the linked document views must leave all HUD pixels intact.
+        // Changing the linked document views must leave all pointer-ring pixels intact.
         const zoomed = await waitForImage(paper, () => paper.zoomAt(3, 0.5, -0.3));
         expect(zoomed.data).toEqual(hovered.data);
     } finally {
@@ -182,7 +182,7 @@ test.for([[1, 1], [1.5, 1.5], [2, 2], [2, 1.5]])('CSS 圆环的半径、线厚�
 test('静止 Pointer 在 backing resize 和仅 CSS resize 后保持落点、尺寸并清除缓存', async () => {
     const { paper, canvas } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     let input;
     try {
@@ -202,7 +202,7 @@ test('静止 Pointer 在 backing resize 和仅 CSS resize 后保持落点、尺�
         expectPixel(doubled, Math.floor((X + 60) * 2), Y * 2, GRAY);
 
         // Keep backing and stored client pointer fixed. There is no pointermove,
-        // animation or shader change to refresh the cached HUD for this frame.
+        // animation or shader change to refresh the cached pointer ring for this frame.
         const cssOnly = await waitForImage(paper, () => {
             canvas.style.width = `${WIDTH * 1.5}px`;
             canvas.style.height = `${HEIGHT * 1.5}px`;
@@ -226,14 +226,14 @@ test('静止 Pointer 在 backing resize 和仅 CSS resize 后保持落点、尺�
 test('Hover 时绘制发光空心圆环，未覆盖像素保留已知下层画面', async () => {
     const { paper, canvas, initial } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     try {
         expectPixel(initial, X, Y, GRAY);
         expectPixel(initial, X + EXTENT, Y, GRAY);
 
         const hovered = await waitForImage(paper, () => paper.setPointerState(hoverState()));
-        // Outside the effect the HUD returns the previous Layer unchanged.
+        // Outside the effect the pointer ring returns the previous Layer unchanged.
         expectPixel(hovered, 20, 20, GRAY);
         expectPixel(hovered, 220, 140, GRAY);
 
@@ -275,7 +275,7 @@ test('Hover 时绘制发光空心圆环，未覆盖像素保留已知下层画�
 test('圆环在两种已知下层底色上以半透明方式合成，未覆盖区域原样保留', async () => {
     const { paper, canvas } = await createPaper([
         { shaderSource: SPLIT_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     try {
         const hovered = await waitForImage(paper, () => paper.setPointerState(hoverState()));
@@ -302,7 +302,7 @@ test('圆环在两种已知下层底色上以半透明方式合成，未覆盖�
 test('真实 CanvasInput：鼠标与笔 Hover 颜色几何一致，笔侧键与 Hover 共存', async () => {
     const { paper, canvas } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     let input;
     try {
@@ -378,7 +378,7 @@ test.for([1, 1.5, 2])('真实三层默认 Paper 与 CanvasInput：%s 倍 Hover �
 test('Pointer 开关关闭时 Hover 不显示，重新开启与调整半径后恢复', async () => {
     const { paper, canvas, initial } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     try {
         const material = paper.layers.items[1].getBrushMaterial();
@@ -391,7 +391,7 @@ test('Pointer 开关关闭时 Hover 不显示，重新开启与调整半径后�
         const hovered = await waitForImage(paper, () => paper.setPointerState(hoverState()));
         expect(pixelAt(hovered, X + EXTENT, Y)[2]).toBeGreaterThan(180);
 
-        // Hover is retained, only the HUD feature switch changes.
+        // Hover is retained, only the pointer-ring feature switch changes.
         const disabled = await waitForImage(paper, () => material.setParameter('n1_param_pointer', false));
         expect(disabled.data).toEqual(initial.data);
 
@@ -412,7 +412,7 @@ test('Pointer 开关关闭时 Hover 不显示，重新开启与调整半径后�
 test('Pointer 颜色参数同时控制圆环和柔光，并支持透明度', async () => {
     const { paper, canvas, initial } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     try {
         const material = paper.layers.items[1].getBrushMaterial();
@@ -446,7 +446,7 @@ test('Pointer 颜色参数同时控制圆环和柔光，并支持透明度', asy
 test('真实 CanvasInput：Touch 不产生 Hover，Pointer 开关开启也不显示', async () => {
     const { paper, canvas, initial } = await createPaper([
         { shaderSource: GRAY_BASE },
-        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+        { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ]);
     let input;
     try {

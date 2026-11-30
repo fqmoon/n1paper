@@ -11,7 +11,7 @@ import {
   rgbaAt,
 } from '../../sdk/src/test-support/render-harness.mjs';
 import { newPaperOptions, PAPER_BACKGROUND_SHADER_SOURCE } from './paper-background';
-import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 
 const GRAY_STAGE = `
 @fragment
@@ -35,7 +35,7 @@ function writeContinuous(harness, enabled) {
     harness.device.queue.writeBuffer(harness.parameterBuffer, 32, new Uint32Array([Number(enabled)]));
 }
 
-test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD 参数且不补层', async () => {
+test('真实 Paper 新建三层并选中笔刷层，导入保留网格和指针光圈参数且不补层', async () => {
     const canvas = document.createElement('canvas');
     canvas.style.width = '1000px';
     canvas.style.height = '20px';
@@ -47,11 +47,11 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD �
             expect(paper.layers.items).toHaveLength(3);
             expect(paper.layers.active).toBe(paper.layers.items[1]);
             expect(paper.layers.items.map((layer) => layer.getBrushMaterial().getShaderSource()))
-                .toEqual([PAPER_BACKGROUND_SHADER_SOURCE, DEFAULT_WGSL_SOURCE, PAPER_HUD_SHADER_SOURCE]);
-            const hud = paper.layers.items[2].getBrushMaterial();
-            expect(hud.getShaderCompilationDiagnostics()).toEqual([]);
-            expect(hud.isUsingFallbackPipeline()).toBe(false);
-            expect(hud.getParameterValues()).toEqual({
+                .toEqual([PAPER_BACKGROUND_SHADER_SOURCE, DEFAULT_WGSL_SOURCE, PAPER_POINTER_RING_SHADER_SOURCE]);
+            const pointerRing = paper.layers.items[2].getBrushMaterial();
+            expect(pointerRing.getShaderCompilationDiagnostics()).toEqual([]);
+            expect(pointerRing.isUsingFallbackPipeline()).toBe(false);
+            expect(pointerRing.getParameterValues()).toEqual({
                 n1_param_pointer: true,
                 n1_param_pointer_radius: 20,
                 n1_param_pointer_color: '#1AC7FFB3',
@@ -108,10 +108,10 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD �
         material.setParameter('n1_param_subdivisions', 5);
         material.setParameter('n1_param_continuous', true);
         const savedSample = await renderSample();
-        const hud = paper.layers.items[2].getBrushMaterial();
-        hud.setParameter('n1_param_pointer', false);
-        hud.setParameter('n1_param_pointer_radius', 40);
-        hud.setParameter('n1_param_pointer_color', '#FF800080');
+        const pointerRing = paper.layers.items[2].getBrushMaterial();
+        pointerRing.setParameter('n1_param_pointer', false);
+        pointerRing.setParameter('n1_param_pointer_radius', 40);
+        pointerRing.setParameter('n1_param_pointer_color', '#FF800080');
         const saved = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());
         expectFreshLayers();
@@ -120,7 +120,7 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD �
         await paper.importPaperFile(saved);
         expect(paper.layers.items).toHaveLength(3);
         expect(paper.layers.active).toBe(paper.layers.items[1]);
-        expect(paper.layers.items[2].getBrushMaterial().getShaderSource()).toBe(PAPER_HUD_SHADER_SOURCE);
+        expect(paper.layers.items[2].getBrushMaterial().getShaderSource()).toBe(PAPER_POINTER_RING_SHADER_SOURCE);
         expect(paper.layers.items[2].getBrushMaterial().getParameterValues())
             .toEqual({ n1_param_pointer: false, n1_param_pointer_radius: 40, n1_param_pointer_color: '#FF800080' });
         const restoredMaterial = paper.layers.items[0].getBrushMaterial();
@@ -132,7 +132,7 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和 HUD �
         const restored = await renderSample();
         [178, 0, 0, 178].forEach((value, index) => expectNearByte(restored[index], value, 1));
 
-        // Import is authoritative: an existing two-Layer Paper receives no HUD.
+        // Import is authoritative: an existing two-Layer Paper receives no pointer ring.
         await paper.newPaper({ layers: [{ shaderSource: PAPER_BACKGROUND_SHADER_SOURCE }, {}], activeLayerIndex: 1 });
         const oldPaper = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());

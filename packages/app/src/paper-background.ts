@@ -3,22 +3,22 @@
 
 import type { NewPaperOptions } from 'n1paper';
 import GRID_PAPER_WGSL_SOURCE from './shaders/grid-paper.wgsl?raw';
-import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 
 /** The App-owned graph paper shader source installed on fresh Papers. */
 export const PAPER_BACKGROUND_SHADER_SOURCE = GRID_PAPER_WGSL_SOURCE;
 
 /**
  * The App-owned fresh-Paper description: a graph paper background Layer, a
- * plain ink Layer, and a topmost HUD Layer. The ink Layer stays active. The SDK
- * owns no paper appearance, so every new Paper describes its own Layers.
+ * plain ink Layer, and a topmost pointer-ring Layer. The ink Layer stays active.
+ * The SDK owns no paper appearance, so every new Paper describes its own Layers.
  */
 export function newPaperOptions(): NewPaperOptions {
   return {
     layers: [
       { shaderSource: PAPER_BACKGROUND_SHADER_SOURCE },
       {},
-      { shaderSource: PAPER_HUD_SHADER_SOURCE },
+      { shaderSource: PAPER_POINTER_RING_SHADER_SOURCE },
     ],
     activeLayerIndex: 1,
   };

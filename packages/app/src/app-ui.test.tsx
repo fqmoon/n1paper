@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SHADER_EDITOR_OPACITY_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
-import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
 import indexHtml from '../index.html?raw';
 
@@ -861,7 +861,7 @@ test('creates the first runtime Paper from the App description when the Workspac
   expect(options.layers).toHaveLength(3);
   expect(options.layers?.[0]).toEqual({ shaderSource: expect.any(String) });
   expect(options.layers?.[1]).toEqual({});
-  expect(options.layers?.[2]).toEqual({ shaderSource: PAPER_HUD_SHADER_SOURCE });
+  expect(options.layers?.[2]).toEqual({ shaderSource: PAPER_POINTER_RING_SHADER_SOURCE });
   expect(options.activeLayerIndex).toBe(1);
   // The described Layers are what the blank Paper persists.
   expect(mocks.workspace.createPaper).toHaveBeenCalledWith(mocks.paper.exportPaperFile.mock.results[0].value);

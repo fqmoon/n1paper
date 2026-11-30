@@ -3,10 +3,10 @@
 
 import { expect, test } from 'vitest';
 import { scanShaderParameters } from 'n1paper';
-import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 
-test('HUD 默认开启独立 Pointer 开关，声明可调半径、颜色和按需重绘', () => {
-  const scanned = scanShaderParameters(PAPER_HUD_SHADER_SOURCE);
+test('指针光圈默认开启独立 Pointer 开关，声明可调半径、颜色和按需重绘', () => {
+  const scanned = scanShaderParameters(PAPER_POINTER_RING_SHADER_SOURCE);
 
   expect(scanned.diagnostics).toEqual([]);
   expect(scanned.parameters).toMatchObject({

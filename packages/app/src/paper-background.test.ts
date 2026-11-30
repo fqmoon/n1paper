@@ -7,9 +7,9 @@ import {
   newPaperOptions,
   PAPER_BACKGROUND_SHADER_SOURCE,
 } from './paper-background';
-import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
+import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 
-test('新 Paper 描述为网格背景、水性笔和顶层 HUD，并选中笔刷层', () => {
+test('新 Paper 描述为网格背景、水性笔和顶层指针光圈，并选中笔刷层', () => {
   const options = newPaperOptions();
 
   expect(options.layers).toHaveLength(3);
@@ -17,7 +17,7 @@ test('新 Paper 描述为网格背景、水性笔和顶层 HUD，并选中笔刷
     shaderSource: PAPER_BACKGROUND_SHADER_SOURCE,
   });
   expect(options.layers?.[1]).toEqual({});
-  expect(options.layers?.[2]).toEqual({ shaderSource: PAPER_HUD_SHADER_SOURCE });
+  expect(options.layers?.[2]).toEqual({ shaderSource: PAPER_POINTER_RING_SHADER_SOURCE });
   expect(options.activeLayerIndex).toBe(1);
 });
 
@@ -55,11 +55,11 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
   });
 });
 
-test('新建 Paper 的 HUD 层同样不使用本层笔画，普通笔刷源码缺省为使用笔画', () => {
-  const hud = scanShaderParameters(PAPER_HUD_SHADER_SOURCE);
-  expect(hud.diagnostics).toEqual([]);
-  expect(hud.metadata.acceptStrokes).toBe(false);
-  expect(hud.definitions).toHaveLength(3);
+test('新建 Paper 的指针光圈层同样不使用本层笔画，普通笔刷源码缺省为使用笔画', () => {
+  const pointerRing = scanShaderParameters(PAPER_POINTER_RING_SHADER_SOURCE);
+  expect(pointerRing.diagnostics).toEqual([]);
+  expect(pointerRing.metadata.acceptStrokes).toBe(false);
+  expect(pointerRing.definitions).toHaveLength(3);
   // Existing user Shaders without the declaration keep the drawing Layer default.
   expect(scanShaderParameters(DEFAULT_WGSL_SOURCE).metadata.acceptStrokes).toBe(true);
 });
