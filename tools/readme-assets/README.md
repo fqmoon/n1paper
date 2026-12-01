@@ -89,7 +89,7 @@ node tools/readme-assets/make-site-icons.mjs --frame 42
 
 | 项 | 取值 |
 | --- | --- |
-| 底色 | `#f7f8fa`，App 页面的纸色 |
+| 底色 | `favicon.ico` 透明（标签栏深浅两色都得成立）；`og-image.png` 与 `apple-touch-icon.png` 铺 `#f7f8fa` 纸色——iOS 会把透明底填成黑色，抓取器也把透明当白或黑 |
 | 帧 | 第 0 帧（彩虹从左上进入）。换时间点用 `--frame` |
 | 16px | 糊。这是几何决定的：原图笔画在 16px 里只有 1–1.5px 宽，换矢量也一样 |
 | `og:image` 的 URL | 写死在 `packages/app/index.html` 里，是绝对地址；站点换域名时要一起改 |

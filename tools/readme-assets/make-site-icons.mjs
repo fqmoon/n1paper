@@ -4,8 +4,10 @@
 // Builds the site's own images from the Logo animation:
 //
 //   packages/app/public/og-image.png        1200x630, one frame of the clip on paper
-//   packages/app/public/favicon.ico         16 and 32, the same frame downsampled
-//   packages/app/public/apple-touch-icon.png 180x180
+//   packages/app/public/favicon.ico         16 and 32, the same frame downsampled,
+//                                           on transparency
+//   packages/app/public/apple-touch-icon.png 180x180, on paper (iOS fills
+//                                           transparency with black)
 //
 //   node tools/readme-assets/make-site-icons.mjs [--frame 0]
 //
@@ -36,7 +38,7 @@ const frameIndex = (() => {
     return index === -1 ? 0 : Number(args[index + 1]);
 })();
 
-/** The paper the App draws on; the tab icon and the card sit on the same one. */
+/** The paper the App draws on: the card and the touch icon are flattened onto it. */
 const PAPER = '#f7f8fa';
 
 const clip = (await readFile(clipPath)).toString('base64');
@@ -44,9 +46,10 @@ const clip = (await readFile(clipPath)).toString('base64');
 /**
  * Draws the requested frame of the clip into a canvas of the given size and
  * returns a PNG buffer. `fit` scales the ink to that box; `inset` is the share of
- * the box left empty on each side.
+ * the box left empty on each side; `paper` paints a background, and leaving it
+ * out keeps the ink on transparency.
  */
-async function renderInk(page, { width, height, fit, inset }) {
+async function renderInk(page, { width, height, fit, inset, paper = PAPER }) {
     const target = {
         width: Math.round(fit * (1 - inset * 2)),
         height: Math.round(fit * (1 - inset * 2)),
@@ -69,8 +72,10 @@ async function renderInk(page, { width, height, fit, inset }) {
 
             const canvas = new OffscreenCanvas(width, height);
             const context = canvas.getContext('2d');
-            context.fillStyle = paper;
-            context.fillRect(0, 0, width, height);
+            if (paper) {
+                context.fillStyle = paper;
+                context.fillRect(0, 0, width, height);
+            }
             context.imageSmoothingQuality = 'high';
 
             // <img> exposes naturalWidth; a decoded ImageBitmap exposes displayWidth.
@@ -84,7 +89,7 @@ async function renderInk(page, { width, height, fit, inset }) {
             const blob = await canvas.convertToBlob({ type: 'image/png' });
             return [...new Uint8Array(await blob.arrayBuffer())];
         },
-        { clip, frameIndex, width, height, target, paper: PAPER },
+        { clip, frameIndex, width, height, target, paper },
     );
     return Buffer.from(png);
 }
@@ -127,9 +132,11 @@ const card = await renderInk(page, { width: 1200, height: 630, fit: 500, inset: 
 await writeFile(path.join(publicDir, 'og-image.png'), card);
 
 // The tab icon: the same mark, square, with a margin so the ink does not touch
-// the edge of the tab. Downsampled from the 640-wide frame, not redrawn.
-const small = await renderInk(page, { width: 32, height: 32, fit: 32, inset: 0.06 });
-const tiny = await renderInk(page, { width: 16, height: 16, fit: 16, inset: 0.06 });
+// the edge of the tab. Downsampled from the 640-wide frame, not redrawn. It keeps
+// the clip's transparency -- a tab bar can be either colour, and a paper-coloured
+// square would show as a tile in the dark one.
+const small = await renderInk(page, { width: 32, height: 32, fit: 32, inset: 0.06, paper: null });
+const tiny = await renderInk(page, { width: 16, height: 16, fit: 16, inset: 0.06, paper: null });
 await writeFile(path.join(publicDir, 'favicon.ico'), packIco([
     { size: 16, png: tiny },
     { size: 32, png: small },
