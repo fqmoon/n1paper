@@ -3,11 +3,28 @@
 
 import { execFileSync } from 'node:child_process';
 
-import { defineConfig, type ViteDevServer } from 'vite';
+import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+
+import { readAppVersion, stampAppVersion } from './scripts/app-version.mjs';
 
 const LOGO_GENERATOR = new URL('./scripts/generate-logo-strokes.mjs', import.meta.url);
 const LOGO_SOURCE = new URL('../../docs/logo/logo.svg', import.meta.url);
+
+/**
+ * Writes the version into the static boot overlay. The overlay exists to be read
+ * when the bundle did not run at all, so it cannot wait for `N1Paper.version`;
+ * the number has to be in the HTML the server already answered with. Dev gets the
+ * same stamp as the build, which is why this is not a build-only transform.
+ */
+function stampBootVersion(): Plugin {
+  return {
+    name: 'stamp-boot-version',
+    async transformIndexHtml(html) {
+      return stampAppVersion(html, await readAppVersion());
+    },
+  };
+}
 
 /**
  * Regenerates the committed Logo stroke data when the reference document
@@ -48,7 +65,7 @@ export default defineConfig({
   // repository prefix. Dev uses the same base: the app then takes the same path
   // locally as it will in production, and a missing prefix shows up here first.
   base: '/n1paper/',
-  plugins: [react(), logoStrokesWatch(), {
+  plugins: [react(), logoStrokesWatch(), stampBootVersion(), {
     name: 'markdown-charset',
     configureServer: configureMarkdownCharset,
     configurePreviewServer: configureMarkdownCharset,

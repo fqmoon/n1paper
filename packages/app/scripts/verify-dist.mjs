@@ -3,6 +3,8 @@
 
 import { readFile, readdir } from 'node:fs/promises';
 
+import { readAppVersion, VERSION_PLACEHOLDER } from './app-version.mjs';
+
 const dist = new URL('../dist/', import.meta.url);
 const files = await readdir(dist, { recursive: true });
 const wasmFiles = files.filter((file) => file.endsWith('.wasm'));
@@ -32,4 +34,15 @@ if (await readFile(new URL(shaderApiFile, dist), 'utf8') !== shaderApiSource) {
 }
 if (!javascript.includes(shaderApiFile.split('/').at(-1))) {
   throw new Error(`App JavaScript does not reference ${shaderApiFile}`);
+}
+
+// The boot overlay names the version without the bundle, so the stamp is checked
+// here: a missing plugin would otherwise ship as a literal placeholder.
+const html = await readFile(new URL('index.html', dist), 'utf8');
+if (html.includes(VERSION_PLACEHOLDER)) {
+  throw new Error(`App index.html still carries ${VERSION_PLACEHOLDER}; the boot overlay would name no version`);
+}
+const version = await readAppVersion();
+if (!html.includes(`-1paper v${version}`)) {
+  throw new Error(`App index.html does not name version ${version} on the boot overlay`);
 }

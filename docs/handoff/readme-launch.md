@@ -334,7 +334,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 重试 + 回 README + 报告问题）。SDK 把三类失败抛成带 `reason` 的 `WebGPUUnavailableError`，App 的静态 boot 遮罩按类型填文案：非安全上下文 / 浏览器没有 WebGPU / 有 `navigator.gpu` 却没有 adapter。三类都已在构建产物上按故障注入截图确认；顺带修掉一个真问题——`spatial-gpu-object.ts` 在模块顶层读 `GPUBufferUsage`，没有 WebGPU 的浏览器连 bundle 都评估不了，页面永远停在 Loading
 - [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [x] favicon
-- [ ] 版本号可见（`N1Paper.version` / `wasmVersion`）
+- [x] 版本号可见：App 右下角一直是 `N1Paper.version`；启动失败页在构建期把同一个值写进静态 HTML（`scripts/app-version.mjs`），所以 bundle 没跑起来时也看得到。`wasmVersion` 不上页面——它与 SDK 版本不一致时 SDK 直接拒绝启动，能看到界面就说明两者相等
 - [ ] 帮助入口（到 `docs/guide.md`）
 
 ### 7.3 仓库卫生

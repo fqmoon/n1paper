@@ -12,7 +12,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        站点打不开时，失败页底部有一行技术信息，请一并贴进来。
+        站点打不开时，失败页底部有一行技术信息，右下角还有版本号（形如 `-1paper v0.26.0`），请一并贴进来。
         纯使用问题（怎么导出、能不能换笔刷）请改用 Discussions 或 README 里的说明。
 
   - type: textarea

@@ -32,7 +32,11 @@ test('ships a static sibling overlay and keeps the root inert', () => {
 
 test('includes a static module-load failure fallback', () => {
   expect(indexHtml).toContain('window.__n1paperStaticBootError');
-  expect(indexHtml).toContain("onerror=\"window.__n1paperStaticBootError('Failed to load application')\"");
+  // A capture-phase listener, not an `onerror` attribute: the build emits its own
+  // entry tag and drops attributes it did not write.
+  expect(indexHtml).toContain("addEventListener('error'");
+  expect(indexHtml).toContain("target.tagName === 'SCRIPT'");
+  expect(indexHtml).not.toContain('onerror=');
 });
 
 test('updates the loading status until a terminal state is reached', () => {
@@ -117,6 +121,31 @@ test('replaces the loading line with the explanation a missing adapter needs', (
 
   document.querySelector('#boot-failure-retry').click();
   expect(retry).toHaveBeenCalledTimes(1);
+});
+
+test('keeps the version on the overlay before any script has run', () => {
+  const version = document.querySelector('#boot-overlay .boot-version');
+
+  expect(version).not.toBeNull();
+  expect(version?.textContent).toBe('-1paper v%N1PAPER_VERSION%');
+  // Outside the failure page: the module-load fallback has no page to put it in.
+  expect(version?.closest('#boot-failure')).toBeNull();
+});
+
+test('keeps the version visible on a terminal error without the failure page', () => {
+  showBootError('Failed to load application');
+
+  const version = document.querySelector('#boot-overlay .boot-version');
+  expect(version).not.toBeNull();
+  expect(version?.textContent).toBe('-1paper v%N1PAPER_VERSION%');
+});
+
+test('keeps the version visible under the failure page', () => {
+  showBootFailure({ kind: 'no-adapter', detail: 'Failed to get adapter' }, () => {});
+
+  expect(document.querySelector('#boot-overlay .boot-version')?.textContent).toBe(
+    '-1paper v%N1PAPER_VERSION%',
+  );
 });
 
 test('lists browser versions only for a browser that lacks WebGPU', () => {
