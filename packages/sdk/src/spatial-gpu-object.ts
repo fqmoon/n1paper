@@ -4,7 +4,6 @@
 import type { N1PaperRuntimeExports } from './runtime-types.js';
 
 const INVALID_NODE = 0xFFFFFFFF;
-const STORAGE_USAGE = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
 
 /**
  * WebGPU statically validates every storage binding against one element of its
@@ -103,7 +102,14 @@ export class SpatialGpuObject {
 
     private _createStorageBuffer(data: Uint8Array, minSize: number): GPUBuffer {
         const size = Math.max(minSize, (data.byteLength + 3) & ~3);
-        const buffer = this._device.createBuffer({ size, usage: STORAGE_USAGE });
+        // Read the flags here, not in a module constant: this module is evaluated
+        // before the renderer checks for WebGPU, and a browser without WebGPU has
+        // no `GPUBufferUsage` at all. Hoisting the read kills the whole bundle on
+        // import, so startup failures never reach the page that explains them.
+        const buffer = this._device.createBuffer({
+            size,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
         if (data.byteLength > 0) this._device.queue.writeBuffer(buffer, 0, data as GPUAllowSharedBufferSource);
         return buffer;
     }
