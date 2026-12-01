@@ -1116,3 +1116,83 @@ test('a window blur drops the pending conversion with the rest of the interactio
     expect(paper.beginStroke).toHaveBeenCalledOnce();
   });
 });
+
+/** Rebuilds the input with the finger-drawing preference for one scenario. */
+function fingerScenario(enabled: () => boolean) {
+  input.destroy();
+  input = new CanvasInput({
+    canvas,
+    paper,
+    getActiveTool: () => activeTool,
+    getEraserWidth: () => eraserWidth,
+    fingerDrawingEnabled: enabled,
+  });
+}
+
+test('a single finger pans instead of drawing when finger drawing is off', () => {
+  fingerScenario(() => false);
+  canvas.dispatchEvent(event('pointerdown', { buttons: 1, offsetX: 20, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointermove', { buttons: 1, offsetX: 40, offsetY: 30 }));
+  canvas.dispatchEvent(event('pointerup', { buttons: 0, offsetX: 40, offsetY: 30 }));
+
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.addStrokePoint).not.toHaveBeenCalled();
+  expect(paper.endStroke).not.toHaveBeenCalled();
+  expect(paper.pan.mock.calls[0][0]).toBeCloseTo(0.1);
+  expect(paper.pan.mock.calls[0][1]).toBeCloseTo(-0.05);
+  expect(captured.size).toBe(0);
+});
+
+test('a single finger still draws while finger drawing is on', () => {
+  fingerScenario(() => true);
+  canvas.dispatchEvent(event('pointerdown', { buttons: 1 }));
+  canvas.dispatchEvent(event('pointermove', { buttons: 1, offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { buttons: 0, offsetX: 40 }));
+
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.addStrokePoint).toHaveBeenCalledOnce();
+  expect(paper.endStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
+});
+
+test.each(['pen', 'mouse'] as const)('%s keeps drawing when finger drawing is off', (pointerType) => {
+  fingerScenario(() => false);
+  canvas.dispatchEvent(event('pointerdown', { pointerType, buttons: 1 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType, buttons: 1, offsetX: 40 }));
+  canvas.dispatchEvent(event('pointerup', { pointerType, buttons: 0, offsetX: 40 }));
+
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
+});
+
+test('two fingers keep panning and zooming while finger drawing is off', () => {
+  fingerScenario(() => false);
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 1, buttons: 1, offsetX: 20, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointerdown', { pointerId: 2, buttons: 1, offsetX: 60, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerId: 2, buttons: 1, offsetX: 80, offsetY: 20 }));
+
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+  expect(paper.transformView).toHaveBeenCalledOnce();
+
+  canvas.dispatchEvent(event('pointerup', { pointerId: 2, buttons: 0, offsetX: 80, offsetY: 20 }));
+  paper.pan.mockClear();
+  canvas.dispatchEvent(event('pointermove', { pointerId: 1, buttons: 1, offsetX: 40, offsetY: 20 }));
+  expect(paper.pan).toHaveBeenCalled();
+  expect(paper.beginStroke).not.toHaveBeenCalled();
+});
+
+test('reads the finger-drawing preference again for each press', () => {
+  let enabled = true;
+  fingerScenario(() => enabled);
+  canvas.dispatchEvent(event('pointerdown', { buttons: 1 }));
+  canvas.dispatchEvent(event('pointerup', { buttons: 0 }));
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).not.toHaveBeenCalled();
+
+  enabled = false;
+  canvas.dispatchEvent(event('pointerdown', { buttons: 1, offsetX: 20, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointermove', { buttons: 1, offsetX: 40, offsetY: 20 }));
+  canvas.dispatchEvent(event('pointerup', { buttons: 0, offsetX: 40, offsetY: 20 }));
+  expect(paper.beginStroke).toHaveBeenCalledOnce();
+  expect(paper.pan).toHaveBeenCalled();
+});

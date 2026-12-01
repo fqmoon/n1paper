@@ -68,6 +68,7 @@ export class CanvasInput {
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
   private readonly _isHoldToEraseEnabled: () => boolean;
+  private readonly _isFingerDrawingEnabled: () => boolean;
   private readonly _paper: InputPaper & PointerPaper & InputEvents;
   private readonly _primaryCodes: ReadonlySet<string>;
   private readonly _heldPrimaryCodes = new Set<string>();
@@ -97,6 +98,8 @@ export class CanvasInput {
     getSpeedWindowMs,
     getPositionWindowMs,
     holdToEraseEnabled = () => false,
+    /** Whether a finger draws; when off a single finger pans instead. Sampled per press. */
+    fingerDrawingEnabled = () => true,
     onDrawingBlocked,
     windowTarget = window,
     documentTarget = document,
@@ -113,6 +116,8 @@ export class CanvasInput {
     getPositionWindowMs?: () => number;
     /** Whether a held pen tip may turn the current Draw stroke into Erase. */
     holdToEraseEnabled?: () => boolean;
+    /** Whether a finger draws; when off a single finger pans instead. */
+    fingerDrawingEnabled?: () => boolean;
     onDrawingBlocked?: DrawingBlockedListener;
     windowTarget?: Window;
     documentTarget?: Document;
@@ -129,6 +134,7 @@ export class CanvasInput {
     this._paper = paper;
     this._getActiveTool = getActiveTool;
     this._isHoldToEraseEnabled = holdToEraseEnabled;
+    this._isFingerDrawingEnabled = fingerDrawingEnabled;
     this._machine = new InteractionMachine({
       paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked,
       getHoldToEraseTolerance: () => {
@@ -192,6 +198,9 @@ export class CanvasInput {
   _getPoints(): InputPoint[] { return [...this._pointers.values()]; }
 
   _pointerIntent(event: PointerEvent): PointerIntent | null {
+    // A finger keeps the plain pointer path; turning off finger drawing only
+    // moves touch onto the existing single-pointer pan, never the pen or mouse.
+    if (event.pointerType === 'touch' && !this._isFingerDrawingEnabled()) return 'pan';
     if (event.pointerType !== 'mouse') return this._getActiveTool();
     if (event.button === 2) return 'erase';
     if (event.button === 1) return 'pan';

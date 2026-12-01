@@ -26,7 +26,7 @@ function Harness({ paper }: { paper?: N1Paper }) {
       <main className="main">
         <div ref={setTrigger} className="topbar" />
         <div className="canvas-area">
-          <PaperCanvas paper={paper} onCanvasReady={setCanvas} resolutionScale={1.25} activeTool="draw" eraserWidth={3} holdToEraseEnabled={false} positionWindowMs={0} speedWindowMs={0} />
+          <PaperCanvas paper={paper} onCanvasReady={setCanvas} resolutionScale={1.25} activeTool="draw" eraserWidth={3} holdToEraseEnabled={false} fingerDrawingEnabled positionWindowMs={0} speedWindowMs={0} />
           {paper && <LayerDock canvas={canvas} paper={paper} canInteract={() => true} onBeforeLayerMutation={() => {}} onBeforeMaterialMutation={() => {}} />}
         </div>
       </main>

@@ -21,6 +21,7 @@ interface PaperDrawingRegionProps {
   speedWindowMs: number;
   positionWindowMs: number;
   holdToEraseEnabled: boolean;
+  fingerDrawingEnabled: boolean;
   canInteract(): boolean;
   onEditShader(layer: LayerStripLayer): void;
   onOpenTemplateLibrary(layer: LayerStripLayer): void;
@@ -32,7 +33,7 @@ interface PaperDrawingRegionProps {
 /** Owns the drawing surface and the Layer Dock for the current Paper. */
 export const PaperDrawingRegion = memo(function PaperDrawingRegion({
   canvas, onCanvasReady, paper, paperLoadState, deviceLost, inputRef,
-  resolutionScale, speedWindowMs, positionWindowMs, holdToEraseEnabled, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError, onViewLinkedChange, onDrawingBlocked,
+  resolutionScale, speedWindowMs, positionWindowMs, holdToEraseEnabled, fingerDrawingEnabled, canInteract, onEditShader, onOpenTemplateLibrary, onLayerError, onViewLinkedChange, onDrawingBlocked,
 }: PaperDrawingRegionProps) {
   const endActiveStroke = () => inputRef.current?.endActiveStroke();
   return <>
@@ -44,6 +45,7 @@ export const PaperDrawingRegion = memo(function PaperDrawingRegion({
       positionWindowMs={positionWindowMs}
       speedWindowMs={speedWindowMs}
       holdToEraseEnabled={holdToEraseEnabled}
+      fingerDrawingEnabled={fingerDrawingEnabled}
       canInteract={canInteract}
       onDrawingBlocked={onDrawingBlocked}
     />

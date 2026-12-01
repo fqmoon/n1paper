@@ -24,6 +24,8 @@ export interface SettingsDialogProps {
   onPositionSmoothingStrengthChange(value: number): void;
   speedSmoothingStrength: number;
   onSpeedSmoothingStrengthChange(value: number): void;
+  fingerDrawingEnabled: boolean;
+  onFingerDrawingEnabledChange(value: boolean): void;
   holdToEraseEnabled: boolean;
   onHoldToEraseEnabledChange(value: boolean): void;
   devicePixelRatio: number;
@@ -42,7 +44,7 @@ function formatSmoothingStrength(value: number): string {
   return value === 0 ? '0（关闭）' : String(value);
 }
 
-export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const autoResolutionPercent = Number((100 / devicePixelRatio).toFixed(2));
   const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(autoResolutionPercent);
@@ -104,6 +106,19 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
         </section>
         <section className={styles.section} aria-labelledby="settings-input-heading">
           <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
+          <div className={styles.toggleRow}>
+            <div className={styles.toggleLabel}>
+              <label className={styles.label} htmlFor="finger-drawing-enabled">手指书写</label>
+              <HelpPopover container={dialogRef} label="手指书写说明">
+                关闭后，单指触摸画布不再书写，而是平移画布；双指平移与缩放、手写笔和鼠标的操作都不受影响。默认开启。
+              </HelpPopover>
+            </div>
+            <Switch
+              id="finger-drawing-enabled"
+              checked={fingerDrawingEnabled}
+              onChange={(event) => onFingerDrawingEnabledChange(event.currentTarget.checked)}
+            />
+          </div>
           <div className={styles.toggleRow}>
             <div className={styles.toggleLabel}>
               <label className={styles.label} htmlFor="hold-to-erase-enabled">停顿变橡皮擦</label>

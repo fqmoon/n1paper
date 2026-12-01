@@ -73,6 +73,31 @@ export function saveHoldToEraseEnabled(enabled: boolean, storage: AppSettingsSto
   }
 }
 
+export const FINGER_DRAWING_STORAGE_KEY = 'n1paper.app.finger-drawing';
+/** A finger draws like any other pointer until the user turns that off. */
+export const DEFAULT_FINGER_DRAWING_ENABLED = true;
+
+export function loadFingerDrawingEnabled(storage: AppSettingsStorage | null = getDefaultStorage()): boolean {
+  if (!storage) return DEFAULT_FINGER_DRAWING_ENABLED;
+  try {
+    const value = storage.getItem(FINGER_DRAWING_STORAGE_KEY);
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return DEFAULT_FINGER_DRAWING_ENABLED;
+  } catch {
+    return DEFAULT_FINGER_DRAWING_ENABLED;
+  }
+}
+
+export function saveFingerDrawingEnabled(enabled: boolean, storage: AppSettingsStorage | null = getDefaultStorage()): void {
+  if (!storage || typeof enabled !== 'boolean') return;
+  try {
+    storage.setItem(FINGER_DRAWING_STORAGE_KEY, String(enabled));
+  } catch {
+    // A preference storage failure must not break App interaction.
+  }
+}
+
 export type AnimationFrameRateSetting = 'off' | '15' | '30' | '60' | 'display';
 export type RenderResolutionSetting = 'auto' | '10' | '20' | '30' | '40' | '50' | '60' | '70' | '80' | '90' | '100';
 

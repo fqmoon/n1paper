@@ -26,7 +26,11 @@ import {
   saveSpeedSmoothingStrength,
   DEFAULT_HOLD_TO_ERASE_ENABLED,
   HOLD_TO_ERASE_STORAGE_KEY,
+  DEFAULT_FINGER_DRAWING_ENABLED,
+  FINGER_DRAWING_STORAGE_KEY,
+  loadFingerDrawingEnabled,
   loadHoldToEraseEnabled,
+  saveFingerDrawingEnabled,
   saveHoldToEraseEnabled,
   type AppSettingsStorage,
 } from './app-settings';
@@ -241,5 +245,45 @@ describe('hold-to-erase app setting', () => {
     saveHoldToEraseEnabled('false' as unknown as boolean, storage);
     expect(storage.setItem).not.toHaveBeenCalled();
     expect(() => saveHoldToEraseEnabled(true, null)).not.toThrow();
+  });
+});
+
+describe('finger drawing app setting', () => {
+  test('ships enabled when nothing was saved', () => {
+    expect(loadFingerDrawingEnabled(createStorage())).toBe(true);
+    expect(loadFingerDrawingEnabled(null)).toBe(true);
+  });
+
+  test.each([[ 'true', true ], [ 'false', false ]] as const)('reads %s', (value, expected) => {
+    const storage = createStorage(value);
+    expect(loadFingerDrawingEnabled(storage)).toBe(expected);
+    expect(storage.getItem).toHaveBeenCalledWith(FINGER_DRAWING_STORAGE_KEY);
+  });
+
+  test.each([null, '', '1', '0', 'yes', 'TRUE'])('falls back to enabled for invalid value %s', (value) => {
+    expect(loadFingerDrawingEnabled(createStorage(value))).toBe(DEFAULT_FINGER_DRAWING_ENABLED);
+  });
+
+  test('falls back to enabled when storage is unavailable or getItem fails', () => {
+    expect(loadFingerDrawingEnabled({
+      getItem: () => { throw new Error('storage unavailable'); },
+      setItem: () => {},
+    })).toBe(DEFAULT_FINGER_DRAWING_ENABLED);
+  });
+
+  test('round-trips the saved value', () => {
+    const storage = createStorage();
+    saveFingerDrawingEnabled(false, storage);
+    expect(storage.setItem).toHaveBeenLastCalledWith(FINGER_DRAWING_STORAGE_KEY, 'false');
+    expect(loadFingerDrawingEnabled(storage)).toBe(false);
+    saveFingerDrawingEnabled(true, storage);
+    expect(loadFingerDrawingEnabled(storage)).toBe(true);
+  });
+
+  test('ignores a non-boolean write and an unavailable storage', () => {
+    const storage = createStorage('true');
+    saveFingerDrawingEnabled('false' as unknown as boolean, storage);
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(() => saveFingerDrawingEnabled(true, null)).not.toThrow();
   });
 });

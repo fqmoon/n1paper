@@ -15,12 +15,13 @@ interface DrawingSurfaceProps {
   speedWindowMs: number;
   positionWindowMs: number;
   holdToEraseEnabled: boolean;
+  fingerDrawingEnabled: boolean;
   canInteract(): boolean;
   onDrawingBlocked?: DrawingBlockedListener;
 }
 
 /** Keep mounted across Paper transitions so the selected tool survives them. */
-export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, holdToEraseEnabled, canInteract, onDrawingBlocked }, ref) {
+export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfaceProps>(function DrawingSurface({ onCanvasReady, paper, resolutionScale, speedWindowMs, positionWindowMs, holdToEraseEnabled, fingerDrawingEnabled, canInteract, onDrawingBlocked }, ref) {
   const [activeTool, setActiveTool] = useState<ToolType>('draw');
   const [eraserWidth, setEraserWidth] = useState(() => new Brush().baseWidth * 1000);
   // WidthControl reads accepted writes synchronously, before React renders them.
@@ -37,6 +38,7 @@ export const DrawingSurface = forwardRef<PaperCanvasController, DrawingSurfacePr
       activeTool={activeTool}
       eraserWidth={eraserWidth}
       holdToEraseEnabled={holdToEraseEnabled}
+      fingerDrawingEnabled={fingerDrawingEnabled}
       onDrawingBlocked={onDrawingBlocked}
     />
     {paper && <Toolbar
