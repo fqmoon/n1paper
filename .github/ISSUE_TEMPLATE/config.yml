@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+# Blank issues stay enabled: the site has no account system, so an unusual
+# failure often fits neither template, and turning it away costs more than
+# reading a loosely formatted report.
+
+blank_issues_enabled: true
+
+contact_links:
+  - name: README / 使用说明
+    url: https://github.com/fqmoon/n1paper#readme
+    about: 运行要求、数据存放位置与已知限制

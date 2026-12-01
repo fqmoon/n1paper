@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+# The site's boot failure page links here with the failure title prefilled.
+# Keep `what-happened` and `environment` required: without them a site report is
+# usually just "白屏", and the first reply has to ask for both.
+
+name: Bug report
+description: 站点打不开、画不出来、导出或保存出问题时用它
+title: '[bug] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        站点打不开时，失败页底部有一行技术信息，请一并贴进来。
+        纯使用问题（怎么导出、能不能换笔刷）请改用 Discussions 或 README 里的说明。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 预期看到什么，实际看到什么。
+      placeholder: 打开站点后只有白屏，控制台报 Failed to get WebGPU adapter。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 能稳定复现就写步骤；只出现过一次也写清楚当时的操作。
+      placeholder: |
+        1. 打开 https://fqmoon.github.io/n1paper/
+        2. 新建 Paper
+        3. ...
+    validations:
+      required: false
+
+  - type: input
+    id: environment
+    attributes:
+      label: 浏览器与系统
+      description: 浏览器名和版本、操作系统版本；手机请注明机型。
+      placeholder: Chrome 144.0.7559.132 / macOS 26.2
+    validations:
+      required: true
+
+  - type: textarea
+    id: webgpu
+    attributes:
+      label: WebGPU 状态
+      description: '`chrome://gpu` 里 WebGPU 一行的内容，或失败页底部那行技术信息。'
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: console
+    attributes:
+      label: 控制台报错
+      description: 开发者工具 Console 面板里的报错原文。
+      render: text
+    validations:
+      required: false
