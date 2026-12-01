@@ -70,6 +70,30 @@ node tools/readme-assets/encode-stroke.mjs              # 合成 docs/assets/str
 
 **成片是一条横幅，不是整页。** 裁切框由全部笔画的包围盒加上留白算出（左右 60、上下 90 像素），留白是为了给落叶飞出画面的余地。
 
+## 站点图标与 og:image
+
+```bash
+node tools/readme-assets/make-site-icons.mjs          # 默认取动画第 0 帧
+node tools/readme-assets/make-site-icons.mjs --frame 42
+```
+
+一次写三个文件，都在 `packages/app/public/`：`og-image.png`（1200×630）、`favicon.ico`（16+32）、`apple-touch-icon.png`（180×180）。**不需要 GPU，也不需要 webp 工具**：Chromium 自己解码动画 WebP，脚本把那一帧画进 canvas 再按目标尺寸截图。
+
+### 为什么是静帧
+
+- **og:image 只能是静态图。** Slack、微信、Facebook 的抓取器不认 WebP，更不认动画。所以「用 logo 动图做 og image」落地成「取动画的一帧」。
+- **favicon 基本不播动画。** Chrome/Edge 只画第一帧，只有 Firefox 认 SVG 里的 SMIL。16px 下彩虹条纹本来就成噪点。
+- 因此 `favicon.ico` 就是原图下采样，没有重画：16 与 32 各一帧，四周留 6% 余量，免得上沿被标签栏切掉。
+
+### 已知取舍
+
+| 项 | 取值 |
+| --- | --- |
+| 底色 | `#f7f8fa`，App 页面的纸色 |
+| 帧 | 第 0 帧（彩虹从左上进入）。换时间点用 `--frame` |
+| 16px | 糊。这是几何决定的：原图笔画在 16px 里只有 1–1.5px 宽，换矢量也一样 |
+| `og:image` 的 URL | 写死在 `packages/app/index.html` 里，是绝对地址；站点换域名时要一起改 |
+
 ## architecture.png
 
 ```bash

@@ -332,8 +332,8 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] `pages.yml` 就位，仅 `workflow_dispatch`，私有阶段不会红
 - [ ] **真机验收**（仍需在有关 GPU 的机器上做）：写、存、刷新重开、导出全跑一遍
 - [ ] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 回 README 链接）
-- [ ] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
-- [ ] favicon
+- [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
+- [x] favicon
 - [ ] 版本号可见（`N1Paper.version` / `wasmVersion`）
 - [ ] 帮助入口（到 `docs/guide.md`）
 
