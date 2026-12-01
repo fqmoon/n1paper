@@ -7,6 +7,8 @@
 
 公开发布前，README 与配套文档的定稿依据。英文正文草案已写到"复制即可定稿"的程度，其余是规格与清单。
 
+语言决策（2026-12-02 改）：**默认 README 用中文，英文为 `README.en.md`**。原方案是英文默认、中文为 `README.zh-CN.md`，已推翻，理由与边界见 §4。
+
 - 状态：方案，未执行。仓库里目前没有改动。
 - 去向：发布前删除（见 §7 发布前检查清单，待确认）。
 - 不覆盖：workflow 文件全文、素材录制的操作步骤细节。
@@ -29,7 +31,7 @@
 
 读者顺序：**App 使用者 → SDK 开发者 → 技术同行**。README 的物理顺序必须与之一致，架构放最后。
 
-三层里第 3 层最容易漏，因为它要求作者主动说自己的坏话。本方案把四件"坏话"固定下来：需要 WebGPU、0.x 格式可能不兼容、界面只有中文、没有账号与同步。
+三层里第 3 层最容易漏，因为它要求作者主动说自己的坏话。本方案把三件"坏话"固定下来：需要 WebGPU、0.x 格式可能不兼容、没有账号与同步。第四件"界面只有中文"只对英文版读者成立，写进 `README.en.md`，不进默认页。
 
 ---
 
@@ -39,14 +41,14 @@
 | --- | --- | --- |
 | 需要 WebGPU | 打不开的人比想象中多 | 首屏即声明浏览器要求，不作为免责条款藏在末尾 |
 | 只能 clone 才能看到画面 | 对使用者是死路 | GitHub Pages 是产品本体，不是"试用" |
-| 只有中文 | 英文读者第一屏就困惑 | 英文 README 为默认，界面语言状态写在语言行 |
+| 界面与内部文档只有中文 | 英文读者能读懂 README，翻第二页就断——`shader-api.md`、ADR、`CONTEXT.md` 全是中文 | 默认 README 用中文，但首屏三行内给出英文定位与 `README.en.md` 入口；英文版在首屏语言行明写界面与文档只有中文 |
 | 0.x，文稿格式还在变 | 第一个丢笔记的人会来开 issue | 与"请导出"绑成一条，写在已知限制 |
 
 ---
 
-## 3. README 英文正文草案
+## 3. 正文草案（英文，内容基准）
 
-以下整块可直接另存为 `README.md`。图片路径假设素材放在 `docs/assets/`。
+以下整块可直接另存为 `README.en.md`，它不是默认页。保留它作为**内容基准**：每节讲什么、讲多少先定在这里，中文默认版从它改写（见 §4）。图片路径假设素材放在 `docs/assets/`。
 
 ````markdown
 # -1paper
@@ -57,7 +59,7 @@
 
 Shadertoy lets you look at other people's shaders. Here you write the shader that draws your own ink.
 
-[**Open the app**](https://fqmoon.github.io/n1paper/) · [简体中文](README.zh-CN.md) · The app UI is currently Chinese only.
+[**Open the app**](https://fqmoon.github.io/n1paper/) · [简体中文](README.md) · The app UI and all documentation are currently Chinese only.
 
 Needs a WebGPU browser — Chrome or Edge 113+. If the canvas stays blank, see [Known limitations](#known-limitations).
 
@@ -69,7 +71,7 @@ Needs a WebGPU browser — Chrome or Edge 113+. If the canvas stays blank, see [
 2. Pick a pen and write. Scroll to zoom, hold Space or Ctrl and drag to pan.
 3. Open a layer's shader, change it, apply. The layer redraws immediately.
 
-<!-- 校对项：标注必须与实际界面一致——文稿列表位置、工具栏画笔、图层侧栏与 Shader Editor 入口、导出入口。标注是手绘的，图上一律用英文，CTAs 不加编号（三步只给 1/2/3）。 -->
+<!-- 校对项：标注必须与实际界面一致——文稿列表位置、工具栏画笔、图层侧栏与 Shader Editor 入口、导出入口。标注是手绘的，图上一律用中文（默认 README 是中文，见 §6）——本块是英文版的对应说明文字，不是图的标注。CTAs 不加编号（三步只给 1/2/3）。 -->
 
 ## What it is
 
@@ -105,7 +107,7 @@ Compile errors come back with a line number and the reason. Applying re-renders 
 
 ## Your agent can write these
 
-The entire API is one document: [`shader-api.md`](packages/sdk/src/shader-api.md). Hand it to an agent and describe the effect you want.
+The entire API is one document: [`shader-api.md`](packages/sdk/src/shader-api.md), currently written in Chinese. Hand it to an agent and describe the effect you want.
 
 1. Give your agent `shader-api.md`.
 2. Describe the effect — "a glow along the ink that shifts hue with distance from the pen".
@@ -187,24 +189,51 @@ Bugs and questions go to [Issues](https://github.com/fqmoon/n1paper/issues). Iss
 MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 ````
 
-## 4. 中文版：`README.zh-CN.md`
+## 4. 默认正文：`README.md`（中文）
 
-不是逐句翻译，四处必须改写：
+仓库首页显示 `README.md`，它就是产品门面，用中文写。英文在 `README.en.md`。
+
+### 为什么倒过来（2026-12-02 定）
+
+原方案以"英文读者第一屏就困惑"为由让英文当默认。推翻它的理由**不是**"多语言还没做完"——那是临时状态，拿它当理由，i18n 一落地这个决定就自动失效，README 语言被 UI 语言牵着走，翻两次，外链也跟着烂。
+
+真正的理由是**承诺与受众的一致性**：除 README 之外仓库里全是中文——`shader-api.md`、`docs/adr/*`、`docs/CONTEXT.md`、issue 模板、commit message。英文当默认，实际承诺的是"这份文档你能读"，读者点进第二页就断。英文默认换来主要是路过的 star，不是能用的人；在 0.x、无 npm、无 i18n 的当前阶段，这个交换不值。
+
+代价是英文读者的第一屏。缓解不是补一份完整英文文档，而是把首屏三行做到位（见下）。
+
+### 中文正文的四处改写
+
+不是逐句翻译。相对 §3 的英文基准稿：
 
 | 位置 | 改写理由 |
 | --- | --- |
-| 首屏 | 中文读者不需要"Shadertoy 是什么"的铺垫，直接给类比的结论 |
-| 语言行 | 中文版不再声明"界面只有中文"，改为说明"内部文档与界面均为中文，英文 README 供国际读者" |
+| 首屏 | 中文读者不需要"Shadertoy 是什么"的铺垫，直接给类比结论；但顶部三行内**必须留英文**，让读不懂中文的人三秒内知道这是什么、点哪里 |
+| 语言行 | 默认页不声明"界面只有中文"（中文读者不需要被提醒），要说的是反面——内部文档与界面均为中文，英文 README 供国际读者 |
 | 三步 | 措辞更短，中文读者扫读更快 |
 | Known limitations → 已知限制 | 不用逐条重建，但要保留"导出"这一动作 |
 
-两版顶部互链，英文版在前：
+首屏形状：
 
 ```markdown
-[English](README.md) · 简体中文
+# -1paper
+
+[English](README.en.md) · 简体中文
+
+A shadertoy-like handwriting notebook — every layer is an editable WGSL shader.
+[**打开应用**](https://fqmoon.github.io/n1paper/) · Needs WebGPU (Chrome or Edge 113+).
 ```
 
-保持结构一一对应：同一节、同一顺序、同样的图。唯一的例外是素材 alt 文本——中文版写中文，不翻译英文 alt。
+### 互链与对齐
+
+`README.en.md` 顶部：
+
+```markdown
+[简体中文](README.md) · English
+```
+
+保持结构一一对应：同一节、同一顺序、同样的图。唯一的例外是素材 alt 文本——各写各的语言，不互译。
+
+英文版比中文版多一句声明：界面与文档只有中文。它放在首屏语言行（§3 已写入 "The app UI and all documentation are currently Chinese only"），**不**单列进 Known limitations——首屏看得见才有用，藏到文末等于设声明。
 
 ---
 
@@ -249,7 +278,7 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 | --- | --- | --- | --- | --- |
 | `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640 宽 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
 | `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧 |
-| `docs/assets/guide.png` | 有真实内容的文稿全景，叠手绘箭头与标注：文稿列表、工具栏画笔、图层侧栏与 Shader Editor 入口、导出 | 3200×2000 存，README 按 900 显示 | — | 空画布无效；标注需与实际界面一致 |
+| `docs/assets/guide.png` | 有真实内容的文稿全景，叠手绘箭头与标注：文稿列表、工具栏画笔、图层侧栏与 Shader Editor 入口、导出 | 3200×2000 存，README 按 900 显示 | — | 空画布无效；标注需与实际界面一致；标注语言为中文（见下） |
 | `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 1600 宽（README 按 800 显示） | — | 与 §3 架构一节一致 |
 
 四份（2026-12-01 定）：原来的 `paper.png` 与 `guide.png` 合成一张。分开时前者只证明"画布上真有东西"、后者只标出三个控件，两张讲的是同一件事，读者要在一屏里对两次；合成后用一张带手绘箭头与说明的截图同时承担。位置在「三步」一节，`What it is` 只留文字条目——标注过的截图本身已经说明了成品长什么样。
@@ -257,8 +286,10 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 这张图完全不进脚本：截图和标注都是人工的。原因是错位——脚本截到的画面、脚本量到的控件坐标，与实际要指的位置之间只要差一个滚动条、一次侧栏展开状态，箭头就指偏；而人截图时看到的就是图里的那一帧，箭头落点不需要任何换算。
 
 1. 截整页。设备像素比设 2（3200×2000 存，README 按 900 显示），四个标注目标都在画面里：文稿列表在左、画笔在工具栏、图层侧栏与 Shader Editor 入口在右、导出在工作区菜单。
-2. 在截图上加箭头与说明文字，标注用英文——中文版 `README.zh-CN.md` 复用同一张图。
+2. 在截图上加箭头与说明文字，标注用中文——`README.en.md` 复用同一张图，语义靠 ①②③ 编号与英文 alt 承载。（2026-12-02 改：默认 README 已是中文，图与默认页同语言；两套标注要各自手工重做，不值得。）
 3. 原尺寸导出，命名 `docs/assets/guide.png`。
+
+图注语言跟的是**图里指的东西的语言**，不是全文语言：`guide.png` 的标注是文稿列表、画笔、图层、导出，指的就是中文界面上的那四个位置，所以用中文；`architecture.png` 里是 App / SDK / WASM / WebGPU，中文正文里也保留英文，所以继续全英文（它已落地，不重录）。
 
 可选：把这张截图里的文稿导出成 `.n1paper` 一并入库（例如 `tools/readme-assets/guide-paper.n1paper`）。它的作用只在重拍——内容导入后不必重画，但截图本身仍然是人来截。
 
@@ -316,7 +347,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 
 - [ ] 四份素材已进仓库，README 中无一处破图
 - [ ] 三步与真实界面对得上（文稿列表、画笔、图层侧栏、Shader Editor、导出入口）
-- [ ] 英文 `README.md` 与 `README.zh-CN.md` 互链正确
+- [ ] `README.md`（中文，默认）与 `README.en.md` 互链正确，中文页开头三行内有一句英文定位
 - [ ] `WHY.md`、`CONTRIBUTING.md` 就位
 - [ ] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
 - [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
@@ -392,13 +423,15 @@ systemd 单元 `n1paper-dev.service` 的 `ExecStart` 已带上这个参数。
 
 ## 9. 方案里已按默认写入的取值
 
-以下取自在本次讨论中未获明确回应、按推荐默认写入草案的项。任一项要改，只影响对应小节：
+以下为各小节的默认取值：多数在讨论中未获明确回应、按推荐默认写入；标了日期的为已确认项。任一项要改，只影响对应小节：
 
 | 项 | 取值 |
 | --- | --- |
 | 定位副句 | "Shadertoy lets you look at other people's shaders. Here you write the shader that draws your own ink." |
 | agent 一节 | 独立成节，不并入功能表 |
 | Shader 投稿验收 | 四条（位置、声明、可预览不掉帧、不重复不换色） |
-| `shader-api.md` 语言 | 草案未标注；若英文读者承载力不足，在 agent 一节补 "Chinese only for now" |
+| `shader-api.md` 语言 | 已定：英文版在 agent 一节明写 "currently written in Chinese"（§3 已写入） |
+| 默认 README 语言 | 中文（2026-12-02 定），英文为 `README.en.md`；理由见 §4 |
+| `guide.png` 标注语言 | 中文，英文版复用同一张图 |
 | `WHY.md` 语言 | 中英同文件 |
 | 0.x 格式风险 | 明写，且与导出建议合并为一条 |

@@ -128,4 +128,4 @@ node render-svg.mjs /tmp/arch/board.svg ../../docs/assets/architecture.png --wid
 | 字体 | monospace，全图英文 |
 | 重录成本 | 改 JSON → `check` → `submit` → `render-svg.mjs`，四步；同版本重跑得到字节相同的 PNG |
 
-没有浅色/暗色两版：focusboard 只有两套主题，而 README 只引用一张 `<img>`。图上文字全英文，为的是 `README.zh-CN.md` 能复用同一张。
+没有浅色/暗色两版：focusboard 只有两套主题，而 README 只引用一张 `<img>`。图上文字全英文，是因为图里是 App / SDK / WASM / WebGPU 这类在中文正文里也保留英文的技术名词——不是为了对齐某个语言的 README（默认页已改为中文，见 `docs/handoff/readme-launch.md` §4）。只有一份图，两版自然复用。
