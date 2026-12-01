@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { WebGPUUnavailableError } from 'n1paper';
 import indexHtml from '../index.html?raw';
-import { finishBoot, setBootStatus, showBootError } from './boot';
+import { finishBoot, setBootStatus, showBootError, showBootFailure } from './boot';
+import { BOOT_FAILURE_COPY, classifyBootFailure } from './boot-failure';
 
 function installBootMarkup() {
   const parsed = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -73,4 +75,92 @@ test('keeps the root inert and exposes a terminal accessible error', () => {
 
   finishBoot();
   expect(document.querySelector('#boot-overlay')).not.toBeNull();
+});
+
+test('keeps the failure page hidden and links it to the published addresses', () => {
+  const page = document.querySelector('#boot-failure');
+  expect(page?.hasAttribute('hidden')).toBe(true);
+  expect(page?.getAttribute('tabindex')).toBe('-1');
+  expect(document.querySelector('#boot-failure-readme')?.getAttribute('href')).toBe(
+    'https://github.com/fqmoon/n1paper#readme',
+  );
+  expect(document.querySelector('#boot-failure-report')?.getAttribute('href')).toContain(
+    '/issues/new?template=bug_report.yml',
+  );
+});
+
+test('replaces the loading line with the explanation a missing adapter needs', () => {
+  const retry = vi.fn();
+  showBootFailure({ kind: 'no-adapter', detail: 'Failed to get WebGPU adapter' }, retry);
+
+  const overlay = document.querySelector('#boot-overlay');
+  const copy = BOOT_FAILURE_COPY['no-adapter'];
+  expect(overlay?.getAttribute('role')).toBe('alert');
+  expect(overlay?.getAttribute('data-state')).toBe('error');
+  // The page carries its own heading, so the one-line status must not repeat it.
+  expect(document.querySelector('.boot-status')?.hasAttribute('hidden')).toBe(true);
+
+  const page = document.querySelector('#boot-failure');
+  expect(page?.hasAttribute('hidden')).toBe(false);
+  expect(document.activeElement).toBe(page);
+  expect(document.querySelector('#boot-failure-title')?.textContent).toBe(copy.title);
+  expect(document.querySelector('#boot-failure-lead')?.textContent).toBe(copy.lead);
+  expect(document.querySelectorAll('#boot-failure-steps-list li')).toHaveLength(copy.steps.length);
+  // A newer browser does not produce an adapter, so the version list stays away.
+  expect(document.querySelector('#boot-failure-versions')?.hasAttribute('hidden')).toBe(true);
+  expect(document.querySelector('#boot-failure-detail-text')?.textContent).toBe(
+    'Failed to get WebGPU adapter',
+  );
+
+  const report = document.querySelector('#boot-failure-report');
+  expect(report?.getAttribute('href')).toContain(encodeURIComponent(`[site] ${copy.title}`));
+
+  document.querySelector('#boot-failure-retry').click();
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+
+test('lists browser versions only for a browser that lacks WebGPU', () => {
+  showBootFailure({ kind: 'no-navigator-gpu', detail: 'WebGPU not supported by this browser' }, () => {});
+
+  const copy = BOOT_FAILURE_COPY['no-navigator-gpu'];
+  expect(document.querySelector('#boot-failure-versions')?.hasAttribute('hidden')).toBe(false);
+  expect(document.querySelectorAll('#boot-failure-versions-list li')).toHaveLength(
+    copy.versions.length,
+  );
+  expect(document.body.textContent).toContain('Safari 26');
+});
+
+test('keeps the root inert and the first failure after a second report', () => {
+  showBootFailure({ kind: 'no-adapter', detail: 'first' }, () => {});
+  showBootFailure({ kind: 'unknown', detail: 'second' }, () => {});
+
+  expect(document.querySelector('#root')?.hasAttribute('inert')).toBe(true);
+  expect(document.querySelector('#boot-failure-detail-text')?.textContent).toBe('first');
+  expect(document.querySelector('#boot-failure-title')?.textContent).toBe(
+    BOOT_FAILURE_COPY['no-adapter'].title,
+  );
+});
+
+test('explains every failure kind it can be handed', () => {
+  for (const [kind, copy] of Object.entries(BOOT_FAILURE_COPY)) {
+    expect(copy.title, kind).not.toBe('');
+    expect(copy.lead, kind).not.toBe('');
+    expect(copy.steps.length, kind).toBeGreaterThan(0);
+  }
+});
+
+test('classifies the SDK error and keeps other throws as unknown', () => {
+  expect(classifyBootFailure(new WebGPUUnavailableError('no-adapter', 'Failed to get adapter'))).toEqual({
+    kind: 'no-adapter',
+    detail: 'Failed to get adapter',
+  });
+  expect(classifyBootFailure(new WebGPUUnavailableError('insecure-context', 'Needs HTTPS'))).toEqual({
+    kind: 'insecure-context',
+    detail: 'Needs HTTPS',
+  });
+  expect(classifyBootFailure(new Error('wasm failed to instantiate'))).toEqual({
+    kind: 'unknown',
+    detail: 'wasm failed to instantiate',
+  });
+  expect(classifyBootFailure('plain string')).toEqual({ kind: 'unknown', detail: 'plain string' });
 });

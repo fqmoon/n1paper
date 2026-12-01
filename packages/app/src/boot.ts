@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { BOOT_FAILURE_COPY, type BootFailure } from './boot-failure';
+
 const ROOT_ID = 'root';
 const OVERLAY_ID = 'boot-overlay';
 const STATUS_ID = 'boot-status-text';
+const STATUS_LINE_ID = 'boot-status';
+const FAILURE_ID = 'boot-failure';
+const ISSUES_URL = 'https://github.com/fqmoon/n1paper/issues/new?template=bug_report.yml';
 
 let terminalOverlay: HTMLElement | null = null;
 let terminalState: 'finished' | 'error' | null = null;
@@ -19,6 +24,40 @@ function getBootElements() {
   }
 
   return { overlay, root, status };
+}
+
+/**
+ * Fill one titled list, or hide its section when the failure has nothing to say
+ * there. Hiding the section instead of leaving an empty heading keeps the page
+ * honest: an empty "可以试这些" would read as an omission.
+ */
+function fillList(
+  list: HTMLElement | null,
+  section: HTMLElement | null,
+  items: readonly string[] | undefined,
+) {
+  if (!list || !section) return;
+  list.textContent = '';
+  if (!items || items.length === 0) {
+    section.hidden = true;
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  for (const item of items) {
+    const entry = document.createElement('li');
+    entry.textContent = item;
+    fragment.append(entry);
+  }
+  list.append(fragment);
+  section.hidden = false;
+}
+
+/** The single place a failure state is applied to the overlay. */
+function markOverlayFailed(overlay: HTMLElement): void {
+  terminalState = 'error';
+  overlay.dataset.state = 'error';
+  overlay.setAttribute('role', 'alert');
+  overlay.setAttribute('aria-live', 'assertive');
 }
 
 /** Update the static status shown while the application is booting. */
@@ -39,13 +78,61 @@ export function finishBoot(): void {
   overlay?.remove();
 }
 
-/** Keep the boot barrier in place and expose a terminal startup error. */
+/**
+ * Keep the boot barrier in place and expose a terminal startup error as a single
+ * line. Used for failures nobody can classify, and for the module-load fallback
+ * that has no HTML beyond the overlay.
+ */
 export function showBootError(message: string): void {
   const { overlay, status } = getBootElements();
   if (terminalState !== null || !overlay || !status) return;
-  terminalState = 'error';
+  markOverlayFailed(overlay);
   status.textContent = message || 'Failed to start application';
-  overlay.dataset.state = 'error';
-  overlay.setAttribute('role', 'alert');
-  overlay.setAttribute('aria-live', 'assertive');
+}
+
+/**
+ * Keep the boot barrier and replace the loading line with a page that explains
+ * what failed and what the reader can do. The retry action is injectable so the
+ * click can be asserted without navigating the test page away.
+ */
+export function showBootFailure(
+  failure: BootFailure,
+  retry: () => void = () => location.reload(),
+): void {
+  const { overlay, status } = getBootElements();
+  if (terminalState !== null || !overlay) return;
+
+  const copy = BOOT_FAILURE_COPY[failure.kind];
+  const page = document.getElementById(FAILURE_ID);
+  const title = document.getElementById('boot-failure-title');
+  const lead = document.getElementById('boot-failure-lead');
+  const versions = document.getElementById('boot-failure-versions');
+  const versionsList = document.getElementById('boot-failure-versions-list');
+  const steps = document.getElementById('boot-failure-steps');
+  const stepsList = document.getElementById('boot-failure-steps-list');
+  const detail = document.getElementById('boot-failure-detail-text');
+  const retryButton = document.getElementById('boot-failure-retry');
+  const report = document.getElementById('boot-failure-report');
+
+  markOverlayFailed(overlay);
+  // The failure page carries its own heading, so the one-line status would repeat it.
+  document.getElementById(STATUS_LINE_ID)?.setAttribute('hidden', '');
+
+  if (title) title.textContent = copy.title;
+  if (lead) lead.textContent = copy.lead;
+  fillList(versionsList, versions, copy.versions);
+  fillList(stepsList, steps, copy.steps);
+  if (detail) detail.textContent = failure.detail;
+
+  if (report instanceof HTMLAnchorElement) {
+    report.href = `${ISSUES_URL}&title=${encodeURIComponent(`[site] ${copy.title}`)}`;
+  }
+  if (retryButton instanceof HTMLButtonElement) {
+    retryButton.onclick = () => retry();
+  }
+
+  if (page) {
+    page.hidden = false;
+    page.focus({ preventScroll: true });
+  }
 }

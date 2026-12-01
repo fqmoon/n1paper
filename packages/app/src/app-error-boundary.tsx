@@ -5,13 +5,9 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 import { BlockingFeedback } from './components/feedback/Feedback';
 import { showBootError } from './boot';
+import { describeBootError } from './boot-failure';
 
-/** Turn any thrown value into a message the interactive fallback can display. */
-export function describeBootError(caught: unknown): string {
-  if (caught instanceof Error && caught.message) return caught.message;
-  if (typeof caught === 'string' && caught) return caught;
-  return 'Failed to start application';
-}
+export { describeBootError } from './boot-failure';
 
 function bootOverlayIsPresent(): boolean {
   return document.getElementById('boot-overlay') !== null;

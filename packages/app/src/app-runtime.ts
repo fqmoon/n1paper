@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { N1Paper, type PaperEvent, type PaperImportResult } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
-import { finishBoot, setBootStatus, showBootError } from './boot';
+import { finishBoot, setBootStatus, showBootError, showBootFailure } from './boot';
+import { classifyBootFailure } from './boot-failure';
 import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
 import type { PaperCanvasController } from './paper-editor/paper-canvas';
@@ -106,7 +107,10 @@ export function useAppRuntime({
   ) => {
     if (deviceLostRef.current) return;
     deviceLostRef.current = true;
-    showBootError(`WebGPU device lost during startup${event.message ? `: ${event.message}` : ''}`);
+    showBootFailure({
+      kind: 'device-lost',
+      detail: `WebGPU device lost${event.message ? `: ${event.message}` : ''}`,
+    });
     try { inputRef.current?.endActiveStroke(); }
     catch { /* The terminal error must still be shown if input cleanup fails. */ }
     setLoading(false);
@@ -304,7 +308,7 @@ export function useAppRuntime({
         setLoadedPaper({ result: importResult });
         updatePaperLoadState('ready');
       } catch (caught) {
-        if (!disposed) showBootError(describeError(caught));
+        if (!disposed) showBootFailure(classifyBootFailure(caught));
       }
     };
     void initialize();

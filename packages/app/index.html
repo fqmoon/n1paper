@@ -84,6 +84,157 @@
         color: #b4232b;
       }
 
+      /* The boot styles set display on these nodes, so [hidden] needs to win. */
+      #boot-overlay [hidden] {
+        display: none;
+      }
+
+      /* The literal colors below mirror `components/styles/tokens.css`. The
+         overlay is inline CSS on purpose: it has to paint before the bundle's
+         stylesheet exists. Change a token that appears here, change it here too. */
+      #boot-failure {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        box-sizing: border-box;
+        width: min(560px, 100%);
+        max-height: 100%;
+        overflow-y: auto;
+        padding: 26px 28px 22px;
+        border: 1px solid rgb(34 40 51 / 12%);
+        border-radius: 16px;
+        background: #fbfcfd;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+        text-align: left;
+      }
+
+      /* The block receives focus so screen readers start at the heading; it is
+         not interactive, so it must not draw a ring of its own. */
+      #boot-failure:focus,
+      #boot-failure:focus-visible {
+        outline: none;
+      }
+
+      .boot-failure-tag {
+        align-self: flex-start;
+        margin: 0;
+        padding: 2px 8px;
+        border-radius: 4px;
+        background: rgb(198 50 54 / 10%);
+        color: #b4232b;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      #boot-failure h1 {
+        margin: 0;
+        color: #222833;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.4;
+      }
+
+      .boot-failure-lead {
+        margin: 0;
+        /* Denser than the shared secondary token: this paragraph is the page's
+           only explanation, and 62% over the card lands under 4:1. */
+        color: rgb(64 73 88 / 78%);
+        font-size: 14px;
+        line-height: 1.7;
+      }
+
+      .boot-failure-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .boot-failure-label {
+        margin: 0;
+        color: rgb(64 73 88 / 62%);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      .boot-failure-section ul {
+        margin: 0;
+        padding-left: 1.2em;
+        color: rgb(34 40 51 / 92%);
+        font-size: 13px;
+        line-height: 1.7;
+      }
+
+      .boot-failure-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .boot-failure-actions > * {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid rgb(34 40 51 / 12%);
+        border-radius: 10px;
+        background: #ffffff;
+        color: rgb(34 40 51 / 92%);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      #boot-failure-retry {
+        border-color: #6f7fc7;
+        background: #6f7fc7;
+        color: #ffffff;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .boot-failure-actions > a:hover {
+          background: #eef0fa;
+        }
+
+        #boot-failure-retry:hover {
+          border-color: #5f6fb7;
+          background: #5f6fb7;
+        }
+      }
+
+      .boot-failure-actions > *:active {
+        transform: translateY(1px);
+      }
+
+      .boot-failure-actions > *:focus-visible {
+        outline: 2px solid #6f7fc7;
+        outline-offset: 2px;
+      }
+
+      #boot-failure-detail {
+        margin: 0;
+        color: rgb(64 73 88 / 78%);
+        font-size: 12px;
+        line-height: 1.6;
+        word-break: break-word;
+      }
+
+      #boot-failure-detail code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      @media (max-width: 480px) {
+        #boot-failure {
+          padding: 20px 18px 18px;
+        }
+      }
+
       @keyframes boot-activity-dots {
         0%, 24% { content: "."; }
         25%, 49% { content: ".."; }
@@ -102,9 +253,35 @@
     <div id="boot-overlay" role="status" aria-live="polite">
       <div class="boot-brand">-1paper</div>
 
-      <div class="boot-status">
+      <div class="boot-status" id="boot-status">
         <span id="boot-status-text">Loading application</span>
         <span class="boot-activity-dots" aria-hidden="true"></span>
+      </div>
+
+      <!-- Startup failures with a known cause. boot.ts fills this in and reveals
+           it; until then it is hidden, so the loading line stays the whole page. -->
+      <div id="boot-failure" tabindex="-1" hidden>
+        <p class="boot-failure-tag">启动失败</p>
+        <h1 id="boot-failure-title"></h1>
+        <p id="boot-failure-lead" class="boot-failure-lead"></p>
+
+        <div id="boot-failure-versions" class="boot-failure-section" hidden>
+          <p class="boot-failure-label">有 WebGPU 的浏览器</p>
+          <ul id="boot-failure-versions-list"></ul>
+        </div>
+
+        <div id="boot-failure-steps" class="boot-failure-section" hidden>
+          <p class="boot-failure-label">可以试这些</p>
+          <ul id="boot-failure-steps-list"></ul>
+        </div>
+
+        <div class="boot-failure-actions">
+          <button id="boot-failure-retry" type="button">重试</button>
+          <a id="boot-failure-readme" href="https://github.com/fqmoon/n1paper#readme">看 README</a>
+          <a id="boot-failure-report" href="https://github.com/fqmoon/n1paper/issues/new?template=bug_report.yml">报告问题</a>
+        </div>
+
+        <p id="boot-failure-detail"><code id="boot-failure-detail-text"></code></p>
       </div>
     </div>
     <script>
