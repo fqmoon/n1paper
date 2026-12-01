@@ -1,0 +1,28 @@
+{
+  "tier": "medium",
+  "theme": "light",
+  "elements": [
+    { "id": "title", "type": "rect", "x": 1, "y": 0, "w": 26, "h": 2, "text": "How -1paper is built", "textScale": 2, "border": "none" },
+
+    { "id": "browser", "type": "rect", "x": 1, "y": 3, "w": 34, "h": 15, "text": "in the browser", "border": "dashed" },
+
+    { "id": "app", "type": "rect", "x": 3, "y": 5, "w": 30, "h": 2, "text": "App  n1paper-app\nReact UI, input, tools, files, autosave" },
+    { "id": "sdk", "type": "rect", "x": 3, "y": 8, "w": 30, "h": 2, "text": "SDK  n1paper\nlayers, render scheduling, commands, file bytes" },
+
+    { "id": "wasm", "type": "rect", "x": 3, "y": 11, "w": 14, "h": 2, "text": "WASM core (C)\nstrokes, spatial index" },
+    { "id": "gpu", "type": "rect", "x": 19, "y": 11, "w": 14, "h": 2, "text": "WebGPU renderer\none shader pass per layer" },
+
+    { "id": "p1", "type": "rect", "x": 17, "y": 14, "w": 4, "h": 1, "text": "layer 1" },
+    { "id": "p2", "type": "rect", "x": 23, "y": 14, "w": 4, "h": 1, "text": "layer 2" },
+    { "id": "p3", "type": "rect", "x": 29, "y": 14, "w": 4, "h": 1, "text": "canvas" },
+
+    { "id": "buf", "type": "rect", "x": 17, "y": 16, "w": 17, "h": 1, "border": "none", "text": "buffers can persist across frames" },
+
+    { "id": "e1", "type": "line", "a": "app", "b": "sdk", "arrow": "b" },
+    { "id": "e2", "type": "line", "a": "sdk", "b": "wasm", "arrow": "b" },
+    { "id": "e3", "type": "line", "a": "sdk", "b": "gpu", "arrow": "b" },
+    { "id": "e4", "type": "line", "a": "gpu", "b": "p1", "arrow": "b" },
+    { "id": "e5", "type": "line", "a": "p1", "b": "p2", "arrow": "b" },
+    { "id": "e6", "type": "line", "a": "p2", "b": "p3", "arrow": "b" }
+  ]
+}

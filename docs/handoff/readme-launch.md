@@ -255,7 +255,9 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 | `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧 |
 | `docs/assets/paper.png` | 有真实内容的文稿全景，含左右侧栏 | 1600×1000 | — | 空画布无效 |
 | `docs/assets/guide.png` | 同画面叠 1/2/3 标注 | 同上 | — | 标注需与实际界面一致 |
-| `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 800 宽 | — | 与 §3 架构一节一致 |
+| `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 1600 宽（README 按 800 显示） | — | 与 §3 架构一节一致 |
+
+已落地（2026-12-01）：`architecture.png`，1600×888。它不依赖 GPU，用 focusboard（0.2.4，亮色主题）写板、栅格化成 2 倍 PNG，命令与取舍见 [`tools/readme-assets/README.md`](../../tools/readme-assets/README.md)；源文件是 `tools/readme-assets/architecture.board.json`，重录命令是确定的，同版本重跑得到字节相同的 PNG。尺寸从 800 改为 1600 存、800 显示，是为了小字在 Retina 上不虚——版面上字高约 35 像素，按 800 显示时约 17 像素。
 
 格式（2026-12-01 定）：两张动图用动画 WebP，三张静态留 PNG。静态三张不换的理由是 UI 截图里的小字用有损编码会发虚，而无损 WebP 相对 PNG 只省三成，不值得为它多一种格式；`og:image` 本来也必须是静态 PNG。
 

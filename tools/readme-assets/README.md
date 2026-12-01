@@ -69,3 +69,39 @@ node tools/readme-assets/encode-stroke.mjs              # 合成 docs/assets/str
 **笔画用重影笔，并且带手抖。** 墨迹层装的是重影笔（墨色本体加一块沿固定方向错开的红色投影），与 logo 那份是同一支笔。轨迹在平滑之后、等距重采样之前，沿自身法向叠三层谐波作为手抖，再叠一个极小的基线漂移——白噪声会让边缘发糊，谐波才像手。相位由固定种子的伪随机数给出，所以同一版本重录得到同样的抖动。
 
 **成片是一条横幅，不是整页。** 裁切框由全部笔画的包围盒加上留白算出（左右 60、上下 90 像素），留白是为了给落叶飞出画面的余地。
+
+## architecture.png
+
+```bash
+FB=~/.agents/skills/focusboard/focusboard.mjs                 # focusboard 0.2.4
+node $FB check architecture.board.json --text                 # 先自查
+node $FB submit architecture.board.json --out /tmp/arch        # 出 board.svg
+node render-svg.mjs /tmp/arch/board.svg ../../docs/assets/architecture.png --width 1600
+```
+
+`architecture.board.json` 是唯一源，改图改这个文件而不是改 PNG。`check` 先跑：它查越界、框重叠、线穿框、文字溢出、文字过密与整页无嵌套，`submit` 有 error 时一个字节都不写。`render-svg.mjs` 只做栅格化，不认识这张图——任何 focusboard 板都能用，`--pad` 是板子的格单位（100 单位 = 一格），底色从 SVG 自带的页底读，所以换主题不用改脚本。
+
+### 为什么这样做
+
+**不用 mermaid。** GitHub 虽然原生渲染 mermaid 代码块，但那样就没有 `architecture.png` 这个文件了，与素材规格冲突；mermaid-cli 还要另装 puppeteer 并联网拉浏览器。
+
+**亮色，不写 `theme`。** focusboard 0.2.4 的默认主题就是亮色「纸」（`#f7f3e9`），与本项目其它素材、以及 App 的画布底一致。0.2.3 只有暗色，图是一块深色卡片；升级后这个问题消失了。
+
+**外层那个虚线框是分组，不是装饰。** 0.2.4 会把「一页全是同级框」报成 `flat_board`（info 级）。这条报得对：App、SDK、两个内核与图层链都在浏览器里跑，本来就该有一个容器把它们圈起来。容器同时替掉了原稿页尾那句「runs entirely in the browser」。
+
+**文字大小由列数决定，所以选 `medium` 档。** 一个字高固定 0.78 格，板子越宽字相对越细。这张板 36 列宽，1600 像素的 PNG 里字高约 35 像素，README 按 800 宽显示时约 17 像素。用 `large`（48 列）试过，同样宽度下字只有 13 像素。
+
+**单行框一律 `h=1`。** focusboard 的文字在框内顶对齐：`h=1` 装一行刚好居中，`h=2` 装一行会在下面空出一整行；两行字的框用 `h=2` 则刚好装满。
+
+**注释不是框。** `buffers can persist across frames` 是 `border: "none"` 的 rect——focusboard 里无边框 rect 就是写句子用的，不参与「文字过密」检查，也不会被当成可连线的节点。
+
+### 规格与已知取舍
+
+| 项 | 取值 |
+| --- | --- |
+| 尺寸 | 1600×888（README 按 800 宽显示，即 2 倍图） |
+| 底色 | `#f7f3e9`，focusboard 亮色主题，不透明 |
+| 字体 | monospace，全图英文 |
+| 重录成本 | 改 JSON → `check` → `submit` → `render-svg.mjs`，四步；同版本重跑得到字节相同的 PNG |
+
+没有浅色/暗色两版：focusboard 只有两套主题，而 README 只引用一张 `<img>`。图上文字全英文，为的是 `README.zh-CN.md` 能复用同一张。
