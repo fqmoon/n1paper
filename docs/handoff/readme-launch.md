@@ -229,15 +229,13 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 4. Shader 投稿的四条件（同 README 的 Contributing 一节，此处展开验收方式）。
 5. 测试与浏览器环境指向 `docs/dev/browser-test-environment.md`。
 
-### `docs/guide.md`
+### 不做 `docs/guide.md`（2026-12-01 定）
 
-应用内不做帮助，所以这是唯一的上手入口，与 README 同级：
+这是个路人开源项目，**图就是文档**：`docs/assets/guide.png` 的四步标注承担上手说明，不再另写操作手册；Shader 的细节本来就在 `docs/sdk` 的 `shader-api.md` 里。
 
-1. 第一次打开：新文稿、Logo 五层、活动层。
-2. 工具与画笔：宽度、压力、橡皮、撤销。
-3. 图层：增删、顺序、显隐、不透明度、视图联动。
-4. Shader：编辑器、应用、参数面板、模板库。
-5. 文稿：自动保存、多文稿、导入导出 `.n1paper`、数据在哪、备份建议。
+只留下两处必须用文字的，因为图装不下且与损失相关：存储绑在地址上（换地址 = 空存储）、0.x 可能打不开旧稿所以先导出。这两句进 README 正文，站点不重复。
+
+推论：站内不加「使用说明」入口——用户是从 README 那张图点进来的，图已经画完了；README 与站点共用同一张图。
 
 ---
 
@@ -319,7 +317,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [ ] 四份素材已进仓库，README 中无一处破图
 - [ ] 三步与真实界面对得上（文稿列表、画笔、图层侧栏、Shader Editor、导出入口）
 - [ ] 英文 `README.md` 与 `README.zh-CN.md` 互链正确
-- [ ] `WHY.md`、`CONTRIBUTING.md`、`docs/guide.md` 就位
+- [ ] `WHY.md`、`CONTRIBUTING.md` 就位
 - [ ] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
 - [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
 - [ ] 已知限制三条例齐，0.x 一条与导出绑在一起
@@ -335,7 +333,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [x] favicon
 - [x] 版本号可见：App 右下角一直是 `N1Paper.version`；启动失败页在构建期把同一个值写进静态 HTML（`scripts/app-version.mjs`），所以 bundle 没跑起来时也看得到。`wasmVersion` 不上页面——它与 SDK 版本不一致时 SDK 直接拒绝启动，能看到界面就说明两者相等
-- [ ] 帮助入口（到 `docs/guide.md`）
+- [x] 帮助信息（2026-12-01 定：图即文档，不写 `docs/guide.md`、不做站内入口）
 
 ### 7.3 仓库卫生
 
