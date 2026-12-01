@@ -8,6 +8,7 @@ import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-st
 import { QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
 import { DEFAULT_POINTER_STATE } from './pointer-state.js';
 import type { N1PointerState } from './pointer-state.js';
+import { WebGPUUnavailableError } from './webgpu-unavailable-error.js';
 
 /**
  * Color format of Layer output textures and the base texture. Non-WebKit canvases use
@@ -219,19 +220,27 @@ export class WebGPURenderer {
         let acquiredDevice: GPUDevice | null = null;
         let acquiredContext: GPUCanvasContext | null = null;
         try {
+            // 安全上下文先判：不安全时浏览器会把 navigator.gpu 整个藏起来，单看它无法
+            // 区分「浏览器不支持」与「地址不是 HTTPS」。
+            if (!window.isSecureContext) {
+                throw new WebGPUUnavailableError(
+                    'insecure-context',
+                    'WebGPU requires a secure context (HTTPS/localhost)',
+                );
+            }
             // 检查WebGPU支持
             const gpu = navigator.gpu;
             if (!gpu) {
-                if (!window.isSecureContext) {
-                    throw new Error('WebGPU requires a secure context (HTTPS/localhost)');
-                }
-                throw new Error('WebGPU not supported by this browser or device');
+                throw new WebGPUUnavailableError(
+                    'no-navigator-gpu',
+                    'WebGPU not supported by this browser or device',
+                );
             }
 
             // 请求适配器
             const adapter = await gpu.requestAdapter();
             if (!adapter) {
-                throw new Error('Failed to get WebGPU adapter');
+                throw new WebGPUUnavailableError('no-adapter', 'Failed to get WebGPU adapter');
             }
 
             // 持久缓冲需要额外的 fragment storage buffer 槽位；在加载任何文档之前总是请求

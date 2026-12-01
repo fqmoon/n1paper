@@ -21,6 +21,8 @@ export type {
   ShaderParameterRecoveryWarning,
   PaperShaderParameterWarning,
 } from './shader-parameter-recovery.js';
+export { WebGPUUnavailableError } from './webgpu-unavailable-error.js';
+export type { WebGPUUnavailableReason } from './webgpu-unavailable-error.js';
 export { PaperLayer } from './paper-layer.js';
 export { PaperLayers } from './paper-layers.js';
 export { PaperAnimation } from './paper-animation.js';
