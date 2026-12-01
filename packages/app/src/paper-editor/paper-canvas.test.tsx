@@ -67,7 +67,7 @@ test('resizes the render target on layout and scale changes without changing the
   document.body.append(container);
   root = createRoot(container);
   const render = (resolutionScale: number) => (
-    <PaperCanvas paper={paper} resolutionScale={resolutionScale} onCanvasReady={() => {}} activeTool="draw" eraserWidth={3} />
+    <PaperCanvas paper={paper} resolutionScale={resolutionScale} onCanvasReady={() => {}} activeTool="draw" eraserWidth={3} holdToEraseEnabled={false} />
   );
 
   act(() => root!.render(render(1)));
@@ -102,7 +102,7 @@ test('fits the canvas to its real 360px parent layout', async () => {
     await page.viewport(360, 640);
     act(() => root!.render(
       <div className="canvas-area">
-        <PaperCanvas paper={paper} resolutionScale={1.25} onCanvasReady={() => {}} activeTool="draw" eraserWidth={3} />
+        <PaperCanvas paper={paper} resolutionScale={1.25} onCanvasReady={() => {}} activeTool="draw" eraserWidth={3} holdToEraseEnabled={false} />
       </div>,
     ));
 
@@ -146,6 +146,7 @@ test('reads the latest tool without rebuilding input, and preserves it across in
       onCanvasReady={() => {}}
       activeTool={activeTool}
       eraserWidth={eraserWidth}
+      holdToEraseEnabled={false}
       speedWindowMs={speedWindowMs}
       positionWindowMs={positionWindowMs}
     />

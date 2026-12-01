@@ -37,6 +37,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
           onPositionSmoothingStrengthChange={onPositionChange}
           speedSmoothingStrength={20}
           onSpeedSmoothingStrengthChange={onStrengthChange}
+          holdToEraseEnabled
+          onHoldToEraseEnabledChange={vi.fn()}
           devicePixelRatio={2}
           onOpenChange={vi.fn()}
         />
@@ -51,7 +53,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
     const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
-    expect(controls).toHaveLength(7);
+    // The close button, three help chips, and four slider controls.
+    expect(controls).toHaveLength(8);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
@@ -181,7 +184,7 @@ test.each([
         open value="30" onValueChange={vi.fn()}
         renderResolution={resolution} onRenderResolutionChange={(next) => { onResolutionChange(next); render(next); }}
         positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
-        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()} holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
         devicePixelRatio={dpr} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>,
@@ -228,7 +231,7 @@ test('输入能力：帮助入口触摸开关浮层后清除临时底色', async
         open value="30" onValueChange={vi.fn()}
         renderResolution="auto" onRenderResolutionChange={vi.fn()}
         positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
-        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()} holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
         devicePixelRatio={2} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>));
@@ -241,6 +244,58 @@ test('输入能力：帮助入口触摸开关浮层后清除临时底色', async
     await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('false'));
     await settleFeedback(help);
     if (!hasMouseHover()) expect(feedbackColors(help)).toEqual(before);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新值', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onHoldToEraseChange = vi.fn();
+  const render = (enabled: boolean) => act(() => root.render(<OverlayStackProvider>
+    <SettingsDialog
+      open value="30" onValueChange={vi.fn()}
+      renderResolution="auto" onRenderResolutionChange={vi.fn()}
+      positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+      speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+      holdToEraseEnabled={enabled} onHoldToEraseEnabledChange={onHoldToEraseChange}
+      devicePixelRatio={2} onOpenChange={vi.fn()}
+    />
+  </OverlayStackProvider>));
+
+  try {
+    await page.viewport(360, 800);
+    render(true);
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const control = dialog.querySelector<HTMLInputElement>('#hold-to-erase-enabled')!;
+    expect(control.type).toBe('checkbox');
+    expect(control.getAttribute('role')).toBe('switch');
+    expect(control.checked).toBe(true);
+    await expect.element(control).toHaveAccessibleName('停顿变橡皮擦');
+    const inputSection = dialog.querySelector('#settings-input-heading')!.parentElement!;
+    expect(inputSection.contains(control)).toBe(true);
+    const bounds = dialog.getBoundingClientRect();
+    const rect = control.getBoundingClientRect();
+    expect(rect.left).toBeGreaterThanOrEqual(bounds.left);
+    expect(rect.right).toBeLessThanOrEqual(bounds.right);
+    expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+
+    await tap(control);
+    expect(onHoldToEraseChange).toHaveBeenLastCalledWith(false);
+
+    render(false);
+    expect(control.checked).toBe(false);
+    await tap(control);
+    expect(onHoldToEraseChange).toHaveBeenLastCalledWith(true);
+
+    const help = dialog.querySelector<HTMLButtonElement>('button[aria-label="停顿变橡皮擦说明"]')!;
+    await tap(help);
+    await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
+    const popup = dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="停顿变橡皮擦说明"]')!;
+    expect(popup.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right + 1);
   } finally {
     act(() => root.unmount());
     container.remove();

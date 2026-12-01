@@ -11,7 +11,7 @@
 |------|------|------|
 | 文稿管理 | 工作区（Workspace）, 工作区布局区域（Workspace Layout Area）, 文稿管理区域（Paper Management Area）, 文稿身份（Paper ID）, 文稿元数据（Paper Metadata）, 文稿正文（Paper Data）, 当前文稿（Current Paper） | 工作区与文稿持久化身份 |
 | 文稿创建 | 空白文稿（Blank Paper）, Logo 文稿（Logo Paper）, 新文稿层描述（Fresh Paper Layer Description）, 空工作区（Empty Workspace） | 新文稿的种类、层组成与建纸判据 |
-| 输入处理 | 绘制交互（Drawing）, 原始输入样本（Raw Input Sample）, 派生几何（Derived Geometry）, 视口相对速度（Viewport Speed）, 位置平滑（Position Smoothing）, 粗细平滑（Thickness Smoothing）, 半径后验回填（Radius Hindsight Backfill）, 平滑强度（Smoothing Strength）, 橡皮宽度（Eraser Width）, 指针捕获（Pointer Capture） | 宿主输入、平滑与手势状态 |
+| 输入处理 | 绘制交互（Drawing）, 原始输入样本（Raw Input Sample）, 派生几何（Derived Geometry）, 视口相对速度（Viewport Speed）, 位置平滑（Position Smoothing）, 粗细平滑（Thickness Smoothing）, 半径后验回填（Radius Hindsight Backfill）, 平滑强度（Smoothing Strength）, 橡皮宽度（Eraser Width）, 停顿擦除（Hold to Erase）, 指针捕获（Pointer Capture） | 宿主输入、平滑与手势状态 |
 | Shader 编辑与模板 | Shader 编辑会话（Shader Editor Session）, 源码草稿（Source Draft）, Shader 模板（Shader Template）, 模板名称（Template Name）, 系统模板（System Template）, 实验模板（Experimental Template）, 用户模板（User Template）, 模板库（Template Library）, 模板预览会话（Template Preview Session）, 模板库界面偏好（Template Library View Preference） | 源码编辑、模板记录与预览 |
 | 界面区域与状态 | 文稿侧栏（Paper Sidebar）, 图层侧栏（Layer Sidebar）, 图层激活条（Layer Activation Rail）, 图层快速选择条（Layer Rail）, 侧栏打开意图（Sidebar Open Intent）, 停靠侧栏（Dock）, 覆盖侧栏（Overlay）, 图层分区折叠状态（Layer Section Collapse State） | 侧栏职责、呈现方式与局部状态 |
 | 用户反馈 | 局部反馈（InlineFeedback）, 区域通知（Notice）, 操作状态（Status）, 阻断反馈（BlockingFeedback）, 画布 Toast（Canvas Toast） | 消息作用范围与生命周期 |
@@ -87,6 +87,9 @@ App 根据原始样本及输入处理结果形成的绘制位置与最终半径�
 
 **橡皮宽度（Eraser Width）**:
 App 独立持有的擦除尺寸设置，用于生成擦除输入的最终半径。它不属于图层画笔设置，也不参与绘制笔画的压力、速度和平滑链路。
+
+**停顿擦除（Hold to Erase）**:
+画笔落笔后按住不动满一定时间，把当前这一笔就地转为擦除的输入处理。它只改变这一笔的工具，不写回工具栏的工具选择，并在抬笔后自动结束；它不是永久切换工具，也不是一个独立的擦除会话。它的抖动容差按屏幕像素计算，与画布缩放无关。
 
 **指针捕获（Pointer Capture）**:
 使特定 Pointer 的后续事件继续交给画布、从而支持移出画布后继续交互的浏览器机制。它与 DOM 事件传播的捕获阶段不同，也不自动表示该输入已被绘制交互接纳。

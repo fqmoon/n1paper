@@ -48,6 +48,31 @@ export function savePositionSmoothingStrength(strength: number, storage: AppSett
   }
 }
 
+export const HOLD_TO_ERASE_STORAGE_KEY = 'n1paper.app.hold-to-erase';
+/** Holding the pen still converts the current stroke; the App ships with it available. */
+export const DEFAULT_HOLD_TO_ERASE_ENABLED = true;
+
+export function loadHoldToEraseEnabled(storage: AppSettingsStorage | null = getDefaultStorage()): boolean {
+  if (!storage) return DEFAULT_HOLD_TO_ERASE_ENABLED;
+  try {
+    const value = storage.getItem(HOLD_TO_ERASE_STORAGE_KEY);
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return DEFAULT_HOLD_TO_ERASE_ENABLED;
+  } catch {
+    return DEFAULT_HOLD_TO_ERASE_ENABLED;
+  }
+}
+
+export function saveHoldToEraseEnabled(enabled: boolean, storage: AppSettingsStorage | null = getDefaultStorage()): void {
+  if (!storage || typeof enabled !== 'boolean') return;
+  try {
+    storage.setItem(HOLD_TO_ERASE_STORAGE_KEY, String(enabled));
+  } catch {
+    // A preference storage failure must not break App interaction.
+  }
+}
+
 export type AnimationFrameRateSetting = 'off' | '15' | '30' | '60' | 'display';
 export type RenderResolutionSetting = 'auto' | '10' | '20' | '30' | '40' | '50' | '60' | '70' | '80' | '90' | '100';
 

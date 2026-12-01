@@ -16,7 +16,7 @@ import { ShaderEditorSession } from './shader-editor/shader-editor-session';
 import { ShaderTemplateManager } from './templates/shader-template-manager';
 import type { AppTemplateStore } from './templates/app-template-store';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
-import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadRenderResolutionSetting, loadSpeedSmoothingStrength, loadPositionSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveRenderResolutionSetting, saveSpeedSmoothingStrength, savePositionSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
+import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadHoldToEraseEnabled, loadRenderResolutionSetting, loadSpeedSmoothingStrength, loadPositionSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveHoldToEraseEnabled, saveRenderResolutionSetting, saveSpeedSmoothingStrength, savePositionSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialogHost, type SettingsDialogController } from './settings/settings-dialog-host';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
@@ -48,6 +48,7 @@ export function App({
   const [renderResolutionSetting, setRenderResolutionSetting] = useState<RenderResolutionSetting>(() => loadRenderResolutionSetting());
   const [positionSmoothingStrength, setPositionSmoothingStrength] = useState(() => loadPositionSmoothingStrength());
   const [speedSmoothingStrength, setSpeedSmoothingStrength] = useState(() => loadSpeedSmoothingStrength());
+  const [holdToEraseEnabled, setHoldToEraseEnabled] = useState(() => loadHoldToEraseEnabled());
   const [devicePixelRatio, setDevicePixelRatio] = useState(currentDevicePixelRatio);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [layoutRoot, setLayoutRoot] = useState<HTMLElement | null>(null);
@@ -75,6 +76,10 @@ export function App({
   const updateSpeedSmoothingStrength = useCallback((strength: number) => {
     setSpeedSmoothingStrength(strength);
     saveSpeedSmoothingStrength(strength);
+  }, []);
+  const updateHoldToEraseEnabled = useCallback((enabled: boolean) => {
+    setHoldToEraseEnabled(enabled);
+    saveHoldToEraseEnabled(enabled);
   }, []);
 
   useEffect(() => {
@@ -125,6 +130,7 @@ export function App({
         inputRef={inputRef} shaderSession={shaderSession} templateStore={templateStore} TemplateLibrary={TemplateLibrary}
         resolutionScale={renderResolutionScale(renderResolutionSetting, devicePixelRatio)}
         positionWindowMs={positionSmoothingWindowMs(positionSmoothingStrength)} speedWindowMs={speedSmoothingWindowMs(speedSmoothingStrength)}
+        holdToEraseEnabled={holdToEraseEnabled}
         isPaperReady={runtime.isPaperReady} runtimeError={runtime.error} reportError={runtime.reportError} statusEvents={statusEvents}
       />
       </WorkspaceLayout>
@@ -141,6 +147,7 @@ export function App({
       renderResolution={renderResolutionSetting} onRenderResolutionChange={updateRenderResolutionSetting}
       positionSmoothingStrength={positionSmoothingStrength} onPositionSmoothingStrengthChange={updatePositionSmoothingStrength}
       speedSmoothingStrength={speedSmoothingStrength} onSpeedSmoothingStrengthChange={updateSpeedSmoothingStrength}
+      holdToEraseEnabled={holdToEraseEnabled} onHoldToEraseEnabledChange={updateHoldToEraseEnabled}
       devicePixelRatio={devicePixelRatio}
     />}
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>

@@ -24,6 +24,10 @@ import {
   SPEED_SMOOTHING_STORAGE_KEY,
   loadSpeedSmoothingStrength,
   saveSpeedSmoothingStrength,
+  DEFAULT_HOLD_TO_ERASE_ENABLED,
+  HOLD_TO_ERASE_STORAGE_KEY,
+  loadHoldToEraseEnabled,
+  saveHoldToEraseEnabled,
   type AppSettingsStorage,
 } from './app-settings';
 
@@ -197,5 +201,45 @@ describe('shader editor opacity app setting', () => {
     const storage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(loadShaderEditorOpacity(storage)).toBe(DEFAULT_SHADER_EDITOR_OPACITY);
     expect(() => saveShaderEditorOpacity(80, storage)).not.toThrow();
+  });
+});
+
+describe('hold-to-erase app setting', () => {
+  test('ships enabled when nothing was saved', () => {
+    expect(loadHoldToEraseEnabled(createStorage())).toBe(true);
+    expect(loadHoldToEraseEnabled(null)).toBe(true);
+  });
+
+  test.each([[ 'true', true ], [ 'false', false ]] as const)('reads %s', (value, expected) => {
+    const storage = createStorage(value);
+    expect(loadHoldToEraseEnabled(storage)).toBe(expected);
+    expect(storage.getItem).toHaveBeenCalledWith(HOLD_TO_ERASE_STORAGE_KEY);
+  });
+
+  test.each([null, '', '1', '0', 'yes', 'TRUE'])('falls back to enabled for invalid value %s', (value) => {
+    expect(loadHoldToEraseEnabled(createStorage(value))).toBe(DEFAULT_HOLD_TO_ERASE_ENABLED);
+  });
+
+  test('falls back to enabled when storage is unavailable or getItem fails', () => {
+    expect(loadHoldToEraseEnabled({
+      getItem: () => { throw new Error('storage unavailable'); },
+      setItem: () => {},
+    })).toBe(DEFAULT_HOLD_TO_ERASE_ENABLED);
+  });
+
+  test('round-trips the saved value', () => {
+    const storage = createStorage();
+    saveHoldToEraseEnabled(false, storage);
+    expect(storage.setItem).toHaveBeenLastCalledWith(HOLD_TO_ERASE_STORAGE_KEY, 'false');
+    expect(loadHoldToEraseEnabled(storage)).toBe(false);
+    saveHoldToEraseEnabled(true, storage);
+    expect(loadHoldToEraseEnabled(storage)).toBe(true);
+  });
+
+  test('ignores a non-boolean write and an unavailable storage', () => {
+    const storage = createStorage('true');
+    saveHoldToEraseEnabled('false' as unknown as boolean, storage);
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(() => saveHoldToEraseEnabled(true, null)).not.toThrow();
   });
 });

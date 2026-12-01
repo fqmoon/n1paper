@@ -12,3 +12,7 @@
 
 .section { display: grid; gap: 0.8rem; }
 .sectionTitle { margin: 0; font-size: 0.85rem; font-weight: 650; }
+.toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.toggleLabel { display: flex; align-items: center; gap: 0.35rem; }
+/* Matches the label typography of the public Slider rows in the same section. */
+.label { color: var(--text-secondary); font-size: 0.8rem; }

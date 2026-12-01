@@ -20,16 +20,19 @@ interface PaperCanvasProps {
   resolutionScale: number;
   activeTool: ToolType;
   eraserWidth: number;
+  /** App preference: a held pen tip may convert the current Draw stroke into Erase. */
+  holdToEraseEnabled: boolean;
   speedWindowMs?: number;
   positionWindowMs?: number;
   onDrawingBlocked?: DrawingBlockedListener;
 }
 
-export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, speedWindowMs = DEFAULT_SPEED_WINDOW_MS, positionWindowMs = DEFAULT_POSITION_WINDOW_MS, onDrawingBlocked }, ref) {
+export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(function PaperCanvas({ onCanvasReady, paper, resolutionScale, activeTool, eraserWidth, holdToEraseEnabled, speedWindowMs = DEFAULT_SPEED_WINDOW_MS, positionWindowMs = DEFAULT_POSITION_WINDOW_MS, onDrawingBlocked }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<CanvasInput | null>(null);
   const activeToolRef = useRef(activeTool);
   const eraserWidthRef = useRef(eraserWidth);
+  const holdToEraseEnabledRef = useRef(holdToEraseEnabled);
   const positionWindowMsRef = useRef(positionWindowMs);
   const speedWindowMsRef = useRef(speedWindowMs);
   const drawingBlockedRef = useRef(onDrawingBlocked);
@@ -37,10 +40,11 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
     eraserWidthRef.current = eraserWidth;
+    holdToEraseEnabledRef.current = holdToEraseEnabled;
     speedWindowMsRef.current = speedWindowMs;
     positionWindowMsRef.current = positionWindowMs;
     drawingBlockedRef.current = onDrawingBlocked;
-  }, [activeTool, eraserWidth, speedWindowMs, positionWindowMs, onDrawingBlocked]);
+  }, [activeTool, eraserWidth, holdToEraseEnabled, speedWindowMs, positionWindowMs, onDrawingBlocked]);
 
   useImperativeHandle(ref, () => ({
     endActiveStroke: () => inputRef.current?.endActiveStroke(),
@@ -58,6 +62,7 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
       canvas, paper,
       getActiveTool: () => activeToolRef.current,
       getEraserWidth: () => eraserWidthRef.current / 1000,
+      holdToEraseEnabled: () => holdToEraseEnabledRef.current,
       getSpeedWindowMs: () => speedWindowMsRef.current,
       getPositionWindowMs: () => positionWindowMsRef.current,
       onDrawingBlocked: (feedback) => drawingBlockedRef.current?.(feedback),

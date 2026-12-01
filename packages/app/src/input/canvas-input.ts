@@ -17,6 +17,12 @@ const PRIMARY_PAN_CODES = {
 export type PrimaryPanModifier = 'ctrl' | 'meta';
 
 /**
+ * How far the pen may drift while still counting as "not moving", in CSS pixels.
+ * A screen-space value keeps the gesture equally easy at every zoom level.
+ */
+export const HOLD_TO_ERASE_TOLERANCE_PX = 6;
+
+/**
  * The slice of the browser's Navigator that primary-pan detection reads.
  * Declared as a structural subset rather than `Navigator` so the rule can be
  * exercised against platform combinations a real browser never produces
@@ -61,6 +67,7 @@ export class CanvasInput {
   private readonly _pointerPaper: PointerPaper;
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
+  private readonly _isHoldToEraseEnabled: () => boolean;
   private readonly _paper: InputPaper & PointerPaper & InputEvents;
   private readonly _primaryCodes: ReadonlySet<string>;
   private readonly _heldPrimaryCodes = new Set<string>();
@@ -89,6 +96,7 @@ export class CanvasInput {
     getEraserWidth,
     getSpeedWindowMs,
     getPositionWindowMs,
+    holdToEraseEnabled = () => false,
     onDrawingBlocked,
     windowTarget = window,
     documentTarget = document,
@@ -103,6 +111,8 @@ export class CanvasInput {
     getSpeedWindowMs?: () => number;
     /** Independent position window, sampled at draw stroke start. */
     getPositionWindowMs?: () => number;
+    /** Whether a held pen tip may turn the current Draw stroke into Erase. */
+    holdToEraseEnabled?: () => boolean;
     onDrawingBlocked?: DrawingBlockedListener;
     windowTarget?: Window;
     documentTarget?: Document;
@@ -118,7 +128,16 @@ export class CanvasInput {
     this._pointerPaper = paper;
     this._paper = paper;
     this._getActiveTool = getActiveTool;
-    this._machine = new InteractionMachine({ paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked, setCursor: (cursor) => { canvas.style.cursor = cursor; } });
+    this._isHoldToEraseEnabled = holdToEraseEnabled;
+    this._machine = new InteractionMachine({
+      paper, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked,
+      getHoldToEraseTolerance: () => {
+        if (!this._isHoldToEraseEnabled()) return null;
+        const width = canvas.getBoundingClientRect().width;
+        return width > 0 ? HOLD_TO_ERASE_TOLERANCE_PX / width : null;
+      },
+      setCursor: (cursor) => { canvas.style.cursor = cursor; },
+    });
     paper.addEventListener('contentchange', this._refreshDrawingPolicy);
     paper.addEventListener('viewchange', this._refreshDrawingPolicy);
 

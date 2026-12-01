@@ -52,6 +52,7 @@ interface CurrentPaperEditorProps {
   resolutionScale: number;
   positionWindowMs: number;
   speedWindowMs: number;
+  holdToEraseEnabled: boolean;
   isPaperReady(): boolean;
   runtimeError: string;
   reportError(message: string): void;
@@ -78,7 +79,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
   paper, workspaceSession, paperLoadState, deviceLost, loadedPaper, canvas,
   onCanvasReady, onTriggerRootReady, inputRef, shaderSession: suppliedShaderSession,
   templateStore, TemplateLibrary: TemplateLibraryView, resolutionScale, positionWindowMs,
-  speedWindowMs, isPaperReady, runtimeError, reportError: setError, statusEvents,
+  speedWindowMs, holdToEraseEnabled, isPaperReady, runtimeError, reportError: setError, statusEvents,
 }: CurrentPaperEditorProps) {
   const { closeOverlay: closeLayerSidebarOverlay } = useWorkspaceSidebar('layer');
   const [templates, setTemplates] = useState<readonly LibraryShaderTemplate[]>([]);
@@ -413,6 +414,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           canvas={canvas} onCanvasReady={onCanvasReady} paper={paper}
           paperLoadState={paperLoadState} deviceLost={deviceLost} inputRef={inputRef}
           resolutionScale={resolutionScale} positionWindowMs={positionWindowMs} speedWindowMs={speedWindowMs}
+          holdToEraseEnabled={holdToEraseEnabled}
           canInteract={isPaperReady} onEditShader={openShaderWindow} onOpenTemplateLibrary={openTemplateLibrary}
           onLayerError={setError} onViewLinkedChange={onViewLinkedChange} onDrawingBlocked={onDrawingBlocked}
         />

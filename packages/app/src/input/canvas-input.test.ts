@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ToolType } from 'n1paper';
 
 import { CanvasInput, detectPrimaryPanModifier, type PrimaryPanModifier, type PrimaryPanPlatformInfo } from './canvas-input';
+import { HOLD_TO_ERASE_DELAY_MS } from './interaction-machine';
 
 let canvas: HTMLCanvasElement;
 let paper: any;
@@ -1047,4 +1048,71 @@ test.each(['AltLeft', 'ShiftLeft'])('%s does not arm temporary pan', (code) => {
   mouse('pointerdown', { altKey: true, shiftKey: true, metaKey: true });
   expect(paper.beginStroke).toHaveBeenCalledOnce();
   expect(paper.pan).not.toHaveBeenCalled();
+});
+
+/** Rebuilds the input with the hold-to-erase preference and fake timers for one scenario. */
+function holdScenario(enabled: () => boolean, steps: (send: (type: string, properties?: Record<string, unknown>) => void) => void) {
+  input.destroy();
+  input = new CanvasInput({
+    canvas,
+    paper,
+    getActiveTool: () => activeTool,
+    getEraserWidth: () => eraserWidth,
+    holdToEraseEnabled: enabled,
+  });
+  vi.useFakeTimers();
+  try {
+    steps((type, properties = {}) => canvas.dispatchEvent(event(type, { buttons: 1, ...properties })));
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+test.each(['pen', 'touch', 'mouse'] as const)('a held %s contact converts the stroke into an Erase gesture', (pointerType) => {
+  holdScenario(() => true, (send) => {
+    send('pointerdown', { pointerType });
+    vi.advanceTimersByTime(HOLD_TO_ERASE_DELAY_MS);
+    expect(paper.beginStroke).toHaveBeenCalledTimes(2);
+    expect(paper.beginStroke).toHaveBeenLastCalledWith({ x: 0.1, y: -0.15, radius: eraserWidth }, 'erase');
+  });
+});
+
+test('measures the hold tolerance in screen pixels, not canvas units', () => {
+  holdScenario(() => true, (send) => {
+    send('pointerdown', { pointerType: 'pen' });
+    // 4 CSS pixels of drift on a 200px-wide canvas stays inside the tolerance.
+    send('pointermove', { pointerType: 'pen', offsetX: 24 });
+    vi.advanceTimersByTime(HOLD_TO_ERASE_DELAY_MS);
+    expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.anything(), 'erase');
+  });
+
+  paper.beginStroke.mockClear();
+  holdScenario(() => true, (send) => {
+    send('pointerdown', { pointerType: 'pen' });
+    // 10 CSS pixels of drift forfeits the conversion for this stroke.
+    send('pointermove', { pointerType: 'pen', offsetX: 30 });
+    vi.advanceTimersByTime(HOLD_TO_ERASE_DELAY_MS);
+    expect(paper.beginStroke).toHaveBeenCalledOnce();
+    expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.anything(), 'draw');
+  });
+});
+
+test('keeps the gesture when the App preference is off', () => {
+  holdScenario(() => false, (send) => {
+    send('pointerdown', { pointerType: 'pen' });
+    vi.advanceTimersByTime(HOLD_TO_ERASE_DELAY_MS * 2);
+    expect(paper.cancelStroke).not.toHaveBeenCalled();
+    expect(paper.beginStroke).toHaveBeenCalledOnce();
+    expect(paper.beginStroke).toHaveBeenLastCalledWith(expect.anything(), 'draw');
+  });
+});
+
+test('a window blur drops the pending conversion with the rest of the interaction', () => {
+  holdScenario(() => true, (_send) => {
+    canvas.dispatchEvent(event('pointerdown', { buttons: 1, pointerType: 'pen' }));
+    window.dispatchEvent(new Event('blur'));
+    vi.advanceTimersByTime(HOLD_TO_ERASE_DELAY_MS * 2);
+    expect(paper.cancelStroke).toHaveBeenCalledOnce();
+    expect(paper.beginStroke).toHaveBeenCalledOnce();
+  });
 });

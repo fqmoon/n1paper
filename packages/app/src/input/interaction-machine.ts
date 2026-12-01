@@ -10,6 +10,8 @@ import type { DrawingBlockedFeedback, DrawingBlockedListener, DrawingBlockedReas
 
 const PINCH_EPSILON = 1e-6;
 export const BLOCKED_DRAW_DELAY_MS = 200;
+/** How long a pen must stay at its start point before the stroke becomes an Erase gesture. */
+export const HOLD_TO_ERASE_DELAY_MS = 1000;
 interface StrokeBrush { baseWidth: number }
 interface InputMaterial { getShaderMetadata(): { readonly acceptStrokes: boolean } }
 interface InputLayer { readonly enabled: boolean; getBrushMaterial(): InputMaterial }
@@ -38,6 +40,18 @@ export interface InputPaper {
 type InteractionState = 'none' | 'drawing' | 'blocked-draw' | 'dragging-one' | 'dragging-two';
 export type PointerIntent = ToolType | 'pan';
 
+/**
+ * The pending hold deadline that may still convert the current stroke into
+ * Erase. Being non-null is the whole eligibility condition: a spent deadline
+ * and a forfeited one both leave `null`, so "still eligible" and "timer
+ * pending" cannot disagree.
+ */
+interface HoldToEraseDeadline {
+  readonly origin: InputPoint;
+  readonly tolerance: number;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
 export class InteractionMachine {
   private readonly _paper: InputPaper;
   private readonly _setCursor: (cursor: string) => void;
@@ -45,6 +59,7 @@ export class InteractionMachine {
   private readonly _strokeProcessing = new StrokeProcessingState();
   private readonly _getPositionWindowMs: () => number;
   private readonly _getSpeedWindowMs: (() => number) | undefined;
+  private readonly _getHoldToEraseTolerance: (() => number | null) | undefined;
   private _strokeBaseWidth: number | null;
   private _erasing: boolean;
   private _state: InteractionState;
@@ -52,6 +67,8 @@ export class InteractionMachine {
   private _primaryModifierPressed: boolean;
   private _previousPoint: InputPoint | null;
   private _previousGesture: Gesture | null;
+  private _hold: HoldToEraseDeadline | null;
+  private _lastDrawPoint: InputPoint | null;
   private readonly _onDrawingBlocked: DrawingBlockedListener;
   private _blockedTimer: ReturnType<typeof setTimeout> | undefined;
   private _blocked: {
@@ -63,7 +80,7 @@ export class InteractionMachine {
     shown: boolean;
   } | null = null;
 
-  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS, onDrawingBlocked = () => {} }: {
+  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS, getHoldToEraseTolerance, onDrawingBlocked = () => {} }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
     /** Final world-space eraser radius, sampled at gesture start. */
@@ -72,6 +89,11 @@ export class InteractionMachine {
     getSpeedWindowMs?: () => number;
     /** Independent position window, sampled once at draw stroke start. */
     getPositionWindowMs?: () => number;
+    /**
+     * Hold-to-erase tolerance in the same normalized space as input points, sampled
+     * once at draw stroke start; null means the gesture is unavailable right now.
+     */
+    getHoldToEraseTolerance?: () => number | null;
     onDrawingBlocked?: DrawingBlockedListener;
   }) {
     this._paper = paper;
@@ -80,6 +102,9 @@ export class InteractionMachine {
     this._getEraserWidth = getEraserWidth;
     this._getSpeedWindowMs = getSpeedWindowMs;
     this._getPositionWindowMs = getPositionWindowMs;
+    this._getHoldToEraseTolerance = getHoldToEraseTolerance;
+    this._hold = null;
+    this._lastDrawPoint = null;
     this._strokeBaseWidth = null;
     this._erasing = false;
     this._state = 'none';
@@ -129,8 +154,64 @@ export class InteractionMachine {
     }
   }
 
+  private _clearHold() {
+    if (!this._hold) return;
+    clearTimeout(this._hold.timer);
+    this._hold = null;
+  }
+
+  /** Arms only for a Draw gesture the input layer says may convert; nothing re-arms within one stroke. */
+  private _armHold(point: InputPoint) {
+    this._clearHold();
+    const tolerance = this._getHoldToEraseTolerance?.() ?? null;
+    if (tolerance === null) return;
+    let hold: HoldToEraseDeadline | null = null;
+    const timer = setTimeout(() => {
+      // A deadline that was already replaced belongs to an earlier stroke.
+      if (!hold || this._hold !== hold) return;
+      this._hold = null;
+      this._switchToErase(hold.origin);
+    }, HOLD_TO_ERASE_DELAY_MS);
+    hold = { origin: point, tolerance, timer };
+    this._hold = hold;
+  }
+
+  /** Leaving the start point forfeits the conversion for the rest of this stroke. */
+  private _trackHold(point: InputPoint) {
+    const hold = this._hold;
+    if (!hold) return;
+    const dx = point.x - hold.origin.x;
+    const dy = point.y - hold.origin.y;
+    if (dx * dx + dy * dy > hold.tolerance * hold.tolerance) this._clearHold();
+  }
+
+  /**
+   * Discards the provisional Draw preview and starts an Erase gesture at the pen
+   * tip. Undo/Redo is untouched: the discarded stroke was never committed.
+   */
+  private _switchToErase(origin: InputPoint) {
+    if (this._state !== 'drawing' || this._erasing) return;
+    // A setting turned off, or a Layer that stopped accepting strokes, must not
+    // be acted on by a timer armed earlier.
+    if ((this._getHoldToEraseTolerance?.() ?? null) === null) return;
+    if (!this._canDraw()) return;
+    const at = this._lastDrawPoint ?? origin;
+    const radius = this._getEraserWidth();
+    try {
+      this._paper.cancelStroke();
+      this._strokeProcessing.reset(0, 0);
+      this._paper.beginStroke({ x: at.x, y: at.y, radius }, 'erase');
+    } catch (error) {
+      this._enterNone();
+      throw error;
+    }
+    this._strokeBaseWidth = radius;
+    this._erasing = true;
+  }
+
   private _enterBlockedDraw() {
     this._clearBlockedFeedback();
+    this._clearHold();
     this._state = 'blocked-draw';
     const layer = this._paper.layers.active;
     const material = layer.getBrushMaterial();
@@ -146,6 +227,7 @@ export class InteractionMachine {
   pointerDown(points: InputPoint[], intent: PointerIntent) {
     if (this._state === 'none') {
       this._clearBlockedFeedback();
+      this._clearHold();
       if (intent === 'pan') this._enterOnePointerDrag(points[0]);
       else if (!this._canDraw()) this._enterBlockedDraw();
       else {
@@ -164,6 +246,8 @@ export class InteractionMachine {
         this._strokeBaseWidth = baseWidth;
         this._erasing = erasing;
         this._state = 'drawing';
+        this._lastDrawPoint = points[0];
+        if (!erasing) this._armHold(points[0]);
       }
     } else if (this._state === 'drawing') {
       this._paper.cancelStroke();
@@ -184,11 +268,13 @@ export class InteractionMachine {
         this._erasing = false;
         this._updateCursor();
       } else {
+        this._trackHold(point);
         const output = this._erasing
           ? { x: point.x, y: point.y, radius: this._strokeBaseWidth! }
           : this._strokeProcessing.push(point, this._strokeBaseWidth!);
         this._paper.addStrokePoint(output);
         if (!this._erasing) {
+          this._lastDrawPoint = point;
           const revision = this._strokeProcessing.backfill(this._strokeBaseWidth!);
           if (revision) this._paper.updateActiveStrokeRange(revision.start, revision.points);
         }
@@ -272,8 +358,10 @@ export class InteractionMachine {
   }
 
   _enterNone() {
+    this._clearHold();
     this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
+    this._lastDrawPoint = null;
     this._erasing = false;
     this._state = 'none';
     this._previousPoint = null;
@@ -281,6 +369,7 @@ export class InteractionMachine {
   }
 
   _enterOnePointerDrag(point: InputPoint) {
+    this._clearHold();
     this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
     this._erasing = false;
@@ -291,6 +380,7 @@ export class InteractionMachine {
 
   _enterTwoPointerDrag(points: InputPoint[]) {
     this._clearBlockedFeedback();
+    this._clearHold();
     this._strokeProcessing.reset(0, 0);
     this._strokeBaseWidth = null;
     this._erasing = false;
@@ -307,6 +397,7 @@ export class InteractionMachine {
 
   reset() {
     this._clearBlockedFeedback();
+    this._clearHold();
     try {
       if (this._state === 'drawing') this._paper.cancelStroke();
     } finally {

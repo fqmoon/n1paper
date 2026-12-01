@@ -7,6 +7,7 @@ import { useRef } from 'react';
 import { DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
 import { HelpPopover } from '@/components/help/HelpPopover';
 import { Slider } from '@/components/slider/Slider';
+import { Switch } from '@/components/switch/Switch';
 
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
@@ -23,6 +24,8 @@ export interface SettingsDialogProps {
   onPositionSmoothingStrengthChange(value: number): void;
   speedSmoothingStrength: number;
   onSpeedSmoothingStrengthChange(value: number): void;
+  holdToEraseEnabled: boolean;
+  onHoldToEraseEnabledChange(value: boolean): void;
   devicePixelRatio: number;
   onOpenChange(open: boolean): void;
 }
@@ -39,7 +42,7 @@ function formatSmoothingStrength(value: number): string {
   return value === 0 ? '0（关闭）' : String(value);
 }
 
-export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const autoResolutionPercent = Number((100 / devicePixelRatio).toFixed(2));
   const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(autoResolutionPercent);
@@ -101,6 +104,19 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
         </section>
         <section className={styles.section} aria-labelledby="settings-input-heading">
           <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
+          <div className={styles.toggleRow}>
+            <div className={styles.toggleLabel}>
+              <label className={styles.label} htmlFor="hold-to-erase-enabled">停顿变橡皮擦</label>
+              <HelpPopover container={dialogRef} label="停顿变橡皮擦说明">
+                画笔落笔后按住不动约 1 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
+              </HelpPopover>
+            </div>
+            <Switch
+              id="hold-to-erase-enabled"
+              checked={holdToEraseEnabled}
+              onChange={(event) => onHoldToEraseEnabledChange(event.currentTarget.checked)}
+            />
+          </div>
           <Slider
             id="speed-smoothing-strength"
             label="粗细平滑强度"
