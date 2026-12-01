@@ -229,13 +229,13 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 4. Shader 投稿的四条件（同 README 的 Contributing 一节，此处展开验收方式）。
 5. 测试与浏览器环境指向 `docs/dev/browser-test-environment.md`。
 
-### 不做 `docs/guide.md`（2026-12-01 定）
+### `docs/guide.md`（可选，不阻塞发布）
 
-这是个路人开源项目，**图就是文档**：`docs/assets/guide.png` 的四步标注承担上手说明，不再另写操作手册；Shader 的细节本来就在 `docs/sdk` 的 `shader-api.md` 里。
+这是个路人开源项目，**图就是文档**：上手说明由 `docs/assets/guide.png` 的四步标注承担，这一份是**必须的**；`docs/guide.md` 只是可选的延伸（图注、五节展开），什么时候写都不影响发布，Shader 的细节本来就在 `shader-api.md` 里。
 
-只留下两处必须用文字的，因为图装不下且与损失相关：存储绑在地址上（换地址 = 空存储）、0.x 可能打不开旧稿所以先导出。这两句进 README 正文，站点不重复。
+无论写不写它，只有两处必须用文字，因为图装不下且与损失相关：存储绑在地址上（换地址 = 空存储）、0.x 可能打不开旧稿所以先导出。这两句进 README 正文，站点不重复。
 
-推论：站内不加「使用说明」入口——用户是从 README 那张图点进来的，图已经画完了；README 与站点共用同一张图。
+推论：站内默认不加「使用说明」入口——用户是从 README 那张图点进来的，图已经画完了；README 与站点共用同一张图。
 
 ---
 
@@ -333,7 +333,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [x] favicon
 - [x] 版本号可见：App 右下角一直是 `N1Paper.version`；启动失败页在构建期把同一个值写进静态 HTML（`scripts/app-version.mjs`），所以 bundle 没跑起来时也看得到。`wasmVersion` 不上页面——它与 SDK 版本不一致时 SDK 直接拒绝启动，能看到界面就说明两者相等
-- [x] 帮助信息（2026-12-01 定：图即文档，不写 `docs/guide.md`、不做站内入口）
+- [x] 帮助信息（2026-12-01 定：图即文档，`guide.png` 必须、`docs/guide.md` 可选；站内默认不加入口）
 
 ### 7.3 仓库卫生
 
