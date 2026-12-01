@@ -331,7 +331,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] 子路径校验进 CI：`npm run verify:subpath --workspace=n1paper-app`。从 `vite.config.ts` 读 base，把 `dist` 挂在 base 下逐一拉取 `index.html` 引用的 URL，并校验 `.wasm` 的 MIME
 - [x] `pages.yml` 就位，仅 `workflow_dispatch`，私有阶段不会红
 - [ ] **真机验收**（仍需在有关 GPU 的机器上做）：写、存、刷新重开、导出全跑一遍
-- [ ] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 回 README 链接）
+- [x] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 重试 + 回 README + 报告问题）。SDK 把三类失败抛成带 `reason` 的 `WebGPUUnavailableError`，App 的静态 boot 遮罩按类型填文案：非安全上下文 / 浏览器没有 WebGPU / 有 `navigator.gpu` 却没有 adapter。三类都已在构建产物上按故障注入截图确认；顺带修掉一个真问题——`spatial-gpu-object.ts` 在模块顶层读 `GPUBufferUsage`，没有 WebGPU 的浏览器连 bundle 都评估不了，页面永远停在 Loading
 - [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [x] favicon
 - [ ] 版本号可见（`N1Paper.version` / `wasmVersion`）
@@ -347,7 +347,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
   - 状态（2026-12-01）：已列为必做，暂未执行。
 - [ ] 部署分支已定且与 `dev` 对齐（`master` 曾落后 60+ 提交，直接部署会发出旧版）
 - [ ] 公开范围确认：`docs/`（ADR、CONTEXT、dev 等）与 `.agents/` 是否随仓库公开
-- [ ] Issue 模板就位
+- [x] Issue 模板就位（`.github/ISSUE_TEMPLATE/bug_report.yml`，失败页的「报告问题」按 `?template=bug_report.yml` 预填标题）
 - [ ] 本文档删除
 
 顺序不可颠倒：**素材到位 → README 定稿 → 站点可验（本地）→ 全历史扫凭据 → 仓库公开 → 站点上线 → 对外宣布**。先公开再补动图，首发就没有"真实渲染的动画 logo"了；先公开再扫凭据，则扫出来也无法撤回。
