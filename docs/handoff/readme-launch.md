@@ -63,21 +63,19 @@ Needs a WebGPU browser — Chrome or Edge 113+. If the canvas stays blank, see [
 
 ## Three steps to a first stroke
 
-<img src="docs/assets/guide.png" alt="The app with three numbered callouts: the paper list, the pen in the toolbar, and the layer rail that opens the shader editor" width="800">
+<img src="docs/assets/guide.png" alt="A screenshot of the app with hand-drawn arrows and labels pointing at the paper list, the pen in the toolbar, the layer rail, and the export entry" width="900">
 
 1. Open the app. A new paper opens on the logo, painted across five layers.
 2. Pick a pen and write. Scroll to zoom, hold Space or Ctrl and drag to pan.
 3. Open a layer's shader, change it, apply. The layer redraws immediately.
 
-<!-- 校对项：三个标注必须与实际界面一致（文稿列表位置、工具栏画笔、图层侧栏与 Shader Editor 入口、导出入口）。 -->
+<!-- 校对项：标注必须与实际界面一致——文稿列表位置、工具栏画笔、图层侧栏与 Shader Editor 入口、导出入口。标注是手绘的，图上一律用英文，CTAs 不加编号（三步只给 1/2/3）。 -->
 
 ## What it is
 
 - An infinite canvas for pen, touch and mouse, with layers, undo and redo, autosave, and `.n1paper` files you can export.
 - Every layer is a WGSL fragment shader. It receives your strokes, the pointer and the image below it, and returns that layer's color.
 - Everything runs in the browser on WebGPU and a WebAssembly core written in C. No account, no server, nothing uploaded.
-
-<img src="docs/assets/paper.png" alt="A paper with handwriting across several layers, the paper list on the left and the layer rail on the right" width="900">
 
 ## Layers are shaders
 
@@ -253,13 +251,22 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 | --- | --- | --- | --- | --- |
 | `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640 宽 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
 | `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧 |
-| `docs/assets/paper.png` | 有真实内容的文稿全景，含左右侧栏 | 1600×1000 | — | 空画布无效 |
-| `docs/assets/guide.png` | 同画面叠 1/2/3 标注 | 同上 | — | 标注需与实际界面一致 |
+| `docs/assets/guide.png` | 有真实内容的文稿全景，叠手绘箭头与标注：文稿列表、工具栏画笔、图层侧栏与 Shader Editor 入口、导出 | 3200×2000 存，README 按 900 显示 | — | 空画布无效；标注需与实际界面一致 |
 | `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 1600 宽（README 按 800 显示） | — | 与 §3 架构一节一致 |
+
+四份（2026-12-01 定）：原来的 `paper.png` 与 `guide.png` 合成一张。分开时前者只证明"画布上真有东西"、后者只标出三个控件，两张讲的是同一件事，读者要在一屏里对两次；合成后用一张带手绘箭头与说明的截图同时承担。位置在「三步」一节，`What it is` 只留文字条目——标注过的截图本身已经说明了成品长什么样。
+
+这张图完全不进脚本：截图和标注都是人工的。原因是错位——脚本截到的画面、脚本量到的控件坐标，与实际要指的位置之间只要差一个滚动条、一次侧栏展开状态，箭头就指偏；而人截图时看到的就是图里的那一帧，箭头落点不需要任何换算。
+
+1. 截整页。设备像素比设 2（3200×2000 存，README 按 900 显示），四个标注目标都在画面里：文稿列表在左、画笔在工具栏、图层侧栏与 Shader Editor 入口在右、导出在工作区菜单。
+2. 在截图上加箭头与说明文字，标注用英文——中文版 `README.zh-CN.md` 复用同一张图。
+3. 原尺寸导出，命名 `docs/assets/guide.png`。
+
+可选：把这张截图里的文稿导出成 `.n1paper` 一并入库（例如 `tools/readme-assets/guide-paper.n1paper`）。它的作用只在重拍——内容导入后不必重画，但截图本身仍然是人来截。
 
 已落地（2026-12-01）：`architecture.png`，1600×888。它不依赖 GPU，用 focusboard（0.2.4，亮色主题）写板、栅格化成 2 倍 PNG，命令与取舍见 [`tools/readme-assets/README.md`](../../tools/readme-assets/README.md)；源文件是 `tools/readme-assets/architecture.board.json`，重录命令是确定的，同版本重跑得到字节相同的 PNG。尺寸从 800 改为 1600 存、800 显示，是为了小字在 Retina 上不虚——版面上字高约 35 像素，按 800 显示时约 17 像素。
 
-格式（2026-12-01 定）：两张动图用动画 WebP，三张静态留 PNG。静态三张不换的理由是 UI 截图里的小字用有损编码会发虚，而无损 WebP 相对 PNG 只省三成，不值得为它多一种格式；`og:image` 本来也必须是静态 PNG。
+格式（2026-12-01 定）：两张动图用动画 WebP，两张静态留 PNG。静态两张不换的理由是界面截图与图里的小字用有损编码会发虚，而无损 WebP 相对 PNG 只省三成，不值得为它多一种格式；`og:image` 本来也必须是静态 PNG。
 
 ### 平台验证（2026-12-01 实测）
 
@@ -309,7 +316,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 
 ### 7.1 内容
 
-- [ ] 五份素材已进仓库，README 中无一处破图
+- [ ] 四份素材已进仓库，README 中无一处破图
 - [ ] 三步与真实界面对得上（文稿列表、画笔、图层侧栏、Shader Editor、导出入口）
 - [ ] 英文 `README.md` 与 `README.zh-CN.md` 互链正确
 - [ ] `WHY.md`、`CONTRIBUTING.md`、`docs/guide.md` 就位
