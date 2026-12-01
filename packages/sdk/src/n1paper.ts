@@ -716,6 +716,11 @@ export class N1Paper {
     this._assertIdle();
     const previousActiveIndex = this._layerManager.activeIndex;
     const { id, layer } = this._layerManager.add(index);
+    // A new Layer has no content, so it also owns no view: start it at the view the user is
+    // looking at. Its default (0, 0, 1) would put it in another world frame, and because a
+    // saved radius is world space, the same Brush would render at yet another zoom there.
+    const currentViewer = this._layerManager.activeLayer?.viewer;
+    if (currentViewer) layer.viewer.copyFrom(currentViewer);
     const paperLayer = this._createPaperLayer(id, layer);
     this._paperLayers.set(id, paperLayer);
     this.invalidateFrom(previousActiveIndex === this._layerManager.activeIndex ? index : 0);

@@ -31,6 +31,10 @@ beforeEach(() => {
 function makeLayer(spec) {
   const layer = {
     persistTex: { name: spec.name },
+    viewer: {
+      left: 0, top: 0, zoom: 1,
+      copyFrom(other) { this.left = other.left; this.top = other.top; this.zoom = other.zoom; },
+    },
     fullCalls: [],
     fullRebuildSucceeds: true,
     animationEnabled: false,

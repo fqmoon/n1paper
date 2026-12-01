@@ -42,7 +42,10 @@ vi.mock('./layer.ts', () => ({
       _renderer, _device, _context, _wasmModule, isPaperStrokeActive,
       onMaterialChange, _onBrushChange, assertCanModify,
     ) {
-      this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+      this.viewer = {
+        left: 0, top: 0, zoom: 1, viewToWorld: () => {},
+        copyFrom(other) { this.left = other.left; this.top = other.top; this.zoom = other.zoom; },
+      };
       this.assertCanModify = assertCanModify;
       this.file = null;
       this.destroyed = false;

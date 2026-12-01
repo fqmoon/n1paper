@@ -65,7 +65,10 @@ vi.mock('./layer.ts', () => ({
       this.assertCanModify = assertCanModify;
       this.file = layerFile(0);
       this.destroyCalls = 0;
-      this.viewer = { left: 0, top: 0, zoom: 1, viewToWorld: () => {} };
+      this.viewer = {
+        left: 0, top: 0, zoom: 1, viewToWorld: () => {},
+        copyFrom(other) { this.left = other.left; this.top = other.top; this.zoom = other.zoom; },
+      };
       this.cleaned = false;
       this.brush = { baseWidth: 0.01 };
       this.usesFallbackPipeline = false;
@@ -240,7 +243,10 @@ function editor(count = 2) {
   paper.wasmModule = {};
   const calls = [];
   const createLayer = () => ({
-    viewer: { left: 0, top: 0, zoom: 1, viewToWorld: () => {} },
+    viewer: {
+      left: 0, top: 0, zoom: 1, viewToWorld: () => {},
+      copyFrom(other) { this.left = other.left; this.top = other.top; this.zoom = other.zoom; },
+    },
     brush: { baseWidth: 0.01 },
     getBrush() { return this.brush; },
     setBrush(brush) { this.brush = brush; },
@@ -1889,6 +1895,42 @@ test('N1Paper 通过 layers 门面管理稳定 ID 图层并公开只读顺序快
   expect(paper.layers.active.id).toBe('bottom');
   expect(paper.requestRender).toHaveBeenCalledOnce();
   expect(events).toEqual([{ type: 'contentchange', source: 'layeradd' }]);
+});
+
+test('layers.add 的新 Layer 继承当前活动 Layer 的 view，linked 变换后仍与其他 Layer 一致', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
+  paper.layers.activate(layerById(paper, 'top'));
+
+  const added = paper.layers.add();
+  const viewers = () => paper._layerManager.layers.map((layer) => ({
+    left: layer.viewer.left, top: layer.viewer.top, zoom: layer.viewer.zoom,
+  }));
+
+  // 新 Layer 没有自己的内容，默认 (0, 0, 1) 会把同一 world radius 渲染成另一个 zoom。
+  expect(viewers()).toEqual([
+    { left: 1, top: -2, zoom: 2 },
+    { left: -3, top: 4, zoom: 4 },
+    { left: -3, top: 4, zoom: 4 },
+  ]);
+
+  paper.layers.activate(added);
+  paper.zoomAt(8, 0.5, 0.5);
+  const [zoom] = viewers().slice(1).map((viewer) => viewer.zoom);
+  expect(viewers().slice(1).every((viewer) => viewer.zoom === zoom)).toBe(true);
+  expect(paper.getView()).toEqual(viewers()[2]);
+});
+
+test('未 linked 时 layers.add 同样继承活动 Layer 的 view', () => {
+  const paper = viewEditor([1, -2, 2], [-3, 4, 4]);
+  paper.setViewLinked(false);
+  paper.layers.activate(layerById(paper, 'bottom'));
+
+  paper.layers.add();
+
+  const addedViewer = paper._layerManager.layers.at(-1).viewer;
+  expect({ left: addedViewer.left, top: addedViewer.top, zoom: addedViewer.zoom })
+    .toEqual({ left: 1, top: -2, zoom: 2 });
+  expect({ left: paper._layerManager.layers[1].viewer.left, top: paper._layerManager.layers[1].viewer.top }).toEqual({ left: -3, top: 4 });
 });
 
 test('duplicate 默认在源之后插入完整 LAYER 快照、继承 enabled、激活独立副本', async () => {
