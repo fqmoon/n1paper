@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
-import { ANIMATION_FRAME_RATE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SHADER_EDITOR_OPACITY_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
+import { ANIMATION_FRAME_RATE_STORAGE_KEY, HOLD_TO_ERASE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SHADER_EDITOR_OPACITY_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
 import indexHtml from '../index.html?raw';
@@ -260,6 +260,7 @@ afterEach(() => {
     window.localStorage.removeItem(SPEED_SMOOTHING_STORAGE_KEY);
     window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
     window.localStorage.removeItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
+    window.localStorage.removeItem(HOLD_TO_ERASE_STORAGE_KEY);
   } catch {
     // The settings helper is responsible for tolerating unavailable storage.
   }
@@ -761,7 +762,7 @@ test('书写阻止提示不替换或清除已有的错误与 Shader 提示', asy
   expect(document.querySelector('[data-slot="paper-shader-fallback-warning"]')).toBe(warning);
 });
 
-test('keeps the boot barrier and reports fatal initialization errors', async () => {
+test('keeps the boot barrier and explains a fatal initialization error', async () => {
   installBootMarkup();
   vi.spyOn(N1Paper, 'create').mockRejectedValueOnce(new Error('WebGPU unavailable'));
 
@@ -773,7 +774,22 @@ test('keeps the boot barrier and reports fatal initialization errors', async () 
   });
 
   await vi.waitFor(() => expect(document.querySelector('#boot-overlay')?.getAttribute('data-state')).toBe('error'));
-  expect(document.querySelector('#boot-status-text')?.textContent).toBe('WebGPU unavailable');
+
+  // A failure nobody classified keeps the barrier and swaps the loading line for
+  // the explanation page; the raw sentence only appears as quoted detail.
+  const failure = document.querySelector<HTMLElement>('#boot-failure')!;
+  expect(failure.hidden).toBe(false);
+  expect(document.activeElement).toBe(failure);
+  expect(document.querySelector('#boot-failure-title')?.textContent).toBe('应用没能启动');
+  expect(document.querySelector('#boot-failure-lead')?.textContent).toContain('未预期的错误');
+  expect(document.querySelector('#boot-failure-steps-list')?.textContent).toContain('刷新页面再试一次');
+  expect(document.querySelector('#boot-failure-detail-text')?.textContent).toBe('WebGPU unavailable');
+  // Only a named WebGPU reason carries a browser-version table.
+  expect(document.querySelector<HTMLElement>('#boot-failure-versions')!.hidden).toBe(true);
+  // The one-line status would repeat the page's heading, so it is hidden.
+  expect(document.querySelector('#boot-status')?.hasAttribute('hidden')).toBe(true);
+  expect(document.querySelector<HTMLAnchorElement>('#boot-failure-report')?.href)
+    .toContain(encodeURIComponent('[site] 应用没能启动'));
   expect(appContainer.hasAttribute('inert')).toBe(true);
 });
 
