@@ -41,6 +41,7 @@ const declarationFiles = [
   'strokes-gpu-object.d.ts',
   'viewer.d.ts',
   'webgpu-renderer.d.ts',
+  'webgpu-unavailable-error.d.ts',
 ];
 const expectedFiles = mode === 'debug'
   ? [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map', 'shader-api.md'].sort()
