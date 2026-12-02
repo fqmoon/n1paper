@@ -56,7 +56,7 @@ node tools/readme-assets/capture-stroke.mjs             # 带落叶的书写动�
 node tools/readme-assets/encode-stroke.mjs              # 合成 docs/assets/stroke-writing.webp
 ```
 
-当前成片：1600×619，103 帧 × 40ms ≈ 4.1s，`q=80`，约 0.59MB。浏览器里播完停在末帧，不会重头再来。
+当前成片：1600×619，103 帧 × 40ms ≈ 4.1s，`q=80`，约 0.59MB。无限循环（`-loop 0`）：写完的整句会直接跳回空白重新写。
 
 ### 和 logo 那份的区别
 

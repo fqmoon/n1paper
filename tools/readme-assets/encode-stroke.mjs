@@ -37,7 +37,7 @@ if (frames.length === 0) {
 await mkdir(path.dirname(outFile), { recursive: true });
 try {
     await run('img2webp', [
-        '-loop', '1',
+        '-loop', '0',
         '-d', delayMs,
         '-lossy',
         '-q', quality,

@@ -292,7 +292,7 @@ where every layer is an editable WGSL shader.
 | 文件 | 内容 | 尺寸 | 帧 | 备注 |
 | --- | --- | --- | --- | --- |
 | `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640×538 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
-| `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧；首屏紧跟 logo |
+| `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 无限循环；首屏紧跟 logo |
 | `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 1600×888（README 按 800 显示） | — | 与 §3 架构一节一致 |
 
 五张界面图（2026-12-02 落地）：全部是作者在应用内用自己的笔直接在画布上手写标注的截图，不是后期叠字。裁掉顶部 310px 浏览器外壳（状态栏 + 标签栏 + 地址栏），**保留**底部 Android 手势胶囊；原图 2800×2000 → 2800×1690。
