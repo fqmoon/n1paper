@@ -29,7 +29,7 @@ The left side is a workspace: one workspace holds many papers. Each paper export
 
 In this browser's IndexedDB, isolated per address. There is no account, no server and no telemetry — nothing leaves your machine.
 
-Open the app at a different address and you get empty storage, so either export, or do not leave a paper you care about only here. This is also a 0.x project: a later version may not open a paper written today. Export is the answer to both.
+Open the app at a different address and you get empty storage, so either export, or do not leave a paper you care about only here. The paper format is also still moving (0.x) and stays backward compatible from release onward; until then, exporting is the safe answer.
 
 ## Every layer is a shader
 
@@ -121,7 +121,7 @@ Environment, directory layout, how to use the shader API, template contributions
 ## Known limitations
 
 - **WebGPU is required.** No WebGPU, no canvas. This is the renderer, not a fallback path.
-- **0.x.** A paper written today may not open in a later version. Export what matters.
+- **0.x.** The paper format is still moving; backward compatibility starts at release. Until then, export what matters.
 - **No account, no sync, no telemetry.** Papers do not follow you between browsers or machines; `.n1paper` files do.
 - **Everything is in Chinese.** The UI, the shader API document and both guides.
 
