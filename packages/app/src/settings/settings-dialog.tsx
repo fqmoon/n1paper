@@ -184,7 +184,7 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
             <div className={styles.toggleLabel}>
               <span className={styles.label} id="diagnostics-log-label">诊断日志</span>
               <HelpPopover container={dialogRef} label="诊断日志说明">
-                导出最近的控制台输出、未捕获的错误和指针输入采样，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。
+                导出最近的控制台输出、未捕获的错误和指针输入采样，以及浏览器、画布与版本信息，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。
               </HelpPopover>
             </div>
             <Button type="button" aria-describedby="diagnostics-log-label"

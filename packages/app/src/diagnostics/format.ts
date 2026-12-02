@@ -22,6 +22,8 @@ export interface DiagnosticsCanvasInfo {
 }
 
 export interface DiagnosticsEnvironment {
+  /** `N1Paper.version`, so a pasted log identifies the build on its own. */
+  readonly appVersion: string;
   readonly userAgent: string;
   readonly language: string;
   readonly viewportWidth: number;
@@ -34,7 +36,7 @@ export interface DiagnosticsEnvironment {
 const DEVICE_NAMES: Readonly<Record<number, string>> = { 0: 'unknown', 1: 'mouse', 2: 'pen', 3: 'touch' };
 
 /** Read the page facts that make a sample table interpretable. Export time only. */
-export function readDiagnosticsEnvironment(doc: Document = document, win: Window = window): DiagnosticsEnvironment {
+export function readDiagnosticsEnvironment(appVersion: string, doc: Document = document, win: Window = window): DiagnosticsEnvironment {
   const canvases: DiagnosticsCanvasInfo[] = [];
   doc.querySelectorAll('canvas').forEach((canvas, index) => {
     canvases.push({
@@ -46,6 +48,7 @@ export function readDiagnosticsEnvironment(doc: Document = document, win: Window
     });
   });
   return {
+    appVersion,
     userAgent: win.navigator.userAgent,
     language: win.navigator.language,
     viewportWidth: win.innerWidth,
@@ -76,6 +79,7 @@ function localTimestamp(value: Date): string {
 
 function formatEnvironment(environment: DiagnosticsEnvironment): string[] {
   const lines = [
+    `应用版本: ${environment.appVersion}`,
     `用户代理: ${environment.userAgent}`,
     `语言: ${environment.language}`,
     `视口: ${environment.viewportWidth}×${environment.viewportHeight} CSS px @ dpr ${environment.devicePixelRatio}`,
