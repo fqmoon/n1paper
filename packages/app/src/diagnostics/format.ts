@@ -124,6 +124,16 @@ function formatEvents(tables: DiagnosticsTables): string[] {
   return lines;
 }
 
+function formatBoundaries(tables: DiagnosticsTables): string[] {
+  const lines = [
+    `指针边界: ${tables.boundaries.length} 条，丢弃 ${tables.boundaryDropped} 条`,
+  ];
+  for (const entry of tables.boundaries) {
+    lines.push(`[+${seconds(entry.elapsedMs)}s] ${entry.kind.padEnd(5)} ${entry.detail}`);
+  }
+  return lines;
+}
+
 function formatPublishes(tables: DiagnosticsTables): string[] {
   const lines = [
     `指针发布: ${tables.publishCount} 条，丢弃 ${tables.publishDropped} 条`,
@@ -173,6 +183,9 @@ export function formatDiagnostics(
     '',
     '— 指针事件 —',
     ...formatEvents(tables),
+    '',
+    '— 指针边界 —',
+    ...formatBoundaries(tables),
     '',
     '— 指针发布 —',
     ...formatPublishes(tables),

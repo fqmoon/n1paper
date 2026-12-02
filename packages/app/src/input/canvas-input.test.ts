@@ -657,7 +657,13 @@ test('a different pointer can draw while the consumed pointer finishes', () => {
 const publishedPointer = () => paper.setPointerState.mock.calls.at(-1)?.[0];
 
 test('publishes a mouse hover snapshot in canvas pixels with HOVER set', () => {
+  // A boundary event alone is not position evidence: the first move does it.
   canvas.dispatchEvent(event('pointerenter', { pointerType: 'mouse', clientX: 50, clientY: 25 }));
+  expect(paper.setPointerState).not.toHaveBeenCalled();
+  expect(paper.clearPointerState).toHaveBeenCalled();
+  paper.clearPointerState.mockClear();
+
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', clientX: 50, clientY: 25 }));
   expect(publishedPointer()).toEqual({ x: 50, y: 25, pointerType: 1, buttons: 0, flags: 1 });
 
   canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', clientX: 10, clientY: 40 }));
@@ -679,6 +685,7 @@ test('tracks hover before Drawing early-returns and keeps mouse hover off while 
 
 test('allows a pen side button during hover and clears HOVER for tip or eraser contact', () => {
   canvas.dispatchEvent(event('pointerenter', { pointerType: 'pen', clientX: 40, clientY: 20 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 40, clientY: 20 }));
   expect(publishedPointer()).toEqual({ x: 40, y: 20, pointerType: 2, buttons: 0, flags: 1 });
 
   canvas.dispatchEvent(event('pointermove', { pointerType: 'pen', clientX: 40, clientY: 20, buttons: 2 }));
@@ -799,6 +806,7 @@ test('force-ending a stroke drops a still-pressed candidate instead of reviving 
 
 test('drops a hover candidate whose position is no longer inside after a resize', () => {
   canvas.dispatchEvent(event('pointerenter', { pointerType: 'mouse', clientX: 180, clientY: 90 }));
+  canvas.dispatchEvent(event('pointermove', { pointerType: 'mouse', clientX: 180, clientY: 90 }));
   expect(publishedPointer()).toEqual({ x: 180, y: 90, pointerType: 1, buttons: 0, flags: 1 });
 
   // Shrinking the canvas leaves the stationary pointer outside the new rect.

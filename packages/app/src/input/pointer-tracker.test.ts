@@ -50,7 +50,7 @@ test('passes high button bits through while keeping HOVER off', () => {
 
 test('prefers a capture, then hover, then contact regardless of entry order', () => {
   const tracker = new PointerTracker();
-  tracker.enter(sample(1, 'mouse', 0), true);
+  tracker.move(sample(1, 'mouse', 0), true);
   tracker.down(sample(2, 'touch', 1), true);
   tracker.down(sample(3, 'pen', 1), true);
   tracker.setCaptured(3, true);
@@ -66,8 +66,8 @@ test('prefers a capture, then hover, then contact regardless of entry order', ()
 
 test('keeps the current id when ranks tie', () => {
   const tracker = new PointerTracker();
-  tracker.enter(sample(1, 'mouse', 0), true);
-  tracker.enter(sample(2, 'mouse', 0), true);
+  tracker.move(sample(1, 'mouse', 0), true);
+  tracker.move(sample(2, 'mouse', 0), true);
 
   expect(tracker.select(inside)?.id).toBe(1);
   expect(tracker.select(inside)?.id).toBe(1);
@@ -76,6 +76,7 @@ test('keeps the current id when ranks tie', () => {
 test('never selects a non-captured candidate without current tracking evidence', () => {
   const tracker = new PointerTracker();
   tracker.enter(sample(1, 'mouse', 0), true);
+  expect(tracker.select(inside)).toBeNull();
   expect(tracker.select(outside)).toBeNull();
 
   const touchTracker = new PointerTracker();
@@ -85,9 +86,34 @@ test('never selects a non-captured candidate without current tracking evidence',
   expect(touchTracker.select(inside)?.id).toBe(1);
 });
 
+test('never publishes a candidate that only ever saw boundary events', () => {
+  const tracker = new PointerTracker();
+  // Chromium synthesises this enter for a hovering pen: type mouse, id 1, no
+  // tilt, and no move or leave afterwards.
+  tracker.enter(sample(1, 'mouse', 0), true);
+  tracker.enter(sample(2, 'pen', 0), true);
+  tracker.move(sample(2, 'pen', 0), true);
+
+  expect(tracker.select(inside)?.id).toBe(2);
+
+  // The pen leaves; the boundary-only mouse must not take over as the only left.
+  tracker.leave(2);
+  expect(tracker.select(inside)).toBeNull();
+});
+
+test('publishes a hover that stopped moving once it has position evidence', () => {
+  const tracker = new PointerTracker();
+  tracker.move(sample(1, 'pen', 0), true);
+
+  expect(tracker.select(inside)?.id).toBe(1);
+  expect(tracker.select(inside)?.id).toBe(1);
+  expect(tracker.select(inside)).toMatchObject({ flags: POINTER_HOVER });
+});
+
 test('never revives hover from a contact candidate on an unexpected capture loss', () => {
   const tracker = new PointerTracker();
   tracker.enter(sample(1, 'pen', 0), true);
+  tracker.move(sample(1, 'pen', 0), true);
   tracker.loseCapture(1);
   expect(tracker.select(inside)?.id).toBe(1);
 
@@ -100,6 +126,7 @@ test('never revives hover from a contact candidate on an unexpected capture loss
 test('force-ending interactions keeps only previously-confirmed hover', () => {
   const tracker = new PointerTracker();
   tracker.enter(sample(1, 'mouse', 0), true);
+  tracker.move(sample(1, 'mouse', 0), true);
   tracker.down(sample(2, 'mouse', 1), true);
   tracker.down(sample(3, 'touch', 1), true);
 

@@ -14,6 +14,7 @@ import { N1Paper } from 'n1paper';
 
 import { downloadDiagnostics } from './app-diagnostics-archive';
 import { installConsoleCapture } from './console-capture';
+import { describeElement } from './describe-element';
 import { formatDiagnostics, readDiagnosticsEnvironment } from './format';
 import { DiagnosticsRecorder } from './recorder';
 
@@ -21,13 +22,32 @@ export const diagnosticsRecorder = new DiagnosticsRecorder();
 
 let uninstallCapture: (() => void) | null = null;
 
+/**
+ * Log every press wherever it lands. A panel toggle is not on the Canvas, so
+ * without this the log would show a hover change with no visible cause: the
+ * only thing that connects the two is "which control was touched just before".
+ */
+function installUiMarkers(windowTarget: Window): () => void {
+  const onPointerDown = (event: PointerEvent) => {
+    diagnosticsRecorder.recordConsole('log', `[ui] pointerdown ${event.pointerType || 'unknown'}`
+      + ` @${event.clientX.toFixed(1)},${event.clientY.toFixed(1)} target=${describeElement(event.target)}`);
+  };
+  windowTarget.addEventListener('pointerdown', onPointerDown, { capture: true });
+  return () => windowTarget.removeEventListener('pointerdown', onPointerDown, { capture: true });
+}
+
 /** Patch the shared console and install the fatal-error hooks. Idempotent. */
 export function installAppDiagnostics({
   consoleTarget = console,
   windowTarget = window,
 }: { consoleTarget?: Console; windowTarget?: Window } = {}): void {
   if (uninstallCapture) return;
-  uninstallCapture = installConsoleCapture({ sink: diagnosticsRecorder, consoleTarget, windowTarget });
+  const uninstallUi = installUiMarkers(windowTarget);
+  const uninstallConsole = installConsoleCapture({ sink: diagnosticsRecorder, consoleTarget, windowTarget });
+  uninstallCapture = () => {
+    uninstallUi();
+    uninstallConsole();
+  };
 }
 
 /** The exported text, built from a snapshot of the current buffers. */

@@ -66,6 +66,18 @@ test('keeps newlines in console text readable inside one entry', () => {
   expect(text).toContain('[error] line one\n    line two');
 });
 
+test('formats boundary detail with its kind and the recorded clause', () => {
+  const { recorder, advance } = createRecorder();
+  advance(2000);
+  recorder.recordPointerBoundary('enter', 'mouse id=1 btn=0 @10.0,20.0 画布内=是 target=canvas 命中=canvas');
+
+  const text = formatDiagnostics(recorder.snapshot(), environment);
+
+  expect(text).toContain('— 指针边界 —');
+  expect(text).toContain('[+2.000s] enter mouse id=1 btn=0 @10.0,20.0');
+  expect(text).toContain('target=canvas');
+});
+
 test('reads the real page environment', () => {
   const canvas = document.createElement('canvas');
   canvas.width = 40;

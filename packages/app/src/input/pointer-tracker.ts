@@ -48,6 +48,16 @@ interface Candidate {
   inside: boolean;
   captured: boolean;
   order: number;
+  /**
+   * Whether this pointer ever reported a position event (move, press, release).
+   *
+   * A `pointerenter` alone only says the engine decided the pointer arrived: for
+   * a hovering pen, Chromium synthesises that enter from a default-property fake
+   * mouse (type mouse, id 1, no tilt) and may never follow it with a move or a
+   * matching leave. Boundary events are therefore not position evidence; such a
+   * candidate stays in the table for ordering but is never published.
+   */
+  hasPosition: boolean;
 }
 
 export function pointerDeviceType(pointerType: string): number {
@@ -80,7 +90,7 @@ export class PointerTracker {
   private _order = 0;
   private _currentId: number | null = null;
 
-  private _upsert(sample: PointerSample, inside: boolean): Candidate {
+  private _upsert(sample: PointerSample, inside: boolean, hasPosition: boolean): Candidate {
     const device = pointerDeviceType(sample.pointerType);
     const existing = this._candidates.get(sample.id);
     if (existing) {
@@ -89,6 +99,7 @@ export class PointerTracker {
       existing.clientY = sample.clientY;
       existing.buttons = sample.buttons;
       existing.inside = inside;
+      if (hasPosition) existing.hasPosition = true;
       return existing;
     }
     const candidate: Candidate = {
@@ -100,16 +111,17 @@ export class PointerTracker {
       inside,
       captured: false,
       order: this._order++,
+      hasPosition,
     };
     this._candidates.set(sample.id, candidate);
     return candidate;
   }
 
-  enter(sample: PointerSample, inside: boolean): void { this._upsert(sample, inside); }
+  enter(sample: PointerSample, inside: boolean): void { this._upsert(sample, inside, false); }
 
-  move(sample: PointerSample, inside: boolean): void { this._upsert(sample, inside); }
+  move(sample: PointerSample, inside: boolean): void { this._upsert(sample, inside, true); }
 
-  down(sample: PointerSample, inside: boolean): void { this._upsert(sample, inside); }
+  down(sample: PointerSample, inside: boolean): void { this._upsert(sample, inside, true); }
 
   /**
    * Records a contact end without rewriting the event's buttons: the browser's
@@ -118,7 +130,7 @@ export class PointerTracker {
    * as hover (its buttons already reflect what is physically held).
    */
   up(sample: PointerSample, inside: boolean): void {
-    const candidate = this._upsert(sample, inside);
+    const candidate = this._upsert(sample, inside, true);
     candidate.captured = false;
     if (!isHoverCapable(candidate.device) || !inside) this._candidates.delete(sample.id);
   }
@@ -221,12 +233,13 @@ export class PointerTracker {
   }
 
   /**
-   * A capture is always trackable. Otherwise the pointer must still be on the
-   * canvas; mouse / pen may hover or contact there, while touch / unknown count
-   * only while actually pressed.
+   * A capture is always trackable. Otherwise the pointer must have reported a
+   * position event of its own and still be on the canvas; mouse / pen may hover
+   * or contact there, while touch / unknown count only while actually pressed.
    */
   private _isEligible(candidate: Candidate, inside: boolean): boolean {
     if (candidate.captured) return true;
+    if (!candidate.hasPosition) return false;
     if (!inside) return false;
     if (isHoverCapable(candidate.device)) return true;
     return candidate.buttons !== 0;

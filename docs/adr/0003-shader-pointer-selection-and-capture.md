@@ -38,6 +38,12 @@ Hover 表示仍在画布内、可跟踪的非接触状态。鼠标要求 buttons
 
 选择资格以捕获或当前位置等跟踪依据为准，不能仅凭缓存中的最后坐标继续发布。离开、取消、丢失捕获或强制结束后，不应凭旧位置复活一个已经失去依据的候选。
 
+位置证据只来自位置事件：`pointermove`、`pointerdown`、`pointerup`。`pointerenter` 只建立候选，不构成位置证据，因此在收到首个位置事件之前，该候选不参与发布（被捕获的候选例外，它本身就在事件流中）。
+
+这条降级是对平台合成边界事件的应对：Chromium 给悬停的笔会合成一个默认属性的假鼠标进入（`pointerType` 为 mouse、编号 1、无倾斜），之后既没有 move，也可能永远没有 leave。只有边界事件的候选因此不显示光圈，直到它自己报出位置；已经用位置事件确认过的静止悬停不受影响，停多久都不会被清掉。
+
+该规则的由来、日志证据与必现路径见 [Shader Pointer 悬停位置冻结调查记录](../investigations/pointer-hover-freeze.md)；修复后仍未处理的候选生命周期问题见 [Pointer 候选生命周期](../hardening/pointer-candidate-lifetime.md)。
+
 ## Pointer Capture 与事件生命周期
 
 Canvas 上的事件监听使用默认 `capture: false`。这是 DOM 事件传播阶段的选择，与 `setPointerCapture(pointerId)` 分别处理：后者将该 ID 后续的 Pointer 事件交给 Canvas，使交互移出画布后仍能继续。`pointerenter` 和 `pointerleave` 不冒泡，直接监听 Canvas 即可接收。

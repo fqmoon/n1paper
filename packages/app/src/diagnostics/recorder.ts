@@ -31,6 +31,14 @@ export const POINTER_PUBLISH_STRIDE = 13;
 export const POINTER_PUBLISH_CAPACITY = 8192;
 export const POINTER_MAX_CANDIDATE_IDS = 3;
 
+/**
+ * Boundary events are rare (one per pointer entering or leaving the canvas), so
+ * they keep preformatted text instead of float samples: the part that matters
+ * here is "which element", and those cannot be stored as numbers.
+ */
+export const POINTER_BOUNDARY_CAPACITY = 256;
+export const POINTER_BOUNDARY_MAX_CHARS = 512;
+
 export type DiagnosticsConsoleLevel = 'debug' | 'log' | 'info' | 'warn' | 'error' | 'trace';
 
 /** DOM pointer event kinds. Numbers keep the sample array free of strings. */
@@ -61,10 +69,20 @@ export interface DiagnosticsConsoleEntry {
   readonly text: string;
 }
 
+/** One boundary event as exported: a kind plus a preformatted detail clause. */
+export interface DiagnosticsPointerBoundary {
+  /** Milliseconds since the recorder started. */
+  readonly elapsedMs: number;
+  readonly kind: string;
+  readonly detail: string;
+}
+
 /** One immutable read of the whole buffer state, taken at export time. */
 export interface DiagnosticsTables {
   readonly elapsedMs: number;
   readonly consoleEntries: readonly DiagnosticsConsoleEntry[];
+  readonly boundaries: readonly DiagnosticsPointerBoundary[];
+  readonly boundaryDropped: number;
   readonly consoleDropped: number;
   readonly consoleChars: number;
   readonly eventStride: number;
@@ -86,6 +104,8 @@ export interface DiagnosticsTables {
 export interface CanvasDiagnosticsSink {
   recordPointerEvent(kind: number, pointerId: number, device: number, buttons: number, clientX: number, clientY: number, inside: boolean): void;
   recordPointerPublish(pointerId: number, device: number, buttons: number, flags: number, clientX: number, clientY: number, renderX: number, renderY: number, candidateCount: number, candidateIds: ArrayLike<number>): void;
+  /** Optional so a test sink that ignores boundary detail keeps working. */
+  recordPointerBoundary?(kind: string, detail: string): void;
 }
 
 function readClock(clock: () => number): number {
@@ -118,6 +138,12 @@ export class DiagnosticsRecorder implements CanvasDiagnosticsSink {
   private _publishWrite = 0;
   private _publishCount = 0;
   private _publishDropped = 0;
+
+  private readonly _boundaries: (DiagnosticsPointerBoundary | null)[] =
+    new Array<DiagnosticsPointerBoundary | null>(POINTER_BOUNDARY_CAPACITY).fill(null);
+  private _boundaryHead = 0;
+  private _boundaryCount = 0;
+  private _boundaryDropped = 0;
 
   private _writeCount = 0;
   private _writeMilliseconds = 0;
@@ -193,10 +219,32 @@ export class DiagnosticsRecorder implements CanvasDiagnosticsSink {
     this._measure(started);
   }
 
+  /**
+   * Boundary detail is rare, so it may format a string on the way in. Still no
+   * DOM reads here: the caller formats, this only stores.
+   */
+  recordPointerBoundary(kind: string, detail: string): void {
+    const entry: DiagnosticsPointerBoundary = {
+      elapsedMs: readClock(this._now) - this._startedAt,
+      kind,
+      detail: detail.length <= POINTER_BOUNDARY_MAX_CHARS ? detail : `${detail.slice(0, POINTER_BOUNDARY_MAX_CHARS)}…`,
+    };
+    if (this._boundaryCount >= POINTER_BOUNDARY_CAPACITY) {
+      this._boundaries[this._boundaryHead] = null;
+      this._boundaryHead = (this._boundaryHead + 1) % POINTER_BOUNDARY_CAPACITY;
+      this._boundaryCount -= 1;
+      this._boundaryDropped += 1;
+    }
+    this._boundaries[(this._boundaryHead + this._boundaryCount) % POINTER_BOUNDARY_CAPACITY] = entry;
+    this._boundaryCount += 1;
+  }
+
   snapshot(): DiagnosticsTables {
     return {
       elapsedMs: readClock(this._now) - this._startedAt,
       consoleEntries: this._orderedConsoleEntries(),
+      boundaries: this._orderedBoundaries(),
+      boundaryDropped: this._boundaryDropped,
       consoleDropped: this._consoleDropped,
       consoleChars: this._consoleChars,
       eventStride: POINTER_EVENT_STRIDE,
@@ -233,6 +281,15 @@ export class DiagnosticsRecorder implements CanvasDiagnosticsSink {
     const entries: DiagnosticsConsoleEntry[] = [];
     for (let index = 0; index < this._consoleCount; index += 1) {
       const entry = this._consoleEntries[(this._consoleHead + index) % CONSOLE_ENTRY_CAPACITY];
+      if (entry) entries.push(entry);
+    }
+    return entries;
+  }
+
+  private _orderedBoundaries(): DiagnosticsPointerBoundary[] {
+    const entries: DiagnosticsPointerBoundary[] = [];
+    for (let index = 0; index < this._boundaryCount; index += 1) {
+      const entry = this._boundaries[(this._boundaryHead + index) % POINTER_BOUNDARY_CAPACITY];
       if (entry) entries.push(entry);
     }
     return entries;

@@ -14,6 +14,7 @@ import {
   POINTER_EVENT_UP,
   type CanvasDiagnosticsSink,
 } from '../diagnostics/recorder';
+import { describeElement } from '../diagnostics/describe-element';
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
 import { PointerTracker, pointerDeviceType, type PointerSample, type PointerSelection } from './pointer-tracker';
@@ -52,6 +53,11 @@ export function detectPrimaryPanModifier(nav: PrimaryPanPlatformInfo = navigator
   if (reported) return reported === 'macOS' || reported === 'iOS' ? 'meta' : 'ctrl';
   return nav.platform.startsWith('Mac') || nav.platform === 'iPhone' || nav.platform === 'iPad' ? 'meta' : 'ctrl';
 }
+
+function boundaryNumber(value: number | undefined, digits: number): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '?';
+}
+
 
 /**
  * The subset of the Paper runtime CanvasInput needs to publish the Shader
@@ -310,6 +316,36 @@ export class CanvasInput {
     );
   }
 
+  /**
+   * Boundary events are the only place the DOM identity of a synthesized pointer
+   * is visible, so they carry what the numeric sample cannot: target, the element
+   * actually under the coordinates, and the pointer's raw physical fields.
+   * Diagnostics only; the tracker never reads any of it.
+   */
+  private _recordPointerBoundary(kind: string, event: PointerEvent, inside: boolean): void {
+    const record = this._diagnostics?.recordPointerBoundary;
+    if (!record) return;
+    let hit = 'unavailable';
+    try {
+      hit = describeElement(this._canvas.ownerDocument?.elementFromPoint(event.clientX, event.clientY) ?? null);
+    } catch {
+      hit = 'unavailable';
+    }
+    record.call(this._diagnostics, kind, [
+      `${event.pointerType || 'unknown'} id=${event.pointerId}`,
+      `btn=${boundaryNumber(event.buttons, 0)}`,
+      `@${boundaryNumber(event.clientX, 1)},${boundaryNumber(event.clientY, 1)}`,
+      `画布内=${inside ? '是' : '否'}`,
+      `primary=${String(event.isPrimary)}`,
+      `压力=${boundaryNumber(event.pressure, 3)}`,
+      `倾斜=${boundaryNumber(event.tiltX, 0)},${boundaryNumber(event.tiltY, 0)}`,
+      `可信=${String(event.isTrusted)}`,
+      `target=${describeElement(event.target)}`,
+      `related=${describeElement(event.relatedTarget as EventTarget | null)}`,
+      `命中=${hit}`,
+    ].join(' '));
+  }
+
   /** Recomputes the snapshot from stored candidate positions after a resize. */
   refreshPointer(): void {
     const rect = this._canvas.getBoundingClientRect();
@@ -323,13 +359,16 @@ export class CanvasInput {
     const sample = this._pointerSample(event);
     const inside = this._isInside(sample.clientX, sample.clientY);
     this._recordPointerEvent(POINTER_EVENT_ENTER, sample, inside);
+    this._recordPointerBoundary('enter', event, inside);
     this._pointerTracker.enter(sample, inside);
     this._publishPointer();
   }
 
   _onPointerLeave(event: PointerEvent) {
     const sample = this._pointerSample(event);
-    this._recordPointerEvent(POINTER_EVENT_LEAVE, sample, this._isInside(sample.clientX, sample.clientY));
+    const inside = this._isInside(sample.clientX, sample.clientY);
+    this._recordPointerEvent(POINTER_EVENT_LEAVE, sample, inside);
+    this._recordPointerBoundary('leave', event, inside);
     this._pointerTracker.leave(event.pointerId);
     this._publishPointer();
   }

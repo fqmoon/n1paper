@@ -11,6 +11,7 @@ let canvas: HTMLCanvasElement;
 let input: CanvasInput | null = null;
 let recordPointerEvent: ReturnType<typeof vi.fn<CanvasDiagnosticsSink['recordPointerEvent']>>;
 let recordPointerPublish: ReturnType<typeof vi.fn<CanvasDiagnosticsSink['recordPointerPublish']>>;
+let recordPointerBoundary: ReturnType<typeof vi.fn<NonNullable<CanvasDiagnosticsSink['recordPointerBoundary']>>>;
 
 function pointerEvent(type: string, properties: Record<string, unknown> = {}): Event {
   const value = new Event(type, { cancelable: true });
@@ -66,7 +67,8 @@ beforeEach(() => {
   document.body.append(canvas);
   recordPointerEvent = vi.fn<CanvasDiagnosticsSink['recordPointerEvent']>();
   recordPointerPublish = vi.fn<CanvasDiagnosticsSink['recordPointerPublish']>();
-  const sink: CanvasDiagnosticsSink = { recordPointerEvent, recordPointerPublish };
+  recordPointerBoundary = vi.fn<NonNullable<CanvasDiagnosticsSink['recordPointerBoundary']>>();
+  const sink: CanvasDiagnosticsSink = { recordPointerEvent, recordPointerPublish, recordPointerBoundary };
   input = new CanvasInput({
     canvas,
     paper: createPaper() as never,
@@ -92,11 +94,25 @@ test('records the raw hover event with its device and canvas membership', () => 
 
 test('records the publication with candidate ids and render pixels', () => {
   canvas.dispatchEvent(pointerEvent('pointerenter', { clientX: 30, clientY: 20 }));
+  canvas.dispatchEvent(pointerEvent('pointermove', { clientX: 30, clientY: 20 }));
 
   const last = recordPointerPublish.mock.calls.at(-1);
   expect(last?.slice(0, 8)).toEqual([12, 2, 0, 1, 30, 20, 60, 40]);
   expect(last?.[8]).toBe(1);
   expect(Array.from(last?.[9] ?? [])).toEqual([12, -1, -1]);
+});
+
+test('records boundary detail with the target and the element under the coordinates', () => {
+  canvas.dispatchEvent(pointerEvent('pointerenter', { clientX: 30, clientY: 20 }));
+
+  const [kind, detail] = recordPointerBoundary.mock.calls.at(-1) ?? [];
+  expect(kind).toBe('enter');
+  expect(detail).toContain('pen id=12');
+  expect(detail).toContain('@30.0,20.0');
+  expect(detail).toContain('画布内=是');
+  expect(detail).toContain('target=canvas');
+  expect(detail).toContain('related=null');
+  expect(detail).toContain('命中=');
 });
 
 test('records a cleared publication when the pointer leaves', () => {
