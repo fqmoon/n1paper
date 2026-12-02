@@ -161,8 +161,7 @@ export class PointerTracker {
     }
   }
 
-  /** Removes candidates with no current tracking evidence, e.g. after a resize. */
-  prune(isInside: (clientX: number, clientY: number) => boolean): void {
+  /** Removes candidates with no current tracking evidence, e.g. after a resize. */  prune(isInside: (clientX: number, clientY: number) => boolean): void {
     for (const [id, candidate] of this._candidates) {
       if (candidate.captured) continue;
       if (!this._isEligible(candidate, isInside(candidate.clientX, candidate.clientY))) this._candidates.delete(id);
@@ -172,6 +171,20 @@ export class PointerTracker {
   clear(): void {
     this._candidates.clear();
     this._currentId = null;
+  }
+
+  /**
+   * Copy up to `target.length` candidate ids into `target` and return the real
+   * candidate count. Diagnostic reads only: it allocates nothing and changes no
+   * state, so it is safe on the per-event publication path.
+   */
+  collectCandidateIds(target: number[]): number {
+    let count = 0;
+    for (const id of this._candidates.keys()) {
+      if (count < target.length) target[count] = id;
+      count += 1;
+    }
+    return count;
   }
 
   /**

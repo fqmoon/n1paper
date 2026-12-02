@@ -18,6 +18,7 @@ import type { AppTemplateStore } from './templates/app-template-store';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
 import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadFingerDrawingEnabled, loadHoldToEraseEnabled, loadRenderResolutionSetting, loadSpeedSmoothingStrength, loadPositionSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveFingerDrawingEnabled, saveHoldToEraseEnabled, saveRenderResolutionSetting, saveSpeedSmoothingStrength, savePositionSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialogHost, type SettingsDialogController } from './settings/settings-dialog-host';
+import { exportAppDiagnostics } from './diagnostics/app-diagnostics';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
 
@@ -156,6 +157,7 @@ export function App({
       fingerDrawingEnabled={fingerDrawingEnabled} onFingerDrawingEnabledChange={updateFingerDrawingEnabled}
       holdToEraseEnabled={holdToEraseEnabled} onHoldToEraseEnabledChange={updateHoldToEraseEnabled}
       devicePixelRatio={devicePixelRatio}
+      onExportDiagnostics={exportAppDiagnostics}
     />}
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>
       <span className="workspace-loading-spinner" aria-hidden="true"></span><span>正在处理 Paper…</span>

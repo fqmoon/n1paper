@@ -6,7 +6,13 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app';
 import { AppErrorBoundary, describeBootError } from './app-error-boundary';
 import { showBootError } from './boot';
+import { installAppDiagnostics } from './diagnostics/app-diagnostics';
 import './style.css';
+
+// Started before the first render, so console output and boot failures are
+// already being recorded. Modules only declare code at import time, so nothing
+// that matters is logged before this line runs.
+installAppDiagnostics();
 
 try {
   const root = document.querySelector('#root');

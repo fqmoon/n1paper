@@ -42,6 +42,7 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
           holdToEraseEnabled
           onHoldToEraseEnabledChange={vi.fn()}
           devicePixelRatio={2}
+          onExportDiagnostics={() => {}}
           onOpenChange={vi.fn()}
         />
       </OverlayStackProvider>,
@@ -55,8 +56,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
     const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
-    // The close button, four help chips, and four slider controls.
-    expect(controls).toHaveLength(9);
+    // The close button, five help chips, four slider controls and the diagnostics export button.
+    expect(controls).toHaveLength(11);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
@@ -187,7 +188,7 @@ test.each([
         renderResolution={resolution} onRenderResolutionChange={(next) => { onResolutionChange(next); render(next); }}
         positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
         speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()} fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()} holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-        devicePixelRatio={dpr} onOpenChange={vi.fn()}
+        devicePixelRatio={dpr} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>,
   ));
@@ -234,7 +235,7 @@ test('输入能力：帮助入口触摸开关浮层后清除临时底色', async
         renderResolution="auto" onRenderResolutionChange={vi.fn()}
         positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
         speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()} fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()} holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-        devicePixelRatio={2} onOpenChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>));
     const help = document.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
@@ -265,7 +266,7 @@ test('手指书写开关反映设置值、位于输入分区并回传新值', as
       speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
       fingerDrawingEnabled={enabled} onFingerDrawingEnabledChange={onFingerDrawingChange}
       holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-      devicePixelRatio={2} onOpenChange={vi.fn()}
+      devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
     />
   </OverlayStackProvider>));
 
@@ -318,7 +319,7 @@ test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新�
       speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
       fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
       holdToEraseEnabled={enabled} onHoldToEraseEnabledChange={onHoldToEraseChange}
-      devicePixelRatio={2} onOpenChange={vi.fn()}
+      devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
     />
   </OverlayStackProvider>));
 
@@ -352,6 +353,57 @@ test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新�
     await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
     const popup = dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="停顿变橡皮擦说明"]')!;
     expect(popup.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right + 1);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('exports the diagnostics archive from the dialog and confirms it', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onExportDiagnostics = vi.fn();
+
+  try {
+    act(() => root.render(
+      <OverlayStackProvider>
+        <SettingsDialog
+          open
+          value="30"
+          onValueChange={vi.fn()}
+          renderResolution="auto"
+          onRenderResolutionChange={vi.fn()}
+          positionSmoothingStrength={20}
+          onPositionSmoothingStrengthChange={vi.fn()}
+          speedSmoothingStrength={20}
+          onSpeedSmoothingStrengthChange={vi.fn()}
+          fingerDrawingEnabled
+          onFingerDrawingEnabledChange={vi.fn()}
+          holdToEraseEnabled
+          onHoldToEraseEnabledChange={vi.fn()}
+          devicePixelRatio={2}
+          onExportDiagnostics={onExportDiagnostics}
+          onOpenChange={vi.fn()}
+        />
+      </OverlayStackProvider>,
+    ));
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const button = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent?.trim() === '导出');
+    expect(button).toBeDefined();
+    expect(button!.getAttribute('aria-describedby')).toBe('diagnostics-log-label');
+
+    const status = dialog.querySelector<HTMLElement>('.ui-status')!;
+    expect(status.classList.contains('ui-status--visible')).toBe(false);
+
+    await tap(button!);
+    expect(onExportDiagnostics).toHaveBeenCalledTimes(1);
+    expect(status.textContent).toBe('诊断日志已下载');
+    expect(status.classList.contains('ui-status--visible')).toBe(true);
+
+    await vi.waitFor(() => expect(status.classList.contains('ui-status--visible')).toBe(false), { timeout: 4000 });
   } finally {
     act(() => root.unmount());
     container.remove();

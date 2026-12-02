@@ -2,9 +2,11 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { X } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/button/Button';
 import { DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
+import { Status } from '@/components/feedback/Feedback';
 import { HelpPopover } from '@/components/help/HelpPopover';
 import { Slider } from '@/components/slider/Slider';
 import { Switch } from '@/components/switch/Switch';
@@ -29,6 +31,8 @@ export interface SettingsDialogProps {
   holdToEraseEnabled: boolean;
   onHoldToEraseEnabledChange(value: boolean): void;
   devicePixelRatio: number;
+  /** Reads the always-on diagnostics buffers into a downloaded archive. */
+  onExportDiagnostics(): void;
   onOpenChange(open: boolean): void;
 }
 
@@ -44,8 +48,17 @@ function formatSmoothingStrength(value: number): string {
   return value === 0 ? '0（关闭）' : String(value);
 }
 
-export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onOpenChange }: SettingsDialogProps) {
+/** How long the export confirmation stays visible, matching the App's status timing. */
+const STATUS_VISIBLE_MS = 2200;
+
+export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onExportDiagnostics, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [exported, setExported] = useState(false);
+  useEffect(() => {
+    if (!exported) return;
+    const timer = setTimeout(() => setExported(false), STATUS_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [exported]);
   const autoResolutionPercent = Number((100 / devicePixelRatio).toFixed(2));
   const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(autoResolutionPercent);
   const resolutionOptions = Array.from({ length: 10 }, (_, index) => {
@@ -164,6 +177,23 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
               </HelpPopover>
             }
           />
+        </section>
+        <section className={styles.section} aria-labelledby="settings-diagnostics-heading">
+          <h2 id="settings-diagnostics-heading" className={styles.sectionTitle}>诊断</h2>
+          <div className={styles.toggleRow}>
+            <div className={styles.toggleLabel}>
+              <span className={styles.label} id="diagnostics-log-label">诊断日志</span>
+              <HelpPopover container={dialogRef} label="诊断日志说明">
+                导出最近的控制台输出、未捕获的错误和指针输入采样，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。
+              </HelpPopover>
+            </div>
+            <Button type="button" aria-describedby="diagnostics-log-label"
+              onClick={() => { onExportDiagnostics(); setExported(true); }}
+            >
+              导出
+            </Button>
+          </div>
+          <Status appearance="inline" tone="success" visible={exported}>诊断日志已下载</Status>
         </section>
       </DialogContent>
     </DialogRoot>

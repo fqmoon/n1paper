@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } f
 import type { ToolType } from 'n1paper';
 
 import { CanvasInput } from '../input/canvas-input';
+import { diagnosticsRecorder } from '../diagnostics/app-diagnostics';
 import { DEFAULT_POSITION_WINDOW_MS } from '../input/position-hindsight-filter';
 import { DEFAULT_SPEED_WINDOW_MS } from '../input/viewport-speed-estimator';
 import type { DrawingBlockedListener } from '../input/drawing-feedback';
@@ -71,6 +72,7 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
       getSpeedWindowMs: () => speedWindowMsRef.current,
       getPositionWindowMs: () => positionWindowMsRef.current,
       onDrawingBlocked: (feedback) => drawingBlockedRef.current?.(feedback),
+      diagnostics: diagnosticsRecorder,
     });
     inputRef.current = input;
     return () => {

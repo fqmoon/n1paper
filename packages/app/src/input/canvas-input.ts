@@ -3,9 +3,20 @@
 
 import type { N1PointerState, ToolType } from 'n1paper';
 
+import {
+  POINTER_EVENT_CANCEL,
+  POINTER_EVENT_CAPTURE,
+  POINTER_EVENT_DOWN,
+  POINTER_EVENT_ENTER,
+  POINTER_EVENT_LEAVE,
+  POINTER_EVENT_LOST_CAPTURE,
+  POINTER_EVENT_MOVE,
+  POINTER_EVENT_UP,
+  type CanvasDiagnosticsSink,
+} from '../diagnostics/recorder';
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
-import { PointerTracker, type PointerSample } from './pointer-tracker';
+import { PointerTracker, pointerDeviceType, type PointerSample, type PointerSelection } from './pointer-tracker';
 import type { DrawingBlockedListener } from './drawing-feedback';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerenter', 'pointerleave', 'gotpointercapture', 'lostpointercapture'] as const;
@@ -64,6 +75,10 @@ export class CanvasInput {
   private readonly _documentTarget: Document;
   private readonly _pointers: Map<number, InputPoint>;
   private readonly _pointerTracker: PointerTracker;
+  /** Optional always-on recorder; null keeps the publish path free of diagnostics work. */
+  private readonly _diagnostics: CanvasDiagnosticsSink | null;
+  /** Reused scratch for candidate ids, so publication allocates nothing. */
+  private readonly _candidateIds = [-1, -1, -1];
   private readonly _pointerPaper: PointerPaper;
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
@@ -104,6 +119,7 @@ export class CanvasInput {
     windowTarget = window,
     documentTarget = document,
     primaryModifier = detectPrimaryPanModifier(),
+    diagnostics = null,
   }: {
     canvas: HTMLCanvasElement;
     paper: InputPaper & PointerPaper & InputEvents;
@@ -123,6 +139,8 @@ export class CanvasInput {
     documentTarget?: Document;
     /** Which key arms temporary pan. Tests inject this; the default follows the platform. */
     primaryModifier?: PrimaryPanModifier;
+    /** Diagnostics sink; omitted in tests and callers that do not record. */
+    diagnostics?: CanvasDiagnosticsSink | null;
   }) {
     this._canvas = canvas;
     this._windowTarget = windowTarget;
@@ -130,6 +148,7 @@ export class CanvasInput {
     this._primaryCodes = new Set(PRIMARY_PAN_CODES[primaryModifier]);
     this._pointers = new Map();
     this._pointerTracker = new PointerTracker();
+    this._diagnostics = diagnostics;
     this._pointerPaper = paper;
     this._paper = paper;
     this._getActiveTool = getActiveTool;
@@ -238,19 +257,30 @@ export class CanvasInput {
   _publishPointer(): void {
     if (this._pointerPaper.destroyed === true) return;
     const selected = this._pointerTracker.select((x, y) => this._isInside(x, y));
-    if (!selected) { this._pointerPaper.clearPointerState(); return; }
+    const candidateCount = this._diagnostics ? this._pointerTracker.collectCandidateIds(this._candidateIds) : 0;
+    if (!selected) {
+      this._recordPointerPublish(null, -1, -1, candidateCount);
+      this._pointerPaper.clearPointerState();
+      return;
+    }
     const rect = this._canvas.getBoundingClientRect();
     const width = rect.width;
     const height = rect.height;
     const backingWidth = this._canvas.width;
     const backingHeight = this._canvas.height;
     if (!(width > 0) || !(height > 0) || !(backingWidth > 0) || !(backingHeight > 0)) {
+      this._recordPointerPublish(selected, -1, -1, candidateCount);
       this._pointerPaper.clearPointerState();
       return;
     }
     const x = (selected.clientX - rect.left) * backingWidth / width;
     const y = (selected.clientY - rect.top) * backingHeight / height;
-    if (!Number.isFinite(x) || !Number.isFinite(y)) { this._pointerPaper.clearPointerState(); return; }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      this._recordPointerPublish(selected, -1, -1, candidateCount);
+      this._pointerPaper.clearPointerState();
+      return;
+    }
+    this._recordPointerPublish(selected, x, y, candidateCount);
     this._pointerPaper.setPointerState({
       x,
       y,
@@ -258,6 +288,26 @@ export class CanvasInput {
       buttons: selected.buttons,
       flags: selected.flags,
     });
+  }
+
+  /** Diagnostics only: the sample mirrors what this publication actually decided. */
+  private _recordPointerPublish(selected: PointerSelection | null, renderX: number, renderY: number, candidateCount: number): void {
+    if (!this._diagnostics) return;
+    if (!selected) {
+      this._diagnostics.recordPointerPublish(-1, 0, 0, 0, -1, -1, renderX, renderY, candidateCount, this._candidateIds);
+      return;
+    }
+    this._diagnostics.recordPointerPublish(
+      selected.id, selected.device, selected.buttons, selected.flags,
+      selected.clientX, selected.clientY, renderX, renderY, candidateCount, this._candidateIds,
+    );
+  }
+
+  private _recordPointerEvent(kind: number, sample: PointerSample, inside: boolean): void {
+    if (!this._diagnostics) return;
+    this._diagnostics.recordPointerEvent(
+      kind, sample.id, pointerDeviceType(sample.pointerType), sample.buttons, sample.clientX, sample.clientY, inside,
+    );
   }
 
   /** Recomputes the snapshot from stored candidate positions after a resize. */
@@ -271,22 +321,30 @@ export class CanvasInput {
 
   _onPointerEnter(event: PointerEvent) {
     const sample = this._pointerSample(event);
-    this._pointerTracker.enter(sample, this._isInside(sample.clientX, sample.clientY));
+    const inside = this._isInside(sample.clientX, sample.clientY);
+    this._recordPointerEvent(POINTER_EVENT_ENTER, sample, inside);
+    this._pointerTracker.enter(sample, inside);
     this._publishPointer();
   }
 
   _onPointerLeave(event: PointerEvent) {
+    const sample = this._pointerSample(event);
+    this._recordPointerEvent(POINTER_EVENT_LEAVE, sample, this._isInside(sample.clientX, sample.clientY));
     this._pointerTracker.leave(event.pointerId);
     this._publishPointer();
   }
 
   _onGotPointerCapture(event: PointerEvent) {
+    const sample = this._pointerSample(event);
+    this._recordPointerEvent(POINTER_EVENT_CAPTURE, sample, this._isInside(sample.clientX, sample.clientY));
     this._syncPointerCapture(event.pointerId);
     this._publishPointer();
   }
 
   _onLostPointerCapture(event: PointerEvent) {
     const id = event.pointerId;
+    const sample = this._pointerSample(event);
+    this._recordPointerEvent(POINTER_EVENT_LOST_CAPTURE, sample, this._isInside(sample.clientX, sample.clientY));
     if (this._pointers.has(id)) {
       // An unexpected loss while still drawing also ends the Drawing interaction.
       try {
@@ -305,7 +363,9 @@ export class CanvasInput {
 
   _onPointerDown(event: PointerEvent) {
     const sample = this._pointerSample(event);
-    this._pointerTracker.down(sample, this._isInside(sample.clientX, sample.clientY));
+    const inside = this._isInside(sample.clientX, sample.clientY);
+    this._recordPointerEvent(POINTER_EVENT_DOWN, sample, inside);
+    this._pointerTracker.down(sample, inside);
     try {
       if (this._pointers.size >= 2) return;
       const intent = this._pointerIntent(event);
@@ -328,7 +388,9 @@ export class CanvasInput {
 
   _onPointerMove(event: PointerEvent) {
     const sample = this._pointerSample(event);
-    this._pointerTracker.move(sample, this._isInside(sample.clientX, sample.clientY));
+    const inside = this._isInside(sample.clientX, sample.clientY);
+    this._recordPointerEvent(POINTER_EVENT_MOVE, sample, inside);
+    this._pointerTracker.move(sample, inside);
     try {
       if (!this._pointers.has(event.pointerId)) return;
       const samples = this._pointers.size === 1 ? this._getMoveSamples(event) : [event];
@@ -352,7 +414,9 @@ export class CanvasInput {
 
   _onPointerEnd(event: PointerEvent, reason: 'up' | 'cancel') {
     const sample = this._pointerSample(event);
-    if (reason === 'up') this._pointerTracker.up(sample, this._isInside(sample.clientX, sample.clientY));
+    const inside = this._isInside(sample.clientX, sample.clientY);
+    this._recordPointerEvent(reason === 'up' ? POINTER_EVENT_UP : POINTER_EVENT_CANCEL, sample, inside);
+    if (reason === 'up') this._pointerTracker.up(sample, inside);
     else this._pointerTracker.cancel(event.pointerId);
     try {
       if (!this._pointers.has(event.pointerId)) return;
