@@ -5,17 +5,19 @@
 
 ## 0. 这份文档是什么
 
-公开发布前，README 与配套文档的定稿依据。英文正文草案已写到"复制即可定稿"的程度，其余是规格与清单。
+公开发布前，README 与配套文档的定稿依据。README 与两份指南已于 2026-12-02 落地，本文件剩余部分是素材规格、发布检查清单与站点切换步骤。
 
 语言决策（2026-12-02 改）：**默认 README 用中文，英文为 `README.en.md`**。原方案是英文默认、中文为 `README.zh-CN.md`，已推翻，理由与边界见 §4。
 
-- 状态：方案，未执行。仓库里目前没有改动。
+- 状态：部分执行。已落地 README（中英）、两份指南、五张界面图与 `architecture.png`；站点部署与仓库公开未执行。
 - 去向：发布前删除（见 §7 发布前检查清单，待确认）。
 - 不覆盖：workflow 文件全文、素材录制的操作步骤细节。
 
 已落地：`.github/workflows/ci.yml`（2026-11-30，单提交 `9b0f293`）。它只做构建与校验——装依赖、建 SDK、typecheck、建 App、node-only 测试、子路径校验、上传 `app-dist`——**不包含部署**，部署见 §8。浏览器测试有意排除（runner 无 GPU）。
 
 站点预置已完成（2026-11-30）：`base` 统一为 `/n1paper/`、子路径校验进 CI、`pages.yml` 就位（仅 `workflow_dispatch`）。本地隧道配置移入不入库的 `packages/app/vite.tunnel.config.ts`。
+
+README 与指南已落地（2026-12-02）：`README.md`（中文，来源）、`README.en.md`（英文，翻译）、`docs/guide.md`（使用指南）、`docs/dev/guide.md`（开发指南）、五张界面图进 `docs/assets/`。§3 与 §4 相应改写，§6 素材规格换成实际文件。
 
 ---
 
@@ -46,9 +48,9 @@
 
 ---
 
-## 3. 正文草案（英文，内容基准）
+## 3. 正文草案（英文，已被 `README.en.md` 取代）
 
-以下整块可直接另存为 `README.en.md`，它不是默认页。保留它作为**内容基准**：每节讲什么、讲多少先定在这里，中文默认版从它改写（见 §4）。图片路径假设素材放在 `docs/assets/`。
+**2026-12-02 已落地**。实际交付的是两个文件：`README.md`（中文，唯一来源）与 `README.en.md`（英文，翻译）。本节保留作为内容基准的历史记录，**要改文案请直接改那两个文件**，不要再改这里。图片路径假设素材放在 `docs/assets/`。
 
 ````markdown
 # -1paper
@@ -65,7 +67,8 @@ Needs a WebGPU browser — Chrome or Edge 113+. If the canvas stays blank, see [
 
 ## Three steps to a first stroke
 
-<img src="docs/assets/guide.png" alt="A screenshot of the app with hand-drawn arrows and labels pointing at the paper list, the pen in the toolbar, the layer rail, and the export entry" width="900">
+<img src="docs/assets/guide-workspace-papers.webp" alt="The paper list and hand-written labels on the canvas" width="1100">
+<!-- 历史草案：实际交付见 README.md 与 README.en.md，图片见 §6 -->
 
 1. Open the app. A new paper opens on the logo, painted across five layers.
 2. Pick a pen and write. Scroll to zoom, hold Space or Ctrl and drag to pan.
@@ -189,9 +192,9 @@ Bugs and questions go to [Issues](https://github.com/fqmoon/n1paper/issues). Iss
 MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 ````
 
-## 4. 默认正文：`README.md`（中文）
+## 4. 中文是唯一来源，英文是翻译
 
-仓库首页显示 `README.md`，它就是产品门面，用中文写。英文在 `README.en.md`。
+仓库首页显示 `README.md`，它就是产品门面，用中文写；英文在 `README.en.md`。两份都在 2026-12-02 落地，结构一一对应。
 
 ### 为什么倒过来（2026-12-02 定）
 
@@ -199,41 +202,46 @@ MIT © 2026 [fqmoon](https://github.com/fqmoon). See [LICENSE](LICENSE).
 
 真正的理由是**承诺与受众的一致性**：除 README 之外仓库里全是中文——`shader-api.md`、`docs/adr/*`、`docs/CONTEXT.md`、issue 模板、commit message。英文当默认，实际承诺的是"这份文档你能读"，读者点进第二页就断。英文默认换来主要是路过的 star，不是能用的人；在 0.x、无 npm、无 i18n 的当前阶段，这个交换不值。
 
-代价是英文读者的第一屏。缓解不是补一份完整英文文档，而是把首屏三行做到位（见下）。
+代价是英文读者的第一屏。缓解不是补一份完整英文文档，而是把首屏做到位（见下）。
 
-### 中文正文的四处改写
+### 首屏形状
 
-不是逐句翻译。相对 §3 的英文基准稿：
-
-| 位置 | 改写理由 |
-| --- | --- |
-| 首屏 | 中文读者不需要"Shadertoy 是什么"的铺垫，直接给类比结论；但顶部三行内**必须留英文**，让读不懂中文的人三秒内知道这是什么、点哪里 |
-| 语言行 | 默认页不声明"界面只有中文"（中文读者不需要被提醒），要说的是反面——内部文档与界面均为中文，英文 README 供国际读者 |
-| 三步 | 措辞更短，中文读者扫读更快 |
-| Known limitations → 已知限制 | 不用逐条重建，但要保留"导出"这一动作 |
-
-首屏形状：
+中文版前几行，英文定位句不能省：
 
 ```markdown
 # -1paper
 
+[logo.webp]
+
+一个能真正用来写字的手写笔记应用，同时是一个类 Shadertoy 的 Shader 沙盒：
+每一层都是一段可编辑的 WGSL。
+
 [English](README.en.md) · 简体中文
 
-A shadertoy-like handwriting notebook — every layer is an editable WGSL shader.
-[**打开应用**](https://fqmoon.github.io/n1paper/) · Needs WebGPU (Chrome or Edge 113+).
+A handwriting notebook you can actually write in — and a Shadertoy-like shader sandbox,
+where every layer is an editable WGSL shader.
+
+[**打开应用**](https://fqmoon.github.io/n1paper/) · 需要 WebGPU（Chrome / Edge 113+，Safari 26+，Firefox 141+ 仅 Windows）。
+
+[stroke-writing.webp]
 ```
 
-### 互链与对齐
+定位是双的：**能用的手写笔记应用 + 类 Shadertoy 的 shader 沙盒**，两面对应两类读者。顺序不能反：先说能写字，再说能改 shader——反了会被当玩具 demo。
 
-`README.en.md` 顶部：
+### 英文版的四处例外
 
-```markdown
-[简体中文](README.md) · English
-```
+其余逐句翻译，只有这四处各写各的：
 
-保持结构一一对应：同一节、同一顺序、同样的图。唯一的例外是素材 alt 文本——各写各的语言，不互译。
+| 位置 | 中文版 | 英文版 |
+| --- | --- | --- |
+| 语言行 | `[English](README.en.md) · 简体中文` | `[简体中文](README.md) · English` |
+| 定位句 | 中文一句 | 英文那句**不可省**，是英文读者唯一的三秒窗口 |
+| 「只有中文」声明 | **不写** | **必须写**，首屏语言行下，并额外列为一条已知限制 |
+| alt 文本 | 中文 | 英文，不互译 |
 
-英文版比中文版多一句声明：界面与文档只有中文。它放在首屏语言行（§3 已写入 "The app UI and all documentation are currently Chinese only"），**不**单列进 Known limitations——首屏看得见才有用，藏到文末等于设声明。
+另外两处照拄不译：报 Issue 中英文都收；App / SDK / WASM / WebGPU / WGSL / `.n1paper` 这类词保持英文。模板名在英文版写成"水性笔 (water-ink pen)"——名字是产品里的真名，译掉就对不上界面。
+
+术语以 `docs/CONTEXT.md` 为准：实体叫**文稿（Paper）**，不用"笔记"；中文正文统一用"文稿"，只有 `paper` 这个词保留，因为界面上就叫 paper。
 
 ---
 
@@ -258,13 +266,20 @@ A shadertoy-like handwriting notebook — every layer is an editable WGSL shader
 4. Shader 投稿的四条件（同 README 的 Contributing 一节，此处展开验收方式）。
 5. 测试与浏览器环境指向 `docs/dev/browser-test-environment.md`。
 
-### `docs/guide.md`（可选，不阻塞发布）
+### `docs/guide.md` 与 `docs/dev/guide.md`（已落地，必写）
 
-这是个路人开源项目，**图就是文档**：上手说明由 `docs/assets/guide.png` 的四步标注承担，这一份是**必须的**；`docs/guide.md` 只是可选的延伸（图注、五节展开），什么时候写都不影响发布，Shader 的细节本来就在 `shader-api.md` 里。
+2026-12-02 定：README 不再装全部界面说明，只放两张图；剩下三张进使用者指南，开发者另有一份。两份都已落地：
 
-无论写不写它，只有两处必须用文字，因为图装不下且与损失相关：存储绑在地址上（换地址 = 空存储）、0.x 可能打不开旧稿所以先导出。这两句进 README 正文，站点不重复。
+| 文件 | 读者 | 内容 |
+| --- | --- | --- |
+| `docs/guide.md` | 打开应用就要写字的人 | 五张界面图全在这里（含 README 那两张，复用同一文件）、快捷键全表、设置项、文稿存在哪、打不开怎么办 |
+| `docs/dev/guide.md` | 构建、改代码、写 shader、投稿的人 | 环境与命令、四层边界、Shader API 的用法、让 agent 来写、投稿验收、测试、发布、ADR 索引 |
 
-推论：站内默认不加「使用说明」入口——用户是从 README 那张图点进来的，图已经画完了；README 与站点共用同一张图。
+边界：WGSL 语法只存在于 `shader-api.md`，两份指南都不复制它。开发指南里那一节只说"怎么用这份规范"。
+
+三处必须用文字、图装不下且与损失相关，这三句进 README 正文，指南里展开：存储绑在地址上（换地址 = 空存储）、0.x 可能打不开旧稿所以先导出、WebGPU 不可用时页面说什么。
+
+原推论作废（2026-12-02）：早先认为"图即文档，站内不加使用说明入口"。现在文档有了明确去处，要不要在应用里放个指南入口是个待定项，本轮不改应用。
 
 ---
 
@@ -276,26 +291,33 @@ A shadertoy-like handwriting notebook — every layer is an editable WGSL shader
 
 | 文件 | 内容 | 尺寸 | 帧 | 备注 |
 | --- | --- | --- | --- | --- |
-| `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640 宽 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
-| `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧 |
-| `docs/assets/guide.png` | 有真实内容的文稿全景，叠手绘箭头与标注：文稿列表、工具栏画笔、图层侧栏与 Shader Editor 入口、导出 | 3200×2000 存，README 按 900 显示 | — | 空画布无效；标注需与实际界面一致；标注语言为中文（见下） |
-| `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 1600 宽（README 按 800 显示） | — | 与 §3 架构一节一致 |
+| `docs/assets/logo.webp` | Logo Paper 静止时彩虹在墨迹里流动 | 640×538 | 20fps × 84 帧 = 4.2s | 无限循环，精度见下 |
+| `docs/assets/stroke-writing.webp` | 手写「-1paper」，重影笔、落叶从笔尖飞散 | 1600×619 | 25fps × 103 帧 ≈ 4.1s | 单次播放，播完停在末帧；首屏紧跟 logo |
+| `docs/assets/architecture.png` | App → SDK → WASM/WebGPU 四段 | 1600×888（README 按 800 显示） | — | 与 §3 架构一节一致 |
 
-四份（2026-12-01 定）：原来的 `paper.png` 与 `guide.png` 合成一张。分开时前者只证明"画布上真有东西"、后者只标出三个控件，两张讲的是同一件事，读者要在一屏里对两次；合成后用一张带手绘箭头与说明的截图同时承担。位置在「三步」一节，`What it is` 只留文字条目——标注过的截图本身已经说明了成品长什么样。
+五张界面图（2026-12-02 落地）：全部是作者在应用内用自己的笔直接在画布上手写标注的截图，不是后期叠字。裁掉顶部 310px 浏览器外壳（状态栏 + 标签栏 + 地址栏），**保留**底部 Android 手势胶囊；原图 2800×2000 → 2800×1690。
 
-这张图完全不进脚本：截图和标注都是人工的。原因是错位——脚本截到的画面、脚本量到的控件坐标，与实际要指的位置之间只要差一个滚动条、一次侧栏展开状态，箭头就指偏；而人截图时看到的就是图里的那一帧，箭头落点不需要任何换算。
+| 文件 | 内容 | 用在哪 |
+| --- | --- | --- |
+| `guide-workspace-papers.webp` | 工作区 / 文稿列表 / 新建 / 设置；画布上写着“工作区是 paper 集合，可单独导入/导出，纯离线” | README ＋ 指南 |
+| `guide-layer-shader-entry.webp` | 每层右侧两个按钮：模板库、Shader 编辑器 | README ＋ 指南 |
+| `guide-template-library.webp` | 模板库：七款系统预置 + 实验功能 | 仅指南 |
+| `guide-layer-rail.webp` | 图层快速切换：轨道序号、联动锁、展开收起、新建 | 仅指南 |
+| `guide-layer-panel.webp` | 图层面板：卡片动作、参数、折叠 | 仅指南 |
 
-1. 截整页。设备像素比设 2（3200×2000 存，README 按 900 显示），四个标注目标都在画面里：文稿列表在左、画笔在工具栏、图层侧栏与 Shader Editor 入口在右、导出在工作区菜单。
-2. 在截图上加箭头与说明文字，标注用中文——`README.en.md` 复用同一张图，语义靠 ①②③ 编号与英文 alt 承载。（2026-12-02 改：默认 README 已是中文，图与默认页同语言；两套标注要各自手工重做，不值得。）
-3. 原尺寸导出，命名 `docs/assets/guide.png`。
+README 只放前两张，其余进 `docs/guide.md`——README 不允许巨长（作者明确要求，目标 140 行内）。三张图层图连着放时必须靠图注分工：入口在哪、怎么换层、每层能调什么，三句不能落在同一件事上。
 
-图注语言跟的是**图里指的东西的语言**，不是全文语言：`guide.png` 的标注是文稿列表、画笔、图层、导出，指的就是中文界面上的那四个位置，所以用中文；`architecture.png` 里是 App / SDK / WASM / WebGPU，中文正文里也保留英文，所以继续全英文（它已落地，不重录）。
+显示宽度：五张均按 1100 宽显示（缩到 0.39 倍，灰笔迹约 16px）。按 900 缩到 0.32 倍时细笔迹会糊。
 
-可选：把这张截图里的文稿导出成 `.n1paper` 一并入库（例如 `tools/readme-assets/guide-paper.n1paper`）。它的作用只在重拍——内容导入后不必重画，但截图本身仍然是人来截。
+这五张图完全不进脚本：截图和标注都是人工的。原因是错位——脚本截到的画面、脚本量到的控件坐标，与实际要指的位置之间只要差一个滚动条、一次侧栏展开状态，箭头就指偏。
+
+图注语言跟的是**图里指的东西的语言**，不是全文语言：五张界面图指的是中文界面上的控件，所以全中文，`README.en.md` 复用同一张图、靠英文 alt 与图后文字承载语义；`architecture.png` 里是 App / SDK / WASM / WebGPU，中文正文里也保留英文，所以继续全英文（它已落地，不重录）。
+
+可选：把图里那份文稿导出成 `.n1paper` 一并入库（例如 `tools/readme-assets/guide-paper.n1paper`）。它的作用只在重拍——内容导入后不必重画，但截图与手写标注仍然是人来做的。五张图目前都还没有这个备份。
 
 已落地（2026-12-01）：`architecture.png`，1600×888。它不依赖 GPU，用 focusboard（0.2.4，亮色主题）写板、栅格化成 2 倍 PNG，命令与取舍见 [`tools/readme-assets/README.md`](../../tools/readme-assets/README.md)；源文件是 `tools/readme-assets/architecture.board.json`，重录命令是确定的，同版本重跑得到字节相同的 PNG。尺寸从 800 改为 1600 存、800 显示，是为了小字在 Retina 上不虚——版面上字高约 35 像素，按 800 显示时约 17 像素。
 
-格式（2026-12-01 定）：两张动图用动画 WebP，两张静态留 PNG。静态两张不换的理由是界面截图与图里的小字用有损编码会发虚，而无损 WebP 相对 PNG 只省三成，不值得为它多一种格式；`og:image` 本来也必须是静态 PNG。
+格式（2026-12-02 修正）：两张动图用动画 WebP，静态图用**无损** WebP（早先定的是静态留 PNG，已推翻）。实测五张界面图：PNG 合计 4.0 MB，无损 WebP 2.0 MB（少 50%，原估的“只省三成”偏保守），有损 q90 690 KB、q80 468 KB。**有损不能用**：q80 会把稿纸网格基本糊掉、灰笔迹边缘发软，而这批图的信息全在细灰笔迹与网格上。`og:image` 仍必须是静态 PNG，不受此影响。
 
 ### 平台验证（2026-12-01 实测）
 
@@ -345,9 +367,10 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 
 ### 7.1 内容
 
-- [ ] 四份素材已进仓库，README 中无一处破图
-- [ ] 三步与真实界面对得上（文稿列表、画笔、图层侧栏、Shader Editor、导出入口）
+- [x] 七份素材已进仓库（两张动图 + `architecture.png` + 五张界面图），README 与指南中无一处破图
+- [ ] 三步与真实界面对得上（文稿列表、画笔、每层右侧两个入口、快捷键、导出入口）
 - [ ] `README.md`（中文，默认）与 `README.en.md` 互链正确，中文页开头三行内有一句英文定位
+- [ ] `docs/guide.md` 与 `docs/dev/guide.md` 就位，README 中三处链接可达
 - [ ] `WHY.md`、`CONTRIBUTING.md` 就位
 - [ ] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
 - [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
@@ -364,7 +387,7 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [x] favicon
 - [x] 版本号可见：App 右下角一直是 `N1Paper.version`；启动失败页在构建期把同一个值写进静态 HTML（`scripts/app-version.mjs`），所以 bundle 没跑起来时也看得到。`wasmVersion` 不上页面——它与 SDK 版本不一致时 SDK 直接拒绝启动，能看到界面就说明两者相等
-- [x] 帮助信息（2026-12-01 定：图即文档，`guide.png` 必须、`docs/guide.md` 可选；站内默认不加入口）
+- [x] 帮助信息（2026-12-02 改：文档已有去处，`docs/guide.md` 与 `docs/dev/guide.md` 已落地；要不要在应用里加指南入口待定）
 
 ### 7.3 仓库卫生
 
@@ -427,11 +450,14 @@ systemd 单元 `n1paper-dev.service` 的 `ExecStart` 已带上这个参数。
 
 | 项 | 取值 |
 | --- | --- |
-| 定位副句 | "Shadertoy lets you look at other people's shaders. Here you write the shader that draws your own ink." |
+| 定位 | 双定位（2026-12-02 定）：**能用的手写笔记应用 + 类 Shadertoy 的 Shader 沙盒**。先说能写字，再说能改 shader；反了会被当玩具。不用"电子墨水"一词（那是 E Ink 屏幕） |
 | agent 一节 | 独立成节，不并入功能表 |
 | Shader 投稿验收 | 四条（位置、声明、可预览不掉帧、不重复不换色） |
-| `shader-api.md` 语言 | 已定：英文版在 agent 一节明写 "currently written in Chinese"（§3 已写入） |
+| `shader-api.md` 语言 | 已定：英文版在 agent 一节明写 "currently written in Chinese"（已落地） |
 | 默认 README 语言 | 中文（2026-12-02 定），英文为 `README.en.md`；理由见 §4 |
-| `guide.png` 标注语言 | 中文，英文版复用同一张图 |
+| 界面图标注语言 | 中文；五张界面图全中文，`README.en.md` 复用同一张图 |
+| README 图片数量 | 两张（工作区、图层 shader 入口），其余进 `docs/guide.md`；作者要求 README 不得巨长 |
+| 界面图编码 | 无损 WebP；有损会把稿纸网格与细笔迹糊掉 |
+| 落地文件（2026-12-02） | `README.md`（中文，来源）、`README.en.md`（英文，翻译）、`docs/guide.md`、`docs/dev/guide.md`、五张界面图 |
 | `WHY.md` 语言 | 中英同文件 |
 | 0.x 格式风险 | 明写，且与导出建议合并为一条 |
