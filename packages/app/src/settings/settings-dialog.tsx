@@ -123,7 +123,7 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
             <div className={styles.toggleLabel}>
               <label className={styles.label} htmlFor="hold-to-erase-enabled">停顿变橡皮擦</label>
               <HelpPopover container={dialogRef} label="停顿变橡皮擦说明">
-                画笔落笔后按住不动约 1 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
+                画笔落笔后按住不动约 0.5 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
               </HelpPopover>
             </div>
             <Switch

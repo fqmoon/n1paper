@@ -11,7 +11,7 @@ import type { DrawingBlockedFeedback, DrawingBlockedListener, DrawingBlockedReas
 const PINCH_EPSILON = 1e-6;
 export const BLOCKED_DRAW_DELAY_MS = 200;
 /** How long a pen must stay at its start point before the stroke becomes an Erase gesture. */
-export const HOLD_TO_ERASE_DELAY_MS = 1000;
+export const HOLD_TO_ERASE_DELAY_MS = 500;
 interface StrokeBrush { baseWidth: number }
 interface InputMaterial { getShaderMetadata(): { readonly acceptStrokes: boolean } }
 interface InputLayer { readonly enabled: boolean; getBrushMaterial(): InputMaterial }
