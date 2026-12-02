@@ -11,3 +11,12 @@ contact_links:
   - name: README / 使用说明
     url: https://github.com/fqmoon/n1paper#readme
     about: 运行要求、数据存放位置与已知限制
+
+  # Where a CONTRIBUTING.md would point. The four conditions for a shader
+  # template live in the README's 参与 section; the build, the tests and the
+  # acceptance detail live in docs/dev/guide.md. Linking instead of restating
+  # keeps one source per rule — a CONTRIBUTING.md would be a second copy to
+  # forget on the next change.
+  - name: 投稿 shader 模板 / 参与开发
+    url: https://github.com/fqmoon/n1paper#%E5%8F%82%E4%B8%8E
+    about: 投稿模板的四条验收条件，以及构建、测试与开发指南的入口
