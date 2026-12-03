@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { N1Paper } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import { CanvasInput } from './input/canvas-input';
@@ -314,10 +314,13 @@ test('真实 CanvasInput：鼠标与笔 Hover 颜色几何一致，笔侧键与 
         const pen = await waitForImage(paper, () => dispatchPointer(canvas, 'pointermove', { pointerType: 'pen' }));
         expect(pen.data).toEqual(mouse.data);
 
-        const penSideButton = await waitForImage(paper, () => dispatchPointer(canvas, 'pointermove', {
-            pointerType: 'pen', buttons: 2,
-        }));
-        expect(penSideButton.data).toEqual(mouse.data);
+        // The side button leaves the published hover untouched, so the snapshot is
+        // unchanged and nothing needs repainting.
+        const requests = vi.spyOn(paper, 'requestRender');
+        try {
+            dispatchPointer(canvas, 'pointermove', { pointerType: 'pen', buttons: 2 });
+            expect(requests).not.toHaveBeenCalled();
+        } finally { requests.mockRestore(); }
     } finally {
         input?.destroy();
         paper.destroy();

@@ -55,22 +55,35 @@ test('真实 CanvasInput → SDK → 多层 GPU：暂停下 Hover、接触、res
     const initial = await nextImage(paper, () => { paper.resize(128, 128); paper.animation.pause(); });
     images.push(initial);
     expect(readPixel(initial, 32, 32)).toEqual([0, 0, 255, 255]);
+    const captured = new Set();
+    canvas.setPointerCapture = (id) => { captured.add(id); };
+    canvas.hasPointerCapture = (id) => captured.has(id);
+    canvas.releasePointerCapture = (id) => { captured.delete(id); };
     input = new CanvasInput({ canvas, paper, getActiveTool: () => 'draw', getEraserWidth: () => 0.01 });
-    const move = (buttons) => {
+    const dispatch = (type, buttons) => {
       const rect = canvas.getBoundingClientRect();
-      canvas.dispatchEvent(new PointerEvent('pointermove', {
+      canvas.dispatchEvent(new PointerEvent(type, {
         pointerId: 99, pointerType: 'pen', clientX: rect.left + 16, clientY: rect.top + 16, buttons,
       }));
     };
-    // No down event: the parallel Pointer path must still observe hover and buttons.
-    const hovering = await nextImage(paper, () => move(2));
+    // No down event: the parallel Pointer path must still observe hover, and a
+    // side button does not turn that hover into contact.
+    const hovering = await nextImage(paper, () => dispatch('pointermove', 2));
     images.push(hovering);
     expect(readPixel(hovering, 32, 32)).toEqual([255, 0, 0, 255]);
     expect(readPixel(hovering, 60, 60)).toEqual([0, 0, 255, 255]);
-    const contacting = await nextImage(paper, () => move(1));
+    // A tip that is down without a press starts no stroke, so the host reports no
+    // pointer instead of inventing contact from the button state.
+    const unpressed = await nextImage(paper, () => dispatch('pointermove', 1));
+    images.push(unpressed);
+    expect(readPixel(unpressed, 32, 32)).toEqual([0, 0, 255, 255]);
+    const contacting = await nextImage(paper, () => dispatch('pointerdown', 1));
     images.push(contacting);
     expect(readPixel(contacting, 32, 32)).toEqual([0, 255, 0, 255]);
-    const resumed = await nextImage(paper, () => move(0)); images.push(resumed);
+    // Releasing inside the canvas ends the stroke and returns to hover.
+    const released = await nextImage(paper, () => dispatch('pointerup', 0));
+    images.push(released);
+    expect(readPixel(released, 32, 32)).toEqual([255, 0, 0, 255]);
     const resized = await nextImage(paper, () => { paper.resize(192, 192); input.refreshPointer(); });
     images.push(resized);
     expect(readPixel(resized, 48, 48)).toEqual([255, 0, 0, 255]);
