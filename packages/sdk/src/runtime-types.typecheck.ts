@@ -39,4 +39,4 @@ type RemovedAnimationMethods = Assert<Equal<Extract<
 type PointerInput = Assert<Equal<Parameters<N1Paper['setPointerState']>, [state: N1PointerState]>>;
 type PointerInputResult = Assert<Equal<ReturnType<N1Paper['setPointerState']>, void>>;
 type PointerClear = Assert<Equal<Parameters<N1Paper['clearPointerState']>, []>>;
-type PointerSnapshotFields = Assert<Equal<keyof N1PointerState, 'x' | 'y' | 'pointerType' | 'buttons' | 'flags'>>;
+type PointerSnapshotFields = Assert<Equal<keyof N1PointerState, 'x' | 'y' | 'kind' | 'state'>>;

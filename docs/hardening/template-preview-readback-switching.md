@@ -74,10 +74,10 @@ SDK 的 `captureImage()` 已将申请时输出复制到独立资源。按[帧通
 
 HUD 已注册为系统模板，但模板库预览没有向 Preview Paper 提供指针位置与悬停状态，因此静态缩略图和卡片 Hover 播放均无法展示光圈。以下结论来自代码检查，尚未进行浏览器复现：
 
-- `packages/app/src/shaders/hud.wgsl` 仅在指针效果参数开启且 `N1_POINTER_HOVER` 标志成立时绘制光圈，否则直接返回下层颜色。
+- `packages/app/src/shaders/hud.wgsl` 仅在指针效果参数开启且快照状态为 `N1_POINTER_HOVER` 时绘制光圈，否则直接返回下层颜色。
 - `packages/app/src/template-library/template-library.tsx` 的卡片指针进入、离开事件只调用 controller 的 `hover()`、`leave()`，没有传递位置或指针状态。
 - `packages/app/src/template-library/preview-controller.ts` 只创建 Preview Paper，未接入指针输入或设置示例指针状态；预览 canvas 设置了 `pointer-events: none`。
-- SDK 的默认指针状态为 `flags: 0`，需要由调用方通过 `setPointerState()` 更新。仅启动动画不会产生悬停状态。
+- SDK 的默认指针状态为 `state: NONE`，需要由调用方通过 `setPointerState()` 更新。仅启动动画不会产生悬停状态。
 
 该问题属于预览输入缺失，不能据此判断 Shader 编译失败或模板未注册。静态缩略图生成被持续 Hover 阻塞是上文记录的另一个问题。
 

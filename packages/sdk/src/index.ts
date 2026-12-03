@@ -5,6 +5,17 @@
 
 export { N1Paper } from './n1paper.js';
 export type { N1PointerState } from './pointer-state.js';
+export {
+  POINTER_KIND_UNKNOWN,
+  POINTER_KIND_MOUSE,
+  POINTER_KIND_PEN,
+  POINTER_KIND_TOUCH,
+  POINTER_STATE_NONE,
+  POINTER_STATE_DRAW,
+  POINTER_STATE_ERASE,
+  POINTER_STATE_VIEW,
+  POINTER_STATE_HOVER,
+} from './pointer-state.js';
 export type {
   N1PaperDeviceLostInfo,
   NewPaperOptions,

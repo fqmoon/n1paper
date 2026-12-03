@@ -62,19 +62,19 @@ async function renderWithPointer(harness, shaderSources, pointerState, activeLay
     }
 }
 
-// Reads the raw button flags and exports the low/high bytes plus HOVER flags.
-const BUTTON_PACK_SHADER = `
+// Exports device kind and host-reported state, one byte each.
+const FIELDS_SHADER = `
 @fragment
 fn n1_fragment_main() -> @location(0) vec4f {
     let pointer = n1_pointer();
     return vec4f(
-        f32(pointer.buttons & 0xFFu) / 255.0,
-        f32((pointer.buttons >> 24u) & 0xFFu) / 255.0,
-        f32(pointer.flags & 0xFFu) / 255.0,
+        f32(pointer.kind) / 255.0,
+        f32(pointer.state) / 255.0,
+        0.0,
         1.0);
 }`;
 
-// Exports pointer pixel position and device type so a real readback proves both f32 fields and the u32 enum.
+// Exports pointer pixel position and device kind so a real readback proves both f32 fields and the u32 enum.
 const POSITION_TYPE_SHADER = `
 @fragment
 fn n1_fragment_main() -> @location(0) vec4f {
@@ -82,7 +82,7 @@ fn n1_fragment_main() -> @location(0) vec4f {
     return vec4f(
         pointer.position.x / f32(n1_resolution().x),
         pointer.position.y / f32(n1_resolution().y),
-        f32(pointer.pointer_type) / 255.0,
+        f32(pointer.kind) / 255.0,
         1.0);
 }`;
 
@@ -99,22 +99,22 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 test('真实 GPU 中所有图层从同一个共享 Pointer Uniform 读到同一快照', async () => {
     const harness = await createHarness();
     try {
-        const pointerState = { x: 21.0, y: 33.0, pointerType: 2, buttons: 0x80000001, flags: 1 };
-        const { images, validationError } = await renderWithPointer(harness, [BUTTON_PACK_SHADER, BUTTON_PACK_SHADER], pointerState);
+        const pointerState = { x: 21.0, y: 33.0, kind: 2, state: 4 };
+        const { images, validationError } = await renderWithPointer(harness, [FIELDS_SHADER, FIELDS_SHADER], pointerState);
         expect(validationError).toBeNull();
         for (const image of images) {
-            // 低位 0x01 与高位 0x80 必须同时保留；若经由 f32 传递，0x80000001 会丢失低位。
-            expect(rgbaAt(image, WIDTH, 0, 0)).toEqual([1, 128, 1, 255]);
+            // 两个 u32 字段都必须原样到达 Shader，而不是经由 f32 中转。
+            expect(rgbaAt(image, WIDTH, 0, 0)).toEqual([2, 4, 0, 255]);
         }
         expect(images[0]).toEqual(images[1]);
     } finally { harness.destroy(); }
 });
 
-test('真实 GPU 读回 f32 坐标、设备类型与全部 32 位 buttons', async () => {
+test('真实 GPU 读回 f32 坐标、设备类别与状态', async () => {
     const harness = await createHarness();
     try {
         const position = await renderWithPointer(harness, [POSITION_TYPE_SHADER], {
-            x: 100.0, y: 32.0, pointerType: 3, buttons: 0, flags: 0,
+            x: 100.0, y: 32.0, kind: 3, state: 3,
         });
         expect(position.validationError).toBeNull();
         const color = rgbaAt(position.images[0], WIDTH, 0, 0);
@@ -123,18 +123,18 @@ test('真实 GPU 读回 f32 坐标、设备类型与全部 32 位 buttons', asyn
         expect(color[2]).toBe(3);
         expect(color[3]).toBe(255);
 
-        const highBits = await renderWithPointer(harness, [BUTTON_PACK_SHADER], {
-            x: 0.0, y: 0.0, pointerType: 1, buttons: 0xFFFFFFFF, flags: 1,
+        const fields = await renderWithPointer(harness, [FIELDS_SHADER], {
+            x: 0.0, y: 0.0, kind: 1, state: 2,
         });
-        expect(highBits.validationError).toBeNull();
-        expect(rgbaAt(highBits.images[0], WIDTH, 0, 0)).toEqual([255, 255, 1, 255]);
+        expect(fields.validationError).toBeNull();
+        expect(rgbaAt(fields.images[0], WIDTH, 0, 0)).toEqual([1, 2, 0, 255]);
     } finally { harness.destroy(); }
 });
 
 test('未提供 Pointer 快照时使用默认零状态', async () => {
     const harness = await createHarness();
     try {
-        const { images, validationError } = await renderWithPointer(harness, [BUTTON_PACK_SHADER], undefined);
+        const { images, validationError } = await renderWithPointer(harness, [FIELDS_SHADER], undefined);
         expect(validationError).toBeNull();
         expect(rgbaAt(images[0], WIDTH, 0, 0)).toEqual([0, 0, 0, 255]);
     } finally { harness.destroy(); }
@@ -143,15 +143,15 @@ test('未提供 Pointer 快照时使用默认零状态', async () => {
 test('每帧只上传一次最新快照，连续帧读回更新后的值', async () => {
     const harness = await createHarness();
     try {
-        const first = await renderWithPointer(harness, [BUTTON_PACK_SHADER], {
-            x: 0, y: 0, pointerType: 1, buttons: 0x00000001, flags: 1,
+        const first = await renderWithPointer(harness, [FIELDS_SHADER], {
+            x: 0, y: 0, kind: 1, state: 4,
         });
-        expect(rgbaAt(first.images[0], WIDTH, 0, 0)).toEqual([1, 0, 1, 255]);
+        expect(rgbaAt(first.images[0], WIDTH, 0, 0)).toEqual([1, 4, 0, 255]);
 
-        const second = await renderWithPointer(harness, [BUTTON_PACK_SHADER], {
-            x: 0, y: 0, pointerType: 1, buttons: 0x80000000, flags: 0,
+        const second = await renderWithPointer(harness, [FIELDS_SHADER], {
+            x: 0, y: 0, kind: 1, state: 2,
         });
-        expect(rgbaAt(second.images[0], WIDTH, 0, 0)).toEqual([0, 128, 0, 255]);
+        expect(rgbaAt(second.images[0], WIDTH, 0, 0)).toEqual([1, 2, 0, 255]);
     } finally { harness.destroy(); }
 });
 
@@ -159,7 +159,7 @@ test('Pointer 像素坐标与 fragment position 的左上原点语义一致', as
     const harness = await createHarness();
     try {
         const { images, validationError } = await renderWithPointer(harness, [PIXEL_MATCH_SHADER], {
-            x: 10.0, y: 5.0, pointerType: 1, buttons: 0, flags: 1,
+            x: 10.0, y: 5.0, kind: 1, state: 4,
         });
         expect(validationError).toBeNull();
         const image = images[0];

@@ -340,7 +340,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let pointer = n1_pointer();
     let now = animation_seconds();
     if (is_table_owner(position)) {
-        update_leaves(pixel_to_view(pointer.position), (pointer.buttons & 1u) != 0u, now);
+        let contacting = pointer.state == N1_POINTER_DRAW || pointer.state == N1_POINTER_ERASE;
+        update_leaves(pixel_to_view(pointer.position), contacting, now);
     }
 
     var result = n1_previous_color(position.xy);

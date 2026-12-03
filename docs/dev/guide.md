@@ -64,7 +64,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 
 声明过的参数在 WGSL 里用同名无参函数读取，例如 `n1_param_hover_radius()`。界面面板由这些声明生成，不需要另写 UI。
 
-当前 `SHADER_API_VERSION` 是 18，定义在 `shader-abi.ts`。版本不匹配时分三种情形：
+当前 `SHADER_API_VERSION` 是 19，定义在 `shader-abi.ts`。版本不匹配时分三种情形：
 
 - 导入 `.n1paper` 时某个图层的版本不兼容：**不拒绝导入**，保留源码、用默认管线渲染，并在界面上给一条可关闭的警告。用户不会因此丢掉文件。
 - 应用模板库里的旧模板：只警告，仍可应用。
@@ -87,7 +87,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 
 - 每个点只有**位置**与**半径**。压力、倾斜、速度、逐点颜色都没有——压力在 App 输入层的 `stroke-radius-estimator.ts` 里就已经折进半径了，到 SDK 与 GPU 时已经不存在。
 - 想表达持续的、与笔画无关的行为，用 `n1_animation_time()`、`n1_real_time()` 这类时间函数。
-- 想读指针位置与按压状态，用 `n1_pointer()`。
+- 想读指针位置、设备类别与它此刻在做什么（画 / 擦 / 操作视图 / 悬停），用 `n1_pointer()`。状态由宿主报告，不是从按键位推断出来的。
 - 想做跨帧累积（拖尾、流体、反应扩散），用持久缓冲：在元信息里声明后，通过 `n1_persist_pixel_*` 与 `n1_persist_memory_*` 读取和写回。
 
 要提醒 agent 的一件事：Shader API 没有模块系统。仓库里几款画笔模板共用的那段约 340 行的笔画绘制块是**逐字复制**的，不是 import。写新模板时要么复制这段，要么从最简的模板起步——`packages/app/src/shaders/hud.wgsl`，是最好的起点。

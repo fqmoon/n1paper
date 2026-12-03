@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { POINTER_STATE_DRAW, POINTER_STATE_ERASE, POINTER_STATE_HOVER, POINTER_STATE_NONE, POINTER_STATE_VIEW } from 'n1paper';
 import type { N1PointerState, ToolType } from 'n1paper';
 
 import {
@@ -17,7 +18,7 @@ import {
 import { describeElement } from '../diagnostics/describe-element';
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
-import { PointerTracker, pointerDeviceType, type PointerSample, type PointerSelection } from './pointer-tracker';
+import { PointerTracker, pointerKind, type PointerSample, type PointerSelection } from './pointer-tracker';
 import type { DrawingBlockedListener } from './drawing-feedback';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerenter', 'pointerleave', 'gotpointercapture', 'lostpointercapture'] as const;
@@ -168,6 +169,9 @@ export class CanvasInput {
         return width > 0 ? HOLD_TO_ERASE_TOLERANCE_PX / width : null;
       },
       setCursor: (cursor) => { canvas.style.cursor = cursor; },
+      // Only the hold-to-erase conversion changes the gesture outside a DOM
+      // event; the snapshot has to follow it immediately.
+      onGestureChanged: () => this._publishPointer(),
     });
     paper.addEventListener('contentchange', this._refreshDrawingPolicy);
     paper.addEventListener('viewchange', this._refreshDrawingPolicy);
@@ -290,21 +294,35 @@ export class CanvasInput {
     this._pointerPaper.setPointerState({
       x,
       y,
-      pointerType: selected.device,
-      buttons: selected.buttons,
-      flags: selected.flags,
+      kind: selected.kind,
+      state: this._pointerStateFor(selected),
     });
+  }
+
+  /**
+   * The host's reading of what this pointer is doing. A stroke that actually
+   * exists outranks hover, so a refused press and a view gesture both publish
+   * NONE/VIEW instead of pretending the pointer is drawing.
+   */
+  private _pointerStateFor(selected: PointerSelection): number {
+    switch (this._machine.gesture()) {
+      case 'draw': return POINTER_STATE_DRAW;
+      case 'erase': return POINTER_STATE_ERASE;
+      case 'view': return POINTER_STATE_VIEW;
+      default: break;
+    }
+    return selected.hovering ? POINTER_STATE_HOVER : POINTER_STATE_NONE;
   }
 
   /** Diagnostics only: the sample mirrors what this publication actually decided. */
   private _recordPointerPublish(selected: PointerSelection | null, renderX: number, renderY: number, candidateCount: number): void {
     if (!this._diagnostics) return;
     if (!selected) {
-      this._diagnostics.recordPointerPublish(-1, 0, 0, 0, -1, -1, renderX, renderY, candidateCount, this._candidateIds);
+      this._diagnostics.recordPointerPublish(-1, 0, 0, -1, -1, renderX, renderY, candidateCount, this._candidateIds);
       return;
     }
     this._diagnostics.recordPointerPublish(
-      selected.id, selected.device, selected.buttons, selected.flags,
+      selected.id, selected.kind, this._pointerStateFor(selected),
       selected.clientX, selected.clientY, renderX, renderY, candidateCount, this._candidateIds,
     );
   }
@@ -312,7 +330,7 @@ export class CanvasInput {
   private _recordPointerEvent(kind: number, sample: PointerSample, inside: boolean): void {
     if (!this._diagnostics) return;
     this._diagnostics.recordPointerEvent(
-      kind, sample.id, pointerDeviceType(sample.pointerType), sample.buttons, sample.clientX, sample.clientY, inside,
+      kind, sample.id, pointerKind(sample.pointerType), sample.buttons, sample.clientX, sample.clientY, inside,
     );
   }
 

@@ -34,8 +34,8 @@ const Y = 80;
 const GRAY = [64, 64, 64, 255];
 const EXTENT = 20;
 
-function hoverState(x = X, y = Y, pointerType = 1, buttons = 0) {
-    return { x, y, pointerType, buttons, flags: 1 };
+function hoverState(x = X, y = Y, kind = 1) {
+    return { x, y, kind, state: 4 };
 }
 
 function readBitmap(bitmap) {
@@ -383,9 +383,13 @@ test('Pointer 开关关闭时 Hover 不显示，重新开启与调整半径后�
     try {
         const material = paper.layers.items[1].getBrushMaterial();
         expect(material.getParameterValues()).toEqual({
+            n1_param_draw_color: '#1AC7FFB3',
+            n1_param_erase_color: '#FF4D4DB3',
             n1_param_hover: true,
             n1_param_hover_radius: 20,
-            n1_param_color: '#1AC7FFB3',
+            n1_param_window: true,
+            n1_param_window_size: 150,
+            n1_param_window_gap: 8,
         });
 
         const hovered = await waitForImage(paper, () => paper.setPointerState(hoverState()));
@@ -409,7 +413,7 @@ test('Pointer 开关关闭时 Hover 不显示，重新开启与调整半径后�
     }
 });
 
-test('Pointer 颜色参数同时控制圆环和柔光，并支持透明度', async () => {
+test('书写颜色参数同时控制圆环和柔光，并支持透明度', async () => {
     const { paper, canvas, initial } = await createPaper([
         { shaderSource: GRAY_BASE },
         { shaderSource: PAPER_HUD_SHADER_SOURCE },
@@ -418,7 +422,7 @@ test('Pointer 颜色参数同时控制圆环和柔光，并支持透明度', asy
         const material = paper.layers.items[1].getBrushMaterial();
         const red = await waitForImage(paper, () => {
             paper.setPointerState(hoverState());
-            material.setParameter('n1_param_color', '#FF0000FF');
+            material.setParameter('n1_param_draw_color', '#FF0000FF');
         });
         const ring = pixelAt(red, X + EXTENT, Y);
         const glow = pixelAt(red, X + 30, Y);
@@ -429,13 +433,13 @@ test('Pointer 颜色参数同时控制圆环和柔光，并支持透明度', asy
         expect(glow[1]).toBeLessThan(GRAY[1]);
         expect(glow[2]).toBeLessThan(GRAY[2]);
 
-        const translucent = await waitForImage(paper, () => material.setParameter('n1_param_color', '#FF000080'));
+        const translucent = await waitForImage(paper, () => material.setParameter('n1_param_draw_color', '#FF000080'));
         const translucentRing = pixelAt(translucent, X + EXTENT, Y);
         expect(translucentRing[0]).toBeLessThan(ring[0]);
         expect(translucentRing[1]).toBeGreaterThan(ring[1]);
         expect(translucentRing[3]).toBe(255);
 
-        const transparent = await waitForImage(paper, () => material.setParameter('n1_param_color', '#FF000000'));
+        const transparent = await waitForImage(paper, () => material.setParameter('n1_param_draw_color', '#FF000000'));
         expect(transparent.data).toEqual(initial.data);
     } finally {
         paper.destroy();

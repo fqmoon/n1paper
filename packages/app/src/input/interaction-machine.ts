@@ -70,6 +70,7 @@ export class InteractionMachine {
   private _hold: HoldToEraseDeadline | null;
   private _lastDrawPoint: InputPoint | null;
   private readonly _onDrawingBlocked: DrawingBlockedListener;
+  private readonly _onGestureChanged: (() => void) | undefined;
   private _blockedTimer: ReturnType<typeof setTimeout> | undefined;
   private _blocked: {
     layer: InputLayer;
@@ -80,7 +81,7 @@ export class InteractionMachine {
     shown: boolean;
   } | null = null;
 
-  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS, getHoldToEraseTolerance, onDrawingBlocked = () => {} }: {
+  constructor({ paper, setCursor, getEraserWidth, getSpeedWindowMs, getPositionWindowMs = () => DEFAULT_POSITION_WINDOW_MS, getHoldToEraseTolerance, onDrawingBlocked = () => {}, onGestureChanged }: {
     paper: InputPaper;
     setCursor: (cursor: string) => void;
     /** Final world-space eraser radius, sampled at gesture start. */
@@ -95,9 +96,16 @@ export class InteractionMachine {
      */
     getHoldToEraseTolerance?: () => number | null;
     onDrawingBlocked?: DrawingBlockedListener;
+    /**
+     * Runs when the gesture becomes a different kind outside a DOM event, which
+     * today means only the hold-to-erase conversion. The input layer republishes
+     * the pointer snapshot from it.
+     */
+    onGestureChanged?: () => void;
   }) {
     this._paper = paper;
     this._onDrawingBlocked = onDrawingBlocked;
+    this._onGestureChanged = onGestureChanged;
     this._setCursor = setCursor;
     this._getEraserWidth = getEraserWidth;
     this._getSpeedWindowMs = getSpeedWindowMs;
@@ -207,6 +215,7 @@ export class InteractionMachine {
     }
     this._strokeBaseWidth = radius;
     this._erasing = true;
+    this._onGestureChanged?.();
   }
 
   private _enterBlockedDraw() {
@@ -335,6 +344,18 @@ export class InteractionMachine {
     if (this._spacePressed === pressed) return;
     this._spacePressed = pressed;
     this._updateCursor();
+  }
+
+  /**
+   * What the current gesture is doing, in terms the Pointer snapshot can carry.
+   * `blocked` means the press was refused (disabled Layer, or a Layer that does
+   * not accept strokes), so no stroke exists even though a pointer is down.
+   */
+  gesture(): 'none' | 'draw' | 'erase' | 'view' | 'blocked' {
+    if (this._state === 'drawing') return this._erasing ? 'erase' : 'draw';
+    if (this._state === 'blocked-draw') return 'blocked';
+    if (this._state === 'dragging-one' || this._state === 'dragging-two') return 'view';
+    return 'none';
   }
 
   isSpacePressed() { return this._spacePressed; }

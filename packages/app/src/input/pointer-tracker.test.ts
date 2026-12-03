@@ -5,13 +5,12 @@ import { expect, test } from 'vitest';
 
 import {
   PointerTracker,
-  pointerDeviceType,
-  pointerHoverFlags,
-  POINTER_HOVER,
-  POINTER_TYPE_MOUSE,
-  POINTER_TYPE_PEN,
-  POINTER_TYPE_TOUCH,
-  POINTER_TYPE_UNKNOWN,
+  pointerKind,
+  isHovering,
+  POINTER_KIND_MOUSE,
+  POINTER_KIND_PEN,
+  POINTER_KIND_TOUCH,
+  POINTER_KIND_UNKNOWN,
 } from './pointer-tracker';
 
 const inside = () => true;
@@ -21,31 +20,31 @@ function sample(id: number, pointerType: string, buttons: number) {
   return { id, pointerType, clientX: id, clientY: id * 2, buttons };
 }
 
-test('maps browser device strings to the public Shader constants', () => {
-  expect(pointerDeviceType('mouse')).toBe(POINTER_TYPE_MOUSE);
-  expect(pointerDeviceType('pen')).toBe(POINTER_TYPE_PEN);
-  expect(pointerDeviceType('touch')).toBe(POINTER_TYPE_TOUCH);
-  expect(pointerDeviceType('')).toBe(POINTER_TYPE_UNKNOWN);
-  expect(pointerDeviceType('unknown-device')).toBe(POINTER_TYPE_UNKNOWN);
+test('maps browser device strings to the public Shader kinds', () => {
+  expect(pointerKind('mouse')).toBe(POINTER_KIND_MOUSE);
+  expect(pointerKind('pen')).toBe(POINTER_KIND_PEN);
+  expect(pointerKind('touch')).toBe(POINTER_KIND_TOUCH);
+  expect(pointerKind('')).toBe(POINTER_KIND_UNKNOWN);
+  expect(pointerKind('unknown-device')).toBe(POINTER_KIND_UNKNOWN);
 });
 
-test('derives HOVER only for a non-contacting mouse / pen on the canvas', () => {
-  expect(pointerHoverFlags(POINTER_TYPE_MOUSE, 0, true)).toBe(POINTER_HOVER);
-  expect(pointerHoverFlags(POINTER_TYPE_MOUSE, 4, true)).toBe(0);
-  expect(pointerHoverFlags(POINTER_TYPE_PEN, 0, true)).toBe(POINTER_HOVER);
-  expect(pointerHoverFlags(POINTER_TYPE_PEN, 2, true)).toBe(POINTER_HOVER);
-  expect(pointerHoverFlags(POINTER_TYPE_PEN, 1, true)).toBe(0);
-  expect(pointerHoverFlags(POINTER_TYPE_PEN, 32, true)).toBe(0);
-  expect(pointerHoverFlags(POINTER_TYPE_PEN, 34, true)).toBe(0);
-  expect(pointerHoverFlags(POINTER_TYPE_TOUCH, 0, true)).toBe(0);
-  expect(pointerHoverFlags(POINTER_TYPE_UNKNOWN, 0, true)).toBe(0);
-  expect(pointerHoverFlags(POINTER_TYPE_PEN, 0, false)).toBe(0);
+test('reports hover only for a non-contacting mouse / pen on the canvas', () => {
+  expect(isHovering(POINTER_KIND_MOUSE, 0, true)).toBe(true);
+  expect(isHovering(POINTER_KIND_MOUSE, 4, true)).toBe(false);
+  expect(isHovering(POINTER_KIND_PEN, 0, true)).toBe(true);
+  expect(isHovering(POINTER_KIND_PEN, 2, true)).toBe(true);
+  expect(isHovering(POINTER_KIND_PEN, 1, true)).toBe(false);
+  expect(isHovering(POINTER_KIND_PEN, 32, true)).toBe(false);
+  expect(isHovering(POINTER_KIND_PEN, 34, true)).toBe(false);
+  expect(isHovering(POINTER_KIND_TOUCH, 0, true)).toBe(false);
+  expect(isHovering(POINTER_KIND_UNKNOWN, 0, true)).toBe(false);
+  expect(isHovering(POINTER_KIND_PEN, 0, false)).toBe(false);
 });
 
-test('passes high button bits through while keeping HOVER off', () => {
+test('keeps high button bits out of hover without masking them', () => {
   const tracker = new PointerTracker();
   tracker.down(sample(1, 'mouse', 0x8000_0000), true);
-  expect(tracker.select(inside)).toMatchObject({ device: POINTER_TYPE_MOUSE, buttons: 0x8000_0000, flags: 0 });
+  expect(tracker.select(inside)).toMatchObject({ kind: POINTER_KIND_MOUSE, hovering: false });
 });
 
 test('prefers a capture, then hover, then contact regardless of entry order', () => {
@@ -107,7 +106,7 @@ test('publishes a hover that stopped moving once it has position evidence', () =
 
   expect(tracker.select(inside)?.id).toBe(1);
   expect(tracker.select(inside)?.id).toBe(1);
-  expect(tracker.select(inside)).toMatchObject({ flags: POINTER_HOVER });
+  expect(tracker.select(inside)).toMatchObject({ hovering: true });
 });
 
 test('never revives hover from a contact candidate on an unexpected capture loss', () => {
@@ -151,22 +150,22 @@ test('prunes candidates that no longer have tracking evidence', () => {
   expect(tracker.select(inside)).toBeNull();
 });
 
-test('passes released buttons through: a pen side button keeps hover, a tip does not', () => {
+test('a released pen side button keeps hover while a tip or eraser does not', () => {
   const tracker = new PointerTracker();
   tracker.down(sample(1, 'pen', 1), true);
-  expect(tracker.select(inside)).toMatchObject({ device: POINTER_TYPE_PEN, flags: 0, buttons: 1 });
+  expect(tracker.select(inside)).toMatchObject({ kind: POINTER_KIND_PEN, hovering: false });
 
   // A normal release reports buttons 0.
   tracker.up(sample(1, 'pen', 0), true);
-  expect(tracker.select(inside)).toMatchObject({ device: POINTER_TYPE_PEN, flags: POINTER_HOVER, buttons: 0 });
+  expect(tracker.select(inside)).toMatchObject({ kind: POINTER_KIND_PEN, hovering: true });
 
   // A pen that lifts its tip while a side button stays held must not be rewritten.
   tracker.down(sample(1, 'pen', 1), true);
   tracker.up(sample(1, 'pen', 2), true);
-  expect(tracker.select(inside)).toMatchObject({ device: POINTER_TYPE_PEN, flags: POINTER_HOVER, buttons: 2 });
+  expect(tracker.select(inside)).toMatchObject({ kind: POINTER_KIND_PEN, hovering: true });
 
-  // Still-held contact bits keep the candidate out of hover without masking them.
+  // Still-held contact bits keep the candidate out of hover.
   tracker.down(sample(1, 'pen', 1), true);
   tracker.up(sample(1, 'pen', 1), true);
-  expect(tracker.select(inside)).toMatchObject({ device: POINTER_TYPE_PEN, flags: 0, buttons: 1 });
+  expect(tracker.select(inside)).toMatchObject({ kind: POINTER_KIND_PEN, hovering: false });
 });

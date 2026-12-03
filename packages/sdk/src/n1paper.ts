@@ -1155,17 +1155,17 @@ export class N1Paper {
     this._assertNotDestroyed();
     const next = normalizePointerState(state);
     const previous = this._pointerState;
-    if (next.x === previous.x && next.y === previous.y && next.pointerType === previous.pointerType
-      && next.buttons === previous.buttons && next.flags === previous.flags) return;
+    if (next.x === previous.x && next.y === previous.y
+      && next.kind === previous.kind && next.state === previous.state) return;
     this._pointerState = next;
     if (this._compositor.invalidatePointer()) this.requestRender();
   }
 
-  /** Ends tracking by clearing buttons and flags, retaining the last position and device type. */
+  /** Ends tracking by clearing state, retaining the last position and device kind. */
   clearPointerState(): void {
     this._assertNotDestroyed();
-    if (this._pointerState.buttons === 0 && this._pointerState.flags === 0) return;
-    this.setPointerState({ ...this._pointerState, buttons: 0, flags: 0 });
+    if (this._pointerState.state === 0) return;
+    this.setPointerState({ ...this._pointerState, state: 0 });
   }
 
   requestRender() {

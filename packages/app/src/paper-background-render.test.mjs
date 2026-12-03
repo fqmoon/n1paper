@@ -52,9 +52,13 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和HUD参�
             expect(pointerRing.getShaderCompilationDiagnostics()).toEqual([]);
             expect(pointerRing.isUsingFallbackPipeline()).toBe(false);
             expect(pointerRing.getParameterValues()).toEqual({
+                n1_param_draw_color: '#1AC7FFB3',
+                n1_param_erase_color: '#FF4D4DB3',
                 n1_param_hover: true,
                 n1_param_hover_radius: 20,
-                n1_param_color: '#1AC7FFB3',
+                n1_param_window: true,
+                n1_param_window_size: 150,
+                n1_param_window_gap: 8,
             });
         };
         expectFreshLayers();
@@ -111,7 +115,7 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和HUD参�
         const pointerRing = paper.layers.items[2].getBrushMaterial();
         pointerRing.setParameter('n1_param_hover', false);
         pointerRing.setParameter('n1_param_hover_radius', 40);
-        pointerRing.setParameter('n1_param_color', '#FF800080');
+        pointerRing.setParameter('n1_param_erase_color', '#FF800080');
         const saved = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());
         expectFreshLayers();
@@ -122,7 +126,15 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和HUD参�
         expect(paper.layers.active).toBe(paper.layers.items[1]);
         expect(paper.layers.items[2].getBrushMaterial().getShaderSource()).toBe(PAPER_HUD_SHADER_SOURCE);
         expect(paper.layers.items[2].getBrushMaterial().getParameterValues())
-            .toEqual({ n1_param_hover: false, n1_param_hover_radius: 40, n1_param_color: '#FF800080' });
+            .toEqual({
+                n1_param_draw_color: '#1AC7FFB3',
+                n1_param_erase_color: '#FF800080',
+                n1_param_hover: false,
+                n1_param_hover_radius: 40,
+                n1_param_window: true,
+                n1_param_window_size: 150,
+                n1_param_window_gap: 8,
+            });
         const restoredMaterial = paper.layers.items[0].getBrushMaterial();
         expect(restoredMaterial.getParameterValues())
             .toEqual({ n1_param_color: '#FF0000FF', n1_param_subdivisions: 5, n1_param_continuous: true });

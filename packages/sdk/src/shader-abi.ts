@@ -3,9 +3,9 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 18 as const;
+export const SHADER_API_VERSION = 19 as const;
 /** Oldest Shader API version whose source composes against the current runtime. */
-export const COMPATIBLE_SHADER_API_VERSION = 18 as const;
+export const COMPATIBLE_SHADER_API_VERSION = 19 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
 
 /** Versions in this declared compatibility range share the current runtime and parameter schema. */

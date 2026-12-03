@@ -7,6 +7,7 @@ vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
 vi.mock('./layer.ts', () => ({ Layer: class {} }));
 
 import { N1Paper } from './n1paper.ts';
+import { POINTER_KIND_MOUSE, POINTER_KIND_PEN, POINTER_STATE_DRAW, POINTER_STATE_HOVER } from './pointer-state.ts';
 import { LayerManager } from './layer-manager.ts';
 
 const config = (pointer = false, continuous = false, duration = 0) => Object.freeze({
@@ -15,7 +16,7 @@ const config = (pointer = false, continuous = false, duration = 0) => Object.fre
   n1_animation_pointer: pointer,
   n1_persist_pixel: null, n1_persist_memory: null,
 });
-const hover = (x = 12, y = 24) => ({ x, y, pointerType: 1, buttons: 0, flags: 1 });
+const hover = (x = 12, y = 24) => ({ x, y, kind: POINTER_KIND_MOUSE, state: POINTER_STATE_HOVER });
 
 /** Exercise real Paper, compositor and RAF scheduling without creating GPU resources. */
 function withPaper(run, configs = [config(), config(true), config()]) {
@@ -123,25 +124,25 @@ test('快照复制、f32 去重与重复 clear 不产生额外重绘', () => {
   withPaper(({ paper, renderer, pending, tick }) => {
     const state = hover(0.1);
     paper.setPointerState(state);
-    state.x = 100; state.buttons = 0xffff_ffff;
+    state.x = 100; state.kind = 0xffff_ffff;
     tick(1);
     expect(renderer.beginFrame.mock.calls[0][3]).toEqual(hover(Math.fround(0.1)));
     paper.setPointerState(hover(Math.fround(0.1)));
     expect(pending.size).toBe(0);
     paper.clearPointerState(); tick(2);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({ ...hover(Math.fround(0.1)), flags: 0 });
+    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({ ...hover(Math.fround(0.1)), state: 0 });
     paper.clearPointerState();
     expect(pending.size).toBe(0);
   });
 });
 
-test('合法 u32 完整保留，包括未知设备枚举和最高按钮位', () => {
+test('合法 u32 完整保留，包括未知设备枚举和最高状态值', () => {
   withPaper(({ paper, renderer, tick }) => {
-    const state = { x: -200, y: 1000, pointerType: 0xffff_ffff, buttons: 0xffff_ffff, flags: 0x8000_0001 };
+    const state = { x: -200, y: 1000, kind: 0xffff_ffff, state: 0x8000_0001 };
     paper.setPointerState(state); tick(1);
     expect(renderer.beginFrame.mock.calls[0][3]).toEqual(state);
     paper.clearPointerState(); tick(2);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({ ...state, buttons: 0, flags: 0 });
+    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({ ...state, state: 0 });
   });
 });
 
@@ -151,7 +152,7 @@ test('非法输入原子拒绝且保留前一个合法快照', () => {
     for (const invalid of [null, undefined, [],
       ...[NaN, Infinity, -Infinity, 1e100, '1', null].flatMap(value => [{ ...hover(), x: value }, { ...hover(), y: value }]),
       ...[-1, 0x1_0000_0000, 1.5, NaN, Infinity, '1', null].flatMap(value =>
-        ['pointerType', 'buttons', 'flags'].map(field => ({ ...hover(), [field]: value }))),
+        ['kind', 'state'].map(field => ({ ...hover(), [field]: value }))),
     ]) expect(() => paper.setPointerState(invalid)).toThrow(TypeError);
     expect(pending.size).toBe(0);
     paper.requestRender(); tick(2);
@@ -180,10 +181,10 @@ test.each(['pause', 'zero'])('播放 %s 时 Pointer 普通重绘有效且时钟�
 test('Drawing 期间可以设置和清理 Pointer，不改变 Drawing 状态', () => {
   withPaper(({ paper, renderer, tick }) => {
     paper._activeTool = 'draw';
-    paper.setPointerState({ ...hover(), pointerType: 2, buttons: 1, flags: 0 }); tick(1);
+    paper.setPointerState({ ...hover(), kind: POINTER_KIND_PEN, state: POINTER_STATE_DRAW }); tick(1);
     paper.clearPointerState(); tick(2);
     expect(paper.isStrokeActive).toBe(true);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3].buttons).toBe(0);
+    expect(renderer.beginFrame.mock.calls.at(-1)[3].state).toBe(0);
   });
 });
 

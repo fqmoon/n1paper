@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// n1paper Shader API v18 runtime. Everything named n1_internal_ is private.
+// n1paper Shader API v19 runtime. Everything named n1_internal_ is private.
 struct N1Bounds {
     min: vec2f,
     max: vec2f,
@@ -22,16 +22,23 @@ struct N1Stroke {
 // with the origin at the top-left, and may leave the canvas during pointer capture.
 struct N1Pointer {
     position: vec2f,
-    pointer_type: u32,
-    buttons: u32,
-    flags: u32,
+    // Device kind: UNKNOWN / MOUSE / PEN / TOUCH.
+    kind: u32,
+    // What the host reports this pointer is doing: N1_POINTER_NONE / DRAW /
+    // ERASE / VIEW / HOVER. Never derived from device events by the runtime.
+    state: u32,
 };
 const N1_POINTER_UNKNOWN: u32 = 0u;
 const N1_POINTER_MOUSE: u32 = 1u;
 const N1_POINTER_PEN: u32 = 2u;
 const N1_POINTER_TOUCH: u32 = 3u;
-// Bit 0 of N1Pointer.flags: tracked, non-contact hover.
-const N1_POINTER_HOVER: u32 = 1u << 0u;
+
+// N1Pointer.state values. NONE covers both "no pointer" and "not reported".
+const N1_POINTER_NONE: u32 = 0u;
+const N1_POINTER_DRAW: u32 = 1u;
+const N1_POINTER_ERASE: u32 = 2u;
+const N1_POINTER_VIEW: u32 = 3u;
+const N1_POINTER_HOVER: u32 = 4u;
 
 struct N1Viewer {
     x: f32,
@@ -73,12 +80,11 @@ struct N1InternalParameterUniforms {
     values: array<vec4u, 256>,
 };
 
-// 32-byte allocation; only the first 20 bytes carry the pointer snapshot.
+// 32-byte allocation; the first 16 bytes carry the pointer snapshot.
 struct N1InternalPointerUniforms {
     position: vec2f,
-    pointer_type: u32,
-    buttons: u32,
-    flags: u32,
+    kind: u32,
+    state: u32,
 };
 
 struct N1InternalStrokePoint {
@@ -209,8 +215,7 @@ fn n1_viewer() -> N1Viewer {
 fn n1_pointer() -> N1Pointer {
     return N1Pointer(
         n1_internal_pointer.position,
-        n1_internal_pointer.pointer_type,
-        n1_internal_pointer.buttons,
-        n1_internal_pointer.flags,
+        n1_internal_pointer.kind,
+        n1_internal_pointer.state,
     );
 }

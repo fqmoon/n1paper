@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v18）
+# Shader 编写指南（API v19）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。本文描述 API 的语义与约束，只给出说明用的短片段，不提供可整段粘贴的完整 Shader。
 
@@ -191,12 +191,14 @@ n1_persist_pixel_write(index, accumulated);
 `n1_pointer()` 返回当前 Pointer 快照。Pointer 是与 Drawing 独立的实时输入，不是笔画、历史或文稿内容：它不进入撤销/重做、不随文稿保存，也不会改变画笔工具状态。
 
 ```wgsl
-struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 }
+struct N1Pointer { position: vec2f, kind: u32, state: u32 }
 ```
+
+**快照只描述一个指针，而且是由宿主选中的那一个。** 多指如何归并成这一份快照属于宿主：SDK 不接收指针列表，不提供数量、第二指针位置、双指中心或间距。同一帧内所有图层读到同一份快照。
 
 `position` 是渲染目标的像素坐标，原点在左上角，X 向右、Y 向下，可直接与 fragment 的 `position.xy` 比较。指针捕获或移出画布时坐标仍会更新，可能落在画布之外；不要假设它始终位于 `[0, n1_resolution()]` 之内。
 
-`pointer_type` 使用设备常量：
+`kind` 是设备类别：
 
 | 常量 | 值 | 设备 |
 | --- | --- | --- |
@@ -205,39 +207,35 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 | `N1_POINTER_PEN` | `2u` | 手写笔 |
 | `N1_POINTER_TOUCH` | `3u` | 触摸 |
 
-`buttons` 原样传递浏览器的 `PointerEvent.buttons` 位域，不压缩、不屏蔽高位，也不等同于 Drawing 工具状态。常见位：
+`state` 由宿主报告，表示这个指针此刻在做什么。同一个时刻只有一档：
 
-| 位 | 值 | 含义 |
+| 常量 | 值 | 含义 |
 | --- | --- | --- |
-| 0 | `1u` | 主按钮；笔尖接触 |
-| 1 | `2u` | 次按钮；笔侧键 |
-| 2 | `4u` | 辅助按钮（中键） |
-| 3 / 4 | `8u` / `16u` | 后退 / 前进 |
-| 5 | `32u` | 橡皮擦 |
+| `N1_POINTER_NONE` | `0u` | 没有可跟踪的指针，或宿主未报告 |
+| `N1_POINTER_DRAW` | `1u` | 正在产生画笔笔画 |
+| `N1_POINTER_ERASE` | `2u` | 正在产生擦除笔画 |
+| `N1_POINTER_VIEW` | `3u` | 正在平移或缩放视图 |
+| `N1_POINTER_HOVER` | `4u` | 在画布上、可跟踪、未接触 |
 
-未出现的位为 0，不同设备支持的位不同。判断接触应检查具体位，不要用 `buttons != 0u` 概括：
+读状态就是一次比较，不需要再结合设备或按键判断：
 
 ```wgsl
-let buttons = n1_pointer().buttons;
-let tip_down = (buttons & 1u) != 0u;
-let side_down = (buttons & 2u) != 0u;
-let eraser_down = (buttons & 32u) != 0u;
+let pointer = n1_pointer();
+let drawing = pointer.state == N1_POINTER_DRAW;
+let erasing = pointer.state == N1_POINTER_ERASE;
+let touching = drawing || erasing;
+let hovering = pointer.state == N1_POINTER_HOVER;
 ```
 
-`flags` 是状态位域，目前只定义 HOVER：
+状态的边界：
 
-| 位 | 常量 | 含义 |
-| --- | --- | --- |
-| 0 | `N1_POINTER_HOVER` | 仍可跟踪、非接触的悬停 |
+- `NONE` 同时表示“没有指针”和“宿主未报告”。不要把它当成“指针存在但静止”。
+- 宿主没有真正开出笔画时不会进入 `DRAW` / `ERASE`：例如当前图层被禁用、或该图层不接受笔画，按下也不会有笔画，状态停在 `NONE`。
+- 停顿转橡皮之后状态会从 `DRAW` 变成 `ERASE`，这次变化由宿主主动发布，不需要等指针移动。
+- `VIEW` 表示指针正在操作视图（平移、缩放），此时它不在产生笔画。
+- 这些取值是宿主对输入的描述，不是设备的物理状态。SDK 只承诺字段存在，不承诺不同宿主之间的判定完全一致；按它们做效果时，不要假设其它宿主有相同的悬停或接触规则。
 
-HOVER 的精确语义：
-
-- 鼠标：指针仍在画布上、仍可跟踪，且未按下任何按键（`buttons == 0u`）时为 1；按住按键时不产生 HOVER。
-- 手写笔：指针仍在画布上、仍可跟踪，且主按钮位 `1u` 与橡皮擦位 `32u` 都未按下时为 1；侧键位 `2u` 不影响 HOVER，可与悬停共存。
-- 触摸与 UNKNOWN 设备不产生 HOVER。
-- 接触、移出画布、跟踪丢失或捕获意外结束时 HOVER 为 0。
-
-默认快照为 `(0, 0, UNKNOWN, 0, 0)`。输入被清除时，`buttons` 与 `flags` 归零，而最后一次的 `position` 与 `pointer_type` 会被保留；因此不能把“坐标看起来有效”当作“指针仍然存在”，应依据 `flags` / `buttons` 判断当前状态。画布渲染尺寸变化后，静止指针的坐标会按新尺寸重新换算，无需新的输入事件即可保持对齐。
+默认快照为 `(0, 0, UNKNOWN, NONE)`。输入被清除时 `state` 归零，而最后一次的 `position` 与 `kind` 会被保留；因此不能把“坐标看起来有效”当作“指针仍然存在”，应依据 `state` 判断当前状态。画布渲染尺寸变化后，静止指针的坐标会按新尺寸重新换算，无需新的输入事件即可保持对齐。
 
 Pointer 只在声明依赖后驱动重绘。在元数据块中声明内建依赖：
 
@@ -375,7 +373,7 @@ struct N1Point { position: vec2f, radius: f32 }
 struct N1Bounds { min: vec2f, max: vec2f }
 struct N1Stroke { index: u32 }
 struct N1Viewer { x: f32, y: f32, zoom: f32 }
-struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 }
+struct N1Pointer { position: vec2f, kind: u32, state: u32 }
 ```
 
 | 函数 | 返回值与用途 |
@@ -383,7 +381,7 @@ struct N1Pointer { position: vec2f, pointer_type: u32, buttons: u32, flags: u32 
 | `n1_resolution()` | `vec2f`，渲染目标像素宽高 |
 | `n1_css_resolution()` | `vec2f`，画布 CSS 像素宽高；无布局尺寸时与 `n1_resolution()` 相同 |
 | `n1_viewer()` | `N1Viewer`，文稿视图原点与缩放 |
-| `n1_pointer()` | `N1Pointer`，当前 Pointer 快照（像素坐标、设备、按钮、flags） |
+| `n1_pointer()` | `N1Pointer`，当前 Pointer 快照（像素坐标、设备类别、宿主报告的状态） |
 | `n1_layer_is_active()` | `bool`，当前图层是否为激活图层 |
 | `n1_layer_state_changed_at()` | `vec2u`，当前层最近一次激活/失活时间，Unix epoch 微秒低/高位 |
 | `n1_animation_continuous()` | `bool`，当前 Shader 声明的持续动画配置 |

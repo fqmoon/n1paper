@@ -59,7 +59,7 @@ test('新建 Paper 的 HUD 层同样不使用本层笔画，普通笔刷源码�
   const pointerRing = scanShaderParameters(PAPER_HUD_SHADER_SOURCE);
   expect(pointerRing.diagnostics).toEqual([]);
   expect(pointerRing.metadata.acceptStrokes).toBe(false);
-  expect(pointerRing.definitions).toHaveLength(6);
+  expect(pointerRing.definitions).toHaveLength(7);
   // Existing user Shaders without the declaration keep the drawing Layer default.
   expect(scanShaderParameters(DEFAULT_WGSL_SOURCE).metadata.acceptStrokes).toBe(true);
 });

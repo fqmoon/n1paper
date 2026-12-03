@@ -8,10 +8,10 @@ import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_AP
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v18 and built-in defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(18);
-    expect(COMPATIBLE_SHADER_API_VERSION).toBe(18);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:18;runtime:18;source');
+test('API v19 and built-in defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(19);
+    expect(COMPATIBLE_SHADER_API_VERSION).toBe(19);
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:19;runtime:19;source');
     const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     expect(scanShaderParameters('').parameters).toEqual(defaults);
     expect(scanShaderParameters('').metadata).toEqual({ acceptStrokes: true });
@@ -259,11 +259,11 @@ test('any block diagnostic drops the declared name and description together', ()
     expect(accepted.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染' });
 });
 
-test('the declared compatibility range currently accepts only v18 and the runtime exposes the pointer ABI', () => {
+test('the declared compatibility range currently accepts only v19 and the runtime exposes the pointer ABI', () => {
     expect(isCompatibleShaderApiVersion(SHADER_API_VERSION)).toBe(true);
     expect(isCompatibleShaderApiVersion(COMPATIBLE_SHADER_API_VERSION)).toBe(true);
     expect(() => composeShaderModule('invalid body', SHADER_API_VERSION)).not.toThrow();
-    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 16, 17, 19, 99, 13.5, 16.5, Number.NaN]) {
+    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 16, 17, 18, 99, 13.5, 16.5, Number.NaN]) {
         expect(isCompatibleShaderApiVersion(version), `Shader API v${version}`).toBe(false);
         expect(() => composeShaderModule('invalid body', version)).toThrow(`Unsupported Shader API version: ${version}`);
     }
@@ -274,7 +274,11 @@ test('the declared compatibility range currently accepts only v18 and the runtim
     expect(composed.source).toContain('const N1_POINTER_MOUSE: u32 = 1u;');
     expect(composed.source).toContain('const N1_POINTER_PEN: u32 = 2u;');
     expect(composed.source).toContain('const N1_POINTER_TOUCH: u32 = 3u;');
-    expect(composed.source).toContain('const N1_POINTER_HOVER: u32 = 1u << 0u;');
+    expect(composed.source).toContain('const N1_POINTER_NONE: u32 = 0u;');
+    expect(composed.source).toContain('const N1_POINTER_DRAW: u32 = 1u;');
+    expect(composed.source).toContain('const N1_POINTER_ERASE: u32 = 2u;');
+    expect(composed.source).toContain('const N1_POINTER_VIEW: u32 = 3u;');
+    expect(composed.source).toContain('const N1_POINTER_HOVER: u32 = 4u;');
     expect(composed.source).toContain('@group(1) @binding(3) var<uniform> n1_internal_pointer: N1InternalPointerUniforms;');
     expect(composed.source).toContain('fn n1_pointer() -> N1Pointer');
     expect(composed.source.indexOf('struct N1Pointer')).toBeLessThan(composed.source.indexOf('@fragment fn n1_fragment_main'));
@@ -742,8 +746,8 @@ test('pixel and memory declarations together keep separate accessors', () => {
     expect(composed).not.toContain('fn n1_persist_index(');
 });
 
-test('shader-api.md documents v18 and every complete example composes', () => {
-    expect(shaderApiDocumentation).toContain('# Shader 编写指南（API v18）');
+test('shader-api.md documents v19 and every complete example composes', () => {
+    expect(shaderApiDocumentation).toContain('# Shader 编写指南（API v19）');
     const blocks = [...shaderApiDocumentation.matchAll(/```wgsl\n([\s\S]*?)```/g)].map((match) => match[1]);
     const complete = blocks.filter((source) => source.includes('fn n1_fragment_main'));
     for (const source of complete) {

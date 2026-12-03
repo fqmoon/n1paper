@@ -89,7 +89,7 @@ test('落叶跟随屏幕，文稿平移和缩放不改变画面', async () => {
             material.setParameter('n1_param_size', 40);
             material.setParameter('n1_param_life', 8);
             paper.animation.setTime(100_000);
-            paper.setPointerState({ x: WIDTH / 2, y: HEIGHT / 2, pointerType: 1, buttons: 1, flags: 0 });
+            paper.setPointerState({ x: WIDTH / 2, y: HEIGHT / 2, kind: 1, state: 1 });
         }, 'spawn');
         await captureFrame(paper, () => paper.animation.setTime(400_000), 'age');
         // This layer does not declare pointer dependency, so releasing the pen

@@ -40,7 +40,8 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 ```wgsl
 /* @n1paper meta
 title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
-n1_param_color color #1AC7FFB3 control=color_picker label="颜色"
+n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色"
+n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色"
 n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径"
 */
 

@@ -97,9 +97,9 @@ test('records the publication with candidate ids and render pixels', () => {
   canvas.dispatchEvent(pointerEvent('pointermove', { clientX: 30, clientY: 20 }));
 
   const last = recordPointerPublish.mock.calls.at(-1);
-  expect(last?.slice(0, 8)).toEqual([12, 2, 0, 1, 30, 20, 60, 40]);
-  expect(last?.[8]).toBe(1);
-  expect(Array.from(last?.[9] ?? [])).toEqual([12, -1, -1]);
+  // id, kind, state, client x/y, render x/y, candidate count
+  expect(last?.slice(0, 8)).toEqual([12, 2, 4, 30, 20, 60, 40, 1]);
+  expect(Array.from(last?.[8] ?? [])).toEqual([12, -1, -1]);
 });
 
 test('records boundary detail with the target and the element under the coordinates', () => {
@@ -121,8 +121,8 @@ test('records a cleared publication when the pointer leaves', () => {
 
   const last = recordPointerPublish.mock.calls.at(-1);
   expect(last?.[0]).toBe(-1);
-  expect(last?.[6]).toBe(-1);
-  expect(last?.[8]).toBe(0);
+  expect(last?.[5]).toBe(-1);
+  expect(last?.[7]).toBe(0);
 });
 
 test('records a contact release as an up event', () => {

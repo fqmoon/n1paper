@@ -31,7 +31,7 @@ test('formats the header, environment and both sample tables', () => {
   advance(500);
   recorder.recordPointerEvent(POINTER_EVENT_MOVE, 3, 2, 0, 120.5, 240.25, true);
   advance(10);
-  recorder.recordPointerPublish(3, 2, 0, 1, 120.5, 240.25, 241, 480.5, 2, [3, 5, -1]);
+  recorder.recordPointerPublish(3, 2, 1, 120.5, 240.25, 241, 480.5, 2, [3, 5, -1]);
 
   const text = formatDiagnostics(recorder.snapshot(), environment, new Date('2026-01-02T03:04:05.000Z'));
 
@@ -51,7 +51,7 @@ test('formats the header, environment and both sample tables', () => {
 test('marks a publication that cleared the pointer instead of inventing a position', () => {
   const { recorder } = createRecorder();
   recorder.recordPointerEvent(POINTER_EVENT_UP, 7, 2, 0, 10, 20, true);
-  recorder.recordPointerPublish(-1, 0, 0, 0, -1, -1, -1, -1, 0, []);
+  recorder.recordPointerPublish(-1, 0, 0, -1, -1, -1, -1, 0, []);
 
   const text = formatDiagnostics(recorder.snapshot(), environment);
   const publishRow = text.split('\n').find((line) => line.includes('0[]'));
