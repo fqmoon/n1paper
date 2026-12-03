@@ -391,14 +391,11 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 
 ### 7.3 仓库卫生
 
-- [ ] **全历史扫凭据（必做，阻塞发布）**——未扫完不得执行 §8 第 1 步。转 public 等于公开全部 `git log`：删掉的文件仍挂在旧提交的 blob 上，`git clone` 之后一条 `git log -p` 或逐 blob 检索就能翻出来。
-  - 扫描对象是**全部提交可达的 blob**，不是当前工作区：`git rev-list --objects --all` 取出清单后逐个 `git cat-file` 匹配，或用 `gitleaks` / `trufflehog` 的历史模式。本仓库 747 个提交，量不大。
-  - 不只扫令牌，也扫半凭据与个人信息：内网地址、隧道域名与端口、带参数的入口、CI 日志里 echo 过的变量、本机绝对路径里的用户名、真实笔记内容与截图。
-  - 命中后不看历史改写，**先轮换凭据**（该动作独立于仓库，且不必等改写完成），再决定是否改写历史；公开之后改写历史已无意义，内容在那段时间里已被 clone、被 fork、被快照。
-  - 注意点：`docs/handoff/` 这类过程文档、`tmp/`、`.pi/`、`.playwright*/` 下的运行残留，以及隧道配置在改名之前的形态。
-  - 状态（2026-12-04）：仍未执行，且仍是唯一明确标为阻塞发布的一项。
-- [ ] 部署分支已定且与 `dev` 对齐（`master` 落后 `dev` 481 个提交，直接部署会发出旧版；`pages.yml` 的 `checkout` 不带 `ref`，按默认分支触发）
+- [x] **全历史扫凭据（2026-12-04 完成）**：`gitleaks detect --log-opts="--all"`（8.16，规则库 + 熵）扫全部提交无命中；另以 `git grep` 逐提交扫全部树，覆盖内网 IPv4、邮箱、Windows 路径与历史图片——邮箱只有占位符 `user@example.com`，历史图片 11 张全是有意入库的素材，`.pi/`、`tmp/`、`.playwright*/` 从未进过历史。
+- [x] **命中的个人信息在历史改写中清除（2026-12-04）**：扫描只命中了一处本机用户名与 `paper.fqmoon.cc`。用户名已随 0.50.0 的历史改写替换为 `fqmoon`，新仓库的全部对象里不再出现（`git cat-file --batch-all-objects` 逐对象核过）；域名留在 `.gitignore` 注释与本文档中，与作者邮箱 `fqmoon@outlook.com` 一样按公开身份保留。**没有需要轮换的凭据。**
+- [x] 部署分支已定且与 `dev` 对齐（2026-12-04）：仓库重建后 `master` 与 `dev` 同为 `2d91d28`；`pages.yml` 的 `checkout` 不带 `ref`，按默认分支触发，所以默认分支必须是发布分支——重建后默认分支落在哪个上要手动确认（见下方「默认分支」一条）。
 - [x] 公开范围确认（2026-12-04 定）：`docs/`（ADR、CONTEXT、dev、hardening、handoff、investigations）与 `.agents/` 都随仓库公开
+- [ ] **默认分支确认为 `master`**：仓库重建后默认分支落在 `dev`（`refs/remotes/origin/HEAD -> origin/dev`），而 `pages.yml` 按默认分支触发部署；去 Settings → General 改成 `master`
 - [x] Issue 模板就位（`.github/ISSUE_TEMPLATE/bug_report.yml`，失败页的「报告问题」按 `?template=bug_report.yml` 预填标题）
 - [ ] 本文档删除
 
