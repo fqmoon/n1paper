@@ -7,6 +7,8 @@
 
 已采用（Accepted），已实现于 Shader API v19；兼容下限同时升到 v19，v18 源码不再接受。SDK 的 ABI 与文档、App 输入层的状态合成、两个内置 Shader（[HUD](../../packages/app/src/shaders/hud.wgsl)、[落叶特效](../../packages/app/src/shaders/falling-leaves.wgsl)）都已迁移；需要真实 GPU 的渲染测试在本机无法运行，留给真机验收。
 
+其中 `state` 五档互斥、`DRAW` / `ERASE` 两档的表述与可观察行为表，已被 [Pointer 输入拆为相位与工具两个通道](0023-pointer-phase-and-tool.md) 取代（拟采用，尚未实现）；本文其余决定继续有效。
+
 ## 背景与决定
 
 现在的 Pointer 快照有四个字段：位置、设备类型、`buttons`、`flags`。其中两处要求 Shader 作者理解浏览器：`buttons` 是 `PointerEvent.buttons` 的原始位域，`flags` 的 HOVER 位是按浏览器事件惯例算出来的结论（鼠标要求按钮全零、手写笔要求笔尖位 `1` 与橡皮擦位 `32` 都未按下、触摸永不悬停）。写一个"按下时变个样子"的效果，作者必须知道 32 是橡皮尖、1 是笔尖、鼠标按下时没有悬停。这些知识属于解释 DOM 事件的宿主，却出现在 SDK 的 ABI 文档里。
