@@ -140,7 +140,7 @@ CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试和子�
 | 撤销重做与历史坐标 | `undo-redo-timeline.md` |
 | 图层的重建、纹理格式与持久缓冲 | `full-layer-rebuild.md`、`0002-layer-switch-full-rebuild.md`、`0009-float16-layer-textures.md`、`0010-layer-persistent-buffer.md`、`0014-layer-persistent-pixel-and-memory.md` |
 | Shader 的 ABI、命名与入口限制 | `shader-configurable-parameter-naming.md`、`0004-fullscreen-layer-shader.md`、`0008-shader-name.md` |
-| 输入与交互 | `0001-pointerup-stroke-end.md`、`0003-shader-pointer-selection-and-capture.md`、`0005-canvas-mouse-history-shortcuts.md`、`0013-space-and-ctrl-pan.md`、`0020-hold-to-erase.md`、`0021-finger-drawing.md`、`eraser-gpu-optimization.md` |
+| 输入与交互 | `0001-pointerup-stroke-end.md`、`0023-pointer-and-tool-input.md`、`0005-canvas-mouse-history-shortcuts.md`、`0013-space-and-ctrl-pan.md`、`0020-hold-to-erase.md`、`0021-finger-drawing.md`、`eraser-gpu-optimization.md` |
 | 文稿种类、文件格式、浏览器存储 | `0019-new-paper-kinds.md`、`paper-file-format.md`、`browser-paper-database.md`、`paper-frame-capture.md` |
 | 布局与视觉 | `app-responsive-layout.md`、`sidebar-responsive-state.md`、`0006-app-corner-radius.md` |
 | 模板库与内置模板 | `0007-template-preview-card-size.md`、`0011-template-library-card-size.md`、`0012-template-library-view-state.md`、`0015-falling-leaves-shape-and-color.md`、`0017-template-preview-content.md` |
