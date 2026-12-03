@@ -58,7 +58,10 @@ export class LayerCompositor {
     return this.getEntries().findIndex(({ layer, enabled }) => enabled && layer._getShaderParameters().n1_animation_pointer);
   }
 
-  /** Runtime input invalidation is independent of document edits and animation demand. */
+  /**
+   * Tool intent rides the pointer snapshot, so a tool change is a pointer change:
+   * one dependency declaration and one invalidation path.
+   */
   invalidatePointer(): boolean {
     const index = this.firstPointerLayerIndex();
     if (index === -1) return false;

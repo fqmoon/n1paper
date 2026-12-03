@@ -340,8 +340,10 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let pointer = n1_pointer();
     let now = animation_seconds();
     if (is_table_owner(position)) {
-        let contacting = pointer.state == N1_POINTER_DRAW || pointer.state == N1_POINTER_ERASE;
-        update_leaves(pixel_to_view(pointer.position), contacting, now);
+        // Leaves fly out of the brush tip only: erasing rewrites existing ink, so
+        // an eraser contact must not spawn anything.
+        let writing = pointer.action == N1_ACTION_CONTACT && pointer.tool_type == N1_TOOL_BRUSH;
+        update_leaves(pixel_to_view(pointer.position), writing, now);
     }
 
     var result = n1_previous_color(position.xy);

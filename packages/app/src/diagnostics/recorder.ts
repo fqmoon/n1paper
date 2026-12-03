@@ -24,10 +24,11 @@ export const POINTER_EVENT_STRIDE = 8;
 export const POINTER_EVENT_CAPACITY = 8192;
 
 /**
- * One sample per Pointer publication: t, id, device, buttons, flags, clientX,
- * clientY, renderX, renderY, candidate count, up to three candidate ids.
+ * One sample per Pointer publication: t, id, device, action, clientX, clientY,
+ * renderX, renderY, candidate count, up to three candidate ids, tool type and
+ * tool size. The tool columns ride along because the tool is part of the snapshot.
  */
-export const POINTER_PUBLISH_STRIDE = 12;
+export const POINTER_PUBLISH_STRIDE = 14;
 export const POINTER_PUBLISH_CAPACITY = 8192;
 export const POINTER_MAX_CANDIDATE_IDS = 3;
 
@@ -103,7 +104,7 @@ export interface DiagnosticsTables {
  */
 export interface CanvasDiagnosticsSink {
   recordPointerEvent(kind: number, pointerId: number, device: number, buttons: number, clientX: number, clientY: number, inside: boolean): void;
-  recordPointerPublish(pointerId: number, kind: number, state: number, clientX: number, clientY: number, renderX: number, renderY: number, candidateCount: number, candidateIds: ArrayLike<number>): void;
+  recordPointerPublish(pointerId: number, device: number, action: number, clientX: number, clientY: number, renderX: number, renderY: number, candidateCount: number, candidateIds: ArrayLike<number>, toolType: number, toolSize: number): void;
   /** Optional so a test sink that ignores boundary detail keeps working. */
   recordPointerBoundary?(kind: string, detail: string): void;
 }
@@ -196,14 +197,14 @@ export class DiagnosticsRecorder implements CanvasDiagnosticsSink {
    * Hot path. `candidateIds` holds the first slots only; `candidateCount` is the
    * real table size, so a truncated table still reads as "more than three".
    */
-  recordPointerPublish(pointerId: number, kind: number, state: number, clientX: number, clientY: number, renderX: number, renderY: number, candidateCount: number, candidateIds: ArrayLike<number>): void {
+  recordPointerPublish(pointerId: number, device: number, action: number, clientX: number, clientY: number, renderX: number, renderY: number, candidateCount: number, candidateIds: ArrayLike<number>, toolType: number, toolSize: number): void {
     const started = readClock(this._now);
     const base = this._publishWrite % POINTER_PUBLISH_CAPACITY * POINTER_PUBLISH_STRIDE;
     const samples = this._publishes;
     samples[base] = started - this._startedAt;
     samples[base + 1] = pointerId;
-    samples[base + 2] = kind;
-    samples[base + 3] = state;
+    samples[base + 2] = device;
+    samples[base + 3] = action;
     samples[base + 4] = clientX;
     samples[base + 5] = clientY;
     samples[base + 6] = renderX;
@@ -214,6 +215,8 @@ export class DiagnosticsRecorder implements CanvasDiagnosticsSink {
       // rather than whatever the reused scratch array held last time.
       samples[base + 9 + index] = index < candidateCount && index < candidateIds.length ? candidateIds[index] : -1;
     }
+    samples[base + 12] = toolType;
+    samples[base + 13] = toolSize;
     this._advancePublish();
     this._measure(started);
   }

@@ -421,7 +421,7 @@ test('真实时间与零起点动画独立，定位保留旧输出', () => {
   expect(output.animationTimeUs).not.toBe(frozen);
   paper._renderOnce(200, RenderFrameReason.Ordinary);
   expect(renderer.beginFrame).toHaveBeenLastCalledWith(expect.any(Array), [123, 1], 0,
-    { x: 0, y: 0, kind: 0, state: 0 });
+    { x: 0, y: 0, device: 0, action: 0, toolType: 0, toolSize: 0 });
   expect(frames.at(-1).animationTimeUs).toBe(frozen);
   paper.invalidateFrom(0);
   realNow.mockReturnValue(1700000000999);

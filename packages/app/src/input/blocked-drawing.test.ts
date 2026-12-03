@@ -163,7 +163,7 @@ test('CanvasInput still publishes Pointer and converts real events to a pinch wh
   send('pointerdown'); send('pointermove');
   // A refused press produces no stroke, so the snapshot reports NONE even though
   // the finger is down; the touch is still tracked so the pinch can take over.
-  expect(paper.setPointerState).toHaveBeenCalledWith(expect.objectContaining({ kind: 3, state: 0 }));
+  expect(paper.setPointerState).toHaveBeenCalledWith(expect.objectContaining({ device: 3, action: 0 }));
   send('pointerdown', 2, 60);
   send('pointermove', 2, 100);
   send('pointerup', 2); send('pointerup');

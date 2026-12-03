@@ -17,7 +17,7 @@ import { Viewer } from './viewer.js';
 import type { Brush } from './brush.js';
 import type { N1PaperCoreModule } from './n1paper-core.js';
 import type { N1PaperRuntimeExports, WasmModule } from './runtime-types.js';
-import { DEFAULT_POINTER_STATE, normalizePointerState } from './pointer-state.js';
+import { DEFAULT_POINTER_STATE, normalizePointerState, POINTER_ACTION_NONE, TOOL_NONE } from './pointer-state.js';
 import type { N1PointerState } from './pointer-state.js';
 
 /** Appearance of one Layer of a fresh Paper. Every field is optional. */
@@ -1156,16 +1156,24 @@ export class N1Paper {
     const next = normalizePointerState(state);
     const previous = this._pointerState;
     if (next.x === previous.x && next.y === previous.y
-      && next.kind === previous.kind && next.state === previous.state) return;
+      && next.device === previous.device && next.action === previous.action
+      && next.toolType === previous.toolType && next.toolSize === previous.toolSize) return;
     this._pointerState = next;
     if (this._compositor.invalidatePointer()) this.requestRender();
   }
 
-  /** Ends tracking by clearing state, retaining the last position and device kind. */
+  /**
+   * Ends tracking by clearing the action and tool intent, retaining the last
+   * position and device. A cleared snapshot carries no tool, so a Shader that
+   * only reads the tool has nothing to act on.
+   */
   clearPointerState(): void {
     this._assertNotDestroyed();
-    if (this._pointerState.state === 0) return;
-    this.setPointerState({ ...this._pointerState, state: 0 });
+    const previous = this._pointerState;
+    if (previous.action === POINTER_ACTION_NONE && previous.toolType === TOOL_NONE) return;
+    this.setPointerState({
+      ...previous, action: POINTER_ACTION_NONE, toolType: TOOL_NONE, toolSize: 0,
+    });
   }
 
   requestRender() {

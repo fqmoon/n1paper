@@ -263,9 +263,10 @@ function pointerAt(sample, down) {
     return {
         x: sample.x * resolution.x,
         y: -sample.y * resolution.x,
-        pointerType: 2,
-        buttons: down ? 1 : 0,
-        flags: 0,
+        device: 2,
+        action: down ? 2 : 1,
+        toolType: 1,
+        toolSize: 0.002,
     };
 }
 

@@ -1,55 +1,78 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-/** Pointer device kinds; unknown browser device strings map to UNKNOWN. */
-export const POINTER_KIND_UNKNOWN = 0;
-export const POINTER_KIND_MOUSE = 1;
-export const POINTER_KIND_PEN = 2;
-export const POINTER_KIND_TOUCH = 3;
+/** Pointer devices; unknown browser device strings map to UNKNOWN. */
+export const POINTER_DEVICE_UNKNOWN = 0;
+export const POINTER_DEVICE_MOUSE = 1;
+export const POINTER_DEVICE_PEN = 2;
+export const POINTER_DEVICE_TOUCH = 3;
 
 /**
- * What the snapshot's one pointer is doing, as reported by the host.
+ * What the host reports the snapshot's one pointer as doing right now.
  *
- * The SDK never derives these from device events: hover, contact, gestures and
- * tool intent are the host's interpretation. `NONE` covers both "no trackable
+ * The SDK never derives this from device events: hover, contact and view
+ * gestures are the host's interpretation. `NONE` covers both "no trackable
  * pointer" and "the host did not report", because a Shader cannot tell them
- * apart; `VIEW` is the host saying the pointer is panning or zooming instead of
- * producing a stroke.
+ * apart; `VIEW` says the pointer is panning or zooming instead of drawing.
+ * Writing and erasing are not separate actions — they are `CONTACT` plus the
+ * intended tool, because the action describes what the pointer is doing and the
+ * tool describes what it would do it with.
  */
-export const POINTER_STATE_NONE = 0;
-export const POINTER_STATE_DRAW = 1;
-export const POINTER_STATE_ERASE = 2;
-export const POINTER_STATE_VIEW = 3;
-export const POINTER_STATE_HOVER = 4;
+export const POINTER_ACTION_NONE = 0;
+export const POINTER_ACTION_HOVER = 1;
+export const POINTER_ACTION_CONTACT = 2;
+export const POINTER_ACTION_VIEW = 3;
+
+/**
+ * The tool the pointer intends to use; `NONE` means there is no tool, not that
+ * the host failed to report one.
+ */
+export const TOOL_NONE = 0;
+export const TOOL_BRUSH = 1;
+export const TOOL_ERASER = 2;
 
 /** A transient pointer snapshot in canvas rendering pixels, independent of strokes. */
 export interface N1PointerState {
   readonly x: number;
   readonly y: number;
-  /** Device kind: POINTER_KIND_*. */
-  readonly kind: number;
-  /** Host-reported state: POINTER_STATE_*. */
-  readonly state: number;
+  /** Device: POINTER_DEVICE_*. */
+  readonly device: number;
+  /** Host-reported action: POINTER_ACTION_*. */
+  readonly action: number;
+  /** Tool this pointer intends to use: TOOL_*. There is no tool without a pointer. */
+  readonly toolType: number;
+  /** World-space radius, locked for the duration of a gesture; 0 when toolType is TOOL_NONE. */
+  readonly toolSize: number;
 }
 
-/** @internal Initial snapshot; clearing retains the last coordinates and device kind. */
+/** @internal Initial snapshot; clearing retains the last coordinates and device. */
 export const DEFAULT_POINTER_STATE: Readonly<N1PointerState> = Object.freeze({
-  x: 0, y: 0, kind: POINTER_KIND_UNKNOWN, state: POINTER_STATE_NONE,
+  x: 0, y: 0, device: POINTER_DEVICE_UNKNOWN, action: POINTER_ACTION_NONE,
+  toolType: TOOL_NONE, toolSize: 0,
 });
 
 /** @internal Validate the complete input before returning an owned, GPU-representable copy. */
 export function normalizePointerState(state: N1PointerState): Readonly<N1PointerState> {
   if (!state || typeof state !== 'object') throw new TypeError('Pointer state must be an object');
-  const { x, y, kind, state: pointerState } = state;
+  const { x, y, device, action, toolType, toolSize } = state;
   if (typeof x !== 'number' || typeof y !== 'number'
     || !Number.isFinite(x) || !Number.isFinite(y)
     || !Number.isFinite(Math.fround(x)) || !Number.isFinite(Math.fround(y))) {
     throw new TypeError('Pointer coordinates must be finite f32 values');
   }
-  for (const value of [kind, pointerState]) {
+  for (const value of [device, action, toolType]) {
     if (!Number.isInteger(value) || value < 0 || value > 0xffff_ffff) {
-      throw new TypeError('Pointer kind and state must be u32 integers');
+      throw new TypeError('Pointer device, action and tool type must be u32 integers');
     }
   }
-  return Object.freeze({ x: Math.fround(x), y: Math.fround(y), kind, state: pointerState });
+  if (typeof toolSize !== 'number' || !Number.isFinite(toolSize) || toolSize < 0
+    || !Number.isFinite(Math.fround(toolSize))) {
+    throw new TypeError('Tool size must be a finite non-negative f32 value');
+  }
+  // "No tool" has exactly one representation: a non-zero size is dropped instead
+  // of kept next to TOOL_NONE.
+  return Object.freeze({
+    x: Math.fround(x), y: Math.fround(y), device, action, toolType,
+    toolSize: toolType === TOOL_NONE ? 0 : Math.fround(toolSize),
+  });
 }

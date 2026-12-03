@@ -60,7 +60,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('allocates one 32-byte shared pointer uniform and refreshes it once per frame', async () => {
+test('allocates one 32-byte shared input uniform and refreshes it once per frame', async () => {
     const renderer = createRenderer();
     await renderer.init();
 
@@ -71,7 +71,9 @@ test('allocates one 32-byte shared pointer uniform and refreshes it once per fra
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
-    renderer.beginFrame([0, 0], [0, 0], 0, { x: 1.5, y: -2.25, kind: 3, state: 2 });
+    renderer.beginFrame([0, 0], [0, 0], 0, {
+        x: 1.5, y: -2.25, device: 3, action: 2, toolType: 2, toolSize: 0.003,
+    });
     const writes = device.queue.writeBuffer.mock.calls.filter(([buffer]) => buffer === renderer._pointerUniBuf);
     expect(writes).toHaveLength(1);
     expect(writes[0][1]).toBe(0);
@@ -82,7 +84,9 @@ test('allocates one 32-byte shared pointer uniform and refreshes it once per fra
     expect(view.getFloat32(4, true)).toBe(-2.25);
     expect(view.getUint32(8, true)).toBe(3);
     expect(view.getUint32(12, true)).toBe(2);
-    expect([...bytes.subarray(16)]).toEqual(new Array(16).fill(0));
+    expect(view.getUint32(16, true)).toBe(2);
+    expect(view.getFloat32(20, true)).toBeCloseTo(0.003, 6);
+    expect([...bytes.subarray(24)]).toEqual(new Array(8).fill(0));
     renderer.endFrame();
     renderer.destroy();
 });

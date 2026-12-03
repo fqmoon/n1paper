@@ -1,7 +1,7 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Shader 编写指南（API v19）
+# Shader 编写指南（API v20）
 
 Shader 使用 WGSL 编写，决定当前图层如何绘制笔画、背景或图像效果。在 Shader Editor 中编辑源码后，点击“应用”查看结果；编译错误会显示行号和原因。本文描述 API 的语义与约束，只给出说明用的短片段，不提供可整段粘贴的完整 Shader。
 
@@ -191,53 +191,52 @@ n1_persist_pixel_write(index, accumulated);
 `n1_pointer()` 返回当前 Pointer 快照。Pointer 是与 Drawing 独立的实时输入，不是笔画、历史或文稿内容：它不进入撤销/重做、不随文稿保存，也不会改变画笔工具状态。
 
 ```wgsl
-struct N1Pointer { position: vec2f, kind: u32, state: u32 }
+struct N1Pointer { position: vec2f, device: u32, action: u32, tool_type: u32, tool_size: f32 }
 ```
+
+`tool_type` 与 `tool_size` 是这个指针此刻的意图工具与它的粗细，与位置、动作一起提供：有指针才有工具。
 
 **快照只描述一个指针，而且是由宿主选中的那一个。** 多指如何归并成这一份快照属于宿主：SDK 不接收指针列表，不提供数量、第二指针位置、双指中心或间距。同一帧内所有图层读到同一份快照。
 
 `position` 是渲染目标的像素坐标，原点在左上角，X 向右、Y 向下，可直接与 fragment 的 `position.xy` 比较。指针捕获或移出画布时坐标仍会更新，可能落在画布之外；不要假设它始终位于 `[0, n1_resolution()]` 之内。
 
-`kind` 是设备类别：
+`device` 是设备类别：
 
 | 常量 | 值 | 设备 |
 | --- | --- | --- |
-| `N1_POINTER_UNKNOWN` | `0u` | 未提供或无法识别的设备 |
-| `N1_POINTER_MOUSE` | `1u` | 鼠标 |
-| `N1_POINTER_PEN` | `2u` | 手写笔 |
-| `N1_POINTER_TOUCH` | `3u` | 触摸 |
+| `N1_DEVICE_UNKNOWN` | `0u` | 未提供或无法识别的设备 |
+| `N1_DEVICE_MOUSE` | `1u` | 鼠标 |
+| `N1_DEVICE_PEN` | `2u` | 手写笔 |
+| `N1_DEVICE_TOUCH` | `3u` | 触摸 |
 
-`state` 由宿主报告，表示这个指针此刻在做什么。同一个时刻只有一档：
+`action` 由宿主报告，表示这个指针此刻在做什么。同一个时刻只有一档：
 
 | 常量 | 值 | 含义 |
 | --- | --- | --- |
-| `N1_POINTER_NONE` | `0u` | 没有可跟踪的指针，或宿主未报告 |
-| `N1_POINTER_DRAW` | `1u` | 正在产生画笔笔画 |
-| `N1_POINTER_ERASE` | `2u` | 正在擦除已有笔画 |
-| `N1_POINTER_VIEW` | `3u` | 正在平移或缩放视图 |
-| `N1_POINTER_HOVER` | `4u` | 在画布上、可跟踪、未接触 |
+| `N1_ACTION_NONE` | `0u` | 没有可跟踪的指针，或宿主未报告 |
+| `N1_ACTION_HOVER` | `1u` | 在画布上、可跟踪、未接触 |
+| `N1_ACTION_CONTACT` | `2u` | 正在接触画布，落笔或被按下 |
+| `N1_ACTION_VIEW` | `3u` | 正在平移或缩放视图 |
 
-读状态就是一次比较，不需要再结合设备或按键判断：
+读动作就是一次比较，不需要再结合设备或按键判断：
 
 ```wgsl
 let pointer = n1_pointer();
-let drawing = pointer.state == N1_POINTER_DRAW;
-let erasing = pointer.state == N1_POINTER_ERASE;
-let touching = drawing || erasing;
-let hovering = pointer.state == N1_POINTER_HOVER;
+let hovering = pointer.action == N1_ACTION_HOVER;
+let touching = pointer.action == N1_ACTION_CONTACT;
 ```
 
-`DRAW` 与 `ERASE` 都表示指针正在接触画布，区别在于它在写内容还是在改内容：书写会新增笔画，擦除不会，它改的是已有笔画的有效区间，效果等同于这些笔画被写成 `n1_stroke_erased_at()` 已命中。因此擦除不需要、也不会产生属于它自己的笔画数据，遍历本层笔画时能直接看到正在擦除的那一段。
+`CONTACT` 只说明正在接触，不区分这次接触是在书写还是在擦除：那属于工具，读 `tool_type`。接触的结果取决于当前工具——书写会新增笔画，擦除不会，它改的是已有笔画的有效区间，效果等同于这些笔画被写成 `n1_stroke_erased_at()` 已命中。因此擦除不需要、也不会产生属于它自己的笔画数据，遍历本层笔画时能直接看到正在擦除的那一段。
 
-状态的边界：
+动作的边界：
 
 - `NONE` 同时表示“没有指针”和“宿主未报告”。不要把它当成“指针存在但静止”。
-- 宿主没有真正接受这次手势时不会进入 `DRAW` / `ERASE`：例如当前图层被禁用、或该图层不接受笔画，按下既不会产生笔画也不会擦除，状态停在 `NONE`。
-- 停顿转橡皮之后状态会从 `DRAW` 变成 `ERASE`，这次变化由宿主主动发布，不需要等指针移动。
-- `VIEW` 表示指针正在操作视图（平移、缩放），此时它既不在书写也不在擦除。
+- 宿主没有真正接受这次手势时不会进入 `CONTACT`：例如当前图层被禁用、或该图层不接受笔画，按下既不会产生笔画也不会擦除，动作停在 `NONE`。
+- 停顿转橡皮之后动作仍是 `CONTACT`，变化的是 `tool_type`：从 `N1_TOOL_BRUSH` 变成 `N1_TOOL_ERASER`，这次变化由宿主主动发布，不需要等指针移动。
+- `VIEW` 表示指针正在操作视图（平移、缩放），此时它不在书写也不在擦除。
 - 这些取值是宿主对输入的描述，不是设备的物理状态。SDK 只承诺字段存在，不承诺不同宿主之间的判定完全一致；按它们做效果时，不要假设其它宿主有相同的悬停或接触规则。
 
-默认快照为 `(0, 0, UNKNOWN, NONE)`。输入被清除时 `state` 归零，而最后一次的 `position` 与 `kind` 会被保留；因此不能把“坐标看起来有效”当作“指针仍然存在”，应依据 `state` 判断当前状态。画布渲染尺寸变化后，静止指针的坐标会按新尺寸重新换算，无需新的输入事件即可保持对齐。
+默认快照为 `(0, 0, UNKNOWN, NONE, NONE, 0)`。输入被清除时 `action` 归零、工具归 `NONE`，而最后一次的 `position` 与 `device` 会被保留；因此不能把“坐标看起来有效”当作“指针仍然存在”，应依据 `action` 判断当前状态。画布渲染尺寸变化后，静止指针的坐标会按新尺寸重新换算，无需新的输入事件即可保持对齐。
 
 Pointer 只在声明依赖后驱动重绘。在元数据块中声明内建依赖：
 
@@ -250,6 +249,33 @@ n1_animation_pointer bool true
 `n1_animation_pointer` 缺省为 false，只接受 `true` / `false`；只有声明并提交为 `true` 的图层才会在 Pointer 快照变化时参与重绘。调用 `n1_pointer()` 本身不会触发刷新。它不生成画笔面板控件，也不占用自定义参数名额。
 
 Pointer 更新合并到普通渲染帧：一帧使用最新快照，同一帧内所有图层读到同一个快照。暂停动画或帧率为 0 不会阻止 Pointer 触发重绘；Pointer 不是持续动画源，不增加持续刷新，也不会推进动画时间。输入停止后画面不再持续刷新。
+
+## 读取工具意图
+
+工具是指针的属性，不是与位置并列的第二个输入。`n1_pointer().tool_type` 与 `.tool_size` 给出指针此刻意图使用的工具及其粗细，随同一份快照提供——换工具时指针没动，位置与动作都不变；没有可跟踪指针时快照已被清除，也就没有工具可读。
+
+`tool_type` 是工具类别：
+
+| 常量 | 值 | 含义 |
+| --- | --- | --- |
+| `N1_TOOL_NONE` | `0u` | 此刻没有工具 |
+| `N1_TOOL_BRUSH` | `1u` | 书写工具 |
+| `N1_TOOL_ERASER` | `2u` | 擦除工具 |
+
+`tool_type` 描述工具的类别，不描述它此刻在做什么——“是否接触”属于 Pointer 的 `action`，不在这里重复。它报告的是**此刻的意图**，不是工具栏里的选中状态：鼠标右键按住、停顿转橡皮之后都是 `N1_TOOL_ERASER`。
+
+`N1_TOOL_NONE` 表示宿主此刻没有工具概念，不是“宿主没有上报”。判断“有没有工具”只看 `tool_type`。
+
+`tool_size` 是世界空间半径，与笔画本身使用同一个量纲。它是这次手势实际使用的值，在手势开始时锁定，中途改粗细不影响它。`tool_size` 只在 `tool_type` 不是 `NONE` 时有意义；不要拿它当“有没有工具”的判据——按 0 半径画圈或做除法会得到退化的结果。
+
+读取工具只需要一次比较：
+
+```wgsl
+let eraser_intent = n1_pointer().tool_type == N1_TOOL_ERASER;
+let color = select(draw_color, erase_color, eraser_intent);
+```
+
+工具随指针快照一起重绘，不需要第二个依赖开关：声明 `n1_animation_pointer` 的图层在快照变化时参与重绘。工具变化（切工具、改粗细、停顿转橡皮、按下与松开）发生在指针事件之外，由宿主重发一次当前快照，因此换工具同样会触发这一层重绘。
 
 ## 编写动画
 
@@ -375,7 +401,7 @@ struct N1Point { position: vec2f, radius: f32 }
 struct N1Bounds { min: vec2f, max: vec2f }
 struct N1Stroke { index: u32 }
 struct N1Viewer { x: f32, y: f32, zoom: f32 }
-struct N1Pointer { position: vec2f, kind: u32, state: u32 }
+struct N1Pointer { position: vec2f, device: u32, action: u32, tool_type: u32, tool_size: f32 }
 ```
 
 | 函数 | 返回值与用途 |
@@ -383,7 +409,7 @@ struct N1Pointer { position: vec2f, kind: u32, state: u32 }
 | `n1_resolution()` | `vec2f`，渲染目标像素宽高 |
 | `n1_css_resolution()` | `vec2f`，画布 CSS 像素宽高；无布局尺寸时与 `n1_resolution()` 相同 |
 | `n1_viewer()` | `N1Viewer`，文稿视图原点与缩放 |
-| `n1_pointer()` | `N1Pointer`，当前 Pointer 快照（像素坐标、设备类别、宿主报告的状态） |
+| `n1_pointer()` | `N1Pointer`，当前 Pointer 快照（像素坐标、设备类别、宿主报告的动作，以及意图工具） |
 | `n1_layer_is_active()` | `bool`，当前图层是否为激活图层 |
 | `n1_layer_state_changed_at()` | `vec2u`，当前层最近一次激活/失活时间，Unix epoch 微秒低/高位 |
 | `n1_animation_continuous()` | `bool`，当前 Shader 声明的持续动画配置 |

@@ -35,5 +35,6 @@ test('StrokePoint C layout, PNTS v4 stride, and Shader API v18 fields agree', ()
 
   expect(layerCodec).toContain('const POINTS_STRIDE = 12;');
   expect(layerCodec).toContain('const POINTS_VERSION = 4;');
-  expect(shaderAbi).toContain('export const SHADER_API_VERSION = 19 as const;');
+  expect(shaderAbi).toContain('export const SHADER_API_VERSION = 20 as const;');
+  expect(shaderAbi).toContain('export const COMPATIBLE_SHADER_API_VERSION = 20 as const;');
 });

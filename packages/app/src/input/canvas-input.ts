@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { POINTER_STATE_DRAW, POINTER_STATE_ERASE, POINTER_STATE_HOVER, POINTER_STATE_NONE, POINTER_STATE_VIEW } from 'n1paper';
+import { POINTER_ACTION_CONTACT, POINTER_ACTION_HOVER, POINTER_ACTION_NONE, POINTER_ACTION_VIEW, TOOL_BRUSH, TOOL_ERASER, TOOL_NONE } from 'n1paper';
 import type { N1PointerState, ToolType } from 'n1paper';
 
 import {
@@ -18,7 +18,7 @@ import {
 import { describeElement } from '../diagnostics/describe-element';
 import { InteractionMachine, type InputPaper, type PointerIntent } from './interaction-machine';
 import type { InputPoint } from './gesture';
-import { PointerTracker, pointerKind, type PointerSample, type PointerSelection } from './pointer-tracker';
+import { PointerTracker, pointerDevice, type PointerSample, type PointerSelection } from './pointer-tracker';
 import type { DrawingBlockedListener } from './drawing-feedback';
 
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerenter', 'pointerleave', 'gotpointercapture', 'lostpointercapture'] as const;
@@ -89,12 +89,19 @@ export class CanvasInput {
   private readonly _pointerPaper: PointerPaper;
   private readonly _machine: InteractionMachine;
   private readonly _getActiveTool: () => ToolType;
+  private readonly _getEraserWidth: () => number;
+  /**
+   * Intent captured at press, so a refused press still reports a tool. Keyed by
+   * the pointer that pressed: another pointer's release must not keep a stale
+   * intent alive while that pointer is still down.
+   */
+  private _pressedIntent: { readonly id: number; readonly tool: ToolType } | null = null;
   private readonly _isHoldToEraseEnabled: () => boolean;
   private readonly _isFingerDrawingEnabled: () => boolean;
   private readonly _paper: InputPaper & PointerPaper & InputEvents;
   private readonly _primaryCodes: ReadonlySet<string>;
   private readonly _heldPrimaryCodes = new Set<string>();
-  private readonly _refreshDrawingPolicy = () => this._machine.refreshDrawingPolicy();
+  private readonly _onPaperChange = () => { this._machine.refreshDrawingPolicy(); this.republishPointer(); };
   private readonly _listeners: {
     pointerdown: (event: PointerEvent) => void;
     pointermove: (event: PointerEvent) => void;
@@ -159,6 +166,7 @@ export class CanvasInput {
     this._pointerPaper = paper;
     this._paper = paper;
     this._getActiveTool = getActiveTool;
+    this._getEraserWidth = getEraserWidth;
     this._isHoldToEraseEnabled = holdToEraseEnabled;
     this._isFingerDrawingEnabled = fingerDrawingEnabled;
     this._machine = new InteractionMachine({
@@ -173,8 +181,8 @@ export class CanvasInput {
       // event; the snapshot has to follow it immediately.
       onGestureChanged: () => this._publishPointer(),
     });
-    paper.addEventListener('contentchange', this._refreshDrawingPolicy);
-    paper.addEventListener('viewchange', this._refreshDrawingPolicy);
+    paper.addEventListener('contentchange', this._onPaperChange);
+    paper.addEventListener('viewchange', this._onPaperChange);
 
     this._listeners = {
       pointerdown: (event) => this._onPointerDown(event),
@@ -294,43 +302,72 @@ export class CanvasInput {
     this._pointerPaper.setPointerState({
       x,
       y,
-      kind: selected.kind,
-      state: this._pointerStateFor(selected),
+      device: selected.device,
+      action: this._pointerActionFor(selected),
+      ...this._toolSnapshot(),
     });
   }
 
   /**
-   * The host's reading of what this pointer is doing. A stroke that actually
-   * exists outranks hover, so a refused press and a view gesture both publish
-   * NONE/VIEW instead of pretending the pointer is drawing.
+   * Republishes the snapshot the host already holds after a tool or width change.
+   * Tool intent has no channel of its own: the pointer event is what carries it,
+   * so a tool switch re-sends the same pointer with the new tool fields.
    */
-  private _pointerStateFor(selected: PointerSelection): number {
+  republishPointer(): void { this._publishPointer(); }
+
+  /**
+   * The tool the pointer intends to use and the width it would use now. A live
+   * stroke outranks the press intent, which outranks the toolbar selection; the
+   * width comes from the gesture when it exists, and from the tool otherwise.
+   */
+  private _toolSnapshot(): { readonly toolType: number; readonly toolSize: number } {
+    const gesture = this._machine.activeGestureTool();
+    const pressed = this._pressedIntent;
+    const tool = gesture?.tool
+      ?? (pressed && this._pointers.has(pressed.id) ? pressed.tool : null)
+      ?? this._getActiveTool();
+    const size = gesture
+      ? gesture.radius
+      : tool === 'erase' ? this._getEraserWidth() : this._paper.activeBrush?.baseWidth ?? 0;
+    return { toolType: tool === 'erase' ? TOOL_ERASER : TOOL_BRUSH, toolSize: size };
+  }
+
+  /**
+   * The host's reading of what this pointer is doing. Writing and erasing are
+   * the same action (contact); the intended tool tells them apart. A stroke that
+   * actually exists outranks hover, so a refused press and a view gesture both
+   * publish NONE/VIEW instead of pretending the pointer is drawing.
+   */
+  private _pointerActionFor(selected: PointerSelection): number {
     switch (this._machine.gesture()) {
-      case 'draw': return POINTER_STATE_DRAW;
-      case 'erase': return POINTER_STATE_ERASE;
-      case 'view': return POINTER_STATE_VIEW;
+      case 'draw':
+      case 'erase': return POINTER_ACTION_CONTACT;
+      case 'view': return POINTER_ACTION_VIEW;
       default: break;
     }
-    return selected.hovering ? POINTER_STATE_HOVER : POINTER_STATE_NONE;
+    return selected.hovering ? POINTER_ACTION_HOVER : POINTER_ACTION_NONE;
   }
 
   /** Diagnostics only: the sample mirrors what this publication actually decided. */
   private _recordPointerPublish(selected: PointerSelection | null, renderX: number, renderY: number, candidateCount: number): void {
     if (!this._diagnostics) return;
+    const tool = this._toolSnapshot();
     if (!selected) {
-      this._diagnostics.recordPointerPublish(-1, 0, 0, -1, -1, renderX, renderY, candidateCount, this._candidateIds);
+      // This publication clears the snapshot, so the row reports the cleared
+      // values rather than the tool the host would have published.
+      this._diagnostics.recordPointerPublish(-1, 0, 0, -1, -1, renderX, renderY, candidateCount, this._candidateIds, TOOL_NONE, 0);
       return;
     }
     this._diagnostics.recordPointerPublish(
-      selected.id, selected.kind, this._pointerStateFor(selected),
-      selected.clientX, selected.clientY, renderX, renderY, candidateCount, this._candidateIds,
+      selected.id, selected.device, this._pointerActionFor(selected),
+      selected.clientX, selected.clientY, renderX, renderY, candidateCount, this._candidateIds, tool.toolType, tool.toolSize,
     );
   }
 
   private _recordPointerEvent(kind: number, sample: PointerSample, inside: boolean): void {
     if (!this._diagnostics) return;
     this._diagnostics.recordPointerEvent(
-      kind, sample.id, pointerKind(sample.pointerType), sample.buttons, sample.clientX, sample.clientY, inside,
+      kind, sample.id, pointerDevice(sample.pointerType), sample.buttons, sample.clientX, sample.clientY, inside,
     );
   }
 
@@ -406,6 +443,7 @@ export class CanvasInput {
       // An unexpected loss while still drawing also ends the Drawing interaction.
       try {
         this._pointers.delete(id);
+        if (this._pressedIntent?.id === id) this._pressedIntent = null;
         this._machine.pointerEnd(this._getPoints(), 'cancel');
       } catch (error) {
         this._reset();
@@ -427,8 +465,11 @@ export class CanvasInput {
       if (this._pointers.size >= 2) return;
       const intent = this._pointerIntent(event);
       if (!intent) return;
+      // Remembered even when the press is refused: the tool is what the pointer
+      // intends, not what the Layer was willing to start.
       if (event.pointerType === 'mouse' && (event.button === 1 || event.button === 2)) event.preventDefault();
       const point = this._pointFromEvent(event);
+      this._pressedIntent = intent === 'pan' ? null : { id: point.id, tool: intent };
       this._pointers.set(point.id, point);
       try {
         this._canvas.setPointerCapture?.(point.id);
@@ -478,6 +519,7 @@ export class CanvasInput {
     try {
       if (!this._pointers.has(event.pointerId)) return;
       this._pointers.delete(event.pointerId);
+      if (this._pressedIntent?.id === event.pointerId) this._pressedIntent = null;
       if (this._canvas.hasPointerCapture?.(event.pointerId)) this._canvas.releasePointerCapture(event.pointerId);
       this._machine.pointerEnd(this._getPoints(), reason);
     } catch (error) {
@@ -529,6 +571,7 @@ export class CanvasInput {
       }
       this._pointers.clear();
       this._pointerTracker.endInteractions();
+      this._pressedIntent = null;
       this._publishPointer();
     }
   }
@@ -540,13 +583,14 @@ export class CanvasInput {
     this._pointers.clear();
     this._pointerTracker.clear();
     this._heldPrimaryCodes.clear();
+    this._pressedIntent = null;
     this._machine.reset();
     this._publishPointer();
   }
 
   destroy() {
-    this._paper.removeEventListener('contentchange', this._refreshDrawingPolicy);
-    this._paper.removeEventListener('viewchange', this._refreshDrawingPolicy);
+    this._paper.removeEventListener('contentchange', this._onPaperChange);
+    this._paper.removeEventListener('viewchange', this._onPaperChange);
     this._reset();
     for (const type of POINTER_EVENTS) {
       this._canvas.removeEventListener(type, this._listeners[type]);

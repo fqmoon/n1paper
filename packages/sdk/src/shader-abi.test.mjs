@@ -8,10 +8,10 @@ import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_AP
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v19 and built-in defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(19);
-    expect(COMPATIBLE_SHADER_API_VERSION).toBe(19);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:19;runtime:19;source');
+test('API v20 and built-in defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(20);
+    expect(COMPATIBLE_SHADER_API_VERSION).toBe(20);
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:20;runtime:20;source');
     const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     expect(scanShaderParameters('').parameters).toEqual(defaults);
     expect(scanShaderParameters('').metadata).toEqual({ acceptStrokes: true });
@@ -259,28 +259,36 @@ test('any block diagnostic drops the declared name and description together', ()
     expect(accepted.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染' });
 });
 
-test('the declared compatibility range currently accepts only v19 and the runtime exposes the pointer ABI', () => {
+test('the declared compatibility range accepts only v20', () => {
     expect(isCompatibleShaderApiVersion(SHADER_API_VERSION)).toBe(true);
     expect(isCompatibleShaderApiVersion(COMPATIBLE_SHADER_API_VERSION)).toBe(true);
+    expect(isCompatibleShaderApiVersion(19)).toBe(false);
     expect(() => composeShaderModule('invalid body', SHADER_API_VERSION)).not.toThrow();
-    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 16, 17, 18, 99, 13.5, 16.5, Number.NaN]) {
+    for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 16, 17, 18, 19, 99, 13.5, 16.5, Number.NaN]) {
         expect(isCompatibleShaderApiVersion(version), `Shader API v${version}`).toBe(false);
         expect(() => composeShaderModule('invalid body', version)).toThrow(`Unsupported Shader API version: ${version}`);
     }
 
     const composed = composeShaderModule('@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_pointer().position.xyxy; }', SHADER_API_VERSION);
     expect(composed.source).toContain('struct N1Pointer');
-    expect(composed.source).toContain('const N1_POINTER_UNKNOWN: u32 = 0u;');
-    expect(composed.source).toContain('const N1_POINTER_MOUSE: u32 = 1u;');
-    expect(composed.source).toContain('const N1_POINTER_PEN: u32 = 2u;');
-    expect(composed.source).toContain('const N1_POINTER_TOUCH: u32 = 3u;');
-    expect(composed.source).toContain('const N1_POINTER_NONE: u32 = 0u;');
-    expect(composed.source).toContain('const N1_POINTER_DRAW: u32 = 1u;');
-    expect(composed.source).toContain('const N1_POINTER_ERASE: u32 = 2u;');
-    expect(composed.source).toContain('const N1_POINTER_VIEW: u32 = 3u;');
-    expect(composed.source).toContain('const N1_POINTER_HOVER: u32 = 4u;');
-    expect(composed.source).toContain('@group(1) @binding(3) var<uniform> n1_internal_pointer: N1InternalPointerUniforms;');
+    expect(composed.source).toContain('const N1_DEVICE_UNKNOWN: u32 = 0u;');
+    expect(composed.source).toContain('const N1_DEVICE_MOUSE: u32 = 1u;');
+    expect(composed.source).toContain('const N1_DEVICE_PEN: u32 = 2u;');
+    expect(composed.source).toContain('const N1_DEVICE_TOUCH: u32 = 3u;');
+    expect(composed.source).toContain('const N1_ACTION_NONE: u32 = 0u;');
+    expect(composed.source).toContain('const N1_ACTION_HOVER: u32 = 1u;');
+    expect(composed.source).toContain('const N1_ACTION_CONTACT: u32 = 2u;');
+    expect(composed.source).toContain('const N1_ACTION_VIEW: u32 = 3u;');
+    expect(composed.source).toContain('@group(1) @binding(3) var<uniform> n1_internal_input: N1InternalInputUniforms;');
     expect(composed.source).toContain('fn n1_pointer() -> N1Pointer');
+    expect(composed.source).toContain('const N1_TOOL_NONE: u32 = 0u;');
+    expect(composed.source).toContain('const N1_TOOL_BRUSH: u32 = 1u;');
+    expect(composed.source).toContain('const N1_TOOL_ERASER: u32 = 2u;');
+    // Tool intent is part of the pointer snapshot, without a type or accessor of its own.
+    expect(composed.source).toContain('tool_type: u32,');
+    expect(composed.source).toContain('tool_size: f32,');
+    expect(composed.source).not.toContain('struct N1Tool');
+    expect(composed.source).not.toContain('fn n1_tool(');
     expect(composed.source.indexOf('struct N1Pointer')).toBeLessThan(composed.source.indexOf('@fragment fn n1_fragment_main'));
 });
 
@@ -746,8 +754,8 @@ test('pixel and memory declarations together keep separate accessors', () => {
     expect(composed).not.toContain('fn n1_persist_index(');
 });
 
-test('shader-api.md documents v19 and every complete example composes', () => {
-    expect(shaderApiDocumentation).toContain('# Shader 编写指南（API v19）');
+test('shader-api.md documents v20 and every complete example composes', () => {
+    expect(shaderApiDocumentation).toContain('# Shader 编写指南（API v20）');
     const blocks = [...shaderApiDocumentation.matchAll(/```wgsl\n([\s\S]*?)```/g)].map((match) => match[1]);
     const complete = blocks.filter((source) => source.includes('fn n1_fragment_main'));
     for (const source of complete) {

@@ -10,9 +10,9 @@
  * pointer event before Drawing decides whether it cares.
  */
 
-import { POINTER_KIND_MOUSE, POINTER_KIND_PEN, POINTER_KIND_TOUCH, POINTER_KIND_UNKNOWN } from 'n1paper';
+import { POINTER_DEVICE_MOUSE, POINTER_DEVICE_PEN, POINTER_DEVICE_TOUCH, POINTER_DEVICE_UNKNOWN } from 'n1paper';
 
-export { POINTER_KIND_UNKNOWN, POINTER_KIND_MOUSE, POINTER_KIND_PEN, POINTER_KIND_TOUCH };
+export { POINTER_DEVICE_UNKNOWN, POINTER_DEVICE_MOUSE, POINTER_DEVICE_PEN, POINTER_DEVICE_TOUCH };
 
 /** Standard primary and eraser button bits; barrel side buttons do not count as contact. */
 const PEN_CONTACT_BUTTONS = 1 | 32;
@@ -27,16 +27,16 @@ export interface PointerSample {
 
 export interface PointerSelection {
   readonly id: number;
-  readonly kind: number;
+  readonly device: number;
   readonly clientX: number;
   readonly clientY: number;
-  /** Tracked, non-contact hover. The host turns this into a snapshot state. */
+  /** Tracked, non-contact hover. The host turns this into a snapshot action. */
   readonly hovering: boolean;
 }
 
 interface Candidate {
   id: number;
-  kind: number;
+  device: number;
   clientX: number;
   clientY: number;
   buttons: number;
@@ -55,12 +55,12 @@ interface Candidate {
   hasPosition: boolean;
 }
 
-export function pointerKind(pointerType: string): number {
+export function pointerDevice(pointerType: string): number {
   switch (pointerType) {
-    case 'mouse': return POINTER_KIND_MOUSE;
-    case 'pen': return POINTER_KIND_PEN;
-    case 'touch': return POINTER_KIND_TOUCH;
-    default: return POINTER_KIND_UNKNOWN;
+    case 'mouse': return POINTER_DEVICE_MOUSE;
+    case 'pen': return POINTER_DEVICE_PEN;
+    case 'touch': return POINTER_DEVICE_TOUCH;
+    default: return POINTER_DEVICE_UNKNOWN;
   }
 }
 
@@ -69,17 +69,17 @@ export function pointerKind(pointerType: string): number {
  * mouse must have no button held, a pen must not have its tip or eraser down
  * (side buttons may coexist with hover), and touch never hovers. This is the
  * host's interpretation of DOM events; the SDK only receives the resulting
- * snapshot state.
+ * snapshot action.
  */
-export function isHovering(kind: number, buttons: number, inside: boolean): boolean {
+export function isHovering(device: number, buttons: number, inside: boolean): boolean {
   if (!inside) return false;
-  if (kind === POINTER_KIND_MOUSE) return buttons === 0;
-  if (kind === POINTER_KIND_PEN) return (buttons & PEN_CONTACT_BUTTONS) === 0;
+  if (device === POINTER_DEVICE_MOUSE) return buttons === 0;
+  if (device === POINTER_DEVICE_PEN) return (buttons & PEN_CONTACT_BUTTONS) === 0;
   return false;
 }
 
-function isHoverCapable(kind: number): boolean {
-  return kind === POINTER_KIND_MOUSE || kind === POINTER_KIND_PEN;
+function isHoverCapable(device: number): boolean {
+  return device === POINTER_DEVICE_MOUSE || device === POINTER_DEVICE_PEN;
 }
 
 export class PointerTracker {
@@ -88,10 +88,10 @@ export class PointerTracker {
   private _currentId: number | null = null;
 
   private _upsert(sample: PointerSample, inside: boolean, hasPosition: boolean): Candidate {
-    const kind = pointerKind(sample.pointerType);
+    const device = pointerDevice(sample.pointerType);
     const existing = this._candidates.get(sample.id);
     if (existing) {
-      existing.kind = kind;
+      existing.device = device;
       existing.clientX = sample.clientX;
       existing.clientY = sample.clientY;
       existing.buttons = sample.buttons;
@@ -101,7 +101,7 @@ export class PointerTracker {
     }
     const candidate: Candidate = {
       id: sample.id,
-      kind,
+      device,
       clientX: sample.clientX,
       clientY: sample.clientY,
       buttons: sample.buttons,
@@ -129,7 +129,7 @@ export class PointerTracker {
   up(sample: PointerSample, inside: boolean): void {
     const candidate = this._upsert(sample, inside, true);
     candidate.captured = false;
-    if (!isHoverCapable(candidate.kind) || !inside) this._candidates.delete(sample.id);
+    if (!isHoverCapable(candidate.device) || !inside) this._candidates.delete(sample.id);
   }
 
   leave(id: number): void {
@@ -151,7 +151,7 @@ export class PointerTracker {
     const candidate = this._candidates.get(id);
     if (!candidate) return;
     candidate.captured = false;
-    if (!isHovering(candidate.kind, candidate.buttons, candidate.inside)) this._candidates.delete(id);
+    if (!isHovering(candidate.device, candidate.buttons, candidate.inside)) this._candidates.delete(id);
   }
 
   setCaptured(id: number, captured: boolean): void {
@@ -166,7 +166,7 @@ export class PointerTracker {
   endInteractions(): void {
     for (const [id, candidate] of this._candidates) {
       candidate.captured = false;
-      if (!isHovering(candidate.kind, candidate.buttons, candidate.inside)) this._candidates.delete(id);
+      if (!isHovering(candidate.device, candidate.buttons, candidate.inside)) this._candidates.delete(id);
     }
   }
 
@@ -221,10 +221,10 @@ export class PointerTracker {
     this._currentId = best.id;
     return {
       id: best.id,
-      kind: best.kind,
+      device: best.device,
       clientX: best.clientX,
       clientY: best.clientY,
-      hovering: isHovering(best.kind, best.buttons, isInside(best.clientX, best.clientY)),
+      hovering: isHovering(best.device, best.buttons, isInside(best.clientX, best.clientY)),
     };
   }
 
@@ -237,13 +237,13 @@ export class PointerTracker {
     if (candidate.captured) return true;
     if (!candidate.hasPosition) return false;
     if (!inside) return false;
-    if (isHoverCapable(candidate.kind)) return true;
+    if (isHoverCapable(candidate.device)) return true;
     return candidate.buttons !== 0;
   }
 
   private _rank(candidate: Candidate, inside: boolean): number {
     if (candidate.captured) return 0;
-    if (isHovering(candidate.kind, candidate.buttons, inside)) return 1;
+    if (isHovering(candidate.device, candidate.buttons, inside)) return 1;
     return 2;
   }
 }

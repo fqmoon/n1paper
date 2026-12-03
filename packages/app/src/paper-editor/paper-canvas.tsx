@@ -82,10 +82,15 @@ export const PaperCanvas = forwardRef<PaperCanvasController, PaperCanvasProps>(f
   }, [paper]);
 
   useEffect(() => {
+    // Tool intent travels with the pointer snapshot, so a tool switch or width
+    // change re-sends the snapshot the host already holds.
+    inputRef.current?.republishPointer();
+  }, [activeTool, eraserWidth]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !paper) return;
-    const resize = () => {
-      const width = canvas.clientWidth;
+    const resize = () => {      const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       if (width > 0 && height > 0) {
         paper.resize(Math.max(1, Math.round(width * resolutionScale)), Math.max(1, Math.round(height * resolutionScale)));

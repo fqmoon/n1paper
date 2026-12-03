@@ -89,7 +89,9 @@ test('落叶跟随屏幕，文稿平移和缩放不改变画面', async () => {
             material.setParameter('n1_param_size', 40);
             material.setParameter('n1_param_life', 8);
             paper.animation.setTime(100_000);
-            paper.setPointerState({ x: WIDTH / 2, y: HEIGHT / 2, kind: 1, state: 1 });
+            paper.setPointerState({
+                x: WIDTH / 2, y: HEIGHT / 2, device: 1, action: 2, toolType: 1, toolSize: 0.002,
+            });
         }, 'spawn');
         await captureFrame(paper, () => paper.animation.setTime(400_000), 'age');
         // This layer does not declare pointer dependency, so releasing the pen
@@ -106,6 +108,41 @@ test('落叶跟随屏幕，文稿平移和缩放不改变画面', async () => {
         }, 'pan and zoom');
         expect(paper.getView().zoom).toBeCloseTo(3);
         expect(after).toEqual(before);
+    } finally {
+        paper.destroy();
+        canvas.remove();
+    }
+});
+
+// The template promises leaves only while writing, so erasing must stay silent.
+test('橡皮意图下的接触不生成落叶', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.style.width = `${WIDTH}px`;
+    canvas.style.height = `${HEIGHT}px`;
+    document.body.append(canvas);
+    const paper = await N1Paper.create({
+        canvas, wasmUrl,
+        layers: [{ shaderSource: template.shaderSource }],
+    });
+    paper.animation.pause();
+    paper.animation.setTime(0);
+    const material = paper.layers.active.getBrushMaterial();
+    try {
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        await captureFrame(paper, () => paper.resize(WIDTH, HEIGHT), 'resize');
+        await captureFrame(paper, () => {
+            material.setParameter('n1_param_count', 1);
+            material.setParameter('n1_param_speed', 0);
+            material.setParameter('n1_param_roll', 0);
+            material.setParameter('n1_param_size', 40);
+            material.setParameter('n1_param_life', 8);
+            paper.animation.setTime(100_000);
+            paper.setPointerState({
+                x: WIDTH / 2, y: HEIGHT / 2, device: 1, action: 2, toolType: 2, toolSize: 0.003,
+            });
+        }, 'eraser contact');
+        const aged = await captureFrame(paper, () => paper.animation.setTime(400_000), 'age');
+        expect(visiblePixels(aged)).toBe(0);
     } finally {
         paper.destroy();
         canvas.remove();

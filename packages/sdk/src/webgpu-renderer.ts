@@ -45,7 +45,7 @@ export function decodeFloat16(bits: number): number {
     return sign * (1 + fraction / 1024) * 2 ** (exponent - 15);
 }
 
-/** Allocated size of the shared pointer uniform; the first 16 bytes carry the snapshot. */
+/** Allocated size of the shared input uniform; bytes 0..24 carry the pointer and tool snapshots. */
 const POINTER_UNIFORM_SIZE = 32;
 
 /** Allocated size of the shared Scene Uniform; render and CSS sizes occupy the first 16 bytes. */
@@ -745,13 +745,15 @@ export class WebGPURenderer {
         playbackView.setFloat32(0, animationRate, true);
         playbackView.setUint32(4, 0, true);
         this.device.queue.writeBuffer(this._sceneUniBuf, 32, playback);
-        // One upload per frame; x/y are f32 and kind/state stay exact u32.
+        // One upload per frame; x/y are f32, device/action/tool type stay exact u32.
         const pointer = new ArrayBuffer(POINTER_UNIFORM_SIZE);
         const pointerView = new DataView(pointer);
         pointerView.setFloat32(0, pointerState.x, true);
         pointerView.setFloat32(4, pointerState.y, true);
-        pointerView.setUint32(8, pointerState.kind, true);
-        pointerView.setUint32(12, pointerState.state, true);
+        pointerView.setUint32(8, pointerState.device, true);
+        pointerView.setUint32(12, pointerState.action, true);
+        pointerView.setUint32(16, pointerState.toolType, true);
+        pointerView.setFloat32(20, pointerState.toolSize, true);
         this.device.queue.writeBuffer(this._pointerUniBuf, 0, pointer);
         this.currentEncoder = encoder;
     }

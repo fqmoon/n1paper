@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     onDrawingBlocked: DrawingBlockedListener;
     endActiveStroke: ReturnType<typeof vi.fn>;
     refreshPointer: ReturnType<typeof vi.fn>;
+    republishPointer: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
   }[],
 }));
@@ -28,9 +29,10 @@ vi.mock('../input/canvas-input', () => ({
   CanvasInput: class {
     endActiveStroke = vi.fn();
     refreshPointer = vi.fn();
+    republishPointer = vi.fn();
     destroy = vi.fn();
     constructor({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked }: { getActiveTool(): ToolType; getEraserWidth(): number; getSpeedWindowMs(): number; getPositionWindowMs(): number; onDrawingBlocked: DrawingBlockedListener }) {
-      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked, endActiveStroke: this.endActiveStroke, refreshPointer: this.refreshPointer, destroy: this.destroy });
+      mocks.inputs.push({ getActiveTool, getEraserWidth, getSpeedWindowMs, getPositionWindowMs, onDrawingBlocked, endActiveStroke: this.endActiveStroke, refreshPointer: this.refreshPointer, republishPointer: this.republishPointer, destroy: this.destroy });
     }
   },
 }));
@@ -155,6 +157,8 @@ test('reads the latest tool without rebuilding input, and preserves it across in
 
   act(() => root!.render(render('draw')));
   const initialInput = mocks.inputs[0];
+  // Mount re-sends the snapshot once; tool intent has no channel of its own.
+  expect(initialInput.republishPointer).toHaveBeenCalledTimes(1);
   expect(initialInput.getActiveTool()).toBe('draw');
   expect(initialInput.getEraserWidth()).toBe(0.003);
   expect(initialInput.getSpeedWindowMs()).toBe(20);
@@ -170,6 +174,8 @@ test('reads the latest tool without rebuilding input, and preserves it across in
   expect(mocks.inputs).toHaveLength(1);
   expect(initialInput.destroy).not.toHaveBeenCalled();
   expect(initialInput.endActiveStroke).not.toHaveBeenCalled();
+  // Switching tool or width re-sends the snapshot the host already holds.
+  expect(initialInput.republishPointer).toHaveBeenCalledTimes(2);
 
   act(() => root!.render(render('erase', false)));
   expect(initialInput.destroy).toHaveBeenCalledOnce();

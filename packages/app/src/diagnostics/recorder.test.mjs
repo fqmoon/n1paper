@@ -87,7 +87,7 @@ test('orders pointer events oldest-first across the ring wrap', () => {
 test('records a cleared publication with no selection', () => {
   const { recorder } = createRecorder();
   const candidateIds = [4, 7, -1];
-  recorder.recordPointerPublish(-1, 0, 0, -1, -1, -1, -1, 2, candidateIds);
+  recorder.recordPointerPublish(-1, 0, 0, -1, -1, -1, -1, 2, candidateIds, 0, 0);
 
   const { publishes, publishStride, publishCount } = recorder.snapshot();
   expect(publishCount).toBe(1);
@@ -95,21 +95,25 @@ test('records a cleared publication with no selection', () => {
   expect(publishes[1]).toBe(-1);
   expect(publishes[8]).toBe(2);
   expect([publishes[9], publishes[10], publishes[11]]).toEqual([4, 7, -1]);
+  // A cleared publication carries no tool, so the tool columns read as zero.
+  expect([publishes[12], publishes[13]]).toEqual([0, 0]);
 });
 
 test('stores the real candidate count when the table is longer than the slots', () => {
   const { recorder } = createRecorder();
-  recorder.recordPointerPublish(3, 2, 1, 10, 20, 40, 80, 6, [3, 5, 9]);
+  recorder.recordPointerPublish(3, 2, 1, 10, 20, 40, 80, 6, [3, 5, 9], 2, 0.003);
 
   const { publishes } = recorder.snapshot();
   expect(publishes[8]).toBe(6);
   expect([publishes[9], publishes[10], publishes[11]]).toEqual([3, 5, 9]);
+  expect(publishes[12]).toBe(2);
+  expect(publishes[13]).toBeCloseTo(0.003, 6);
 });
 
 test('wraps the publish ring and reports dropped samples', () => {
   const { recorder } = createRecorder();
   for (let index = 0; index < POINTER_PUBLISH_CAPACITY + 1; index += 1) {
-    recorder.recordPointerPublish(index, 2, 1, 0, 0, 0, 0, 0, []);
+    recorder.recordPointerPublish(index, 2, 1, 0, 0, 0, 0, 0, [], 1, 0.002);
   }
 
   const { publishCount, publishDropped, publishes, publishStride } = recorder.snapshot();

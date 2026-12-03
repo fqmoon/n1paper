@@ -358,6 +358,15 @@ export class InteractionMachine {
     return 'none';
   }
 
+  /**
+   * The tool this gesture actually uses, with the width locked when it started.
+   * Null whenever no stroke exists, so the host falls back to its own selection.
+   */
+  activeGestureTool(): { readonly tool: ToolType; readonly radius: number } | null {
+    if (this._state !== 'drawing' || this._strokeBaseWidth === null) return null;
+    return { tool: this._erasing ? 'erase' : 'draw', radius: this._strokeBaseWidth };
+  }
+
   isSpacePressed() { return this._spacePressed; }
 
   setPrimaryModifierPressed(pressed: boolean) {

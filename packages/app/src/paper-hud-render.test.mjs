@@ -34,8 +34,8 @@ const Y = 80;
 const GRAY = [64, 64, 64, 255];
 const EXTENT = 20;
 
-function hoverState(x = X, y = Y, kind = 1) {
-    return { x, y, kind, state: 4 };
+function hoverState(x = X, y = Y, device = 1) {
+    return { x, y, device, action: 1, toolType: 1, toolSize: 0.002 };
 }
 
 function readBitmap(bitmap) {

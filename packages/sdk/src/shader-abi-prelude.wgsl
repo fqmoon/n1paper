@@ -18,27 +18,39 @@ struct N1Stroke {
     index: u32,
 };
 
+const N1_TOOL_NONE: u32 = 0u;
+const N1_TOOL_BRUSH: u32 = 1u;
+const N1_TOOL_ERASER: u32 = 2u;
+
 // Transient pointer snapshot. position.xy is in render pixels,
 // with the origin at the top-left, and may leave the canvas during pointer capture.
 struct N1Pointer {
     position: vec2f,
-    // Device kind: UNKNOWN / MOUSE / PEN / TOUCH.
-    kind: u32,
-    // What the host reports this pointer is doing: N1_POINTER_NONE / DRAW /
-    // ERASE / VIEW / HOVER. Never derived from device events by the runtime.
-    state: u32,
+    // Device: N1_DEVICE_UNKNOWN / MOUSE / PEN / TOUCH.
+    device: u32,
+    // What the host reports this pointer as doing: N1_ACTION_NONE / HOVER /
+    // CONTACT / VIEW. Never derived from device events by the runtime.
+    action: u32,
+    // Tool this pointer intends to use. A property of the pointer, not a second
+    // input: there is no tool to read when no pointer is trackable.
+    // N1_TOOL_NONE means there is no tool, not that the host failed to report one.
+    tool_type: u32,
+    // World-space radius, locked for the duration of a gesture. Meaningless when
+    // tool_type is N1_TOOL_NONE: read it as 0 and never derive "is there a tool"
+    // from it.
+    tool_size: f32,
 };
-const N1_POINTER_UNKNOWN: u32 = 0u;
-const N1_POINTER_MOUSE: u32 = 1u;
-const N1_POINTER_PEN: u32 = 2u;
-const N1_POINTER_TOUCH: u32 = 3u;
+const N1_DEVICE_UNKNOWN: u32 = 0u;
+const N1_DEVICE_MOUSE: u32 = 1u;
+const N1_DEVICE_PEN: u32 = 2u;
+const N1_DEVICE_TOUCH: u32 = 3u;
 
-// N1Pointer.state values. NONE covers both "no pointer" and "not reported".
-const N1_POINTER_NONE: u32 = 0u;
-const N1_POINTER_DRAW: u32 = 1u;
-const N1_POINTER_ERASE: u32 = 2u;
-const N1_POINTER_VIEW: u32 = 3u;
-const N1_POINTER_HOVER: u32 = 4u;
+// N1Pointer.action values. NONE covers both "no pointer" and "not reported".
+// Writing and erasing share CONTACT; tool_type tells them apart.
+const N1_ACTION_NONE: u32 = 0u;
+const N1_ACTION_HOVER: u32 = 1u;
+const N1_ACTION_CONTACT: u32 = 2u;
+const N1_ACTION_VIEW: u32 = 3u;
 
 struct N1Viewer {
     x: f32,
@@ -80,11 +92,13 @@ struct N1InternalParameterUniforms {
     values: array<vec4u, 256>,
 };
 
-// 32-byte allocation; the first 16 bytes carry the pointer snapshot.
-struct N1InternalPointerUniforms {
+// 32-byte allocation; bytes 0..24 carry the pointer and tool snapshots.
+struct N1InternalInputUniforms {
     position: vec2f,
-    kind: u32,
-    state: u32,
+    device: u32,
+    action: u32,
+    tool_type: u32,
+    tool_size: f32,
 };
 
 struct N1InternalStrokePoint {
@@ -140,7 +154,7 @@ const n1_internal_stroke_flag_pending_erase: u32 = 1u;
 @group(1) @binding(0) var<uniform> n1_internal_scene: N1InternalSceneUniforms;
 @group(1) @binding(1) var<uniform> n1_internal_viewer: N1InternalViewer;
 @group(1) @binding(2) var<uniform> n1_internal_parameters: N1InternalParameterUniforms;
-@group(1) @binding(3) var<uniform> n1_internal_pointer: N1InternalPointerUniforms;
+@group(1) @binding(3) var<uniform> n1_internal_input: N1InternalInputUniforms;
 @group(2) @binding(0) var<storage, read> n1_internal_segments: array<vec2u>;
 @group(2) @binding(1) var<storage, read> n1_internal_stroke_bvh_nodes: array<N1InternalSpatialBvhNode>;
 @group(2) @binding(2) var<storage, read> n1_internal_segment_bvh_nodes: array<N1InternalSpatialBvhNode>;
@@ -214,8 +228,10 @@ fn n1_viewer() -> N1Viewer {
 }
 fn n1_pointer() -> N1Pointer {
     return N1Pointer(
-        n1_internal_pointer.position,
-        n1_internal_pointer.kind,
-        n1_internal_pointer.state,
+        n1_internal_input.position,
+        n1_internal_input.device,
+        n1_internal_input.action,
+        n1_internal_input.tool_type,
+        n1_internal_input.tool_size,
     );
 }

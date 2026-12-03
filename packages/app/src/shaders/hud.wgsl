@@ -5,8 +5,8 @@
 title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗，查看被手指遮住的落点。"
 n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
-n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色" description="设置悬停光圈、光晕，以及书写时视窗边框与准星的颜色和不透明度。"
-n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色" description="设置擦除时视窗边框与准星的颜色和不透明度。"
+n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色" description="设置画笔意图下的悬停光圈与光晕，以及书写时视窗边框与准星的颜色和不透明度。"
+n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色" description="设置橡皮意图下的悬停光圈与光晕，以及擦除时视窗边框与准星的颜色和不透明度。"
 n1_param_hover bool true control=switch label="悬停光圈" description="开启后，鼠标或手写笔悬停在画布上时显示光圈。"
 n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径" description="设置悬停光圈的半径，单位为 CSS 像素，不随画布缩放改变。"
 n1_param_window bool true control=switch label="触摸视窗" description="开启后，手指触摸画布时在触点上方显示视窗，抬起即消失。"
@@ -20,6 +20,13 @@ const FINGER_OCCLUSION_CSS: f32 = 46.0;
 
 fn hud_over(previous: vec4f, color: vec3f, alpha: f32) -> vec4f {
     return vec4f(color * alpha, alpha) + previous * (1.0 - alpha);
+}
+
+// Hover follows the tool the host reports, not the action: the eraser color is
+// right even though a hovering pointer is not erasing anything yet. A host that
+// publishes no tool (N1_TOOL_NONE) keeps the brush color.
+fn hud_hover_color() -> vec4f {
+    return select(n1_param_draw_color(), n1_param_erase_color(), n1_pointer().tool_type == N1_TOOL_ERASER);
 }
 
 // Signed distance to a rounded box centred on the origin, in CSS px.
@@ -47,16 +54,16 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let resolution = n1_resolution();
     let css_resolution = n1_css_resolution();
     let pointer = n1_pointer();
-    let erasing = pointer.state == N1_POINTER_ERASE;
+    let erasing = pointer.tool_type == N1_TOOL_ERASER;
 
     // Hover ring: pen and mouse only. Touch never reports hover.
-    if (n1_param_hover() && pointer.state == N1_POINTER_HOVER) {
+    if (n1_param_hover() && pointer.action == N1_ACTION_HOVER) {
         // Radius, ring coverage and glow are all measured in CSS px.
         let radius = n1_param_hover_radius();
         let delta_css = (position.xy - pointer.position)
             * n1_css_resolution() / n1_resolution();
         let distance = length(delta_css);
-        let color = n1_param_draw_color();
+        let color = hud_hover_color();
         let glow = exp(-distance * distance / (radius * radius * 0.85));
         result = hud_over(result, color.rgb, color.a * glow * 0.30);
 
@@ -67,8 +74,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     // Touch window: a same-scale view of the area under the finger, placed at a
     // fixed offset above the contact so no connector line is needed. It samples
     // the already composited layers below, which keeps this layer stateless.
-    let producing = pointer.state == N1_POINTER_DRAW || erasing;
-    let touching = pointer.kind == N1_POINTER_TOUCH && producing;
+    let producing = pointer.action == N1_ACTION_CONTACT;
+    let touching = pointer.device == N1_DEVICE_TOUCH && producing;
     if (n1_param_window() && touching) {
         let contact = pointer.position * css_resolution / resolution;
         let on_canvas = contact.x >= 0.0 && contact.y >= 0.0

@@ -34,9 +34,10 @@ export interface DiagnosticsEnvironment {
 }
 
 const DEVICE_NAMES: Readonly<Record<number, string>> = { 0: 'unknown', 1: 'mouse', 2: 'pen', 3: 'touch' };
-const POINTER_STATE_NAMES: Readonly<Record<number, string>> = {
-  0: 'none', 1: 'draw', 2: 'erase', 3: 'view', 4: 'hover',
+const POINTER_ACTION_NAMES: Readonly<Record<number, string>> = {
+  0: 'none', 1: 'hover', 2: 'contact', 3: 'view',
 };
+const TOOL_TYPE_NAMES: Readonly<Record<number, string>> = { 0: 'none', 1: 'brush', 2: 'eraser' };
 
 /** Read the page facts that make a sample table interpretable. Export time only. */
 export function readDiagnosticsEnvironment(appVersion: string, doc: Document = document, win: Window = window): DiagnosticsEnvironment {
@@ -70,12 +71,17 @@ function deviceName(device: number): string {
   return DEVICE_NAMES[device] ?? String(device);
 }
 
-function stateName(state: number): string {
-  return POINTER_STATE_NAMES[state] ?? String(state);
+function actionName(action: number): string {
+  return POINTER_ACTION_NAMES[action] ?? String(action);
 }
 
 function coordinate(value: number): string {
   return value.toFixed(1);
+}
+
+/** Tool sizes are a world-space radius (order 1e-3), so one decimal would hide them. */
+function toolSize(value: number): string {
+  return value.toFixed(4);
 }
 
 function localTimestamp(value: Date): string {
@@ -144,7 +150,7 @@ function formatBoundaries(tables: DiagnosticsTables): string[] {
 function formatPublishes(tables: DiagnosticsTables): string[] {
   const lines = [
     `指针发布: ${tables.publishCount} 条，丢弃 ${tables.publishDropped} 条`,
-    '  t(s)     id 类别    状态 光标x    光标y    渲染x    渲染y    候选',
+    '  t(s)     id 类别    动作 光标x    光标y    渲染x    渲染y    工具     粗细    候选',
   ];
   const { publishes, publishStride } = tables;
   for (let offset = 0; offset < publishes.length; offset += publishStride) {
@@ -158,11 +164,13 @@ function formatPublishes(tables: DiagnosticsTables): string[] {
       `  ${seconds(publishes[offset]).padStart(8)}`,
       String(publishes[offset + 1]).padStart(3),
       deviceName(publishes[offset + 2]).padEnd(7),
-      stateName(publishes[offset + 3]).padStart(4),
+      actionName(publishes[offset + 3]).padStart(4),
       coordinate(publishes[offset + 4]).padStart(8),
       coordinate(publishes[offset + 5]).padStart(9),
       coordinate(publishes[offset + 6]).padStart(8),
       coordinate(publishes[offset + 7]).padStart(9),
+      (TOOL_TYPE_NAMES[publishes[offset + 12]] ?? String(publishes[offset + 12])).padEnd(7),
+      toolSize(publishes[offset + 13]).padStart(7),
       ` ${count}[${ids.join(',')}]`,
     ].join(' '));
   }

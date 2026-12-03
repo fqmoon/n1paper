@@ -14,8 +14,8 @@ n1_animation_pointer bool true
     let p = n1_pointer();
     let previous = n1_previous_color(pos.xy);
     if (distance(pos.xy, p.position) > 5.) { return previous; }
-    if (p.state == N1_POINTER_DRAW) { return vec4f(0., 1., 0., 1.); }
-    if (p.state == N1_POINTER_HOVER) { return vec4f(1., 0., 0., 1.); }
+    if (p.action == N1_ACTION_CONTACT) { return vec4f(0., 1., 0., 1.); }
+    if (p.action == N1_ACTION_HOVER) { return vec4f(1., 0., 0., 1.); }
     return previous;
 }`;
 
@@ -92,7 +92,7 @@ test('真实 CanvasInput → SDK → 多层 GPU：暂停下 Hover、接触、res
     expect(material.getShaderCompilationDiagnostics().length).toBeGreaterThan(0);
     const requests = vi.spyOn(paper, 'requestRender');
     try {
-      paper.setPointerState({ x: 40, y: 40, kind: 2, state: 4 });
+      paper.setPointerState({ x: 40, y: 40, device: 2, action: 1, toolType: 1, toolSize: 0.002 });
       paper.clearPointerState();
       expect(requests).not.toHaveBeenCalled();
     } finally { requests.mockRestore(); }

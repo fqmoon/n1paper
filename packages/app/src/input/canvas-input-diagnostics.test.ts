@@ -97,8 +97,7 @@ test('records the publication with candidate ids and render pixels', () => {
   canvas.dispatchEvent(pointerEvent('pointermove', { clientX: 30, clientY: 20 }));
 
   const last = recordPointerPublish.mock.calls.at(-1);
-  // id, kind, state, client x/y, render x/y, candidate count
-  expect(last?.slice(0, 8)).toEqual([12, 2, 4, 30, 20, 60, 40, 1]);
+  expect(last?.slice(0, 8)).toEqual([12, 2, 1, 30, 20, 60, 40, 1]);
   expect(Array.from(last?.[8] ?? [])).toEqual([12, -1, -1]);
 });
 

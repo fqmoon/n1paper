@@ -7,7 +7,7 @@ vi.mock('#n1paper-core', () => ({ default: vi.fn() }));
 vi.mock('./layer.ts', () => ({ Layer: class {} }));
 
 import { N1Paper } from './n1paper.ts';
-import { POINTER_KIND_MOUSE, POINTER_KIND_PEN, POINTER_STATE_DRAW, POINTER_STATE_HOVER } from './pointer-state.ts';
+import { POINTER_DEVICE_MOUSE, POINTER_DEVICE_PEN, POINTER_ACTION_CONTACT, POINTER_ACTION_HOVER, TOOL_BRUSH, TOOL_ERASER, TOOL_NONE } from './pointer-state.ts';
 import { LayerManager } from './layer-manager.ts';
 
 const config = (pointer = false, continuous = false, duration = 0) => Object.freeze({
@@ -16,7 +16,10 @@ const config = (pointer = false, continuous = false, duration = 0) => Object.fre
   n1_animation_pointer: pointer,
   n1_persist_pixel: null, n1_persist_memory: null,
 });
-const hover = (x = 12, y = 24) => ({ x, y, kind: POINTER_KIND_MOUSE, state: POINTER_STATE_HOVER });
+const hover = (x = 12, y = 24) => ({
+  x, y, device: POINTER_DEVICE_MOUSE, action: POINTER_ACTION_HOVER,
+  toolType: TOOL_BRUSH, toolSize: Math.fround(0.002),
+});
 
 /** Exercise real Paper, compositor and RAF scheduling without creating GPU resources. */
 function withPaper(run, configs = [config(), config(true), config()]) {
@@ -124,13 +127,15 @@ test('快照复制、f32 去重与重复 clear 不产生额外重绘', () => {
   withPaper(({ paper, renderer, pending, tick }) => {
     const state = hover(0.1);
     paper.setPointerState(state);
-    state.x = 100; state.kind = 0xffff_ffff;
+    state.x = 100; state.device = 0xffff_ffff;
     tick(1);
     expect(renderer.beginFrame.mock.calls[0][3]).toEqual(hover(Math.fround(0.1)));
     paper.setPointerState(hover(Math.fround(0.1)));
     expect(pending.size).toBe(0);
     paper.clearPointerState(); tick(2);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({ ...hover(Math.fround(0.1)), state: 0 });
+    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({
+      ...hover(Math.fround(0.1)), action: 0, toolType: TOOL_NONE, toolSize: 0,
+    });
     paper.clearPointerState();
     expect(pending.size).toBe(0);
   });
@@ -138,11 +143,16 @@ test('快照复制、f32 去重与重复 clear 不产生额外重绘', () => {
 
 test('合法 u32 完整保留，包括未知设备枚举和最高状态值', () => {
   withPaper(({ paper, renderer, tick }) => {
-    const state = { x: -200, y: 1000, kind: 0xffff_ffff, state: 0x8000_0001 };
+    const state = {
+      x: -200, y: 1000, device: 0xffff_ffff, action: 0x8000_0001,
+      toolType: 0xffff_ffff, toolSize: Math.fround(0.5),
+    };
     paper.setPointerState(state); tick(1);
     expect(renderer.beginFrame.mock.calls[0][3]).toEqual(state);
     paper.clearPointerState(); tick(2);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({ ...state, state: 0 });
+    expect(renderer.beginFrame.mock.calls.at(-1)[3]).toEqual({
+      ...state, action: 0, toolType: TOOL_NONE, toolSize: 0,
+    });
   });
 });
 
@@ -152,7 +162,7 @@ test('非法输入原子拒绝且保留前一个合法快照', () => {
     for (const invalid of [null, undefined, [],
       ...[NaN, Infinity, -Infinity, 1e100, '1', null].flatMap(value => [{ ...hover(), x: value }, { ...hover(), y: value }]),
       ...[-1, 0x1_0000_0000, 1.5, NaN, Infinity, '1', null].flatMap(value =>
-        ['kind', 'state'].map(field => ({ ...hover(), [field]: value }))),
+        ['device', 'action', 'toolType'].map(field => ({ ...hover(), [field]: value }))),
     ]) expect(() => paper.setPointerState(invalid)).toThrow(TypeError);
     expect(pending.size).toBe(0);
     paper.requestRender(); tick(2);
@@ -181,10 +191,10 @@ test.each(['pause', 'zero'])('播放 %s 时 Pointer 普通重绘有效且时钟�
 test('Drawing 期间可以设置和清理 Pointer，不改变 Drawing 状态', () => {
   withPaper(({ paper, renderer, tick }) => {
     paper._activeTool = 'draw';
-    paper.setPointerState({ ...hover(), kind: POINTER_KIND_PEN, state: POINTER_STATE_DRAW }); tick(1);
+    paper.setPointerState({ ...hover(), device: POINTER_DEVICE_PEN, action: POINTER_ACTION_CONTACT }); tick(1);
     paper.clearPointerState(); tick(2);
     expect(paper.isStrokeActive).toBe(true);
-    expect(renderer.beginFrame.mock.calls.at(-1)[3].state).toBe(0);
+    expect(renderer.beginFrame.mock.calls.at(-1)[3].action).toBe(0);
   });
 });
 
@@ -271,4 +281,60 @@ test('销毁后拒绝输入且不再请求 RAF', () => {
     expect(() => paper.clearPointerState()).toThrow('destroyed');
     expect(pending.size).toBe(0);
   });
+});
+
+test('工具随快照失效：重发的快照驱动指针依赖的图层重建', () => {
+  withPaper(({ paper, renderer, layers, pending, tick }) => {
+    paper.setPointerState({ ...hover(), toolType: TOOL_ERASER, toolSize: 0.003 });
+    expect(pending.size).toBe(1);
+    tick(2);
+    expect(renderer.beginFrame).toHaveBeenCalledTimes(1);
+    expect(renderer.beginFrame.mock.calls[0][3]).toEqual({
+      x: 12, y: 24, device: POINTER_DEVICE_MOUSE, action: POINTER_ACTION_HOVER,
+      toolType: TOOL_ERASER, toolSize: Math.fround(0.003),
+    });
+    // Only the pointer-dependent suffix re-renders.
+    expect(layers[0]._renderFullRebuild).not.toHaveBeenCalled();
+    expect(layers[1]._renderFullRebuild).toHaveBeenCalledTimes(1);
+    expect(paper._compositor.getDiagnostics().pointerDirtyFrom).toBeNull();
+  }, [config(), config(true)]);
+});
+
+test('没有指针依赖时不因快照排帧，重复发布同一快照也不排帧', () => {
+  withPaper(({ paper, renderer, pending }) => {
+    paper.setPointerState(hover());
+    expect(pending.size).toBe(0);
+    expect(renderer.beginFrame).not.toHaveBeenCalled();
+  }, [config(), config()]);
+  withPaper(({ paper, pending }) => {
+    paper.setPointerState(hover());
+    expect(pending.size).toBe(1);
+    paper.setPointerState(hover());
+    expect(pending.size).toBe(1);
+  }, [config(), config(true)]);
+});
+
+test('快照里的工具把「没有工具」归一为没有宽度，并拒绝非法输入', () => {
+  withPaper(({ paper }) => {
+    paper.setPointerState({ ...hover(), toolType: TOOL_NONE, toolSize: 0.5 });
+    expect(paper._pointerState.toolType).toBe(TOOL_NONE);
+    expect(paper._pointerState.toolSize).toBe(0);
+    expect(() => paper.setPointerState({ ...hover(), toolType: 1, toolSize: Number.NaN }))
+      .toThrow('Tool size must be a finite non-negative f32 value');
+    expect(() => paper.setPointerState({ ...hover(), toolType: 1, toolSize: -1 }))
+      .toThrow('Tool size must be a finite non-negative f32 value');
+    expect(() => paper.setPointerState({ ...hover(), toolType: 1.5, toolSize: 0.002 }))
+      .toThrow('Pointer device, action and tool type must be u32 integers');
+  }, [config()]);
+});
+
+test('清除快照后不保留工具', () => {
+  withPaper(({ paper }) => {
+    paper.setPointerState({ ...hover(), toolType: TOOL_ERASER, toolSize: 0.003 });
+    paper.clearPointerState();
+    expect(paper._pointerState).toEqual({
+      x: 12, y: 24, device: POINTER_DEVICE_MOUSE, action: 0,
+      toolType: TOOL_NONE, toolSize: 0,
+    });
+  }, [config()]);
 });
