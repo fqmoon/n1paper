@@ -35,9 +35,17 @@
     "./n1paper-core.wasm": "./dist/n1paper-core.wasm",
     "./shader-api.md": "./dist/shader-api.md"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.mjs",
+    "!src/**/*.test.ts",
+    "!src/**/*.typecheck.ts",
+    "!src/test-support"
+  ],
   "scripts": {
     "build": "npm run build:release",
+    "prepublishOnly": "npm run build:release",
     "build:types": "tsc -p tsconfig.types.json",
     "build:debug": "./wasm/tools/build.sh debug && node scripts/post-process-glue.mjs debug && node scripts/verify-core-exports.mjs debug && vite build --mode debug && npm run build:types && node scripts/copy-wasm.mjs debug && node scripts/verify-dist.mjs debug",
     "build:release": "./wasm/tools/build.sh release && node scripts/post-process-glue.mjs release && node scripts/verify-core-exports.mjs release && vite build --mode release && npm run build:types && node scripts/copy-wasm.mjs release && node scripts/verify-dist.mjs release",
