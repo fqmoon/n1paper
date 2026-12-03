@@ -374,7 +374,8 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] **版本号 0.50.0 已 bump**（2026-12-04）：根、`packages/sdk`、`packages/app` 三处 `package.json`，加上 app 对 `n1paper` 的依赖、`package-lock.json` 五处与 issue 模板里的版本示例都改了；`svg-stroke` 保持 0.1.0 不动。`v0.26.0` 之后累计 119 个提交，其中含破坏性改动（指针快照结构、Shader API v20）
 - [ ] **打 tag `v0.50.0`**：跟 npm 发布同一时间点，不在之前
 - [x] **向后兼容从 0.50.0 起**（2026-12-04 定）：已落到格式侧——[文稿文件的数据协议](../adr/paper-file-format.md) 的读取边界段改写成「兼容起点是 0.50.0」：基线为容器 `0.1` 与 Material v4，新增格式必须新版本号并保留旧读取路径，已写出的字段只能放宽不能收紧；0.50.0 之前的文件不作保证。承诺的边界是文件版本而不是写出时间，因为文件里只有版本号能区分新旧
-- [ ] **SDK 上 npm**（2026-12-04 定）：包名 `n1paper`（registry 上未被占用），`exports` / `files` / `repository` 就位，`README.md` 与 `prepublishOnly` 已补（`c05d2c6`），release 构建与 `npm pack --dry-run` 都验过（68 个文件 / 174 KB）。剩下 `npm login` 与 `npm publish --workspace=n1paper`；发布后同步 README 中英两版里"这个包还没发布到 npm / build it from this repository"那两句，并把安装方式改成 `npm i n1paper`
+- [ ] **SDK 上 npm（卡在 staged 占位）**（2026-12-04）：包名 `n1paper` 已被 npm 的 staged publishing 用 `0.0.0-stage` 占位（描述就是 "Temporary package placeholder for staged publishing"，2 个文件 329 字节），但 **`0.50.0` 并没上线**——`npm view n1paper versions` 只有占位版本，`npm stage list` 也是空的，说明 stage 没建成或已被丢弃。前置工作都已就位：`exports` / `files` / `repository`、`README.md` 与 `prepublishOnly`（`c05d2c6`）、release 构建与 `npm pack --dry-run`（68 个文件 / 174 KB）。下一步：在 TTY 里 `npm publish --workspace=n1paper` 输 OTP；若它再走 staged 流程，则 `npm stage list` 取 id 后 `npm stage approve <id>`。注意：占位版本现在就是 `latest`，`npm i n1paper` 装到的是那 329 字节占位
+- [ ] **发布后同步 README**：中英两版里"这个包还没发布到 npm / build it from this repository"那两句改成 `npm i n1paper` 与最小用法
 
 ### 7.2 站点预置（已全部完成）
 
