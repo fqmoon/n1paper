@@ -371,9 +371,10 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
 - [x] "数据绑在这个地址上"一句已写入，并给出导出路径
 - [x] 已知限制三条例齐，0.x 一条与导出绑在一起
-- [ ] **版本号定为 0.50.0**（2026-12-04 定）：`v0.26.0` 之后已累计 119 个提交，其中含破坏性改动（指针快照结构、Shader API v20）。发版前统一 bump 三处 `package.json` 并打 tag
+- [x] **版本号 0.50.0 已 bump**（2026-12-04）：根、`packages/sdk`、`packages/app` 三处 `package.json`，加上 app 对 `n1paper` 的依赖、`package-lock.json` 五处与 issue 模板里的版本示例都改了；`svg-stroke` 保持 0.1.0 不动。`v0.26.0` 之后累计 119 个提交，其中含破坏性改动（指针快照结构、Shader API v20）
+- [ ] **打 tag `v0.50.0`**：跟 npm 发布同一时间点，不在之前
 - [ ] **向后兼容从 0.50.0 起**（2026-12-04 定）：README 与 `docs/guide.md` 已经承诺"发布后保持向后兼容"，格式侧还没跟上——`docs/adr/paper-file-format.md` 现在写的是"项目尚未发布，只接受 Material v4、不迁移旧文件"，要改成"0.50.0 起写出的文件保持向后兼容"，并明确这之前的开发期文件不作保证
-- [ ] **SDK 上 npm**（2026-12-04 定）：包名 `n1paper`，`exports` / `files` / `repository` 已就位，需要一次 `npm publish`（含 `n1paper-core.wasm` 与 `shader-api.md` 两个子路径）；发布后同步 README 中英两版里"这个包还没发布到 npm / build it from this repository"那两句
+- [ ] **SDK 上 npm**（2026-12-04 定）：包名 `n1paper`（registry 上未被占用），`exports` / `files` / `repository` 就位，`README.md` 与 `prepublishOnly` 已补（`c05d2c6`），release 构建与 `npm pack --dry-run` 都验过（68 个文件 / 174 KB）。剩下 `npm login` 与 `npm publish --workspace=n1paper`；发布后同步 README 中英两版里"这个包还没发布到 npm / build it from this repository"那两句，并把安装方式改成 `npm i n1paper`
 
 ### 7.2 站点预置（已全部完成）
 
