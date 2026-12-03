@@ -128,6 +128,23 @@ CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试和子�
 
 站点由 `.github/workflows/pages.yml` 部署到 GitHub Pages，`base` 固定为 `/n1paper/`。构建产物里任何 URL 跑出这个 base，只会在部署后才失败，所以 CI 里有一道 `npm run verify:subpath --workspace=n1paper-app`：把 `dist` 挂在 base 下，逐一拉取文档引用的每个 URL，并校验 `.wasm` 的 MIME。
 
+`pages.yml` 平时只有 `workflow_dispatch`：免费账号下 Pages 只对公开仓库开放，私有阶段的推送不该把它跑红。第一次上线按这个顺序：
+
+1. 仓库转 public。
+2. Settings → Pages → Build and deployment → Source 选 **GitHub Actions**，不要选「Deploy from a branch」。没开这一步，`deploy-pages` 会报 Pages not configured。
+3. Actions → **Deploy site** → Run workflow，分支选 `master`。`checkout` 不带 `ref`，取的是触发它的那个分支，所以默认分支必须是发布分支。
+4. 验证 `https://fqmoon.github.io/n1paper/`：首页 200、`.wasm` 200 且 `content-type` 是 `application/wasm`、能写字、刷新后文稿还在、用 `http://` 打开能看到「非安全上下文」的失败页。
+5. 以上都过了，再给 `pages.yml` 加自动触发：
+
+```yaml
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+```
+
+此后推 `master` 自动发布，`dev` 不入站。`environment: github-pages` 由第一次部署自动创建，不需要任何 secret——workflow 走 OIDC，靠 `id-token: write` 与 `pages: write` 两个权限。
+
 ---
 
 ## ADR 索引

@@ -100,7 +100,13 @@ paper.endStroke();
 paper.requestRender();
 ```
 
-The package is not published to npm yet; build it from this repository.
+Install:
+
+```bash
+npm i n1paper
+```
+
+ESM only, and browser only — it needs WebGPU. It is the engine without a UI: toolbars, the layer panel, storage and shortcuts stay with the host.
 
 ## How it is built
 

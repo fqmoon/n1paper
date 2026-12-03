@@ -97,7 +97,13 @@ paper.endStroke();
 paper.requestRender();
 ```
 
-这个包还没发布到 npm，需要从仓库构建。
+装：
+
+```bash
+npm i n1paper
+```
+
+纯 ESM，只在浏览器里跑（需要 WebGPU）。它只给引擎，不带界面——工具栏、图层面板、存储、快捷键都在宿主侧。
 
 ## 怎么构建
 
