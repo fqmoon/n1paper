@@ -9,8 +9,8 @@
 
 语言决策（2026-12-02 改）：**默认 README 用中文，英文为 `README.en.md`**。原方案是英文默认、中文为 `README.zh-CN.md`，已推翻，理由与边界见 §4。
 
-- 状态：部分执行。已落地 README（中英）、两份指南、五张界面图与 `architecture.png`；站点部署与仓库公开未执行。
-- 去向：发布前删除（见 §7 发布前检查清单，待确认）。
+- 状态：内容侧已全部落地（README 中英、两份指南、`WHY.md`、七份素材），站点预置与真机验收完成（2026-12-04）。剩下的是仓库侧动作与一次版本发布，见 §7。
+- 去向：发布前删除（见 §7 发布前检查清单）。
 - 不覆盖：workflow 文件全文、素材录制的操作步骤细节。
 
 已落地：`.github/workflows/ci.yml`（2026-11-30，单提交 `9b0f293`）。它只做构建与校验——装依赖、建 SDK、typecheck、建 App、node-only 测试、子路径校验、上传 `app-dist`——**不包含部署**，部署见 §8。浏览器测试有意排除（runner 无 GPU）。
@@ -258,13 +258,9 @@ where every layer is an editable WGSL shader.
 
 远景区分于欠账：欠账是"打算做、还没做"，进 README；想法是"想过、还没决定做"，只进这里。
 
-### `CONTRIBUTING.md`
+### `CONTRIBUTING.md`（已取消，`3fa36df`）
 
-1. 环境：Node 20+、emsdk（`emcc`/`emcmake`）、cmake、`envsubst`。
-2. 命令：`npm run dev` / `npm run build` / `npm test` / 两个 `typecheck`。
-3. 代码约定：SPDX 头、`npm run typecheck --workspace=...` 必须过。
-4. Shader 投稿的四条件（同 README 的 Contributing 一节，此处展开验收方式）。
-5. 测试与浏览器环境指向 `docs/dev/browser-test-environment.md`。
+原方案要求单独建一份 `CONTRIBUTING.md`，实际没有建，内容并进了两处：README 的「参与」一节（中英两版都有，写投稿的四条验收）与 `docs/dev/guide.md`（环境、命令、SPDX 头、typecheck、测试与浏览器环境）。Issue 模板的引导也改成指向 README 的对应小节。此处保留这条只是为了说明取舍：参与方式只写在一处 README 里，不再有第二份入口会过期。
 
 ### `docs/guide.md` 与 `docs/dev/guide.md`（已落地，必写）
 
@@ -368,13 +364,16 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 ### 7.1 内容
 
 - [x] 七份素材已进仓库（两张动图 + `architecture.png` + 五张界面图），README 与指南中无一处破图
-- [ ] 三步与真实界面对得上（文稿列表、画笔、每层右侧两个入口、快捷键、导出入口）
-- [ ] `README.md`（中文，默认）与 `README.en.md` 互链正确，中文页开头三行内有一句英文定位
-- [ ] `docs/guide.md` 与 `docs/dev/guide.md` 就位，README 中三处链接可达
-- [ ] `WHY.md`、`CONTRIBUTING.md` 就位
-- [ ] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
-- [ ] "数据绑在这个地址上"一句已写入，并给出导出路径
-- [ ] 已知限制三条例齐，0.x 一条与导出绑在一起
+- [x] 三步与真实界面对得上（文稿列表、画笔、每层右侧两个入口、快捷键、导出入口）——2026-12-04 真机验收时逐项走过
+- [x] `README.md`（中文，默认）与 `README.en.md` 互链正确，中文页开头三行内有一句英文定位
+- [x] `docs/guide.md` 与 `docs/dev/guide.md` 就位，README 中三处链接可达
+- [x] `WHY.md` 就位；`CONTRIBUTING.md` 不再单独建文件，内容并入 README 的「参与」一节与 `docs/dev/guide.md`（`3fa36df`）
+- [x] 地址已定，并已写进 README（地址不依赖站点是否上线，可以提前写）
+- [x] "数据绑在这个地址上"一句已写入，并给出导出路径
+- [x] 已知限制三条例齐，0.x 一条与导出绑在一起
+- [ ] **版本号定为 0.50.0**（2026-12-04 定）：`v0.26.0` 之后已累计 119 个提交，其中含破坏性改动（指针快照结构、Shader API v20）。发版前统一 bump 三处 `package.json` 并打 tag
+- [ ] **向后兼容从 0.50.0 起**（2026-12-04 定）：README 与 `docs/guide.md` 已经承诺"发布后保持向后兼容"，格式侧还没跟上——`docs/adr/paper-file-format.md` 现在写的是"项目尚未发布，只接受 Material v4、不迁移旧文件"，要改成"0.50.0 起写出的文件保持向后兼容"，并明确这之前的开发期文件不作保证
+- [ ] **SDK 上 npm**（2026-12-04 定）：包名 `n1paper`，`exports` / `files` / `repository` 已就位，需要一次 `npm publish`（含 `n1paper-core.wasm` 与 `shader-api.md` 两个子路径）；发布后同步 README 中英两版里"这个包还没发布到 npm / build it from this repository"那两句
 
 ### 7.2 站点预置（已全部完成）
 
@@ -382,12 +381,12 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
 - [x] `base` 统一为 `/n1paper/`（dev 同 base），配错时本地即可发现
 - [x] 子路径校验进 CI：`npm run verify:subpath --workspace=n1paper-app`。从 `vite.config.ts` 读 base，把 `dist` 挂在 base 下逐一拉取 `index.html` 引用的 URL，并校验 `.wasm` 的 MIME
 - [x] `pages.yml` 就位，仅 `workflow_dispatch`，私有阶段不会红
-- [ ] **真机验收**（仍需在有关 GPU 的机器上做）：写、存、刷新重开、导出全跑一遍
+- [x] **真机验收**（2026-12-04 完成）：写、存、刷新重开、导出全跑一遍；同时确认了 [ADR 0023](../adr/0023-pointer-and-tool-input.md) 里"悬停光圈按工具换色"这处用户可见变化
 - [x] WebGPU 不可用时的提示页（中文说明 + 浏览器版本建议 + 重试 + 回 README + 报告问题）。SDK 把三类失败抛成带 `reason` 的 `WebGPUUnavailableError`，App 的静态 boot 遮罩按类型填文案：非安全上下文 / 浏览器没有 WebGPU / 有 `navigator.gpu` 却没有 adapter。三类都已在构建产物上按故障注入截图确认；顺带修掉一个真问题——`spatial-gpu-object.ts` 在模块顶层读 `GPUBufferUsage`，没有 WebGPU 的浏览器连 bundle 都评估不了，页面永远停在 Loading
 - [x] 站点元信息：`meta description`、`og:image`（静态 PNG，不要 GIF）
 - [x] favicon
 - [x] 版本号可见：App 右下角一直是 `N1Paper.version`；启动失败页在构建期把同一个值写进静态 HTML（`scripts/app-version.mjs`），所以 bundle 没跑起来时也看得到。`wasmVersion` 不上页面——它与 SDK 版本不一致时 SDK 直接拒绝启动，能看到界面就说明两者相等
-- [x] 帮助信息（2026-12-02 改：文档已有去处，`docs/guide.md` 与 `docs/dev/guide.md` 已落地；要不要在应用里加指南入口待定）
+- [x] 帮助信息（2026-12-04 定：**应用内不加指南入口**，文档只留在仓库里。理由：指南跟着仓库走，界面里再放一份就多一处会过期的入口；设置面板已经能导出诊断日志，报问题时够用）
 
 ### 7.3 仓库卫生
 
@@ -396,9 +395,9 @@ ImageMagick 只在意向阶段用过，已放弃：它的 WebP 委托对动画�
   - 不只扫令牌，也扫半凭据与个人信息：内网地址、隧道域名与端口、带参数的入口、CI 日志里 echo 过的变量、本机绝对路径里的用户名、真实笔记内容与截图。
   - 命中后不看历史改写，**先轮换凭据**（该动作独立于仓库，且不必等改写完成），再决定是否改写历史；公开之后改写历史已无意义，内容在那段时间里已被 clone、被 fork、被快照。
   - 注意点：`docs/handoff/` 这类过程文档、`tmp/`、`.pi/`、`.playwright*/` 下的运行残留，以及隧道配置在改名之前的形态。
-  - 状态（2026-12-01）：已列为必做，暂未执行。
-- [ ] 部署分支已定且与 `dev` 对齐（`master` 曾落后 60+ 提交，直接部署会发出旧版）
-- [ ] 公开范围确认：`docs/`（ADR、CONTEXT、dev 等）与 `.agents/` 是否随仓库公开
+  - 状态（2026-12-04）：仍未执行，且仍是唯一明确标为阻塞发布的一项。
+- [ ] 部署分支已定且与 `dev` 对齐（`master` 落后 `dev` 481 个提交，直接部署会发出旧版；`pages.yml` 的 `checkout` 不带 `ref`，按默认分支触发）
+- [x] 公开范围确认（2026-12-04 定）：`docs/`（ADR、CONTEXT、dev、hardening、handoff、investigations）与 `.agents/` 都随仓库公开
 - [x] Issue 模板就位（`.github/ISSUE_TEMPLATE/bug_report.yml`，失败页的「报告问题」按 `?template=bug_report.yml` 预填标题）
 - [ ] 本文档删除
 
@@ -461,3 +460,8 @@ systemd 单元 `n1paper-dev.service` 的 `ExecStart` 已带上这个参数。
 | 落地文件（2026-12-02） | `README.md`（中文，来源）、`README.en.md`（英文，翻译）、`docs/guide.md`、`docs/dev/guide.md`、五张界面图 |
 | `WHY.md` 语言 | 中英同文件 |
 | 0.x 格式风险 | 明写，且与导出建议合并为一条 |
+| 公开范围（2026-12-04 定） | `docs/` 与 `.agents/` 随仓库公开 |
+| 发布版本（2026-12-04 定） | 0.50.0，向后兼容从 0.50.0 起算 |
+| SDK 分发（2026-12-04 定） | 发到 npm，包名 `n1paper` |
+| 应用内指南入口（2026-12-04 定） | 不做，文档只留在仓库 |
+| 真机验收 | 2026-12-04 完成（写、存、刷新重开、导出） |
