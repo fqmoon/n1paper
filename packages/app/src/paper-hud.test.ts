@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { scanShaderParameters } from 'n1paper';
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 
-test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径、触摸视窗和按需重绘', () => {
+test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径、触摸视窗与跟随开关和按需重绘', () => {
   const scanned = scanShaderParameters(PAPER_HUD_SHADER_SOURCE);
 
   expect(scanned.diagnostics).toEqual([]);
@@ -13,7 +13,7 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     n1_animation_pointer: true,
     n1_animation_continuous: false,
   });
-  expect(scanned.definitions).toHaveLength(7);
+  expect(scanned.definitions).toHaveLength(8);
   expect(scanned.definitions[0]).toMatchObject({
     name: 'n1_param_draw_color',
     type: 'color',
@@ -56,6 +56,14 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     description: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[5]).toMatchObject({
+    name: 'n1_param_window_follow',
+    type: 'bool',
+    defaultValue: false,
+    control: 'switch',
+    label: '跟随触点',
+    description: expect.stringMatching(/\S/),
+  });
+  expect(scanned.definitions[6]).toMatchObject({
     name: 'n1_param_window_size',
     type: 'f32',
     defaultValue: 150,
@@ -64,7 +72,7 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     label: '视窗尺寸',
     description: expect.stringMatching(/\S/),
   });
-  expect(scanned.definitions[6]).toMatchObject({
+  expect(scanned.definitions[7]).toMatchObject({
     name: 'n1_param_window_gap',
     type: 'f32',
     defaultValue: 8,

@@ -38,6 +38,23 @@ function hoverState(x = X, y = Y, device = 1) {
     return { x, y, device, action: 1, toolType: 1, toolSize: 0.002 };
 }
 
+// The HUD only grows a touch window for a touch device in contact.
+function touchState(x = X, y = Y) {
+    return { x, y, device: 3, action: 2, toolType: 1, toolSize: 0.002 };
+}
+
+// The window crosshair is thinner than a CSS px, and both the window background
+// and the base are flat grey, so read the neighbourhood rather than one pixel.
+function brightestBlue(image, x, y, radius = 2) {
+    let brightest = 0;
+    for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+            brightest = Math.max(brightest, pixelAt(image, x + dx, y + dy)[2]);
+        }
+    }
+    return brightest;
+}
+
 function readBitmap(bitmap) {
     const copy = document.createElement('canvas');
     copy.width = bitmap.width;
@@ -391,6 +408,7 @@ test('Pointer 开关关闭时 Hover 不显示，重新开启与调整半径后�
             n1_param_hover: true,
             n1_param_hover_radius: 20,
             n1_param_window: true,
+            n1_param_window_follow: false,
             n1_param_window_size: 150,
             n1_param_window_gap: 8,
         });
@@ -444,6 +462,44 @@ test('书写颜色参数同时控制圆环和柔光，并支持透明度', async
 
         const transparent = await waitForImage(paper, () => material.setParameter('n1_param_draw_color', '#FF000000'));
         expect(transparent.data).toEqual(initial.data);
+    } finally {
+        paper.destroy();
+        canvas.remove();
+    }
+});
+
+// Window size 150 CSS px on a 240x160 canvas, inset 6 CSS px: the corner anchor
+// lands at (159, 81), and following clamps the contact above the finger down to
+// y = 81 while x keeps tracking the contact between 81 and 159.
+const CORNER_WINDOW = [159, 81];
+
+test('触摸视窗默认固定在右上角，跟随开关打开后改停在触点上方的位置', async () => {
+    const { paper, canvas, initial } = await createPaper([
+        { shaderSource: GRAY_BASE },
+        { shaderSource: PAPER_HUD_SHADER_SOURCE },
+    ]);
+    try {
+        const material = paper.layers.items[1].getBrushMaterial();
+        expect(material.getParameterValues().n1_param_window_follow).toBe(false);
+
+        // Default: the corner, whatever the contact is.
+        const cornered = await waitForImage(paper, () => paper.setPointerState(touchState(100, Y)));
+        expect(brightestBlue(cornered, ...CORNER_WINDOW)).toBeGreaterThan(120);
+        expect(brightestBlue(cornered, 100, 81)).toBeLessThan(100);
+
+        // Following puts the same window above the contact instead.
+        const following = await waitForImage(paper, () => material.setParameter('n1_param_window_follow', true));
+        expect(brightestBlue(following, 100, 81)).toBeGreaterThan(120);
+        expect(brightestBlue(following, ...CORNER_WINDOW)).toBeLessThan(100);
+
+        // It keeps tracking the contact while staying clamped on this short canvas.
+        const tracked = await waitForImage(paper, () => paper.setPointerState(touchState(140, Y)));
+        expect(brightestBlue(tracked, 140, 81)).toBeGreaterThan(120);
+        expect(brightestBlue(tracked, 100, 81)).toBeLessThan(100);
+
+        // Lifting the finger clears whatever was drawn.
+        const lifted = await waitForImage(paper, () => paper.setPointerState({ x: 140, y: Y, device: 3, action: 0, toolType: 1, toolSize: 0.002 }));
+        expect(lifted.data).toEqual(initial.data);
     } finally {
         paper.destroy();
         canvas.remove();

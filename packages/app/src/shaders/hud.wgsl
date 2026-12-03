@@ -2,20 +2,21 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗，查看被手指遮住的落点。"
+title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时显示视窗，查看被手指遮住的落点。视窗默认固定在右上角，可以改为跟随触点。"
 n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
 n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色" description="设置画笔意图下的悬停光圈与光晕，以及书写时视窗边框与准星的颜色和不透明度。"
 n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色" description="设置橡皮意图下的悬停光圈与光晕，以及擦除时视窗边框与准星的颜色和不透明度。"
 n1_param_hover bool true control=switch label="悬停光圈" description="开启后，鼠标或手写笔悬停在画布上时显示光圈。"
 n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径" description="设置悬停光圈的半径，单位为 CSS 像素，不随画布缩放改变。"
-n1_param_window bool true control=switch label="触摸视窗" description="开启后，手指触摸画布时在触点上方显示视窗，抬起即消失。"
+n1_param_window bool true control=switch label="触摸视窗" description="开启后手指触摸画布时显示视窗，抬起即消失；视窗始终显示被手指遮住的落点。"
+n1_param_window_follow bool false control=switch label="跟随触点" description="开启后视窗停在触点上方并随手指移动，关闭时固定在画布右上角。"
 n1_param_window_size f32 150 min=80 max=280 label="视窗尺寸" description="设置视窗的边长，单位为 CSS 像素。"
-n1_param_window_gap f32 8 min=0 max=40 label="离手间隙" description="设置视窗底边与手指遮挡范围之间的间隙，单位为 CSS 像素。"
+n1_param_window_gap f32 8 min=0 max=40 label="离手间隙" description="设置跟随触点时视窗底边与手指遮挡范围之间的间隙，单位为 CSS 像素；固定在右上角时不使用。"
 */
 
-// Finger occlusion radius in CSS px. The window never draws inside it, so its
-// border stays visible above the finger instead of hiding under it.
+// Finger occlusion radius in CSS px. A following window never draws inside it,
+// so its border stays visible above the finger instead of hiding under it.
 const FINGER_OCCLUSION_CSS: f32 = 46.0;
 
 fn hud_over(previous: vec4f, color: vec3f, alpha: f32) -> vec4f {
@@ -71,9 +72,10 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
         result = hud_over(result, color.rgb, color.a * ring * 0.95);
     }
 
-    // Touch window: a same-scale view of the area under the finger, placed at a
-    // fixed offset above the contact so no connector line is needed. It samples
-    // the already composited layers below, which keeps this layer stateless.
+    // Touch window: a same-scale view of the area under the finger. It samples the
+    // already composited layers below, which keeps this layer stateless. By default
+    // it sits in the top-right corner, out of the way of the finger; following moves
+    // it to a fixed offset above the contact, so no connector line is needed.
     let producing = pointer.action == N1_ACTION_CONTACT;
     let touching = pointer.device == N1_DEVICE_TOUCH && producing;
     if (n1_param_window() && touching) {
@@ -84,18 +86,24 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
             let size = n1_param_window_size();
             let half = vec2f(size * 0.5);
             let margin = 6.0;
-            let offset = FINGER_OCCLUSION_CSS + half.y + n1_param_window_gap();
             // Clamping only moves the body; the centre still maps to the contact.
             let low = half + vec2f(margin);
             let high = max(low, css_resolution - half - vec2f(margin));
-            let center = clamp(vec2f(contact.x, contact.y - offset), low, high);
+            // Corner anchor reuses the same inset as the clamp, so a fixed window
+            // stays as far from the edge as a following one would be pushed to.
+            var center = vec2f(high.x, low.y);
+            if (n1_param_window_follow()) {
+                let offset = FINGER_OCCLUSION_CSS + half.y + n1_param_window_gap();
+                center = clamp(vec2f(contact.x, contact.y - offset), low, high);
+            }
             let corner = min(size * 0.12, 20.0);
             let pointer_css = position.xy * css_resolution / resolution;
             let local = pointer_css - center;
             let box_distance = rounded_box_distance(local, half, corner);
             let inside = 1.0 - smoothstep(-0.5, 0.5, box_distance);
 
-            // Same-scale copy: only the centre-to-contact shift, no zoom.
+            // Same-scale copy, no zoom: the window centre always shows the contact,
+            // whether it follows the finger or sits in the corner.
             let view = n1_sample_previous((pointer_css + contact - center) / css_resolution);
             result = mix(result, view, inside);
 
