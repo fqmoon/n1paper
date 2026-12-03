@@ -17,7 +17,7 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 
 ## 三步写下第一笔
 
-1. 打开应用。工作区为空的时候得到一份 Logo 文稿，五层，logo 已经画在上面——网格纸、重影笔、彩虹、留给你的一层、落叶浮在最上面。点「+ 新建」得到的是空白文稿：网格纸、留给你的一层、指针光圈。
+1. 打开应用。工作区为空的时候得到一份 Logo 文稿，五层，logo 已经画在上面——网格纸、重影笔、彩虹、留给你的一层、落叶浮在最上面。点「+ 新建」得到的是空白文稿：网格纸、留给你的一层、HUD。
 2. 选一支笔就写。滚轮缩放，按住 Space 或 Ctrl/⌘ 拖动平移，落笔停住半秒这一笔就变成橡皮。
 3. 点某一层右侧的 shader 按钮，改完应用，那一层立刻重绘。
 
@@ -35,13 +35,13 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 
 网格纸、彩虹笔、飞散的落叶，三样东西是同一个机制：一段挂在图层上的 WGSL。改掉这一层，就改掉了这支笔。
 
-下面是「指针光圈」的节选。元信息块声明这一层的名字、说明和参数，应用据此生成面板：
+下面是「HUD」的节选。元信息块声明这一层的名字、说明和参数，应用据此生成面板：
 
 ```wgsl
 /* @n1paper meta
-title name="指针光圈" description="在指针悬停时绘制光圈与光晕。"
-n1_param_pointer_radius f32 20 min=8 max=100 label="半径"
-n1_param_pointer_color color #1AC7FFB3 control=color_picker label="颜色"
+title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
+n1_param_color color #1AC7FFB3 control=color_picker label="颜色"
+n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径"
 */
 
 @fragment
@@ -74,7 +74,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 | **Shader** | 带行号诊断的 WGSL 编辑器 · 参数面板由 shader 自己声明 · 模板库与动画预览 · 跨帧持久缓冲 |
 | **文稿** | 一个工作区多张 paper · 自动保存到浏览器 · 导入导出 `.n1paper` 与 `.n1workspace` |
 
-内置七款模板：水性笔、网格纸、指针光圈、落叶特效、彩虹、重影笔、描边笔。
+内置七款模板：水性笔、网格纸、HUD、落叶特效、彩虹、重影笔、描边笔。
 
 ## 作为 SDK
 

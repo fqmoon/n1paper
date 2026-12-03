@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, HOLD_TO_ERASE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SHADER_EDITOR_OPACITY_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
-import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
+import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
 import indexHtml from '../index.html?raw';
 
@@ -890,7 +890,7 @@ test('creates the first runtime Paper as a Logo Paper when the Workspace has non
   // starts on, and the leaves effect on top. The pointer ring is not part of it.
   expect(layers).toHaveLength(5);
   expect(layers.map((layer) => layer.shaderSource === undefined)).toEqual([false, false, false, true, false]);
-  expect(layers.map((layer) => layer.shaderSource)).not.toContain(PAPER_POINTER_RING_SHADER_SOURCE);
+  expect(layers.map((layer) => layer.shaderSource)).not.toContain(PAPER_HUD_SHADER_SOURCE);
   expect(options.activeLayerIndex).toBe(3);
   // The Logo is drawn once per brush Layer before anything is persisted, and the
   // replay returns to the Layer the user starts on.

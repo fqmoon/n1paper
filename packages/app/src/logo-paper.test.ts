@@ -4,7 +4,7 @@
 import { expect, test } from 'vitest';
 import { scanShaderParameters } from 'n1paper';
 import { PAPER_BACKGROUND_SHADER_SOURCE } from './paper-background';
-import { PAPER_POINTER_RING_SHADER_SOURCE } from './paper-pointer-ring';
+import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 import GHOST_PEN_SHADER_SOURCE from './shaders/ghost-pen.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from './shaders/rainbow.wgsl?raw';
 import FALLING_LEAVES_SHADER_SOURCE from './shaders/falling-leaves.wgsl?raw';
@@ -45,11 +45,11 @@ test('Logo 笔画落在重影笔与彩虹层，叠放顺序为重影在下、彩
   expect(layers[LOGO_PAPER_ACTIVE_LAYER_INDEX]).toEqual({});
 });
 
-test('Logo Paper 没有指针光圈层，落叶特效默认启用并持续动画', () => {
+test('Logo Paper 没有HUD 层，落叶特效默认启用并持续动画', () => {
   const options = newLogoPaperOptions();
   const sources = (options.layers ?? []).map((layer) => layer.shaderSource);
 
-  expect(sources).not.toContain(PAPER_POINTER_RING_SHADER_SOURCE);
+  expect(sources).not.toContain(PAPER_HUD_SHADER_SOURCE);
   expect(sources.filter((source) => source === PAPER_BACKGROUND_SHADER_SOURCE)).toHaveLength(1);
   // Every Logo Paper Layer starts enabled: NewPaperOptions carries no disabled
   // Layers, so the leaves effect animates as soon as the Paper opens.

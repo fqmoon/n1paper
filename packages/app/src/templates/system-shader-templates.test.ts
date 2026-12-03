@@ -5,12 +5,12 @@ import { expect, test } from 'vitest';
 import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION, scanShaderParameters } from 'n1paper';
 
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
-import { PAPER_POINTER_RING_SHADER_SOURCE } from '../paper-pointer-ring';
+import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
 import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
 import OUTLINE_PEN_SHADER_SOURCE from '../shaders/outline-pen.wgsl?raw';
 import FALLING_LEAVES_SHADER_SOURCE from '../shaders/falling-leaves.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { DEFAULT_SHADER_TEMPLATE_UUID, FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, POINTER_RING_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
+import { DEFAULT_SHADER_TEMPLATE_UUID, FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
 import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
 test('registers the stable catalogue as immutable system templates in library order', () => {
@@ -18,7 +18,7 @@ test('registers the stable catalogue as immutable system templates in library or
         .toEqual([
             { uuid: DEFAULT_SHADER_TEMPLATE_UUID, name: '水性笔', shaderApiVersion: SHADER_API_VERSION },
             { uuid: GRID_PAPER_SHADER_TEMPLATE_UUID, name: '网格纸', shaderApiVersion: SHADER_API_VERSION },
-            { uuid: POINTER_RING_SHADER_TEMPLATE_UUID, name: '指针光圈', shaderApiVersion: SHADER_API_VERSION },
+            { uuid: HUD_SHADER_TEMPLATE_UUID, name: 'HUD', shaderApiVersion: SHADER_API_VERSION },
             { uuid: FALLING_LEAVES_SHADER_TEMPLATE_UUID, name: '落叶特效', shaderApiVersion: SHADER_API_VERSION },
             { uuid: RAINBOW_SHADER_TEMPLATE_UUID, name: '彩虹', shaderApiVersion: SHADER_API_VERSION },
             { uuid: GHOST_PEN_SHADER_TEMPLATE_UUID, name: '重影笔', shaderApiVersion: SHADER_API_VERSION },
@@ -27,7 +27,7 @@ test('registers the stable catalogue as immutable system templates in library or
     expect(SYSTEM_SHADER_TEMPLATES[0].shaderSource).toBe(DEFAULT_WGSL_SOURCE);
     // The catalogue shares the App-owned sources installed on fresh Papers.
     expect(SYSTEM_SHADER_TEMPLATES[1].shaderSource).toBe(PAPER_BACKGROUND_SHADER_SOURCE);
-    expect(SYSTEM_SHADER_TEMPLATES[2].shaderSource).toBe(PAPER_POINTER_RING_SHADER_SOURCE);
+    expect(SYSTEM_SHADER_TEMPLATES[2].shaderSource).toBe(PAPER_HUD_SHADER_SOURCE);
     expect(SYSTEM_SHADER_TEMPLATES[3].shaderSource).toBe(FALLING_LEAVES_SHADER_SOURCE);
     expect(SYSTEM_SHADER_TEMPLATES[4].shaderSource).toBe(RAINBOW_SHADER_SOURCE);
     expect(SYSTEM_SHADER_TEMPLATES[5].shaderSource).toBe(GHOST_PEN_SHADER_SOURCE);
@@ -52,7 +52,7 @@ test('system templates declare a display name and description', () => {
     })).toEqual([
         { name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' },
         { name: '网格纸', description: '绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。' },
-        { name: '指针光圈', description: '在指针悬停时绘制光圈与光晕。' },
+        { name: 'HUD', description: '指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗，查看被手指遮住的落点。' },
         { name: '落叶特效', description: '书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。' },
         { name: '彩虹', description: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。' },
         { name: '重影笔', description: '绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。' },

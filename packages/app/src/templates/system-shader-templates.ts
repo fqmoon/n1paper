@@ -3,13 +3,13 @@
 
 import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION } from 'n1paper';
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
-import { PAPER_POINTER_RING_SHADER_SOURCE } from '../paper-pointer-ring';
+import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
 import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
 import OUTLINE_PEN_SHADER_SOURCE from '../shaders/outline-pen.wgsl?raw';
 import FALLING_LEAVES_SHADER_SOURCE from '../shaders/falling-leaves.wgsl?raw';
 import PERSIST_CORNELL_BOX_SHADER_SOURCE from '../shaders/persist-cornell-box.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, POINTER_RING_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID, SYSTEM_SHADER_TEMPLATE_UUID, type ShaderTemplate } from './shader-template';
+import { FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID, SYSTEM_SHADER_TEMPLATE_UUID, type ShaderTemplate } from './shader-template';
 
 /**
  * App-shipped, read-only templates. Keep their UUIDs stable: user data is
@@ -33,9 +33,9 @@ export const SYSTEM_SHADER_TEMPLATES: readonly ShaderTemplate[] = Object.freeze(
     shaderApiVersion: SHADER_API_VERSION,
   }),
   Object.freeze({
-    uuid: POINTER_RING_SHADER_TEMPLATE_UUID,
-    name: '指针光圈',
-    shaderSource: PAPER_POINTER_RING_SHADER_SOURCE,
+    uuid: HUD_SHADER_TEMPLATE_UUID,
+    name: 'HUD',
+    shaderSource: PAPER_HUD_SHADER_SOURCE,
     shaderApiVersion: SHADER_API_VERSION,
   }),
   Object.freeze({

@@ -81,4 +81,4 @@ Slider 改动的完整回归中，1728 项通过、该用例失败；随后单�
 
 - [共享颜色 Popover 随父区域关闭或禁用直接卸载](popover-exit-content.md#待处理共享颜色-popover-随父区域关闭或禁用直接卸载)。
 - [模板库状态提示引起卡片列数跳变](template-library-status-layout.md)。
-- [持续 Hover 阻塞静态缩略图，以及 指针光圈预览缺少指针输入](template-preview-readback-switching.md#已知问题持续-hover-阻塞其余静态缩略图生成)。同文的 readback 等待优化仍需性能证据，不列为必须修复的 UI bug。
+- [持续 Hover 阻塞静态缩略图，以及 HUD 预览缺少指针输入](template-preview-readback-switching.md#已知问题持续-hover-阻塞其余静态缩略图生成)。同文的 readback 等待优化仍需性能证据，不列为必须修复的 UI bug。

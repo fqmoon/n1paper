@@ -62,7 +62,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 2. 参数用 `<name> <type> <default> [key=value ...]` 声明，名字必须以 `n1_param_` 开头，类型是 `f32`、`i32`、`bool`、`color` 四种。数值类型必须同时给 `min=` 与 `max=`。
 3. 入口固定是 `@fragment fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f`。
 
-声明过的参数在 WGSL 里用同名无参函数读取，例如 `n1_param_pointer_radius()`。界面面板由这些声明生成，不需要另写 UI。
+声明过的参数在 WGSL 里用同名无参函数读取，例如 `n1_param_hover_radius()`。界面面板由这些声明生成，不需要另写 UI。
 
 当前 `SHADER_API_VERSION` 是 18，定义在 `shader-abi.ts`。版本不匹配时分三种情形：
 
@@ -90,7 +90,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 - 想读指针位置与按压状态，用 `n1_pointer()`。
 - 想做跨帧累积（拖尾、流体、反应扩散），用持久缓冲：在元信息里声明后，通过 `n1_persist_pixel_*` 与 `n1_persist_memory_*` 读取和写回。
 
-要提醒 agent 的一件事：Shader API 没有模块系统。仓库里几款画笔模板共用的那段约 340 行的笔画绘制块是**逐字复制**的，不是 import。写新模板时要么复制这段，要么从最简的模板起步——`packages/app/src/shaders/pointer-ring.wgsl` 全文 39 行，是最好的起点。
+要提醒 agent 的一件事：Shader API 没有模块系统。仓库里几款画笔模板共用的那段约 340 行的笔画绘制块是**逐字复制**的，不是 import。写新模板时要么复制这段，要么从最简的模板起步——`packages/app/src/shaders/hud.wgsl`，是最好的起点。
 
 ---
 

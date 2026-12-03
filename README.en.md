@@ -35,13 +35,13 @@ Open the app at a different address and you get empty storage, so either export,
 
 The grid paper, the rainbow pen, the leaves that fly off the tip: all three are the same mechanism, a piece of WGSL attached to a layer. Rewrite the layer and you rewrite the tool.
 
-This is an excerpt from the pointer-ring template. The metadata block declares the layer's name, description and parameters, and the app builds the panel from it:
+This is an excerpt from the HUD template. The metadata block declares the layer's name, description and parameters, and the app builds the panel from it:
 
 ```wgsl
 /* @n1paper meta
-title name="指针光圈" description="在指针悬停时绘制光圈与光晕。"
-n1_param_pointer_radius f32 20 min=8 max=100 label="半径"
-n1_param_pointer_color color #1AC7FFB3 control=color_picker label="颜色"
+title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
+n1_param_color color #1AC7FFB3 control=color_picker label="颜色"
+n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径"
 */
 
 @fragment
@@ -76,7 +76,7 @@ Know the boundary before you promise yourself a fluid simulation: a shader reads
 | **Shaders** | WGSL editor with line-numbered diagnostics · parameter panels generated from the shader's own declaration · template library with animated previews · buffers that persist across frames |
 | **Papers** | Many papers per workspace · autosave to the browser · import and export `.n1paper` and `.n1workspace` |
 
-Seven templates ship with the app: 水性笔 (water-ink pen), 网格纸 (grid paper), 指针光圈 (pointer ring), 落叶特效 (falling leaves), 彩虹 (rainbow), 重影笔 (ghost pen), 描边笔 (outline pen).
+Seven templates ship with the app: 水性笔 (water-ink pen), 网格纸 (grid paper), HUD (heads-up display), 落叶特效 (falling leaves), 彩虹 (rainbow), 重影笔 (ghost pen), 描边笔 (outline pen).
 
 ## Use it as an SDK
 
