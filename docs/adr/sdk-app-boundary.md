@@ -11,6 +11,8 @@ SDK 管理任意非空图层集合、图层稳定 ID、显示与合成顺序、�
 
 SDK 构建把 `packages/sdk/package.json` 的版本同时提供给 JavaScript 和 WASM，并把 WASM 作为公开的 `n1paper-core.wasm` 包内资源独立交付。SDK 不推导默认地址；宿主负责部署该资源并显式传入 `wasmUrl`。初始化读取 `sd_get_version()` 并与 `N1Paper.version` 严格比较，不一致时拒绝继续创建 Renderer 与 Layer。
 
+App 侧的版本号归属与交付方式见 [App 与 SDK 各有一个版本号](version-numbering.md)。
+
 ## 后果
 
 宿主不依赖 SDK 的 Layer、Viewer、GPU 或输入状态机实现。PAPER 导入仍先构造候选图层，成功后才原子替换当前文稿。

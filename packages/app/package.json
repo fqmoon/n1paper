@@ -10,7 +10,7 @@
     "clsx": "^2.1.1",
     "fflate": "^0.8.3",
     "lucide-react": "^1.33.0",
-    "n1paper": "0.50.0",
+    "n1paper": "file:../sdk",
     "react": "^19.2.0",
     "react-colorful": "^5.8.1",
     "react-dom": "^19.2.0"
@@ -32,7 +32,7 @@
     "@vitest/browser-playwright": "5.0.2",
     "@vitest/browser-preview": "^5.0.2",
     "playwright": "1.64.1",
-    "svg-stroke": "0.1.0",
+    "svg-stroke": "file:../svg-stroke",
     "typescript": "^5.9.3",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"

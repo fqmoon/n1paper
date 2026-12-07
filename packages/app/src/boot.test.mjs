@@ -127,7 +127,7 @@ test('keeps the version on the overlay before any script has run', () => {
   const version = document.querySelector('#boot-overlay .boot-version');
 
   expect(version).not.toBeNull();
-  expect(version?.textContent).toBe('-1paper v%N1PAPER_VERSION%');
+  expect(version?.textContent).toBe('-1paper app@%N1PAPER_APP_VERSION% sdk@%N1PAPER_SDK_VERSION%');
   // Outside the failure page: the module-load fallback has no page to put it in.
   expect(version?.closest('#boot-failure')).toBeNull();
 });
@@ -137,14 +137,14 @@ test('keeps the version visible on a terminal error without the failure page', (
 
   const version = document.querySelector('#boot-overlay .boot-version');
   expect(version).not.toBeNull();
-  expect(version?.textContent).toBe('-1paper v%N1PAPER_VERSION%');
+  expect(version?.textContent).toBe('-1paper app@%N1PAPER_APP_VERSION% sdk@%N1PAPER_SDK_VERSION%');
 });
 
 test('keeps the version visible under the failure page', () => {
   showBootFailure({ kind: 'no-adapter', detail: 'Failed to get adapter' }, () => {});
 
   expect(document.querySelector('#boot-overlay .boot-version')?.textContent).toBe(
-    '-1paper v%N1PAPER_VERSION%',
+    '-1paper app@%N1PAPER_APP_VERSION% sdk@%N1PAPER_SDK_VERSION%',
   );
 });
 

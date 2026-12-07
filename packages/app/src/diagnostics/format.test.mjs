@@ -8,6 +8,7 @@ import { DiagnosticsRecorder, POINTER_EVENT_MOVE, POINTER_EVENT_UP } from './rec
 
 const environment = {
   appVersion: '0.26.0',
+  sdkVersion: '0.27.0',
   userAgent: 'TestAgent/1.0',
   language: 'zh-CN',
   viewportWidth: 800,
@@ -38,6 +39,7 @@ test('formats the header, environment and both sample tables', () => {
   expect(text).toContain('n1paper 诊断记录');
   expect(text).toContain('2026-01-02T03:04:05.000Z');
   expect(text).toContain('应用版本: 0.26.0');
+  expect(text).toContain('SDK 版本: 0.27.0');
   expect(text).toContain('用户代理: TestAgent/1.0');
   expect(text).toContain('视口: 800×1280 CSS px @ dpr 2');
   expect(text).toContain('画布 #0: 640×480 CSS px / 1280×960 后备像素');
@@ -87,8 +89,9 @@ test('reads the real page environment', () => {
   canvas.height = 30;
   document.body.append(canvas);
   try {
-    const environmentNow = readDiagnosticsEnvironment('9.9.9');
+    const environmentNow = readDiagnosticsEnvironment('9.9.9', '8.8.8');
     expect(environmentNow.appVersion).toBe('9.9.9');
+    expect(environmentNow.sdkVersion).toBe('8.8.8');
     expect(environmentNow.userAgent).toBe(navigator.userAgent);
     expect(environmentNow.canvases.some((info) => info.width === 40 && info.height === 30)).toBe(true);
   } finally {

@@ -298,8 +298,9 @@
       </div>
 
       <!-- Static markup, stamped at build time: it has to survive a bundle that
-           never evaluated, which is the failure a report needs it for most. -->
-      <div class="boot-version">-1paper v%N1PAPER_VERSION%</div>
+           never evaluated, which is the failure a report needs it for most.
+           Two numbers because the App and the SDK version independently. -->
+      <div class="boot-version">-1paper app@%N1PAPER_APP_VERSION% sdk@%N1PAPER_SDK_VERSION%</div>
     </div>
     <script>
       window.__n1paperStaticBootError = function (message) {

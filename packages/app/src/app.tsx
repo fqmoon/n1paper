@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { N1Paper } from 'n1paper';
+import { APP_VERSION } from './app-version';
 import { useAppRuntime } from './app-runtime';
 import type { PaperCanvasController } from './paper-editor/paper-canvas';
 import { OverlayStackProvider } from './components/overlay/OverlayStack';
@@ -162,6 +163,6 @@ export function App({
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>
       <span className="workspace-loading-spinner" aria-hidden="true"></span><span>正在处理 Paper…</span>
     </div>
-    <div className="app-version">-1paper v{N1Paper.version}</div>
+    <div className="app-version">-1paper app@{APP_VERSION} sdk@{N1Paper.version}</div>
   </OverlayStackProvider>;
 }

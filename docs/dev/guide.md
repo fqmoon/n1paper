@@ -126,6 +126,21 @@ CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试和子�
 
 ---
 
+## 版本号
+
+App 与 SDK 各有一个版本号，不要求相同：SDK 的是 `packages/sdk/package.json`，App 的是 `packages/app/package.json`。站点右下角与启动失败页同时给出两者（`-1paper app@0.50.0 sdk@0.50.1`），诊断日志里也是两条。SDK 的版本还会被构建进 JavaScript 与 WASM，两者不一致时 SDK 拒绝启动；App 与 SDK 之间没有这条约束。
+
+升级时只动要发的那一处：
+
+```bash
+npm version <x> --workspace=n1paper        # 发 npm 包
+npm version <x> --workspace=n1paper-app    # 只改 App
+```
+
+根目录 `package.json` 的 version 没有代码读取，跟着 App 走即可。决定与原因见 [`docs/adr/version-numbering.md`](../adr/version-numbering.md)。App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理），不能换成版本号或版本范围：范围一旦与 workspace 版本不符，npm 会从 registry 装回已发布的旧包，构建就对着旧 SDK 跑，而且不报错。`verify-dist` 会拦这一条。
+
+---
+
 ## 发布
 
 站点由 `.github/workflows/pages.yml` 部署到 GitHub Pages，`base` 固定为 `/n1paper/`。构建产物里任何 URL 跑出这个 base，只会在部署后才失败，所以 CI 里有一道 `npm run verify:subpath --workspace=n1paper-app`：把 `dist` 挂在 base 下，逐一拉取文档引用的每个 URL，并校验 `.wasm` 的 MIME。
@@ -140,7 +155,7 @@ CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试和子�
 
 | 主题 | ADR |
 | --- | --- |
-| App / SDK / WASM 的分层 | `sdk-app-boundary.md`、`triple-context.md`、`emscripten-glue-post-process.md` |
+| App / SDK / WASM 的分层与版本号 | `sdk-app-boundary.md`、`version-numbering.md`、`triple-context.md`、`emscripten-glue-post-process.md` |
 | 笔画：粗细、平滑、抗锯齿、命中范围 | `stroke-thick.md`、`stroke-input-smoothing.md`、`stroke-antialiasing.md`、`stroke-distance-query-bounds.md`、`brush-decoupling.md` |
 | 撤销重做与历史坐标 | `undo-redo-timeline.md` |
 | 图层的重建、纹理格式与持久缓冲 | `full-layer-rebuild.md`、`0002-layer-switch-full-rebuild.md`、`0009-float16-layer-textures.md`、`0010-layer-persistent-buffer.md`、`0014-layer-persistent-pixel-and-memory.md` |
