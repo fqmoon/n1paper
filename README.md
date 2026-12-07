@@ -62,7 +62,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 
 ## 让 agent 帮你写 shader
 
-整个 API 就是一份文档：[`shader-api.md`](packages/sdk/src/shader-api.md)。把它交给 agent，说清你想要的效果，粘回编辑器、应用，效果就长在你的笔上了。
+整个 API 就是一份文档：[`shader-api.md`](packages/sdk/docs/shader-api.md)（英文规范，[中文译文](packages/sdk/docs/shader-api.zh.md) 在同目录）。把它交给 agent，说清你想要的效果，粘回编辑器、应用，效果就长在你的笔上了。
 
 知道边界才不会白试：shader 只能读到每个点的位置和半径，读不到压力、倾斜、速度和逐点颜色——压力在应用层就已经折进半径了。持续动画、指针状态、跨帧缓冲，是绕开这个限制的三条路。
 

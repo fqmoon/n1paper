@@ -3,96 +3,104 @@
 
 # n1paper
 
-用 WebGPU 与 WebAssembly 写的手写引擎：图层、渲染调度、编辑命令、`.n1paper` 文稿字节都在这里；DOM、输入事件、浏览器存储留在宿主。
+A handwriting engine written in WebGPU and WebAssembly: layers, render scheduling, editing commands and the bytes of a `.n1paper` file all live here. Your DOM, your input events and your storage stay yours.
 
-A handwriting engine on WebGPU and WebAssembly — layers, render scheduling, editing commands and `.n1paper` bytes. Your DOM, your input events and your storage stay yours.
+## Write with it first
 
-仓库与完整文档（中文）：<https://github.com/fqmoon/n1paper>  
-Shader 规范：`n1paper/shader-api.md`（可以交给 agent 读）
+**[Open the app →](https://fqmoon.github.io/n1paper/)**
 
-## 安装
+That notebook is this engine, in the browser, with nothing to install and no account: the grid paper, the pens full of light, the leaves that fly off the tip — every one of them is a layer of WGSL rendered by the SDK you are reading about. Seeing it write is the fastest way to understand the rest of this file.
+
+[Overview of the project](https://github.com/fqmoon/n1paper/blob/master/README.en.md) · [简体中文](https://github.com/fqmoon/n1paper/blob/master/packages/sdk/README.zh.md) · Needs WebGPU (Chrome / Edge 113+, Safari 26+, Firefox 141+ on Windows only)  
+Shader spec: [`shader-api.md`](https://github.com/fqmoon/n1paper/blob/master/packages/sdk/docs/shader-api.md) ([Chinese translation](https://github.com/fqmoon/n1paper/blob/master/packages/sdk/docs/shader-api.zh.md)), shipped as `n1paper/shader-api.md` and `n1paper/shader-api.zh.md`. Hand it to an agent, describe the effect you want, paste the result back into the editor and apply.
+
+## Install
 
 ```bash
 npm i n1paper
 ```
 
-纯 ESM，只支持 `import`。运行环境必须有 WebGPU。
+Pure ESM, `import` only. The runtime must have WebGPU.
 
-## 最小用法
+## Minimal usage
 
 ```js
 import { N1Paper } from 'n1paper';
+// The wasm ships in the same release as the JS; the SDK refuses to start when the two versions differ.
+// With a bundler that supports `?url` (Vite, for example) this import gives you the packaged file:
+import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 const paper = await N1Paper.create({
     canvas: document.querySelector('canvas'),
-    // wasm 与 JS 同版本发布；两者版本不一致时 SDK 拒绝启动
-    wasmUrl: new URL('n1paper/n1paper-core.wasm', import.meta.url).href,
+    wasmUrl,
     layers: [{}, { shaderSource: glowShader }],
 });
 
-// x、y 是归一化的视图坐标，radius 是调用方算好的最终世界半径
+// x and y are normalized view coordinates; radius is the final world radius you computed
 paper.beginStroke({ x: 0.0, y: 0.0, radius: 0.004 });
 paper.addStrokePoint({ x: 0.1, y: 0.02, radius: 0.005 });
 paper.endStroke();
 paper.requestRender();
 ```
 
-`N1Paper.create()` 失败时抛 `WebGPUUnavailableError`，`reason` 区分三类原因：非安全上下文、浏览器没有 WebGPU、有 `navigator.gpu` 却没有 adapter。
+`wasmUrl` has to be a URL string that resolves to the `n1paper-core.wasm` shipped in the package. A bundler with `?url` support hands you that string; without one, copy the file out of the package and serve it from a URL you control. TypeScript only knows the `?url` import through the bundler's ambient declarations (`vite/client`, or your own `declare module '*?url'`); without them a type check reports `TS2307`.
 
-## 输入归宿主
+`N1Paper.create()` rejects with `WebGPUUnavailableError`; its `reason` tells the three cases apart: insecure context, no WebGPU in the browser, `navigator.gpu` present but no adapter.
 
-SDK 不监听事件、不归一化坐标、也读不到压力：
+## Input stays yours
 
-- **笔画**：压力、速度、倾角、采样时机都由你决定，折进每个点的 `radius` 再交进来。`x`、`y` 是有限的视图坐标，可以落在画布外。
-- **指针**：`setPointerState()` 发布一份快照（位置、设备类别、动作、工具类别与粗细），shader 通过 `n1_pointer()` 读它；指针离开时调 `clearPointerState()`。工具是指针的属性——没有指针就没有工具。
-- **视图**：`pan()`、`zoomAt()`、`transformView()` 由你的手势驱动；图层的平移缩放可以联动，也可以各自独立。
+The SDK listens to nothing, normalizes no coordinates, and cannot see pressure:
 
-## 图层与 Shader
+- **Strokes**: pressure, speed, tilt and sampling cadence are yours to decide. Fold them into each point's `radius` and hand the point over. `x` and `y` are finite view coordinates and may sit outside the canvas.
+- **Pointer**: `setPointerState()` publishes a snapshot (position, device class, action, tool class and size) that shaders read through `n1_pointer()`; call `clearPointerState()` when the pointer leaves. A tool is a property of the pointer — no pointer, no tool.
+- **View**: your gestures drive `pan()`, `zoomAt()` and `transformView()`. Layers can pan and zoom together or independently.
 
-一个文稿由若干图层组成，每层是一段可编辑的 WGSL：
+## Layers and shaders
+
+A paper is a list of layers, each one an editable piece of WGSL:
 
 ```js
-paper.layers.items              // 按合成顺序
-paper.layers.active             // 当前激活层，非 null
+paper.layers.items              // in composition order
+paper.layers.active             // the active layer, never null
 const layer = paper.layers.add();
 
 const material = layer.getBrushMaterial();
 await material.setShaderSource(myShaderSource);
-material.getParameterDefinitions();   // 面板就按它生成
+material.getParameterDefinitions();   // the panel is built from this
 material.getParameterValues();
 material.setParameter('width', 0.012);
-material.getShaderCompilationDiagnostics();   // 非空即说明这份源码没编译通过
-material.isUsingFallbackPipeline();           // 编译失败后已回退默认笔
+material.getShaderCompilationDiagnostics();   // non-empty means this source did not compile
+material.isUsingFallbackPipeline();           // fell back to the default brush after a failed compile
 ```
 
-改掉某一层的 shader，就改掉了那一层画出来的效果。参数与默认值由 shader 在元信息块里自己声明，见 `n1paper/shader-api.md`。
+Rewrite a layer's shader and you rewrite what that layer draws. The shader declares its own parameters and defaults in its metadata block; see `n1paper/shader-api.md`.
 
-## 文稿文件
+## Paper files
 
-`exportPaperFile()` 返回 `Uint8Array`，`importPaperFile()` 接受同样的字节：
+`exportPaperFile()` returns a `Uint8Array`; `importPaperFile()` takes the same bytes:
 
 ```js
 const bytes = paper.exportPaperFile();
-await paper.importPaperFile(bytes);   // 事务性：全部图层解析成功才替换当前文稿
+await paper.importPaperFile(bytes);   // transactional: every layer parses before the paper is replaced
 ```
 
-写文件、存 IndexedDB、做同步都是宿主的事。导入结果里带着 shader 版本与参数恢复的警告，不阻止整份文稿加载。
+Writing files, storing in IndexedDB and syncing are the host's job. Import reports warnings about shader version and parameter restoration without blocking the paper from loading.
 
-## 渲染与事件
+## Rendering and events
 
-- `requestRender()` 请求一帧；`captureImage()` 取回最近一次成功输出的 `ImageBitmap`。
-- `paper.animation` 控制跨帧动画时钟：`setFrameRate()`（`0` 冻结、`Infinity` 跟随显示器）、`pause()`、`resume()`、`setTime()`。
-- 事件：`contentchange`、`viewchange`、`frame`、`rendererror`、`devicelost`。`frame` 表示合成命令已提交，`rendererror` 表示这一帧没有成功输出。
+- `requestRender()` asks for a frame; `captureImage()` hands back the `ImageBitmap` of the most recent successful output.
+- `paper.animation` drives the animation clock across frames: `setFrameRate()` (`0` freezes, `Infinity` follows the display), `pause()`, `resume()`, `setTime()`.
+- Events: `contentchange`, `viewchange`, `frame`, `rendererror`, `devicelost`. `frame` means the compositing commands were submitted; `rendererror` means that frame produced no output.
 
-## 不是它管的事
+## What it does not do
 
-不做 UI，不做工具栏与图层面板，不做文件下载与 IndexedDB，不做快捷键，不做坐标平滑——这些都在宿主侧。SDK 只承诺：给它 canvas、wasm 地址和归一化样本，它给出可见的文稿与可导出的字节。
+No UI, no toolbar or layer panel, no file download, no IndexedDB, no keyboard shortcuts, no coordinate smoothing — all of that lives on the host side. The SDK promises one thing: give it a canvas, a wasm URL and normalized samples, and it gives you a visible paper and exportable bytes.
 
-## 版本与兼容
+## Versions and compatibility
 
-- SDK 版本与 WASM 版本必须一致，不一致直接拒绝启动。
-- Shader API 有独立版本号，当前值见 `SHADER_API_VERSION`；低于兼容下限的源码不参与组合，回退默认笔并给出警告。
-- 文稿格式是 0.x，仍在改；重要的文稿请导出保存。
+- The SDK version and the WASM version must match; on a mismatch the SDK refuses to start.
+- The shader API carries its own version number, exported as `SHADER_API_VERSION` (20 today) and floored by `COMPATIBLE_SHADER_API_VERSION`. Source below the compatibility floor takes no part in composition, falls back to the default brush and reports a warning.
+- The paper format is 0.x and still moving; export any paper you care about.
 
 ## License
 

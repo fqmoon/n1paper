@@ -85,6 +85,6 @@ clamp(真实最近距离, 近界, 远界)
 - **墨迹内部仍不精确。** 段级的负方向捷径在「当前值已比该段半径还深」时跳过，会让结果偏大；它与声明的近界是两套机制，谁先生效取决于半径与近界的关系。结果对 coverage 无害，但不要把它读作「墨迹内部也精确」。该缺口由 [线性查询裁剪](../hardening/linear-path-stroke-pruning.md) 跟踪。
 - **遍历栈仍会静默丢弃子树。** 有界查询降低了触发概率，但没有修复它；见 [BVH 遍历与基准](../hardening/bvh-traversal-and-benchmark.md)。
 - **契约由 f32 回读守住。** `packages/sdk/src/bvh-render.test.mjs` 用探针片元一像素跑一次查询，参考值来自关掉空间索引的线性全扫描：不能拿同一个带界查询传极大参数当参考，那会把十六格栈顶到最容易溢出的状态，参考值自身就会偏大。
-- **作者侧没有变化。** `packages/sdk/src/shader-api.md` 仍然只描述数据访问与包围盒提示；本决策不新增接口，也不改变已有语义。
+- **作者侧没有变化。** `packages/sdk/docs/shader-api.md` 仍然只描述数据访问与包围盒提示；本决策不新增接口，也不改变已有语义。
 
 相关：[笔画 AA 与亚像素覆盖](stroke-antialiasing.md)、[全屏 Layer Shader](0004-fullscreen-layer-shader.md)、[线性查询裁剪](../hardening/linear-path-stroke-pruning.md)。

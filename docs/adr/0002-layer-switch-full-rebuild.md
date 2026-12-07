@@ -33,4 +33,4 @@ PAPER / LAYER 容器格式不变。v10 当时采用保留源码、报告 Shader 
 
 当前只接受 Material v4。格式被接受的文件若 Shader API 版本不匹配，保留源码、报告差异，直接使用默认 Shader，不尝试编译或恢复保存的参数值；API 一致时才按当前 ABI 编译，调用已移除函数则产生编译诊断并 fallback。不自动重写源码或迁移旧颜色，runtime 私有命名空间不属于兼容 contract。
 
-相关依据：[Layer 级 full-rebuild](full-layer-rebuild.md)、[Shader 激活状态 API](../../packages/sdk/src/shader-api.md#激活状态与过渡效果)、[切层入口](../../packages/sdk/src/n1paper.ts)、[合成缓存判断](../../packages/sdk/src/layer-compositor.ts)。回归覆盖位于 n1paper-full-rebuild、layer-switch-animation、render-pipeline 与 layer 测试。
+相关依据：[Layer 级 full-rebuild](full-layer-rebuild.md)、[Shader 激活状态 API](../../packages/sdk/docs/shader-api.md#active-state-and-transition-effects)、[切层入口](../../packages/sdk/src/n1paper.ts)、[合成缓存判断](../../packages/sdk/src/layer-compositor.ts)。回归覆盖位于 n1paper-full-rebuild、layer-switch-animation、render-pipeline 与 layer 测试。

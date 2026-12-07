@@ -2,7 +2,8 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import shaderApiDocumentation from './shader-api.md?raw';
+import shaderApiDocumentation from '../docs/shader-api.md?raw';
+import shaderApiDocumentationZh from '../docs/shader-api.zh.md?raw';
 import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
 
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
@@ -754,13 +755,34 @@ test('pixel and memory declarations together keep separate accessors', () => {
     expect(composed).not.toContain('fn n1_persist_index(');
 });
 
-test('shader-api.md documents v20 and every complete example composes', () => {
-    expect(shaderApiDocumentation).toContain('# Shader 编写指南（API v20）');
-    const blocks = [...shaderApiDocumentation.matchAll(/```wgsl\n([\s\S]*?)```/g)].map((match) => match[1]);
-    const complete = blocks.filter((source) => source.includes('fn n1_fragment_main'));
-    for (const source of complete) {
-        const scanned = scanShaderParameters(source);
-        expect(scanned.diagnostics, source.slice(0, 60)).toEqual([]);
-        expect(composeShaderModule(source, SHADER_API_VERSION).source).toContain('fn n1_fragment_main');
+const shaderApiDocuments = [
+    { file: 'shader-api.md', source: shaderApiDocumentation, title: '# Shader authoring guide (API v20)' },
+    { file: 'shader-api.zh.md', source: shaderApiDocumentationZh, title: '# Shader 编写指南（API v20）' },
+];
+
+test('both shader-api documents name v20 and share one structure', () => {
+    for (const { file, source, title } of shaderApiDocuments) {
+        expect(source, file).toContain(title);
+    }
+    const structure = ({ source }) => ({
+        h2: [...source.matchAll(/^## /gm)].length,
+        h3: [...source.matchAll(/^### /gm)].length,
+        wgsl: [...source.matchAll(/```wgsl\n/g)].length,
+        text: [...source.matchAll(/```text\n/g)].length,
+    });
+    const [english, chinese] = shaderApiDocuments;
+    expect(structure(chinese), chinese.file).toEqual(structure(english));
+});
+
+test('every complete example in either shader-api document composes', () => {
+    for (const { file, source } of shaderApiDocuments) {
+        const blocks = [...source.matchAll(/```wgsl\n([\s\S]*?)```/g)].map((match) => match[1]);
+        const complete = blocks.filter((blockSource) => blockSource.includes('fn n1_fragment_main'));
+        expect(complete.length, file).toBeGreaterThan(0);
+        for (const blockSource of complete) {
+            const scanned = scanShaderParameters(blockSource);
+            expect(scanned.diagnostics, `${file}: ${blockSource.slice(0, 60)}`).toEqual([]);
+            expect(composeShaderModule(blockSource, SHADER_API_VERSION).source).toContain('fn n1_fragment_main');
+        }
     }
 });

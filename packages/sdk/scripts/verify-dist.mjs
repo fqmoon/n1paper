@@ -44,8 +44,8 @@ const declarationFiles = [
   'webgpu-unavailable-error.d.ts',
 ];
 const expectedFiles = mode === 'debug'
-  ? [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map', 'shader-api.md'].sort()
-  : [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'shader-api.md'].sort();
+  ? [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'n1paper.js.map', 'shader-api.md', 'shader-api.zh.md'].sort()
+  : [...declarationFiles, 'n1paper-core.wasm', 'n1paper.js', 'shader-api.md', 'shader-api.zh.md'].sort();
 if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
   throw new Error(`Unexpected SDK dist files: ${actualFiles.join(', ')}`);
 }

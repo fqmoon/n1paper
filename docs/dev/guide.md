@@ -54,7 +54,9 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 
 ## Shader API
 
-语法只有一份文档：[`packages/sdk/src/shader-api.md`](../../packages/sdk/src/shader-api.md)。它面向 shader 作者，写的是可用类型、函数、参数声明与渲染语义。**本节不复制它的内容**，只说怎么用。
+语法只有一份文档：[`packages/sdk/docs/shader-api.md`](../../packages/sdk/docs/shader-api.md)。它面向 shader 作者，写的是可用类型、函数、参数声明与渲染语义。**本节不复制它的内容**，只说怎么用。
+
+英文是这份文档的规范版本，中文译文在同目录的 `shader-api.zh.md`；两者冲突以英文为准。应用内的帮助链接指向中文译文，与中文界面一致。
 
 一段可用的层 shader 有三部分：
 
@@ -76,7 +78,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 
 ## 让 agent 来写 shader
 
-把 [`shader-api.md`](../../packages/sdk/src/shader-api.md) 整个交给 agent，然后描述你要的效果，而不是描述写法。API 文档写清了能读到什么、能返回什么，剩下的交给它。
+把 [`shader-api.md`](../../packages/sdk/docs/shader-api.md) 整个交给 agent，然后描述你要的效果，而不是描述写法。API 文档写清了能读到什么、能返回什么，剩下的交给它。
 
 1. 给 agent `shader-api.md`，说明目标是「一层的 fragment shader」。
 2. 描述效果，例如「沿墨迹加一层光晕，色相随距笔尖的距离变化」。

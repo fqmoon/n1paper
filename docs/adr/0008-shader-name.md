@@ -78,5 +78,5 @@ Shader 名称是**展示元数据**：它描述“这个效果叫什么、做什
 - [Shader 声明扫描与元数据](../../packages/sdk/src/shader-abi.ts)：元数据块解析、`ShaderMetadata` 与诊断回落。
 - [Material 的元数据提交](../../packages/sdk/src/brush-material.ts)：源码提交时重建元数据，编译失败时只清空公开定义与参数值。
 - [图层侧栏](../../packages/app/src/paper-editor/layer-sidebar.tsx)：标题行、效果区标题与问号帮助的展示位置。
-- [Shader API 指南](../../packages/sdk/src/shader-api.md)：面向 Shader 作者的声明写法与可观察行为。
+- [Shader API 指南](../../packages/sdk/docs/shader-api.md)：面向 Shader 作者的声明写法与可观察行为。
 - [Shader 参数命名与声明决定](./shader-configurable-parameter-naming.md)：声明语法、诊断与回落约定。

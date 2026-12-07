@@ -11,7 +11,7 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 
 [**Open the app**](https://fqmoon.github.io/n1paper/) · Needs WebGPU (Chrome / Edge 113+, Safari 26+, Firefox 141+ on Windows only). If the canvas stays blank, see [Known limitations](#known-limitations).
 
-**The app UI is Chinese only for now**, and so are `shader-api.md` and the guides linked below. Translating them is still on the list. This page is the most complete English description of the project you will find today.
+**The app UI is Chinese only for now**, and so are the guides linked below. Translating them is still on the list. The Shader API document is the exception: English is its original version, with a Chinese translation next to it.
 
 <img src="docs/assets/stroke-writing.webp" alt="The word -1paper written by hand: the ghost pen's shadow follows the tip and leaves fly out of it" width="900">
 
@@ -64,7 +64,7 @@ Those two buttons on every layer row are the whole entry point. The interface ma
 
 ## Let an agent write these
 
-The entire API is one document: [`shader-api.md`](packages/sdk/src/shader-api.md). Hand it to an agent, describe the effect you want, paste the result back into the editor and apply — the effect is now on your pen.
+The entire API is one document: [`shader-api.md`](packages/sdk/docs/shader-api.md), written in English; the [Chinese translation](packages/sdk/docs/shader-api.zh.md) sits next to it. Hand it to an agent, describe the effect you want, paste the result back into the editor and apply — the effect is now on your pen.
 
 Know the boundary before you promise yourself a fluid simulation: a shader reads each point's position and radius, and nothing else. No pressure, tilt, speed or per-point colour — pressure is folded into the radius in the app, long before a shader sees it. Continuous animation, pointer state and a buffer that persists across frames are the three ways around that.
 

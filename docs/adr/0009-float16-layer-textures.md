@@ -119,4 +119,4 @@ WebKit 把半精度画布上的预乘透明黑画成不透明黑，空白纸因�
 
 - `docs/hardening/encoded-space-color-compositing.md`：合成在编码空间进行，未做线性化；与本次格式变更相互独立。
 - `docs/adr/full-layer-rebuild.md`：完整累计图像与逐层缓存语义，本次变更不改变其结论。
-- `packages/sdk/src/shader-api.md`：颜色参数与 previous color 的空间、范围与预乘约定。
+- `packages/sdk/docs/shader-api.md`：颜色参数与 previous color 的空间、范围与预乘约定。

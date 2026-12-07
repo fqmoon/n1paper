@@ -125,7 +125,7 @@ Drawing 同时最多接纳两个按下指针。第三根手指仍可进入 Point
 - [ABI 前奏](../../packages/sdk/src/shader-abi-prelude.wgsl)
 - [渲染器上传](../../packages/sdk/src/webgpu-renderer.ts)
 - [Paper 快照入口](../../packages/sdk/src/n1paper.ts)
-- [Shader 编写指南](../../packages/sdk/src/shader-api.md)
+- [Shader 编写指南](../../packages/sdk/docs/shader-api.md)
 - [交互状态](../../packages/app/src/input/interaction-machine.ts)
 - [Canvas 输入](../../packages/app/src/input/canvas-input.ts)
 - [HUD Shader](../../packages/app/src/shaders/hud.wgsl)

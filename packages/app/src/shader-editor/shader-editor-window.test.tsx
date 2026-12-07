@@ -6,7 +6,7 @@ import { act, useState } from 'react';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import shaderApiDocumentation from 'n1paper/shader-api.md?raw';
+import shaderApiDocumentation from 'n1paper/shader-api.zh.md?raw';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { SHADER_EDITOR_OPACITY_STORAGE_KEY } from '@/settings/app-settings';

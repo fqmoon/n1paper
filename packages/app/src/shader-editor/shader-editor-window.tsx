@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import shaderApiHelpUrl from 'n1paper/shader-api.md?url&no-inline';
+import shaderApiHelpUrl from 'n1paper/shader-api.zh.md?url&no-inline';
 
 import { Button } from '@/components/button/Button';
 import {

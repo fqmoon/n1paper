@@ -20,6 +20,7 @@ export {
 } from './pointer-state.js';
 export type {
   N1PaperDeviceLostInfo,
+  N1PaperOptions,
   NewPaperOptions,
   PaperEvent,
   PaperEventListener,

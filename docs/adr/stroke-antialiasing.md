@@ -110,7 +110,7 @@ evaluation bounds 同时是查询自身的上界：超出它不求真值，所�
 
 ## 后果与验证边界
 
-- 保存的 Point 半径、PNTS、`.n1paper` 持久化、导入数据、Shader API 和 pipeline 结构均不因最小宽度改变。对外行为见 [Shader API](../../packages/sdk/src/shader-api.md)。
+- 保存的 Point 半径、PNTS、`.n1paper` 持久化、导入数据、Shader API 和 pipeline 结构均不因最小宽度改变。对外行为见 [Shader API](../../packages/sdk/docs/shader-api.md)。
 - CPU/WASM eraser 仍按保存的 world-space 半径判定，不包含最小宽度增长或 AA fringe；低缩放下可见范围可能大于命中范围。
 - 自定义 material 自行决定覆盖模型，不自动继承该下限；已保存文稿中的 Shader 源码仍按既有兼容规则加载。此前恢复 gradient AA 时，App 已停止随附独立的“呼吸”系统模板。
 - 缩小后最细笔画维持至少 1px 几何宽度，极端缩放时不同笔画可能并拢。全屏 fragment 保留范围判断与 derivative 工作，昂贵查询仍局限在 evaluation bounds 内。本决策不定义 material influence 或 dirty suffix。

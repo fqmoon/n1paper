@@ -39,7 +39,7 @@ flowchart TD
 
 明确不做脏区渲染：不使用 scissor、局部 Draw、跨层 Dirty Rect 或像素级增量更新跳过范围外的片元。笔迹半径倍率、指针范围或其他效果范围都不能缩小光栅化范围。全屏 FS 内按范围返回前序颜色仍然允许，HUD 光晕截断属于这种判断。`n1_draw_bounds()` 的查询裁剪、层前缀整层复用和 persist buffer 的跨帧状态都不是脏区渲染。
 
-沿用 [完整累计图像与有效前缀复用](full-layer-rebuild.md) 及 [现行 Shader 契约](../../packages/sdk/src/shader-api.md)，本次不改变逐层缓存、图像采样或颜色合成语义。
+沿用 [完整累计图像与有效前缀复用](full-layer-rebuild.md) 及 [现行 Shader 契约](../../packages/sdk/docs/shader-api.md)，本次不改变逐层缓存、图像采样或颜色合成语义。
 
 ## 考虑过的实现方式
 
@@ -98,7 +98,7 @@ flowchart TD
 - [完整 Layer 输入与 Layer 级 full-rebuild](full-layer-rebuild.md)：完整输入、累计图像和有效前缀复用。
 - [Layer-local 激活状态与切层后缀重建](0002-layer-switch-full-rebuild.md)：累计图像依赖与成功提交边界。
 - [Paper 帧通知与现存帧取图](paper-frame-capture.md)：完整输出及其资源生命周期。
-- [Shader 编写指南](../../packages/sdk/src/shader-api.md)：用户可见的现行 Shader 契约。
+- [Shader 编写指南](../../packages/sdk/docs/shader-api.md)：用户可见的现行 Shader 契约。
 
 ## 重新评估条件
 

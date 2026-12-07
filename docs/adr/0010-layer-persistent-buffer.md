@@ -41,7 +41,7 @@ graph TD
 
 ## Shader 契约
 
-声明名与形态如下，最终以 `packages/sdk/src/shader-api.md` 为准：
+声明名与形态如下，最终以 `packages/sdk/docs/shader-api.md` 为准：
 
 ```text
 n1_persist_elements vec4f canvas      // 元素类型 + 元素个数 = 画布宽 × 高
@@ -218,4 +218,4 @@ WebGPU 默认限制（来源 <https://www.w3.org/TR/webgpu/#limits>）：
 - [ADR：保留全屏 Layer Shader，不开放用户自定义 VS](0004-fullscreen-layer-shader.md)：层 Shader 是全屏 fragment，可写 storage buffer。
 - [颜色合成在编码空间进行，未做线性化](../hardening/encoded-space-color-compositing.md)：只约束颜色输出，不约束持久缓冲。
 - [跨帧累积与层内自环的设想](../idea/layer-accumulation-feedback.md)：本决策的来源记录。
-- `packages/sdk/src/shader-api.md`：Shader 侧的类型、函数与声明语义；本决策新增的声明与读取入口需在此扩展。
+- `packages/sdk/docs/shader-api.md`：Shader 侧的类型、函数与声明语义；本决策新增的声明与读取入口需在此扩展。

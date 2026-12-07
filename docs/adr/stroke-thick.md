@@ -40,7 +40,7 @@ SDK 的 Point 仅包含 x、y、radius；pressure、viewportSpeed、tilt、orien
 
 新提交的笔画保存最终半径；重放、导入与 Shader 复用保存值，不重新计算输入速度。当前 viewer zoom 或后续相机状态不会改变已保存的半径。
 
-默认 Material 的单点半径直接取 Point radius，Segment 使用 Exact Uneven Capsule；CPU/WASM 橡皮擦按相同 reference geometry 检测，命中后擦除整条 Stroke，不切割笔画。几何、AA、自定义 Shader 及旧 Shader 的边界见 [Shader API](../../packages/sdk/src/shader-api.md)，Point 存储与旧格式兼容规则见 [Paper 文件格式](paper-file-format.md)。
+默认 Material 的单点半径直接取 Point radius，Segment 使用 Exact Uneven Capsule；CPU/WASM 橡皮擦按相同 reference geometry 检测，命中后擦除整条 Stroke，不切割笔画。几何、AA、自定义 Shader 及旧 Shader 的边界见 [Shader API](../../packages/sdk/docs/shader-api.md)，Point 存储与旧格式兼容规则见 [Paper 文件格式](paper-file-format.md)。
 
 ## 输入边界
 

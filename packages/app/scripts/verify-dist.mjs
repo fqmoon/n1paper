@@ -23,12 +23,12 @@ if (!javascript.includes(wasmFiles[0].split('/').at(-1))) {
   throw new Error(`App JavaScript does not reference ${wasmFiles[0]}`);
 }
 
-const shaderApiFiles = files.filter((file) => /(?:^|\/)shader-api-[^/]+\.md$/.test(file));
+const shaderApiFiles = files.filter((file) => /(?:^|\/)shader-api[.-][^/]+\.md$/.test(file));
 if (shaderApiFiles.length !== 1) {
   throw new Error(`Expected one Shader API Markdown asset, found: ${shaderApiFiles.join(', ') || 'none'}`);
 }
 const shaderApiFile = shaderApiFiles[0];
-const shaderApiSource = await readFile(new URL(import.meta.resolve('n1paper/shader-api.md')), 'utf8');
+const shaderApiSource = await readFile(new URL(import.meta.resolve('n1paper/shader-api.zh.md')), 'utf8');
 if (await readFile(new URL(shaderApiFile, dist), 'utf8') !== shaderApiSource) {
   throw new Error('App Shader API Markdown asset differs from the SDK documentation');
 }

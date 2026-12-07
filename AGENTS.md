@@ -16,7 +16,8 @@
 
 # 文档约定
 
-- `packages/sdk/src/shader-api.md` 是面向用户编写 Shader 的指南，不是 SDK 内部设计或变更记录。
+- `packages/sdk/docs/shader-api.md` 是面向用户编写 Shader 的指南，不是 SDK 内部设计或变更记录。
+- SDK 包内对外文档英文为默认版本（`README.md`、`shader-api.md`），中文是同目录下的 `.zh.md` 译文，冲突以英文为准；App 侧的文档相反，中文为默认、英文加 `.en`。两种方向都不要混用后缀。
 - 内容仅围绕 Shader 编写：WGSL 入口、可用类型与函数、参数声明与读取、默认值、渲染语义与编译诊断。
 - 代码只放说明用的短片段，不放可整段粘贴运行的完整 Shader；完整示例保存在仓库外的临时目录，不进文档。
 - 不加入无关的 App 初始化或预览实现、SDK JavaScript 接口、内部状态与资源布局、持久化格式、迁移策略或历史实现说明。
