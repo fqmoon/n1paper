@@ -146,12 +146,6 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 
 ---
 
-## 发布
-
-发版与部署是维护者操作，步骤不写在这份文档里。操作手册就是那两个 workflow 顶部的注释：`.github/workflows/publish.yml`（SDK 上 npm）与 `pages.yml`（App 上站点）——怎么触发、需要先去 GitHub 或 npm 配什么、失败时先看哪一条，都在那里，改那两个文件的时候顺手维护注释。
-
----
-
 ## ADR 索引
 
 `docs/adr` 下的文档记录已成形的设计决定，文件名带序号的按时间排。按主题找：
