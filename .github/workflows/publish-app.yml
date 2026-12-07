@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+# Publishes the App when an `n1paper-app@<version>` tag is pushed: builds the
+# static site, deploys it to https://fqmoon.github.io/n1paper/, and creates the
+# GitHub Release for the tag.
+#
+# The App is private and never reaches npm, so publishing it means the site. The
+# READMEs link there, which is why a tag is the only thing that changes the public
+# site: a push to master does not deploy. Day-to-day verification stays on
+# paper.fqmoon.cc, which serves the local dev server.
+#
+# Tag pushes do not run ci.yml (it is filtered to the master and dev branches), so
+# this file is the only gate on the release path: it re-checks the commit is on
+# master, that the tag names the version in packages/app/package.json, that the
+# newest changelog entry is that version, and it re-runs the same verification
+# ci.yml runs before anything goes live.
+#
+# Release procedure (this block is the manual; nothing else documents it):
+#
+#   1. bump packages/app/package.json and write its CHANGELOG.md section in the
+#      same commit;
+#   2. merge that into master and wait for ci.yml to go green;
+#   3. tag master's HEAD (`n1paper-app@<version>`) and push the tag.
+#
+# Only master's HEAD is a valid tag target. The ancestry check accepts any commit
+# already on master, so tagging an older one would deploy older code over the live
+# site.
+#
+# Rolling back is a new release, not a re-tag: bump, write the changelog entry and
+# tag again. An older commit cannot be re-released as it stands — most of them
+# predate packages/app/CHANGELOG.md, so verify:changelog stops the run.
+#
+# Retrying is cheap: unlike an npm version, a deployment is not consumed. If the
+# deploy succeeded and only the Release step failed, create it by hand
+# (`gh release create`) rather than re-running the whole workflow.
+#
+# The build steps repeat ci.yml instead of sharing them: the duplication is a
+# dozen lines, and a reusable workflow would be a third file to keep in sync. If
+# you change how the App is built, change both.
+
+name: Publish App
+
+on:
+  push:
+    tags:
+      - 'n1paper-app@*'
+
+permissions:
+  contents: write     # creating the GitHub Release for the tag
+  pages: write        # publishing the site
+  id-token: write     # OIDC for Pages, and the deployment record
+
+concurrency:
+  # Fixed group, not per-ref: two tags deploying at once would race for the same
+  # Pages site. queue: max is what keeps every release — with the default
+  # `single`, a third tag would silently cancel the second one's pending run.
+  group: publish-app
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag must be reachable from master, which needs the full history.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # The three refusal checks run before anything is installed: a wrong tag
+      # should fail in seconds, not after emsdk and npm ci.
+
+      # A tag on a branch that has not been merged yet would publish code that
+      # master does not contain.
+      - name: Refuse a tag that is not on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+
+      - name: Refuse a tag that disagrees with the manifest
+        run: |
+          expected="${GITHUB_REF_NAME#n1paper-app@}"
+          actual="$(node -p "require('./packages/app/package.json').version")"
+          if [ "$actual" != "$expected" ]; then
+            echo "tag says $expected, packages/app/package.json says $actual" >&2
+            exit 1
+          fi
+
+      - run: npm run verify:changelog
+
+      # Pinned for the same reason as in ci.yml: newer emsdk releases rename the
+      # wasm exports and verify-core-exports rejects the glue.
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 3.1.74
+
+      # wasm/tools/build.sh renders .clangd with envsubst (gettext).
+      - name: Ensure gettext
+        run: command -v envsubst || (sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext)
+
+      - run: npm ci
+
+      # The SDK must be built before anything typechecks or builds the App: the
+      # App imports `n1paper`, and its type declarations live in packages/sdk/dist,
+      # which only exists after this step.
+      - name: Build SDK (C -> WASM, then the bundle and types)
+        run: npm run build --workspace=n1paper
+
+      - name: Typecheck
+        run: |
+          npm run typecheck --workspace=n1paper
+          npm run typecheck --workspace=n1paper-app
+          npm run typecheck --workspace=svg-stroke
+
+      - name: Build App
+        run: npm run build --workspace=n1paper-app
+
+      # A build can be complete and still ship URLs outside its base, which then
+      # only fails on the deployed site. This serves dist under the declared base
+      # and fetches every URL the document references.
+      - name: Verify the build under its published base
+        run: npm run verify:subpath --workspace=n1paper-app
+
+      - name: Node-only tests
+        run: npx vitest run --project sdk-node --project app-node --project svg-stroke-node
+
+      # Extracted before deploying: an empty body means the version and the
+      # changelog disagree, and that should stop the run while nothing is live.
+      - name: Prepare the release notes
+        run: |
+          version="$(node -p "require('./packages/app/package.json').version")"
+          awk -v heading="## $version " 'index($0, heading) == 1 { inside = 1; next } inside && /^## / { exit } inside { print }' \
+            packages/app/CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md" || { echo "no changelog section for $version" >&2; exit 1; }
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: packages/app/dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+      # The body comes from the App changelog section for this version, so the two
+      # never drift. Chinese is the App's default language, unlike the SDK's.
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./packages/app/package.json').version")"
+          gh release create "n1paper-app@$version" \
+            --title "n1paper-app@$version" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

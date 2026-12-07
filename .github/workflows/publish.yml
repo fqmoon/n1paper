@@ -18,7 +18,7 @@
 # Cutover: land this file on master, register the trusted publisher, then push a
 # tag. Nothing here runs on a branch push.
 #
-# Release procedure (this block is the manual; docs/dev/guide.md only points here):
+# Release procedure (this block is the manual; nothing else documents it):
 #
 #   1. bump the SDK version and write its CHANGELOG section in the same commit;
 #   2. merge that into master and wait for ci.yml to go green;
