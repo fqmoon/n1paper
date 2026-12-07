@@ -71,6 +71,12 @@ jobs:
       - name: Node-only tests
         run: npx vitest run --project sdk-node --project app-node --project svg-stroke-node
 
+      # A version bump without a changelog entry fails on the push or the pull
+      # request, not on the next publish: the newest heading in each package's
+      # CHANGELOG.md has to be that package's manifest version.
+      - name: Verify changelogs
+        run: npm run verify:changelog
+
       - uses: actions/upload-artifact@v7
         with:
           name: app-dist

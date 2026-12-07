@@ -7,7 +7,8 @@
         "dev": "node scripts/dev.mjs",
         "build": "npm run build --workspace=n1paper && npm run build --workspace=n1paper-app",
         "pretest": "npm run build:debug --workspace=n1paper",
-        "test": "vitest run"
+        "test": "vitest run",
+        "verify:changelog": "node scripts/check-changelog.mjs"
     },
     "author": "fqmoon",
     "license": "MIT",

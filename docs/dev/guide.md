@@ -122,7 +122,7 @@ npm run test --workspace=n1paper      # 浏览器测试 + node 测试
 
 浏览器测试的环境有讲究：部分 WSL2 + Mesa 环境拿不到项目需要的硬件 adapter，只能取到 fallback/SwiftShader，跑完了也不代表测到了目标能力。做法是让 Vitest 留在 WSL、把浏览器放在能取到 adapter 的主机上，经 Playwright browser server 连接。完整说明与判别方式见 [`docs/dev/browser-test-environment.md`](browser-test-environment.md)。
 
-CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试和子路径校验，不跑浏览器测试——runner 没有 GPU。
+CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试、子路径校验和 changelog 校验，不跑浏览器测试——runner 没有 GPU。
 
 ---
 
@@ -152,6 +152,8 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 站点由 `.github/workflows/pages.yml` 部署到 GitHub Pages，`base` 固定为 `/n1paper/`。构建产物里任何 URL 跑出这个 base，只会在部署后才失败，所以 CI 里有一道 `npm run verify:subpath --workspace=n1paper-app`：把 `dist` 挂在 base 下，逐一拉取文档引用的每个 URL，并校验 `.wasm` 的 MIME。
 
 `pages.yml` 平时只有 `workflow_dispatch`：免费账号下 Pages 只对公开仓库开放，私有阶段的推送不该把它跑红。仓库转 public 之后怎么开 Pages、首次部署怎么验、什么时候加自动触发，都写在那个 workflow 文件顶部的注释里，改它的时候顺手看那段。
+
+改完版本号要在**同一个提交**里补上更新说明：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，与各自 README 的语言方向一致。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本——落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在 CI 里守着它，失败时指出文件与行号（缺文件、manifest 本身不合规这类问题只能指到文件）。SDK 那份会随包发布，所以它在 `files` 白名单里；App 那份不进包。
 
 ---
 
