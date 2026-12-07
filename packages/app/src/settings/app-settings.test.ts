@@ -5,6 +5,8 @@ import { describe, expect, test, vi } from 'vitest';
 
 import {
   ANIMATION_FRAME_RATE_STORAGE_KEY,
+  AUTO_MIN_RENDER_QUALITY,
+  autoRenderQuality,
   DEFAULT_ANIMATION_FRAME_RATE_SETTING,
   DEFAULT_RENDER_RESOLUTION_SETTING,
   RENDER_RESOLUTION_STORAGE_KEY,
@@ -96,11 +98,27 @@ describe('animation frame-rate app setting', () => {
 });
 
 describe('render resolution app setting', () => {
-  test('defaults to auto and preserves CSS-pixel resolution at any DPR', () => {
+  test('defaults to auto and keeps the CSS-pixel grid above the quality floor', () => {
     expect(loadRenderResolutionSetting(createStorage())).toBe(DEFAULT_RENDER_RESOLUTION_SETTING);
     expect(renderResolutionScale('auto', 1)).toBe(1);
-    expect(renderResolutionScale('auto', 2)).toBe(1);
+    expect(renderResolutionScale('auto', 1.25)).toBe(1);
+    // A browser zoom below 1 also lands on the CSS grid, above the floor.
     expect(renderResolutionScale('auto', 0.8)).toBe(1);
+  });
+
+  test('raises the automatic scale to the quality floor once the CSS grid drops below it', () => {
+    expect(AUTO_MIN_RENDER_QUALITY).toBe(0.7);
+    // Below 1 / 0.7 the CSS grid is still the better of the two.
+    expect(autoRenderQuality(1.4)).toBeCloseTo(1 / 1.4, 10);
+    expect(renderResolutionScale('auto', 1.4)).toBe(1);
+    // At and above it the floor takes over, so the scale tracks the DPR.
+    expect(autoRenderQuality(1 / AUTO_MIN_RENDER_QUALITY)).toBeCloseTo(AUTO_MIN_RENDER_QUALITY, 10);
+    expect(autoRenderQuality(1.5)).toBeCloseTo(AUTO_MIN_RENDER_QUALITY, 10);
+    expect(renderResolutionScale('auto', 1.5)).toBeCloseTo(1.05, 10);
+    expect(renderResolutionScale('auto', 2)).toBeCloseTo(1.4, 10);
+    expect(renderResolutionScale('auto', 3)).toBeCloseTo(2.1, 10);
+    // Invalid DPR falls back to 1, where the CSS grid is already above the floor.
+    expect(renderResolutionScale('auto', Number.NaN)).toBe(1);
   });
 
   test.each(['10', '20', '30', '40', '50', '60', '70', '80', '90', '100'] as const)('stores the %s%% physical-resolution preset', (value) => {

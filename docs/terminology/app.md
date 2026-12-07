@@ -15,6 +15,7 @@
 | Shader 编辑与模板 | Shader 编辑会话（Shader Editor Session）, 源码草稿（Source Draft）, Shader 模板（Shader Template）, 模板名称（Template Name）, 系统模板（System Template）, 实验模板（Experimental Template）, 用户模板（User Template）, 模板库（Template Library）, 模板预览会话（Template Preview Session）, 模板库界面偏好（Template Library View Preference） | 源码编辑、模板记录与预览 |
 | 界面区域与状态 | 文稿侧栏（Paper Sidebar）, 图层侧栏（Layer Sidebar）, 图层激活条（Layer Activation Rail）, 图层快速选择条（Layer Rail）, 侧栏打开意图（Sidebar Open Intent）, 停靠侧栏（Dock）, 覆盖侧栏（Overlay）, 图层分区折叠状态（Layer Section Collapse State） | 侧栏职责、呈现方式与局部状态 |
 | 用户反馈 | 局部反馈（InlineFeedback）, 区域通知（Notice）, 操作状态（Status）, 阻断反馈（BlockingFeedback）, 画布 Toast（Canvas Toast） | 消息作用范围与生命周期 |
+| 渲染 | 渲染分辨率（Render Resolution） | 画布栅格相对屏幕物理像素的倍率 |
 
 ## Language
 
@@ -171,3 +172,9 @@ Shader 编辑会话中尚未应用的源码文本。它不会立即改变画布�
 
 **画布 Toast（Canvas Toast）**:
 画布中的短时操作提示，按业务类型区分消息槽位。同类新消息覆盖旧消息，不同槽位的消息可并存且生命周期独立。
+
+### 渲染
+
+**渲染分辨率（Render Resolution）**:
+App 级设置，决定画布栅格相对屏幕物理像素的每轴比例。100% 表示一个渲染像素对应一个屏幕物理像素，50% 表示每边减半、像素数只剩四分之一；它是线性边长比，不是像素数量比，也不改变文稿坐标或已保存的笔画几何。自动档取「一个渲染像素对应一个 CSS 像素」与「原生的 70%」中较高的那个，因此自动档的百分比随设备像素比变化。SDK 侧称同一个量为渲染倍率。
+_Avoid_: 画质, 清晰度, 像素数量比

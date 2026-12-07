@@ -1031,14 +1031,14 @@ test('offers DPR-dependent render-resolution presets and persists a chosen manua
   const slider = dialog.querySelector<HTMLInputElement>('#render-resolution input')!;
   expect(slider.type).toBe('range');
   expect([slider.min, slider.max, slider.step]).toEqual(['0', '9', '1']);
-  expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100']);
-  // The auto preset owns the 50% slot at DPR 2, so the slider keeps ten stops.
-  expect(slider.value).toBe('4');
-  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 50%）');
-  expect(dialog.querySelector('#render-resolution output')?.textContent).toBe('自动（当前 50%）');
+  expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100']);
+  // The auto preset owns the 70% slot at DPR 2, so the slider keeps ten stops.
+  expect(slider.value).toBe('6');
+  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 70%）');
+  expect(dialog.querySelector('#render-resolution output')?.textContent).toBe('自动（当前 70%）');
 
   const manualPresets = [
-    [0, '10'], [1, '20'], [2, '30'], [3, '40'], [5, '60'], [6, '70'], [7, '80'], [8, '90'], [9, '100'],
+    [0, '10'], [1, '20'], [2, '30'], [3, '40'], [4, '50'], [5, '60'], [7, '80'], [8, '90'], [9, '100'],
   ] as const;
   for (const [index, percent] of manualPresets) {
     changeRangeValue(slider, index);
@@ -1057,42 +1057,43 @@ test('saves auto from the overlapping preset and keeps the choice across DPR cha
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
   const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
   const slider = dialog.querySelector<HTMLInputElement>('#render-resolution input')!;
-  expect(slider.value).toBe('4');
+  expect(slider.value).toBe('6');
 
   changeRangeValue(slider, 5);
   expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('60');
 
-  // Picking the stop that merged with auto stores the auto preset, not 50%.
-  changeRangeValue(slider, 4);
+  // Picking the stop that merged with auto stores the auto preset, not 70%.
+  changeRangeValue(slider, 6);
   expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('auto');
-  expect(slider.value).toBe('4');
-  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 50%）');
+  expect(slider.value).toBe('6');
+  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 70%）');
 
-  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.5);
+  // Below the floor threshold the automatic tick is inserted between two deciles.
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.4);
   act(() => window.dispatchEvent(new Event('resize')));
   expect([slider.min, slider.max, slider.step]).toEqual(['0', '10', '1']);
-  expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(['10', '20', '30', '40', '50', '60', '自动', '70', '80', '90', '100']);
+  expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(['10', '20', '30', '40', '50', '60', '70', '自动', '80', '90', '100']);
   // Auto stays auto; only its percent label follows the DPR.
-  expect(slider.value).toBe('6');
-  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 66.67%）');
+  expect(slider.value).toBe('7');
+  expect(slider.getAttribute('aria-valuetext')).toBe('自动（当前 71.43%）');
   expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('auto');
 
-  changeRangeValue(slider, 7);
-  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
-  expect(slider.getAttribute('aria-valuetext')).toBe('70%');
+  changeRangeValue(slider, 8);
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('80');
+  expect(slider.getAttribute('aria-valuetext')).toBe('80%');
 
   vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
   act(() => window.dispatchEvent(new Event('resize')));
   // A manual percent keeps its meaning when the stops are rebuilt.
-  expect(slider.value).toBe('6');
-  expect(slider.getAttribute('aria-valuetext')).toBe('70%');
-  expect(dialog.querySelector('#render-resolution output')?.textContent).toBe('70%');
-  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
+  expect(slider.value).toBe('7');
+  expect(slider.getAttribute('aria-valuetext')).toBe('80%');
+  expect(dialog.querySelector('#render-resolution output')?.textContent).toBe('80%');
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('80');
 });
 
 test('keeps a saved manual percent that overlaps auto without migrating it', async () => {
   installBootMarkup();
-  window.localStorage.setItem(RENDER_RESOLUTION_STORAGE_KEY, '50');
+  window.localStorage.setItem(RENDER_RESOLUTION_STORAGE_KEY, '70');
   vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
   await renderReadyApp(makeStore(), false);
 
@@ -1100,10 +1101,10 @@ test('keeps a saved manual percent that overlaps auto without migrating it', asy
   const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
   const slider = dialog.querySelector<HTMLInputElement>('#render-resolution input')!;
   // The saved manual value maps onto the merged stop and keeps its own output.
-  expect(slider.value).toBe('4');
-  expect(slider.getAttribute('aria-valuetext')).toBe('50%');
-  expect(dialog.querySelector('#render-resolution output')?.textContent).toBe('50%');
-  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('50');
+  expect(slider.value).toBe('6');
+  expect(slider.getAttribute('aria-valuetext')).toBe('70%');
+  expect(dialog.querySelector('#render-resolution output')?.textContent).toBe('70%');
+  expect(window.localStorage.getItem(RENDER_RESOLUTION_STORAGE_KEY)).toBe('70');
 });
 
 test('applies a saved animation setting while creating the Paper', async () => {

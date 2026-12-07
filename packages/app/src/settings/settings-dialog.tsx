@@ -14,6 +14,7 @@ import { Switch } from '@/components/switch/Switch';
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
 import type { AnimationFrameRateSetting, RenderResolutionSetting } from './app-settings';
+import { autoRenderQuality } from './app-settings';
 import styles from './settings-dialog.module.css';
 
 export interface SettingsDialogProps {
@@ -59,7 +60,7 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
     const timer = setTimeout(() => setExported(false), STATUS_VISIBLE_MS);
     return () => clearTimeout(timer);
   }, [exported]);
-  const autoResolutionPercent = Number((100 / devicePixelRatio).toFixed(2));
+  const autoResolutionPercent = Number((autoRenderQuality(devicePixelRatio) * 100).toFixed(2));
   const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(autoResolutionPercent);
   const resolutionOptions = Array.from({ length: 10 }, (_, index) => {
     const percent = (index + 1) * 10;
@@ -101,6 +102,11 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
             onValueChange={(index) => onRenderResolutionChange(resolutionOptions[index].value)}
             formatValue={formatResolution}
             formatTick={(index) => resolutionOptions[index].value === 'auto' ? '自动' : resolutionOptions[index].value}
+            help={
+              <HelpPopover container={dialogRef} label="渲染分辨率说明">
+                越高画面越细腻，也越占性能。自动会按当前设备的屏幕选一个足够清晰、又不至于太吃性能的档位；掉帧或发烫时往下调。
+              </HelpPopover>
+            }
           />
           <Slider
             id="animation-frame-rate"

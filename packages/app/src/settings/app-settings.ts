@@ -117,10 +117,23 @@ export function isRenderResolutionSetting(value: unknown): value is RenderResolu
   return typeof value === 'string' && RENDER_RESOLUTION_SETTINGS.includes(value as RenderResolutionSetting);
 }
 
-/** 返回相对于 canvas CSS 尺寸的倍率；手动百分比先乘 DPR，自动档始终为 1。 */
+/**
+ * 自动档的质量系数下限：渲染像素不低于屏幕物理像素的这个比例。
+ * 自动档的基准是「1 渲染像素 = 1 CSS 像素」，即 1 / DPR；该基准低于本值时才抬起来。
+ * 见 docs/adr/0024-auto-render-resolution-floor.md。
+ */
+export const AUTO_MIN_RENDER_QUALITY = 0.7;
+
+/** 自动档的质量系数，即渲染像素占屏幕物理像素的比例；滑杆读数与倍率都从它派生。 */
+export function autoRenderQuality(dpr: number): number {
+  const pixelRatio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  return Math.max(1 / pixelRatio, AUTO_MIN_RENDER_QUALITY);
+}
+
+/** 返回相对于 canvas CSS 尺寸的倍率；手动百分比直接是质量系数，自动档取其系数再乘 DPR。 */
 export function renderResolutionScale(setting: RenderResolutionSetting, dpr: number): number {
   const pixelRatio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-  return setting === 'auto' ? 1 : pixelRatio * Number(setting) / 100;
+  return setting === 'auto' ? pixelRatio * autoRenderQuality(pixelRatio) : pixelRatio * Number(setting) / 100;
 }
 
 export function loadRenderResolutionSetting(storage: AppSettingsStorage | null = getDefaultStorage()): RenderResolutionSetting {

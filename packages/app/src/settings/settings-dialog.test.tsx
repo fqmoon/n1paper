@@ -56,8 +56,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
     const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
-    // The close button, five help chips, four slider controls and the diagnostics export button.
-    expect(controls).toHaveLength(11);
+    // The close button, six help chips, four slider controls and the diagnostics export button.
+    expect(controls).toHaveLength(12);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
@@ -166,16 +166,20 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
 });
 
 test.each([
-  { dpr: 2, autoPercent: '50', ticks: ['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100'] },
-  { dpr: 1.5, autoPercent: '66.67', ticks: ['10', '20', '30', '40', '50', '60', '自动', '70', '80', '90', '100'] },
-  { dpr: 1.25, autoPercent: '80', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '90', '100'] },
-  { dpr: 1, autoPercent: '100', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '自动'] },
   { dpr: 0.8, autoPercent: '125', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100', '自动'] },
-  { dpr: 100 / 49.5, autoPercent: '49.5', ticks: ['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100'] },
-  { dpr: 100 / 50.99, autoPercent: '50.99', ticks: ['10', '20', '30', '40', '自动', '60', '70', '80', '90', '100'] },
-  { dpr: 100 / 49.004, autoPercent: '49', ticks: ['10', '20', '30', '40', '自动', '50', '60', '70', '80', '90', '100'] },
-  { dpr: 100 / 50.999, autoPercent: '51', ticks: ['10', '20', '30', '40', '50', '自动', '60', '70', '80', '90', '100'] },
-  { dpr: 12, autoPercent: '8.33', ticks: ['自动', '10', '20', '30', '40', '50', '60', '70', '80', '90', '100'] },
+  { dpr: 1, autoPercent: '100', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '自动'] },
+  { dpr: 100 / 80.99, autoPercent: '80.99', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '90', '100'] },
+  { dpr: 1.25, autoPercent: '80', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '90', '100'] },
+  // Below the floor the CSS grid still wins and can land between two deciles.
+  { dpr: 1.4, autoPercent: '71.43', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '80', '90', '100'] },
+  // Exactly one point away from 70 stays out of the merge tolerance.
+  { dpr: 100 / 71, autoPercent: '71', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '80', '90', '100'] },
+  { dpr: 100 / 70.99, autoPercent: '70.99', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
+  // The floor makes every DPR above 1 / 0.7 land exactly on 70.
+  { dpr: 100 / 70, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
+  { dpr: 1.5, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
+  { dpr: 2, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
+  { dpr: 3, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
 ])('orders the automatic resolution by its actual percentage at DPR $dpr', ({ dpr, autoPercent, ticks }) => {
   const container = document.createElement('div');
   document.body.append(container);
@@ -212,11 +216,11 @@ test.each([
       expect(onResolutionChange).toHaveBeenLastCalledWith(tick === '自动' ? 'auto' : tick);
     });
 
-    // A previously saved manual percentage retains its identity even if it now shares the automatic tick.
-    render('50');
-    expect(slider.value).toBe(String(ticks.includes('50') ? ticks.indexOf('50') : ticks.indexOf('自动')));
-    expect(slider.getAttribute('aria-valuetext')).toBe('50%');
-    expect(document.querySelector('#render-resolution output')?.textContent).toBe('50%');
+    // A previously saved manual percent keeps its own readout when the automatic tick sits on it.
+    render('70');
+    expect(slider.value).toBe(String(ticks.includes('70') ? ticks.indexOf('70') : ticks.indexOf('自动')));
+    expect(slider.getAttribute('aria-valuetext')).toBe('70%');
+    expect(document.querySelector('#render-resolution output')?.textContent).toBe('70%');
   } finally {
     act(() => root.unmount());
     container.remove();
