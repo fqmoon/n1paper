@@ -17,6 +17,24 @@
 #
 # Cutover: land this file on master, register the trusted publisher, then push a
 # tag. Nothing here runs on a branch push.
+#
+# Release procedure (this block is the manual; docs/dev/guide.md only points here):
+#
+#   1. bump the SDK version and write its CHANGELOG section in the same commit;
+#   2. merge that into master and wait for ci.yml to go green;
+#   3. on npmjs.com, in the package settings, add a trusted publisher:
+#      GitHub Actions, owner fqmoon, repository n1paper, workflow filename
+#      publish.yml, and tick the box that allows `npm publish` — a fresh entry
+#      only allows `npm stage publish`, and leaving it unticked fails with
+#      ENEEDAUTH without saying why;
+#   4. tag master's HEAD (`n1paper@<version>`) and push the tag. The first
+#      successful publish has to happen within two days of step 3 or the
+#      trusted publisher entry expires and must be recreated.
+#
+# If the run fails before reaching npm, nothing was published: fix and push a new
+# tag. If it fails after npm accepted the tarball, the version is spent — bump
+# again. A tag whose commit is not on master fails the first check on purpose;
+# merge, then tag, rather than tagging a branch and retrying later.
 
 name: Publish SDK
 

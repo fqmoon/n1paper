@@ -124,6 +124,8 @@ npm run test --workspace=n1paper      # 浏览器测试 + node 测试
 
 CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试、子路径校验和 changelog 校验，不跑浏览器测试——runner 没有 GPU。
 
+站点挂在 `/n1paper/` 这个 base 下，构建产物里任何 URL 跑出 base 只会在部署后失败，所以 CI 里的 `npm run verify:subpath` 会把 `dist` 挂在 base 下逐一拉取文档引用的 URL，并校验 `.wasm` 的 MIME。新增静态资源或改引用路径时要过这一关。
+
 ---
 
 ## 版本号
@@ -132,40 +134,21 @@ App 与 SDK 各有一个版本号，不要求相同：SDK 的是 `packages/sdk/p
 
 两个号都按包元数据读，在构建期注入产物：App 的读自己的 manifest，SDK 的通过包解析读 `n1paper/package.json`（SDK 在 `exports` 里暴露了这一条，就是给工具读版本用的）。右下角、启动失败页、诊断日志读的是同一份注入值，所以一个号不会有两个来源。
 
-升级只动要发的那一处：
-
-```bash
-npm version <x> --workspace=n1paper        # 发 npm 包
-npm version <x> --workspace=n1paper-app    # 只改 App
-```
-
-`npm version` 在 workspace 模式下只改 `package.json` 与 lock，**不提交、不打 tag**，随后手动提交并打 `n1paper@<x>` / `n1paper-app@<x>` 形式的 tag——两个号独立之后，`v<版本>` 表达不了是哪个包发了什么。
-
-App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理），不能换成版本号或版本范围：范围一旦与 workspace 版本不符，npm 会从 registry 装回已发布的旧包，构建就对着旧 SDK 跑，而且不报错。`verify-dist` 会拦这一条。SDK 侧另有 `verify-dist` 断言 `dist` 里报告的版本等于 manifest，防止旧的 `dist` 顶着新版本号发布。
+App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理），不能换成版本号或版本范围：范围一旦与 workspace 版本不符，npm 会从 registry 装回已发布的旧包，构建就对着旧 SDK 跑，而且不报错。`verify-dist` 会拦这一条。SDK 侧另有 `verify-dist` 断言 `dist` 里报告的版本等于 manifest。
 
 决定与原因见 [`docs/adr/version-numbering.md`](../adr/version-numbering.md)。
 
 ---
 
+## 更新说明
+
+使用者可观察的改动要记一条：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，跟各自 README 的语言方向一致。格式很窄——`## 版本 (日期)`、四个固定分组、单行条目；只写使用者能看见的变化，重构与文档不入。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本，落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在 CI 里跑，失败时指出文件与行号。
+
+---
+
 ## 发布
 
-### SDK（npm）
-
-发版是推 tag：`.github/workflows/publish.yml` 监听 `n1paper@*`。所以动作有三步——版本号与更新说明落在同一个提交、合进 master、在 master 上打 tag 推上去。`npm publish` 本身由 CI 执行，本机不需要登录 npm。
-
-tag push **不会**触发 `ci.yml`（它只过滤 master 与 dev 分支），因此这个 workflow 是发布路径上唯一的门禁。它依次检查：tag 指向的提交能从 master 走到、tag 名与 `packages/sdk/package.json` 的版本一致、`verify:changelog` 通过，然后跑 typecheck 与 SDK 的 node 测试；`prepublishOnly` 会再重建 release 产物并跑 `verify-dist`，所以发出去的包是从这次提交构建的，不会带着本机的旧 `dist`。
-
-认证走 npm 的受信发布（OIDC），仓库里不存 token，provenance 由 npm 自动生成。npm 侧需要登记一次：包设置里的 Trusted Publisher 填仓库 `fqmoon/n1paper`、workflow 文件名 `publish.yml`，并勾上允许 `npm publish`（新建配置默认只允许 staged，不勾会在发布时报 `ENEEDAUTH`，而报错不会说明原因）。**登记后两天内必须有一次成功发布**，否则配置作废，所以登记的时机是“文件已在 master 上、tag 随时能推”的时候。
-
-### App（GitHub Pages）
-
-站点由 `.github/workflows/pages.yml` 部署到 GitHub Pages，`base` 固定为 `/n1paper/`。构建产物里任何 URL 跑出这个 base，只会在部署后才失败，所以 CI 里有一道 `npm run verify:subpath --workspace=n1paper-app`：把 `dist` 挂在 base 下，逐一拉取文档引用的每个 URL，并校验 `.wasm` 的 MIME。
-
-`pages.yml` 平时只有 `workflow_dispatch`：免费账号下 Pages 只对公开仓库开放，私有阶段的推送不该把它跑红。仓库转 public 之后怎么开 Pages、首次部署怎么验、什么时候加自动触发，都写在那个 workflow 文件顶部的注释里，改它的时候顺手看那段。App 不发 npm 包，它的“发布”就是部署站点。
-
-### 更新说明
-
-改完版本号要在**同一个提交**里补上更新说明：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，与各自 README 的语言方向一致。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本——落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在发布 workflow 与 CI 里都跑，失败时指出文件与行号（缺文件、manifest 本身不合规这类问题只能指到文件）。SDK 那份会随包发布，所以它在 `files` 白名单里；App 那份不进包。
+发版与部署是维护者操作，步骤不写在这份文档里。操作手册就是那两个 workflow 顶部的注释：`.github/workflows/publish.yml`（SDK 上 npm）与 `pages.yml`（App 上站点）——怎么触发、需要先去 GitHub 或 npm 配什么、失败时先看哪一条，都在那里，改那两个文件的时候顺手维护注释。
 
 ---
 
