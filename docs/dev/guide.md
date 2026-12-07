@@ -149,11 +149,23 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 
 ## 发布
 
+### SDK（npm）
+
+发版是推 tag：`.github/workflows/publish.yml` 监听 `n1paper@*`。所以动作有三步——版本号与更新说明落在同一个提交、合进 master、在 master 上打 tag 推上去。`npm publish` 本身由 CI 执行，本机不需要登录 npm。
+
+tag push **不会**触发 `ci.yml`（它只过滤 master 与 dev 分支），因此这个 workflow 是发布路径上唯一的门禁。它依次检查：tag 指向的提交能从 master 走到、tag 名与 `packages/sdk/package.json` 的版本一致、`verify:changelog` 通过，然后跑 typecheck 与 SDK 的 node 测试；`prepublishOnly` 会再重建 release 产物并跑 `verify-dist`，所以发出去的包是从这次提交构建的，不会带着本机的旧 `dist`。
+
+认证走 npm 的受信发布（OIDC），仓库里不存 token，provenance 由 npm 自动生成。npm 侧需要登记一次：包设置里的 Trusted Publisher 填仓库 `fqmoon/n1paper`、workflow 文件名 `publish.yml`，并勾上允许 `npm publish`（新建配置默认只允许 staged，不勾会在发布时报 `ENEEDAUTH`，而报错不会说明原因）。**登记后两天内必须有一次成功发布**，否则配置作废，所以登记的时机是“文件已在 master 上、tag 随时能推”的时候。
+
+### App（GitHub Pages）
+
 站点由 `.github/workflows/pages.yml` 部署到 GitHub Pages，`base` 固定为 `/n1paper/`。构建产物里任何 URL 跑出这个 base，只会在部署后才失败，所以 CI 里有一道 `npm run verify:subpath --workspace=n1paper-app`：把 `dist` 挂在 base 下，逐一拉取文档引用的每个 URL，并校验 `.wasm` 的 MIME。
 
-`pages.yml` 平时只有 `workflow_dispatch`：免费账号下 Pages 只对公开仓库开放，私有阶段的推送不该把它跑红。仓库转 public 之后怎么开 Pages、首次部署怎么验、什么时候加自动触发，都写在那个 workflow 文件顶部的注释里，改它的时候顺手看那段。
+`pages.yml` 平时只有 `workflow_dispatch`：免费账号下 Pages 只对公开仓库开放，私有阶段的推送不该把它跑红。仓库转 public 之后怎么开 Pages、首次部署怎么验、什么时候加自动触发，都写在那个 workflow 文件顶部的注释里，改它的时候顺手看那段。App 不发 npm 包，它的“发布”就是部署站点。
 
-改完版本号要在**同一个提交**里补上更新说明：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，与各自 README 的语言方向一致。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本——落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在 CI 里守着它，失败时指出文件与行号（缺文件、manifest 本身不合规这类问题只能指到文件）。SDK 那份会随包发布，所以它在 `files` 白名单里；App 那份不进包。
+### 更新说明
+
+改完版本号要在**同一个提交**里补上更新说明：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，与各自 README 的语言方向一致。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本——落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在发布 workflow 与 CI 里都跑，失败时指出文件与行号（缺文件、manifest 本身不合规这类问题只能指到文件）。SDK 那份会随包发布，所以它在 `files` 白名单里；App 那份不进包。
 
 ---
 

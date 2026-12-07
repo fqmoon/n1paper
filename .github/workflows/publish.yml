@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
+
+# Publishes the SDK to npm when an `n1paper@<version>` tag is pushed.
+#
+# Tag pushes do not run ci.yml (it is filtered to the master and dev branches), so
+# this file is the only gate on the publish path: it re-checks the commit is on
+# master, that the tag names the version the manifest claims, and that the
+# changelog has a section for it. `prepublishOnly` rebuilds the release bundle and
+# runs verify-dist, so the tarball is built from this commit, not from a stale dist.
+#
+# Authentication is OIDC (npm trusted publishing), not a stored token: the only
+# setup on npmjs.com is a trusted publisher entry naming this repository and this
+# workflow filename. Provenance is generated automatically under that setup.
+# A newly created trusted publisher entry expires if it has no successful publish
+# within two days, so register it right before pushing the first tag.
+#
+# Cutover: land this file on master, register the trusted publisher, then push a
+# tag. Nothing here runs on a branch push.
+
+name: Publish SDK
+
+on:
+  push:
+    tags:
+      - 'n1paper@*'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag must be reachable from master, which needs the full history.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          # A release build must not come out of a warm cache.
+          package-manager-cache: false
+
+      # prepublishOnly compiles the WASM core, so the pinned emsdk is required
+      # here for the same reason as in ci.yml.
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 3.1.74
+
+      - name: Ensure gettext
+        run: command -v envsubst || (sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext)
+
+      - run: npm ci
+
+      # A tag on a branch that has not been merged yet would publish code that
+      # master does not contain.
+      - name: Refuse a tag that is not on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+
+      - name: Refuse a tag that disagrees with the manifest
+        run: |
+          expected="${GITHUB_REF_NAME#n1paper@}"
+          actual="$(node -p "require('./packages/sdk/package.json').version")"
+          if [ "$actual" != "$expected" ]; then
+            echo "tag says $expected, packages/sdk/package.json says $actual" >&2
+            exit 1
+          fi
+
+      - run: npm run verify:changelog
+      - run: npm run typecheck --workspace=n1paper
+      - run: npm run test:node --workspace=n1paper
+
+      # --workspace matters: publishing from the root would try to publish the
+      # private App as well.
+      - name: Publish to npm
+        run: npm publish --workspace=n1paper --access public --provenance
