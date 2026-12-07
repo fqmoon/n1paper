@@ -34,7 +34,8 @@
     },
     "./n1paper-core.wasm": "./dist/n1paper-core.wasm",
     "./shader-api.md": "./dist/shader-api.md",
-    "./shader-api.zh.md": "./dist/shader-api.zh.md"
+    "./shader-api.zh.md": "./dist/shader-api.zh.md",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

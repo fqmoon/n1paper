@@ -9,15 +9,19 @@
 
 ## 决定
 
-**两个对外版本号，各自权威，互不比较。** App 的是 `packages/app/package.json`，SDK 的是 `packages/sdk/package.json`。两个号不需要相等，也不做任何「应等于」的断言：App 可以一直跑在旧 SDK 上，SDK 可以在 App 不动的情况下单独发版。根目录 `package.json` 的 version 没有代码读取，跟着 App 走即可，不参与判断。
+**两个对外版本号，各自权威，互不比较。** App 的是 `packages/app/package.json`，SDK 的是 `packages/sdk/package.json`。两个号不需要相等，也不做任何「应等于」的断言：App 可以一直跑在旧 SDK 上，SDK 可以在 App 不动的情况下单独发版。根目录是 private workspace，不带 version——没有代码读取它，留着只会让人以为它有意义。
 
-**界面同时给出两个号。** 右下角与启动失败页都是 `-1paper app@0.50.0 sdk@0.50.1` 这一种格式，诊断日志里是「应用版本」与「SDK 版本」两行。启动失败页存在的理由正是 bundle 没有跑起来，因此两个号必须在构建期就写进静态 HTML：`index.html` 带两个占位符，构建时分别替换；缺任何一个都报错，而不是把占位符发上线。
+**两个号都是包元数据，在构建期注入，各自只有一个来源。** 版本在运行时不是可查状态，而是产物携带的常量：构建读两份 manifest，用 `define` 注入 bundle，右下角与诊断日志读注入值；启动失败页更要早于任何脚本，所以 `index.html` 另带两个占位符，构建时分别替换，缺任何一个都报错。运行时的 `N1Paper.version` 只用于 SDK 自己的 JS 与 WASM 同批构建检查，不再充当任何显示来源。
+
+**元数据通过包解析读，不猜目录布局。** App 读自己的 manifest；SDK 的版本用 `n1paper/package.json` 解析取得，为此 SDK 在 `exports` 里暴露这一条——这是给工具读元数据的标准入口，也让 App 报出的是真正被装进来的那份 SDK。
 
 **App 用本地链接取 SDK，不经过注册表。** App 对 `n1paper` 的依赖写成 `file:../sdk`，对 `svg-stroke` 写成 `file:../svg-stroke`。版本号与版本范围都不能用：范围一旦与 workspace 里的版本不符，npm 会解析到注册表上的另一份包并装进 `packages/app/node_modules/`，盖住 workspace 链接，App 从此对着已发布的旧 SDK 构建，且没有任何报错。`verify-dist` 检查这两条依赖都必须是 `file:` 路径。
 
 **三个契约号独立于包版本。** Shader API（`SHADER_API_VERSION` 20，兼容下限 20）、文稿容器版本（`0.1`）、IndexedDB schema（`DATABASE_VERSION` 3）各自按接口变更才升，不并进 App 或 SDK 的版本号，也不出现在版本行里。它们的变更规则由各自的 ADR 与读取代码负责。
 
-**升级只动要发的那一处。** 发 npm 包用 `npm version <x> --workspace=n1paper`，只改 App 用 `--workspace=n1paper-app`；`npm version` 会自行提交并打 tag，随后 `npm publish`（`prepublishOnly` 重跑 release 构建）、部署站点。根 `package.json` 的 version 人工跟着 App 同步，不参与任何判断。同一次发布里两个号各自按需 bump，谁都不以对方为前提。
+**升级只动要发的那一处，tag 带包名。** 发 npm 包用 `npm version <x> --workspace=n1paper`，只改 App 用 `--workspace=n1paper-app`；workspace 模式下 `npm version` 只改 `package.json` 与 lock，不提交也不打 tag，因此随后手动提交并打 `n1paper@<x>` / `n1paper-app@<x>` 形式的 tag（`v<版本>` 在两个号独立后表达不了是哪个包），再 `npm publish`（`prepublishOnly` 重跑 release 构建）、部署站点。同一次发布里两个号各自按需 bump，谁都不以对方为前提。
+
+**产物要能自证版本。** SDK 的 `verify-dist` 断言 `dist` 报告的版本等于 manifest，避免旧的 dist 顶着新版本号发布。
 
 ## 原来的做法
 
@@ -33,4 +37,4 @@ SDK 对外发布 npm 包之后，这个前提不成立了：SDK 有了仓库外�
 
 SDK 的 JavaScript 产物与 WASM 之间仍然必须同一版本，不一致时 SDK 拒绝启动——那是一条产物内部的自洽检查，与 App/SDK 之间是否同号无关，留在 [SDK 与 App 边界](sdk-app-boundary.md)。
 
-App 的版本号从装饰字段变成承重字段：它进入 bundle，也进入构建期盖章，因此 App 单独发版不再需要先动 SDK。代价是每个显示版本的位置都要同时拿两个来源，构建脚本与失败页各有一套占位符必须同时存在。
+App 的版本号从装饰字段变成承重字段：它进入 bundle，也进入构建期盖章，因此 App 单独发版不再需要先动 SDK。代价是版本行反映的是「这次构建依据的版本」，不是运行时代码自报的版本；两者不一致只可能来自过期的 `dist`，而那由 SDK 自己的产物断言拦住。

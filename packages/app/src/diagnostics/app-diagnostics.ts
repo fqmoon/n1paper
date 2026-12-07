@@ -10,9 +10,7 @@
  * miss them. Exporting is a read of what is already buffered.
  */
 
-import { N1Paper } from 'n1paper';
-
-import { APP_VERSION } from '../app-version';
+import { APP_VERSION, SDK_VERSION } from '../app-version';
 
 import { downloadDiagnostics } from './app-diagnostics-archive';
 import { installConsoleCapture } from './console-capture';
@@ -54,7 +52,7 @@ export function installAppDiagnostics({
 
 /** The exported text, built from a snapshot of the current buffers. */
 export function buildDiagnosticsText(generatedAt: Date = new Date()): string {
-  return formatDiagnostics(diagnosticsRecorder.snapshot(), readDiagnosticsEnvironment(APP_VERSION, N1Paper.version), generatedAt);
+  return formatDiagnostics(diagnosticsRecorder.snapshot(), readDiagnosticsEnvironment(APP_VERSION, SDK_VERSION), generatedAt);
 }
 
 /** Read the buffers, format them, and hand the archive to the download path. */

@@ -13,19 +13,16 @@ const LOGO_SOURCE = new URL('../../docs/logo/logo.svg', import.meta.url);
 
 /**
  * Writes both versions into the static boot overlay. The overlay exists to be
- * read when the bundle did not run at all, so it cannot wait for
- * `N1Paper.version`; the numbers have to be in the HTML the server already
- * answered with. Dev gets the same stamp as the build, which is why this is not
- * a build-only transform.
+ * read when the bundle did not run at all, so it cannot wait for the bundle to
+ * report them; the numbers have to be in the HTML the server already answered
+ * with. Dev gets the same stamp as the build, which is why this is not a
+ * build-only transform.
  */
-function stampBootVersion(): Plugin {
+function stampBootVersion(versions: { appVersion: string; sdkVersion: string }): Plugin {
   return {
     name: 'stamp-boot-version',
-    async transformIndexHtml(html) {
-      return stampBootVersions(html, {
-        appVersion: await readAppVersion(),
-        sdkVersion: await readSdkVersion(),
-      });
+    transformIndexHtml(html) {
+      return stampBootVersions(html, versions);
     },
   };
 }
@@ -64,12 +61,21 @@ function configureMarkdownCharset(server: Pick<ViteDevServer, 'middlewares'>) {
   });
 }
 
-export default defineConfig({
+export default defineConfig(async () => {
+  // Read once: the same two numbers feed `define` (the bundle) and the stamp
+  // (the static overlay), so every surface of one build names one pair of values.
+  const versions = { appVersion: await readAppVersion(), sdkVersion: await readSdkVersion() };
+
+  return {
   // The published site is a GitHub Pages project page, so every asset URL needs the
   // repository prefix. Dev uses the same base: the app then takes the same path
   // locally as it will in production, and a missing prefix shows up here first.
   base: '/n1paper/',
-  plugins: [react(), logoStrokesWatch(), stampBootVersion(), {
+  define: {
+    __N1PAPER_APP_VERSION__: JSON.stringify(versions.appVersion),
+    __N1PAPER_SDK_VERSION__: JSON.stringify(versions.sdkVersion),
+  },
+  plugins: [react(), logoStrokesWatch(), stampBootVersion(versions), {
     name: 'markdown-charset',
     configureServer: configureMarkdownCharset,
     configurePreviewServer: configureMarkdownCharset,
@@ -86,4 +92,5 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'require-corp',
     },
   },
+};
 });

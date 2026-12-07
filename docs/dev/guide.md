@@ -128,16 +128,22 @@ CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试和子�
 
 ## 版本号
 
-App 与 SDK 各有一个版本号，不要求相同：SDK 的是 `packages/sdk/package.json`，App 的是 `packages/app/package.json`。站点右下角与启动失败页同时给出两者（`-1paper app@0.50.0 sdk@0.50.1`），诊断日志里也是两条。SDK 的版本还会被构建进 JavaScript 与 WASM，两者不一致时 SDK 拒绝启动；App 与 SDK 之间没有这条约束。
+App 与 SDK 各有一个版本号，不要求相同：SDK 的是 `packages/sdk/package.json`，App 的是 `packages/app/package.json`。根目录的 `package.json` 不带 version——它没有代码读取，留着只会让人以为它有意义。
 
-升级时只动要发的那一处：
+两个号都按包元数据读，在构建期注入产物：App 的读自己的 manifest，SDK 的通过包解析读 `n1paper/package.json`（SDK 在 `exports` 里暴露了这一条，就是给工具读版本用的）。右下角、启动失败页、诊断日志读的是同一份注入值，所以一个号不会有两个来源。
+
+升级只动要发的那一处：
 
 ```bash
 npm version <x> --workspace=n1paper        # 发 npm 包
 npm version <x> --workspace=n1paper-app    # 只改 App
 ```
 
-根目录 `package.json` 的 version 没有代码读取，跟着 App 走即可。决定与原因见 [`docs/adr/version-numbering.md`](../adr/version-numbering.md)。App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理），不能换成版本号或版本范围：范围一旦与 workspace 版本不符，npm 会从 registry 装回已发布的旧包，构建就对着旧 SDK 跑，而且不报错。`verify-dist` 会拦这一条。
+`npm version` 在 workspace 模式下只改 `package.json` 与 lock，**不提交、不打 tag**，随后手动提交并打 `n1paper@<x>` / `n1paper-app@<x>` 形式的 tag——两个号独立之后，`v<版本>` 表达不了是哪个包发了什么。
+
+App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理），不能换成版本号或版本范围：范围一旦与 workspace 版本不符，npm 会从 registry 装回已发布的旧包，构建就对着旧 SDK 跑，而且不报错。`verify-dist` 会拦这一条。SDK 侧另有 `verify-dist` 断言 `dist` 里报告的版本等于 manifest，防止旧的 `dist` 顶着新版本号发布。
+
+决定与原因见 [`docs/adr/version-numbering.md`](../adr/version-numbering.md)。
 
 ---
 

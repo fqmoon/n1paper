@@ -59,6 +59,16 @@ if (wasmUrlFallback.test(javascript)) {
   throw new Error('SDK JavaScript contains the Emscripten import.meta.url WASM fallback');
 }
 
+// The bundle bakes the manifest version at build time, so ask the artifact what
+// it reports instead of assuming it matches: a dist left over from an older
+// manifest would otherwise ship under a new npm version, and the only surface
+// that could notice is a page whose bundle never ran.
+const { N1Paper } = await import(new URL('../dist/n1paper.js', import.meta.url));
+const manifestVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
+if (N1Paper.version !== manifestVersion) {
+  throw new Error(`Packaged SDK reports version ${N1Paper.version} but package.json declares ${manifestVersion}`);
+}
+
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const builtWasm = await readFile(new URL(`../wasm/build/${mode}/n1paper-core.wasm`, import.meta.url));
 const packagedWasm = await readFile(new URL('n1paper-core.wasm', dist));

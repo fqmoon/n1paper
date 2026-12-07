@@ -1,6 +1,5 @@
 {
     "name": "n1paper-workspace",
-    "version": "0.50.0",
     "description": "Workspace for the n1paper SDK and app",
     "private": true,
     "type": "module",
@@ -12,7 +11,9 @@
     },
     "author": "fqmoon",
     "license": "MIT",
-    "workspaces": ["packages/*"],
+    "workspaces": [
+        "packages/*"
+    ],
     "devDependencies": {
         "vitest": "^5.0.2"
     }

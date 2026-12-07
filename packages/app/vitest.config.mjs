@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { createRequire } from 'node:module';
+
 import { defineConfig } from 'vitest/config';
 import { browserProvider } from '../../vitest-browser-provider.mjs';
 
+// The App reads its version pair from build-time constants; the browser test run
+// replaces them the same way the build does, so the components under test see
+// the values they ship with rather than an undefined identifier.
+const require = createRequire(import.meta.url);
+const appVersion = require('n1paper-app/package.json').version;
+const sdkVersion = require('n1paper/package.json').version;
+
 export default defineConfig({
+  define: {
+    __N1PAPER_APP_VERSION__: JSON.stringify(appVersion),
+    __N1PAPER_SDK_VERSION__: JSON.stringify(sdkVersion),
+  },
   resolve: {
     alias: {
       '@': new URL('./src', import.meta.url).pathname,
