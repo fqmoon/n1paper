@@ -3,11 +3,43 @@
 
 /* Layout and settings-specific visuals only; the dialog shell, title row and help chip come from UI Foundation. */
 
+/* Shell shape shared with the template library and the release notes panel: a
+   fixed padded title row and a body that owns the padding and the scroll, so
+   the scrollbar rides on the dialog's inner edge instead of floating inside it. */
 .popup {
-  display: grid;
+  display: flex;
   width: min(calc(100vw - 2rem), 28rem);
+  /* Dynamic viewport units follow the visible area while mobile browser UI is
+     showing, the same basis the App shell uses (100dvh). Static vh is the
+     larger viewport, so the panel would be taller than what the user can see
+     and both ends would sit behind the browser toolbars. */
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Same title-row padding as the template library. */
+.header {
+  flex: none;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.body {
+  display: grid;
+  flex: 1 1 auto;
   gap: 1.25rem;
-  padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem;
+}
+
+/* The body is flush with the dialog's inner edge, so the ring is drawn inside it;
+   an outward offset would be cut off by the shell's overflow. */
+.body:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-small);
 }
 
 .section { display: grid; gap: 0.8rem; }

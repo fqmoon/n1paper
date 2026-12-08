@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/button/Button';
-import { DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
+import { DialogBody, DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
 import { Status } from '@/components/feedback/Feedback';
 import { HelpPopover } from '@/components/help/HelpPopover';
 import { Slider } from '@/components/slider/Slider';
@@ -84,123 +84,127 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
         className={styles.popup}
         aria-label="设置"
       >
-        <DialogHeader>
+        <DialogHeader className={styles.header}>
           <DialogTitle>设置</DialogTitle>
           <DialogClose aria-label="关闭设置">
             <X size={18} aria-hidden="true" />
           </DialogClose>
         </DialogHeader>
-        <section className={styles.section} aria-labelledby="settings-rendering-heading">
-          <h2 id="settings-rendering-heading" className={styles.sectionTitle}>渲染</h2>
-          <Slider
-            id="render-resolution"
-            label="渲染分辨率"
-            value={resolutionIndex}
-            min={0}
-            max={resolutionOptions.length - 1}
-            step={1}
-            onValueChange={(index) => onRenderResolutionChange(resolutionOptions[index].value)}
-            formatValue={formatResolution}
-            formatTick={(index) => resolutionOptions[index].value === 'auto' ? '自动' : resolutionOptions[index].value}
-            help={
-              <HelpPopover container={dialogRef} label="渲染分辨率说明">
-                越高画面越细腻，也越占性能。自动会按当前设备的屏幕选一个足够清晰、又不至于太吃性能的档位；掉帧或发烫时往下调。
-              </HelpPopover>
-            }
-          />
-          <Slider
-            id="animation-frame-rate"
-            label="动画帧率"
-            value={frameRateOptions.findIndex((option) => option.value === value)}
-            min={0}
-            max={frameRateOptions.length - 1}
-            step={1}
-            onValueChange={(index) => onValueChange(frameRateOptions[index].value)}
-            formatValue={(index) => frameRateOptions[index].label}
-            formatTick={(index) => {
-              const option = frameRateOptions[index];
-              return option.value === 'off' || option.value === 'display' ? option.label : option.value;
-            }}
-          />
-        </section>
-        <section className={styles.section} aria-labelledby="settings-input-heading">
-          <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
-          <div className={styles.toggleRow}>
-            <div className={styles.toggleLabel}>
-              <label className={styles.label} htmlFor="finger-drawing-enabled">手指书写</label>
-              <HelpPopover container={dialogRef} label="手指书写说明">
-                关闭后，单指触摸画布不再书写，而是平移画布；双指平移与缩放、手写笔和鼠标的操作都不受影响。默认开启。
-              </HelpPopover>
-            </div>
-            <Switch
-              id="finger-drawing-enabled"
-              checked={fingerDrawingEnabled}
-              onChange={(event) => onFingerDrawingEnabledChange(event.currentTarget.checked)}
+        {/* The title row and the scroll region are separate rows of the shell: the body
+            owns the scroll, so the close affordance never scrolls away. */}
+        <DialogBody className={styles.body} role="region" aria-label="设置内容" tabIndex={0}>
+          <section className={styles.section} aria-labelledby="settings-rendering-heading">
+            <h2 id="settings-rendering-heading" className={styles.sectionTitle}>渲染</h2>
+            <Slider
+              id="render-resolution"
+              label="渲染分辨率"
+              value={resolutionIndex}
+              min={0}
+              max={resolutionOptions.length - 1}
+              step={1}
+              onValueChange={(index) => onRenderResolutionChange(resolutionOptions[index].value)}
+              formatValue={formatResolution}
+              formatTick={(index) => resolutionOptions[index].value === 'auto' ? '自动' : resolutionOptions[index].value}
+              help={
+                <HelpPopover container={dialogRef} label="渲染分辨率说明">
+                  越高画面越细腻，也越占性能。自动会按当前设备的屏幕选一个足够清晰、又不至于太吃性能的档位；掉帧或发烫时往下调。
+                </HelpPopover>
+              }
             />
-          </div>
-          <div className={styles.toggleRow}>
-            <div className={styles.toggleLabel}>
-              <label className={styles.label} htmlFor="hold-to-erase-enabled">停顿变橡皮擦</label>
-              <HelpPopover container={dialogRef} label="停顿变橡皮擦说明">
-                画笔落笔后按住不动约 0.5 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
-              </HelpPopover>
-            </div>
-            <Switch
-              id="hold-to-erase-enabled"
-              checked={holdToEraseEnabled}
-              onChange={(event) => onHoldToEraseEnabledChange(event.currentTarget.checked)}
+            <Slider
+              id="animation-frame-rate"
+              label="动画帧率"
+              value={frameRateOptions.findIndex((option) => option.value === value)}
+              min={0}
+              max={frameRateOptions.length - 1}
+              step={1}
+              onValueChange={(index) => onValueChange(frameRateOptions[index].value)}
+              formatValue={(index) => frameRateOptions[index].label}
+              formatTick={(index) => {
+                const option = frameRateOptions[index];
+                return option.value === 'off' || option.value === 'display' ? option.label : option.value;
+              }}
             />
-          </div>
-          <Slider
-            id="speed-smoothing-strength"
-            label="粗细平滑强度"
-            value={speedSmoothingStrength}
-            min={0}
-            max={MAX_SPEED_SMOOTHING_STRENGTH}
-            step={SPEED_SMOOTHING_STEP}
-            onValueChange={onSpeedSmoothingStrengthChange}
-            formatValue={formatSmoothingStrength}
-            ariaValueText={speedSmoothingStrength === 0 ? '关闭粗细平滑' : String(speedSmoothingStrength)}
-            help={
-              <HelpPopover container={dialogRef} label="粗细平滑强度说明">
-                强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 {DEFAULT_SPEED_SMOOTHING_STRENGTH}。下一笔生效，不平滑笔迹位置。
-              </HelpPopover>
-            }
-          />
-          <Slider
-            id="position-smoothing-strength"
-            label="位置平滑强度"
-            value={positionSmoothingStrength}
-            min={0}
-            max={MAX_POSITION_SMOOTHING_STRENGTH}
-            step={POSITION_SMOOTHING_STEP}
-            onValueChange={onPositionSmoothingStrengthChange}
-            formatValue={formatSmoothingStrength}
-            ariaValueText={positionSmoothingStrength === 0 ? '关闭位置平滑' : String(positionSmoothingStrength)}
-            help={
-              <HelpPopover container={dialogRef} label="位置平滑强度说明">
-                强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 {DEFAULT_POSITION_SMOOTHING_STRENGTH}。下一笔生效，不影响粗细平滑。
-              </HelpPopover>
-            }
-          />
-        </section>
-        <section className={styles.section} aria-labelledby="settings-diagnostics-heading">
-          <h2 id="settings-diagnostics-heading" className={styles.sectionTitle}>诊断</h2>
-          <div className={styles.toggleRow}>
-            <div className={styles.toggleLabel}>
-              <span className={styles.label} id="diagnostics-log-label">诊断日志</span>
-              <HelpPopover container={dialogRef} label="诊断日志说明">
-                导出最近的控制台输出、未捕获的错误和指针输入采样，以及浏览器、画布与版本信息，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。
-              </HelpPopover>
+          </section>
+          <section className={styles.section} aria-labelledby="settings-input-heading">
+            <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
+            <div className={styles.toggleRow}>
+              <div className={styles.toggleLabel}>
+                <label className={styles.label} htmlFor="finger-drawing-enabled">手指书写</label>
+                <HelpPopover container={dialogRef} label="手指书写说明">
+                  关闭后，单指触摸画布不再书写，而是平移画布；双指平移与缩放、手写笔和鼠标的操作都不受影响。默认开启。
+                </HelpPopover>
+              </div>
+              <Switch
+                id="finger-drawing-enabled"
+                checked={fingerDrawingEnabled}
+                onChange={(event) => onFingerDrawingEnabledChange(event.currentTarget.checked)}
+              />
             </div>
-            <Button type="button" aria-describedby="diagnostics-log-label"
-              onClick={() => { onExportDiagnostics(); setExported(true); }}
-            >
-              导出
-            </Button>
-          </div>
-          <Status appearance="inline" tone="success" visible={exported}>诊断日志已下载</Status>
-        </section>
+            <div className={styles.toggleRow}>
+              <div className={styles.toggleLabel}>
+                <label className={styles.label} htmlFor="hold-to-erase-enabled">停顿变橡皮擦</label>
+                <HelpPopover container={dialogRef} label="停顿变橡皮擦说明">
+                  画笔落笔后按住不动约 0.5 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
+                </HelpPopover>
+              </div>
+              <Switch
+                id="hold-to-erase-enabled"
+                checked={holdToEraseEnabled}
+                onChange={(event) => onHoldToEraseEnabledChange(event.currentTarget.checked)}
+              />
+            </div>
+            <Slider
+              id="speed-smoothing-strength"
+              label="粗细平滑强度"
+              value={speedSmoothingStrength}
+              min={0}
+              max={MAX_SPEED_SMOOTHING_STRENGTH}
+              step={SPEED_SMOOTHING_STEP}
+              onValueChange={onSpeedSmoothingStrengthChange}
+              formatValue={formatSmoothingStrength}
+              ariaValueText={speedSmoothingStrength === 0 ? '关闭粗细平滑' : String(speedSmoothingStrength)}
+              help={
+                <HelpPopover container={dialogRef} label="粗细平滑强度说明">
+                  强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 {DEFAULT_SPEED_SMOOTHING_STRENGTH}。下一笔生效，不平滑笔迹位置。
+                </HelpPopover>
+              }
+            />
+            <Slider
+              id="position-smoothing-strength"
+              label="位置平滑强度"
+              value={positionSmoothingStrength}
+              min={0}
+              max={MAX_POSITION_SMOOTHING_STRENGTH}
+              step={POSITION_SMOOTHING_STEP}
+              onValueChange={onPositionSmoothingStrengthChange}
+              formatValue={formatSmoothingStrength}
+              ariaValueText={positionSmoothingStrength === 0 ? '关闭位置平滑' : String(positionSmoothingStrength)}
+              help={
+                <HelpPopover container={dialogRef} label="位置平滑强度说明">
+                  强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 {DEFAULT_POSITION_SMOOTHING_STRENGTH}。下一笔生效，不影响粗细平滑。
+                </HelpPopover>
+              }
+            />
+          </section>
+          <section className={styles.section} aria-labelledby="settings-diagnostics-heading">
+            <h2 id="settings-diagnostics-heading" className={styles.sectionTitle}>诊断</h2>
+            <div className={styles.toggleRow}>
+              <div className={styles.toggleLabel}>
+                <span className={styles.label} id="diagnostics-log-label">诊断日志</span>
+                <HelpPopover container={dialogRef} label="诊断日志说明">
+                  导出最近的控制台输出、未捕获的错误和指针输入采样，以及浏览器、画布与版本信息，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。
+                </HelpPopover>
+              </div>
+              <Button type="button" aria-describedby="diagnostics-log-label"
+                onClick={() => { onExportDiagnostics(); setExported(true); }}
+              >
+                导出
+              </Button>
+            </div>
+            <Status appearance="inline" tone="success" visible={exported}>诊断日志已下载</Status>
+          </section>
+        </DialogBody>
       </DialogContent>
     </DialogRoot>
   );

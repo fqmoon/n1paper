@@ -98,6 +98,12 @@
   font-weight: 400;
 }
 
+/* An inline status is embedded in someone else's layout, so an empty one must not
+   hold a row open. The node stays mounted and consumers keep owning the text and
+   the class toggles; the fading state stays laid out, otherwise the fade would be
+   cut short. */
+.ui-status--inline:not(.ui-status--visible):not(.ui-status--fading) { display: none; }
+
 .ui-status--visible { opacity: 1; visibility: visible; }
 
 .ui-status--fading {

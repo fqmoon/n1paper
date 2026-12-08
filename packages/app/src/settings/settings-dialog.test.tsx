@@ -3,7 +3,7 @@
 
 import '../style.css';
 import { act } from 'react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 
@@ -55,6 +55,19 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(bounds.top).toBeGreaterThanOrEqual(0);
     expect(bounds.bottom).toBeLessThanOrEqual(800);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+
+    // 800px holds the whole panel, so the scroll region exists but has nothing to scroll,
+    // and the dialog itself must never be the thing that scrolls.
+    const header = dialog.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
+    const body = dialog.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
+    expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight + 1);
+    expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight + 1);
+
+    // Title row on the dialog's top inner edge, body spanning its inner width so the
+    // scrollbar rides on the edge instead of floating inside the padding.
+    expect(Math.abs(header.getBoundingClientRect().top - (bounds.top + 1))).toBeLessThanOrEqual(1);
+    expect(Math.abs(body.getBoundingClientRect().right - (bounds.right - 1))).toBeLessThanOrEqual(1);
+    expect(body.getAttribute('tabindex')).toBe('0');
     const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
     // The close button, six help chips, four slider controls and the diagnostics export button.
     expect(controls).toHaveLength(12);
@@ -88,6 +101,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(dialog.textContent).not.toContain('ms');
     expect(dialog.textContent).not.toContain('估计窗口');
     for (const control of controls) {
+      // Controls below the fold exist only after the body scrolls to them.
+      control.scrollIntoView({ block: 'nearest' });
       const rect = control.getBoundingClientRect();
       expect(rect.width).toBeGreaterThan(0);
       expect(rect.height).toBeGreaterThan(0);
@@ -402,14 +417,131 @@ test('exports the diagnostics archive from the dialog and confirms it', async ()
     const status = dialog.querySelector<HTMLElement>('.ui-status')!;
     expect(status.classList.contains('ui-status--visible')).toBe(false);
 
+    // The live region stays mounted while empty, but an inline appearance must not
+    // hold a row open: an empty slot here would leave a gap under the diagnostics row.
+    expect(status.getBoundingClientRect().height).toBe(0);
+    expect(status.getAttribute('aria-live')).toBe('polite');
+
     await tap(button!);
     expect(onExportDiagnostics).toHaveBeenCalledTimes(1);
     expect(status.textContent).toBe('诊断日志已下载');
     expect(status.classList.contains('ui-status--visible')).toBe(true);
+    expect(status.getBoundingClientRect().height).toBeGreaterThan(0);
 
     await vi.waitFor(() => expect(status.classList.contains('ui-status--visible')).toBe(false), { timeout: 4000 });
   } finally {
     act(() => root.unmount());
     container.remove();
+  }
+});
+
+test('矮视口下只有正文滚动，标题行与关闭入口留在原处', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+
+  try {
+    await page.viewport(360, 480);
+    await document.fonts.ready;
+    act(() => root.render(<OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>));
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const header = dialog.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
+    const body = dialog.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
+    const close = dialog.querySelector<HTMLElement>('[data-slot="dialog-close"]')!;
+
+    // Base UI focuses the popup's first focusable control; the body's new tab stop
+    // must not steal it.
+    await vi.waitFor(() => expect(document.activeElement).toBe(close));
+
+    // The shell fits the visible area instead of letting both ends be clipped by it.
+    const bounds = dialog.getBoundingClientRect();
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(360);
+    expect(bounds.top).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(480);
+
+    // The scroll belongs to the body, so the dialog's own box never scrolls.
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight + 1);
+
+    const headerTop = header.getBoundingClientRect().top;
+    const closeTop = close.getBoundingClientRect().top;
+    body.scrollTop = body.scrollHeight;
+    expect(body.scrollTop).toBeGreaterThan(0);
+    expect(header.getBoundingClientRect().top).toBe(headerTop);
+    expect(close.getBoundingClientRect().top).toBe(closeTop);
+
+    // The last section is reachable: scrolling to the end brings the export into view.
+    const exportButton = [...body.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent?.trim() === '导出')!;
+    const bodyRect = body.getBoundingClientRect();
+    const exportRect = exportButton.getBoundingClientRect();
+    expect(exportRect.top).toBeGreaterThanOrEqual(bodyRect.top - 1);
+    expect(exportRect.bottom).toBeLessThanOrEqual(bodyRect.bottom + 1);
+    expect(exportButton.contains(document.elementFromPoint(
+      exportRect.left + exportRect.width / 2, exportRect.top + exportRect.height / 2,
+    ))).toBe(true);
+
+    // Keyboard: the region joins the tab order, so a long panel is readable without a pointer.
+    act(() => close.focus());
+    await userEvent.tab();
+    expect(document.activeElement).toBe(body);
+    expect(getComputedStyle(body).outlineStyle).not.toBe('none');
+    // Keyboard scrolling itself is not asserted: in this headless session even a plain
+    // scrollable div ignores the arrow keys, so a failing key press would report the
+    // harness rather than the dialog. Focusability and the focus ring are what this
+    // harness can hold.
+
+    // Help pops stay inside the dialog now that the shell clips its overflow. Measure
+    // only after the positioner settles: Base UI reports the popup before placing it,
+    // and an unplaced popup sits at the dialog's own corner, so measuring early would
+    // pass without testing anything. Both the topmost and the lowest chip are covered.
+    const popupFor = (label: string) => dialog.querySelector<HTMLElement>(`[role="dialog"][aria-label="${label}说明"]`);
+    const settle = async (measure: () => DOMRect) => {
+      let previous = measure();
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const next = measure();
+        if (Math.abs(next.top - previous.top) < 0.5 && Math.abs(next.left - previous.left) < 0.5) return next;
+        previous = next;
+      }
+      throw new Error('帮助气泡没有稳定下来');
+    };
+    for (const label of ['渲染分辨率', '诊断日志']) {
+      const chip = body.querySelector<HTMLButtonElement>(`button[aria-label="${label}说明"]`)!;
+      chip.scrollIntoView({ block: 'nearest' });
+      act(() => chip.click());
+      await vi.waitFor(() => expect(popupFor(label)).not.toBeNull());
+      const popupRect = await settle(() => popupFor(label)!.getBoundingClientRect());
+      const dialogRect = dialog.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      // Anchored to its own chip rather than left sitting at the dialog's corner.
+      const distance = popupRect.bottom <= chipRect.top
+        ? chipRect.top - popupRect.bottom
+        : popupRect.top - chipRect.bottom;
+      expect(distance).toBeLessThan(20);
+      expect(popupRect.left).toBeGreaterThanOrEqual(dialogRect.left - 1);
+      expect(popupRect.right).toBeLessThanOrEqual(dialogRect.right + 1);
+      expect(popupRect.top).toBeGreaterThanOrEqual(dialogRect.top - 1);
+      expect(popupRect.bottom).toBeLessThanOrEqual(dialogRect.bottom + 1);
+      act(() => chip.click());
+      await vi.waitFor(() => expect(popupFor(label)).toBeNull());
+    }
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    await page.viewport(originalViewport.width, originalViewport.height);
   }
 });
