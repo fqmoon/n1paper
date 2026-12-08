@@ -51,15 +51,9 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和HUD参�
             const pointerRing = paper.layers.items[2].getBrushMaterial();
             expect(pointerRing.getShaderCompilationDiagnostics()).toEqual([]);
             expect(pointerRing.isUsingFallbackPipeline()).toBe(false);
-            expect(pointerRing.getParameterValues()).toEqual({
-                n1_param_draw_color: '#1AC7FFB3',
-                n1_param_erase_color: '#FF4D4DB3',
-                n1_param_hover: true,
-                n1_param_hover_radius: 20,
-                n1_param_window: true,
-                n1_param_window_size: 150,
-                n1_param_window_gap: 8,
-            });
+            // No parameter-object copy here: the authoritative HUD list (names,
+            // types, defaults, count) lives in paper-hud.test.ts, and a second
+            // copy only drifts when the shader gains a parameter.
         };
         expectFreshLayers();
         paper.resize(1000, 20);
@@ -116,6 +110,9 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和HUD参�
         pointerRing.setParameter('n1_param_hover', false);
         pointerRing.setParameter('n1_param_hover_radius', 40);
         pointerRing.setParameter('n1_param_erase_color', '#FF800080');
+        // Captured instead of restated: import must restore exactly what was
+        // saved, whatever the HUD declares today.
+        const savedPointerRingValues = pointerRing.getParameterValues();
         const saved = paper.exportPaperFile();
         await paper.newPaper(newPaperOptions());
         expectFreshLayers();
@@ -126,15 +123,7 @@ test('真实 Paper 新建三层并选中笔刷层，导入保留网格和HUD参�
         expect(paper.layers.active).toBe(paper.layers.items[1]);
         expect(paper.layers.items[2].getBrushMaterial().getShaderSource()).toBe(PAPER_HUD_SHADER_SOURCE);
         expect(paper.layers.items[2].getBrushMaterial().getParameterValues())
-            .toEqual({
-                n1_param_draw_color: '#1AC7FFB3',
-                n1_param_erase_color: '#FF800080',
-                n1_param_hover: false,
-                n1_param_hover_radius: 40,
-                n1_param_window: true,
-                n1_param_window_size: 150,
-                n1_param_window_gap: 8,
-            });
+            .toEqual(savedPointerRingValues);
         const restoredMaterial = paper.layers.items[0].getBrushMaterial();
         expect(restoredMaterial.getParameterValues())
             .toEqual({ n1_param_color: '#FF0000FF', n1_param_subdivisions: 5, n1_param_continuous: true });
