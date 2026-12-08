@@ -732,3 +732,90 @@ test('repeated resizes across the Dock boundary settle without oscillation', asy
     await page.viewport(originalViewport.width, originalViewport.height);
   }
 });
+
+test('an inline runtime error suppresses the announcement but not the menu entry', async () => {
+  // The host stays mounted during an inline error so the standing entry keeps
+  // working; only the launch announcement is withheld.
+  (mocks.runtime.current as { error: string }).error = '渲染失败';
+  await renderReadyApp();
+  await openPaperSidebar();
+  const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
+  await act(async () => { await Promise.resolve(); });
+  expect(notes()).toBeNull();
+
+  await clickButton(document.querySelector('[aria-label="打开应用菜单"]'));
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
+  const entry = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === '版本说明');
+  await clickAsUser(entry);
+  await vi.waitFor(() => expect(notes()).not.toBeNull());
+});
+
+test('the Sidebar menu opens settings and release notes and gives focus back', async () => {
+  await renderReadyApp();
+  await openPaperSidebar();
+  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
+  const menuItem = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === label);
+
+  await clickButton(trigger());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
+  expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent))
+    .toEqual(['设置', '版本说明']);
+
+  const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
+  // Nothing has shown the panel yet, so its appearance can only come from the
+  // menu press — otherwise an auto announcement would satisfy this test too.
+  expect(notes()).toBeNull();
+  // Recording is only observable if the stored version differs beforehand.
+  window.localStorage.setItem(RELEASE_NOTES_VERSION_STORAGE_KEY, '0.50.0');
+  await clickAsUser(menuItem('版本说明'));
+  await vi.waitFor(() => expect(notes()).not.toBeNull());
+  // The menu must not survive the item press as a portalled leftover; the exit
+  // transition ends on its own, so removal is asynchronous.
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+  expect(window.localStorage.getItem(RELEASE_NOTES_VERSION_STORAGE_KEY)).toBe(APP_VERSION);
+
+  await clickAsUser(notes()!.querySelector('[aria-label="关闭版本说明"]'));
+  await vi.waitFor(() => expect(notes()).toBeNull());
+  await expect.poll(() => document.activeElement).toBe(trigger());
+
+  // Settings keeps its own direct entry and owns focus while it is open.
+  await clickButton(trigger());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
+  await clickAsUser(menuItem('设置'));
+  const settings = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]');
+  await vi.waitFor(() => expect(settings()).not.toBeNull());
+  await expect.poll(() => settings()!.contains(document.activeElement)).toBe(true);
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+});
+
+test('the footer menu stays responsive while the release notes panel is opened and closed quickly', async () => {
+  await renderReadyApp();
+  await openPaperSidebar();
+  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
+  const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
+  const menuOpen = () => document.querySelector('[role="menu"][data-open]') !== null;
+  const entry = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === '版本说明')!;
+
+  for (const round of [1, 2, 3]) {
+    await clickAsUser(trigger());
+    await vi.waitFor(() => expect(menuOpen(), `menu did not open in round ${round}`).toBe(true));
+    await clickAsUser(entry());
+    // The panel must not wait for the menu's exit transition: that deferral is
+    // what made the item look dead when presses came quickly.
+    expect(notes()).not.toBeNull();
+    await clickAsUser(notes()!.querySelector('[aria-label="关闭版本说明"]'));
+    // No waiting for the panel to finish exiting: the reported failure was the
+    // menu ignoring presses that arrive right after closing the panel.
+    const started = performance.now();
+    await clickAsUser(trigger());
+    await vi.waitFor(() => expect(menuOpen(), `menu ignored a press in round ${round}`).toBe(true));
+    console.log(`round ${round}: menu reopened after ${Math.round(performance.now() - started)}ms`);
+    await clickAsUser(entry());
+    expect(notes()).not.toBeNull();
+    await clickAsUser(notes()!.querySelector('[aria-label="关闭版本说明"]'));
+    await vi.waitFor(() => expect(notes()).toBeNull());
+  }
+});

@@ -19,7 +19,7 @@
 
 [版本说明](../../packages/app/CHANGELOG.md)是应用变更文案的唯一来源，App 内的 [release-notes](../../packages/app/src/release-notes/) 直接读它：`?raw` 把文件打进 bundle，[changelog.ts](../../packages/app/src/release-notes/changelog.ts) 按 `##` / `###` / `- ` 三种行切出最新一版，不引入 markdown 渲染器。门禁因此加了一条 App 专属规则：条目里不得出现行内 Markdown，否则面板会把符号原样显示出来。
 
-现在的入口只有一个：版本号与 `n1paper.app.release-notes-version` 不同（或没存过）时，运行时就绪后自动弹出一次。面板固定只显示最新一版，历史由底栏外链交给 GitHub。常驻入口尚未落地，位置仍在选（设置内、侧栏标题或画布左上角的浮动菜单位），接入时复用同一个面板与同一个写入点。
+现在的入口有两个：版本号与 `n1paper.app.release-notes-version` 不同（或没存过）时，运行时就绪后自动弹出一次；侧栏底部那个菜单里也有一项「版本说明」，随时可以打开。两条路走同一个面板、同一个 open 状态与同一个写入点，不存在“自动弹过”与“手动看过”两种标记。菜单项要等菜单关闭后动作才开始，这样弹窗记录的开场焦点是 footer 那个按钮，关闭后焦点也回到它。面板固定只显示最新一版，历史由底栏外链交给 GitHub。
 
 状态只有一个键：上次面板显示时的版本，写入点是面板打开的那一刻。它同时决定「弹不弹」和元信息里那句「之前用的是 X」，两者由 [previous-version.ts](../../packages/app/src/release-notes/previous-version.ts) 一次读取给出，不新增「已弹过」这类并行标记。
 

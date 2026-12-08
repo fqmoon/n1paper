@@ -30,7 +30,8 @@ export interface WorkspaceAreaProps {
   canvas: HTMLCanvasElement;
   currentPaper: CurrentPaperSession;
   onPaperLoadFailed?(): void;
-  onOpenSettings(): void;
+  onOpenReleaseNotes(origin?: HTMLElement | null): void;
+  onOpenSettings(origin?: HTMLElement | null): void;
   documentTarget?: Document;
   onPaperLoaded?(result?: PaperImportResult): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
@@ -45,6 +46,7 @@ function WorkspaceAreaImpl({
   canvas,
   currentPaper,
   onPaperLoadFailed,
+  onOpenReleaseNotes,
   onOpenSettings,
   documentTarget,
   onPaperLoaded,
@@ -69,6 +71,7 @@ function WorkspaceAreaImpl({
     <Sidebar
       canvas={canvas}
       documentTarget={documentTarget}
+      onOpenReleaseNotes={onOpenReleaseNotes}
       onOpenSettings={onOpenSettings}
       triggerRoot={triggerRoot}
     >

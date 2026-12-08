@@ -3,10 +3,11 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import { Button } from '@/components/button/Button';
 
+import { AppMenu } from './app-menu';
 import { useWorkspaceSidebar } from './workspace-layout';
 export { SIDEBAR_STATE_STORAGE_KEY } from './workspace-layout';
 
@@ -16,7 +17,8 @@ export interface SidebarProps {
   children?: ReactNode;
   canvas: HTMLCanvasElement;
   documentTarget?: Document;
-  onOpenSettings(): void;
+  onOpenReleaseNotes(origin?: HTMLElement | null): void;
+  onOpenSettings(origin?: HTMLElement | null): void;
   triggerRoot: HTMLElement;
 }
 
@@ -24,11 +26,15 @@ export function Sidebar({
   children,
   canvas,
   documentTarget = document,
+  onOpenReleaseNotes,
   onOpenSettings,
   triggerRoot,
 }: SidebarProps) {
   const { mode, setOpen } = useWorkspaceSidebar('paper');
   const [focusTarget, setFocusTarget] = useState<FocusTarget>(null);
+  // The footer menu is portalled out of the aside, so it would outlive a closing
+  // Sidebar as an ownerless popup. Keep its state where the close paths are.
+  const [menuOpen, setMenuOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
@@ -41,23 +47,39 @@ export function Sidebar({
   };
 
   const close = () => {
+    setMenuOpen(false);
     if (!isOpen) return;
     setOpen(false);
     setFocusTarget('toggle');
   };
 
+  // Layout can hide the Sidebar without going through `close` (two open
+  // sidebars, then the window narrows and Paper yields its place). The menu would
+  // otherwise survive as a popup whose trigger just became inert.
+  useEffect(() => {
+    if (!isOpen) setMenuOpen(false);
+  }, [isOpen]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // The menu handles Escape itself and returns focus to its trigger. This
+      // listener must not read the same press as a request to close the whole
+      // Sidebar, so it stands down while the menu is open — including on the
+      // render where the popup is still dismissing.
+      if (menuOpen) return;
       if (event.key !== 'Escape' || event.defaultPrevented || mode !== 'overlay') return;
       event.preventDefault();
       close();
     };
     documentTarget.addEventListener('keydown', onKeyDown);
     return () => documentTarget.removeEventListener('keydown', onKeyDown);
-  }, [documentTarget, isOpen, mode]);
+  }, [documentTarget, isOpen, menuOpen, mode]);
 
   useEffect(() => {
     const onCanvasPointerDown = (event: PointerEvent) => {
+      // Only reachable because the menu is non-modal: a modal menu would put a
+      // full-viewport backdrop here and absorb this press.
+      setMenuOpen(false);
       if (mode !== 'overlay') return;
       close();
       // Canceling a mouse side-button pointerdown suppresses the mouseup that
@@ -103,16 +125,12 @@ export function Sidebar({
               <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.18-3.37-1.18-.46-1.15-1.11-1.46-1.11-1.46-.91-.61.07-.6.07-.6 1 .07 1.54 1.03 1.54 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.1-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02A9.6 9.6 0 0 1 12 6.8c.85 0 1.7.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.35 4.69-4.58 4.94.36.31.68.91.68 1.84v2.73c0 .27.18.58.69.48A10 10 0 0 0 12 2Z" fill="currentColor" />
             </svg>
           </a>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="sidebar-footer-settings"
-            type="button"
-            aria-label="打开设置"
-            onClick={onOpenSettings}
-          >
-            <Settings aria-hidden="true" />
-          </Button>
+          <AppMenu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            onOpenSettings={onOpenSettings}
+            onOpenReleaseNotes={onOpenReleaseNotes}
+          />
         </div>
       </aside>
       {createPortal(

@@ -4,7 +4,7 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 
-import { DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
+import { DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogRoot, DialogTitle, type DialogFinalFocus } from '@/components/dialog/Dialog';
 
 import type { Release } from './changelog';
 import { markVersionSeen } from './previous-version';
@@ -21,25 +21,28 @@ export interface ReleaseNotesPanelProps {
   release: Release | null;
   /** Named as "之前用的是 …"; null when there is nothing valid to name. */
   previousVersion: string | null;
+  /** Where focus goes on close; the launch announcement leaves it to the primitive. */
+  finalFocus?: DialogFinalFocus;
   onOpenChange(open: boolean): void;
 }
 
 /**
- * The one surface that shows what this build changed. It has a single entry for
- * now: the launch announcement. A standing entry, when it lands, reuses this
- * component — the panel must never grow a second content path.
+ * The one surface that shows what this build changed. It has two entries — the
+ * launch announcement and the standing one in the Sidebar footer menu — which
+ * share this path and the single "already seen" write below; the panel must
+ * never grow a second content path.
  *
  * Opening the panel is what records the shown version, and the write lives here
  * rather than in the host, so "已读" has exactly one place that can do it.
  */
-export function ReleaseNotesPanel({ open, release, previousVersion, onOpenChange }: ReleaseNotesPanelProps) {
+export function ReleaseNotesPanel({ finalFocus, open, release, previousVersion, onOpenChange }: ReleaseNotesPanelProps) {
   useEffect(() => {
     if (open) markVersionSeen();
   }, [open]);
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent centered className={styles.popup} aria-label={RELEASE_NOTES_TITLE}>
+      <DialogContent finalFocus={finalFocus} centered className={styles.popup} aria-label={RELEASE_NOTES_TITLE}>
         <DialogHeader className={styles.header}>
           <div className={styles.titleGroup}>
             <DialogTitle>{RELEASE_NOTES_TITLE}</DialogTitle>

@@ -18,7 +18,7 @@ import type { AppTemplateStore } from './templates/app-template-store';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
 import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadFingerDrawingEnabled, loadHoldToEraseEnabled, loadRenderResolutionSetting, loadSpeedSmoothingStrength, loadPositionSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveFingerDrawingEnabled, saveHoldToEraseEnabled, saveRenderResolutionSetting, saveSpeedSmoothingStrength, savePositionSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialogHost, type SettingsDialogController } from './settings/settings-dialog-host';
-import { ReleaseNotesHost } from './release-notes/release-notes-host';
+import { ReleaseNotesHost, type ReleaseNotesController } from './release-notes/release-notes-host';
 import { exportAppDiagnostics } from './diagnostics/app-diagnostics';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
@@ -58,10 +58,12 @@ export function App({
   const [triggerRoot, setTriggerRoot] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<PaperCanvasController | null>(null);
   const settingsRef = useRef<SettingsDialogController | null>(null);
+  const releaseNotesRef = useRef<ReleaseNotesController | null>(null);
   const [statusEvents] = useState(() => new EventTarget());
   const runtime = useAppRuntime({ canvas, layoutRoot, inputRef, shaderSession, animationFrameRateSetting, statusEvents });
   const { paper, workspaceSession, paperLoadState, deviceLost, deviceLostSaveState } = runtime;
-  const openSettings = useCallback(() => settingsRef.current?.open(), []);
+  const openSettings = useCallback((origin?: HTMLElement | null) => settingsRef.current?.open(origin), []);
+  const openReleaseNotes = useCallback((origin?: HTMLElement | null) => releaseNotesRef.current?.open(origin), []);
 
   const updateAnimationFrameRateSetting = useCallback((nextSetting: AnimationFrameRateSetting) => {
     setAnimationFrameRateSetting(nextSetting);
@@ -128,6 +130,7 @@ export function App({
       {!deviceLost && paper && editablePaper && canvas && layoutRoot && triggerRoot && workspaceSession && <WorkspaceArea
         triggerRoot={triggerRoot} canvas={canvas} paper={editablePaper}
         workspace={workspaceSession.workspace} autosave={workspaceSession.autosave} currentPaper={workspaceSession.currentPaper}
+        onOpenReleaseNotes={openReleaseNotes}
         onOpenSettings={openSettings}
         onPaperLoadFailed={runtime.onPaperLoadFailed} onPaperLoaded={runtime.onPaperLoaded}
         onWorkspaceOperation={runtime.runWorkspaceOperation} paperLoadState={paperLoadState}
@@ -161,7 +164,12 @@ export function App({
       devicePixelRatio={devicePixelRatio}
       onExportDiagnostics={exportAppDiagnostics}
     />}
-    {!deviceLost && !runtime.error && <ReleaseNotesHost ready={paperLoadState === 'ready'} />}
+    {!deviceLost && <ReleaseNotesHost
+      ref={releaseNotesRef}
+      // A launch announcement must not cover an error, but the standing entry
+      // stays reachable: the Sidebar is usable while that error is inline.
+      ready={paperLoadState === 'ready' && !runtime.error}
+    />}
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>
       <span className="workspace-loading-spinner" aria-hidden="true"></span><span>正在处理 Paper…</span>
     </div>

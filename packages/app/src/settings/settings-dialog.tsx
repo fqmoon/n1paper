@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/button/Button';
-import { DialogBody, DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle } from '@/components/dialog/Dialog';
+import { DialogBody, DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle, type DialogFinalFocus } from '@/components/dialog/Dialog';
 import { Status } from '@/components/feedback/Feedback';
 import { HelpPopover } from '@/components/help/HelpPopover';
 import { Slider } from '@/components/slider/Slider';
@@ -34,6 +34,12 @@ export interface SettingsDialogProps {
   devicePixelRatio: number;
   /** Reads the always-on diagnostics buffers into a downloaded archive. */
   onExportDiagnostics(): void;
+  /**
+   * Where focus goes when the dialog closes. Entries outside this dialog (the
+   * Sidebar menu) name their own trigger; without it the primitive falls back to
+   * whatever it last had focused.
+   */
+  finalFocus?: DialogFinalFocus;
   onOpenChange(open: boolean): void;
 }
 
@@ -52,7 +58,7 @@ function formatSmoothingStrength(value: number): string {
 /** How long the export confirmation stays visible, matching the App's status timing. */
 const STATUS_VISIBLE_MS = 2200;
 
-export function SettingsDialog({ open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onExportDiagnostics, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ finalFocus, open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, onExportDiagnostics, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [exported, setExported] = useState(false);
   useEffect(() => {
@@ -80,6 +86,7 @@ export function SettingsDialog({ open, value, onValueChange, renderResolution, o
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={dialogRef}
+        finalFocus={finalFocus}
         centered
         className={styles.popup}
         aria-label="设置"
