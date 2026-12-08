@@ -21,6 +21,24 @@
 
 后续可通过明确的优先级或外观接口表达覆盖关系，保持 Editor 的半透明表面及透明 backdrop，不因统一壳体改变其观察画布和关闭拦截语义。
 
+## 浮层高度上限与安全区尚未统一
+
+- 公共 [AlertDialog](../../packages/app/src/components/dialog/AlertDialog.module.css)没有高度上限。确认类文案目前都很短，触发不到；一旦出现长文案，极矮视口下会重演设置弹窗那次上下被截断。需要时把 `dvh` 上限加在确认弹窗自己的壳体上，并把关闭入口固定。
+- [版本说明面板](../../packages/app/src/release-notes/release-notes-panel.module.css)的正文焦点环用 `outline-offset: 2px`，而它的弹窗同样 `overflow: hidden`，环会被裁掉。设置弹窗用的是向内 2px，可作参照。
+- [index.html](../../packages/app/index.html) 的 viewport 仍未带 `viewport-fit=cover`，因此整套浮层不吃 `env(safe-area-inset-*)`。等 PWA 落地时与上面两处一并补安全区内边距，不要只给某一个弹窗加。
+
+## 隐藏态占位有两套实现
+
+[公共 Feedback 样式](../../packages/app/src/components/feedback/Feedback.css)已经保证 inline 外观的隐藏态不占位。[业务样式](../../packages/app/src/style.css)的 `.paper-operation-status` 仍用 `display: none` 加 `:is(.ui-status--visible, .ui-status--fading)` 自行实现同一件事，服务于 Canvas 上的操作状态槽（不带 inline 外观）。这正是公共规则里禁止的写法，但两者的形态与定位都不同：内嵌的一行文字和画布上右对齐的操作提示不能套同一条规则。
+
+若要收敛，需要先把「隐藏态不占位」拆成按外观生效的公共契约，再确认 Canvas 操作槽的 `align-self`、宽度限制与对齐方式仍能表达。现状不影响功能，不建议只为消除重复而直接改。
+
+## 模板库正文尚未接入键盘滚动
+
+[模板库正文](../../packages/app/src/template-library/template-library.module.css)的 `.libraryBody` 只设了 `overflow: auto`，容器没有 `tabIndex`，列表无法用方向键或翻页键滚动；设置弹窗与[版本说明面板](../../packages/app/src/release-notes/release-notes-panel.module.css)的正文都已可聚焦并带焦点环。
+
+公共规则把「正文可聚焦」列为滚动形态的要求，而模板库正好被当作参照之一，容易被读成三者等价。补上需要同时处理焦点环样式、Tab 顺序对卡片操作的影响，属独立改动。
+
 ## 公共组件接口边界
 
 - [Button](../../packages/app/src/components/button/Button.module.css)的 `action` 外观包含满宽、对齐等布局属性，与 `size="icon"` 组合会得到满宽图标按钮。需明确支持的组合及布局归属。
