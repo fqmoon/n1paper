@@ -3,9 +3,21 @@
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { N1Paper, type PaperImportResult, type ToolType } from 'n1paper';
 import './style.css';
+import { APP_VERSION } from './app-version';
+import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-version';
+
+// Mounting the real App would otherwise announce this build's notes in the
+// first test that reaches `ready`, covering pointer and focus assertions.
+beforeEach(() => {
+  try {
+    window.localStorage.setItem(RELEASE_NOTES_VERSION_STORAGE_KEY, APP_VERSION);
+  } catch {
+    // Storage may be unavailable; the App tolerates that.
+  }
+});
 
 const mocks = vi.hoisted(() => {
   const eventLog: string[] = [];

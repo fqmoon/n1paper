@@ -16,7 +16,10 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 const packages = [
-    { name: 'n1paper-app', dir: 'packages/app', groups: ['新增', '改进', '修复', '破坏性变化'] },
+    // The App panel prints these lines as plain text, so inline Markdown would
+    // reach the reader as raw punctuation. The SDK file is read on npm and
+    // GitHub, which both render it, so it keeps its Markdown.
+    { name: 'n1paper-app', dir: 'packages/app', groups: ['新增', '改进', '修复', '破坏性变化'], inlineTextOnly: true },
     { name: 'n1paper', dir: 'packages/sdk', groups: ['Added', 'Changed', 'Fixed', 'Breaking'] },
 ];
 
@@ -26,6 +29,7 @@ const GROUP_HEADING = /^###\s+(.*\S)$/;
 const LIST_ITEM = /^-\s+\S/;
 const LINK = /\]\(([^)\s]+)\)/;
 const UNRELEASED = /未发布|unreleased/i;
+const INLINE_MARKDOWN = /\*\*|~~|`|\[[^\]]*\]\([^)]*\)|\[[^\]]+\]\[[^\]]*\]|(?:^|\s)__|(?:^|\s)_[^_\s][^_]*_|\*[^*\s][^*]*\*/;
 
 const primaryFile = 'CHANGELOG.md';
 
@@ -89,7 +93,7 @@ function isRealDate(text) {
 }
 
 /** Splits the document into version sections, recording shape problems as it goes. */
-function parseDocument(text, problems) {
+function parseDocument(text, problems, inlineTextOnly = false) {
     const versions = [];
     let current = null;
     let group = null;
@@ -146,6 +150,9 @@ function parseDocument(text, problems) {
 
         if (LIST_ITEM.test(trimmed)) {
             group.items += 1;
+            if (inlineTextOnly && INLINE_MARKDOWN.test(trimmed.replace(/^-\s+/, ''))) {
+                problems.add(line, 'the App panel shows entries as plain text; drop the inline Markdown (write plain text, a bare URL is fine)');
+            }
             return;
         }
 
@@ -212,7 +219,7 @@ async function checkPackage(entry) {
         return { problems, version };
     }
 
-    const versions = parseDocument(text, problems);
+    const versions = parseDocument(text, problems, entry.inlineTextOnly === true);
     checkShape(versions, problems);
     checkGroups(versions, entry.groups, problems);
 

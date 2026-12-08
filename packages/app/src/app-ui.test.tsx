@@ -3,6 +3,8 @@
 
 import { page } from 'vitest/browser';
 import './style.css';
+import { APP_VERSION } from './app-version';
+import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-version';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -244,6 +246,9 @@ let root: Root | undefined;
 
 beforeEach(() => {
   try {
+    // Mounting the real App would otherwise announce this build's notes in the
+    // first test that reaches `ready`, covering pointer and focus assertions.
+    window.localStorage.setItem(RELEASE_NOTES_VERSION_STORAGE_KEY, APP_VERSION);
     window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
     window.localStorage.removeItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
   } catch {
@@ -261,6 +266,7 @@ afterEach(() => {
     window.localStorage.removeItem(POSITION_SMOOTHING_STORAGE_KEY);
     window.localStorage.removeItem(SHADER_EDITOR_OPACITY_STORAGE_KEY);
     window.localStorage.removeItem(HOLD_TO_ERASE_STORAGE_KEY);
+    window.localStorage.removeItem(RELEASE_NOTES_VERSION_STORAGE_KEY);
   } catch {
     // The settings helper is responsible for tolerating unavailable storage.
   }

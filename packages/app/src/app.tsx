@@ -18,6 +18,7 @@ import type { AppTemplateStore } from './templates/app-template-store';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
 import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadFingerDrawingEnabled, loadHoldToEraseEnabled, loadRenderResolutionSetting, loadSpeedSmoothingStrength, loadPositionSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveFingerDrawingEnabled, saveHoldToEraseEnabled, saveRenderResolutionSetting, saveSpeedSmoothingStrength, savePositionSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialogHost, type SettingsDialogController } from './settings/settings-dialog-host';
+import { ReleaseNotesHost } from './release-notes/release-notes-host';
 import { exportAppDiagnostics } from './diagnostics/app-diagnostics';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
@@ -127,7 +128,8 @@ export function App({
       {!deviceLost && paper && editablePaper && canvas && layoutRoot && triggerRoot && workspaceSession && <WorkspaceArea
         triggerRoot={triggerRoot} canvas={canvas} paper={editablePaper}
         workspace={workspaceSession.workspace} autosave={workspaceSession.autosave} currentPaper={workspaceSession.currentPaper}
-        onOpenSettings={openSettings} onPaperLoadFailed={runtime.onPaperLoadFailed} onPaperLoaded={runtime.onPaperLoaded}
+        onOpenSettings={openSettings}
+        onPaperLoadFailed={runtime.onPaperLoadFailed} onPaperLoaded={runtime.onPaperLoaded}
         onWorkspaceOperation={runtime.runWorkspaceOperation} paperLoadState={paperLoadState}
       />}
       <CurrentPaperEditor
@@ -159,6 +161,7 @@ export function App({
       devicePixelRatio={devicePixelRatio}
       onExportDiagnostics={exportAppDiagnostics}
     />}
+    {!deviceLost && !runtime.error && <ReleaseNotesHost ready={paperLoadState === 'ready'} />}
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>
       <span className="workspace-loading-spinner" aria-hidden="true"></span><span>正在处理 Paper…</span>
     </div>
