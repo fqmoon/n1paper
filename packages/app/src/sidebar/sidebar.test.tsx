@@ -69,8 +69,8 @@ async function resizeRoot(root: HTMLElement, width: number, settled: () => void)
 interface SidebarOptions {
   width?: number;
   storage?: ReturnType<typeof createStorage>;
-  onOpenReleaseNotes?: () => void;
-  onOpenSettings?: () => void;
+  onOpenReleaseNotes?: (origin?: HTMLElement | null) => void;
+  onOpenSettings?: (origin?: HTMLElement | null) => void;
 }
 
 function createSidebar({
@@ -258,9 +258,12 @@ test('renders icon-only controls with accessible labels', () => {
   expect(toggle.textContent?.trim()).toBe('');
   expect(toggle.getAttribute('aria-label')).toBe('打开侧栏');
   expect(toggle.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  const menu = document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
+  const menu = document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
   expect(menu.textContent?.trim()).toBe('');
   expect(menu.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+  expect(settings.textContent?.trim()).toBe('');
+  expect(settings.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 });
 
 test.each([
@@ -314,39 +317,45 @@ test.each([
   expect(canvasInput).not.toHaveBeenCalled();
 });
 
-test('the footer menu lists settings and release notes and invokes their callbacks', async () => {
+test('the header information menu lists release notes and passes its trigger as origin', async () => {
   const onOpenSettings = vi.fn();
+  const onOpenReleaseNotes = vi.fn<(origin?: HTMLElement | null) => void>();
+  createSidebar({ onOpenReleaseNotes, onOpenSettings });
+
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
+  const items = await vi.waitFor(() => {
+    const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(found.map((item) => item.textContent)).toEqual(['版本说明']);
+    return found;
+  });
+  await act(async () => items[0].click());
+  // The action runs inside the press, so the dialog it opens records the
+  // trigger rather than an item inside the leaving popup.
+  await vi.waitFor(() => expect(onOpenReleaseNotes).toHaveBeenCalledOnce());
+  expect(onOpenReleaseNotes.mock.calls[0]?.[0]).toBe(document.querySelector('[aria-label="打开信息菜单"]'));
+  expect(onOpenSettings).not.toHaveBeenCalled();
+});
+
+test('the footer settings button opens settings directly and passes itself as origin', async () => {
+  const onOpenSettings = vi.fn<(origin?: HTMLElement | null) => void>();
   const onOpenReleaseNotes = vi.fn();
   createSidebar({ onOpenReleaseNotes, onOpenSettings });
 
-  const openMenu = async () => {
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!.click());
-    return vi.waitFor(() => {
-      const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-      expect(items.map((item) => item.textContent)).toEqual(['设置', '版本说明']);
-      return items;
-    });
-  };
-
-  const items = await openMenu();
-  await act(async () => items[0].click());
-  // The action runs once the menu has finished closing, so the dialog it opens
-  // records the trigger rather than an item inside the leaving popup.
-  await vi.waitFor(() => expect(onOpenSettings).toHaveBeenCalledOnce());
-  expect(onOpenReleaseNotes).not.toHaveBeenCalled();
-
-  const reopened = await openMenu();
-  await act(async () => reopened[1].click());
-  await vi.waitFor(() => expect(onOpenReleaseNotes).toHaveBeenCalledOnce());
+  const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+  await act(async () => settings.click());
   expect(onOpenSettings).toHaveBeenCalledOnce();
+  // An event object here would silently fail the host's `isConnected` check and
+  // leave focus resolution to the primitive's own default.
+  expect(onOpenSettings.mock.calls[0]?.[0]).toBe(settings);
+  expect(onOpenReleaseNotes).not.toHaveBeenCalled();
 });
 
-test('Escape closes the footer menu before the Overlay Sidebar', async () => {
+test('Escape closes the header menu before the Overlay Sidebar', async () => {
   const { root, toggle } = createSidebar({ width: NARROW_WIDTH });
   act(() => toggle.click());
   expect(root.dataset.paperMode).toBe('overlay');
 
-  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })));
@@ -357,12 +366,12 @@ test('Escape closes the footer menu before the Overlay Sidebar', async () => {
   expect(root.dataset.paperMode).toBe('hidden');
 });
 
-test('a real Canvas press closes the footer menu together with the Overlay Sidebar', async () => {
+test('a real Canvas press closes the header menu together with the Overlay Sidebar', async () => {
   const { canvas, root, toggle } = createSidebar({ width: NARROW_WIDTH });
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   act(() => toggle.click());
 
-  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   // A real press, not a synthetic event on the Canvas element: this is what
@@ -555,8 +564,9 @@ test('fits the open narrow Sidebar and its controls inside the 360px app layout'
     const create = Array.from(sidebarRoot.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === '新建')!;
     const workspaceMenu = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')!;
     const repository = sidebarRoot.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
-    const settings = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
-    [create, workspaceMenu, repository, settings].forEach((control) => expectInsideSidebar(control, sidebarRoot));
+    const settings = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+    const infoMenu = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
+    [create, workspaceMenu, repository, settings, infoMenu].forEach((control) => expectInsideSidebar(control, sidebarRoot));
 
     act(() => close.click());
     await vi.waitFor(() => expect(sidebarRoot.getBoundingClientRect().right).toBeCloseTo(0, 0));
@@ -650,20 +660,23 @@ test('loads and operates on Papers through the WorkspaceArea', async () => {
   expect(flush).toHaveBeenCalledTimes(4);
 });
 
-test('输入能力：侧栏菜单与链接无触摸 Hover 残留，关闭后入口可继续打开', async () => {
+test('输入能力：顶栏信息菜单与 footer 入口无触摸 Hover 残留，关闭后入口可继续打开', async () => {
   const onOpenSettings = vi.fn();
   const handles = createSidebar({ onOpenSettings });
-  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
+  const infoMenu = document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
+  const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
   const link = document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
   await expectInputHover(link);
+  await expectInputHover(settings);
   await expectInputHover(handles.close);
-  const before = await expectInputHover(trigger);
-  await tap(trigger);
-  const settings = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-    .find((item) => item.textContent === '设置')!;
+  const before = await expectInputHover(infoMenu);
+  await tap(infoMenu);
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })));
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
   await tap(settings);
   await vi.waitFor(() => expect(onOpenSettings).toHaveBeenCalledOnce());
-  if (!hasMouseHover()) expect(feedbackColors(trigger)).toEqual(before);
+  if (!hasMouseHover()) expect(feedbackColors(infoMenu)).toEqual(before);
   await tap(handles.close);
   expect(handles.toggle.hidden).toBe(false);
   await tap(handles.toggle);

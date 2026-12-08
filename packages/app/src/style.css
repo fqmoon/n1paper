@@ -102,6 +102,15 @@ button,
 
 .layer-sidebar-header { border-bottom: 1px solid var(--border); }
 
+/* The wordmark and its information menu read as a single header item; the gap is
+   smaller than the header's own so the icon attaches to the name. */
+.sidebar-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .sidebar-header h2,
 .layer-sidebar-header h2 {
   margin: 0;

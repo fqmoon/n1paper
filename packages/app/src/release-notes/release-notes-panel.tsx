@@ -28,9 +28,9 @@ export interface ReleaseNotesPanelProps {
 
 /**
  * The one surface that shows what this build changed. It has two entries — the
- * launch announcement and the standing one in the Sidebar footer menu — which
- * share this path and the single "already seen" write below; the panel must
- * never grow a second content path.
+ * launch announcement and the standing one in the Sidebar header's information
+ * menu — which share this path and the single "already seen" write below; the
+ * panel must never grow a second content path.
  *
  * Opening the panel is what records the shown version, and the write lives here
  * rather than in the host, so "已读" has exactly one place that can do it.

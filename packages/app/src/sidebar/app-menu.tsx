@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Settings, Settings2, Sparkles } from 'lucide-react';
+import { Info, Sparkles } from 'lucide-react';
 import { useRef } from 'react';
 
 import { Button } from '@/components/button/Button';
@@ -12,21 +12,24 @@ import {
   DropdownMenuTrigger,
 } from '@/components/menu/DropdownMenu';
 
-/** The trigger name: the icon shows sliders, so the name must say "menu". */
-export const APP_MENU_LABEL = '打开应用菜单';
+/** The trigger name: the icon shows information, so the name must say "menu". */
+export const INFO_MENU_LABEL = '打开信息菜单';
 
 export interface AppMenuProps {
   open: boolean;
   onOpenChange(open: boolean): void;
-  onOpenSettings(origin?: HTMLElement | null): void;
   onOpenReleaseNotes(origin?: HTMLElement | null): void;
 }
 
 /**
- * The App-level exit in the Sidebar footer. The trigger borrows the settings
- * idiom (the mixed gear-and-sliders glyph) because this position is mainly where
- * settings live, so settings stays the first, direct entry; the menu is what
- * makes room for the rest later.
+ * The App-level information menu, sitting beside the wordmark in the Sidebar
+ * header. That position is the point: its entries describe this build, not the
+ * Paper in front of you, and "beside the name" is where readers look for it.
+ *
+ * It holds information only — release notes today, build or shortcut details
+ * later. Import, export, clearing and other commands belong to the surface that
+ * owns their objects; the moment a generic entry lands here it stops being an
+ * information menu and becomes the drawer everything gets swept into.
  *
  * Open state belongs to the Sidebar: it owns the close paths (Canvas press,
  * Sidebar close, the layout hiding the Sidebar) and must be able to dismiss the
@@ -37,7 +40,7 @@ export interface AppMenuProps {
  * that backdrop instead of the Canvas and dismiss only the menu — one tap would
  * silently do less than the Sidebar's own contract says.
  */
-export function AppMenu({ open, onOpenChange, onOpenSettings, onOpenReleaseNotes }: AppMenuProps) {
+export function AppMenu({ open, onOpenChange, onOpenReleaseNotes }: AppMenuProps) {
   // A menu item cannot open a dialog without naming where focus came from: the
   // dialog records what was focused when it opened, so the trigger is focused
   // first, inside the same press. The action then runs immediately — an earlier
@@ -58,16 +61,12 @@ export function AppMenu({ open, onOpenChange, onOpenSettings, onOpenReleaseNotes
   >
     <DropdownMenuTrigger
       ref={trigger}
-      aria-label={APP_MENU_LABEL}
+      aria-label={INFO_MENU_LABEL}
       render={<Button type="button" variant="ghost" size="icon" />}
     >
-      <Settings2 aria-hidden="true" />
+      <Info aria-hidden="true" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="top" align="end" aria-label="应用菜单">
-      <DropdownMenuItem onClick={() => choose(onOpenSettings)}>
-        <Settings aria-hidden="true" />
-        设置
-      </DropdownMenuItem>
+    <DropdownMenuContent side="bottom" align="start" aria-label="信息">
       <DropdownMenuItem onClick={() => choose(onOpenReleaseNotes)}>
         <Sparkles aria-hidden="true" />
         版本说明

@@ -743,7 +743,7 @@ test('an inline runtime error suppresses the announcement but not the menu entry
   await act(async () => { await Promise.resolve(); });
   expect(notes()).toBeNull();
 
-  await clickButton(document.querySelector('[aria-label="打开应用菜单"]'));
+  await clickButton(document.querySelector('[aria-label="打开信息菜单"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
   const entry = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
     .find((item) => item.textContent === '版本说明');
@@ -751,17 +751,17 @@ test('an inline runtime error suppresses the announcement but not the menu entry
   await vi.waitFor(() => expect(notes()).not.toBeNull());
 });
 
-test('the Sidebar menu opens settings and release notes and gives focus back', async () => {
+test('the header information menu opens release notes and gives focus back to its trigger', async () => {
   await renderReadyApp();
   await openPaperSidebar();
-  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
+  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
   const menuItem = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
     .find((item) => item.textContent === label);
 
   await clickButton(trigger());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
   expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent))
-    .toEqual(['设置', '版本说明']);
+    .toEqual(['版本说明']);
 
   const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
   // Nothing has shown the panel yet, so its appearance can only come from the
@@ -779,21 +779,29 @@ test('the Sidebar menu opens settings and release notes and gives focus back', a
   await clickAsUser(notes()!.querySelector('[aria-label="关闭版本说明"]'));
   await vi.waitFor(() => expect(notes()).toBeNull());
   await expect.poll(() => document.activeElement).toBe(trigger());
-
-  // Settings keeps its own direct entry and owns focus while it is open.
-  await clickButton(trigger());
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
-  await clickAsUser(menuItem('设置'));
-  const settings = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]');
-  await vi.waitFor(() => expect(settings()).not.toBeNull());
-  await expect.poll(() => settings()!.contains(document.activeElement)).toBe(true);
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
 });
 
-test('the footer menu stays responsive while the release notes panel is opened and closed quickly', async () => {
+test('the footer settings button opens settings directly and gives focus back', async () => {
   await renderReadyApp();
   await openPaperSidebar();
-  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开应用菜单"]')!;
+  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
+  const settings = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]');
+
+  await clickButton(trigger());
+  await vi.waitFor(() => expect(settings()).not.toBeNull());
+  await expect.poll(() => settings()!.contains(document.activeElement)).toBe(true);
+
+  await clickAsUser(settings()!.querySelector('[aria-label="关闭设置"]'));
+  await vi.waitFor(() => expect(settings()).toBeNull());
+  // The button is the origin, so focus must land back on it; an event object
+  // passed as origin fails the host's `isConnected` check and skips this path.
+  await expect.poll(() => document.activeElement).toBe(trigger());
+});
+
+test('the header menu stays responsive while the release notes panel is opened and closed quickly', async () => {
+  await renderReadyApp();
+  await openPaperSidebar();
+  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
   const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
   const menuOpen = () => document.querySelector('[role="menu"][data-open]') !== null;
   const entry = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
