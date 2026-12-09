@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { Info, Sparkles } from 'lucide-react';
+import { Info, Keyboard, Sparkles } from 'lucide-react';
 import { useRef } from 'react';
 
 import { Button } from '@/components/button/Button';
@@ -19,6 +19,7 @@ export interface AppMenuProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenReleaseNotes(origin?: HTMLElement | null): void;
+  onOpenInputGuide(origin?: HTMLElement | null): void;
 }
 
 /**
@@ -26,8 +27,8 @@ export interface AppMenuProps {
  * header. That position is the point: its entries describe this build, not the
  * Paper in front of you, and "beside the name" is where readers look for it.
  *
- * It holds information only — release notes today, build or shortcut details
- * later. Import, export, clearing and other commands belong to the surface that
+ * It holds information only — what this build changed and what keys it answers
+ * to. Import, export, clearing and other commands belong to the surface that
  * owns their objects; the moment a generic entry lands here it stops being an
  * information menu and becomes the drawer everything gets swept into.
  *
@@ -40,7 +41,7 @@ export interface AppMenuProps {
  * that backdrop instead of the Canvas and dismiss only the menu — one tap would
  * silently do less than the Sidebar's own contract says.
  */
-export function AppMenu({ open, onOpenChange, onOpenReleaseNotes }: AppMenuProps) {
+export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGuide }: AppMenuProps) {
   // A menu item cannot open a dialog without naming where focus came from: the
   // dialog records what was focused when it opened, so the trigger is focused
   // first, inside the same press. The action then runs immediately — an earlier
@@ -70,6 +71,10 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes }: AppMenuProps
       <DropdownMenuItem onClick={() => choose(onOpenReleaseNotes)}>
         <Sparkles aria-hidden="true" />
         版本说明
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => choose(onOpenInputGuide)}>
+        <Keyboard aria-hidden="true" />
+        操作说明
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;

@@ -1,0 +1,110 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/* The release notes' shell: size and the scroll region only. The shell, title
+   row and close button come from UI Foundation, and padding lives on the rows
+   so the body's scrollbar sits against the dialog edge. */
+
+.popup {
+  display: flex;
+  width: min(calc(100vw - 2rem), 26rem);
+  max-height: min(85dvh, 36rem);
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.header {
+  flex: none;
+  /* Same title-row padding as the template library and the release notes. */
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem;
+}
+
+.body:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-small);
+}
+
+/* A manual table: two columns. The intent stays on the left, every way to
+   express it stacks on the right. */
+.intent {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, max-content) 1fr;
+  align-items: start;
+  gap: 0.25rem 0.75rem;
+}
+
+.intent + .intent { margin-top: 0.75rem; }
+
+.intentName {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.9;
+}
+
+/* One input per line: a manual reads down, and a wrapped row of alternatives
+   makes the reader re-scan which token pairs with which. */
+.inputs {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+  min-width: 0;
+}
+
+.input {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.45rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-small);
+  background: var(--control-neutral-bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.separator {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+/* Only the inputs a switch can change carry it, in the reader's own words:
+   the setting's name, nothing else. */
+.marker {
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}

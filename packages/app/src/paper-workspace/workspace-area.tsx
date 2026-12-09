@@ -32,6 +32,7 @@ export interface WorkspaceAreaProps {
   onPaperLoadFailed?(): void;
   onOpenReleaseNotes(origin?: HTMLElement | null): void;
   onOpenSettings(origin?: HTMLElement | null): void;
+  onOpenInputGuide(origin?: HTMLElement | null): void;
   documentTarget?: Document;
   onPaperLoaded?(result?: PaperImportResult): void;
   onWorkspaceOperation(operation: () => Promise<void>): void | Promise<void>;
@@ -48,6 +49,7 @@ function WorkspaceAreaImpl({
   onPaperLoadFailed,
   onOpenReleaseNotes,
   onOpenSettings,
+  onOpenInputGuide,
   documentTarget,
   onPaperLoaded,
   onWorkspaceOperation,
@@ -73,6 +75,7 @@ function WorkspaceAreaImpl({
       documentTarget={documentTarget}
       onOpenReleaseNotes={onOpenReleaseNotes}
       onOpenSettings={onOpenSettings}
+      onOpenInputGuide={onOpenInputGuide}
       triggerRoot={triggerRoot}
     >
       <div className="paper-list-panel">

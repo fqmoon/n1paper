@@ -71,6 +71,7 @@ interface SidebarOptions {
   storage?: ReturnType<typeof createStorage>;
   onOpenReleaseNotes?: (origin?: HTMLElement | null) => void;
   onOpenSettings?: (origin?: HTMLElement | null) => void;
+  onOpenInputGuide?: (origin?: HTMLElement | null) => void;
 }
 
 function createSidebar({
@@ -78,6 +79,7 @@ function createSidebar({
   storage = createStorage(),
   onOpenReleaseNotes = vi.fn(),
   onOpenSettings = vi.fn(),
+  onOpenInputGuide = vi.fn(),
 }: SidebarOptions = {}) {
   mountLayoutTree(width);
   act(() => {
@@ -89,6 +91,7 @@ function createSidebar({
           canvas={document.querySelector('#canvas')!}
           onOpenReleaseNotes={onOpenReleaseNotes}
           onOpenSettings={onOpenSettings}
+          onOpenInputGuide={onOpenInputGuide}
         >
           <div data-testid="sidebar-children" />
         </Sidebar>
@@ -130,12 +133,14 @@ function createWorkspaceArea({
   storage = createStorage(),
   onOpenReleaseNotes = vi.fn(),
   onOpenSettings = vi.fn(),
+  onOpenInputGuide = vi.fn(),
   business = createDefaultBusiness(),
 }: {
   width?: number;
   storage?: ReturnType<typeof createStorage>;
   onOpenReleaseNotes?: () => void;
   onOpenSettings?: () => void;
+  onOpenInputGuide?: () => void;
   business?: ReturnType<typeof createDefaultBusiness>;
 } = {}) {
   mountLayoutTree(width);
@@ -149,6 +154,7 @@ function createWorkspaceArea({
           canvas={document.querySelector('#canvas')!}
           onOpenReleaseNotes={onOpenReleaseNotes}
           onOpenSettings={onOpenSettings}
+          onOpenInputGuide={onOpenInputGuide}
           autosave={business.autosave}
           currentPaper={business.currentPaper}
           onWorkspaceOperation={business.onWorkspaceOperation}
@@ -317,22 +323,33 @@ test.each([
   expect(canvasInput).not.toHaveBeenCalled();
 });
 
-test('the header information menu lists release notes and passes its trigger as origin', async () => {
+test('the header information menu lists both informational surfaces and passes its trigger as origin', async () => {
   const onOpenSettings = vi.fn();
   const onOpenReleaseNotes = vi.fn<(origin?: HTMLElement | null) => void>();
-  createSidebar({ onOpenReleaseNotes, onOpenSettings });
+  const onOpenInputGuide = vi.fn<(origin?: HTMLElement | null) => void>();
+  createSidebar({ onOpenReleaseNotes, onOpenSettings, onOpenInputGuide });
 
-  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
-  const items = await vi.waitFor(() => {
-    const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(found.map((item) => item.textContent)).toEqual(['版本说明']);
-    return found;
-  });
-  await act(async () => items[0].click());
-  // The action runs inside the press, so the dialog it opens records the
-  // trigger rather than an item inside the leaving popup.
-  await vi.waitFor(() => expect(onOpenReleaseNotes).toHaveBeenCalledOnce());
-  expect(onOpenReleaseNotes.mock.calls[0]?.[0]).toBe(document.querySelector('[aria-label="打开信息菜单"]'));
+  // Both entries describe this build rather than the Paper, so they share one
+  // menu. Each press must also name the trigger as the dialog's origin, and the
+  // menu must be able to reopen right after an entry was chosen.
+  for (const label of ['版本说明', '操作说明'] as const) {
+    onOpenReleaseNotes.mockClear();
+    onOpenInputGuide.mockClear();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
+    const items = await vi.waitFor(() => {
+      const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+      expect(found.map((item) => item.textContent)).toEqual(['版本说明', '操作说明']);
+      return found;
+    });
+    const action = label === '版本说明' ? onOpenReleaseNotes : onOpenInputGuide;
+    const other = label === '版本说明' ? onOpenInputGuide : onOpenReleaseNotes;
+    await act(async () => items.find((item) => item.textContent === label)!.click());
+    // The action runs inside the press, so the dialog it opens records the
+    // trigger rather than an item inside the leaving popup.
+    await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
+    expect(action.mock.calls[0]?.[0]).toBe(document.querySelector('[aria-label="打开信息菜单"]'));
+    expect(other).not.toHaveBeenCalled();
+  }
   expect(onOpenSettings).not.toHaveBeenCalled();
 });
 

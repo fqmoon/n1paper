@@ -19,6 +19,7 @@ export interface SidebarProps {
   documentTarget?: Document;
   onOpenReleaseNotes(origin?: HTMLElement | null): void;
   onOpenSettings(origin?: HTMLElement | null): void;
+  onOpenInputGuide(origin?: HTMLElement | null): void;
   triggerRoot: HTMLElement;
 }
 
@@ -28,6 +29,7 @@ export function Sidebar({
   documentTarget = document,
   onOpenReleaseNotes,
   onOpenSettings,
+  onOpenInputGuide,
   triggerRoot,
 }: SidebarProps) {
   const { mode, setOpen } = useWorkspaceSidebar('paper');
@@ -117,6 +119,7 @@ export function Sidebar({
               open={menuOpen}
               onOpenChange={setMenuOpen}
               onOpenReleaseNotes={onOpenReleaseNotes}
+              onOpenInputGuide={onOpenInputGuide}
             />
           </div>
           <Button variant="outline" size="icon" ref={closeButton} type="button" aria-label="关闭侧栏" onClick={close}>

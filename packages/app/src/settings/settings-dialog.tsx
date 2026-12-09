@@ -15,6 +15,7 @@ import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_S
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
 import type { AnimationFrameRateSetting, RenderResolutionSetting } from './app-settings';
 import { autoRenderQuality } from './app-settings';
+import { SETTING_LABELS } from './setting-labels';
 import styles from './settings-dialog.module.css';
 
 export interface SettingsDialogProps {
@@ -137,8 +138,8 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
             <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
-                <label className={styles.label} htmlFor="finger-drawing-enabled">手指书写</label>
-                <HelpPopover container={dialogRef} label="手指书写说明">
+                <label className={styles.label} htmlFor="finger-drawing-enabled">{SETTING_LABELS.fingerDrawing}</label>
+                <HelpPopover container={dialogRef} label={`${SETTING_LABELS.fingerDrawing}说明`}>
                   关闭后，单指触摸画布不再书写，而是平移画布；双指平移与缩放、手写笔和鼠标的操作都不受影响。默认开启。
                 </HelpPopover>
               </div>
@@ -150,8 +151,8 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
             </div>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
-                <label className={styles.label} htmlFor="hold-to-erase-enabled">停顿变橡皮擦</label>
-                <HelpPopover container={dialogRef} label="停顿变橡皮擦说明">
+                <label className={styles.label} htmlFor="hold-to-erase-enabled">{SETTING_LABELS.holdToErase}</label>
+                <HelpPopover container={dialogRef} label={`${SETTING_LABELS.holdToErase}说明`}>
                   画笔落笔后按住不动约 0.5 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
                 </HelpPopover>
               </div>

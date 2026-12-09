@@ -19,9 +19,11 @@ import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } fr
 import { animationFrameRateSettingToFrameRate, loadAnimationFrameRateSetting, loadFingerDrawingEnabled, loadHoldToEraseEnabled, loadRenderResolutionSetting, loadSpeedSmoothingStrength, loadPositionSmoothingStrength, renderResolutionScale, saveAnimationFrameRateSetting, saveFingerDrawingEnabled, saveHoldToEraseEnabled, saveRenderResolutionSetting, saveSpeedSmoothingStrength, savePositionSmoothingStrength, type AnimationFrameRateSetting, type RenderResolutionSetting } from './settings/app-settings';
 import { SettingsDialogHost, type SettingsDialogController } from './settings/settings-dialog-host';
 import { ReleaseNotesHost, type ReleaseNotesController } from './release-notes/release-notes-host';
+import { InputGuideDialogHost, type InputGuideDialogController } from './input-guide/input-guide-dialog-host';
 import { exportAppDiagnostics } from './diagnostics/app-diagnostics';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
+import { detectPrimaryPanModifier, type PrimaryPanModifier } from './input/canvas-input';
 
 export { applyShaderTemplateToActiveLayer, applyShaderTemplateWithEditor } from './shader-editor/apply-shader-template';
 export type { ActiveLayerShaderPaper, ShaderTemplateEditorCoordinator } from './shader-editor/apply-shader-template';
@@ -59,11 +61,16 @@ export function App({
   const inputRef = useRef<PaperCanvasController | null>(null);
   const settingsRef = useRef<SettingsDialogController | null>(null);
   const releaseNotesRef = useRef<ReleaseNotesController | null>(null);
+  const inputGuideRef = useRef<InputGuideDialogController | null>(null);
+  // The Canvas picks its own pan modifier by platform; the input guide must
+  // name that same key rather than choose one of its own.
+  const [primaryPanModifier] = useState<PrimaryPanModifier>(() => detectPrimaryPanModifier());
   const [statusEvents] = useState(() => new EventTarget());
   const runtime = useAppRuntime({ canvas, layoutRoot, inputRef, shaderSession, animationFrameRateSetting, statusEvents });
   const { paper, workspaceSession, paperLoadState, deviceLost, deviceLostSaveState } = runtime;
   const openSettings = useCallback((origin?: HTMLElement | null) => settingsRef.current?.open(origin), []);
   const openReleaseNotes = useCallback((origin?: HTMLElement | null) => releaseNotesRef.current?.open(origin), []);
+  const openInputGuide = useCallback((origin?: HTMLElement | null) => inputGuideRef.current?.open(origin), []);
 
   const updateAnimationFrameRateSetting = useCallback((nextSetting: AnimationFrameRateSetting) => {
     setAnimationFrameRateSetting(nextSetting);
@@ -132,6 +139,7 @@ export function App({
         workspace={workspaceSession.workspace} autosave={workspaceSession.autosave} currentPaper={workspaceSession.currentPaper}
         onOpenReleaseNotes={openReleaseNotes}
         onOpenSettings={openSettings}
+        onOpenInputGuide={openInputGuide}
         onPaperLoadFailed={runtime.onPaperLoadFailed} onPaperLoaded={runtime.onPaperLoaded}
         onWorkspaceOperation={runtime.runWorkspaceOperation} paperLoadState={paperLoadState}
       />}
@@ -170,6 +178,7 @@ export function App({
       // stays reachable: the Sidebar is usable while that error is inline.
       ready={paperLoadState === 'ready' && !runtime.error}
     />}
+    {!deviceLost && <InputGuideDialogHost ref={inputGuideRef} primary={primaryPanModifier} />}
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>
       <span className="workspace-loading-spinner" aria-hidden="true"></span><span>正在处理 Paper…</span>
     </div>

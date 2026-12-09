@@ -22,7 +22,7 @@ function Harness({ paper }: { paper?: N1Paper }) {
   const [trigger, setTrigger] = useState<HTMLDivElement | null>(null);
   return <OverlayStackProvider><div ref={setShell} className="app-shell">
     <WorkspaceLayout root={shell} storage={null} initialPaperOpen>
-      {canvas && trigger && <Sidebar canvas={canvas} triggerRoot={trigger} onOpenReleaseNotes={() => {}} onOpenSettings={() => {}} />}
+      {canvas && trigger && <Sidebar canvas={canvas} triggerRoot={trigger} onOpenReleaseNotes={() => {}} onOpenSettings={() => {}} onOpenInputGuide={() => {}} />}
       <main className="main">
         <div ref={setTrigger} className="topbar" />
         <div className="canvas-area">

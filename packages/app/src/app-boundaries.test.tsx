@@ -10,6 +10,7 @@ import './style.css';
 import { APP_VERSION } from './app-version';
 import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-version';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
+import { detectPrimaryPanModifier } from './input/canvas-input';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
 
@@ -761,7 +762,7 @@ test('the header information menu opens release notes and gives focus back to it
   await clickButton(trigger());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
   expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent))
-    .toEqual(['版本说明']);
+    .toEqual(['版本说明', '操作说明']);
 
   const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
   // Nothing has shown the panel yet, so its appearance can only come from the
@@ -778,6 +779,29 @@ test('the header information menu opens release notes and gives focus back to it
 
   await clickAsUser(notes()!.querySelector('[aria-label="关闭版本说明"]'));
   await vi.waitFor(() => expect(notes()).toBeNull());
+  await expect.poll(() => document.activeElement).toBe(trigger());
+});
+
+test('the header information menu opens the input guide and gives focus back to its trigger', async () => {
+  await renderReadyApp();
+  await openPaperSidebar();
+  const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
+  const guide = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="操作说明"]');
+
+  await clickButton(trigger());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
+  // Nothing announces this panel, so its appearance can only come from the press.
+  expect(guide()).toBeNull();
+  await clickAsUser(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    .find((item) => item.textContent === '操作说明'));
+  await vi.waitFor(() => expect(guide()).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+  // The panel describes this build, so the App's own platform modifier — the one
+  // the Canvas pans with — has to be the one it names.
+  expect(guide()!.textContent).toContain(detectPrimaryPanModifier() === 'meta' ? '⌘' : 'Ctrl');
+
+  await clickAsUser(guide()!.querySelector('[aria-label="关闭操作说明"]'));
+  await vi.waitFor(() => expect(guide()).toBeNull());
   await expect.poll(() => document.activeElement).toBe(trigger());
 });
 
