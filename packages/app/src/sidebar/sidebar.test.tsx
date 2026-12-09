@@ -292,6 +292,10 @@ test('the header wordmark and its icon press as one target', async () => {
   // defaults: the header's own height, and a gap small enough to read as one item.
   const style = getComputedStyle(trigger);
   expect([style.height, style.gap]).toEqual(['32px', '8px']);
+  // The icon is decoration for the name, so it is quieter than it. Only its own
+  // color changes; the shared Button still owns hover, press, expanded and focus.
+  expect(getComputedStyle(trigger.querySelector('svg')!).color).toBe('rgba(64, 73, 88, 0.62)');
+  expect(getComputedStyle(wordmark).color).toBe('rgb(34, 40, 51)');
   const middle = word.top + word.height / 2;
   for (const x of [word.left + 2, (word.right + icon.left) / 2, icon.left + icon.width / 2]) {
     const hit = document.elementFromPoint(x, middle);

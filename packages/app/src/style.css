@@ -120,6 +120,11 @@ button,
   line-height: 1;
 }
 
+/* Static decoration, not a state: the icon is quieter than the name it belongs to.
+   Only the child svg is recolored; hover, press, expanded and focus stay with the
+   shared Button. */
+.sidebar-header .sidebar-header-menu svg { color: var(--text-secondary); }
+
 .layer-sidebar-header h2 {
   margin: 0;
   font-size: 20px;
