@@ -11,10 +11,22 @@ import type { SettingLabelKey } from '@/settings/setting-labels';
 export interface GuideInput {
   keys: readonly string[];
   /**
-   * The setting this input depends on. The panel names it but never reads its
-   * value, so the line stays put whether the switch is on or off.
+   * The setting this input depends on, and the position it has to be in.
+   *
+   * The position cannot be dropped in favour of "this switch matters": a
+   * single-finger drag *writes* while finger drawing is on and *pans* while it
+   * is off, so the same gesture appears under two intents with the two opposite
+   * markers. Neither line describes the current state — the panel never reads
+   * the switch.
    */
-  setting?: SettingLabelKey;
+  setting?: GuideSetting;
+}
+
+/** A setting that changes one input, and the position it has to be in. */
+export interface GuideSetting {
+  name: SettingLabelKey;
+  /** True when the input needs the switch on, false when it needs it off. */
+  on: boolean;
 }
 
 /** An intent and every way to express it, one per line. */
@@ -26,9 +38,9 @@ export interface GuideIntent {
 /**
  * What this build answers to, as a manual — intent on the left, inputs on the
  * right, two columns and no sentences. It describes capability rather than
- * promise: two inputs carry a setting's name because a switch changes them, and
- * the guide never reads that switch, so it cannot and does not claim the current
- * state.
+ * promise: three inputs carry a setting's name because a switch changes them,
+ * and the guide never reads that switch, so it cannot and does not claim the
+ * current state.
  *
  * The bindings live where they are dispatched; a change to one starts from
  * there, not from this list: device intents in `input/canvas-input`,
@@ -46,14 +58,14 @@ export function guideIntents(primary: PrimaryPanModifier): readonly GuideIntent[
       inputs: [
         { keys: ['鼠标左键'] },
         { keys: ['手写笔'] },
-        { keys: ['单指拖动'], setting: 'fingerDrawing' },
+        { keys: ['单指拖动'], setting: { name: 'fingerDrawing', on: true } },
       ],
     },
     {
       name: '擦除',
       inputs: [
         { keys: ['鼠标右键'] },
-        { keys: ['按住不动'], setting: 'holdToErase' },
+        { keys: ['按住不动'], setting: { name: 'holdToErase', on: true } },
       ],
     },
     {
@@ -62,6 +74,11 @@ export function guideIntents(primary: PrimaryPanModifier): readonly GuideIntent[
         { keys: ['空格', '拖动'] },
         { keys: [modifier, '拖动'] },
         { keys: ['鼠标中键', '拖动'] },
+        // Touch has two pans. The finger one only pans while finger drawing is
+        // off, so it carries that position; two fingers leave the tool alone and
+        // move the view whichever way the switch sits, so it carries nothing.
+        { keys: ['单指拖动'], setting: { name: 'fingerDrawing', on: false } },
+        { keys: ['双指拖动'] },
       ],
     },
     {

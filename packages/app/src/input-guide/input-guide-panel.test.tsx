@@ -91,6 +91,8 @@ test('is a manual: intent on the left, every way to express it on the right', ()
           { keys: '空格 + 拖动', marker: null },
           { keys: 'Ctrl + 拖动', marker: null },
           { keys: '鼠标中键 + 拖动', marker: null },
+          { keys: '单指拖动', marker: `需关闭“${SETTING_LABELS.fingerDrawing}”` },
+          { keys: '双指拖动', marker: null },
         ],
       },
       {
@@ -128,9 +130,19 @@ test('names a setting only where a switch can change the input, in the settings 
   const panel = mount();
   try {
     const rows = readPanel(panel.dialog()!);
-    const marked = rows.flatMap((intent) => intent.inputs).filter((input) => input.marker !== null);
-    // "No switch" is the norm and needs no saying; these two are the exceptions.
-    expect(marked.map((input) => input.keys)).toEqual(['单指拖动', '按住不动']);
+    const marked = rows
+      .flatMap((intent) => intent.inputs.map((input) => ({ intent: intent.name, ...input })))
+      .filter((input) => input.marker !== null);
+    // "No switch" is the norm and needs no saying; these three are the exceptions.
+    expect(marked.map((input) => `${input.intent}/${input.keys}`))
+      .toEqual(['书写/单指拖动', '擦除/按住不动', '平移/单指拖动']);
+    // One gesture, two intents: the markers have to say which position each line
+    // needs, or the pair reads as a contradiction.
+    expect(marked.map((input) => input.marker)).toEqual([
+      `需开启“${SETTING_LABELS.fingerDrawing}”`,
+      `需开启“${SETTING_LABELS.holdToErase}”`,
+      `需关闭“${SETTING_LABELS.fingerDrawing}”`,
+    ]);
 
     // The same words must work in both places: this is the one cross-surface
     // assertion the marker exists for.

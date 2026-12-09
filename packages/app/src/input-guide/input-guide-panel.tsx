@@ -40,10 +40,11 @@ function Inputs({ inputs }: { inputs: readonly GuideInput[] }) {
           <kbd className={styles.key}>{key}</kbd>
         </Fragment>)}
       </span>
-      {/* Only the inputs a switch can change carry the switch's name; "no
-          switch" is the norm and does not need saying. */}
+      {/* Only the inputs a switch can change carry the switch's name, and the
+          position that switch has to be in; "no switch" is the norm and does
+          not need saying. */}
       {input.setting && <span className={styles.marker} data-slot="guide-marker">
-        需开启“{SETTING_LABELS[input.setting]}”
+        需{input.setting.on ? '开启' : '关闭'}“{SETTING_LABELS[input.setting.name]}”
       </span>}
     </span>)}
   </div>;
@@ -61,8 +62,14 @@ function Inputs({ inputs }: { inputs: readonly GuideInput[] }) {
  * two labels up to know what a key does.
  *
  * It describes capability, not current state — it never reads a setting, so an
- * input whose behaviour a switch can change only names that switch. Do not "fix"
- * those lines by removing them when the switch is off; the guide does not know.
+ * input whose behaviour a switch can change only names that switch and the
+ * position it needs. Do not "fix" those lines by removing them when the switch
+ * is in the other position; the guide does not know which position it is in.
+ * The same gesture can appear under two intents. Where a switch decides what it
+ * does, the two lines carry opposite positions: a single-finger drag writes
+ * while finger drawing is on and pans while it is off. Where the gesture simply
+ * does both, it is listed in both columns with no marker at all: two fingers
+ * pan and zoom at once, and no switch changes that.
  *
  * The shell is the release notes' shape — a fixed title row with the close
  * button, one scrolling body, no footer — so the two neighbouring surfaces do
