@@ -763,7 +763,7 @@ test('the header app menu opens release notes and gives focus back to its trigge
   await clickButton(trigger());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
   expect(Array.from(document.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent))
-    .toEqual(['版本说明', '操作说明']);
+    .toEqual(['版本说明', '操作说明', '项目地址']);
 
   const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
   // Nothing has shown the panel yet, so its appearance can only come from the

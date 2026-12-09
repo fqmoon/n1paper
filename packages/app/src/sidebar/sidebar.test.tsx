@@ -392,7 +392,7 @@ test('the header app menu lists its entries and passes its trigger as origin', a
   // opens in a new tab and never reaches the origin contract used above.
   await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
   const repository = await vi.waitFor(() => {
-    const found = Array.from(document.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]'));
+    const found = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]'));
     expect(found).toHaveLength(1);
     return found[0]!;
   });
