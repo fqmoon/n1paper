@@ -62,7 +62,7 @@ Popover 直接透传 Root、Trigger、Popup 的原语能力，保留受控打开
 
 AlertDialog 点击遮罩时保持打开，并使用与 Shader Editor 相同的红色边框和外圈反馈（180ms，重复两次）；重复点击会重新播放。反馈不改变取消按钮、Escape 或业务对关闭请求的处理。
 
-普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。Canvas 首次点击关闭 Overlay 模式的 Layer 或 Paper Sidebar 时，pointerdown 仍由业务输入边界拦截，防止意外笔画；Dock 不参与该关闭行为。嵌套颜色面板的父子关闭关系保留原语行为。
+普通锚定浮层外部点击的关闭及事件传播沿用 Base UI。点击背后普通控件仍可能同时关闭浮层并触发控件；不增加“第一次点击只关闭最上层”的全局策略。菜单打开时，关闭菜单的那一下由菜单自己的层接住：它不到画布，所以既不出笔、也不收起侧栏（见[菜单关闭 ADR](../../../../docs/adr/menu-dismiss.md)）；侧栏内部的控件仍照常响应，同时菜单关闭。没有菜单接住这一下时，Canvas 首次点击关闭 Overlay 模式的 Layer 或 Paper Sidebar，pointerdown 仍由业务输入边界拦截，防止意外笔画；Dock 不参与该关闭行为。嵌套颜色面板的父子关闭关系保留原语行为。
 
 业务共享参数 UI 只复用参数定义到控件的映射。Layer Sidebar 的每个 Section 绑定自己的 Layer，与激活状态无关；Shader Editor 参数面板绑定打开会话时的固定 Layer / Material。两者各自保留 revision、同步有效性检查及受保护写入，不通过公共 UI 合并目标选择策略。
 

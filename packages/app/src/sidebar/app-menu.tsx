@@ -60,10 +60,11 @@ export interface AppMenuProps {
  * Sidebar close, the layout hiding the Sidebar) and must be able to dismiss the
  * portalled popup with them.
  *
- * The menu is explicitly non-modal. Base UI's default would cover the viewport
- * with a backdrop, so the press that should dismiss the Sidebar would land on
- * that backdrop instead of the Canvas and dismiss only the menu — one tap would
- * silently do less than the Sidebar's own contract says.
+ * The menu keeps the primitive's default, the same way every other menu in the
+ * app does: the layer it puts over the viewport catches the press that would
+ * otherwise reach the Canvas. One press therefore closes the menu and nothing
+ * else — it neither draws nor collapses the Sidebar. Dismissing the Sidebar is
+ * left to a press of its own, or to its own close control.
  */
 export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGuide }: AppMenuProps) {
   // A menu item cannot open a dialog without naming where focus came from: the
@@ -81,7 +82,6 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
 
   return <DropdownMenu
     open={open}
-    modal={false}
     onOpenChange={onOpenChange}
   >
     <DropdownMenuTrigger

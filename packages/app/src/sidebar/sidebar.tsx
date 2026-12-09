@@ -80,8 +80,9 @@ export function Sidebar({
 
   useEffect(() => {
     const onCanvasPointerDown = (event: PointerEvent) => {
-      // Only reachable because the menu is non-modal: a modal menu would put a
-      // full-viewport backdrop here and absorb this press.
+      // While a menu is open its own layer takes this press, so the path below
+      // only runs when nothing is over the Canvas. The menu is cleared here
+      // anyway: the Sidebar owns it, and every close path has to take it down.
       setMenuOpen(false);
       if (mode !== 'overlay') return;
       close();

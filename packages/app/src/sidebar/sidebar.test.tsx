@@ -436,27 +436,59 @@ test('Escape closes the header menu before the Overlay Sidebar', async () => {
   expect(root.dataset.paperMode).toBe('hidden');
 });
 
-test('a real Canvas press closes the header menu together with the Overlay Sidebar', async () => {
-  const { canvas, root, toggle } = createSidebar({ width: NARROW_WIDTH });
+test('a real Canvas press closes the header menu and leaves the Overlay Sidebar open', async () => {
+  const { canvas, root, storage, toggle } = createSidebar({ width: NARROW_WIDTH });
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+  const canvasInput = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInput);
   act(() => toggle.click());
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
 
   await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
-  // A real press, not a synthetic event on the Canvas element: this is what
-  // proves the menu is non-modal. A modal menu would cover the viewport with a
-  // backdrop here and swallow the press that has to dismiss the Sidebar.
+  // A real press, not a synthetic event on the Canvas element: the menu's own
+  // layer has to be what stops it. The press that closes a menu closes only the
+  // menu — the Sidebar stays open and needs a press of its own.
   const rect = canvas.getBoundingClientRect();
   const x = rect.right - 20;
   const y = rect.top + rect.height / 2;
-  expect(document.elementFromPoint(x, y)).toBe(canvas);
+  expect(document.elementFromPoint(x, y)).not.toBe(canvas);
+  await act(async () => {
+    await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  });
+  expect(root.dataset.paperMode).toBe('overlay');
+  expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
+  expect(canvasInput).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+});
+
+test('a real Canvas press closes the header menu without reaching the Canvas in the Dock layout', async () => {
+  const { canvas, root } = createSidebar();
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+  const canvasInput = vi.fn();
+  canvas.addEventListener('pointerdown', canvasInput);
+  expect(root.dataset.paperMode).toBe('dock');
+
+  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
+
+  const rect = canvas.getBoundingClientRect();
+  // The wide fixture is laid out at 1200px regardless of the browser viewport,
+  // so the press has to be clamped into what is actually on screen.
+  const x = Math.min(rect.right - 20, window.innerWidth - 20);
+  const y = Math.min(rect.top + rect.height / 2, window.innerHeight - 20);
+  expect(document.elementFromPoint(x, y)).not.toBe(canvas);
   await act(async () => {
     await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   });
 
-  expect(root.dataset.paperMode).toBe('hidden');
+  // No stroke: a Dock Sidebar never closes on a Canvas press, so an unblocked
+  // press here used to leave a mark on the page.
+  expect(root.dataset.paperMode).toBe('dock');
+  expect(canvasInput).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
 });
 
