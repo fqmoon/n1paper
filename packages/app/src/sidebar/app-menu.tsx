@@ -15,8 +15,13 @@ import {
 /**
  * The trigger name. The visible wordmark names the app, so the name adds what
  * the press does; an icon alone could not say "opens a menu".
+ *
+ * It names the level the menu belongs to, not what it happens to hold. Keeping
+ * that boundary out of the name is deliberate: a name that describes the contents
+ * invites any content to claim it. Read the component comment before adding an
+ * entry.
  */
-export const INFO_MENU_LABEL = '-1paper 信息菜单';
+export const APP_MENU_LABEL = '-1paper 应用菜单';
 
 export interface AppMenuProps {
   open: boolean;
@@ -26,17 +31,22 @@ export interface AppMenuProps {
 }
 
 /**
- * The App-level information menu. Its trigger is the Sidebar header's wordmark
- * together with its icon: the name, the icon and the space between them are one
- * press target, so the wordmark has to be pressed as a whole.
+ * The App-level menu. Its trigger is the Sidebar header's wordmark together with
+ * its icon: the name, the icon and the space between them are one press target,
+ * so the wordmark has to be pressed as a whole.
+ *
+ * It is app-level in name and about-the-build in content. The name is the wider
+ * of the two on purpose, so the boundary has to be argued here rather than
+ * assumed: 版本说明 and 操作说明 describe this build the way its version number
+ * does. Import, export, clearing, settings and anything else that acts on the
+ * reader's objects belong to the surface that owns those objects.
  *
  * The trigger position is the point: its entries describe this build, not the
  * Paper in front of you, and the build's own name is what they hang off.
  *
- * It holds information only — what this build changed and what keys it answers
- * to. Import, export, clearing and other commands belong to the surface that
- * owns their objects; the moment a generic entry lands here it stops being an
- * information menu and becomes the drawer everything gets swept into.
+ * The icon is `Info` and nothing else says so: neither the name, nor the comments,
+ * nor the copy. It is a drawing, not a description of the contents — do not let it
+ * pull the wording back into "信息".
  *
  * Open state belongs to the Sidebar: it owns the close paths (Canvas press,
  * Sidebar close, the layout hiding the Sidebar) and must be able to dismiss the
@@ -68,13 +78,13 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
   >
     <DropdownMenuTrigger
       ref={trigger}
-      aria-label={INFO_MENU_LABEL}
+      aria-label={APP_MENU_LABEL}
       render={<Button type="button" variant="ghost" className="sidebar-header-menu" />}
     >
       <span className="sidebar-header-wordmark">-1paper</span>
       <Info aria-hidden="true" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="bottom" align="start" aria-label="信息">
+    <DropdownMenuContent side="bottom" align="start" aria-label="应用菜单">
       <DropdownMenuItem onClick={() => choose(onOpenReleaseNotes)}>
         <Sparkles aria-hidden="true" />
         版本说明
