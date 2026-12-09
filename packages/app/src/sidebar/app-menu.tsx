@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/menu/DropdownMenu';
 
+import { GitHubMark, GITHUB_REPOSITORY_URL } from './github-mark';
+
 /**
  * The trigger name. The visible wordmark names the app, so the name adds what
  * the press does; an icon alone could not say "opens a menu".
@@ -38,8 +40,12 @@ export interface AppMenuProps {
  * It is app-level in name and about-the-build in content. The name is the wider
  * of the two on purpose, so the boundary has to be argued here rather than
  * assumed: 版本说明 and 操作说明 describe this build the way its version number
- * does. Import, export, clearing, settings and anything else that acts on the
- * reader's objects belong to the surface that owns those objects.
+ * does, and the repository is where that build comes from. Import, export,
+ * clearing, settings and anything else that acts on the reader's objects belong
+ * to the surface that owns those objects.
+ *
+ * The repository entry is a link, not an action: it leaves the app in a new tab,
+ * so it renders as an anchor and takes no part in the origin contract below.
  *
  * The trigger position is the point: its entries describe this build, not the
  * Paper in front of you, and the build's own name is what they hang off.
@@ -92,6 +98,21 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
       <DropdownMenuItem onClick={() => choose(onOpenInputGuide)}>
         <Keyboard aria-hidden="true" />
         操作说明
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        render={<a
+          href={GITHUB_REPOSITORY_URL}
+          target="_blank"
+          rel="noreferrer"
+          /* 地址 rather than 仓库: this entry is the only one that leaves the app,
+             and saying it is an address tells the reader that before the press,
+             not after. A reader who cannot see the mark gets the site in full
+             from the name, which is why it is not just 项目地址. */
+          aria-label="在 GitHub 打开 -1paper 项目"
+        />}
+      >
+        <GitHubMark />
+        项目地址
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;

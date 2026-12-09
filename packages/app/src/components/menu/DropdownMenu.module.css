@@ -53,6 +53,9 @@
   font: inherit;
   font-size: var(--menu-font-size);
   text-align: left;
+  /* A row is a row, never prose: an entry that renders as an <a> keeps the menu's
+     own presentation instead of falling back to the browser's link underline. */
+  text-decoration: none;
   cursor: default;
   outline: none;
   transition: background-color var(--motion-fast) ease;
@@ -67,6 +70,9 @@
 }
 
 .item:focus, .item[data-highlighted] { background: var(--control-quiet-bg); }
+/* An entry that leaves the app is still a link; the row's default cursor would
+   hide that without changing anything else about the row. */
+a.item { cursor: pointer; }
 .item[data-disabled] { pointer-events: none; opacity: 0.5; }
 .item[data-variant='destructive'] { color: var(--danger-fg); }
 .item[data-variant='destructive']:focus, .item[data-variant='destructive'][data-highlighted] { background: var(--danger-quiet-bg); }

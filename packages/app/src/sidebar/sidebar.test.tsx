@@ -12,6 +12,7 @@ import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { WorkspaceArea } from '@/paper-workspace/workspace-area';
 import { APP_MENU_LABEL } from './app-menu';
+import { GITHUB_REPOSITORY_URL } from './github-mark';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 import { WorkspaceLayout } from './workspace-layout';
 
@@ -373,7 +374,7 @@ test('the header app menu lists its entries and passes its trigger as origin', a
     await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
     const items = await vi.waitFor(() => {
       const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-      expect(found.map((item) => item.textContent)).toEqual(['版本说明', '操作说明']);
+      expect(found.map((item) => item.textContent)).toEqual(['版本说明', '操作说明', '项目地址']);
       return found;
     });
     const action = label === '版本说明' ? onOpenReleaseNotes : onOpenInputGuide;
@@ -386,6 +387,20 @@ test('the header app menu lists its entries and passes its trigger as origin', a
     expect(other).not.toHaveBeenCalled();
   }
   expect(onOpenSettings).not.toHaveBeenCalled();
+
+  // The repository leaves the app, so it is a link rather than a menu action: it
+  // opens in a new tab and never reaches the origin contract used above.
+  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+  const repository = await vi.waitFor(() => {
+    const found = Array.from(document.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]'));
+    expect(found).toHaveLength(1);
+    return found[0]!;
+  });
+  expect(repository.getAttribute('href')).toBe(GITHUB_REPOSITORY_URL);
+  expect(repository.getAttribute('target')).toBe('_blank');
+  // The mark carries the site; the name carries it again for readers who cannot
+  // see the mark, so this stays independent of the visible word.
+  expect(repository.getAttribute('aria-label')).toBe('在 GitHub 打开 -1paper 项目');
 });
 
 test('the footer settings button opens settings directly and passes itself as origin', async () => {
