@@ -84,4 +84,8 @@ a.item { cursor: pointer; }
 .item[data-variant='destructive'][data-pressing]:not([data-disabled]) {
   background-color: color-mix(in srgb, var(--danger-quiet-bg) 86%, var(--control-press-shade));
 }
-.item :global(svg) { flex: none; width: var(--menu-icon-size); height: var(--menu-icon-size); pointer-events: none; }
+/* Only the leading icon belongs to the menu's icon grid. A mark that sits after
+   the words is part of the label's own line — an external-link arrow, for one —
+   and carries its own size, so it is not stretched to the row icon here. */
+.item > :global(svg):first-child { flex: none; width: var(--menu-icon-size); height: var(--menu-icon-size); pointer-events: none; }
+.item > :global(svg):not(:first-child) { pointer-events: none; }

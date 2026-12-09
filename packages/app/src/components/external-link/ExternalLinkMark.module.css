@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 fqmoon (https://github.com/fqmoon) */
+
+/* Sized from the label's font, not from the row: the mark follows the words it
+   ends, so the same rule holds in a footer link and in a menu entry. */
+.mark {
+  flex: none;
+  width: 0.875em;
+  height: 0.875em;
+  /* A 24-grid glyph at 12px loses its 2px stroke below this. */
+  stroke-width: 2;
+  vertical-align: baseline;
+}

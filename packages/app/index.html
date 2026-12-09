@@ -190,6 +190,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        gap: 0.25em;
         box-sizing: border-box;
         height: 32px;
         padding: 0 10px;
@@ -202,6 +203,15 @@
         font-weight: 500;
         text-decoration: none;
         cursor: pointer;
+      }
+
+      /* Mirrors ExternalLinkMark: a text link that leaves the app ends with this
+         mark, an icon-only entry never gets one. The build stamps this page before
+         the bundle and its styles exist, so the geometry is repeated here. */
+      .boot-failure-external {
+        flex: none;
+        width: 0.875em;
+        height: 0.875em;
       }
 
       #boot-failure-retry {
@@ -290,8 +300,8 @@
 
         <div class="boot-failure-actions">
           <button id="boot-failure-retry" type="button">重试</button>
-          <a id="boot-failure-readme" href="https://github.com/fqmoon/n1paper#readme">看 README</a>
-          <a id="boot-failure-report" href="https://github.com/fqmoon/n1paper/issues/new?template=bug_report.yml">报告问题</a>
+          <a id="boot-failure-readme" href="https://github.com/fqmoon/n1paper#readme">看 README<svg class="boot-failure-external" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
+          <a id="boot-failure-report" href="https://github.com/fqmoon/n1paper/issues/new?template=bug_report.yml">报告问题<svg class="boot-failure-external" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
         </div>
 
         <p id="boot-failure-detail"><code id="boot-failure-detail-text"></code></p>

@@ -8,6 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 
 import '../../style.css';
+import { ExternalLinkMark } from '@/components/external-link/ExternalLinkMark';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './DropdownMenu';
 import { endTouch, settleFeedback, startTouch } from '@/test-support/input-feedback.helpers';
 import { PaperListItemMenu } from '@/paper-list-panel/paper-list-item-menu';
@@ -48,6 +49,24 @@ function expectSingleTextLine(element: HTMLElement) {
   }
   return rects[0];
 }
+
+test('菜单图标网格只约束行首图标，行尾标记保留自己的尺寸', async () => {
+  const menu = await renderMenu(
+    <DropdownMenuItem>
+      <UploadIcon />
+      导入
+      <ExternalLinkMark />
+    </DropdownMenuItem>,
+  );
+
+  const item = menu.querySelector<HTMLElement>('[role="menuitem"]')!;
+  const [leading, trailing] = Array.from(item.querySelectorAll('svg'));
+  // The leading icon is the row's icon: it takes the menu's own grid size.
+  expect(leading!.getBoundingClientRect().width).toBeCloseTo(16, 0);
+  // The trailing mark belongs to the label's line, not to that grid: 0.875em of
+  // the row's 14px font.
+  expect(trailing!.getBoundingClientRect().width).toBeCloseTo(12.25, 1);
+});
 
 afterEach(async () => {
   if (root) act(() => root?.unmount());

@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogRoot, DialogTitle, type DialogFinalFocus } from '@/components/dialog/Dialog';
+import { ExternalLinkMark } from '@/components/external-link/ExternalLinkMark';
 
 import type { Release } from './changelog';
 import { markVersionSeen } from './previous-version';
@@ -68,7 +69,10 @@ export function ReleaseNotesPanel({ finalFocus, open, release, previousVersion, 
         </DialogBody>
         <DialogFooter className={styles.footer}>
           {previousVersion !== null && <span className={styles.previous}>之前用的是 {previousVersion}</span>}
-          <a className={styles.link} href={CHANGELOG_URL} target="_blank" rel="noreferrer">查看全部更新记录</a>
+          <a className={styles.link} href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+            查看全部更新记录
+            <ExternalLinkMark />
+          </a>
         </DialogFooter>
       </DialogContent>
     </DialogRoot>

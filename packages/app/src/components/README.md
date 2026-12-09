@@ -33,6 +33,7 @@
 | `numeric-control/NumericControl` | 拖动、滚轮、键盘、文本草稿与同步读回 |
 | `menu/DropdownMenu` | 菜单原语、定位、Portal、导航和层级 |
 | `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |
+| `external-link/ExternalLinkMark` | 尾随箭头，表示这一行会离开应用；只跟在有文案的外链后面，纯图标入口不加 |
 | `help/HelpPopover` | 帮助入口与说明浮层；复用 Button 与 Popover，业务提供 `label`、文字与 `container` |
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
@@ -70,6 +71,19 @@ Layer 删除后所属 Section 及颜色浮层随目标卸载；参数控件仍�
 ## 样式与反馈
 
 公共外观由控件自己的 CSS 和 `styles/tokens.css` 负责；业务 CSS 保留尺寸、布局、断点及专有视觉。新增共享值应优先复用现有语义变量，避免平行的 token 命名体系。
+
+外链（`target="_blank"` 的入口）只有一种标记方式，判定只看一个问题：**它有没有可见文字。**
+
+- **有可见文字**：文字后面跟 `external-link/ExternalLinkMark`，箭头在文字之后，不换成图标。现有的三处都属这一类：应用菜单的「项目地址」、版本说明底栏的「查看全部更新记录」、启动失败页的「看 README」与「报告问题」。
+- **没有可见文字**，只有图标、名字来自 `aria-label` 或 `title`：不加箭头。footer 的仓库图标、Shader 编辑器的帮助按钮属这一类。
+
+箭头只说一件事——按下去会离开应用——不用来代替文字说明目的地。所以有文字时，加箭头不等于可以省掉文字。反过来，纯图标入口的图标本身就是目的地，再补箭头是把同一件事说两遍，这是唯一一种「不加」而不是「漏加」的情况。
+
+两个边界按同一个判定走：图标与文字同时出现仍算「有可见文字」（图标说哪个站，文字说去哪，箭头说会离开）；文字链接有了箭头就不再叠下划线，两个记号说同一件事只留一个。
+
+几何上箭头跟随标签字号（`0.875em`）与 `0.25em` 间距，四处因此一致；菜单的图标网格 `--menu-icon-size` 只约束行首图标，行尾箭头保留自己的尺寸。启动失败页早于 bundle 与样式表出现，几何在那里就地重复一份。
+
+判定不靠读文字，靠测试固定：静态页在 `scripts/external-links.test.mjs`（`app-node`，CI 会跑，正反两向都断言，几何也钉在组件声明的 `0.875em` 上），应用菜单项在 `sidebar/sidebar.test.tsx`，版本说明底栏在 `release-notes/release-notes-panel.test.tsx`。新增第四处外链入口时，按同一条判定补一条断言，不要把规则再抄一遍。
 
 矩形圆角使用 `--radius-small`（4px）、`--radius-control`（10px）与 `--radius-panel`（16px）三个基础档位。紧贴并共享轮廓的内外元素，按真实 border / padding 内缩推导对应角，最小为 0；布局与派生圆角共用组件局部变量。独立控件不因位于面板内而强制同心，圆形、胶囊和贴边直角保留形状语义。完整规则及取舍见[圆角 ADR](../../../../docs/adr/0006-app-corner-radius.md)。
 

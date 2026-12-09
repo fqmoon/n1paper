@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/menu/DropdownMenu';
 
+import { ExternalLinkMark } from '@/components/external-link/ExternalLinkMark';
+
 import { GitHubMark, GITHUB_REPOSITORY_URL } from './github-mark';
 
 /**
@@ -113,6 +115,7 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
       >
         <GitHubMark />
         项目地址
+        <ExternalLinkMark />
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;

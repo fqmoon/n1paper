@@ -401,6 +401,9 @@ test('the header app menu lists its entries and passes its trigger as origin', a
   // The mark carries the site; the name carries it again for readers who cannot
   // see the mark, so this stays independent of the visible word.
   expect(repository.getAttribute('aria-label')).toBe('在 GitHub 打开 -1paper 项目');
+  // Two icons, one job each: the leading mark names the site, the trailing one
+  // says the press leaves the app.
+  expect(repository.querySelector(':scope > svg[aria-hidden="true"] ~ svg')).not.toBeNull();
 });
 
 test('the footer settings button opens settings directly and passes itself as origin', async () => {

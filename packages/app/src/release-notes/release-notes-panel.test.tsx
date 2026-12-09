@@ -97,6 +97,8 @@ test('shows the newest release, names the previous version and offers the full h
     const link = dialog.querySelector<HTMLAnchorElement>('a')!;
     expect(link.href).toBe(CHANGELOG_URL);
     expect(link.textContent).toBe('查看全部更新记录');
+    // The words say where it goes; the mark says the press leaves the app.
+    expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(link.target).toBe('_blank');
     expect(link.rel).toBe('noreferrer');
   } finally {
