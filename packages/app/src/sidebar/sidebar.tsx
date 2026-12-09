@@ -110,7 +110,7 @@ export function Sidebar({
     <>
       <aside ref={root} id="sidebar" className="sidebar" data-mode={mode} aria-label="工作区侧栏">
         <div className="sidebar-header">
-          {/* The wordmark carries its information menu: the menu describes this
+          {/* The wordmark carries its app menu: the menu describes this
               build, so it belongs to the name, not to the Workspace shown below
               it. Name and icon are one trigger, not a title with a button beside
               it, so the whole header item presses the same way. */}

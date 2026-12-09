@@ -52,7 +52,7 @@ function Inputs({ inputs }: { inputs: readonly GuideInput[] }) {
 
 /**
  * A read-only manual of how this build reads input: intent on the left, the ways
- * to express it on the right. Its only entry is the information menu in the
+ * to express it on the right. Its only entry is the app menu in the
  * Sidebar header, next to the release notes: both describe the build rather than
  * the Paper in front of the reader.
  *

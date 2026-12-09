@@ -753,7 +753,7 @@ test('an inline runtime error suppresses the announcement but not the menu entry
   await vi.waitFor(() => expect(notes()).not.toBeNull());
 });
 
-test('the header information menu opens release notes and gives focus back to its trigger', async () => {
+test('the header app menu opens release notes and gives focus back to its trigger', async () => {
   await renderReadyApp();
   await openPaperSidebar();
   const trigger = () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
@@ -783,7 +783,7 @@ test('the header information menu opens release notes and gives focus back to it
   await expect.poll(() => document.activeElement).toBe(trigger());
 });
 
-test('the header information menu opens the input guide and gives focus back to its trigger', async () => {
+test('the header app menu opens the input guide and gives focus back to its trigger', async () => {
   await renderReadyApp();
   await openPaperSidebar();
   const trigger = () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;

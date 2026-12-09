@@ -240,7 +240,7 @@ test('cleans layout state when the Sidebar unmounts', () => {
 test('renders the branded three-section sidebar and GitHub repository link', () => {
   createWorkspaceArea();
 
-  // The wordmark is the information menu's trigger; it is not a title that
+  // The wordmark is the app menu's trigger; it is not a title that
   // happens to have an icon beside it.
   const trigger = document.querySelector<HTMLElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
   expect(trigger.querySelector('.sidebar-header-wordmark')?.textContent).toBe('-1paper');
@@ -358,7 +358,7 @@ test.each([
   expect(canvasInput).not.toHaveBeenCalled();
 });
 
-test('the header information menu lists both informational surfaces and passes its trigger as origin', async () => {
+test('the header app menu lists its entries and passes its trigger as origin', async () => {
   const onOpenSettings = vi.fn();
   const onOpenReleaseNotes = vi.fn<(origin?: HTMLElement | null) => void>();
   const onOpenInputGuide = vi.fn<(origin?: HTMLElement | null) => void>();

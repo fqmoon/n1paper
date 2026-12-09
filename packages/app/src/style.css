@@ -101,7 +101,7 @@ button,
 
 .layer-sidebar-header { border-bottom: 1px solid var(--border); }
 
-/* The wordmark and its information menu are one trigger, so the header item is a
+/* The wordmark and its app menu are one trigger, so the header item is a
    single button. Its padding is pulled back into the header gutter: the name
    keeps the left edge it had as plain text, and the press surface starts before
    it. The parent selector here outranks Button's own size and gap classes. */
