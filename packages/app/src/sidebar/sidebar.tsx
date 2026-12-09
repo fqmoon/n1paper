@@ -110,19 +110,25 @@ export function Sidebar({
     <>
       <aside ref={root} id="sidebar" className="sidebar" data-mode={mode} aria-label="工作区侧栏">
         <div className="sidebar-header">
-          {/* The wordmark and its information menu are one header item: the
-              menu describes this build, so it belongs to the name, not to the
-              Workspace it happens to be shown above. */}
-          <div className="sidebar-header-title">
-            <h2>-1paper</h2>
-            <AppMenu
-              open={menuOpen}
-              onOpenChange={setMenuOpen}
-              onOpenReleaseNotes={onOpenReleaseNotes}
-              onOpenInputGuide={onOpenInputGuide}
-            />
-          </div>
-          <Button variant="outline" size="icon" ref={closeButton} type="button" aria-label="关闭侧栏" onClick={close}>
+          {/* The wordmark carries its information menu: the menu describes this
+              build, so it belongs to the name, not to the Workspace shown below
+              it. Name and icon are one trigger, not a title with a button beside
+              it, so the whole header item presses the same way. */}
+          <AppMenu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            onOpenReleaseNotes={onOpenReleaseNotes}
+            onOpenInputGuide={onOpenInputGuide}
+          />
+          <Button
+            className="sidebar-header-close"
+            variant="outline"
+            size="icon"
+            ref={closeButton}
+            type="button"
+            aria-label="关闭侧栏"
+            onClick={close}
+          >
             <PanelLeftClose aria-hidden="true" />
           </Button>
         </div>

@@ -34,7 +34,6 @@ button,
 [data-slot='button'],
 [data-slot='dropdown-menu-trigger'],
 [data-slot='dropdown-menu-item'],
-.sidebar-header h2,
 .layer-sidebar-header h2 {
   -webkit-user-select: none;
   user-select: none;
@@ -102,22 +101,31 @@ button,
 
 .layer-sidebar-header { border-bottom: 1px solid var(--border); }
 
-/* The wordmark and its information menu read as a single header item; the gap is
-   smaller than the header's own so the icon attaches to the name. */
-.sidebar-header-title {
-  display: flex;
-  align-items: center;
+/* The wordmark and its information menu are one trigger, so the header item is a
+   single button. Its padding is pulled back into the header gutter: the name
+   keeps the left edge it had as plain text, and the press surface starts before
+   it. The parent selector here outranks Button's own size and gap classes. */
+.sidebar-header .sidebar-header-menu {
+  height: 32px;
   gap: 8px;
-  min-width: 0;
+  padding-inline: 6px;
+  /* The border's 1px is part of the offset too: the name has to sit on the
+     header's own 16px edge, not one pixel past it. */
+  margin-inline-start: -7px;
 }
 
-.sidebar-header h2,
+.sidebar-header-wordmark {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .layer-sidebar-header h2 {
   margin: 0;
   font-size: 20px;
 }
 
-.sidebar-header button,
+.sidebar-header-close,
 .sidebar-toggle {
   width: 32px;
   height: 32px;

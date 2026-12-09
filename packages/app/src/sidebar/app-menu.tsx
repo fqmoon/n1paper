@@ -12,8 +12,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/menu/DropdownMenu';
 
-/** The trigger name: the icon shows information, so the name must say "menu". */
-export const INFO_MENU_LABEL = '打开信息菜单';
+/**
+ * The trigger name. The visible wordmark names the app, so the name adds what
+ * the press does; an icon alone could not say "opens a menu".
+ */
+export const INFO_MENU_LABEL = '-1paper 信息菜单';
 
 export interface AppMenuProps {
   open: boolean;
@@ -23,9 +26,12 @@ export interface AppMenuProps {
 }
 
 /**
- * The App-level information menu, sitting beside the wordmark in the Sidebar
- * header. That position is the point: its entries describe this build, not the
- * Paper in front of you, and "beside the name" is where readers look for it.
+ * The App-level information menu. Its trigger is the Sidebar header's wordmark
+ * together with its icon: the name, the icon and the space between them are one
+ * press target, so the wordmark has to be pressed as a whole.
+ *
+ * The trigger position is the point: its entries describe this build, not the
+ * Paper in front of you, and the build's own name is what they hang off.
  *
  * It holds information only — what this build changed and what keys it answers
  * to. Import, export, clearing and other commands belong to the surface that
@@ -63,8 +69,9 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
     <DropdownMenuTrigger
       ref={trigger}
       aria-label={INFO_MENU_LABEL}
-      render={<Button type="button" variant="ghost" size="icon" />}
+      render={<Button type="button" variant="ghost" className="sidebar-header-menu" />}
     >
+      <span className="sidebar-header-wordmark">-1paper</span>
       <Info aria-hidden="true" />
     </DropdownMenuTrigger>
     <DropdownMenuContent side="bottom" align="start" aria-label="信息">

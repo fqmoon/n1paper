@@ -11,6 +11,7 @@ import { AutosaveScheduler } from '@/autosave-scheduler';
 import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { WorkspaceArea } from '@/paper-workspace/workspace-area';
+import { INFO_MENU_LABEL } from './app-menu';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 import { WorkspaceLayout } from './workspace-layout';
 
@@ -239,7 +240,11 @@ test('cleans layout state when the Sidebar unmounts', () => {
 test('renders the branded three-section sidebar and GitHub repository link', () => {
   createWorkspaceArea();
 
-  expect(document.querySelector('.sidebar-header h2')?.textContent).toBe('-1paper');
+  // The wordmark is the information menu's trigger; it is not a title that
+  // happens to have an icon beside it.
+  const trigger = document.querySelector<HTMLElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!;
+  expect(trigger.querySelector('.sidebar-header-wordmark')?.textContent).toBe('-1paper');
+  expect(document.querySelector('.sidebar-header h2')).toBeNull();
   expect(document.querySelector('.sidebar-content .paper-list-panel')).not.toBeNull();
   const repositoryLink = document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
   expect(repositoryLink.href).toBe('https://github.com/fqmoon/n1paper');
@@ -264,12 +269,38 @@ test('renders icon-only controls with accessible labels', () => {
   expect(toggle.textContent?.trim()).toBe('');
   expect(toggle.getAttribute('aria-label')).toBe('打开侧栏');
   expect(toggle.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  const menu = document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
-  expect(menu.textContent?.trim()).toBe('');
-  expect(menu.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
   expect(settings.textContent?.trim()).toBe('');
   expect(settings.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('the header wordmark and its icon press as one target', async () => {
+  createSidebar();
+
+  const trigger = document.querySelector<HTMLButtonElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!;
+  const wordmark = trigger.querySelector<HTMLElement>('.sidebar-header-wordmark')!;
+  const word = wordmark.getBoundingClientRect();
+  const icon = trigger.querySelector('svg')!.getBoundingClientRect();
+  const surface = trigger.getBoundingClientRect();
+
+  // The press surface spans the name, the gap and the icon, and the name keeps
+  // the left edge the header's padding gives it.
+  expect(surface.left).toBeCloseTo(word.left - 7, 0);
+  expect(surface.right).toBeCloseTo(icon.right + 7, 0);
+  expect(Math.round(word.left)).toBe(16);
+  // Geometry that the shared Button classes would otherwise keep at their own
+  // defaults: the header's own height, and a gap small enough to read as one item.
+  const style = getComputedStyle(trigger);
+  expect([style.height, style.gap]).toEqual(['32px', '8px']);
+  const middle = word.top + word.height / 2;
+  for (const x of [word.left + 2, (word.right + icon.left) / 2, icon.left + icon.width / 2]) {
+    const hit = document.elementFromPoint(x, middle);
+    expect(hit !== null && trigger.contains(hit)).toBe(true);
+  }
+
+  // Pressing the name is the same press as tapping the icon.
+  await act(async () => wordmark.click());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 });
 
 test.each([
@@ -335,7 +366,7 @@ test('the header information menu lists both informational surfaces and passes i
   for (const label of ['版本说明', '操作说明'] as const) {
     onOpenReleaseNotes.mockClear();
     onOpenInputGuide.mockClear();
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!.click());
     const items = await vi.waitFor(() => {
       const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       expect(found.map((item) => item.textContent)).toEqual(['版本说明', '操作说明']);
@@ -347,7 +378,7 @@ test('the header information menu lists both informational surfaces and passes i
     // The action runs inside the press, so the dialog it opens records the
     // trigger rather than an item inside the leaving popup.
     await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
-    expect(action.mock.calls[0]?.[0]).toBe(document.querySelector('[aria-label="打开信息菜单"]'));
+    expect(action.mock.calls[0]?.[0]).toBe(document.querySelector(`[aria-label="${INFO_MENU_LABEL}"]`));
     expect(other).not.toHaveBeenCalled();
   }
   expect(onOpenSettings).not.toHaveBeenCalled();
@@ -372,7 +403,7 @@ test('Escape closes the header menu before the Overlay Sidebar', async () => {
   act(() => toggle.click());
   expect(root.dataset.paperMode).toBe('overlay');
 
-  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })));
@@ -388,7 +419,7 @@ test('a real Canvas press closes the header menu together with the Overlay Sideb
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   act(() => toggle.click());
 
-  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   // A real press, not a synthetic event on the Canvas element: this is what
@@ -582,7 +613,7 @@ test('fits the open narrow Sidebar and its controls inside the 360px app layout'
     const workspaceMenu = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')!;
     const repository = sidebarRoot.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
     const settings = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
-    const infoMenu = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
+    const infoMenu = sidebarRoot.querySelector<HTMLButtonElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!;
     [create, workspaceMenu, repository, settings, infoMenu].forEach((control) => expectInsideSidebar(control, sidebarRoot));
 
     act(() => close.click());
@@ -680,7 +711,7 @@ test('loads and operates on Papers through the WorkspaceArea', async () => {
 test('输入能力：顶栏信息菜单与 footer 入口无触摸 Hover 残留，关闭后入口可继续打开', async () => {
   const onOpenSettings = vi.fn();
   const handles = createSidebar({ onOpenSettings });
-  const infoMenu = document.querySelector<HTMLButtonElement>('[aria-label="打开信息菜单"]')!;
+  const infoMenu = document.querySelector<HTMLButtonElement>(`[aria-label="${INFO_MENU_LABEL}"]`)!;
   const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
   const link = document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
   await expectInputHover(link);
