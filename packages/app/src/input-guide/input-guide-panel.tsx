@@ -14,7 +14,8 @@ import {
   type DialogFinalFocus,
 } from '@/components/dialog/Dialog';
 import type { PrimaryPanModifier } from '@/input/canvas-input';
-import { SETTING_LABELS } from '@/settings/setting-labels';
+import { t } from '@/i18n/i18n';
+import { settingLabel } from '@/settings/setting-labels';
 
 import { guideIntents, type GuideInput } from './input-guide-catalog';
 import styles from './input-guide-panel.module.css';
@@ -44,7 +45,7 @@ function Inputs({ inputs }: { inputs: readonly GuideInput[] }) {
           position that switch has to be in; "no switch" is the norm and does
           not need saying. */}
       {input.setting && <span className={styles.marker} data-slot="guide-marker">
-        需{input.setting.on ? '开启' : '关闭'}“{SETTING_LABELS[input.setting.name]}”
+        {t('guide.settingMarker', settingLabel(input.setting.name), input.setting.on)}
       </span>}
     </span>)}
   </div>;

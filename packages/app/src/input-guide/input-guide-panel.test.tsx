@@ -9,7 +9,8 @@ import { expect, test, vi } from 'vitest';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import type { PrimaryPanModifier } from '@/input/canvas-input';
-import { SETTING_LABELS } from '@/settings/setting-labels';
+import { initLocale, t } from '@/i18n/i18n';
+import { settingLabel } from '@/settings/setting-labels';
 import { SettingsDialog } from '@/settings/settings-dialog';
 
 import { guideIntents } from './input-guide-catalog';
@@ -75,14 +76,14 @@ test('is a manual: intent on the left, every way to express it on the right', ()
         inputs: [
           { keys: '鼠标左键', marker: null },
           { keys: '手写笔', marker: null },
-          { keys: '单指拖动', marker: `需开启“${SETTING_LABELS.fingerDrawing}”` },
+          { keys: '单指拖动', marker: t('guide.settingMarker', settingLabel('fingerDrawing'), true) },
         ],
       },
       {
         name: '擦除',
         inputs: [
           { keys: '鼠标右键', marker: null },
-          { keys: '按住不动', marker: `需开启“${SETTING_LABELS.holdToErase}”` },
+          { keys: '按住不动', marker: t('guide.settingMarker', settingLabel('holdToErase'), true) },
         ],
       },
       {
@@ -91,7 +92,7 @@ test('is a manual: intent on the left, every way to express it on the right', ()
           { keys: '空格 + 拖动', marker: null },
           { keys: 'Ctrl + 拖动', marker: null },
           { keys: '鼠标中键 + 拖动', marker: null },
-          { keys: '单指拖动', marker: `需关闭“${SETTING_LABELS.fingerDrawing}”` },
+          { keys: '单指拖动', marker: t('guide.settingMarker', settingLabel('fingerDrawing'), false) },
           { keys: '双指拖动', marker: null },
         ],
       },
@@ -139,9 +140,9 @@ test('names a setting only where a switch can change the input, in the settings 
     // One gesture, two intents: the markers have to say which position each line
     // needs, or the pair reads as a contradiction.
     expect(marked.map((input) => input.marker)).toEqual([
-      `需开启“${SETTING_LABELS.fingerDrawing}”`,
-      `需开启“${SETTING_LABELS.holdToErase}”`,
-      `需关闭“${SETTING_LABELS.fingerDrawing}”`,
+      t('guide.settingMarker', settingLabel('fingerDrawing'), true),
+      t('guide.settingMarker', settingLabel('holdToErase'), true),
+      t('guide.settingMarker', settingLabel('fingerDrawing'), false),
     ]);
 
     // The same words must work in both places: this is the one cross-surface
@@ -168,20 +169,47 @@ test('names a setting only where a switch can change the input, in the settings 
             onHoldToEraseEnabledChange={vi.fn()}
             devicePixelRatio={2}
             onExportDiagnostics={() => {}}
+            locale="zh-CN"
+            onLocaleChange={() => Promise.resolve()}
             onOpenChange={vi.fn()}
           />
         </OverlayStackProvider>,
       ));
       const settings = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
       const labels = Array.from(settings.querySelectorAll('label')).map((label) => label.textContent);
-      expect(labels).toContain(SETTING_LABELS.fingerDrawing);
-      expect(labels).toContain(SETTING_LABELS.holdToErase);
+      expect(labels).toContain(settingLabel('fingerDrawing'));
+      expect(labels).toContain(settingLabel('holdToErase'));
     } finally {
       act(() => settingsRoot.unmount());
       settingsContainer.remove();
     }
   } finally {
     panel.destroy();
+  }
+});
+
+test('in English the guide quotes the setting name the English settings panel shows', () => {
+  // Resolving English is the startup path with different inputs: the guide reads it
+  // the same way it reads Chinese, with no provider and no per-language branch.
+  initLocale(null, ['en-US']);
+  try {
+    const panel = mount();
+    try {
+      const markers = Array.from(panel.dialog()!.querySelectorAll<HTMLElement>('[data-slot="guide-marker"]'))
+        .map((marker) => marker.textContent);
+      expect(markers).toEqual([
+        t('guide.settingMarker', settingLabel('fingerDrawing'), true),
+        t('guide.settingMarker', settingLabel('holdToErase'), true),
+        t('guide.settingMarker', settingLabel('fingerDrawing'), false),
+      ]);
+      // The intent names stay as written: the rest of this panel belongs to a later
+      // stage, and these three lines are the whole of this one.
+      expect(panel.dialog()!.querySelector('h3')?.textContent).toBe('书写');
+    } finally {
+      panel.destroy();
+    }
+  } finally {
+    initLocale(null, ['zh-CN']);
   }
 });
 

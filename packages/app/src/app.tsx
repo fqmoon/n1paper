@@ -24,6 +24,9 @@ import { exportAppDiagnostics } from './diagnostics/app-diagnostics';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
 import { detectPrimaryPanModifier, type PrimaryPanModifier } from './input/canvas-input';
+import { currentLocale } from './i18n/i18n';
+import { saveLocale, type AppLocale } from './i18n/locale';
+import { switchAppLocale } from './i18n/locale-switch';
 
 export { applyShaderTemplateToActiveLayer, applyShaderTemplateWithEditor } from './shader-editor/apply-shader-template';
 export type { ActiveLayerShaderPaper, ShaderTemplateEditorCoordinator } from './shader-editor/apply-shader-template';
@@ -97,6 +100,15 @@ export function App({
     setFingerDrawingEnabled(enabled);
     saveFingerDrawingEnabled(enabled);
   }, []);
+  // Changing the language means reloading into it, which is only safe once the
+  // work in front of the reader is on disk. The stroke ends first because a save
+  // requested during one is deferred, and a deferred save never settles.
+  const handleLocaleChange = useCallback((next: AppLocale) => switchAppLocale(next, {
+    session: workspaceSession?.autosave ?? null,
+    endActiveStroke: () => inputRef.current?.endActiveStroke(),
+    save: saveLocale,
+    reload: () => location.reload(),
+  }), [workspaceSession]);
 
   useEffect(() => {
     let query: MediaQueryList | null = null;
@@ -170,6 +182,8 @@ export function App({
       fingerDrawingEnabled={fingerDrawingEnabled} onFingerDrawingEnabledChange={updateFingerDrawingEnabled}
       holdToEraseEnabled={holdToEraseEnabled} onHoldToEraseEnabledChange={updateHoldToEraseEnabled}
       devicePixelRatio={devicePixelRatio}
+      // The language cannot change under a mounted App: switching reloads the page.
+      locale={currentLocale()} onLocaleChange={handleLocaleChange}
       onExportDiagnostics={exportAppDiagnostics}
     />}
     {!deviceLost && <ReleaseNotesHost

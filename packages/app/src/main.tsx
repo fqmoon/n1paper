@@ -7,7 +7,13 @@ import { App } from './app';
 import { AppErrorBoundary, describeBootError } from './app-error-boundary';
 import { showBootError } from './boot';
 import { installAppDiagnostics } from './diagnostics/app-diagnostics';
+import { initLocale } from './i18n/i18n';
 import './style.css';
+
+// The interface language is resolved once, before anything renders: whatever
+// draws the first frame has to be in the language the reader gets, and
+// `<html lang>` has to agree with it. Changing it later means reloading.
+initLocale();
 
 // Started before the first render, so console output and boot failures are
 // already being recorded. Modules only declare code at import time, so nothing

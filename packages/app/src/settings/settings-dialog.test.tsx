@@ -8,8 +8,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { t } from '@/i18n/i18n';
 import type { RenderResolutionSetting } from './app-settings';
 import { feedbackColors, hasMouseHover, settleFeedback, tap } from '@/test-support/input-feedback.helpers';
+import { settingLabel } from './setting-labels';
 import { SettingsDialog } from './settings-dialog';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,6 +45,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
           onHoldToEraseEnabledChange={vi.fn()}
           devicePixelRatio={2}
           onExportDiagnostics={() => {}}
+          locale="zh-CN"
+          onLocaleChange={() => Promise.resolve()}
           onOpenChange={vi.fn()}
         />
       </OverlayStackProvider>,
@@ -69,8 +73,9 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(Math.abs(body.getBoundingClientRect().right - (bounds.right - 1))).toBeLessThanOrEqual(1);
     expect(body.getAttribute('tabindex')).toBe('0');
     const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
-    // The close button, six help chips, four slider controls and the diagnostics export button.
-    expect(controls).toHaveLength(12);
+    // The close button, six help chips, four slider controls, the diagnostics export
+    // button and the two language options.
+    expect(controls).toHaveLength(14);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
@@ -207,7 +212,7 @@ test.each([
         renderResolution={resolution} onRenderResolutionChange={(next) => { onResolutionChange(next); render(next); }}
         positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
         speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()} fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()} holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-        devicePixelRatio={dpr} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+        devicePixelRatio={dpr} onExportDiagnostics={() => {}} locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>,
   ));
@@ -254,7 +259,7 @@ test('输入能力：帮助入口触摸开关浮层后清除临时底色', async
         renderResolution="auto" onRenderResolutionChange={vi.fn()}
         positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
         speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()} fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()} holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-        devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}} locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>));
     const help = document.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
@@ -285,7 +290,7 @@ test('手指书写开关反映设置值、位于输入分区并回传新值', as
       speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
       fingerDrawingEnabled={enabled} onFingerDrawingEnabledChange={onFingerDrawingChange}
       holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-      devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+      devicePixelRatio={2} onExportDiagnostics={() => {}} locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
     />
   </OverlayStackProvider>));
 
@@ -297,7 +302,7 @@ test('手指书写开关反映设置值、位于输入分区并回传新值', as
     expect(control.type).toBe('checkbox');
     expect(control.getAttribute('role')).toBe('switch');
     expect(control.checked).toBe(true);
-    await expect.element(control).toHaveAccessibleName('手指书写');
+    await expect.element(control).toHaveAccessibleName(settingLabel('fingerDrawing'));
     const inputSection = dialog.querySelector('#settings-input-heading')!.parentElement!;
     expect(inputSection.contains(control)).toBe(true);
     const bounds = dialog.getBoundingClientRect();
@@ -314,10 +319,11 @@ test('手指书写开关反映设置值、位于输入分区并回传新值', as
     await tap(control);
     expect(onFingerDrawingChange).toHaveBeenLastCalledWith(true);
 
-    const help = dialog.querySelector<HTMLButtonElement>('button[aria-label="手指书写说明"]')!;
+    const helpLabel = t('setting.helpLabel', settingLabel('fingerDrawing'));
+    const help = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${helpLabel}"]`)!;
     await tap(help);
     await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
-    const popup = dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="手指书写说明"]')!;
+    const popup = dialog.querySelector<HTMLElement>(`[role="dialog"][aria-label="${helpLabel}"]`)!;
     expect(popup.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right + 1);
   } finally {
     act(() => root.unmount());
@@ -338,7 +344,7 @@ test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新�
       speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
       fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
       holdToEraseEnabled={enabled} onHoldToEraseEnabledChange={onHoldToEraseChange}
-      devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+      devicePixelRatio={2} onExportDiagnostics={() => {}} locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
     />
   </OverlayStackProvider>));
 
@@ -350,7 +356,7 @@ test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新�
     expect(control.type).toBe('checkbox');
     expect(control.getAttribute('role')).toBe('switch');
     expect(control.checked).toBe(true);
-    await expect.element(control).toHaveAccessibleName('停顿变橡皮擦');
+    await expect.element(control).toHaveAccessibleName(settingLabel('holdToErase'));
     const inputSection = dialog.querySelector('#settings-input-heading')!.parentElement!;
     expect(inputSection.contains(control)).toBe(true);
     const bounds = dialog.getBoundingClientRect();
@@ -367,11 +373,77 @@ test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新�
     await tap(control);
     expect(onHoldToEraseChange).toHaveBeenLastCalledWith(true);
 
-    const help = dialog.querySelector<HTMLButtonElement>('button[aria-label="停顿变橡皮擦说明"]')!;
+    const helpLabel = t('setting.helpLabel', settingLabel('holdToErase'));
+    const help = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${helpLabel}"]`)!;
     await tap(help);
     await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
-    const popup = dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="停顿变橡皮擦说明"]')!;
+    const popup = dialog.querySelector<HTMLElement>(`[role="dialog"][aria-label="${helpLabel}"]`)!;
     expect(popup.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right + 1);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('语言分组显示当前语言，把选择交给业务，保存失败时说明没有落盘', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onLocaleChange = vi.fn()
+    .mockRejectedValueOnce(new Error('storage full'))
+    .mockResolvedValue(undefined);
+
+  try {
+    act(() => root.render(<OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} locale="zh-CN" onLocaleChange={onLocaleChange}
+        onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>));
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const section = dialog.querySelector('#settings-interface-heading')!.parentElement!;
+    // First row of the body: the language decides how every section below reads.
+    expect(section).toBe(dialog.querySelector('[data-slot="dialog-body"]')!.firstElementChild);
+    const group = section.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    // The row's own words name the group; the heading above it names the section.
+    await expect.element(group).toHaveAccessibleName(t('settings.language.title'));
+    expect(section.querySelector('h2')?.textContent).toBe(t('settings.interface.title'));
+
+    // One right-hand control column for the whole panel: the language buttons line up
+    // with the rows below instead of starting at the section's left edge.
+    const exportButton = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent?.trim() === '导出')!;
+    expect(Math.abs(group.getBoundingClientRect().right - exportButton.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
+
+    const options = Array.from(group.querySelectorAll<HTMLButtonElement>('[data-selection-item]'));
+    // Each language names itself; translating these would show "Chinese" inside an English UI.
+    expect(options.map((option) => option.textContent)).toEqual(['中文', 'English']);
+    expect(options.map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+
+    // Picking the language already in use is not a switch.
+    await tap(options[0]);
+    expect(onLocaleChange).not.toHaveBeenCalled();
+
+    // The group is controlled by the language of this page load, so it must not move
+    // before the reload; a pick that could not be saved says why instead.
+    await tap(options[1]);
+    expect(onLocaleChange).toHaveBeenLastCalledWith('en');
+    expect(options[0].getAttribute('aria-checked')).toBe('true');
+    const status = section.querySelector<HTMLElement>('.ui-status')!;
+    expect(status.textContent).toBe(t('settings.language.failed'));
+    await vi.waitFor(() => expect(status.classList.contains('ui-status--visible')).toBe(true));
+
+    // A failed switch must not leave the group refusing the next attempt.
+    await tap(options[1]);
+    expect(onLocaleChange).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(status.classList.contains('ui-status--visible')).toBe(false));
   } finally {
     act(() => root.unmount());
     container.remove();
@@ -403,6 +475,8 @@ test('exports the diagnostics archive from the dialog and confirms it', async ()
           onHoldToEraseEnabledChange={vi.fn()}
           devicePixelRatio={2}
           onExportDiagnostics={onExportDiagnostics}
+          locale="zh-CN"
+          onLocaleChange={() => Promise.resolve()}
           onOpenChange={vi.fn()}
         />
       </OverlayStackProvider>,
@@ -414,7 +488,10 @@ test('exports the diagnostics archive from the dialog and confirms it', async ()
     expect(button).toBeDefined();
     expect(button!.getAttribute('aria-describedby')).toBe('diagnostics-log-label');
 
-    const status = dialog.querySelector<HTMLElement>('.ui-status')!;
+    // Scoped to its own section: the panel has more than one inline status, and the
+    // first one in the document is the language group's.
+    const diagnosticsSection = dialog.querySelector('#settings-diagnostics-heading')!.parentElement!;
+    const status = diagnosticsSection.querySelector<HTMLElement>('.ui-status')!;
     expect(status.classList.contains('ui-status--visible')).toBe(false);
 
     // The live region stays mounted while empty, but an inline appearance must not
@@ -452,7 +529,7 @@ test('矮视口下只有正文滚动，标题行与关闭入口留在原处', as
         speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
         fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
         holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
-        devicePixelRatio={2} onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}} locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>));
 
