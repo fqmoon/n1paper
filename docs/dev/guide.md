@@ -162,3 +162,4 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 | 布局与视觉 | `app-responsive-layout.md`、`sidebar-responsive-state.md`、`0006-app-corner-radius.md` |
 | 模板库与内置模板 | `0007-template-preview-card-size.md`、`0011-template-library-card-size.md`、`0012-template-library-view-state.md`、`0015-falling-leaves-shape-and-color.md`、`0017-template-preview-content.md` |
 | Logo 与内置素材 | `0016-svg-stroke-sampler.md`、`0018-logo-ink-reference.md` |
+| 界面语言与本地化 | `0025-app-localization.md` |
