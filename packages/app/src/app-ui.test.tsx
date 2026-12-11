@@ -415,8 +415,8 @@ test('leaves other mouse buttons alone throughout the page', async () => {
 test('does not intercept side buttons on a modal or its backdrop', async () => {
   await renderReadyApp(makeStore(), false);
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="设置"]')).not.toBeNull());
-  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  await vi.waitFor(() => expect(document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)).not.toBeNull());
+  const dialog = document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
   const backdrop = document.querySelector('[role="presentation"][data-open]')!;
   expect(backdrop).not.toBeNull();
   for (const target of [dialog, backdrop]) {
@@ -945,24 +945,24 @@ test('applies and persists every animation frame-rate preset immediately', async
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="设置"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)).not.toBeNull());
 
-  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const dialog = document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
   expect(dialog.querySelector('select')).toBeNull();
   const slider = dialog.querySelector<HTMLInputElement>('#animation-frame-rate input')!;
   expect(slider.type).toBe('range');
   expect([slider.min, slider.max, slider.step]).toEqual(['0', '4', '1']);
-  expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(['关闭', '15', '30', '60', '无限制']);
+  expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual([t('setting.frameRate.off'), '15', '30', '60', t('setting.frameRate.unlimited')]);
   expect(slider.value).toBe('2');
   expect(slider.getAttribute('aria-valuetext')).toBe('30 FPS');
   expect(dialog.querySelector('#animation-frame-rate output')?.textContent).toBe('30 FPS');
 
   const presets = [
-    [0, 'off', 0, '关闭'],
+    [0, 'off', 0, t('setting.frameRate.off')],
     [1, '15', 15, '15 FPS'],
     [2, '30', 30, '30 FPS'],
     [3, '60', 60, '60 FPS'],
-    [4, 'display', Infinity, '无限制'],
+    [4, 'display', Infinity, t('setting.frameRate.unlimited')],
   ] as const;
   for (const [index, setting, frameRate, label] of presets) {
     changeRangeValue(slider, index);
@@ -989,8 +989,8 @@ test('persists speed-smoothing strength, maps it for input, and restores disable
     expect(window.localStorage.getItem(SPEED_SMOOTHING_STORAGE_KEY)).toBe(value);
     expect(document.querySelector('canvas')?.getAttribute('data-speed-window-ms')).toBe(value);
   }
-  expect(slider.getAttribute('aria-valuetext')).toBe('关闭粗细平滑');
-  expect(document.querySelector('#speed-smoothing-strength output')?.textContent).toBe('0（关闭）');
+  expect(slider.getAttribute('aria-valuetext')).toBe(t('setting.speedSmoothing.offValue'));
+  expect(document.querySelector('#speed-smoothing-strength output')?.textContent).toBe(t('setting.smoothingStrength.zero'));
 
   act(() => root?.unmount());
   root = undefined;
@@ -1018,7 +1018,7 @@ test('persists position-smoothing strength, maps it for input, and restores disa
     expect(window.localStorage.getItem(POSITION_SMOOTHING_STORAGE_KEY)).toBe(value);
     expect(document.querySelector('canvas')?.getAttribute('data-position-window-ms')).toBe(value);
   }
-  expect(slider.getAttribute('aria-valuetext')).toBe('关闭位置平滑');
+  expect(slider.getAttribute('aria-valuetext')).toBe(t('setting.positionSmoothing.offValue'));
   expect(document.querySelector('#position-smoothing-strength output')?.textContent).toBe('0（关闭）');
 
   act(() => root?.unmount());
@@ -1036,7 +1036,7 @@ test('offers DPR-dependent render-resolution presets and persists a chosen manua
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const dialog = document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
   const slider = dialog.querySelector<HTMLInputElement>('#render-resolution input')!;
   expect(slider.type).toBe('range');
   expect([slider.min, slider.max, slider.step]).toEqual(['0', '9', '1']);
@@ -1064,7 +1064,7 @@ test('saves auto from the overlapping preset and keeps the choice across DPR cha
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const dialog = document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
   const slider = dialog.querySelector<HTMLInputElement>('#render-resolution input')!;
   expect(slider.value).toBe('6');
 
@@ -1107,7 +1107,7 @@ test('keeps a saved manual percent that overlaps auto without migrating it', asy
   await renderReadyApp(makeStore(), false);
 
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-settings"]')!.click());
-  const dialog = document.querySelector('[role="dialog"][aria-label="设置"]')!;
+  const dialog = document.querySelector(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
   const slider = dialog.querySelector<HTMLInputElement>('#render-resolution input')!;
   // The saved manual value maps onto the merged stop and keeps its own output.
   expect(slider.value).toBe('6');

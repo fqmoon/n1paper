@@ -22,6 +22,42 @@ export const english: Messages = {
   'setting.helpLabel': (name) => `${name} help`,
   'guide.settingMarker': (name, on) => `Requires ${name} ${on ? 'on' : 'off'}`,
 
+  'settings.title': 'Settings',
+  'settings.close': 'Close settings',
+  'settings.body': 'Settings content',
+  'settings.section.rendering': 'Rendering',
+  'settings.section.input': 'Input',
+  'settings.section.diagnostics': 'Diagnostics',
+
+  'setting.renderResolution.label': 'Render Resolution',
+  'setting.frameRate.label': 'Frame Rate',
+  'setting.speedSmoothing.label': 'Thickness Smoothing',
+  'setting.positionSmoothing.label': 'Position Smoothing',
+  'setting.diagnosticsLog.label': 'Diagnostics Log',
+
+  'setting.renderResolution.help':
+    'Higher values look finer and cost more. Auto picks a level that is sharp enough for this screen without using too much performance; lower it if the frame rate drops or the device gets hot.',
+  'setting.fingerDrawing.help':
+    'When off, one finger on the canvas pans instead of drawing; two-finger pan and zoom, the stylus and the mouse are unaffected. On by default.',
+  'setting.holdToErase.help':
+    'Hold the pen still for about 0.5 seconds after a stroke starts and that stroke becomes an eraser; lifting the pen restores the brush. It affects only that stroke and does not change the tool picked in the toolbar; stylus, touch and mouse all apply.',
+  'setting.speedSmoothing.help': (defaultStrength) =>
+    `Higher values smooth the change in thickness and respond more slowly to changes in stroke speed. 0 turns smoothing off; the default is ${defaultStrength}. It takes effect on the next stroke and does not smooth stroke position.`,
+  'setting.positionSmoothing.help': (defaultStrength) =>
+    `Higher values reduce jitter in the stroke, but sharp corners and small turns are flattened more easily. 0 turns smoothing off; the default is ${defaultStrength}. It takes effect on the next stroke and does not affect thickness smoothing.`,
+  'setting.diagnosticsLog.help':
+    'Exports recent console output, uncaught errors and pointer input samples, plus browser, canvas and version information, for tracking down problems on devices where developer tools cannot be opened. The log always keeps a short recent stretch in the background; exporting only reads it out and does not start a new recording. The file is plain text in a zip archive.',
+
+  'setting.frameRate.off': 'Off',
+  'setting.frameRate.unlimited': 'Unlimited',
+  'setting.smoothingStrength.zero': '0 (off)',
+  'setting.speedSmoothing.offValue': 'Thickness smoothing off',
+  'setting.positionSmoothing.offValue': 'Position smoothing off',
+  'setting.renderResolution.auto': 'Auto',
+  'setting.renderResolution.autoCurrent': (percent) => `Auto (currently ${percent}%)`,
+  'setting.diagnosticsLog.export': 'Export',
+  'setting.diagnosticsLog.exported': 'Diagnostics log downloaded',
+
   'boot.error.startFailed': 'The application could not start',
 
   'boot.status.openingWorkspace': 'Opening workspace',

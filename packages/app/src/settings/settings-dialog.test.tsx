@@ -8,7 +8,9 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
-import { t } from '@/i18n/i18n';
+import { initLocale, t } from '@/i18n/i18n';
+import { DEFAULT_POSITION_SMOOTHING_STRENGTH } from '@/input/position-smoothing';
+import { DEFAULT_SPEED_SMOOTHING_STRENGTH } from '@/input/speed-smoothing';
 import type { RenderResolutionSetting } from './app-settings';
 import { feedbackColors, hasMouseHover, settleFeedback, tap } from '@/test-support/input-feedback.helpers';
 import { settingLabel } from './setting-labels';
@@ -52,7 +54,9 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
       </OverlayStackProvider>,
     ));
 
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
+    const speedHelpName = t('setting.helpLabel', t('setting.speedSmoothing.label'));
+    const positionHelpName = t('setting.helpLabel', t('setting.positionSmoothing.label'));
     const bounds = dialog.getBoundingClientRect();
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(360);
@@ -78,11 +82,11 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(controls).toHaveLength(14);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
-    expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('输入');
+    expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe(t('settings.section.input'));
     const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength input')!;
-    await expect.element(slider).toHaveAccessibleName('粗细平滑强度');
-    expect(dialog.querySelector('[aria-label="粗细平滑强度说明"][role="dialog"]')).toBeNull();
-    expect(dialog.textContent).not.toContain('对运笔速度变化的响应也越慢');
+    await expect.element(slider).toHaveAccessibleName(t('setting.speedSmoothing.label'));
+    expect(dialog.querySelector(`[aria-label="${speedHelpName}"][role="dialog"]`)).toBeNull();
+    expect(dialog.textContent).not.toContain(t('setting.speedSmoothing.help', DEFAULT_SPEED_SMOOTHING_STRENGTH));
     expect(slider.value).toBe('20');
     expect([slider.min, slider.max, slider.step]).toEqual(['0', '100', '10']);
     expect(dialog.querySelector('datalist')).toBeNull();
@@ -122,7 +126,7 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(onStrengthChange).toHaveBeenLastCalledWith(0);
 
     const positionSlider = dialog.querySelector<HTMLInputElement>('#position-smoothing-strength input')!;
-    await expect.element(positionSlider).toHaveAccessibleName('位置平滑强度');
+    await expect.element(positionSlider).toHaveAccessibleName(t('setting.positionSmoothing.label'));
     expect([positionSlider.value, positionSlider.min, positionSlider.max, positionSlider.step]).toEqual(['20', '0', '100', '10']);
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(positionSlider, '0');
@@ -131,8 +135,8 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(onPositionChange).toHaveBeenLastCalledWith(0);
     expect(onStrengthChange).toHaveBeenCalledOnce();
 
-    const help = dialog.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
-    const popup = () => dialog.querySelector<HTMLElement>('[role="dialog"][aria-label="粗细平滑强度说明"]');
+    const help = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${speedHelpName}"]`)!;
+    const popup = () => dialog.querySelector<HTMLElement>(`[role="dialog"][aria-label="${speedHelpName}"]`);
     const helpBounds = help.getBoundingClientRect();
     const assertDialogUnchanged = () => {
       const current = dialog.getBoundingClientRect();
@@ -150,7 +154,7 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     });
     await vi.waitFor(() => expect(popup()).not.toBeNull());
     assertDialogUnchanged();
-    expect(popup()?.textContent).toContain('下一笔生效，不平滑笔迹位置');
+    expect(popup()?.textContent).toContain(t('setting.speedSmoothing.help', DEFAULT_SPEED_SMOOTHING_STRENGTH));
     const popupBounds = popup()!.getBoundingClientRect();
     expect(popupBounds.left).toBeGreaterThanOrEqual(0);
     expect(popupBounds.right).toBeLessThanOrEqual(360);
@@ -171,11 +175,10 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     act(() => popup()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await vi.waitFor(() => expect(popup()).toBeNull());
     assertDialogUnchanged();
-    const positionHelp = dialog.querySelector<HTMLButtonElement>('button[aria-label="位置平滑强度说明"]')!;
+    const positionHelp = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${positionHelpName}"]`)!;
     act(() => positionHelp.click());
-    await vi.waitFor(() => expect(dialog.querySelector('[role="dialog"][aria-label="位置平滑强度说明"]')).not.toBeNull());
-    expect(dialog.textContent).toContain('急弯和细小转折更容易被拉平');
-    expect(dialog.textContent).toContain('下一笔生效，不影响粗细平滑');
+    await vi.waitFor(() => expect(dialog.querySelector(`[role="dialog"][aria-label="${positionHelpName}"]`)).not.toBeNull());
+    expect(dialog.textContent).toContain(t('setting.positionSmoothing.help', DEFAULT_POSITION_SMOOTHING_STRENGTH));
     assertDialogUnchanged();
     expect(dialog.isConnected).toBe(true);
   } finally {
@@ -186,20 +189,20 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
 });
 
 test.each([
-  { dpr: 0.8, autoPercent: '125', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100', '自动'] },
-  { dpr: 1, autoPercent: '100', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '自动'] },
-  { dpr: 100 / 80.99, autoPercent: '80.99', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '90', '100'] },
-  { dpr: 1.25, autoPercent: '80', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '90', '100'] },
+  { dpr: 0.8, autoPercent: '125', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100', 'auto'] },
+  { dpr: 1, autoPercent: '100', ticks: ['10', '20', '30', '40', '50', '60', '70', '80', '90', 'auto'] },
+  { dpr: 100 / 80.99, autoPercent: '80.99', ticks: ['10', '20', '30', '40', '50', '60', '70', 'auto', '90', '100'] },
+  { dpr: 1.25, autoPercent: '80', ticks: ['10', '20', '30', '40', '50', '60', '70', 'auto', '90', '100'] },
   // Below the floor the CSS grid still wins and can land between two deciles.
-  { dpr: 1.4, autoPercent: '71.43', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '80', '90', '100'] },
+  { dpr: 1.4, autoPercent: '71.43', ticks: ['10', '20', '30', '40', '50', '60', '70', 'auto', '80', '90', '100'] },
   // Exactly one point away from 70 stays out of the merge tolerance.
-  { dpr: 100 / 71, autoPercent: '71', ticks: ['10', '20', '30', '40', '50', '60', '70', '自动', '80', '90', '100'] },
-  { dpr: 100 / 70.99, autoPercent: '70.99', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
+  { dpr: 100 / 71, autoPercent: '71', ticks: ['10', '20', '30', '40', '50', '60', '70', 'auto', '80', '90', '100'] },
+  { dpr: 100 / 70.99, autoPercent: '70.99', ticks: ['10', '20', '30', '40', '50', '60', 'auto', '80', '90', '100'] },
   // The floor makes every DPR above 1 / 0.7 land exactly on 70.
-  { dpr: 100 / 70, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
-  { dpr: 1.5, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
-  { dpr: 2, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
-  { dpr: 3, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', '自动', '80', '90', '100'] },
+  { dpr: 100 / 70, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', 'auto', '80', '90', '100'] },
+  { dpr: 1.5, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', 'auto', '80', '90', '100'] },
+  { dpr: 2, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', 'auto', '80', '90', '100'] },
+  { dpr: 3, autoPercent: '70', ticks: ['10', '20', '30', '40', '50', '60', 'auto', '80', '90', '100'] },
 ])('orders the automatic resolution by its actual percentage at DPR $dpr', ({ dpr, autoPercent, ticks }) => {
   const container = document.createElement('div');
   document.body.append(container);
@@ -222,10 +225,11 @@ test.each([
     const slider = document.querySelector<HTMLInputElement>('#render-resolution input')!;
     expect(slider.type).toBe('range');
     expect([slider.min, slider.max, slider.step]).toEqual(['0', String(ticks.length - 1), '1']);
-    expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual(ticks);
-    expect(slider.value).toBe(String(ticks.indexOf('自动')));
-    expect(slider.getAttribute('aria-valuetext')).toBe(`自动（当前 ${autoPercent}%）`);
-    expect(document.querySelector('#render-resolution output')?.textContent).toBe(`自动（当前 ${autoPercent}%）`);
+    expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent))
+      .toEqual(ticks.map((tick) => tick === 'auto' ? t('setting.renderResolution.auto') : tick));
+    expect(slider.value).toBe(String(ticks.indexOf('auto')));
+    expect(slider.getAttribute('aria-valuetext')).toBe(t('setting.renderResolution.autoCurrent', autoPercent));
+    expect(document.querySelector('#render-resolution output')?.textContent).toBe(t('setting.renderResolution.autoCurrent', autoPercent));
 
     render('50');
     ticks.forEach((tick, index) => {
@@ -233,12 +237,12 @@ test.each([
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, String(index));
         slider.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      expect(onResolutionChange).toHaveBeenLastCalledWith(tick === '自动' ? 'auto' : tick);
+      expect(onResolutionChange).toHaveBeenLastCalledWith(tick === 'auto' ? 'auto' : tick);
     });
 
     // A previously saved manual percent keeps its own readout when the automatic tick sits on it.
     render('70');
-    expect(slider.value).toBe(String(ticks.includes('70') ? ticks.indexOf('70') : ticks.indexOf('自动')));
+    expect(slider.value).toBe(String(ticks.includes('70') ? ticks.indexOf('70') : ticks.indexOf('auto')));
     expect(slider.getAttribute('aria-valuetext')).toBe('70%');
     expect(document.querySelector('#render-resolution output')?.textContent).toBe('70%');
   } finally {
@@ -262,7 +266,7 @@ test('输入能力：帮助入口触摸开关浮层后清除临时底色', async
         devicePixelRatio={2} onExportDiagnostics={() => {}} locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
       />
     </OverlayStackProvider>));
-    const help = document.querySelector<HTMLButtonElement>('button[aria-label="粗细平滑强度说明"]')!;
+    const help = document.querySelector<HTMLButtonElement>(`button[aria-label="${t('setting.helpLabel', t('setting.speedSmoothing.label'))}"]`)!;
     await settleFeedback(help);
     const before = feedbackColors(help);
     await tap(help);
@@ -297,7 +301,7 @@ test('手指书写开关反映设置值、位于输入分区并回传新值', as
   try {
     await page.viewport(360, 800);
     render(true);
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
     const control = dialog.querySelector<HTMLInputElement>('#finger-drawing-enabled')!;
     expect(control.type).toBe('checkbox');
     expect(control.getAttribute('role')).toBe('switch');
@@ -351,7 +355,7 @@ test('停顿变橡皮擦开关反映设置值、位于输入分区并回传新�
   try {
     await page.viewport(360, 800);
     render(true);
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
     const control = dialog.querySelector<HTMLInputElement>('#hold-to-erase-enabled')!;
     expect(control.type).toBe('checkbox');
     expect(control.getAttribute('role')).toBe('switch');
@@ -407,7 +411,7 @@ test('语言分组显示当前语言，把选择交给业务，保存失败时�
       />
     </OverlayStackProvider>));
 
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
     const section = dialog.querySelector('#settings-interface-heading')!.parentElement!;
     // First row of the body: the language decides how every section below reads.
     expect(section).toBe(dialog.querySelector('[data-slot="dialog-body"]')!.firstElementChild);
@@ -419,7 +423,7 @@ test('语言分组显示当前语言，把选择交给业务，保存失败时�
     // One right-hand control column for the whole panel: the language buttons line up
     // with the rows below instead of starting at the section's left edge.
     const exportButton = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
-      .find((item) => item.textContent?.trim() === '导出')!;
+      .find((item) => item.textContent?.trim() === t('setting.diagnosticsLog.export'))!;
     expect(Math.abs(group.getBoundingClientRect().right - exportButton.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
 
     const options = Array.from(group.querySelectorAll<HTMLButtonElement>('[data-selection-item]'));
@@ -482,9 +486,9 @@ test('exports the diagnostics archive from the dialog and confirms it', async ()
       </OverlayStackProvider>,
     ));
 
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
     const button = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
-      .find((item) => item.textContent?.trim() === '导出');
+      .find((item) => item.textContent?.trim() === t('setting.diagnosticsLog.export'));
     expect(button).toBeDefined();
     expect(button!.getAttribute('aria-describedby')).toBe('diagnostics-log-label');
 
@@ -501,7 +505,7 @@ test('exports the diagnostics archive from the dialog and confirms it', async ()
 
     await tap(button!);
     expect(onExportDiagnostics).toHaveBeenCalledTimes(1);
-    expect(status.textContent).toBe('诊断日志已下载');
+    expect(status.textContent).toBe(t('setting.diagnosticsLog.exported'));
     expect(status.classList.contains('ui-status--visible')).toBe(true);
     expect(status.getBoundingClientRect().height).toBeGreaterThan(0);
 
@@ -533,7 +537,7 @@ test('矮视口下只有正文滚动，标题行与关闭入口留在原处', as
       />
     </OverlayStackProvider>));
 
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
     const header = dialog.querySelector<HTMLElement>('[data-slot="dialog-header"]')!;
     const body = dialog.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
     const close = dialog.querySelector<HTMLElement>('[data-slot="dialog-close"]')!;
@@ -562,7 +566,7 @@ test('矮视口下只有正文滚动，标题行与关闭入口留在原处', as
 
     // The last section is reachable: scrolling to the end brings the export into view.
     const exportButton = [...body.querySelectorAll<HTMLButtonElement>('button')]
-      .find((item) => item.textContent?.trim() === '导出')!;
+      .find((item) => item.textContent?.trim() === t('setting.diagnosticsLog.export'))!;
     const bodyRect = body.getBoundingClientRect();
     const exportRect = exportButton.getBoundingClientRect();
     expect(exportRect.top).toBeGreaterThanOrEqual(bodyRect.top - 1);
@@ -585,7 +589,7 @@ test('矮视口下只有正文滚动，标题行与关闭入口留在原处', as
     // only after the positioner settles: Base UI reports the popup before placing it,
     // and an unplaced popup sits at the dialog's own corner, so measuring early would
     // pass without testing anything. Both the topmost and the lowest chip are covered.
-    const popupFor = (label: string) => dialog.querySelector<HTMLElement>(`[role="dialog"][aria-label="${label}说明"]`);
+    const popupFor = (label: string) => dialog.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('setting.helpLabel', label)}"]`);
     const settle = async (measure: () => DOMRect) => {
       let previous = measure();
       for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -596,8 +600,8 @@ test('矮视口下只有正文滚动，标题行与关闭入口留在原处', as
       }
       throw new Error('帮助气泡没有稳定下来');
     };
-    for (const label of ['渲染分辨率', '诊断日志']) {
-      const chip = body.querySelector<HTMLButtonElement>(`button[aria-label="${label}说明"]`)!;
+    for (const label of [t('setting.renderResolution.label'), t('setting.diagnosticsLog.label')]) {
+      const chip = body.querySelector<HTMLButtonElement>(`button[aria-label="${t('setting.helpLabel', label)}"]`)!;
       chip.scrollIntoView({ block: 'nearest' });
       act(() => chip.click());
       await vi.waitFor(() => expect(popupFor(label)).not.toBeNull());
@@ -620,5 +624,58 @@ test('矮视口下只有正文滚动，标题行与关闭入口留在原处', as
     act(() => root.unmount());
     container.remove();
     await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('英文界面下设置面板按英文取词', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const strengthHelpName = () => t('setting.helpLabel', t('setting.speedSmoothing.label'));
+
+  try {
+    // The language is a startup parameter: fixing it here is the same path a reload
+    // takes, not a test-only switch.
+    initLocale(null, ['en-US']);
+    act(() => root.render(<OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} locale="en" onLocaleChange={() => Promise.resolve()}
+        onExportDiagnostics={() => {}} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>));
+
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
+    expect(dialog.getAttribute('aria-label')).toBe('Settings');
+    expect(dialog.querySelector('#settings-rendering-heading')?.textContent).toBe('Rendering');
+    expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe('Input');
+    expect(dialog.querySelector('#settings-diagnostics-heading')?.textContent).toBe('Diagnostics');
+    expect(dialog.textContent).toContain('Render Resolution');
+    expect(dialog.textContent).toContain('Frame Rate');
+
+    // A readout with a name: the tick text and the value text both come from the table.
+    const slider = dialog.querySelector<HTMLInputElement>('#speed-smoothing-strength input')!;
+    await expect.element(slider).toHaveAccessibleName('Thickness Smoothing');
+    expect(slider.getAttribute('aria-valuetext')).toBe('20');
+
+    const help = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${strengthHelpName()}"]`)!;
+    act(() => help.click());
+    await vi.waitFor(() => expect(dialog.querySelector(`[role="dialog"][aria-label="${strengthHelpName()}"]`)).not.toBeNull());
+    expect(dialog.textContent).toContain(t('setting.speedSmoothing.help', DEFAULT_SPEED_SMOOTHING_STRENGTH));
+    expect(dialog.textContent).toContain('the default is');
+
+    const exportButton = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent?.trim() === 'Export')!;
+    expect(exportButton).toBeDefined();
+    expect(dialog.textContent).not.toContain('诊断日志');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    initLocale(null, ['zh-CN']);
   }
 });

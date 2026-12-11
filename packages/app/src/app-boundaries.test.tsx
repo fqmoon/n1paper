@@ -11,6 +11,7 @@ import { APP_VERSION } from './app-version';
 import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-version';
 import { APP_MENU_LABEL } from './sidebar/app-menu';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
+import { t } from './i18n/i18n';
 import { detectPrimaryPanModifier } from './input/canvas-input';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
@@ -810,7 +811,7 @@ test('the footer settings button opens settings directly and gives focus back', 
   await renderReadyApp();
   await openPaperSidebar();
   const trigger = () => document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
-  const settings = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]');
+  const settings = () => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`);
 
   await clickButton(trigger());
   await vi.waitFor(() => expect(settings()).not.toBeNull());

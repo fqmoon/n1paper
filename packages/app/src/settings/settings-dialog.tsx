@@ -12,7 +12,7 @@ import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group
 import { Slider } from '@/components/slider/Slider';
 import { Switch } from '@/components/switch/Switch';
 
-import { t } from '../i18n/i18n';
+import { currentLocale, t } from '../i18n/i18n';
 import { isAppLocale, type AppLocale } from '../i18n/locale';
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
@@ -51,13 +51,11 @@ export interface SettingsDialogProps {
   onOpenChange(open: boolean): void;
 }
 
-const frameRateOptions: readonly { value: AnimationFrameRateSetting; label: string }[] = [
-  { value: 'off', label: '关闭' },
-  { value: '15', label: '15 FPS' },
-  { value: '30', label: '30 FPS' },
-  { value: '60', label: '60 FPS' },
-  { value: 'display', label: '无限制' },
-];
+/**
+ * The frame rate choices, in the order the slider steps through them. Only the
+ * first and the last are named; the numbers between them are read as they are.
+ */
+const frameRateValues: readonly AnimationFrameRateSetting[] = ['off', '15', '30', '60', 'display'];
 
 /**
  * Each language names itself. These are not messages: translating them would
@@ -68,10 +66,6 @@ const languageOptions: readonly { value: AppLocale; label: string }[] = [
   { value: 'zh-CN', label: '中文' },
   { value: 'en', label: 'English' },
 ];
-
-function formatSmoothingStrength(value: number): string {
-  return value === 0 ? '0（关闭）' : String(value);
-}
 
 /** How long the export confirmation stays visible, matching the App's status timing. */
 const STATUS_VISIBLE_MS = 2200;
@@ -106,7 +100,9 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
     setLanguageFailed(false);
   }, [open]);
   const autoResolutionPercent = Number((autoRenderQuality(devicePixelRatio) * 100).toFixed(2));
-  const autoPercent = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(autoResolutionPercent);
+  // The formatting locale is the page's language, not the group's displayed value:
+  // a pick that has not reloaded yet must not reword the numbers around it.
+  const autoPercent = new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 2 }).format(autoResolutionPercent);
   const resolutionOptions = Array.from({ length: 10 }, (_, index) => {
     const percent = (index + 1) * 10;
     const value: RenderResolutionSetting = Math.abs(percent - autoResolutionPercent) < 1 ? 'auto' : String(percent) as RenderResolutionSetting;
@@ -118,9 +114,25 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
   }
   const resolutionIndex = resolutionOptions.findIndex((option) => option.value === renderResolution
     || (renderResolution !== 'auto' && option.percent === Number(renderResolution)));
+  // Names and readouts are resolved per render, never at module scope: the language
+  // is a startup parameter, and a module-level `t()` would freeze the language of
+  // whichever import happened to run first.
+  const renderResolutionName = t('setting.renderResolution.label');
+  const speedSmoothingName = t('setting.speedSmoothing.label');
+  const positionSmoothingName = t('setting.positionSmoothing.label');
+  const diagnosticsLogName = t('setting.diagnosticsLog.label');
   const formatResolution = () => renderResolution === 'auto'
-    ? `自动（当前 ${autoPercent}%）`
+    ? t('setting.renderResolution.autoCurrent', autoPercent)
     : `${renderResolution}%`;
+  const frameRateName = (rate: AnimationFrameRateSetting) => rate === 'off'
+    ? t('setting.frameRate.off')
+    : rate === 'display' ? t('setting.frameRate.unlimited') : `${rate} FPS`;
+  const frameRateTick = (rate: AnimationFrameRateSetting) => rate === '15' || rate === '30' || rate === '60'
+    ? rate
+    : frameRateName(rate);
+  const formatStrength = (strength: number) => strength === 0
+    ? t('setting.smoothingStrength.zero')
+    : String(strength);
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -128,17 +140,17 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
         finalFocus={finalFocus}
         centered
         className={styles.popup}
-        aria-label="设置"
+        aria-label={t('settings.title')}
       >
         <DialogHeader className={styles.header}>
-          <DialogTitle>设置</DialogTitle>
-          <DialogClose aria-label="关闭设置">
+          <DialogTitle>{t('settings.title')}</DialogTitle>
+          <DialogClose aria-label={t('settings.close')}>
             <X size={18} aria-hidden="true" />
           </DialogClose>
         </DialogHeader>
         {/* The title row and the scroll region are separate rows of the shell: the body
             owns the scroll, so the close affordance never scrolls away. */}
-        <DialogBody className={styles.body} role="region" aria-label="设置内容" tabIndex={0}>
+        <DialogBody className={styles.body} role="region" aria-label={t('settings.body')} tabIndex={0}>
           {/* The interface section comes first: the language decides how every
               section below reads, and it is a startup parameter rather than a
               setting — picking one saves and reloads, so the group never shows the
@@ -160,45 +172,42 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
             <Status appearance="inline" tone="error" visible={languageFailed}>{t('settings.language.failed')}</Status>
           </section>
           <section className={styles.section} aria-labelledby="settings-rendering-heading">
-            <h2 id="settings-rendering-heading" className={styles.sectionTitle}>渲染</h2>
+            <h2 id="settings-rendering-heading" className={styles.sectionTitle}>{t('settings.section.rendering')}</h2>
             <Slider
               id="render-resolution"
-              label="渲染分辨率"
+              label={renderResolutionName}
               value={resolutionIndex}
               min={0}
               max={resolutionOptions.length - 1}
               step={1}
               onValueChange={(index) => onRenderResolutionChange(resolutionOptions[index].value)}
               formatValue={formatResolution}
-              formatTick={(index) => resolutionOptions[index].value === 'auto' ? '自动' : resolutionOptions[index].value}
+              formatTick={(index) => resolutionOptions[index].value === 'auto' ? t('setting.renderResolution.auto') : resolutionOptions[index].value}
               help={
-                <HelpPopover container={dialogRef} label="渲染分辨率说明">
-                  越高画面越细腻，也越占性能。自动会按当前设备的屏幕选一个足够清晰、又不至于太吃性能的档位；掉帧或发烫时往下调。
+                <HelpPopover container={dialogRef} label={t('setting.helpLabel', renderResolutionName)}>
+                  {t('setting.renderResolution.help')}
                 </HelpPopover>
               }
             />
             <Slider
               id="animation-frame-rate"
-              label="动画帧率"
-              value={frameRateOptions.findIndex((option) => option.value === value)}
+              label={t('setting.frameRate.label')}
+              value={frameRateValues.indexOf(value)}
               min={0}
-              max={frameRateOptions.length - 1}
+              max={frameRateValues.length - 1}
               step={1}
-              onValueChange={(index) => onValueChange(frameRateOptions[index].value)}
-              formatValue={(index) => frameRateOptions[index].label}
-              formatTick={(index) => {
-                const option = frameRateOptions[index];
-                return option.value === 'off' || option.value === 'display' ? option.label : option.value;
-              }}
+              onValueChange={(index) => onValueChange(frameRateValues[index])}
+              formatValue={(index) => frameRateName(frameRateValues[index])}
+              formatTick={(index) => frameRateTick(frameRateValues[index])}
             />
           </section>
           <section className={styles.section} aria-labelledby="settings-input-heading">
-            <h2 id="settings-input-heading" className={styles.sectionTitle}>输入</h2>
+            <h2 id="settings-input-heading" className={styles.sectionTitle}>{t('settings.section.input')}</h2>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
                 <label className={styles.label} htmlFor="finger-drawing-enabled">{settingLabel('fingerDrawing')}</label>
                 <HelpPopover container={dialogRef} label={t('setting.helpLabel', settingLabel('fingerDrawing'))}>
-                  关闭后，单指触摸画布不再书写，而是平移画布；双指平移与缩放、手写笔和鼠标的操作都不受影响。默认开启。
+                  {t('setting.fingerDrawing.help')}
                 </HelpPopover>
               </div>
               <Switch
@@ -211,7 +220,7 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
               <div className={styles.toggleLabel}>
                 <label className={styles.label} htmlFor="hold-to-erase-enabled">{settingLabel('holdToErase')}</label>
                 <HelpPopover container={dialogRef} label={t('setting.helpLabel', settingLabel('holdToErase'))}>
-                  画笔落笔后按住不动约 0.5 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。
+                  {t('setting.holdToErase.help')}
                 </HelpPopover>
               </div>
               <Switch
@@ -222,53 +231,53 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
             </div>
             <Slider
               id="speed-smoothing-strength"
-              label="粗细平滑强度"
+              label={speedSmoothingName}
               value={speedSmoothingStrength}
               min={0}
               max={MAX_SPEED_SMOOTHING_STRENGTH}
               step={SPEED_SMOOTHING_STEP}
               onValueChange={onSpeedSmoothingStrengthChange}
-              formatValue={formatSmoothingStrength}
-              ariaValueText={speedSmoothingStrength === 0 ? '关闭粗细平滑' : String(speedSmoothingStrength)}
+              formatValue={formatStrength}
+              ariaValueText={speedSmoothingStrength === 0 ? t('setting.speedSmoothing.offValue') : String(speedSmoothingStrength)}
               help={
-                <HelpPopover container={dialogRef} label="粗细平滑强度说明">
-                  强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 {DEFAULT_SPEED_SMOOTHING_STRENGTH}。下一笔生效，不平滑笔迹位置。
+                <HelpPopover container={dialogRef} label={t('setting.helpLabel', speedSmoothingName)}>
+                  {t('setting.speedSmoothing.help', DEFAULT_SPEED_SMOOTHING_STRENGTH)}
                 </HelpPopover>
               }
             />
             <Slider
               id="position-smoothing-strength"
-              label="位置平滑强度"
+              label={positionSmoothingName}
               value={positionSmoothingStrength}
               min={0}
               max={MAX_POSITION_SMOOTHING_STRENGTH}
               step={POSITION_SMOOTHING_STEP}
               onValueChange={onPositionSmoothingStrengthChange}
-              formatValue={formatSmoothingStrength}
-              ariaValueText={positionSmoothingStrength === 0 ? '关闭位置平滑' : String(positionSmoothingStrength)}
+              formatValue={formatStrength}
+              ariaValueText={positionSmoothingStrength === 0 ? t('setting.positionSmoothing.offValue') : String(positionSmoothingStrength)}
               help={
-                <HelpPopover container={dialogRef} label="位置平滑强度说明">
-                  强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 {DEFAULT_POSITION_SMOOTHING_STRENGTH}。下一笔生效，不影响粗细平滑。
+                <HelpPopover container={dialogRef} label={t('setting.helpLabel', positionSmoothingName)}>
+                  {t('setting.positionSmoothing.help', DEFAULT_POSITION_SMOOTHING_STRENGTH)}
                 </HelpPopover>
               }
             />
           </section>
           <section className={styles.section} aria-labelledby="settings-diagnostics-heading">
-            <h2 id="settings-diagnostics-heading" className={styles.sectionTitle}>诊断</h2>
+            <h2 id="settings-diagnostics-heading" className={styles.sectionTitle}>{t('settings.section.diagnostics')}</h2>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
-                <span className={styles.label} id="diagnostics-log-label">诊断日志</span>
-                <HelpPopover container={dialogRef} label="诊断日志说明">
-                  导出最近的控制台输出、未捕获的错误和指针输入采样，以及浏览器、画布与版本信息，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。
+                <span className={styles.label} id="diagnostics-log-label">{diagnosticsLogName}</span>
+                <HelpPopover container={dialogRef} label={t('setting.helpLabel', diagnosticsLogName)}>
+                  {t('setting.diagnosticsLog.help')}
                 </HelpPopover>
               </div>
               <Button type="button" aria-describedby="diagnostics-log-label"
                 onClick={() => { onExportDiagnostics(); setExported(true); }}
               >
-                导出
+                {t('setting.diagnosticsLog.export')}
               </Button>
             </div>
-            <Status appearance="inline" tone="success" visible={exported}>诊断日志已下载</Status>
+            <Status appearance="inline" tone="success" visible={exported}>{t('setting.diagnosticsLog.exported')}</Status>
           </section>
         </DialogBody>
       </DialogContent>

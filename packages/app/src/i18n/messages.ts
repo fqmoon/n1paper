@@ -39,6 +39,49 @@ export const messages = {
   /** The shortcuts guide names a switch and the position that switch has to be in. */
   'guide.settingMarker': (name: string, on: boolean) => `需${on ? '开启' : '关闭'}“${name}”`,
 
+  /** The settings panel's own shell: what it is called and what its regions are. */
+  'settings.title': '设置',
+  'settings.close': '关闭设置',
+  'settings.body': '设置内容',
+  'settings.section.rendering': '渲染',
+  'settings.section.input': '输入',
+  'settings.section.diagnostics': '诊断',
+
+  /**
+   * Every settings item names itself here. Names quoted by another surface live in
+   * `setting-labels.ts`; the rest are read where they are drawn.
+   */
+  'setting.renderResolution.label': '渲染分辨率',
+  'setting.frameRate.label': '动画帧率',
+  'setting.speedSmoothing.label': '粗细平滑强度',
+  'setting.positionSmoothing.label': '位置平滑强度',
+  'setting.diagnosticsLog.label': '诊断日志',
+
+  /** Help copy. The smoothing notes quote the default, which no language translates. */
+  'setting.renderResolution.help':
+    '越高画面越细腻，也越占性能。自动会按当前设备的屏幕选一个足够清晰、又不至于太吃性能的档位；掉帧或发烫时往下调。',
+  'setting.fingerDrawing.help':
+    '关闭后，单指触摸画布不再书写，而是平移画布；双指平移与缩放、手写笔和鼠标的操作都不受影响。默认开启。',
+  'setting.holdToErase.help':
+    '画笔落笔后按住不动约 0.5 秒，这一笔会临时变成橡皮擦，抬起笔后恢复画笔。它只影响当前这一笔，不改变工具栏选择的工具；手写笔、触摸和鼠标都适用。',
+  'setting.speedSmoothing.help': (defaultStrength: number) =>
+    `强度越高，笔画粗细变化越平稳，对运笔速度变化的响应也越慢。0 关闭平滑，默认 ${defaultStrength}。下一笔生效，不平滑笔迹位置。`,
+  'setting.positionSmoothing.help': (defaultStrength: number) =>
+    `强度越高，越能减少笔迹抖动，但急弯和细小转折更容易被拉平。0 关闭平滑，默认 ${defaultStrength}。下一笔生效，不影响粗细平滑。`,
+  'setting.diagnosticsLog.help':
+    '导出最近的控制台输出、未捕获的错误和指针输入采样，以及浏览器、画布与版本信息，用于在打不开开发者工具的设备上排查问题。记录一直在后台保留最近一小段，导出只是把它读出来，不会开始新的记录。文件是 zip 压缩的纯文本。',
+
+  /** Readouts. The value itself is a number; only the words around it are translated. */
+  'setting.frameRate.off': '关闭',
+  'setting.frameRate.unlimited': '无限制',
+  'setting.smoothingStrength.zero': '0（关闭）',
+  'setting.speedSmoothing.offValue': '关闭粗细平滑',
+  'setting.positionSmoothing.offValue': '关闭位置平滑',
+  'setting.renderResolution.auto': '自动',
+  'setting.renderResolution.autoCurrent': (percent: string) => `自动（当前 ${percent}%）`,
+  'setting.diagnosticsLog.export': '导出',
+  'setting.diagnosticsLog.exported': '诊断日志已下载',
+
   /** A one-line terminal error, for a startup throw nobody could classify. */
   'boot.error.startFailed': '应用没能启动',
 
