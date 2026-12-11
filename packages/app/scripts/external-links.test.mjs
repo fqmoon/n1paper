@@ -19,6 +19,9 @@ const MARK_STYLES = new URL('../src/components/external-link/ExternalLinkMark.mo
 
 const ANCHOR = /<a\b[^>]*href="https?:\/\/[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
 const MARK = /<svg class="boot-failure-external"/;
+/** A slot the bundle fills from the message tables; the entry is a text link whose
+    word is not in the static page, because that page speaks two languages. */
+const LABEL = /data-link-label/;
 
 /** Every outbound anchor in the document, with the text a reader would see. */
 function outboundAnchors(document) {
@@ -26,8 +29,14 @@ function outboundAnchors(document) {
         tag,
         inner,
         text: inner.replace(/<[^>]*>/g, '').trim(),
+        hasLabel: LABEL.test(inner),
         hasMark: MARK.test(inner),
     }));
+}
+
+/** Whether the entry reads as a link with words, now or once the bundle runs. */
+function readsAsText(anchor) {
+    return Boolean(anchor.text) || anchor.hasLabel;
 }
 
 test('a text link that leaves the App ends with the external-link mark', async () => {
@@ -35,7 +44,7 @@ test('a text link that leaves the App ends with the external-link mark', async (
     expect(anchors.length).toBeGreaterThan(0);
 
     for (const anchor of anchors) {
-        if (!anchor.text) continue;
+        if (!readsAsText(anchor)) continue;
         expect(anchor.hasMark, `${anchor.tag.slice(0, 60)}… has text but no mark`).toBe(true);
     }
 });
@@ -47,7 +56,7 @@ test('an entry without visible text never carries the mark', async () => {
     const anchors = outboundAnchors(await readFile(INDEX_HTML, 'utf8'));
 
     for (const anchor of anchors) {
-        if (anchor.text) continue;
+        if (readsAsText(anchor)) continue;
         expect(anchor.hasMark, `${anchor.tag.slice(0, 60)}… has no text, so it must not carry the mark`).toBe(false);
     }
 });

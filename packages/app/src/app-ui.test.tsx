@@ -13,6 +13,7 @@ import { ANIMATION_FRAME_RATE_STORAGE_KEY, HOLD_TO_ERASE_STORAGE_KEY, RENDER_RES
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
 import indexHtml from '../index.html?raw';
+import { t } from './i18n/i18n';
 
 type MockSaveCurrentPaper = () => Promise<'saved' | 'deferred' | void>;
 
@@ -842,14 +843,16 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   });
 
   // The stored Paper decides the fresh-Paper description, so the Workspace opens first.
-  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening workspace'));
+  // The boot line is written in whatever language this page load resolved, so the
+  // expectation comes from the dictionary instead of spelling the sentence here.
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe(t('boot.status.openingWorkspace')));
   expect(appContainer.hasAttribute('inert')).toBe(true);
 
   await act(async () => {
     resolveWorkspace();
     await Promise.resolve();
   });
-  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Starting drawing engine'));
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe(t('boot.status.startingEngine')));
 
   await act(async () => {
     resolvePaper(mocks.paper);
@@ -860,7 +863,7 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   expect(create.mock.calls[0][0]).not.toHaveProperty('layers');
   expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledOnce();
   expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledWith(30);
-  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe('Opening current Paper'));
+  await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe(t('boot.status.openingPaper')));
   expect(appContainer.hasAttribute('inert')).toBe(true);
 
   await act(async () => {
@@ -923,7 +926,7 @@ test('writes nothing when the App unmounts while the runtime Paper is still bein
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(document.querySelector('#boot-status-text')?.textContent).toBe('Starting drawing engine');
+  expect(document.querySelector('#boot-status-text')?.textContent).toBe(t('boot.status.startingEngine'));
 
   act(() => { root?.unmount(); });
   await act(async () => {

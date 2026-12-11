@@ -3,7 +3,7 @@
 
 import { getDefaultStorage, type AppSettingsStorage } from '../settings/app-settings';
 import { applyDocumentLang, browserLanguages, loadLocale, type AppLocale } from './locale';
-import { messages, type MessageArgs, type MessageKey, type Messages } from './messages';
+import { messages, type ListMessageKey, type MessageArgs, type MessageKey, type Messages, type TextMessageKey } from './messages';
 import { english } from './messages.en';
 
 /** The table for one language; the only place that pairs a locale with its words. */
@@ -38,9 +38,19 @@ export function currentLocale(): AppLocale {
 }
 
 /** The message for `key`, in the language this page load resolved. */
-export function t<K extends MessageKey>(key: K, ...args: MessageArgs<K>): string {
+export function t<K extends TextMessageKey>(key: K, ...args: MessageArgs<K>): string {
   const value: unknown = messagesFor(activeLocale)[key];
   return typeof value === 'function'
     ? (value as (...received: MessageArgs<K>) => string)(...args)
     : String(value);
+}
+
+/**
+ * The list for `key`. Lists are read apart from sentences so the type system can
+ * keep them apart: handing a list key to `t`, or a sentence key to `tList`, does
+ * not compile.
+ */
+export function tList<K extends ListMessageKey>(key: K): readonly string[] {
+  const value: unknown = messagesFor(activeLocale)[key];
+  return Array.isArray(value) ? (value as readonly string[]) : [];
 }

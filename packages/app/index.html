@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,6 +86,23 @@
 
       /* The boot styles set display on these nodes, so [hidden] needs to win. */
       #boot-overlay [hidden] {
+        display: none;
+      }
+
+      /* The launch copy ships in both languages: the words have to be right before
+         any script runs, and a script is exactly what may never arrive. English is
+         the default side because `lang="en"` above is what a reader gets when
+         nothing was resolved. `lang` is the only switch — the inline script in
+         `head` writes it, and nothing else has to agree. */
+      .boot-copy[data-locale="zh-CN"] {
+        display: none;
+      }
+
+      html[lang^="zh"] .boot-copy[data-locale="zh-CN"] {
+        display: inline;
+      }
+
+      html[lang^="zh"] .boot-copy[data-locale="en"] {
         display: none;
       }
 
@@ -269,6 +286,43 @@
         .boot-activity-dots::after { animation: none; }
       }
     </style>
+
+    <!-- Which language this page load speaks, settled before the first paint so the
+         copy below and font fallback agree from frame one. It cannot be a module:
+         the point is to survive a bundle that never arrives, so it cannot import
+         the rule from `src/i18n/locale.ts` and carries a second copy of it. The two
+         copies name each other, and `src/boot.test.mjs` compares their answers.
+         Nothing here is copy: it only decides and writes `<html lang>`. -->
+    <script>
+      (function () {
+        var STORAGE_KEY = 'n1paper.app.locale';
+        var stored = null;
+        try {
+          stored = window.localStorage.getItem(STORAGE_KEY);
+        } catch (error) {
+          // A reader without preference storage falls back to the browser.
+        }
+
+        var locale = 'en';
+        if (stored === 'zh-CN' || stored === 'en') {
+          locale = stored;
+        } else {
+          var navigatorRef = window.navigator || {};
+          var languages = navigatorRef.languages || [];
+          if (!languages.length && navigatorRef.language) languages = [navigatorRef.language];
+          for (var i = 0; i < languages.length; i += 1) {
+            var tag = String(languages[i] == null ? '' : languages[i]).trim().toLowerCase();
+            if (!tag) continue;
+            // Only the first usable language decides, even when a later one is one
+            // this build speaks: that is `resolveLocale`'s rule, not a mistake.
+            locale = tag === 'zh' || tag.indexOf('zh-') === 0 || tag.indexOf('zh_') === 0 ? 'zh-CN' : 'en';
+            break;
+          }
+        }
+
+        document.documentElement.lang = locale;
+      })();
+    </script>
   </head>
   <body>
     <div id="root" inert></div>
@@ -277,31 +331,41 @@
       <div class="boot-brand">-1paper</div>
 
       <div class="boot-status" id="boot-status">
-        <span id="boot-status-text">Loading application</span>
+        <span id="boot-status-text"><span class="boot-copy" data-locale="zh-CN">正在加载应用</span><span class="boot-copy" data-locale="en">Loading application</span></span>
         <span class="boot-activity-dots" aria-hidden="true"></span>
       </div>
 
+      <!-- Sentences the inline script pastes into the status line. They live in the
+           markup rather than in the script, so each of them is written exactly once
+           per language, next to the loading line they replace. -->
+      <span hidden>
+        <span data-boot-message="load-failed" data-locale="zh-CN">界面加载失败</span>
+        <span data-boot-message="load-failed" data-locale="en">The application failed to load</span>
+      </span>
+
       <!-- Startup failures with a known cause. boot.ts fills this in and reveals
-           it; until then it is hidden, so the loading line stays the whole page. -->
+           it; until then it is hidden, so the loading line stays the whole page.
+           Every word is in the message tables, not here: the page is only ever
+           revealed by the bundle, so its copy can switch language with the rest. -->
       <div id="boot-failure" tabindex="-1" hidden>
-        <p class="boot-failure-tag">启动失败</p>
+        <p class="boot-failure-tag" id="boot-failure-tag"></p>
         <h1 id="boot-failure-title"></h1>
         <p id="boot-failure-lead" class="boot-failure-lead"></p>
 
         <div id="boot-failure-versions" class="boot-failure-section" hidden>
-          <p class="boot-failure-label">有 WebGPU 的浏览器</p>
+          <p class="boot-failure-label" id="boot-failure-versions-label"></p>
           <ul id="boot-failure-versions-list"></ul>
         </div>
 
         <div id="boot-failure-steps" class="boot-failure-section" hidden>
-          <p class="boot-failure-label">可以试这些</p>
+          <p class="boot-failure-label" id="boot-failure-steps-label"></p>
           <ul id="boot-failure-steps-list"></ul>
         </div>
 
         <div class="boot-failure-actions">
-          <button id="boot-failure-retry" type="button">重试</button>
-          <a id="boot-failure-readme" href="https://github.com/fqmoon/n1paper#readme">看 README<svg class="boot-failure-external" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
-          <a id="boot-failure-report" href="https://github.com/fqmoon/n1paper/issues/new?template=bug_report.yml">报告问题<svg class="boot-failure-external" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
+          <button id="boot-failure-retry" type="button"></button>
+          <a id="boot-failure-readme" href="https://github.com/fqmoon/n1paper#readme"><span data-link-label></span><svg class="boot-failure-external" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
+          <a id="boot-failure-report" href="https://github.com/fqmoon/n1paper/issues/new?template=bug_report.yml"><span data-link-label></span><svg class="boot-failure-external" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
         </div>
 
         <p id="boot-failure-detail"><code id="boot-failure-detail-text"></code></p>
@@ -313,27 +377,46 @@
       <div class="boot-version">-1paper app@%N1PAPER_APP_VERSION% sdk@%N1PAPER_SDK_VERSION%</div>
     </div>
     <script>
-      window.__n1paperStaticBootError = function (message) {
-        var overlay = document.getElementById('boot-overlay');
-        var status = document.getElementById('boot-status-text');
-        if (!overlay || !status || overlay.dataset.state === 'error') return;
-        status.textContent = message || 'Failed to load application';
-        overlay.dataset.state = 'error';
-        overlay.setAttribute('role', 'alert');
-        overlay.setAttribute('aria-live', 'assertive');
-      };
-
-      // The bundle is the page. A request that never arrives — offline, a proxy,
-      // a blocked host — would otherwise leave the loading line up forever. This
-      // is a capture-phase listener rather than an `onerror` attribute on the
-      // entry tag: the build emits its own tag and drops attributes it did not
-      // write, which silently deleted that fallback.
-      window.addEventListener('error', function (event) {
-        var target = event.target;
-        if (target && target.tagName === 'SCRIPT') {
-          window.__n1paperStaticBootError('Failed to load application');
+      (function () {
+        /** The sentence for `name` in the language this page resolved, from the
+            markup: the words stay out of the script, where nobody would translate
+            them. */
+        function sentence(name) {
+          var locale = document.documentElement.lang === 'zh-CN' ? 'zh-CN' : 'en';
+          var nodes = document.querySelectorAll('[data-boot-message="' + name + '"]');
+          for (var i = 0; i < nodes.length; i += 1) {
+            if (nodes[i].getAttribute('data-locale') === locale) return nodes[i].textContent;
+          }
+          return '';
         }
-      }, true);
+
+        window.__n1paperStaticBootError = function () {
+          var overlay = document.getElementById('boot-overlay');
+          var status = document.getElementById('boot-status-text');
+          if (!overlay || !status || overlay.dataset.state === 'error') return;
+          status.textContent = sentence('load-failed');
+          overlay.dataset.state = 'error';
+          overlay.setAttribute('role', 'alert');
+          overlay.setAttribute('aria-live', 'assertive');
+        };
+
+        // The bundle is the page. A request that never arrives — offline, a proxy,
+        // a blocked host — would otherwise leave the loading line up forever. This
+        // is a capture-phase listener rather than an `onerror` attribute on the
+        // entry tag: the build emits its own tag and drops attributes it did not
+        // write, which silently deleted that fallback.
+        //
+        // Only the entry module speaks for this page. A third-party or injected
+        // script that fails says nothing about whether the app arrived, and
+        // reporting it would cry failure on a load that was fine.
+        window.addEventListener('error', function (event) {
+          var target = event.target;
+          if (!target || target.tagName !== 'SCRIPT' || target.type !== 'module') return;
+          var source = target.src || '';
+          if (source && source.indexOf(window.location.origin) !== 0) return;
+          window.__n1paperStaticBootError();
+        }, true);
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

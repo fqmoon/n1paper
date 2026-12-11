@@ -17,6 +17,15 @@
  * Keys are semantic (`settings.language.title`), never a source sentence. The
  * same word can be two different messages, and one message can be quoted by a
  * second surface; a sentence used as a key can do neither.
+ *
+ * A value is also allowed to be a list of sentences. Some copy is a list by
+ * nature — the steps under a startup failure — and splitting each item into its
+ * own key or joining them into one paragraph would lose the structure the page
+ * renders. Lists are read with `tList` and sentences with `t`; the two key types
+ * cannot be passed to the wrong function.
+ *
+ * The static launch page cannot import this table: it has to be right before any
+ * module is evaluated. Its two sentences live in `index.html`, once per language.
  */
 export const messages = {
   'settings.interface.title': '界面',
@@ -29,6 +38,64 @@ export const messages = {
   'setting.helpLabel': (name: string) => `${name}说明`,
   /** The shortcuts guide names a switch and the position that switch has to be in. */
   'guide.settingMarker': (name: string, on: boolean) => `需${on ? '开启' : '关闭'}“${name}”`,
+
+  /** A one-line terminal error, for a startup throw nobody could classify. */
+  'boot.error.startFailed': '应用没能启动',
+
+  /** The boot overlay's progress line, replaced as startup moves on. */
+  'boot.status.openingWorkspace': '正在打开工作区',
+  'boot.status.startingEngine': '正在启动绘图引擎',
+  'boot.status.openingPaper': '正在打开当前文稿',
+
+  /** The failure page: six labels shared by every reason, then one entry each. */
+  'boot.failure.tag': '启动失败',
+  'boot.failure.versionsLabel': '有 WebGPU 的浏览器',
+  'boot.failure.stepsLabel': '可以试这些',
+  'boot.failure.retry': '重试',
+  'boot.failure.readme': '看 README',
+  'boot.failure.report': '报告问题',
+  'boot.failure.insecureContext.title': '这个地址不是 HTTPS',
+  'boot.failure.insecureContext.lead':
+    'WebGPU 只在安全上下文里可用。浏览器在 http:// 下不会把它交给页面，所以这里什么都画不出来。',
+  'boot.failure.insecureContext.steps': [
+    '用 https:// 打开本站。',
+    '本地开发请用 http://localhost 或 http://127.0.0.1，这两个地址也算安全上下文。',
+  ],
+  'boot.failure.noNavigatorGpu.title': '这个浏览器没有 WebGPU',
+  'boot.failure.noNavigatorGpu.lead':
+    '-1paper 把每一层都当作一段 WGSL Shader 在 GPU 上运行。浏览器不提供 WebGPU，就没有东西可以画，这不是加载慢。',
+  'boot.failure.noNavigatorGpu.versions': [
+    'Chrome / Edge 113 及以上（Windows、macOS、ChromeOS）',
+    'Chrome 144 及以上（Linux，需要 Intel Gen12 及更新的显卡）',
+    'Chrome 121 及以上（Android 12 及以上）',
+    'Safari 26 及以上（macOS 26、iOS 26）',
+    'Firefox 141 及以上（仅 Windows）',
+  ],
+  'boot.failure.noNavigatorGpu.steps': [
+    '如果是在微信、QQ、飞书或 IDE 的内置预览里打开的，把这个地址复制到桌面版 Chrome 或 Edge。',
+    '如果之前关掉过 WebGPU 相关的实验开关，重新打开后刷新页面。',
+  ],
+  'boot.failure.noAdapter.title': '这台机器没有可用的 GPU',
+  'boot.failure.noAdapter.lead':
+    '浏览器支持 WebGPU，但没有找到能用的显卡。这多半不是浏览器版本的问题，而是这台机器没把 GPU 交出来。',
+  'boot.failure.noAdapter.steps': [
+    '打开 chrome://gpu，看 WebGPU 一行是不是 Hardware accelerated。',
+    'Chrome 设置 → 系统 → 打开「使用硬件加速模式」，然后重启浏览器。',
+    '虚拟机、远程桌面和云主机默认没有 GPU 直通，换一台物理机再试。',
+    'Linux 需要可用的 Vulkan 驱动，vulkaninfo 能列出设备才算有。',
+  ],
+  'boot.failure.deviceLost.title': 'GPU 设备在启动时丢失',
+  'boot.failure.deviceLost.lead': '显卡驱动被重置了。已经存下的文稿不会被覆盖，重新加载可以再试一次。',
+  'boot.failure.deviceLost.steps': [
+    '先关掉其他占用显卡的页面或程序，再点重试。',
+    '如果每次都丢失，更新显卡驱动。',
+  ],
+  'boot.failure.unknown.title': '应用没能启动',
+  'boot.failure.unknown.lead': '启动过程中出现了未预期的错误，第一帧还没画出来。刷新一次通常能排掉偶发问题。',
+  'boot.failure.unknown.steps': [
+    '刷新页面再试一次。',
+    '如果每次都失败，把下面那行技术信息一起贴进 issue。',
+  ],
 };
 
 export type Messages = typeof messages;
@@ -37,3 +104,13 @@ export type MessageKey = keyof Messages;
 
 /** The arguments a key's value takes; empty for the plain-string messages. */
 export type MessageArgs<K extends MessageKey> = Messages[K] extends (...args: infer A) => string ? A : [];
+
+/** Keys whose value is a list of sentences; read them with `tList`. */
+export type ListMessageKey = {
+  [K in MessageKey]: Messages[K] extends readonly string[] ? K : never;
+}[MessageKey];
+
+/** Keys whose value is a sentence or a sentence builder; read them with `t`. */
+export type TextMessageKey = {
+  [K in MessageKey]: Messages[K] extends readonly string[] ? never : K;
+}[MessageKey];

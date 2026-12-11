@@ -12,8 +12,16 @@ export type AppLocale = 'zh-CN' | 'en';
 
 export const LOCALE_STORAGE_KEY = 'n1paper.app.locale';
 
-/** Chinese readers get Chinese; everyone else has to be able to read the interface. */
-export const FALLBACK_LOCALE: AppLocale = 'zh-CN';
+/**
+ * What a reader gets when the page cannot tell who they are: no usable browser
+ * language, or a stored value this build does not speak. English, because the
+ * readers who land here are far more likely to read English than Chinese, and
+ * a Chinese reader never lands here — their browser's first language is `zh*`.
+ *
+ * The static launch page carries the same answer as its hardcoded `<html lang>`
+ * and as the default side of its CSS; all three have to move together.
+ */
+export const FALLBACK_LOCALE: AppLocale = 'en';
 
 export function isAppLocale(value: unknown): value is AppLocale {
   return value === 'zh-CN' || value === 'en';

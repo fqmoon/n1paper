@@ -37,9 +37,13 @@ test('the first usable browser language decides', () => {
   expect(resolveLocale(null, ['', '  ', 'de-DE', 'zh-CN'])).toBe('en');
 });
 
-test('falls back to Chinese when nothing usable is offered', () => {
-  expect(resolveLocale(null, [])).toBe('zh-CN');
-  expect(resolveLocale(null, ['', '   '])).toBe('zh-CN');
+test('falls back to English when nothing usable is offered', () => {
+  // A Chinese reader never lands here: their browser's first language is `zh*`.
+  // Whoever does land here is better served by English than by Chinese.
+  expect(resolveLocale(null, [])).toBe('en');
+  expect(resolveLocale(null, ['', '   '])).toBe('en');
+  expect(resolveLocale('fr', [])).toBe('en');
+  expect(loadLocale(null, [])).toBe('en');
 });
 
 test('reads the stored preference before asking the browser', () => {

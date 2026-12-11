@@ -7,6 +7,7 @@ import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 
 import { finishBoot, setBootStatus, showBootError, showBootFailure } from './boot';
 import { classifyBootFailure } from './boot-failure';
+import { t } from './i18n/i18n';
 import { AutosaveScheduler } from './autosave-scheduler';
 import { installAutosavePageLifecycle } from './autosave-page-lifecycle';
 import type { PaperCanvasController } from './paper-editor/paper-canvas';
@@ -209,13 +210,13 @@ export function useAppRuntime({
         // The stored Paper decides whether this runtime needs the App-owned
         // fresh-Paper description at all; opening the Workspace first avoids
         // compiling a background Shader that an import is about to replace.
-        setBootStatus('Opening workspace');
+        setBootStatus(t('boot.status.openingWorkspace'));
         const workspace = new PaperWorkspace();
         await workspace.initialize();
         if (disposed) return;
         const storedPaperId = workspace.getCurrentPaperId();
 
-        setBootStatus('Starting drawing engine');
+        setBootStatus(t('boot.status.startingEngine'));
         const nextPaper = await N1Paper.create({
           canvas,
           wasmUrl,
@@ -287,7 +288,7 @@ export function useAppRuntime({
         nextPaper.addEventListener('contentchange', handleChange);
         nextPaper.addEventListener('viewchange', handleChange);
 
-        setBootStatus('Opening current Paper');
+        setBootStatus(t('boot.status.openingPaper'));
         let paperId = storedPaperId;
         let importResult: PaperImportResult | undefined;
         if (paperId === null) {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { BOOT_FAILURE_COPY, type BootFailure } from './boot-failure';
+import { bootFailureCopy, type BootFailure } from './boot-failure';
+import { t } from './i18n/i18n';
 
 const ROOT_ID = 'root';
 const OVERLAY_ID = 'boot-overlay';
@@ -52,6 +53,19 @@ function fillList(
   section.hidden = false;
 }
 
+/**
+ * Put a label in front of a link's external mark. The word comes from the message
+ * tables, so the static page carries an empty slot instead: the link is only ever
+ * revealed by the bundle, which fills it in the reader's language. The mark stays
+ * at the end, which is the rule for links that leave the App.
+ */
+function setLinkLabel(anchor: HTMLElement | null, label: string) {
+  if (!anchor) return;
+  const slot = anchor.querySelector('[data-link-label]');
+  if (slot) slot.textContent = label;
+  else anchor.textContent = label;
+}
+
 /** The single place a failure state is applied to the overlay. */
 function markOverlayFailed(overlay: HTMLElement): void {
   terminalState = 'error';
@@ -87,7 +101,7 @@ export function showBootError(message: string): void {
   const { overlay, status } = getBootElements();
   if (terminalState !== null || !overlay || !status) return;
   markOverlayFailed(overlay);
-  status.textContent = message || 'Failed to start application';
+  status.textContent = message || t('boot.error.startFailed');
 }
 
 /**
@@ -102,32 +116,45 @@ export function showBootFailure(
   const { overlay, status } = getBootElements();
   if (terminalState !== null || !overlay) return;
 
-  const copy = BOOT_FAILURE_COPY[failure.kind];
+  const copy = bootFailureCopy(failure.kind);
   const page = document.getElementById(FAILURE_ID);
+  const tag = document.getElementById('boot-failure-tag');
   const title = document.getElementById('boot-failure-title');
   const lead = document.getElementById('boot-failure-lead');
   const versions = document.getElementById('boot-failure-versions');
+  const versionsLabel = document.getElementById('boot-failure-versions-label');
   const versionsList = document.getElementById('boot-failure-versions-list');
   const steps = document.getElementById('boot-failure-steps');
+  const stepsLabel = document.getElementById('boot-failure-steps-label');
   const stepsList = document.getElementById('boot-failure-steps-list');
   const detail = document.getElementById('boot-failure-detail-text');
   const retryButton = document.getElementById('boot-failure-retry');
+  const readme = document.getElementById('boot-failure-readme');
   const report = document.getElementById('boot-failure-report');
 
   markOverlayFailed(overlay);
   // The failure page carries its own heading, so the one-line status would repeat it.
   document.getElementById(STATUS_LINE_ID)?.setAttribute('hidden', '');
 
+  // The page's own labels are in the message tables rather than in the markup:
+  // the shell is part of what the reader sees, so it switches language with the
+  // explanation it wraps.
+  if (tag) tag.textContent = t('boot.failure.tag');
   if (title) title.textContent = copy.title;
   if (lead) lead.textContent = copy.lead;
+  if (versionsLabel) versionsLabel.textContent = t('boot.failure.versionsLabel');
+  if (stepsLabel) stepsLabel.textContent = t('boot.failure.stepsLabel');
   fillList(versionsList, versions, copy.versions);
   fillList(stepsList, steps, copy.steps);
   if (detail) detail.textContent = failure.detail;
+  if (readme) setLinkLabel(readme, t('boot.failure.readme'));
+  if (report) setLinkLabel(report, t('boot.failure.report'));
 
   if (report instanceof HTMLAnchorElement) {
     report.href = `${ISSUES_URL}&title=${encodeURIComponent(`[site] ${copy.title}`)}`;
   }
   if (retryButton instanceof HTMLButtonElement) {
+    retryButton.textContent = t('boot.failure.retry');
     retryButton.onclick = () => retry();
   }
 
