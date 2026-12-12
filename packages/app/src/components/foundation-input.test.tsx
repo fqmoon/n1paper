@@ -76,9 +76,9 @@ test('危险动作、数值控件、Switch 和关闭按钮共享相同的输入�
   mount(<>
     <Button variant="ghost" data-tone="danger">危险操作</Button>
     <NumericControl label="测试数值" value={1} min={0} max={2} normalize={value => value} normalizeInput={value => value}
-      dragMode="linear" dragSensitivity={100} step={1} getCurrentValue={() => 1} onChange={() => {}} />
+      dragMode="linear" dragSensitivity={100} step={1} editTitle="输入数值" readTitle={() => '数值提示'} getCurrentValue={() => 1} onChange={() => {}} />
     <Switch aria-label="测试开关" checked onChange={() => {}} />
-    <Notice onDismiss={() => {}} dismissAriaLabel="关闭通知">测试通知</Notice>
+    <Notice onDismiss={() => {}} dismissLabel="关闭" dismissAriaLabel="关闭通知">测试通知</Notice>
     <PopoverRoot open>
       <PopoverContent layer="local" initialFocus={false} finalFocus={false}>
         <PopoverTitle>测试浮层</PopoverTitle>

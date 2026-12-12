@@ -114,8 +114,9 @@ export function WorkspaceMenu({ disabled = false, onCreateLogoPaper, onImport, o
             onChange={(event) => setClearConfirmation(event.target.value)}
           />
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={closeClearDialog} />
+            <AlertDialogCancel label="取消" onClick={closeClearDialog} />
             <AlertDialogAction
+              label="确认"
               variant="destructive"
               disabled={disabled || clearConfirmation !== '清空工作区'}
               onClick={() => {

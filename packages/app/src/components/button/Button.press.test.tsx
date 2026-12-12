@@ -306,7 +306,7 @@ test.each(['popover', 'notice'] as const)('按压反馈：%s 关闭入口使用�
   const close = vi.fn();
   mount(kind === 'popover'
     ? <PopoverRoot open onOpenChange={close}><PopoverContent layer="local" initialFocus={false} finalFocus={false}><PopoverTitle>测试浮层</PopoverTitle><PopoverClose aria-label="关闭操作" /></PopoverContent></PopoverRoot>
-    : <Notice onDismiss={close} dismissAriaLabel="关闭操作">测试通知</Notice>);
+    : <Notice onDismiss={close} dismissLabel="关闭" dismissAriaLabel="关闭操作">测试通知</Notice>);
   const target = document.querySelector<HTMLButtonElement>('[aria-label="关闭操作"]')!;
   const popup = document.querySelector<HTMLElement>('[data-slot="popover-content"]');
   if (popup) await settleFeedback(popup);

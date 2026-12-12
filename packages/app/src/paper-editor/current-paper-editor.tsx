@@ -428,7 +428,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           <div ref={viewLinkStatusElementRef} id="paper-view-link-status" className="paper-operation-status" role="status" aria-live="polite"></div>
           {!deviceLost && paperLoadState === 'ready' && drawingBlocked && <Notice
             data-slot="paper-drawing-blocked" tone="info" role="status" aria-live="polite"
-            dismissAriaLabel="关闭书写提示" onDismiss={() => setDrawingBlocked(null)}
+            dismissLabel="关闭" dismissAriaLabel="关闭书写提示" onDismiss={() => setDrawingBlocked(null)}
           >
             {drawingBlocked.reason === 'layer-disabled'
               ? '当前图层已禁用，请启用图层或切换到其他可绘制图层后书写。'
@@ -436,18 +436,18 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           </Notice>}
           {!deviceLost && runtimeError && <Notice
             id="error-message" data-slot="paper-error" tone="error"
-            dismissAriaLabel="关闭错误提示" onDismiss={() => setError('')}
+            dismissLabel="关闭" dismissAriaLabel="关闭错误提示" onDismiss={() => setError('')}
           >
             {runtimeError}
           </Notice>}
           {!deviceLost && shaderVersionWarningVisible && shaderVersionWarnings.length > 0 && <Notice
-            data-slot="paper-shader-version-warning" tone="warning" dismissAriaLabel="关闭 Shader 版本警告"
+            data-slot="paper-shader-version-warning" tone="warning" dismissLabel="关闭" dismissAriaLabel="关闭 Shader 版本警告"
             onDismiss={() => setShaderVersionWarningVisible(false)}
           >
             此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不兼容当前 Shader API，已保留源码并使用默认渲染。
           </Notice>}
           {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && <Notice
-            data-slot="paper-shader-fallback-warning" tone="warning" dismissAriaLabel="关闭 Shader 警告"
+            data-slot="paper-shader-fallback-warning" tone="warning" dismissLabel="关闭" dismissAriaLabel="关闭 Shader 警告"
             onDismiss={() => setShaderFallbackWarningVisible(false)}
           >
             此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。
@@ -507,8 +507,8 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           <AlertDialogDescription>{shaderConfirmation?.kind === 'overwrite' ? '应用模板将覆盖当前 Shader Editor 的未应用更改。' : '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。'}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel />
-          <AlertDialogAction variant="destructive" onClick={() => finishShaderConfirmation(true)} />
+          <AlertDialogCancel label="取消" />
+          <AlertDialogAction label="确认" variant="destructive" onClick={() => finishShaderConfirmation(true)} />
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

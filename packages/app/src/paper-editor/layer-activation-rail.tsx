@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { Button } from '@/components/button/Button';
+import { t } from '@/i18n/i18n';
 
 import styles from './layer-activation-rail.module.css';
 
@@ -18,10 +19,10 @@ export function LayerActivationRail({ label, active, disabled, onActivate }: Lay
     size="stretch"
     className={`layer-section-rail ${styles.rail}`}
     type="button"
-    aria-label={`激活${label}`}
+    aria-label={t('layer.activate', label)}
     aria-pressed={active}
     disabled={disabled}
-    title={active ? `${label}（当前图层）` : `激活${label}`}
+    title={active ? t('layer.current', label) : t('layer.activate', label)}
     onClick={onActivate}
   >
     <span className={`layer-section-indicator ${styles.indicator}`} data-slot="button-indicator" aria-hidden="true" />

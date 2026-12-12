@@ -189,8 +189,8 @@ export function TemplateNameDialog({
         {invalid && <InlineFeedback className={styles.nameError}>请输入模板名称。</InlineFeedback>}
         {error && <InlineFeedback className={styles.nameError}>{error}</InlineFeedback>}
         <DialogActions>
-          <DialogCancel disabled={submitting} />
-          <DialogActionButton kind="confirm" type="button" onClick={() => void submit()} busy={submitting} />
+          <DialogCancel label="取消" disabled={submitting} />
+          <DialogActionButton kind="confirm" label="确认" type="button" onClick={() => void submit()} busy={submitting} />
         </DialogActions>
       </DialogContent>
     </DialogRoot>
@@ -532,8 +532,8 @@ export function ShaderTemplateLibrary({
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busyAction === 'delete'} />
-            <AlertDialogAction variant="destructive" busy={busyAction === 'delete'} onClick={() => void confirmDelete()} />
+            <AlertDialogCancel label="取消" disabled={busyAction === 'delete'} />
+            <AlertDialogAction label="确认" variant="destructive" busy={busyAction === 'delete'} onClick={() => void confirmDelete()} />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -28,8 +28,10 @@ export interface NumericControlProps {
   label: string;
   /** ID of persistent help text, retained when switching to text editing. */
   'aria-describedby'?: string;
-  /** Keeps the caller title when provided; otherwise the value and the interaction hints are shown. */
-  title?: string;
+  /** Shown while typing. The words belong to the business; this layer only binds them to the mode. */
+  editTitle: string;
+  /** Shown on the slider, with the formatted value this control produced. */
+  readTitle(valueText: string): string;
   id?: string;
   className?: string;
   /** Bordered field appearance for parameter forms; interaction stays shared. */
@@ -74,7 +76,8 @@ export function NumericControl({
   normalizeInput,
   label,
   'aria-describedby': describedBy,
-  title,
+  editTitle,
+  readTitle,
   id,
   className,
   appearance = 'default',
@@ -347,7 +350,7 @@ export function NumericControl({
     aria-label={label}
     aria-describedby={describedBy}
     aria-invalid={draft !== fullDecimalValue(editRef.current?.initialValue ?? value) && inputCandidate(draft) === null}
-    title={title ?? '输入数字，Enter 确认，Escape 取消'}
+    title={editTitle}
     className={clsx(styles.control, appearance === 'field' && styles.field, styles.editor, className)}
     style={{ width: editRef.current?.width }}
     disabled={disabled}
@@ -383,7 +386,7 @@ export function NumericControl({
       aria-valuemax={sliderMax}
       aria-valuenow={value}
       aria-valuetext={fullDecimalValue(value)}
-      title={title ?? `${fullDecimalValue(value)}（左右拖动调整，滚轮或方向键微调，双击编辑）`}
+      title={readTitle(fullDecimalValue(value))}
       className={clsx(styles.control, appearance === 'field' && styles.field, className)}
       disabled={disabled}
       onPointerDown={startDrag}

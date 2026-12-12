@@ -70,7 +70,7 @@ test('temporary theme changes controls and feedback without feature CSS', () => 
   act(() => root!.render(<>
     <Button id="theme-button">操作</Button>
     <Input id="theme-input" aria-label="文本" />
-    <NumericControl id="theme-number" label="数值" value={1} min={0} max={2} normalize={(value) => value} normalizeInput={(value) => value} dragMode="linear" dragSensitivity={100} step={1} getCurrentValue={() => 1} onChange={() => {}} />
+    <NumericControl id="theme-number" label="数值" value={1} min={0} max={2} normalize={(value) => value} normalizeInput={(value) => value} dragMode="linear" dragSensitivity={100} step={1} editTitle="输入数值" readTitle={() => '数值提示'} getCurrentValue={() => 1} onChange={() => {}} />
     <Switch id="theme-switch" aria-label="布尔" checked onChange={() => {}} />
     <InlineFeedback id="theme-feedback">局部失败</InlineFeedback>
     <Notice id="theme-notice">区域警告</Notice>

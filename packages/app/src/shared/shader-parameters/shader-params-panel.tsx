@@ -154,6 +154,8 @@ function NumericParameter({ definition, value, controlId, disabled, onChange, ge
     step={definition.type === 'i32' ? 1 : (max - min) / 100}
     decimalPlaces={definition.type === 'i32' ? 0 : 2}
     label={parameterDisplayName(definition)}
+    editTitle="输入数字，Enter 确认，Escape 取消"
+    readTitle={(valueText) => `${valueText}（左右拖动调整，滚轮或方向键微调，双击编辑）`}
     aria-describedby={parameterDescription(definition) ? `${controlId}-description` : undefined}
     disabled={disabled}
     getCurrentValue={() => {

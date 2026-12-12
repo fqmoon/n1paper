@@ -120,8 +120,9 @@ export function PaperListPanel({
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel />
+            <AlertDialogCancel label="取消" />
             <AlertDialogAction
+              label="确认"
               variant="destructive"
               onClick={() => {
                 if (paperToDelete) onDelete(paperToDelete.id);

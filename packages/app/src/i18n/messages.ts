@@ -24,6 +24,11 @@
  * renders. Lists are read with `tList` and sentences with `t`; the two key types
  * cannot be passed to the wrong function.
  *
+ * A message function that returns one of a fixed set of sentences annotates its
+ * return type as `string`. Without the annotation the return type is inferred as a
+ * literal union of the Chinese wording, and the other language can no longer be
+ * assigned to it — which reads as a translation error but is a typing artefact.
+ *
  * The static launch page cannot import this table: it has to be right before any
  * module is evaluated. Its two sentences live in `index.html`, once per language.
  */
@@ -81,6 +86,53 @@ export const messages = {
   'setting.renderResolution.autoCurrent': (percent: string) => `自动（当前 ${percent}%）`,
   'setting.diagnosticsLog.export': '导出',
   'setting.diagnosticsLog.exported': '诊断日志已下载',
+
+  /**
+   * The Layer sidebar. A Layer names itself by its number and its state, never by
+   * its Shader, so the identity survives switching effects. Buttons carry two
+   * forms: an accessible name that says which Layer it acts on, and a short title
+   * for the hover tooltip.
+   */
+  /** Shared by every dialog, whichever face opens it. */
+  'common.cancel': '取消',
+  'common.confirm': '确认',
+
+  'layer.sidebar.label': '图层侧栏',
+  'layer.sidebar.title': '图层',
+  'layer.add': '添加图层',
+  'layer.expandAll': '全部展开',
+  'layer.collapseAll': '全部折叠',
+  'layer.label': (number: number) => `图层 ${number}`,
+  'layer.labelDisabled': (number: number) => `图层 ${number}（已禁用）`,
+  'layer.toggleEnabled': (enabled: boolean): string => enabled ? '禁用图层' : '启用图层',
+  'layer.toggleEnabledAria': (number: number, enabled: boolean) => `${enabled ? '禁用' : '启用'}图层 ${number}`,
+  'layer.toggleCollapsed': (collapsed: boolean): string => collapsed ? '展开' : '折叠',
+  'layer.toggleCollapsedAria': (label: string, collapsed: boolean) => `${collapsed ? '展开' : '折叠'}${label}`,
+  'layer.sectionActionsAria': (number: number) => `图层 ${number} 操作`,
+  'layer.moveUpAria': (number: number) => `上移图层 ${number}`,
+  'layer.moveUp': '上移一层',
+  'layer.moveDownAria': (number: number) => `下移图层 ${number}`,
+  'layer.moveDown': '下移一层',
+  'layer.duplicateAria': (number: number) => `复制图层 ${number}`,
+  'layer.duplicate': '复制图层',
+  'layer.duplicating': '正在复制…',
+  'layer.clearAria': (number: number) => `清空图层 ${number}`,
+  'layer.clear': '清空图层',
+  'layer.deleteAria': (number: number) => `删除图层 ${number}`,
+  'layer.delete': '删除图层',
+  'layer.effectFallback': '渲染效果',
+  'layer.helpLabel': (name: string) => `${name}说明`,
+  'layer.openTemplateLibraryAria': (number: number) => `打开图层 ${number} 模板库`,
+  'layer.openTemplateLibrary': '打开模板库',
+  'layer.editShaderAria': (number: number) => `编辑图层 ${number} Shader`,
+  'layer.editShader': '打开 Shader Editor',
+  'layer.activate': (label: string) => `激活${label}`,
+  'layer.current': (label: string) => `${label}（当前图层）`,
+  'layer.clearConfirmTitle': (number: number) => `清空图层 ${number}？`,
+  'layer.deleteConfirmTitle': (number: number) => `删除图层 ${number}？`,
+  'layer.deleteCurrentConfirmTitle': '删除当前图层？',
+  'layer.clearConfirmDescription': '将清空该图层的全部笔画，此操作不可撤销！',
+  'layer.confirmDescription': '此操作不可撤销！',
 
   /** A one-line terminal error, for a startup throw nobody could classify. */
   'boot.error.startFailed': '应用没能启动',

@@ -11,6 +11,7 @@ import { InlineFeedback } from '@/components/feedback/Feedback';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { HelpPopover } from '@/components/help/HelpPopover';
+import { t } from '@/i18n/i18n';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
 import { LayerActivationRail } from './layer-activation-rail';
@@ -153,7 +154,7 @@ export function LayerSection({
   const { material, definitions, values, acceptStrokes, name, description, revision } = useLayerMaterial(paper, layer);
   const [error, setError] = useState('');
   // The identity text stays name-free; the activation rail and action controls reuse it.
-  const layerLabel = `图层 ${number}${enabled ? '' : '（已禁用）'}`;
+  const layerLabel = enabled ? t('layer.label', number) : t('layer.labelDisabled', number);
   // The visible title row, the Section group name and the expand/collapse entry point share this text.
   const displayLabel = name ? `${layerLabel} · ${name}` : layerLabel;
   const index = paper.layers.items.indexOf(layer);
@@ -259,9 +260,9 @@ export function LayerSection({
           variant="ghost"
           size="icon"
           type="button"
-          aria-label={`${enabled ? '禁用' : '启用'}图层 ${number}`}
+          aria-label={t('layer.toggleEnabledAria', number, enabled)}
           aria-pressed={enabled}
-          title={enabled ? '禁用图层' : '启用图层'}
+          title={t('layer.toggleEnabled', enabled)}
           disabled={pending}
           onClick={() => actions.toggleEnabled(layer)}
         >
@@ -273,8 +274,8 @@ export function LayerSection({
           render={<ListItemRowButton />}
           className="layer-section-toggle"
           type="button"
-          aria-label={`${collapsed ? '展开' : '折叠'}${displayLabel}`}
-          title={collapsed ? '展开' : '折叠'}
+          aria-label={t('layer.toggleCollapsedAria', displayLabel, collapsed)}
+          title={t('layer.toggleCollapsed', collapsed)}
         >
           <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
           <ListItemRowLabel className="layer-section-label">
@@ -285,21 +286,21 @@ export function LayerSection({
       </ListItemRow>
       <CollapsePanel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
         <div className="layer-section-body">
-          <div className="layer-section-actions" role="group" aria-label={`图层 ${number} 操作`} aria-busy={duplicating}>
+          <div className="layer-section-actions" role="group" aria-label={t('layer.sectionActionsAria', number)} aria-busy={duplicating}>
             <Button variant="ghost" size="icon" type="button"
-              aria-label={`上移图层 ${number}`} title="上移一层"
+              aria-label={t('layer.moveUpAria', number)} title={t('layer.moveUp')}
               disabled={pending || index <= 0} onClick={() => actions.move(layer, -1)}
             ><ArrowUp aria-hidden="true" /></Button>
             <Button variant="ghost" size="icon" type="button"
-              aria-label={`下移图层 ${number}`} title="下移一层"
+              aria-label={t('layer.moveDownAria', number)} title={t('layer.moveDown')}
               disabled={pending || index < 0 || index >= paper.layers.items.length - 1} onClick={() => actions.move(layer, 1)}
             ><ArrowDown aria-hidden="true" /></Button>
             <Button variant="ghost" size="icon" type="button"
-              aria-label={`复制图层 ${number}`} title={duplicating ? '正在复制…' : '复制图层'}
+              aria-label={t('layer.duplicateAria', number)} title={duplicating ? t('layer.duplicating') : t('layer.duplicate')}
               aria-busy={duplicating} disabled={pending} onClick={() => { void actions.duplicate(layer); }}
             >{duplicating ? <LoaderCircle aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
             <Button className="layer-section-clear" data-tone="danger" variant="ghost" size="icon" type="button"
-              aria-label={`清空图层 ${number}`} title="清空图层" disabled={pending}
+              aria-label={t('layer.clearAria', number)} title={t('layer.clear')} disabled={pending}
               onClick={(event) => {
                 if (pending || !actions.isCurrent(layer)) return;
                 confirmationTriggerRef.current = event.currentTarget;
@@ -307,7 +308,7 @@ export function LayerSection({
               }}
             ><Eraser aria-hidden="true" /></Button>
             <Button className="layer-section-delete" data-tone="danger" variant="ghost" size="icon" type="button"
-              aria-label={`删除图层 ${number}`} title="删除图层" disabled={!canDelete}
+              aria-label={t('layer.deleteAria', number)} title={t('layer.delete')} disabled={!canDelete}
               onClick={(event) => {
                 if (!canDelete) return;
                 confirmationTriggerRef.current = event.currentTarget;
@@ -316,14 +317,14 @@ export function LayerSection({
             ><Trash2 aria-hidden="true" /></Button>
           </div>
           <div className="layer-section-shader-header">
-            <span className="layer-section-shader-title" title={name || undefined}>{name || '渲染效果'}</span>
-            {name && description && <HelpPopover label={`${name}说明`} disabled={!canInteract()}>{description}</HelpPopover>}
+            <span className="layer-section-shader-title" title={name || undefined}>{name || t('layer.effectFallback')}</span>
+            {name && description && <HelpPopover label={t('layer.helpLabel', name)} disabled={!canInteract()}>{description}</HelpPopover>}
             <div className="layer-section-shader-actions">
-              <Button variant="ghost" size="icon" type="button" aria-label={`打开图层 ${number} 模板库`} title="打开模板库"
+              <Button variant="ghost" size="icon" type="button" aria-label={t('layer.openTemplateLibraryAria', number)} title={t('layer.openTemplateLibrary')}
                 disabled={pending || !canInteract()}
                 onClick={() => { if (isCurrentTarget()) onOpenTemplateLibrary?.(layer); }}
               ><LibraryBig aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" type="button" aria-label={`编辑图层 ${number} Shader`} title="打开 Shader Editor"
+              <Button variant="ghost" size="icon" type="button" aria-label={t('layer.editShaderAria', number)} title={t('layer.editShader')}
                 disabled={pending || !canInteract()}
                 onClick={() => { if (isCurrentTarget()) onEditShader?.(layer); }}
               ><SquarePenIcon aria-hidden="true" /></Button>
@@ -347,15 +348,15 @@ export function LayerSection({
       <AlertDialogContent finalFocus={() => confirmationTriggerRef.current}>
         <AlertDialogHeader>
           <AlertDialogTitle>{confirmation?.action === 'clear'
-            ? `清空图层 ${number}？`
-            : active ? '删除当前图层？' : `删除图层 ${number}？`}</AlertDialogTitle>
+            ? t('layer.clearConfirmTitle', number)
+            : active ? t('layer.deleteCurrentConfirmTitle') : t('layer.deleteConfirmTitle', number)}</AlertDialogTitle>
           <AlertDialogDescription>{confirmation?.action === 'clear'
-            ? '将清空该图层的全部笔画，此操作不可撤销！'
-            : '此操作不可撤销！'}</AlertDialogDescription>
+            ? t('layer.clearConfirmDescription')
+            : t('layer.confirmDescription')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel />
-          <AlertDialogAction variant="destructive" disabled={confirmation?.action === 'clear' ? pending : !canDelete} onClick={() => {
+          <AlertDialogCancel label={t('common.cancel')} />
+          <AlertDialogAction label={t('common.confirm')} variant="destructive" disabled={confirmation?.action === 'clear' ? pending : !canDelete} onClick={() => {
             setConfirmation(null);
             if (!confirmationValid) return;
             if (confirmation.action === 'clear') actions.clear(layer);
@@ -398,11 +399,11 @@ export function LayerSidebar({
   // number is the zero-based index in the complete Layer collection.
   const rows = layers.map((layer, index) => ({ layer, number: index }));
   const allCollapsed = rows.every((row) => collapsedLayerIds.has(row.layer.id));
-  const toggleAllLabel = allCollapsed ? '全部展开' : '全部折叠';
+  const toggleAllLabel = allCollapsed ? t('layer.expandAll') : t('layer.collapseAll');
 
-  return <aside id={id} className="layer-sidebar" aria-label="图层侧栏">
+  return <aside id={id} className="layer-sidebar" aria-label={t('layer.sidebar.label')}>
     <div className="layer-sidebar-header">
-      <h2>图层</h2>
+      <h2>{t('layer.sidebar.title')}</h2>
       <div className="layer-sidebar-controls">
         <Button
           className="layer-sidebar-link"
@@ -466,10 +467,10 @@ export function LayerSidebar({
       {actions.error && <InlineFeedback tone="error" className="layer-sidebar-error">{actions.error}</InlineFeedback>}
       <Button
         type="button"
-        aria-label="添加图层"
+        aria-label={t('layer.add')}
         disabled={actions.duplicating || !canInteract()}
         onClick={() => { actions.add(); }}
-      ><Plus data-icon="inline-start" aria-hidden="true" />添加图层</Button>
+      ><Plus data-icon="inline-start" aria-hidden="true" />{t('layer.add')}</Button>
     </div>
   </aside>;
 }

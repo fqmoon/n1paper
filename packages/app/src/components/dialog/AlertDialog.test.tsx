@@ -44,8 +44,8 @@ test('flashes on blocked backdrop clicks, restarts feedback, and still allows Es
             <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel />
-            <AlertDialogAction />
+            <AlertDialogCancel label="取消" />
+            <AlertDialogAction label="确认" />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -110,7 +110,7 @@ test.each([
           <AlertDialogPrimitive.Trigger>打开确认弹窗</AlertDialogPrimitive.Trigger>
           <AlertDialogContent ref={popupRef}>
             <AlertDialogTitle>确认删除？</AlertDialogTitle>
-            <AlertDialogCancel />
+            <AlertDialogCancel label="取消" />
           </AlertDialogContent>
         </AlertDialog>
       </OverlayStackProvider>,
@@ -177,8 +177,8 @@ test('keeps a complete confirmation dialog within 360px and 390px viewports', as
               <AlertDialogDescription>删除后将无法恢复。请确认是否删除这份草稿。</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel />
-              <AlertDialogAction variant="destructive" />
+              <AlertDialogCancel label="取消" />
+              <AlertDialogAction label="确认" variant="destructive" />
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

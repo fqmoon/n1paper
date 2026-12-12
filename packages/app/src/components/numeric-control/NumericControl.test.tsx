@@ -50,6 +50,8 @@ function Harness({ store, sync = true, normalizeInput = integersInRange, ...prop
     normalize={defaultNormalize}
     normalizeInput={normalizeInput}
     label="Value"
+    editTitle="输入数字，Enter 确认，Escape 取消"
+    readTitle={(valueText) => `${valueText}（左右拖动调整，滚轮或方向键微调，双击编辑）`}
     getCurrentValue={() => (store.stale ? null : store.value)}
     onChange={(next) => {
       store.calls.push(next);
@@ -159,7 +161,7 @@ test('renders an accessible slider with the raw value while the display honours 
   const { control } = setup(1.5, {
     label: 'Size',
     id: 'size-control',
-    title: '自定义提示',
+    readTitle: () => '自定义提示',
     className: 'custom',
     decimalPlaces: 3,
   });
@@ -202,9 +204,16 @@ test.each([
   expect(store.calls).toEqual([]);
 });
 
-test('defaults the title to the full value and the interaction hints', () => {
-  const { control } = setup(1.5);
-  expect(control().title).toBe('1.5（左右拖动调整，滚轮或方向键微调，双击编辑）');
+test('passes the formatted value into the caller read title', () => {
+  const seen: string[] = [];
+  const { control } = setup(1.5, {
+    readTitle: (valueText) => {
+      seen.push(valueText);
+      return `read ${valueText}`;
+    },
+  });
+  expect(control().title).toBe('read 1.5');
+  expect(seen).toEqual(['1.5']);
 });
 
 test('keeps the accessible value at full precision while the display rounds', () => {

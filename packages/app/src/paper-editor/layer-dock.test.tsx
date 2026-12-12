@@ -13,6 +13,7 @@ import '../style.css';
 import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 
+import { initLocale, t } from '@/i18n/i18n';
 import { feedbackColors, hasMouseHover, settleFeedback, startTouch, endTouch } from '@/test-support/input-feedback.helpers';
 import { WorkspaceLayout } from '@/sidebar/workspace-layout';
 import { LayerDock } from './layer-dock';
@@ -1756,4 +1757,29 @@ test.each([
   await act(async () => actionButton(dock, duplicateIndex + 1, '复制').click());
   expect(dock.paper.layers.active).toBe(dock.paper.layers.items[expectedIndex]);
   expect(dock.paper.layers.items).toHaveLength(accepting.length + 1);
+});
+
+test('英文界面下侧栏按英文取词', () => {
+  try {
+    // The language is a startup parameter: fixing it here is the same path a reload takes.
+    initLocale(null, ['en-US']);
+    const dock = createDock(createPaper());
+    dock.open();
+    const sidebar = dock.sidebar()!;
+    expect(sidebar.getAttribute('aria-label')).toBe('Layer sidebar');
+    expect(sidebar.querySelector('h2')?.textContent).toBe('Layers');
+    expect(sidebar.querySelector<HTMLButtonElement>('.layer-sidebar-footer button')?.textContent).toBe('Add layer');
+    expect(dock.sections().map((section) => section.getAttribute('aria-label'))).toEqual(['Layer 0', 'Layer 1', 'Layer 2']);
+    const first = dock.sections()[0];
+    expect(first.querySelector<HTMLButtonElement>('.layer-section-eye')!.getAttribute('title')).toBe('Disable layer');
+    expect(first.querySelector<HTMLButtonElement>('.layer-section-eye')!.getAttribute('aria-label')).toBe('Disable layer 0');
+    expect(first.querySelector<HTMLButtonElement>('.layer-section-toggle')!.getAttribute('aria-label')).toBe('Collapse Layer 0');
+    expect(first.querySelector<HTMLButtonElement>('.layer-section-clear')!.getAttribute('title')).toBe('Clear layer');
+    // A sentence with a number in it keeps the number at the call site, the words in the table.
+    act(() => first.querySelector<HTMLButtonElement>('.layer-section-clear')!.click());
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(t('layer.clearConfirmTitle', 0));
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Clear layer 0?');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

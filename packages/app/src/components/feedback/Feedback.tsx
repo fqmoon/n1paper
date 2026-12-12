@@ -33,24 +33,35 @@ export function InlineFeedback({ tone = 'error', className, role, ...rest }: Inl
   );
 }
 
-export interface NoticeProps extends HTMLAttributes<HTMLDivElement> {
+export interface NoticeBaseProps extends HTMLAttributes<HTMLDivElement> {
   /** Defaults to `warning`: area-level warnings, runtime errors and fallbacks. */
   tone?: FeedbackTone;
   /** `floating` keeps the popover shadow over the drawing area; `inline` embeds the message in an existing surface. */
   appearance?: 'floating' | 'inline';
-  onDismiss?(): void;
-  /** Visible dismiss text. Defaults to `关闭`. */
-  dismissLabel?: string;
-  /** Accessible name of the dismiss control. Defaults to `dismissLabel`. */
-  dismissAriaLabel?: string;
 }
+
+/**
+ * A notice either dismisses itself with words the owner supplies, or it does not
+ * dismiss at all. The public layer has no language, so the words are required as
+ * soon as there is a button to put them on.
+ */
+export type NoticeProps = NoticeBaseProps & (
+  | { onDismiss?: undefined; dismissLabel?: undefined; dismissAriaLabel?: undefined }
+  | {
+    onDismiss(): void;
+    /** Visible dismiss text. */
+    dismissLabel: string;
+    /** Accessible name of the dismiss control. Defaults to `dismissLabel`. */
+    dismissAriaLabel?: string;
+  }
+);
 
 /** One area-level message. The owner decides when it is shown or cleared. */
 export function Notice({
   tone = 'warning',
   appearance = 'floating',
   onDismiss,
-  dismissLabel = '关闭',
+  dismissLabel,
   dismissAriaLabel,
   className,
   role,

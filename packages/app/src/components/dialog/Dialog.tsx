@@ -152,19 +152,21 @@ function DialogActions({ className, ...props }: ComponentProps<'div'>) {
 
 interface DialogActionButtonProps extends Omit<ComponentProps<typeof Button>, 'children' | 'size'> {
   kind: 'cancel' | 'confirm';
+  /** The button's words. Copy belongs to the business; this layer only sizes and styles it. */
+  label: string;
   busy?: boolean;
 }
 
-/** Fixed action labels and text sizing shared by ordinary and alert dialogs. */
-function DialogActionButton({ kind, busy = false, disabled, variant = kind === 'cancel' ? 'outline' : 'default', ...props }: DialogActionButtonProps) {
+/** Action label sizing shared by ordinary and alert dialogs. */
+function DialogActionButton({ kind, label, busy = false, disabled, variant = kind === 'cancel' ? 'outline' : 'default', ...props }: DialogActionButtonProps) {
   return <Button {...props} variant={variant} size="default" disabled={disabled || busy} aria-busy={busy || undefined}>
     {busy && <LoaderCircle className={styles.actionSpinner} aria-hidden="true" />}
-    {kind === 'cancel' ? '取消' : '确认'}
+    {label}
   </Button>;
 }
 
-function DialogCancel(props: Omit<DialogPrimitive.Close.Props, 'children'>) {
-  return <DialogPrimitive.Close data-slot="dialog-cancel" render={<DialogActionButton kind="cancel" />} {...props} />;
+function DialogCancel({ label, ...props }: Omit<DialogPrimitive.Close.Props, 'children'> & { label: string }) {
+  return <DialogPrimitive.Close data-slot="dialog-cancel" render={<DialogActionButton kind="cancel" label={label} />} {...props} />;
 }
 
 export interface DialogCloseProps extends DialogPrimitive.Close.Props {

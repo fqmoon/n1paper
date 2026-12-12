@@ -84,6 +84,7 @@ export function ShaderParameterRecoveryNotice({
     <Notice
       data-slot="paper-shader-parameter-warning"
       tone="warning"
+      dismissLabel="关闭"
       dismissAriaLabel="关闭 Shader 参数恢复提示"
       onDismiss={onDismiss}
     >

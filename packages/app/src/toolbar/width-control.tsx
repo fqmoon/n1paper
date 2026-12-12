@@ -31,7 +31,8 @@ export function WidthControl({ value, getCurrentValue, onChange }: WidthControlP
     dragSensitivity={PIXELS_PER_DOUBLING}
     step={1}
     label="Width"
-    title="左右拖动调整粗细，双击编辑"
+    editTitle="左右拖动调整粗细，双击编辑"
+    readTitle={() => "左右拖动调整粗细，双击编辑"}
     className={styles.widthControl}
     getCurrentValue={getCurrentValue}
     onChange={onChange}

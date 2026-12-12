@@ -93,7 +93,7 @@ test('exposes dialog content without page-level header or footer landmarks', asy
           </DialogHeader>
           <DialogDescription>用于检查弹窗结构语义。</DialogDescription>
           <DialogFooter>
-            <DialogActionButton kind="confirm" />
+            <DialogActionButton kind="confirm" label="确认" />
           </DialogFooter>
         </DialogContent>
       </DialogRoot>
@@ -116,8 +116,8 @@ test.each(['busy', 'large text'] as const)('sizes shared dialog actions for %s a
   act(() => root!.render(
     <div style={{ width: '24rem' }}>
       <DialogActions>
-        <DialogActionButton kind="cancel" />
-        <DialogActionButton kind="confirm" busy={mode === 'busy'} style={mode === 'large text' ? { fontSize: '2rem' } : undefined} />
+        <DialogActionButton kind="cancel" label="取消" />
+        <DialogActionButton kind="confirm" label="确认" busy={mode === 'busy'} style={mode === 'large text' ? { fontSize: '2rem' } : undefined} />
       </DialogActions>
     </div>,
   ));

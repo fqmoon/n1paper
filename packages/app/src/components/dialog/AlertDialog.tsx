@@ -81,8 +81,8 @@ function AlertDialogAction(props: Omit<React.ComponentProps<typeof DialogActionB
   return <DialogActionButton data-slot="alert-dialog-action" {...props} kind="confirm" />;
 }
 
-function AlertDialogCancel({ variant = 'outline', ...props }: Omit<AlertDialogPrimitive.Close.Props, 'children'> & Pick<React.ComponentProps<typeof Button>, 'variant'>) {
-  return <AlertDialogPrimitive.Close data-slot="alert-dialog-cancel" render={<DialogActionButton kind="cancel" variant={variant} />} {...props} />;
+function AlertDialogCancel({ variant = 'outline', label, ...props }: Omit<AlertDialogPrimitive.Close.Props, 'children'> & Pick<React.ComponentProps<typeof Button>, 'variant'> & { label: string }) {
+  return <AlertDialogPrimitive.Close data-slot="alert-dialog-cancel" render={<DialogActionButton kind="cancel" variant={variant} label={label} />} {...props} />;
 }
 
 export {
