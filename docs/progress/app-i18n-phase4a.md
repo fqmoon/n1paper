@@ -17,8 +17,8 @@
 
 ## Progress
 
-- Current: 未开始
-- Next: Phase 1（确认弹窗按钮文案必填）
+- Current: 三个阶段已实现，等待人工走查（awaiting-human）
+- Next: 人工走查四条路径后，进入 4b
 
 ## Relevant Intent / Gate / Constraints
 
@@ -64,7 +64,9 @@ Constraints（仓库既有约定）：
 
 ### Phase 1：确认弹窗按钮文案必填
 
-Status: pending
+Status: done
+
+Result: `DialogActionButton` 增加必填 `label`，`DialogCancel` / `AlertDialogAction` / `AlertDialogCancel` 透传；12 处业务调用点传入现有「取消」「确认」原样串；两份组件用例补 `label`，样例文字不变。
 
 Purpose:
 - 去掉公共层「固定显示取消和确认」，把这对文字交给业务。
@@ -87,7 +89,9 @@ Notes:
 
 ### Phase 2：数字控件的两条标题
 
-Status: pending
+Status: done
+
+Result: `title?: string` 换成必填 `editTitle` 与 `readTitle(valueText)`；`width-control` 两态传同一句、`shader-params-panel` 读态拼 `${valueText}（…）`，文字与改动前逐字相同；`NumericControl.test` 的「默认标题」用例改为「把格式化后的值传进调用方的句子」。
 
 Purpose:
 - 让两条 title 兜底离开公共层，同时保住「滑块态显示当前值」这一现有行为。
@@ -108,7 +112,9 @@ Notes:
 
 ### Phase 3：通知关闭按钮文案
 
-Status: pending
+Status: done
+
+Result: `NoticeProps` 改为联合类型——带 `onDismiss` 时 `dismissLabel` 必填、不带时类型上不接受；5 处可关闭通知补 `dismissLabel="关闭"`；`Button.press.test` 补一处。
 
 Purpose:
 - 去掉通知关闭按钮的默认「关闭」，并避免给不可关闭的通知传死数据。
@@ -128,7 +134,9 @@ Notes:
 
 ### Phase 4：验证与人工走查
 
-Status: pending
+Status: 自动验证 done / 人工走查 awaiting-human
+
+Result: `typecheck` 干净；反向验证成立（删掉一处 `label` 报 `TS2741` 并点名文件，恢复后通过）；`components` 下 `.tsx` 已无中文字面量；组件用例 197 passed；业务侧 `layer-dock` / `layer-sidebar-toggle` / `layer-sidebar-parameters` / `paper-list-panel` / `template-library` / `sidebar` / `app-ui` / `app-boundaries` / `shader-editor` 共 173 + 232 通过，业务用例一条未改。唯一红是既有 GPU 基线（`template-library` 5 条真实 WebGPU 渲染、`workspace-canvas` 1 条 device lost）。
 
 Purpose:
 - 确认契约改动没有改掉任何可见文字，也没有留下绕过路径。
