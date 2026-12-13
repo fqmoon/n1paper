@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { NumericControl } from '../components/numeric-control/NumericControl';
+import { t } from '@/i18n/i18n';
 import styles from './toolbar.module.css';
 
 interface WidthControlProps {
@@ -31,8 +32,8 @@ export function WidthControl({ value, getCurrentValue, onChange }: WidthControlP
     dragSensitivity={PIXELS_PER_DOUBLING}
     step={1}
     label="Width"
-    editTitle="左右拖动调整粗细，双击编辑"
-    readTitle={() => "左右拖动调整粗细，双击编辑"}
+    editTitle={t('toolbar.width.editTitle')}
+    readTitle={() => t('toolbar.width.editTitle')}
     className={styles.widthControl}
     getCurrentValue={getCurrentValue}
     onChange={onChange}

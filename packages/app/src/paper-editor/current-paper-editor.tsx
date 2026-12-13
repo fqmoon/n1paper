@@ -283,7 +283,9 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     }
   };
 
-  const brushTrigger = useCallback(() => document.querySelector<HTMLButtonElement>('[aria-label="画笔"]'), []);
+  // Selected by what the tool switch means, not by what it is called: the label
+  // follows the interface language, while the value is the tool the App asked for.
+  const brushTrigger = useCallback(() => document.querySelector<HTMLButtonElement>('[role="toolbar"] [data-selection-item][data-value="draw"]'), []);
   const layerDialogFallback = useCallback(() => document.querySelector<HTMLElement>('.layer-dock-toggle') ?? brushTrigger(), [brushTrigger]);
   const openTemplateLibrary = useCallback((layer: LayerStripLayer) => {
     const binding = captureBinding(layer);

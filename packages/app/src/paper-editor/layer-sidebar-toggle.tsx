@@ -5,6 +5,7 @@ import { GripVertical } from 'lucide-react';
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 
 import { Button } from '@/components/button/Button';
+import { t } from '@/i18n/i18n';
 
 import styles from './layer-sidebar-toggle.module.css';
 
@@ -203,7 +204,7 @@ export function LayerSidebarToggle({ expanded, onToggle, scope, ref }: LayerSide
     controller.current?.sync(expanded);
   }, [expanded, onToggle, scope]);
 
-  const label = expanded ? '关闭图层侧栏' : '打开图层侧栏';
+  const label = t('layer.sidebar.toggle', expanded);
   return <Button
     ref={buttonRef}
     className={`layer-dock-toggle ${styles.toggle}`}

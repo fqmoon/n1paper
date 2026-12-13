@@ -7,6 +7,7 @@ import type { Brush, ToolType } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
 import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
+import { t } from '@/i18n/i18n';
 import type { LayerStripPaper } from './contracts';
 import styles from './toolbar.module.css';
 import { WidthControl } from './width-control';
@@ -78,12 +79,12 @@ export function Toolbar({
   const activeLayerId = paper.layers.active.id;
 
   return (
-    <div className={styles.toolbar} role="toolbar" aria-label="绘图工具栏">
+    <div className={styles.toolbar} role="toolbar" aria-label={t('toolbar.label')}>
       <div className={styles.historyGroup}>
-        <Button variant="neutral" size="icon" className={styles.iconButton} type="button" aria-label="撤销" disabled={!paper.canUndo} onClick={onUndo}>
+        <Button variant="neutral" size="icon" className={styles.iconButton} type="button" aria-label={t('toolbar.undo')} disabled={!paper.canUndo} onClick={onUndo}>
           <Undo2 size={20} strokeWidth={2.25} aria-hidden="true" />
         </Button>
-        <Button variant="neutral" size="icon" className={styles.iconButton} type="button" aria-label="重做" disabled={!paper.canRedo} onClick={onRedo}>
+        <Button variant="neutral" size="icon" className={styles.iconButton} type="button" aria-label={t('toolbar.redo')} disabled={!paper.canRedo} onClick={onRedo}>
           <Redo2 size={20} strokeWidth={2.25} aria-hidden="true" />
         </Button>
       </div>
@@ -92,7 +93,7 @@ export function Toolbar({
 
       <SelectionGroup
         className={styles.switchGroup}
-        aria-label="绘图模式切换"
+        aria-label={t('toolbar.toolGroup')}
         value={activeTool}
         onValueChange={(tool) => {
           if (!canInteract()) return false;
@@ -103,16 +104,16 @@ export function Toolbar({
         <SelectionGroupItem
           value="draw"
           className={styles.switchButton}
-          aria-label="画笔"
-          title="画笔"
+          aria-label={t('toolbar.brush')}
+          title={t('toolbar.brush')}
         >
           <PencilSparkles size={20} strokeWidth={2.25} aria-hidden="true" />
         </SelectionGroupItem>
         <SelectionGroupItem
           value="erase"
           className={styles.switchButton}
-          aria-label="橡皮擦"
-          title="橡皮擦"
+          aria-label={t('toolbar.eraser')}
+          title={t('toolbar.eraser')}
         >
           <Eraser size={20} strokeWidth={2.25} aria-hidden="true" />
         </SelectionGroupItem>

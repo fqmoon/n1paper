@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
 
 import { Button } from '@/components/button/Button';
+import { t } from '@/i18n/i18n';
 
 import { AppMenu } from './app-menu';
 import { GitHubMark, GITHUB_REPOSITORY_URL } from './github-mark';
@@ -110,7 +111,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside ref={root} id="sidebar" className="sidebar" data-mode={mode} aria-label="工作区侧栏">
+      <aside ref={root} id="sidebar" className="sidebar" data-mode={mode} aria-label={t('sidebar.label')}>
         <div className="sidebar-header">
           {/* The wordmark carries its app menu: the menu describes this
               build, so it belongs to the name, not to the Workspace shown below
@@ -128,7 +129,7 @@ export function Sidebar({
             size="icon"
             ref={closeButton}
             type="button"
-            aria-label="关闭侧栏"
+            aria-label={t('sidebar.close')}
             onClick={close}
           >
             <PanelLeftClose aria-hidden="true" />
@@ -140,7 +141,7 @@ export function Sidebar({
             href={GITHUB_REPOSITORY_URL}
             target="_blank"
             rel="noreferrer"
-            aria-label="在 GitHub 查看 -1paper 仓库"
+            aria-label={t('sidebar.repository')}
           >
             <GitHubMark />
           </a>
@@ -152,7 +153,7 @@ export function Sidebar({
             variant="ghost"
             size="icon"
             type="button"
-            aria-label="打开设置"
+            aria-label={t('sidebar.openSettings')}
             onClick={(event) => onOpenSettings(event.currentTarget)}
           >
             <Settings aria-hidden="true" />
@@ -168,7 +169,7 @@ export function Sidebar({
           type="button"
           aria-controls="sidebar"
           aria-expanded={isOpen}
-          aria-label={isOpen ? '收起侧栏' : '打开侧栏'}
+          aria-label={t('sidebar.toggle', isOpen)}
           hidden={isOpen}
           onClick={toggle}
         >

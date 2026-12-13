@@ -8,6 +8,7 @@ import { page, userEvent } from 'vitest/browser';
 import '../style.css';
 
 import { LayerRail } from './layer-rail';
+import { initLocale } from '@/i18n/i18n';
 import type { LayerStripLayer, LayerStripPaper } from './contracts';
 
 import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
@@ -794,4 +795,55 @@ test('按压反馈：Rail 零位移按钮和已选图层可见反馈，取消不
   try { expect(paper.layers.items).toHaveLength(2); }
   finally { await endTouch(); }
   expect(paper.layers.items).toHaveLength(3);
+});
+
+/** Mount without the Chinese-name lookups the other helpers use: this face speaks English. */
+function mountRail(paper: FakePaper) {
+  const root = document.createElement('div');
+  document.body.append(root);
+  act(() => {
+    reactRoot = createRoot(root);
+    reactRoot.render(<LayerRail paper={paper} />);
+  });
+  return { paper, root, strip: root.querySelector<HTMLElement>('[role="group"]')! };
+}
+
+test('英文界面下图层快速选择条按英文取词', () => {
+  try {
+    initLocale(null, ['en-US']);
+    const paper = createPaper(2);
+    const { strip } = mountRail(paper);
+
+    expect(strip.getAttribute('aria-label')).toBe('Layer list');
+    expect(strip.querySelector<HTMLElement>('[role="radiogroup"]')!.getAttribute('aria-label')).toBe('Current layer');
+    expect(Array.from(strip.querySelectorAll<HTMLButtonElement>('[data-selection-item]')).map((button) => button.getAttribute('aria-label')))
+      .toEqual(['Layer 0', 'Layer 1']);
+    expect(strip.querySelector<HTMLButtonElement>('[aria-label="Add layer"]')).not.toBeNull();
+    // Link / Unlink were already English in both interfaces and keep their wording.
+    expect(strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')).not.toBeNull();
+    expect(strip.textContent).not.toMatch(/[一-龥]/);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
+test('英文界面下空态说明与禁用标记按英文取词', async () => {
+  try {
+    initLocale(null, ['en-US']);
+    const empty = createPaper(1);
+    empty.layers.items[0].setAcceptsStrokes(false);
+    const { strip } = mountRail(empty);
+    const warning = strip.querySelector<HTMLButtonElement>('[aria-label="No drawable layers"]')!;
+    expect(warning).not.toBeNull();
+    act(() => warning.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="popover-content"][data-open]')?.textContent)
+      .toBe('There are no layers you can draw on. Add a layer to start drawing.'));
+
+    const disabled = createPaper(1);
+    disabled.layers.items[0].setEnabled(false);
+    expect(Array.from(mountRail(disabled).strip.querySelectorAll<HTMLButtonElement>('[data-selection-item]'))
+      .map((button) => button.getAttribute('aria-label'))).toEqual(['Layer 0 (disabled)']);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

@@ -9,6 +9,7 @@ import { Brush, type ToolType } from 'n1paper';
 import '../style.css';
 
 import { Toolbar } from './toolbar';
+import { initLocale } from '@/i18n/i18n';
 
 import { endTouch, settleFeedback, startTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
@@ -890,4 +891,39 @@ test('按压反馈：Toolbar 保留已选工具，普通动作仅在松手后提
   try { expect(callbacks.onUndo).not.toHaveBeenCalled(); }
   finally { await endTouch(); }
   expect(callbacks.onUndo).toHaveBeenCalledOnce();
+});
+
+test('英文界面下工具栏、工具切换与粗细控件按英文取词', async () => {
+  try {
+    // The language is a startup parameter: fixing it here is the path a reload takes.
+    initLocale(null, ['en-US']);
+    // The narrowest supported Canvas width: English is the longer language here.
+    await page.viewport(360, 800);
+    createToolbar();
+
+    expect(document.querySelector('[role="toolbar"]')!.getAttribute('aria-label')).toBe('Drawing toolbar');
+    const switchGroup = document.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    expect(switchGroup.getAttribute('aria-label')).toBe('Drawing mode');
+    // The two tools keep the names a reader hears and reads; the value behind them
+    // is what the App selects on, so focus return does not depend on the wording.
+    const draw = switchGroup.querySelector<HTMLButtonElement>('[data-selection-item][data-value="draw"]')!;
+    expect(draw.getAttribute('aria-label')).toBe('Brush');
+    expect(draw.title).toBe('Brush');
+    const erase = switchGroup.querySelector<HTMLButtonElement>('[data-selection-item][data-value="erase"]')!;
+    expect(erase.getAttribute('aria-label')).toBe('Eraser');
+    expect(erase.title).toBe('Eraser');
+
+    expect(document.querySelector('[role="toolbar"] [aria-label="Undo"]')).not.toBeNull();
+    expect(document.querySelector('[role="toolbar"] [aria-label="Redo"]')).not.toBeNull();
+    const width = document.querySelector<HTMLButtonElement>('button[role="slider"]')!;
+    expect(width.title).toBe('Drag left or right to adjust width; double-click to edit');
+    // The value and its unit stay as they are: only the words around them are translated.
+    expect(document.querySelector('[role="toolbar"]')!.textContent).not.toMatch(/[一-龥]/);
+    // Measured, not assumed: the toolbar is one fixed row, so any longer wording
+    // would show up as overflow before it shows up as clipping.
+    const bar = document.querySelector<HTMLElement>('[role="toolbar"]')!;
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

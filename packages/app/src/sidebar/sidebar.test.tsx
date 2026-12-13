@@ -15,6 +15,7 @@ import { APP_MENU_LABEL } from './app-menu';
 import { GITHUB_REPOSITORY_URL } from './github-mark';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 import { WorkspaceLayout } from './workspace-layout';
+import { initLocale } from '@/i18n/i18n';
 
 import { endTouch, expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
@@ -783,4 +784,40 @@ test('输入能力：顶栏应用菜单与 footer 入口无触摸 Hover 残留�
   expect(handles.toggle.hidden).toBe(false);
   await tap(handles.toggle);
   expect(handles.toggle.hidden).toBe(true);
+});
+
+test('英文界面下侧栏外壳按英文取词', () => {
+  try {
+    // The language is a startup parameter: fixing it here is the path a reload takes.
+    initLocale(null, ['en-US']);
+    // Collected handles look the shell up by its Chinese names, so they are not used
+    // here; the classes below are the geometry's own names, which no language moves.
+    // The narrowest width where the Paper sidebar still docks: English is the longer language here.
+    createSidebar({ width: NARROW_WIDTH });
+    const sidebar = document.querySelector<HTMLElement>('#sidebar')!;
+    expect(sidebar.getAttribute('aria-label')).toBe('Workspace sidebar');
+    expect(document.querySelector<HTMLButtonElement>('.sidebar-header-close')!.getAttribute('aria-label')).toBe('Close sidebar');
+    const toggle = document.querySelector<HTMLButtonElement>('.sidebar-toggle')!;
+    // Narrow enough that the Paper sidebar starts hidden, so both wordings show up here.
+    expect(toggle.getAttribute('aria-label')).toBe('Open sidebar');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!.getAttribute('aria-label'))
+      .toBe('View the -1paper repository on GitHub');
+    expect(document.querySelectorAll<HTMLButtonElement>('.sidebar-footer button')[0]!.getAttribute('aria-label'))
+      .toBe('Open settings');
+
+    // The two sidebars keep their own wording: this one collapses, the Layer sidebar closes.
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-label')).toBe('Collapse sidebar');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const chrome = [sidebar, ...sidebar.querySelectorAll('.sidebar-header, .sidebar-footer')];
+    for (const element of chrome) expect(element.textContent).not.toMatch(/[一-龥]/);
+    // Measured, not assumed: these labels are icon-only, so the shell can only fail
+    // by the header or footer running out of width.
+    for (const region of sidebar.querySelectorAll<HTMLElement>('.sidebar-header, .sidebar-footer')) {
+      expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth);
+    }
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

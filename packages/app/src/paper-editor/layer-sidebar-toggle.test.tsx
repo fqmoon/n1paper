@@ -11,6 +11,7 @@ import '../style.css';
 
 import { endTouch as endNativeTouch, hasMouseHover, settleFeedback, startTouch as startNativeTouch } from '@/test-support/input-feedback.helpers';
 import { LayerSidebarToggle } from './layer-sidebar-toggle';
+import { initLocale } from '@/i18n/i18n';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -879,4 +880,20 @@ test('清理：文稿切换取消运行中的动画，之后仍能继续切换',
   await act(async () => { next[0]!.finish(); });
   await settleFeedback(surface);
   expect(shiftOf(surface)).toBe(0);
+});
+
+test('英文界面下拉片的可访问名与提示按英文取词', async () => {
+  try {
+    initLocale(null, ['en-US']);
+    const ui = await mount();
+    const button = ui.toggle();
+    expect(button.getAttribute('aria-label')).toBe('Open layer sidebar');
+    expect(button.title).toBe('Open layer sidebar');
+    act(() => button.click());
+    expect(button.getAttribute('aria-label')).toBe('Close layer sidebar');
+    expect(button.title).toBe('Close layer sidebar');
+    expect(button.textContent).not.toMatch(/[一-龥]/);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

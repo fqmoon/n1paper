@@ -7,6 +7,7 @@ import { Button } from '@/components/button/Button';
 import { InlineFeedback } from '@/components/feedback/Feedback';
 import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger } from '@/components/popover/Popover';
+import { t } from '@/i18n/i18n';
 
 import { layerAcceptsStrokes, useLayerActions, type LayerActions } from './use-layer-actions';
 import styles from './toolbar.module.css';
@@ -41,7 +42,7 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
   const rows = layers.flatMap((layer, number) => layerAcceptsStrokes(layer) ? [{ layer, number }] : []);
 
   return (
-    <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label="图层列表">
+    <div className={docked ? `${styles.layerRail} ${styles.layerRailDocked}` : styles.layerRail} role="group" aria-label={t('layer.rail.label')}>
       <Button
         variant="neutral" size="icon" className={styles.layerLinkButton}
         type="button"
@@ -59,19 +60,19 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
         ? <PopoverRoot>
           <PopoverTrigger
             render={<Button variant="ghost" size="icon" className={styles.emptyLayerButton} />}
-            aria-label="无可绘制图层"
+            aria-label={t('layer.rail.empty')}
             openOnHover
             closeDelay={150}
           >
             <CircleAlert size={20} aria-hidden="true" />
           </PopoverTrigger>
-          <PopoverContent side="left" sideOffset={12} className={styles.emptyLayerPopover} aria-label="无可绘制图层">
-            <PopoverDescription>没有可以绘制的图层，建议新增图层。</PopoverDescription>
+          <PopoverContent side="left" sideOffset={12} className={styles.emptyLayerPopover} aria-label={t('layer.rail.empty')}>
+            <PopoverDescription>{t('layer.rail.emptyDescription')}</PopoverDescription>
           </PopoverContent>
         </PopoverRoot>
         : <SelectionGroup
           className={styles.layerGroup}
-          aria-label="当前图层"
+          aria-label={t('layer.rail.activeGroup')}
           orientation="vertical"
           value={activeLayer.id}
           onValueChange={(id) => {
@@ -82,7 +83,7 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
           {rows.map(({ layer, number: displayIndex }) => {
             const isActive = layer === activeLayer;
             const className = `${styles.layerButton} ${isActive ? styles.layerActive : ''} ${!layer.enabled ? styles.layerDisabled : ''}`;
-            const label = `图层 ${displayIndex}${layer.enabled ? '' : '（已禁用）'}`;
+            const label = layer.enabled ? t('layer.label', displayIndex) : t('layer.labelDisabled', displayIndex);
             return <div key={layer.id} className={styles.layerItem} data-layer-id={layer.id}>
               <SelectionGroupItem
                 value={layer.id}
@@ -95,7 +96,7 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
           })}
         </SelectionGroup>}
       <div className={styles.layerDivider} aria-hidden="true" />
-      <Button variant="neutral" size="icon" className={styles.addLayerButton} type="button" aria-label="添加图层" disabled={duplicating} onClick={() => { actions.add(); }}>+</Button>
+      <Button variant="neutral" size="icon" className={styles.addLayerButton} type="button" aria-label={t('layer.add')} disabled={duplicating} onClick={() => { actions.add(); }}>+</Button>
       {error && <InlineFeedback className={styles.layerActionError}>{error}</InlineFeedback>}
     </div>
   );

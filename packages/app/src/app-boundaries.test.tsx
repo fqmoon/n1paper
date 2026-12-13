@@ -11,7 +11,7 @@ import { APP_VERSION } from './app-version';
 import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-version';
 import { APP_MENU_LABEL } from './sidebar/app-menu';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
-import { t } from './i18n/i18n';
+import { initLocale, t } from './i18n/i18n';
 import { detectPrimaryPanModifier } from './input/canvas-input';
 import { CurrentPaperSession } from './paper-workspace/current-paper-session';
 import { ShaderTemplateLibraryDialog, type ShaderTemplateLibraryDialogProps } from './template-library';
@@ -851,5 +851,36 @@ test('the header menu stays responsive while the release notes panel is opened a
     expect(notes()).not.toBeNull();
     await clickAsUser(notes()!.querySelector('[aria-label="关闭版本说明"]'));
     await vi.waitFor(() => expect(notes()).toBeNull());
+  }
+});
+
+test('英文界面下工具按钮的选择不依赖随语言变化的可访问名', async () => {
+  try {
+    // The language is a startup parameter: fixing it here is the path a reload takes.
+    initLocale(null, ['en-US']);
+    await renderReadyApp();
+    await clickButton(document.querySelector('[aria-label="Open layer sidebar"]'));
+    await vi.waitFor(() => expect(document.querySelector('.layer-sidebar')).not.toBeNull());
+    // A real press focuses the trigger first; the editor records that as its origin.
+    await clickAsUser(document.querySelector('[aria-label="Edit Shader for layer 1"]'));
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
+
+    // The tool keeps the value the App selects on while its name follows the reader:
+    // the App's own focus fallback looks the tool up this way, so it survives a
+    // reload in either language.
+    const draw = document.querySelector('[role="toolbar"] [data-selection-item][data-value="draw"]');
+    expect(draw).not.toBeNull();
+    expect(draw!.getAttribute('aria-label')).toBe('Brush');
+
+    // Opening the editor collapses the Layer sidebar, so the origin is already gone
+    // when it closes: focus takes the next step of the same chain — the Dock's toggle,
+    // read in this language. The last step (the tool switch, which is what the App
+    // looks up by value rather than by name) only runs when the Dock is unmounted,
+    // which happens on device loss, where the editor is unmounted with it.
+    await clickButton(document.querySelector('[aria-label="Close Shader Editor"]'));
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
+    await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('Open layer sidebar');
+  } finally {
+    initLocale(null, ['zh-CN']);
   }
 });

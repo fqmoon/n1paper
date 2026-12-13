@@ -97,8 +97,35 @@ export const messages = {
   'common.cancel': '取消',
   'common.confirm': '确认',
 
+  /**
+   * The drawing toolbar: history, the tool switch, and the width control. The
+   * tool names are also quoted by `current-paper-editor` when it returns focus,
+   * but it selects the tool by its stable selection value, not by this name.
+   */
+  'toolbar.label': '绘图工具栏',
+  'toolbar.undo': '撤销',
+  'toolbar.redo': '重做',
+  'toolbar.toolGroup': '绘图模式切换',
+  'toolbar.brush': '画笔',
+  'toolbar.eraser': '橡皮擦',
+  'toolbar.width.editTitle': '左右拖动调整粗细，双击编辑',
+
+  /** The Workspace sidebar shell. Its name is the area, not the Paper list inside it. */
+  'sidebar.label': '工作区侧栏',
+  'sidebar.close': '关闭侧栏',
+  'sidebar.toggle': (open: boolean): string => open ? '收起侧栏' : '打开侧栏',
+  'sidebar.openSettings': '打开设置',
+  'sidebar.repository': '在 GitHub 查看 -1paper 仓库',
+
   'layer.sidebar.label': '图层侧栏',
   'layer.sidebar.title': '图层',
+  /** The Layer Rail's own name and empty state: it lists quick picks, not the full sidebar. */
+  'layer.rail.label': '图层列表',
+  'layer.rail.empty': '无可绘制图层',
+  'layer.rail.emptyDescription': '没有可以绘制的图层，建议新增图层。',
+  'layer.rail.activeGroup': '当前图层',
+  /** The toggle that pulls the Layer sidebar open; the Workspace sidebar keeps its own wording. */
+  'layer.sidebar.toggle': (expanded: boolean): string => expanded ? '关闭图层侧栏' : '打开图层侧栏',
   'layer.add': '添加图层',
   'layer.expandAll': '全部展开',
   'layer.collapseAll': '全部折叠',
