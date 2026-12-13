@@ -35,7 +35,9 @@
 .tierOption {
   display: flex;
   /* 36×28: the tallest option that still fits the header row, which is sized by
-     the 32px close button once the group's own padding is added. */
+     the 32px close button once the group's own padding is added. The visible
+     label is one character or one letter; the full word stays in the accessible
+     name and the tooltip, so the geometry does not follow the wording. */
   width: 2.25rem;
   height: 1.75rem;
   align-items: center;

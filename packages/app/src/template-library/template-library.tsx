@@ -19,6 +19,8 @@ import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
 import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Input } from '@/components/input/Input';
+import { t } from '@/i18n/i18n';
+import type { TextMessageKey } from '@/i18n/messages';
 import { ChevronDown, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { scanShaderParameters } from 'n1paper';
@@ -57,7 +59,7 @@ function describeError(error: unknown) {
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  return '操作失败，发生未知错误';
+  return t('template.error.unknown');
 }
 
 function resolveWarning(
@@ -89,7 +91,7 @@ export function TemplateNameDialog({
   title,
   description,
   defaultName,
-  inputLabel = '模板名称',
+  inputLabel = t('template.nameField'),
   onOpenChange,
   onOpenChangeComplete,
   onSubmit,
@@ -186,11 +188,11 @@ export function TemplateNameDialog({
             autoComplete="off"
           />
         </form>
-        {invalid && <InlineFeedback className={styles.nameError}>请输入模板名称。</InlineFeedback>}
+        {invalid && <InlineFeedback className={styles.nameError}>{t('template.nameRequired')}</InlineFeedback>}
         {error && <InlineFeedback className={styles.nameError}>{error}</InlineFeedback>}
         <DialogActions>
-          <DialogCancel label="取消" disabled={submitting} />
-          <DialogActionButton kind="confirm" label="确认" type="button" onClick={() => void submit()} busy={submitting} />
+          <DialogCancel label={t('common.cancel')} disabled={submitting} />
+          <DialogActionButton kind="confirm" label={t('common.confirm')} type="button" onClick={() => void submit()} busy={submitting} />
         </DialogActions>
       </DialogContent>
     </DialogRoot>
@@ -202,7 +204,7 @@ export interface SaveAsTemplateDialogProps extends Omit<TemplateNameDialogProps,
 }
 
 export function SaveAsTemplateDialog({ onCreateTemplate, ...props }: SaveAsTemplateDialogProps) {
-  return <TemplateNameDialog {...props} title="另存为模板" onSubmit={onCreateTemplate} />;
+  return <TemplateNameDialog {...props} title={t('template.dialog.saveAs.title')} onSubmit={onCreateTemplate} />;
 }
 
 export interface RenameTemplateDialogProps extends Omit<TemplateNameDialogProps, 'title' | 'onSubmit'> {
@@ -210,7 +212,7 @@ export interface RenameTemplateDialogProps extends Omit<TemplateNameDialogProps,
 }
 
 export function RenameTemplateDialog({ onRenameTemplate, ...props }: RenameTemplateDialogProps) {
-  return <TemplateNameDialog {...props} title="重命名模板" onSubmit={onRenameTemplate} />;
+  return <TemplateNameDialog {...props} title={t('template.dialog.rename.title')} onSubmit={onRenameTemplate} />;
 }
 
 export interface ShaderTemplateApplyResult {
@@ -256,7 +258,7 @@ function PreviewImage({ uuid, controller, preview }: { uuid: string; controller?
   return (
     <span ref={area} className={styles.preview} aria-hidden="true">
       <canvas ref={canvas} className={styles.previewImage} />
-      {!preview?.bitmap && <span className={styles.previewStatus}>{preview?.status === 'error' ? '预览不可用' : preview ? '生成中…' : ''}</span>}
+      {!preview?.bitmap && <span className={styles.previewStatus}>{preview?.status === 'error' ? t('template.preview.unavailable') : preview ? t('template.preview.pending') : ''}</span>}
     </span>
   );
 }
@@ -281,17 +283,27 @@ function TemplateMenuHeader({ template }: { template: ShaderTemplate }) {
   );
 }
 
-const GROUP_TITLES: Readonly<Record<TemplateLibraryGroup, string>> = {
-  user: '我的模板',
-  system: '系统预置',
-  experimental: '实验功能',
+/** Group headings and their empty states are copy, so the table stores keys: a
+ * module evaluating before `initLocale` must not resolve the language here. */
+const GROUP_TITLE_KEYS: Readonly<Record<TemplateLibraryGroup, TextMessageKey>> = {
+  user: 'template.group.user',
+  system: 'template.group.system',
+  experimental: 'template.group.experimental',
 };
 
 /** Empty copy stays truthful for the groups that can be empty on their own. */
-const GROUP_EMPTY_TEXT: Readonly<Record<TemplateLibraryGroup, string>> = {
-  user: '尚未保存模板',
-  system: '暂无系统预置',
-  experimental: '暂无实验模板',
+const GROUP_EMPTY_KEYS: Readonly<Record<TemplateLibraryGroup, TextMessageKey>> = {
+  user: 'template.group.empty.user',
+  system: 'template.group.empty.system',
+  experimental: 'template.group.empty.experimental',
+};
+
+/** A group's grid names itself after the group; English would repeat the heading's
+ * plural if this were `${title} templates`, so each source names itself. */
+const GROUP_LIST_KEYS: Readonly<Record<TemplateLibraryGroup, TextMessageKey>> = {
+  user: 'template.group.list.user',
+  system: 'template.group.list.system',
+  experimental: 'template.group.list.experimental',
 };
 
 export function ShaderTemplateLibrary({
@@ -362,7 +374,7 @@ export function ShaderTemplateLibrary({
 
   const groups = TEMPLATE_LIBRARY_GROUPS.map((source) => ({
     source,
-    title: GROUP_TITLES[source],
+    title: t(GROUP_TITLE_KEYS[source]),
     templates: templates.filter((template) => template.source === source),
   })).filter((group) => group.source !== 'experimental' || group.templates.length > 0);
 
@@ -426,12 +438,12 @@ export function ShaderTemplateLibrary({
   }
 
   return (
-    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label="模板库" style={{ '--preview-tier-width': `${declaredSize.cssWidth}px` } as CSSProperties}>
-      {busyAction === 'apply' && <p className={styles.empty} role="status">应用中…</p>}
+    <section ref={libraryRef} tabIndex={-1} className={`${styles.root}${className ? ` ${className}` : ''}`} data-slot="shader-template-library" aria-label={t('template.library.label')} style={{ '--preview-tier-width': `${declaredSize.cssWidth}px` } as CSSProperties}>
+      {busyAction === 'apply' && <p className={styles.empty} role="status">{t('template.applying')}</p>}
       {actionError && <InlineFeedback className={styles.actionError}>{actionError}</InlineFeedback>}
       {fallbackWarning && (
         <Notice tone="warning" role="status" className={styles.fallbackWarning}>
-          模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。
+          {t('template.appliedFallback')}
         </Notice>
       )}
       {groups.map((group) => (
@@ -449,7 +461,7 @@ export function ShaderTemplateLibrary({
               releases its previews instead of hiding live content. */}
           <CollapsePanel>
             {group.templates.length > 0 ? (
-              <div className={styles.grid} data-slot="shader-template-grid" aria-label={`${group.title}列表`}>
+              <div className={styles.grid} data-slot="shader-template-grid" aria-label={t(GROUP_LIST_KEYS[group.source])}>
                 {group.templates.map((template) => {
                   const warning = resolveWarning(templateWarning, template);
                   const preview = previews?.get(template);
@@ -460,7 +472,7 @@ export function ShaderTemplateLibrary({
                       <DropdownMenuTrigger
                         render={<Button variant="card" size="stretch" className={styles.card} />}
                         data-template-uuid={template.uuid}
-                        aria-label={`${template.name} 的菜单`}
+                        aria-label={t('template.card.menuAria', template.name)}
                         disabled={busyAction !== null}
                         onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
                         onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
@@ -468,25 +480,25 @@ export function ShaderTemplateLibrary({
                         <PreviewImage uuid={template.uuid} controller={previews} preview={preview} />
                         <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent aria-label={`${template.name} 操作`}>
+                      <DropdownMenuContent aria-label={t('template.card.actionsAria', template.name)}>
                         <TemplateMenuHeader template={template} />
                         {warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{warning}</InlineFeedback>}
                         {preview?.warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{preview.warning}</InlineFeedback>}
                         <DropdownMenuItem disabled={busyAction !== null} onClick={() => void applyTemplate(template)}>
-                          应用
+                          {t('template.action.apply')}
                         </DropdownMenuItem>
                         {template.source === 'user' && onRenameTemplate && (
-                          <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>重命名</DropdownMenuItem>
+                          <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>{t('template.action.rename')}</DropdownMenuItem>
                         )}
                         {template.source === 'user' && onDeleteTemplate && (
-                          <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteDialog({ uuid: template.uuid, open: true })}>删除</DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteDialog({ uuid: template.uuid, open: true })}>{t('template.action.delete')}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   );
                 })}
               </div>
-            ) : <p className={styles.empty}>{GROUP_EMPTY_TEXT[group.source]}</p>}
+            ) : <p className={styles.empty}>{t(GROUP_EMPTY_KEYS[group.source])}</p>}
           </CollapsePanel>
         </CollapseRoot>
       ))}
@@ -528,12 +540,12 @@ export function ShaderTemplateLibrary({
       >
         <AlertDialogContent finalFocus={() => deleteDialog ? focusCard(deleteDialog.uuid) : libraryRef.current}>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除“{templateToDelete?.name}”？</AlertDialogTitle>
-            <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
+            <AlertDialogTitle>{t('template.delete.title', templateToDelete?.name ?? '')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('template.delete.description')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel label="取消" disabled={busyAction === 'delete'} />
-            <AlertDialogAction label="确认" variant="destructive" busy={busyAction === 'delete'} onClick={() => void confirmDelete()} />
+            <AlertDialogCancel label={t('common.cancel')} disabled={busyAction === 'delete'} />
+            <AlertDialogAction label={t('common.confirm')} variant="destructive" busy={busyAction === 'delete'} onClick={() => void confirmDelete()} />
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -649,13 +661,13 @@ export function ShaderTemplateLibraryDialog({
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent finalFocus={finalFocus} className={styles.libraryModal} aria-label="模板库">
+      <DialogContent finalFocus={finalFocus} className={styles.libraryModal} aria-label={t('template.library.label')}>
         <DialogHeader className={styles.libraryHeader}>
-          <DialogTitle>模板库</DialogTitle>
+          <DialogTitle>{t('template.library.label')}</DialogTitle>
           <div className={styles.libraryHeaderActions}>
             <SelectionGroup
               className={styles.tierGroup}
-              aria-label="预览大小"
+              aria-label={t('template.preview.tierGroupAria')}
               value={previewTier}
               onValueChange={(value) => {
                 if (!isPreviewTier(value)) return false;
@@ -663,11 +675,11 @@ export function ShaderTemplateLibraryDialog({
                 savePreviewTier(value);
               }}
             >
-              <SelectionGroupItem className={styles.tierOption} value="small" aria-label="小">小</SelectionGroupItem>
-              <SelectionGroupItem className={styles.tierOption} value="medium" aria-label="中">中</SelectionGroupItem>
-              <SelectionGroupItem className={styles.tierOption} value="large" aria-label="大">大</SelectionGroupItem>
+              <SelectionGroupItem className={styles.tierOption} value="small" aria-label={t('template.preview.tier.small')} title={t('template.preview.tier.small')}>{t('template.preview.tier.short.small')}</SelectionGroupItem>
+              <SelectionGroupItem className={styles.tierOption} value="medium" aria-label={t('template.preview.tier.medium')} title={t('template.preview.tier.medium')}>{t('template.preview.tier.short.medium')}</SelectionGroupItem>
+              <SelectionGroupItem className={styles.tierOption} value="large" aria-label={t('template.preview.tier.large')} title={t('template.preview.tier.large')}>{t('template.preview.tier.short.large')}</SelectionGroupItem>
             </SelectionGroup>
-            <DialogClose aria-label="关闭模板库">
+            <DialogClose aria-label={t('template.library.close')}>
               <X size={18} aria-hidden="true" />
             </DialogClose>
           </div>

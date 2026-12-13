@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { N1Paper, type PaperEventListener } from 'n1paper';
+import { t } from '@/i18n/i18n';
 import type { ShaderTemplate } from './types';
 import { populatePreviewStrokes } from './preview-strokes';
 
@@ -80,7 +81,7 @@ export class TemplatePreviewController {
   }
 
   private readonly deviceLost: PaperEventListener = (event) => {
-    if (event.type === 'devicelost') this.fail(new Error(event.message || '预览设备已丢失'));
+    if (event.type === 'devicelost') this.fail(new Error(event.message || t('template.preview.deviceLost')));
   };
 
   get(template: ShaderTemplate): TemplatePreview | undefined {
@@ -189,7 +190,7 @@ export class TemplatePreviewController {
   private entryFailed(entry: TemplatePreview, error: unknown): void {
     if (this.disposed || this.failure || this.entries.get(entry.uuid) !== entry) return;
     entry.status = 'error';
-    entry.warning = `预览失败：${describeError(error)}`;
+    entry.warning = t('template.preview.failure', describeError(error));
   }
 
   private async pause(paper: PreviewPaper): Promise<void> {
@@ -278,12 +279,12 @@ export class TemplatePreviewController {
           const material = paper.layers.active!.getBrushMaterial();
           const warnings: string[] = [];
           if (entry.shaderApiVersion !== material.getShaderApiVersion()) {
-            warnings.push(`模板 Shader API ${entry.shaderApiVersion} 与当前 API ${material.getShaderApiVersion()} 不一致。`);
+            warnings.push(t('template.preview.apiMismatch', entry.shaderApiVersion, material.getShaderApiVersion()));
           }
           entry.fallback = material.isUsingFallbackPipeline();
           if (entry.fallback) {
             const diagnostics = material.getShaderCompilationDiagnostics().map((diagnostic) => diagnostic.message).join('\n');
-            warnings.push(`预览 Shader 编译失败，使用默认渲染。${diagnostics ? `\n${diagnostics}` : ''}`);
+            warnings.push(t('template.preview.compileFailed', diagnostics));
           }
           if (bitmap) { entry.bitmap?.close(); entry.bitmap = bitmap; }
           entry.warning = warnings.join('\n') || undefined;
@@ -302,7 +303,7 @@ export class TemplatePreviewController {
 
   private fail(error: unknown): void {
     if (this.disposed || this.failure) return;
-    this.failure = `预览不可用：${describeError(error)}`;
+    this.failure = t('template.preview.unavailableDetail', describeError(error));
     this.releasePaper();
     for (const entry of this.entries.values()) {
       entry.bitmap?.close();

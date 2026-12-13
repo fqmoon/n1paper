@@ -134,6 +134,54 @@ export const messages = {
   'layer.clearConfirmDescription': '将清空该图层的全部笔画，此操作不可撤销！',
   'layer.confirmDescription': '此操作不可撤销！',
 
+  /**
+   * The template library. Template names are content, not interface copy: the
+   * messages that mention one take it as a parameter and never translate it.
+   * Preview failures keep their detail verbatim for the same reason — only the
+   * sentence around it belongs here.
+   */
+  'template.library.label': '模板库',
+  'template.library.close': '关闭模板库',
+  'template.group.user': '我的模板',
+  'template.group.system': '系统预置',
+  'template.group.experimental': '实验功能',
+  'template.group.empty.user': '尚未保存模板',
+  'template.group.empty.system': '暂无系统预置',
+  'template.group.empty.experimental': '暂无实验模板',
+  'template.group.list.user': '我的模板列表',
+  'template.group.list.system': '系统预置列表',
+  'template.group.list.experimental': '实验功能列表',
+  'template.card.menuAria': (name: string) => `${name} 的菜单`,
+  'template.card.actionsAria': (name: string) => `${name} 操作`,
+  'template.action.apply': '应用',
+  'template.action.rename': '重命名',
+  'template.action.delete': '删除',
+  'template.applying': '应用中…',
+  'template.appliedFallback': '模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。',
+  'template.preview.pending': '生成中…',
+  'template.preview.unavailable': '预览不可用',
+  'template.preview.tierGroupAria': '预览大小',
+  'template.preview.tier.small': '小',
+  'template.preview.tier.medium': '中',
+  'template.preview.tier.large': '大',
+  'template.preview.tier.short.small': '小',
+  'template.preview.tier.short.medium': '中',
+  'template.preview.tier.short.large': '大',
+  'template.dialog.saveAs.title': '另存为模板',
+  'template.dialog.rename.title': '重命名模板',
+  'template.nameField': '模板名称',
+  'template.nameRequired': '请输入模板名称。',
+  'template.error.unknown': '操作失败，发生未知错误',
+  'template.delete.title': (name: string) => `删除“${name}”？`,
+  'template.delete.description': '此操作无法撤销。',
+  'template.preview.failure': (detail: string) => `预览失败：${detail}`,
+  'template.preview.unavailableDetail': (detail: string) => `预览不可用：${detail}`,
+  'template.preview.deviceLost': '预览设备已丢失',
+  'template.preview.apiMismatch': (templateApi: number, currentApi: number) =>
+    `模板 Shader API ${templateApi} 与当前 API ${currentApi} 不一致。`,
+  'template.preview.compileFailed': (diagnostics: string): string =>
+    `预览 Shader 编译失败，使用默认渲染。${diagnostics ? `\n${diagnostics}` : ''}`,
+
   /** A one-line terminal error, for a startup throw nobody could classify. */
   'boot.error.startFailed': '应用没能启动',
 

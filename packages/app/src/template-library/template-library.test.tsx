@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { PaperEvent } from 'n1paper';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { initLocale, t } from '@/i18n/i18n';
 import libraryCssSource from './template-library.module.css?raw';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
@@ -1230,4 +1231,86 @@ test('档位选项在精确悬停输入下有反馈，与工具栏切换项一�
   // The shared selection item answers fine-pointer hover with its own background;
   // a selected item keeps its indicator-drawn background and does not change.
   expect(feedbackColors(option)[0]).not.toBe(before[0]);
+});
+
+test('英文界面下模板库按英文取词', () => {
+  try {
+    // The language is a startup parameter: fixing it here is the same path a reload takes.
+    initLocale(null, ['en-US']);
+    const container = document.createElement('div');
+    document.body.append(container);
+    act(() => {
+      root = createRoot(container);
+      root.render(
+        <OverlayStackProvider>
+          <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={templates} onApply={vi.fn()} onDeleteTemplate={vi.fn()} onRenameTemplate={vi.fn()} />
+        </OverlayStackProvider>,
+      );
+    });
+
+    // The library shell: the heading, the preview size group and the close affordance.
+    expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Template Library');
+    expect(Array.from(document.querySelectorAll('h1, h2')).map((heading) => heading.textContent)).toEqual(['Template Library']);
+    expect(document.querySelector('[aria-label="Preview size"]')).not.toBeNull();
+    // The header row is 36px per option, so the visible label is one letter while
+    // the accessible name and the tooltip keep the whole word.
+    expect(Array.from(document.querySelectorAll('[role="radio"]'), (option) => option.textContent)).toEqual(['S', 'M', 'L']);
+    expect(Array.from(document.querySelectorAll('[role="radio"]'), (option) => option.getAttribute('aria-label'))).toEqual(['Small', 'Medium', 'Large']);
+    expect(Array.from(document.querySelectorAll('[role="radio"]'), (option) => option.getAttribute('title'))).toEqual(['Small', 'Medium', 'Large']);
+    expect(document.querySelector('[aria-label="Close Template Library"]')).not.toBeNull();
+
+    // The groups, their grids and the card menu, where the template name is a parameter.
+    expect(groupToggleLabels()).toEqual(['My Templates', 'Built-in']);
+    expect(document.querySelector('[data-template-uuid="user-1"]')?.getAttribute('aria-label')).toBe('Menu for A very long user template name');
+    act(() => document.querySelector<HTMLButtonElement>('[data-template-uuid="user-1"]')?.click());
+    expect(document.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('A very long user template name actions');
+    expect(Array.from(document.querySelectorAll('[role="menuitem"]'), (item) => item.textContent)).toEqual(['Apply', 'Rename', 'Delete']);
+
+    // The rename dialog, including the field name and the confirm/cancel pair.
+    act(() => menuItem('Rename').click());
+    const renameDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Rename Template"]')!;
+    expect(renameDialog).not.toBeNull();
+    expect(renameDialog.querySelector<HTMLInputElement>('input')?.getAttribute('aria-label')).toBe('Template name');
+    expect(Array.from(renameDialog.querySelectorAll('button'), (button) => button.textContent)).toContain('Cancel');
+
+    // The delete confirmation: quoting policy is "no quotes, ASCII punctuation", the name is content.
+    act(() => menuItem('Delete').click());
+    const confirmation = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(confirmation.textContent).toContain(t('template.delete.title', 'A very long user template name'));
+    expect(confirmation.textContent).toContain('Delete A very long user template name?');
+    expect(confirmation.textContent).toContain('This cannot be undone.');
+    expect(Array.from(confirmation.querySelectorAll('button'), (button) => button.textContent)).toEqual(['Cancel', 'Confirm']);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
+// The words are longer than the Chinese single characters they replace, so the
+// row that holds them is the case worth pinning: no option may clip its label and
+// the header may not scroll sideways at the narrowest phone width.
+test('英文界面下档位标签在 360 宽下不被裁切', async () => {
+  await with360pxViewport(async () => {
+    try {
+      initLocale(null, ['en-US']);
+      const container = document.createElement('div');
+      document.body.append(container);
+      act(() => {
+        root = createRoot(container);
+        root.render(
+          <OverlayStackProvider>
+            <ShaderTemplateLibraryDialog open onOpenChange={vi.fn()} templates={templates} onApply={vi.fn()} />
+          </OverlayStackProvider>,
+        );
+      });
+
+      const options = Array.from(document.querySelectorAll<HTMLElement>('[role="radio"]'));
+      expect(options.map((option) => option.textContent)).toEqual(['S', 'M', 'L']);
+      for (const option of options) expect(option.scrollWidth).toBeLessThanOrEqual(option.clientWidth + 1);
+      const header = document.querySelector<HTMLElement>('[role="dialog"] [class*="libraryHeader"]')!;
+      expect(header).not.toBeNull();
+      expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth + 1);
+    } finally {
+      initLocale(null, ['zh-CN']);
+    }
+  });
 });
