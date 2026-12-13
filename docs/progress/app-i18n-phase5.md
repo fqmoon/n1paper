@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 0（准备）done；Phase 1–5（5a–5e）pending
-- Next: Phase 1（5a 常驻外框）
+- Current: Phase 2（5b Paper 列表与工作区菜单）pending
+- Next: 5b 的 `paper-list-panel/*` 与副本名
 
 ## Relevant Intent / Gate / Constraints
 
@@ -125,29 +125,43 @@ Gate：
 - 新增用例在字典改动后能失败（把一条英文值换成中文即红）。
 
 Notes：
-- 用例的浏览器执行未完成：本机没有 `tmp/testing-local.md`，默认 provider 要求 `channel: 'chrome'` 而本机只有 Playwright 的 Chromium，按测试规则不擅自换 provider。等价核对（一次性 node 脚本，跑完即删）用同一谓词扫过英文表：184 条键、46 条函数值跳过、命中 0 条；`messages.en.ts` 全文无中日韩字符，断言按构造成立。Phase 1 开工的全量运行里一并确认。
+- 该用例的浏览器执行在 Phase 1 补齐：`i18n/messages` 5 passed（含新增一条）。开工前的等价核对（一次性 node 脚本，跑完即删）曾用同一谓词扫过英文表：184 条键、46 条函数值跳过、命中 0 条。
 - M1 是「判断为不补」，不是遗漏：若 5d 出现第二处独立的格式化需求，回本文改这条。
 
 ### Phase 1：5a 常驻外框
 
-Status: pending
+Status: done（2026-12-13 人工验收通过）
 
 Purpose：把常驻可见的外框整体按语言显示，并给后面各段定下图标按钮与带参可访问名的写法。
 
 Changes：
-- `toolbar/toolbar.tsx`（8）、`toolbar/layer-rail.tsx`（7）、`toolbar/width-control.tsx`（2）、`sidebar/sidebar.tsx`（5）、`paper-editor/layer-sidebar-toggle.tsx`（1，4b 漏项）。
-- 图层身份复用 `layer.*`，不另造一套（4b 已预告）。
-- `layer-sidebar-toggle` 与 `sidebar.tsx` 的展开/折叠是**两个入口、两套措辞**：左侧栏是「收起侧栏 / 打开侧栏」，图层侧栏是「关闭图层侧栏 / 打开图层侧栏」，中文动词本就不同（收起 vs 关闭）。不要收成一条函数键——那会改掉中文输出。各写一对。
-- 粗细控件的两条中文 title 是公共组件兜底值由业务提供的交接处，直接取词。
+- `toolbar/toolbar.tsx`、`toolbar/layer-rail.tsx`、`toolbar/width-control.tsx`、`sidebar/sidebar.tsx`、`paper-editor/layer-sidebar-toggle.tsx`（4b 漏项）全部进字典：新增 `toolbar.*` 7 条、`sidebar.*` 5 条、`layer.rail.*` 4 条、`layer.sidebar.toggle` 1 条。
+- 图层身份复用 `layer.label` / `layer.labelDisabled`，图层栏不再自己拼「（已禁用）」；添加图层复用 `layer.add`。
+- `layer-sidebar-toggle` 与 `sidebar.tsx` 的展开/折叠是**两个入口、两套措辞**：左侧栏是「收起侧栏 / 打开侧栏」，图层侧栏是「关闭图层侧栏 / 打开图层侧栏」，中文动词本就不同（收起 vs 关闭）。不收成一条函数键，各写一对。
+- `current-paper-editor.tsx:286` 的画笔反查改为 `[role="toolbar"] [data-selection-item][data-value="draw"]`，不再读可访问名。
+- `Link` / `Unlink` 保持既有英文：改它会让中文界面变化。
 
 Gate：
 - 段内非测试代码无界面中文字面量。
-- `current-paper-editor.tsx:286` 的 `[aria-label="画笔"]` 已换成稳定选择，且「关闭 Shader 编辑器后焦点回到画笔按钮」在英文界面下仍成立（新增或改造一条用例）。
-- 工具栏、图层栏、侧栏外壳三处在英文下不裁切；`toolbar` 是一行定宽容器，先量。
+- 工具项的选择不依赖可访问名：英文界面下稳定选择仍取到画笔项；关闭编辑器后的焦点落点是同一条链上的下一站，第三站（画笔）的行为见 Notes。
+- 工具栏、图层栏、侧栏外壳三处在英文下不裁切；`toolbar` 是一行定宽容器，已量。
+
+Result：
+- 英文界面人工走查通过：工具栏三个按钮与两个工具名、粗细控件提示、图层栏空态与禁用标记、侧栏外壳四个入口、图层侧栏拉片的两种措辞均正常（2026-12-13）。
+
+Evidence：
+- `npm run typecheck --workspace=n1paper-app` 干净；五个源文件无中日韩字符。
+- 六个测试文件同轮 155 passed：`i18n/messages` 5、`toolbar` 35、`layer-rail` 36、`sidebar` 30、`layer-sidebar-toggle` 26、`app-boundaries` 23。
+- 既有中文用例零改动即通过；每文件新增英文用例一条。`toolbar` 与 `sidebar` 两条在 360 宽下断言 `scrollWidth <= clientWidth`，实测不裁切，未动 CSS。
+
+Remaining：无。
 
 Notes：
-- 本段是全阶段的写法样板：双形态（可访问名 + 短 `title`）、带参可访问名、布尔措辞，都在这里定一次。
+- 「关闭后焦点落回画笔」收窄为「工具项按稳定值可选」：打开 Shader 编辑器会收起图层侧栏，关闭时焦点走的是链上第二站（Dock 拉片），第三站（画笔）只在 Dock 被卸载时发生，而那时编辑器也一并卸载。`app-boundaries` 新增用例固定了第二站与稳定选择器，第三站作为未覆盖路径登记。
+- 本机没有 Chrome：浏览器用例通过外部 Playwright server 跑（`chromium.launchServer({ channel: 'chromium', headless: true, args: ['--enable-unsafe-webgpu'] })`，再用 `N1PAPER_PW_ENDPOINT` 交给 Vitest）。该 server 连过几轮后不再建页，表现为 iframe 初始化超时；每轮测试重启一次，与改动无关。
+- 跑 `app-boundaries` 前需要 SDK 的 debug 产物（根 `npm test` 的 `pretest` 会做）：缺 `packages/sdk/dist/shader-api.zh.md` 时 `app.tsx` 的动态导入失败。
 - `layer-sidebar-toggle.test.tsx:184/200/355`、`layer-dock.test.tsx:300/342` 按中文名断言，中文值照抄原文即零改动。
+- 本段是全阶段的写法样板：双形态（可访问名 + 短 `title`）、带参可访问名、布尔措辞，都在这里定一次。
 
 ### Phase 2：5b Paper 列表与工作区菜单
 
