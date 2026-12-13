@@ -48,6 +48,25 @@ test('one setting name serves the settings panel and the shortcuts guide, in wha
   expect(settingLabel('fingerDrawing')).toBe(zhName);
 });
 
+test('no English value is left in the source language', () => {
+  // Copying a Chinese value into the translation type-checks: the two tables
+  // share keys and signatures, not words. Chinese characters are the one thing
+  // the two languages never share, so they are the runtime half of "this value
+  // was translated".
+  //
+  // Function values are not covered: calling them would mean fabricating
+  // arguments. They are the other half of the table, and they rely on each
+  // phase's grep for leftover Chinese plus review of the translation.
+  const cjk = /[\u3400-\u9fff\uf900-\ufaff]/;
+  const untranslated: string[] = [];
+  for (const [key, value] of Object.entries(english)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === 'string' && cjk.test(item)) untranslated.push(`${key}: ${item}`);
+    }
+  }
+  expect(untranslated).toEqual([]);
+});
+
 test('a list of sentences is read with tList, in whatever language', () => {
   expect(tList('boot.failure.noAdapter.steps')).toEqual(messages['boot.failure.noAdapter.steps']);
 
