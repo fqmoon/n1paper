@@ -9,6 +9,7 @@ import type { PaperLoadState } from '../paper-workspace/use-paper-workspace';
 import type { PaperCanvasController } from './paper-canvas';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/dialog/AlertDialog';
 import { Notice, NoticeRegion } from '../components/feedback/Feedback';
+import { t } from '@/i18n/i18n';
 import { groupShaderParameterWarnings, ShaderParameterRecoveryNotice } from './shader-parameter-recovery-notice';
 import { dispatchPaperStatus, PaperStatusPanel } from '../paper-status-panel';
 import { ShaderEditorSessionWindow } from '../shader-editor/shader-editor-window';
@@ -503,12 +504,12 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     <AlertDialog open={shaderConfirmation !== null} onOpenChange={(open) => { if (!open) finishShaderConfirmation(false); }}>
       <AlertDialogContent finalFocus={() => shaderConfirmationFocusRef.current?.isConnected ? shaderConfirmationFocusRef.current : layerDialogFallback()}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{shaderConfirmation?.kind === 'overwrite' ? '覆盖未应用的 Shader 更改？' : '丢弃未应用的 Shader 更改？'}</AlertDialogTitle>
-          <AlertDialogDescription>{shaderConfirmation?.kind === 'overwrite' ? '应用模板将覆盖当前 Shader Editor 的未应用更改。' : '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。'}</AlertDialogDescription>
+          <AlertDialogTitle>{shaderConfirmation?.kind === 'overwrite' ? t('shader.confirm.overwrite.title') : t('shader.confirm.discard.title')}</AlertDialogTitle>
+          <AlertDialogDescription>{shaderConfirmation?.kind === 'overwrite' ? t('shader.confirm.overwrite.body') : t('shader.confirm.discard.body')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel label="取消" />
-          <AlertDialogAction label="确认" variant="destructive" onClick={() => finishShaderConfirmation(true)} />
+          <AlertDialogCancel label={t('common.cancel')} />
+          <AlertDialogAction label={t('common.confirm')} variant="destructive" onClick={() => finishShaderConfirmation(true)} />
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -1779,6 +1779,12 @@ test('英文界面下侧栏按英文取词', () => {
     act(() => first.querySelector<HTMLButtonElement>('.layer-section-clear')!.click());
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(t('layer.clearConfirmTitle', 0));
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Clear layer 0?');
+
+    // The parameter panel is shared with the Shader editor; the sidebar is its second render site.
+    const panel = first.querySelector<HTMLElement>('[role="group"][aria-label="Shader parameters"]')!;
+    expect(panel).not.toBeNull();
+    expect(panel.querySelector<HTMLElement>('[aria-label="Edit color"]')!.getAttribute('aria-description'))
+      .toBe('Current color #FFFFFFFF');
   } finally {
     initLocale(null, ['zh-CN']);
   }

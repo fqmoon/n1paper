@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import shaderApiDocumentation from 'n1paper/shader-api.zh.md?raw';
 
+import { initLocale, t } from '@/i18n/i18n';
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { SHADER_EDITOR_OPACITY_STORAGE_KEY } from '@/settings/app-settings';
 import { ShaderTemplateLibraryDialog } from '@/template-library';
@@ -98,6 +99,84 @@ async function with360pxViewport(run: () => Promise<void>) {
     await page.viewport(originalViewport.width, originalViewport.height);
   }
 }
+
+// The words are longer than the Chinese ones they replace, and the footer holds
+// the status line plus three actions. 360px is the narrowest phone width the app
+// supports, so nothing may clip there: the row may wrap, but no label may be cut.
+test('英文界面下页脚与页头在 360 宽下不裁切文字', async () => {
+  await with360pxViewport(async () => {
+    try {
+      initLocale(null, ['en-US']);
+      renderEditor({
+        dirty: true,
+        usingFallbackPipeline: true,
+        onOpenTemplateLibrary: vi.fn(),
+        onSaveTemplate: vi.fn(),
+        shaderApiVersion: 3,
+        renderParameters: ({ disabled }) => (
+          <ShaderParamsPanel
+            definitions={[{ name: 'a', type: 'f32', label: 'A', description: 'd', min: 0, max: 1, default: 0.5 } as never]}
+            values={{ a: 0.5 }}
+            onChange={vi.fn()}
+            getCurrentValue={() => null}
+            disabled={disabled}
+          />
+        ),
+      });
+      const footer = document.querySelector<HTMLElement>('[data-slot="shader-editor-footer"]')!;
+      const actions = document.querySelector<HTMLElement>('[data-slot="shader-editor-actions"]')!;
+      const header = document.querySelector<HTMLElement>('[data-slot="shader-editor-header"]')!;
+      const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+      const body = document.querySelector<HTMLElement>('[data-slot="shader-editor-body"]')!;
+      for (const element of [footer, actions, header]) {
+        expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1);
+      }
+      const buttons = Array.from(actions.querySelectorAll<HTMLButtonElement>('button'));
+      expect(buttons.map((button) => button.textContent)).toEqual(['Template Library', 'Save as Template', 'Apply']);
+      for (const button of buttons) expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
+      expectInViewport(modal);
+      // The footer may wrap to two rows; the code pane still has to keep a usable height.
+      expect(body.getBoundingClientRect().height).toBeGreaterThan(300);
+    } finally {
+      initLocale(null, ['zh-CN']);
+    }
+  });
+});
+
+test('英文界面下 Shader 编辑器各区域按英文取词', () => {
+  try {
+    // The language is a startup parameter: fixing it here is the same path a reload takes.
+    initLocale(null, ['en-US']);
+    renderEditor({
+      dirty: true,
+      usingFallbackPipeline: true,
+      shaderApiVersion: 3,
+      shaderParameterWarnings: [{ kind: 'warning', line: 3, message: 'n1_param_unknown' }],
+      shaderCompilationDiagnostics: [{ line: null, column: null, message: 'validation failed' }],
+      onOpenTemplateLibrary: vi.fn(),
+      onSaveTemplate: vi.fn(),
+    });
+
+    const status = document.querySelector<HTMLElement>('[data-slot="shader-editor-footer"] [role="status"]')!;
+    expect(status.textContent).toBe(t('shader.status.dirtyFallback'));
+    const warnings = document.querySelector<HTMLElement>('[data-slot="shader-parameter-warnings"]')!;
+    expect(warnings.textContent).toContain(t('shader.warnings.unknown.title'));
+    expect(warnings.textContent).toContain(t('shader.warnings.unknown.line', 3, 'n1_param_unknown'));
+    const fallback = document.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
+    expect(fallback.textContent).toContain(t('shader.warnings.compile.title'));
+    expect(fallback.textContent).toContain(t('shader.warnings.compile.body'));
+    expect(fallback.textContent).toContain('Shader ABI runtime');
+    expect(document.querySelector(`[aria-label="${t('shader.window.close')}"]`)).not.toBeNull();
+    expect(document.querySelector(`[aria-label="${t('shader.pane.code')}"]`)).not.toBeNull();
+    expect(document.querySelector(`[aria-label="${t('shader.pane.parameters')}"]`)).not.toBeNull();
+    expect(document.querySelector(`[aria-label="${t('shader.draft.label')}"]`)).not.toBeNull();
+    expect(document.querySelector('[data-slot="shader-parameters-empty"]')!.textContent).toBe(t('param.empty'));
+    const actions = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="shader-editor-actions"] button'));
+    expect(actions.map((button) => button.textContent)).toEqual([t('template.library.label'), t('shader.footer.saveTemplate'), t('shader.footer.apply')]);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
 
 test('is a modal editor with a backdrop, draft, and apply controls', () => {
   const values = renderEditor();
@@ -360,6 +439,35 @@ test('links to the standalone Shader API Markdown file in a new tab', async () =
   expect(textarea.scrollTop).toBe(scrollTop);
   expect(values.onDraftChange).not.toHaveBeenCalled();
   expect(values.onRequestClose).not.toHaveBeenCalled();
+});
+
+test('links to the Shader API document written in the interface language', async () => {
+  renderEditor();
+  const chineseHref = document.querySelector<HTMLAnchorElement>('a[target="_blank"]')!.href;
+  expect(new URL(chineseHref).pathname).toContain('shader-api.zh');
+  act(() => root?.unmount());
+  root = undefined;
+  document.body.replaceChildren();
+
+  try {
+    // The language is a startup parameter: fixing it here is the same path a reload takes.
+    initLocale(null, ['en-US']);
+    renderEditor();
+    const help = document.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
+    expect(help.getAttribute('aria-label')).toBe(t('shader.help.link'));
+    expect(help.title).toBe(t('shader.help.link'));
+    const englishHref = help.href;
+    expect(englishHref).not.toBe(chineseHref);
+    // Dev serves the package file directly; a build appends a content hash.
+    expect(new URL(englishHref).pathname).toMatch(/\/shader-api(?:-[^/]*)?\.md$/);
+    const response = await fetch(englishHref);
+    expect(response.ok).toBe(true);
+    expect(response.headers.get('content-type')?.split(';')[0]).toBe('text/markdown');
+    // Same document, other language: the English copy is not the Chinese one.
+    expect(await response.text()).not.toBe(shaderApiDocumentation);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });
 
 test('keeps the help document available after the editor is closed and reopened', async () => {

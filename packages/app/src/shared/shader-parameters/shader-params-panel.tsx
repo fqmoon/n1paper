@@ -12,6 +12,7 @@ import { NumericControl } from '@/components/numeric-control/NumericControl';
 import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
 import { Switch } from '@/components/switch/Switch';
 
+import { t } from '@/i18n/i18n';
 import styles from './shader-params-panel.module.css';
 
 export interface ShaderParamsPanelProps {
@@ -110,7 +111,7 @@ function ParameterLabel({ definition, controlId, disabled, invalid = false }: {
   if (!description) return label;
   return <div className={styles.labelWithHelp}>
     {label}
-    <HelpPopover label={`${displayName}说明`} disabled={disabled}>{description}</HelpPopover>
+    <HelpPopover label={t('param.helpLabel', displayName)} disabled={disabled}>{description}</HelpPopover>
     {/* The control's description remains available while the popup is closed. */}
     <span id={`${controlId}-description`} hidden>{description}</span>
   </div>;
@@ -154,8 +155,8 @@ function NumericParameter({ definition, value, controlId, disabled, onChange, ge
     step={definition.type === 'i32' ? 1 : (max - min) / 100}
     decimalPlaces={definition.type === 'i32' ? 0 : 2}
     label={parameterDisplayName(definition)}
-    editTitle="输入数字，Enter 确认，Escape 取消"
-    readTitle={(valueText) => `${valueText}（左右拖动调整，滚轮或方向键微调，双击编辑）`}
+    editTitle={t('param.numeric.editTitle')}
+    readTitle={(valueText) => t('param.numeric.readTitle', valueText)}
     aria-describedby={parameterDescription(definition) ? `${controlId}-description` : undefined}
     disabled={disabled}
     getCurrentValue={() => {
@@ -188,19 +189,19 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
     <PopoverRoot key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
       if (open && (!parentOpen || disabled)) details.cancel();
     }}>
-      <PopoverTrigger id={controlId} render={<Button variant="ghost" size="icon" className={styles.colorTrigger} />} disabled={disabled} aria-label={`编辑 ${displayName}`} aria-describedby={describedBy ? `${describedBy} ${controlId}-current-color` : undefined} aria-description={`当前颜色 ${value}`} title={`${displayName}: ${value}`}>
-        {describedBy && <span id={`${controlId}-current-color`} hidden>当前颜色 {value}</span>}
+      <PopoverTrigger id={controlId} render={<Button variant="ghost" size="icon" className={styles.colorTrigger} />} disabled={disabled} aria-label={t('param.color.edit', displayName)} aria-describedby={describedBy ? `${describedBy} ${controlId}-current-color` : undefined} aria-description={t('param.color.current', value)} title={`${displayName}: ${value}`}>
+        {describedBy && <span id={`${controlId}-current-color`} hidden>{t('param.color.current', value)}</span>}
         <span className={styles.colorSwatch} style={{ borderColor: value.slice(0, 7) }} aria-hidden="true">
           <span style={{ backgroundColor: value.slice(0, 7) }} />
           <span style={{ backgroundColor: value }} />
         </span>
       </PopoverTrigger>
-      <PopoverContent layer="stack" data-slot="shader-color-popover" className={styles.colorPopover} aria-label={`${displayName} 颜色面板`} side="top" align="start" sideOffset={12}>
+      <PopoverContent layer="stack" data-slot="shader-color-popover" className={styles.colorPopover} aria-label={t('param.color.popover', displayName)} side="top" align="start" sideOffset={12}>
         <PopoverHeader className={styles.colorHeader}>
           <PopoverTitle>{displayName}</PopoverTitle>
-          <PopoverClose aria-label={`关闭 ${displayName} 颜色面板`} />
+          <PopoverClose aria-label={t('param.color.close', displayName)} />
         </PopoverHeader>
-        <div className={styles.colorControl} role="group" aria-label={`${displayName} 颜色控件`} aria-describedby={describedBy} aria-disabled={disabled} inert={disabled || !parentOpen}>
+        <div className={styles.colorControl} role="group" aria-label={t('param.color.group', displayName)} aria-describedby={describedBy} aria-disabled={disabled} inert={disabled || !parentOpen}>
           <HexAlphaColorPicker
             className={styles.picker}
             color={value}
@@ -212,7 +213,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
           />
           <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
           {/* HexColorInput owns partial HEX parsing and alpha normalization; a plain Input cannot replace it. */}
-          <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={`${displayName} HEX`} aria-describedby={describedBy} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
+          <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={t('param.color.hex', displayName)} aria-describedby={describedBy} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
         </div>
       </PopoverContent>
     </PopoverRoot>
@@ -231,9 +232,9 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       }
     }
   }
-  if (usable.length === 0) return <p className={styles.empty}>此 Shader 没有可调参数</p>;
+  if (usable.length === 0) return <p className={styles.empty}>{t('param.empty')}</p>;
 
-  return <div className={styles.panel} role="group" aria-label="Shader 参数" aria-disabled={disabled} inert={disabled}>
+  return <div className={styles.panel} role="group" aria-label={t('param.group.label')} aria-disabled={disabled} inert={disabled}>
     {usable.map((definition) => {
       const value = isRecord(values) ? values[definition.name] : undefined;
       const controlId = `${id}-${definition.name}`;
@@ -241,7 +242,7 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       const label = <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} />;
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
         <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} invalid />
-        <InlineFeedback tone="error" role="status" className={styles.invalid}>参数值不可用</InlineFeedback>
+        <InlineFeedback tone="error" role="status" className={styles.invalid}>{t('param.invalid')}</InlineFeedback>
       </div>;
       if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name}>
         {label}

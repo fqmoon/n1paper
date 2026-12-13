@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/button/Button';
 import { Slider } from '@/components/slider/Slider';
 import { MAX_SHADER_EDITOR_OPACITY, MIN_SHADER_EDITOR_OPACITY as MIN_OPACITY } from '@/settings/app-settings';
+import { t } from '@/i18n/i18n';
 import styles from './shader-editor-opacity-control.module.css';
 const PREVIEW_EXIT_MARGIN = 4;
 
@@ -147,8 +148,8 @@ export function ShaderEditorOpacityControl({ value, onValueChange, className }: 
       size="stretch"
       className={styles.previewButton}
       pressing={value.peeking}
-      aria-label="按住查看画布"
-      title={`按住查看画布，松手恢复到 ${Math.round(value.value)}%`}
+      aria-label={t('shader.opacity.hold')}
+      title={t('shader.opacity.holdTitle', Math.round(value.value))}
       onPointerDown={startButtonPreview}
       onKeyDown={(event) => {
         if (event.key !== ' ' && event.key !== 'Enter') return;
@@ -171,7 +172,7 @@ export function ShaderEditorOpacityControl({ value, onValueChange, className }: 
     </Button>
     <div
       className={styles.slider}
-      title={`向左拖入空槽临时查看，松手回到 ${MIN_OPACITY}%`}
+      title={t('shader.opacity.dragHint', MIN_OPACITY)}
       onPointerDownCapture={(event) => {
         if (!event.isPrimary || event.button !== 0 || activeInput.current) return;
         if (!(event.target instanceof Element) || !event.target.closest('[data-slot="slider-control"]')) return;
@@ -180,7 +181,7 @@ export function ShaderEditorOpacityControl({ value, onValueChange, className }: 
     >
       <Slider
         id="shader-editor-opacity"
-        label="不透明度"
+        label={t('shader.opacity.label')}
         hideLabel
         hideValue
         min={MIN_OPACITY}
@@ -189,7 +190,7 @@ export function ShaderEditorOpacityControl({ value, onValueChange, className }: 
         value={value.peeking ? MIN_OPACITY : value.value}
         trackRef={measureTrack}
         appearance="compact-end"
-        ariaValueText={value.peeking ? `正在查看画布，松手恢复到 ${Math.round(value.value)}%` : `${Math.round(value.value)}%`}
+        ariaValueText={value.peeking ? t('shader.opacity.peekValue', Math.round(value.value)) : `${Math.round(value.value)}%`}
         onValueChange={updateSlider}
       />
     </div>

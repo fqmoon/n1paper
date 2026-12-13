@@ -13,9 +13,8 @@ import {
   type ReactNode,
 } from 'react';
 
-import shaderApiHelpUrl from 'n1paper/shader-api.zh.md?url&no-inline';
-
 import { Button } from '@/components/button/Button';
+import { t } from '@/i18n/i18n';
 import {
   DialogBody,
   DialogClose,
@@ -40,6 +39,7 @@ import {
 } from './shader-editor-parameters';
 import { loadShaderEditorOpacity, saveShaderEditorOpacity } from '@/settings/app-settings';
 import { ShaderEditorOpacityControl, type ShaderEditorOpacityValue } from './shader-editor-opacity-control';
+import { shaderApiHelpUrl } from './shader-api-help-url';
 import { TextEditor } from './text-editor';
 import styles from './shader-editor-window.module.css';
 
@@ -52,7 +52,7 @@ function describeApplyError(error: unknown) {
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  return '应用失败，发生未知错误';
+  return t('shader.apply.unknownError');
 }
 
 export interface ShaderEditorWindowProps {
@@ -116,7 +116,7 @@ export function ShaderEditorSessionWindow({ session, material, paper, canInterac
       active={active}
       canInteract={canInteract}
       onBeforeMutation={onBeforeParameterMutation}
-    /> : <p role="status">当前图层的参数不可用</p>}
+    /> : <p role="status">{t('param.unavailable')}</p>}
   />;
 }
 
@@ -179,16 +179,16 @@ export function ShaderEditorWindow({
   const statusState = applyError ? 'error' : isApplying ? 'applying' : dirty ? 'dirty' : usingFallbackPipeline ? 'fallback' : 'applied';
   const statusTone = applyError ? 'error' : statusState === 'applied' ? 'success' : statusState === 'fallback' ? 'warning' : undefined;
   const statusText = applyError
-    ? `应用失败：${applyError}`
+    ? t('shader.apply.failed', applyError)
     : isApplying
-      ? '正在应用…'
+      ? t('shader.status.applying')
       : dirty && usingFallbackPipeline
-        ? '当前已应用版本正在使用默认渲染；有未应用更改'
+        ? t('shader.status.dirtyFallback')
         : dirty
-          ? '有未应用更改'
+          ? t('shader.status.dirty')
           : usingFallbackPipeline
-            ? '已应用，但正在使用默认渲染'
-            : '已应用';
+            ? t('shader.status.fallback')
+            : t('shader.status.applied');
 
   return (
     <DialogRoot
@@ -229,7 +229,7 @@ export function ShaderEditorWindow({
             <DialogTitle>Shader Editor</DialogTitle>
             <div className={styles.headerActions}>
               <div className={styles.viewControlsSpace} aria-hidden="true" />
-              <DialogClose ref={closeButtonRef} aria-label="关闭 Shader Editor" disabled={isApplying}>
+              <DialogClose ref={closeButtonRef} aria-label={t('shader.window.close')} disabled={isApplying}>
                 <X size={18} aria-hidden="true" />
               </DialogClose>
             </div>
@@ -240,21 +240,21 @@ export function ShaderEditorWindow({
                 className={`${styles.pane} ${styles.codePane}`}
                 data-slot="shader-editor-code-pane"
                 role="region"
-                aria-label="代码"
+                aria-label={t('shader.pane.code')}
               >
                 <div className={styles.editorField}>
                   <a
                     className={styles.helpLink}
-                    href={shaderApiHelpUrl}
+                    href={shaderApiHelpUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="Shader API 帮助（在新标签页打开）"
-                    title="Shader API 帮助（在新标签页打开）"
+                    aria-label={t('shader.help.link')}
+                    title={t('shader.help.link')}
                   >
                     <CircleHelp size={18} aria-hidden="true" />
                   </a>
                   <TextEditor
-                    ariaLabel="WGSL 草稿"
+                    ariaLabel={t('shader.draft.label')}
                     value={draft}
                     onValueChange={(nextDraft) => {
                       setApplyError(null);
@@ -270,14 +270,14 @@ export function ShaderEditorWindow({
                     role="region"
                     className={styles.warningBox}
                     data-slot="shader-parameter-warnings"
-                    aria-label="Shader 参数警告"
+                    aria-label={t('shader.warnings.region')}
                   >
                     <div className={styles.warningBody}>
-                      <strong>已应用的 Shader 有未知参数</strong>
-                      <p>这些参数已忽略，其余声明仍正常处理。</p>
+                      <strong>{t('shader.warnings.unknown.title')}</strong>
+                      <p>{t('shader.warnings.unknown.body')}</p>
                       <ol className={styles.diagnostics}>
                         {shaderParameterWarnings.map((warning, index) => (
-                          <li key={`${warning.line}:${index}`}>第 {warning.line} 行：{warning.message}</li>
+                          <li key={`${warning.line}:${index}`}>{t('shader.warnings.unknown.line', warning.line, warning.message)}</li>
                         ))}
                       </ol>
                     </div>
@@ -286,13 +286,13 @@ export function ShaderEditorWindow({
                 {usingFallbackPipeline && (
                   <Notice tone="warning" appearance="inline" className={styles.warningBox} data-slot="shader-fallback-warning">
                     <div className={styles.warningBody}>
-                      <strong>已应用，但 Shader 编译失败</strong>
-                      <p>Layer 正使用默认渲染。请修正 WGSL 后再次应用。</p>
+                      <strong>{t('shader.warnings.compile.title')}</strong>
+                      <p>{t('shader.warnings.compile.body')}</p>
                       {shaderCompilationDiagnostics.length > 0 && (
-                        <ol className={styles.diagnostics} aria-label="Shader 编译诊断">
+                        <ol className={styles.diagnostics} aria-label={t('shader.diagnostics.region')}>
                           {shaderCompilationDiagnostics.map((diagnostic, index) => (
                             <li key={`${diagnostic.line}:${diagnostic.column}:${index}`}>
-                              {diagnostic.line === null ? 'Shader ABI runtime' : `第 ${diagnostic.line} 行${diagnostic.column === null ? '' : `，第 ${diagnostic.column} 列`}：`}
+                              {t('shader.diagnostics.where', diagnostic.line, diagnostic.column)}
                               {diagnostic.message}
                             </li>
                           ))}
@@ -310,17 +310,17 @@ export function ShaderEditorWindow({
                   className={styles.parametersViewport}
                   data-slot="shader-editor-parameters-viewport"
                   role="region"
-                  aria-label="参数"
+                  aria-label={t('shader.pane.parameters')}
                   tabIndex={0}
                 >
                   {dirty && (
                     <p className={styles.parametersNotice} data-slot="shader-parameters-stale-notice">
-                      参数对应已应用版本，应用草稿后更新参数声明
+                      {t('shader.parameters.stale')}
                     </p>
                   )}
                   {renderParameters
                     ? renderParameters({ disabled: isApplying, active: true })
-                    : <p className={styles.parametersEmpty} data-slot="shader-parameters-empty">此 Shader 没有可调参数</p>}
+                    : <p className={styles.parametersEmpty} data-slot="shader-parameters-empty">{t('param.empty')}</p>}
                 </div>
               </div>
             </div>
@@ -346,7 +346,7 @@ export function ShaderEditorWindow({
                   onClick={onOpenTemplateLibrary}
                 >
                   <Library size={15} aria-hidden="true" />
-                  模板库
+                  {t('template.library.label')}
                 </Button>
               )}
               {onSaveTemplate && (
@@ -357,10 +357,10 @@ export function ShaderEditorWindow({
                   data-slot="shader-save-template-trigger"
                   onClick={saveDraftAsTemplate}
                   disabled={isApplying || shaderApiVersion === undefined}
-                  title={shaderApiVersion === undefined ? '需要由当前 Brush Material 提供 Shader API version' : undefined}
+                  title={shaderApiVersion === undefined ? t('shader.footer.saveTemplateUnavailable') : undefined}
                 >
                   <Save size={15} aria-hidden="true" />
-                  另存为模板
+                  {t('shader.footer.saveTemplate')}
                 </Button>
               )}
               <Button
@@ -370,7 +370,7 @@ export function ShaderEditorWindow({
                 onClick={() => void applyDraft()}
                 disabled={isApplying}
               >
-                {isApplying ? '应用中…' : '应用'}
+                {isApplying ? t('shader.footer.applying') : t('shader.footer.apply')}
               </Button>
             </div>
           </DialogFooter>

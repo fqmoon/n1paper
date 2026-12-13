@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
 
 import {
   APP_VERSION_PLACEHOLDER,
@@ -30,17 +31,33 @@ if (!javascript.includes(wasmFiles[0].split('/').at(-1))) {
   throw new Error(`App JavaScript does not reference ${wasmFiles[0]}`);
 }
 
+// The editor links to the document written in the reader's language, so one
+// asset per language ships. Each has to be the SDK's own copy of that language,
+// and each has to be reachable from the bundle.
 const shaderApiFiles = files.filter((file) => /(?:^|\/)shader-api[.-][^/]+\.md$/.test(file));
-if (shaderApiFiles.length !== 1) {
-  throw new Error(`Expected one Shader API Markdown asset, found: ${shaderApiFiles.join(', ') || 'none'}`);
+if (shaderApiFiles.length !== 2) {
+  throw new Error(`Expected one Shader API Markdown asset per language, found: ${shaderApiFiles.join(', ') || 'none'}`);
 }
-const shaderApiFile = shaderApiFiles[0];
-const shaderApiSource = await readFile(new URL(import.meta.resolve('n1paper/shader-api.zh.md')), 'utf8');
-if (await readFile(new URL(shaderApiFile, dist), 'utf8') !== shaderApiSource) {
-  throw new Error('App Shader API Markdown asset differs from the SDK documentation');
+// Vite keeps the language marker and appends a hash: `shader-api.zh-<hash>.md`
+// for Chinese, `shader-api-<hash>.md` for English.
+const shaderApiByLanguage = new Map();
+for (const file of shaderApiFiles) {
+  const language = path.basename(file).startsWith('shader-api.zh') ? 'zh' : 'en';
+  if (shaderApiByLanguage.has(language)) {
+    throw new Error(`Expected one ${language} Shader API Markdown asset, found more than one`);
+  }
+  shaderApiByLanguage.set(language, file);
 }
-if (!javascript.includes(shaderApiFile.split('/').at(-1))) {
-  throw new Error(`App JavaScript does not reference ${shaderApiFile}`);
+for (const [language, packagePath] of [['zh', 'n1paper/shader-api.zh.md'], ['en', 'n1paper/shader-api.md']]) {
+  const asset = shaderApiByLanguage.get(language);
+  if (!asset) throw new Error(`App is missing the ${language} Shader API Markdown asset`);
+  const source = await readFile(new URL(import.meta.resolve(packagePath)), 'utf8');
+  if (await readFile(new URL(asset, dist), 'utf8') !== source) {
+    throw new Error(`App Shader API Markdown asset for ${packagePath} differs from the SDK documentation`);
+  }
+  if (!javascript.includes(path.basename(asset))) {
+    throw new Error(`App JavaScript does not reference ${asset}`);
+  }
 }
 
 // The boot overlay names the version without the bundle, so the stamp is checked

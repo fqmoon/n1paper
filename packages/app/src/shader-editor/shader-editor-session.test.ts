@@ -7,7 +7,7 @@ import { ShaderEditorSession } from './shader-editor-session';
 
 const target = { paperId: 'paper-1', layerId: 'layer-1' };
 
-let confirmDiscard: Mock<(message: string) => boolean>;
+let confirmDiscard: Mock<() => boolean>;
 
 function createSession() {
   confirmDiscard = vi.fn(() => false);

@@ -29,8 +29,12 @@ export function createShaderTemplateSnapshot(shaderSource: string, shaderApiVers
 export interface ShaderEditorSessionOptions {
   onApply?(source: string, target: ShaderTarget): void | Promise<void>;
   onSaveTemplate?(snapshot: ShaderTemplateSnapshot): void;
-  /** Synchronous host policy; dirty closes are rejected when no policy is supplied. */
-  confirmDiscard?(message: string): boolean;
+  /**
+   * Synchronous host policy; dirty closes are rejected when no policy is
+   * supplied. The host owns the words it puts in front of the reader, because
+   * the confirmation it shows is its own dialog, not this session's.
+   */
+  confirmDiscard?(): boolean;
 }
 
 /** Owns the lifetime and dirty policy of one modal Shader Editor session. */
@@ -86,7 +90,7 @@ export class ShaderEditorSession {
   }
 
   private confirmDiscard() {
-    return this.options.confirmDiscard?.('WGSL 草稿尚未应用，确定丢弃并继续吗？') ?? false;
+    return this.options.confirmDiscard?.() ?? false;
   }
 
   /** Close the window without prompting, for invalidated external sessions. */

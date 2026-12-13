@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BrushMaterial, N1Paper, ShaderParamValue } from 'n1paper';
 
+import { t } from '@/i18n/i18n';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 import type { ShaderEditorSession } from './shader-editor-session';
 import type { ShaderTarget } from './contracts';
@@ -99,7 +100,7 @@ export function ShaderEditorParameters({ session, target, paper, material, disab
     }
   };
 
-  if (!snapshot) return <p role="status">当前图层的参数不可用</p>;
+  if (!snapshot) return <p role="status">{t('param.unavailable')}</p>;
   return <>
     <ShaderParamsPanel
       key={snapshot.revision}
@@ -110,6 +111,6 @@ export function ShaderEditorParameters({ session, target, paper, material, disab
       disabled={disabled || !canInteract()}
       parentOpen={active}
     />
-    {error && <p role="alert">参数修改失败：{error}</p>}
+    {error && <p role="alert">{t('shader.parameters.failed', error)}</p>}
   </>;
 }

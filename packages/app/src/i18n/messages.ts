@@ -182,6 +182,61 @@ export const messages = {
   'template.preview.compileFailed': (diagnostics: string): string =>
     `预览 Shader 编译失败，使用默认渲染。${diagnostics ? `\n${diagnostics}` : ''}`,
 
+  /** The Shader editor window: the status line, the warnings, and the footer actions. */
+  'shader.apply.unknownError': '应用失败，发生未知错误',
+  'shader.apply.failed': (detail: string) => `应用失败：${detail}`,
+  'shader.status.applying': '正在应用…',
+  'shader.status.dirtyFallback': '当前已应用版本正在使用默认渲染；有未应用更改',
+  'shader.status.dirty': '有未应用更改',
+  'shader.status.fallback': '已应用，但正在使用默认渲染',
+  'shader.status.applied': '已应用',
+  'shader.window.close': '关闭 Shader Editor',
+  'shader.pane.code': '代码',
+  'shader.pane.parameters': '参数',
+  'shader.help.link': 'Shader API 帮助（在新标签页打开）',
+  'shader.draft.label': 'WGSL 草稿',
+  'shader.warnings.region': 'Shader 参数警告',
+  'shader.warnings.unknown.title': '已应用的 Shader 有未知参数',
+  'shader.warnings.unknown.body': '这些参数已忽略，其余声明仍正常处理。',
+  'shader.warnings.unknown.line': (line: number, message: string) => `第 ${line} 行：${message}`,
+  'shader.warnings.compile.title': '已应用，但 Shader 编译失败',
+  'shader.warnings.compile.body': 'Layer 正使用默认渲染。请修正 WGSL 后再次应用。',
+  'shader.diagnostics.region': 'Shader 编译诊断',
+  /** The host-level diagnostic has no source position; its label stays as the runtime prints it. */
+  'shader.diagnostics.where': (line: number | null, column: number | null): string =>
+    line === null ? 'Shader ABI runtime' : `第 ${line} 行${column === null ? '' : `，第 ${column} 列`}：`,
+  'shader.parameters.stale': '参数对应已应用版本，应用草稿后更新参数声明',
+  'shader.parameters.failed': (detail: string) => `参数修改失败：${detail}`,
+  'shader.footer.saveTemplate': '另存为模板',
+  'shader.footer.saveTemplateUnavailable': '需要由当前 Brush Material 提供 Shader API version',
+  'shader.footer.apply': '应用',
+  'shader.footer.applying': '应用中…',
+  'shader.confirm.overwrite.title': '覆盖未应用的 Shader 更改？',
+  'shader.confirm.overwrite.body': '应用模板将覆盖当前 Shader Editor 的未应用更改。',
+  'shader.confirm.discard.title': '丢弃未应用的 Shader 更改？',
+  'shader.confirm.discard.body': '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。',
+  'shader.opacity.hold': '按住查看画布',
+  'shader.opacity.holdTitle': (percent: number) => `按住查看画布，松手恢复到 ${percent}%`,
+  'shader.opacity.dragHint': (min: number) => `向左拖入空槽临时查看，松手回到 ${min}%`,
+  'shader.opacity.label': '不透明度',
+  'shader.opacity.peekValue': (percent: number) => `正在查看画布，松手恢复到 ${percent}%`,
+
+  /** The parameter panel is shared by the Shader editor and the layer sidebar. */
+  'param.helpLabel': (name: string) => `${name}说明`,
+  'param.group.label': 'Shader 参数',
+  'param.empty': '此 Shader 没有可调参数',
+  'param.invalid': '参数值不可用',
+  'param.unavailable': '当前图层的参数不可用',
+  'param.numeric.editTitle': '输入数字，Enter 确认，Escape 取消',
+  'param.numeric.readTitle': (valueText: string) =>
+    `${valueText}（左右拖动调整，滚轮或方向键微调，双击编辑）`,
+  'param.color.edit': (name: string) => `编辑 ${name}`,
+  'param.color.current': (value: string) => `当前颜色 ${value}`,
+  'param.color.popover': (name: string) => `${name} 颜色面板`,
+  'param.color.close': (name: string) => `关闭 ${name} 颜色面板`,
+  'param.color.group': (name: string) => `${name} 颜色控件`,
+  'param.color.hex': (name: string) => `${name} HEX`,
+
   /** A one-line terminal error, for a startup throw nobody could classify. */
   'boot.error.startFailed': '应用没能启动',
 
