@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { AppErrorBoundary } from './app-error-boundary';
 import { finishBoot } from './boot';
+import { initLocale } from './i18n/i18n';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,4 +76,24 @@ test('falls back to the shared blocking feedback after boot has finished', async
   expect(fallback.textContent).toContain('请刷新页面后重试');
   // The fallback must stay usable without the removed boot screen.
   expect(getComputedStyle(fallback).position).toBe('fixed');
+});
+
+test('英文界面下错误边界仍能捕获并渲染，退出口按英文取词', async () => {
+  try {
+    // The boundary cannot read component state: the language is the one step
+    // before render, which is why this is a startup parameter too.
+    initLocale(null, ['en-US']);
+    finishBoot();
+    expect(document.querySelector('#boot-overlay')).toBeNull();
+
+    const container = await renderFailingApp();
+
+    await vi.waitFor(() => expect(container.querySelector('[data-slot="app-render-failure"]')).not.toBeNull());
+    const fallback = container.querySelector<HTMLElement>('[data-slot="app-render-failure"]')!;
+    expect(fallback.textContent).toContain('render exploded');
+    expect(fallback.textContent).toContain('Reload the page and try again');
+    expect(fallback.textContent).not.toMatch(/[\u3400-\u9fff]/);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

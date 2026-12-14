@@ -5,6 +5,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 import { BlockingFeedback } from './components/feedback/Feedback';
 import { showBootError } from './boot';
+import { t } from './i18n/i18n';
 import { describeBootError } from './boot-failure';
 
 export { describeBootError } from './boot-failure';
@@ -41,7 +42,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, AppErro
     return (
       <BlockingFeedback title="-1paper" data-slot="app-render-failure">
         <span>{message}</span>
-        <span>请刷新页面后重试</span>
+        <span>{t('appFailure.retry')}</span>
       </BlockingFeedback>
     );
   }

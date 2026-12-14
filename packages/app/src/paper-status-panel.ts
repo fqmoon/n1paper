@@ -3,6 +3,8 @@
 
 import './components/feedback/Feedback.css';
 import { STATUS_CLASS, STATUS_FADING_CLASS, STATUS_VISIBLE_CLASS } from './components/feedback/feedback-classes';
+import { t } from './i18n/i18n';
+import type { TextMessageKey } from './i18n/messages';
 
 export const PAPER_STATUS_EVENT = 'paperstatuschange';
 
@@ -21,9 +23,13 @@ export function dispatchPaperStatus(target: EventTarget, detail: PaperStatusDeta
     target.dispatchEvent(new CustomEvent(PAPER_STATUS_EVENT, { detail }));
 }
 
-const STATUS_TEXT: Record<PaperStatusOperation, { running: string; complete: string }> = {
-    save: { running: '正在保存…', complete: '已保存' },
-    load: { running: '正在加载…', complete: '已加载' },
+/**
+ * Keys rather than words: this table is built when the module is loaded, which
+ * is before the language of the page is resolved. Reading happens per event.
+ */
+const STATUS_KEYS: Record<PaperStatusOperation, { running: TextMessageKey; complete: TextMessageKey }> = {
+    save: { running: 'status.save.running', complete: 'status.save.complete' },
+    load: { running: 'status.load.running', complete: 'status.load.complete' },
 };
 
 interface StatusSlot {
@@ -99,19 +105,19 @@ export class PaperStatusPanel {
 
     private _handleStatus(detail: PaperStatusDetail): void {
         if (detail.operation === 'view-link') {
-            this._show(this._slots.viewLink, detail.linked
-                ? '已联动：所有图层同步移动和缩放'
-                : '已取消联动：仅移动和缩放当前图层', 3500);
+            this._show(this._slots.viewLink, t(detail.linked
+                ? 'status.viewLink.linked'
+                : 'status.viewLink.unlinked'), 3500);
             return;
         }
         const { operation, state } = detail;
         const slot = this._slots.persistence;
         if (state === 'running') {
-            this._show(slot, STATUS_TEXT[operation].running);
+            this._show(slot, t(STATUS_KEYS[operation].running));
             return;
         }
         if (state === 'complete') {
-            this._show(slot, STATUS_TEXT[operation].complete, 1000);
+            this._show(slot, t(STATUS_KEYS[operation].complete), 1000);
             return;
         }
         this._clearTimers(slot);

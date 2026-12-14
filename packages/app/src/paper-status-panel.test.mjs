@@ -3,6 +3,7 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { dispatchPaperStatus, PaperStatusPanel } from './paper-status-panel';
+import { initLocale } from './i18n/i18n';
 import { STATUS_CLASS, STATUS_FADING_CLASS, STATUS_VISIBLE_CLASS } from './components/feedback/feedback-classes';
 
 afterEach(() => {
@@ -145,4 +146,30 @@ test('destroy also cancels a running fade', async () => {
 
     await vi.advanceTimersByTimeAsync(180);
     expect(element.classList.contains(STATUS_FADING_CLASS)).toBe(false);
+});
+
+test('英文界面下状态行与联动提示按英文取词', () => {
+    const { element, viewLink, events, panel } = makePanel();
+    try {
+        // The language is a startup parameter: fixing it here is the path a reload takes.
+        initLocale(null, ['en-US']);
+
+        dispatchPaperStatus(events, { operation: 'save', state: 'running' });
+        expect(element.textContent).toBe('Saving…');
+        dispatchPaperStatus(events, { operation: 'save', state: 'complete' });
+        expect(element.textContent).toBe('Saved');
+        dispatchPaperStatus(events, { operation: 'load', state: 'running' });
+        expect(element.textContent).toBe('Loading…');
+        dispatchPaperStatus(events, { operation: 'load', state: 'complete' });
+        expect(element.textContent).toBe('Loaded');
+
+        dispatchPaperStatus(events, { operation: 'view-link', linked: true });
+        expect(viewLink.textContent).toBe('Linked: every Layer moves and zooms with this one');
+        dispatchPaperStatus(events, { operation: 'view-link', linked: false });
+        expect(viewLink.textContent).toBe('Unlinked: only the current Layer moves and zooms');
+        expect(`${element.textContent}${viewLink.textContent}`).not.toMatch(/[\u3400-\u9fff]/);
+    } finally {
+        initLocale(null, ['zh-CN']);
+        panel.destroy();
+    }
 });

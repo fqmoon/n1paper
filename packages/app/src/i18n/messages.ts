@@ -291,6 +291,31 @@ export const messages = {
   'notice.shaderParameters.reason.invalidValue': '保存的取值无效。',
 
   /**
+   * The status line and the view-link hint beside the Canvas. A DOM presenter
+   * writes them, so they are read when the event arrives, not at import time.
+   */
+  'status.save.running': '正在保存…',
+  'status.save.complete': '已保存',
+  'status.load.running': '正在加载…',
+  'status.load.complete': '已加载',
+  'status.viewLink.linked': '已联动：所有图层同步移动和缩放',
+  'status.viewLink.unlinked': '已取消联动：仅移动和缩放当前图层',
+
+  /**
+   * The whole-page failures around the editor: a lost GPU device and the
+   * workspace loading line. The failure that made these necessary is a runtime
+   * detail and arrives as a parameter.
+   */
+  'deviceLost.title': 'WebGPU 设备已丢失',
+  'deviceLost.saving': '正在自动保存当前 Paper…',
+  'deviceLost.saved': '当前 Paper 已自动保存。',
+  'deviceLost.saveFailed': (detail: string) => `当前 Paper 自动保存失败：${detail}`,
+  'deviceLost.recover': '请刷新页面后恢复',
+  'workspace.loading': '正在处理 Paper…',
+  /** Rendered only when React itself failed, so it reads the resolved language and no state. */
+  'appFailure.retry': '请刷新页面后重试',
+
+  /**
    * Autosave gives up when the Paper is not in a state it can save. Both lines
    * describe a skipped save, never a failed one.
    */

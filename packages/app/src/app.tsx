@@ -24,7 +24,7 @@ import { exportAppDiagnostics } from './diagnostics/app-diagnostics';
 import { positionSmoothingWindowMs } from './input/position-smoothing';
 import { speedSmoothingWindowMs } from './input/speed-smoothing';
 import { detectPrimaryPanModifier, type PrimaryPanModifier } from './input/canvas-input';
-import { currentLocale } from './i18n/i18n';
+import { currentLocale, t } from './i18n/i18n';
 import { saveLocale, type AppLocale } from './i18n/locale';
 import { switchAppLocale } from './i18n/locale-switch';
 
@@ -167,12 +167,13 @@ export function App({
       />
       </WorkspaceLayout>
     </div>
-    {deviceLost && <BlockingFeedback title="WebGPU 设备已丢失" data-slot="paper-device-lost">
-      {deviceLostSaveState?.status === 'saving' && <span>正在自动保存当前 Paper…</span>}
-      {deviceLostSaveState?.status === 'saved' && <span>当前 Paper 已自动保存。</span>}
-      {deviceLostSaveState?.status === 'failed' && <span>当前 Paper 自动保存失败：{deviceLostSaveState.message}</span>}
+    {deviceLost && <BlockingFeedback title={t('deviceLost.title')} data-slot="paper-device-lost">
+      {deviceLostSaveState?.status === 'saving' && <span>{t('deviceLost.saving')}</span>}
+      {deviceLostSaveState?.status === 'saved' && <span>{t('deviceLost.saved')}</span>}
+      {deviceLostSaveState?.status === 'failed'
+        && <span>{t('deviceLost.saveFailed', deviceLostSaveState.message)}</span>}
       {deviceLostSaveState?.status === 'unavailable' && <span>{deviceLostSaveState.message}</span>}
-      <span>请刷新页面后恢复</span>
+      <span>{t('deviceLost.recover')}</span>
     </BlockingFeedback>}
     {!deviceLost && paper && <SettingsDialogHost
       ref={settingsRef} value={animationFrameRateSetting} onValueChange={updateAnimationFrameRateSetting}
@@ -194,7 +195,7 @@ export function App({
     />}
     {!deviceLost && <InputGuideDialogHost ref={inputGuideRef} primary={primaryPanModifier} />}
     <div className="workspace-loading" role="status" aria-live="polite" hidden={!runtime.loading}>
-      <span className="workspace-loading-spinner" aria-hidden="true"></span><span>正在处理 Paper…</span>
+      <span className="workspace-loading-spinner" aria-hidden="true"></span><span>{t('workspace.loading')}</span>
     </div>
     <div className="app-version">-1paper app@{APP_VERSION} sdk@{SDK_VERSION}</div>
   </OverlayStackProvider>;
