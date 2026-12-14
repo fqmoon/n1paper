@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 4（5d 通知区）pending
-- Next: 5d 的通知区、参数恢复提示与运行时错误文案；开工先看 `current-paper-editor` 的通知切片与五处关闭标签
+- Current: Phase 5（5e 状态线与故障面）pending
+- Next: 5e 的 `paper-status-panel.ts`、`app.tsx` 与 `app-error-boundary.tsx`；错误边界的取词只能读已解析的语言
 
 ## Relevant Intent / Gate / Constraints
 
@@ -248,7 +248,7 @@ Notes（执行期新增）：
 
 ### Phase 4：5d 通知区
 
-Status: pending
+Status: done（2026-12-14 人工验收通过）
 
 Purpose：六条通知、参数恢复提示与运行时错误文案整体按语言显示，含两处计数与两处列表。
 
@@ -267,6 +267,29 @@ Gate：
 Notes：
 - 与 5e 分开的理由见 handoff：跨的边界不同，混在一起出错时无法定位层，走查也要造两种状态。
 - 英文通知普遍更长，通知区在窄视口下先量再改。
+
+Result:
+- 三个源文件全部取词：`current-paper-editor.tsx` 的通知切片、`shader-parameter-recovery-notice.tsx`、`app-runtime.ts`。新增 `notice.*` 键族 27 条与 `paper.loadFailure.*` 2 条、`template.warning.incompatible`，并把 `操作失败，发生未知错误` 提为 `common.errorUnknown`（删掉 `template.error.unknown`，三处调用点改指过去）。
+- 五处通知的关闭名收成 `notice.dismiss`，各自的「关闭什么」另有一条键；正文区名、两个计数、两个列表、详情展开与参数恢复的四组动作/原因全进字典。
+- 两个顿号列表按 D2 做成收数组的键：调用点交出已完成条目的数组，分隔符写在值里（中文 `、`，英文 `, ` 与末项 ` and `）。
+- 参数恢复的两个计数在英文值内各自用 `Intl.PluralRules`，中文值照抄原文，词形没有回流到调用点。
+- 模板默认名按 D4 改成紧凑时间戳，复用 `paper-workspace/local-name.ts` 的同一处生成，`未命名` 前缀随之消失。
+- 参数恢复条目仍保留两个强调元素（动作与参数名），只把标点（参数名后的冒号、SDK 详情的括号）交给字典——扁平化成一条消息会丢掉加粗。
+
+Evidence:
+- `npm run typecheck --workspace=n1paper-app` 干净；三个源文件的非注释中文为零，仅剩登记的断言式内部 `Error`（`current-paper-editor.tsx:310`）。
+- 新增 `shader-parameter-recovery-notice.test.tsx`（3 条：英文词形、单数、列表分隔），单跑 3 passed。
+- `app-ui`、`template-library`、`app-boundaries` 一轮：177 passed，5 红全在模板库真实渲染用例（canvas 宽 168 拿到 1、读回全 0），与既有基线同因。
+- 全量 `app-browser`：96 文件 1600 条，46 failed / 1554 passed，红的 10 个文件与基线逐条一致。
+
+Remaining:
+- 无。
+
+验收：
+- 2026-12-14 用户验收通过。走查覆盖英文界面下的通知区与参数恢复提示；仅开发构建才能造出的两个故障态（加载失败覆盖、设备丢失页的两条自动保存跳过）以 `app-ui` 的自动化断言为准。
+
+Notes（执行期新增）：
+- 既有中文用例零改动即全过：`app-ui` 锁着这些句子的原文与可访问名，中文值照抄就通。
 
 ### Phase 5：5e 状态线与故障面
 
