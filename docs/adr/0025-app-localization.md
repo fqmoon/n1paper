@@ -5,7 +5,7 @@
 
 ## 状态
 
-已采用，已实现于 App 0.52.0。逐阶段的改动面、判据与证据在 `docs/progress/app-i18n-phase1.md` 起的八份实施方案里；收尾时仍挂着的三件事在 [handoff：多语言遗留项](../handoff/app-i18n-followups.md)。
+已采用，已实现于 App 0.52.0。逐阶段的改动面、判据与证据在 `docs/progress/app-i18n-phase1.md` 起的八份实施方案里。英文界面的全量走查已于 2026-12-14 完成，结论并入下面的「可观察后果」；仍在挂着的只剩诊断导出的措辞改写，记在 [诊断导出的语言](../hardening/app-diagnostics-english.md)。
 
 ## 背景
 
@@ -105,7 +105,7 @@
 - 英文界面下，Shader 编译诊断是英文原文——它来自编译器，不可翻译。
 - 切换语言会让页面重载：撤销历史、当前视野、打开的对话框都不保留，未保存内容在切换前完成落盘。
 - 繁体中文用户看到简体界面。
-- 英文文案通常比中文长，窄栏、工具栏与固定尺寸的模板卡片要重新核对溢出；被 ADR 钉死的尺寸不会因为语言而改变。
+- 英文文案通常比中文长，窄栏、工具栏与固定尺寸的模板卡片要重新核对溢出。2026-12-14 的全量走查在 1280 与 760 两种宽度下量过：没有整页横向溢出，唯一被裁的是图层参数区里的 SDK 参数标签「非激活层不透明度」（可用宽度 73、需要 104）。这一处**按预期接受，不处置**——它是模板元数据不译的附带后果，不改 CSS、不改文案。被 ADR 钉死的尺寸不会因为语言而改变。
 - 断网状态下静态启动页仍显示正确语言，因为判定所需的两样输入都在本地。
 
 ## 非目标
@@ -119,6 +119,7 @@
 ## 相关记录
 
 - `docs/progress/app-i18n-phase1.md` 起的八份实施方案：逐阶段的改动面、判据与证据。上游 handoff 是脚手架，收尾时已删除，原文可用 `git show 96376fc:docs/handoff/app-i18n.md` 取回。
-- [handoff：多语言遗留项](../handoff/app-i18n-followups.md)：英文全量走查没有真正执行、英文界面下版本说明仍是中文、诊断导出改写另开。
+- [诊断导出的语言](../hardening/app-diagnostics-english.md)：ADR 定固定英文、现状仍是中文的那处偏差，另开未开工。
+- 收尾阶段的 handoff（`docs/handoff/app-i18n-followups.md`）是脚手架，走查完成后已删除。取回方式：`git log --diff-filter=D --oneline -- docs/handoff/app-i18n-followups.md` 找到删除提交，再 `git show <该提交>^:docs/handoff/app-i18n-followups.md`。
 - [ADR：App 侧栏与响应式布局](app-responsive-layout.md)：窄栏与固定尺寸的来源，英文变长时首先核对这里。
 - [ADR：模板预览卡片尺寸](0007-template-preview-card-size.md)、[ADR：模板库卡片尺寸](0011-template-library-card-size.md)：被钉死的尺寸，不随语言变化。
