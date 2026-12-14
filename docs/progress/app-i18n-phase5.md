@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 5（5e 状态线与故障面）pending
-- Next: 5e 的 `paper-status-panel.ts`、`app.tsx` 与 `app-error-boundary.tsx`；错误边界的取词只能读已解析的语言
+- Current: Phase 5（5e 状态线与故障面）awaiting-human
+- Next: 人工走查英文界面下的状态行、联动提示、设备丢失页与渲染失败页；通过后只剩 Phase 6（收尾）
 
 ## Relevant Intent / Gate / Constraints
 
@@ -293,7 +293,7 @@ Notes（执行期新增）：
 
 ### Phase 5：5e 状态线与故障面
 
-Status: pending
+Status: awaiting-human
 
 Purpose：状态行与两个整页故障面按语言显示；这是最后一块渲染期文案。
 
@@ -309,6 +309,23 @@ Gate：
 Notes：
 - 错误边界是「渲染已经失败」时的取词：只能读已解析的语言，不能读组件状态，这是它与其余段唯一的写法差异。
 - 两个整页故障面英文更长，窄屏先量后改。
+
+Result:
+- 三处全部取词：`paper-status-panel.ts` 的状态表与联动提示、`app.tsx` 的设备丢失页四句与工作区加载行、`app-error-boundary.tsx` 的退出口。新增 `status.*`（6）、`deviceLost.*`（5）、`workspace.loading`、`appFailure.retry`。
+- 状态表改成键表（不是句子表）：模块加载早于语言解析，存句子等于在导入时取词；`t()` 改在事件到达时调，这是它作为 DOM 呈现器的必然形状。
+- 错误边界直接调 `t()`：只读已解析的语言，不依赖组件状态，所以渲染失败时仍能按当前语言出退出口。
+- `deviceLostSaveState.message` 仍作参数：那两句已经在 5d 进字典，这里只包了「自动保存失败：{detail}」的外层。
+
+Evidence:
+- `npm run typecheck --workspace=n1paper-app` 干净；三处非注释中文为零（`app-error-boundary.tsx` 只剩 `describeBootError` 的运行时详情）。
+- `paper-status-panel`、`app-error-boundary`、`app-ui` 一轮 92 passed（含新增两条英文用例）。
+- 全量 `app-browser`：96 文件 1602 条，46 failed / 1556 passed，红的 10 个文件与基线逐条一致。
+
+Remaining:
+- 无。
+
+验收：
+- 2026-12-14 用户验收通过（状态行、联动提示、设备丢失页、工作区加载行；渲染失败页的英文由新增用例锁住）。
 
 ### Phase 6：收尾
 
