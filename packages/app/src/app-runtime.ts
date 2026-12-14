@@ -40,7 +40,7 @@ function describeError(caught: unknown) {
     const message = (caught as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  return '操作失败，发生未知错误';
+  return t('common.errorUnknown');
 }
 
 export interface UseAppRuntimeOptions {
@@ -123,7 +123,7 @@ export function useAppRuntime({
     if (!currentPaperSession || !autosave || paperLoadStateRef.current !== 'ready') {
       setDeviceLostSaveState({
         status: 'unavailable',
-        message: '当前 Paper 尚未完成加载，未执行自动保存。',
+        message: t('notice.autosave.notLoaded'),
       });
       return;
     }
@@ -136,7 +136,7 @@ export function useAppRuntime({
       if (result !== 'saved') {
         setDeviceLostSaveState({
           status: 'unavailable',
-          message: '当前 Paper 正在切换或尚未完成绑定，未执行自动保存。',
+          message: t('notice.autosave.notBound'),
         });
         return;
       }
@@ -299,7 +299,7 @@ export function useAppRuntime({
           } catch (caught) {
             if (!disposed) {
               updatePaperLoadState('failed');
-              setError(`当前 Paper 无法加载，请切换或新建：${describeError(caught)}`);
+              setError(t('notice.loadFailed.detail', describeError(caught)));
             }
             return;
           }

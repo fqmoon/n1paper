@@ -3,6 +3,20 @@
 
 import type { Messages } from './messages';
 
+/** "a", "a and b", "a, b and c": the last two joined the way a sentence joins them. */
+function joinEnglishList(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * A count with its noun in the form English needs. Two counts of the same
+ * sentence can disagree: one Layer can hold many items.
+ */
+function counted(count: number, one: string, other: string): string {
+  return `${count} ${new Intl.PluralRules('en').select(count) === 'one' ? one : other}`;
+}
+
 /**
  * The translation, shaped by the source table rather than by a second
  * declaration of the same keys. English follows `docs/terminology/app.md` for
@@ -60,6 +74,7 @@ export const english: Messages = {
 
   'common.cancel': 'Cancel',
   'common.confirm': 'Confirm',
+  'common.errorUnknown': 'Something went wrong, and the error is unknown.',
   'common.rename': 'Rename',
   'common.delete': 'Delete',
   'common.irreversible': 'This cannot be undone.',
@@ -165,6 +180,8 @@ export const english: Messages = {
   'paper.item.moveToTop': 'Move to top',
   'paper.item.export': 'Export',
   'paper.delete.title': (name) => `Delete ${name}?`,
+  'paper.loadFailure.title': 'This Paper cannot be loaded',
+  'paper.loadFailure.body': 'Switch to another Paper in the sidebar or create a new one',
   'workspace.menu.label': 'Workspace menu',
   'workspace.menu.actionsLabel': 'Workspace actions',
   'workspace.newLogoPaper': 'New Logo Paper',
@@ -178,6 +195,40 @@ export const english: Messages = {
   /* The same word the sentence quotes, and the same word the confirm button
      compares against — one key, so the instruction and the rule cannot drift. */
   'workspace.clearConfirm.token': 'Clear workspace',
+
+  'notice.region': 'Canvas notices',
+  'notice.dismiss': 'Close',
+  'notice.drawingBlocked.close': 'Close the drawing notice',
+  'notice.drawingBlocked.layerDisabled': 'This Layer is disabled. Enable it or switch to another Layer you can draw on, then write.',
+  'notice.drawingBlocked.effect': 'This Layer\u2019s effect does not use its own strokes. Switch to a stroke Layer, then write.',
+  'notice.error.close': 'Close the error notice',
+  'notice.loadFailed.detail': (detail) =>
+    `This Paper could not be loaded. Switch to another Paper or create one: ${detail}`,
+  'notice.shaderVersion.close': 'Close the Shader version warning',
+  'notice.shaderVersion.body': (items) =>
+    `Shader API version mismatch in this Paper: ${joinEnglishList(items)}. The source is kept and the default rendering is in use.`,
+  'notice.shaderVersion.item': (layerNumber, fileApi, currentApi) =>
+    `Layer ${layerNumber} (the file declares Shader API v${fileApi}, this build is v${currentApi})`,
+  'notice.shaderFallback.close': 'Close the Shader warning',
+  'notice.shaderFallback.body': (layers) =>
+    `The Shader failed to compile for ${layers.length === 1 ? 'Layer' : 'Layers'} ${joinEnglishList(layers.map(String))}. The default rendering is in use.`,
+  'notice.shaderParameters.close': 'Close the Shader parameter recovery notice',
+  'notice.shaderParameters.summary': (layers, items) =>
+    `Some saved Shader parameters could not be recovered: invalid items were ignored or replaced with defaults (${counted(layers, 'Layer', 'Layers')}, ${counted(items, 'item', 'items')}).`,
+  'notice.shaderParameters.toggle': (expanded) => expanded ? 'Hide details' : 'Show details',
+  'notice.shaderParameters.details': 'Shader parameter recovery details',
+  'notice.shaderParameters.parameterSeparator': ': ',
+  'notice.shaderParameters.detailOpen': ' (',
+  'notice.shaderParameters.detailClose': ')',
+  'notice.shaderParameters.action.groupDefaults': 'Group reset to defaults',
+  'notice.shaderParameters.action.ignored': 'Ignored',
+  'notice.shaderParameters.action.defaultValue': 'Default applied',
+  'notice.shaderParameters.reason.invalidValues': 'The saved set of parameters was invalid.',
+  'notice.shaderParameters.reason.invalidName': 'The parameter name is invalid.',
+  'notice.shaderParameters.reason.unknownParameter': 'This Shader does not declare that parameter.',
+  'notice.shaderParameters.reason.invalidValue': 'The saved value is invalid.',
+  'notice.autosave.notLoaded': 'This Paper has not finished loading, so nothing was saved automatically.',
+  'notice.autosave.notBound': 'This Paper is switching or not bound yet, so nothing was saved automatically.',
 
   'template.library.label': 'Template Library',
   'template.library.close': 'Close Template Library',
@@ -210,7 +261,7 @@ export const english: Messages = {
   'template.dialog.rename.title': 'Rename Template',
   'template.nameField': 'Template name',
   'template.nameRequired': 'Enter a template name.',
-  'template.error.unknown': 'Something went wrong, and the error is unknown.',
+  'template.warning.incompatible': 'The template version is incompatible, which may be risky.',
   'template.delete.title': (name) => `Delete ${name}?`,
   'template.preview.failure': (detail) => `Preview failed: ${detail}`,
   'template.preview.unavailableDetail': (detail) => `Preview unavailable: ${detail}`,

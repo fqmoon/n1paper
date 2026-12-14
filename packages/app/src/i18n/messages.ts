@@ -104,6 +104,8 @@ export const messages = {
   'common.rename': '重命名',
   'common.delete': '删除',
   'common.irreversible': '此操作无法撤销。',
+  /** The sentence a failed action falls back to when the thrown value carries no message. */
+  'common.errorUnknown': '操作失败，发生未知错误',
 
   /**
    * The drawing toolbar: history, the tool switch, and the width control. The
@@ -233,6 +235,8 @@ export const messages = {
   'paper.item.moveToTop': '置顶',
   'paper.item.export': '导出',
   'paper.delete.title': (name: string) => `删除“${name}”？`,
+  'paper.loadFailure.title': '当前 Paper 无法加载',
+  'paper.loadFailure.body': '请从侧栏切换其他 Paper 或新建 Paper',
   'workspace.menu.label': 'Workspace 菜单',
   'workspace.menu.actionsLabel': 'Workspace 操作',
   'workspace.newLogoPaper': '新建 Logo Paper',
@@ -248,6 +252,50 @@ export const messages = {
    * instruction and the rule that enforces it cannot drift apart.
    */
   'workspace.clearConfirm.token': '清空工作区',
+
+  /**
+   * The notices above the drawing area. They share one close word and each names
+   * its own subject; the two that list their subjects keep the separator in the
+   * message, so the caller hands over finished items and nothing else.
+   */
+  'notice.region': '画布提示',
+  'notice.dismiss': '关闭',
+  'notice.drawingBlocked.close': '关闭书写提示',
+  'notice.drawingBlocked.layerDisabled': '当前图层已禁用，请启用图层或切换到其他可绘制图层后书写。',
+  'notice.drawingBlocked.effect': '当前图层效果不使用本层笔画，请切换到笔画图层后书写。',
+  'notice.error.close': '关闭错误提示',
+  'notice.loadFailed.detail': (detail: string) => `当前 Paper 无法加载，请切换或新建：${detail}`,
+  'notice.shaderVersion.close': '关闭 Shader 版本警告',
+  'notice.shaderVersion.body': (items: readonly string[]) =>
+    `此 Paper 的 ${items.join('、')} 版本不兼容当前 Shader API，已保留源码并使用默认渲染。`,
+  'notice.shaderVersion.item': (layerNumber: number, fileApi: number, currentApi: number) =>
+    `Layer ${layerNumber}（文件声明 Shader API v${fileApi}，当前版本 v${currentApi}）`,
+  'notice.shaderFallback.close': '关闭 Shader 警告',
+  'notice.shaderFallback.body': (layers: readonly number[]) =>
+    `此 Paper 的 Layer ${layers.join('、')} 的 Shader 无法编译，已使用默认渲染。`,
+  'notice.shaderParameters.close': '关闭 Shader 参数恢复提示',
+  'notice.shaderParameters.summary': (layers: number, items: number) =>
+    `部分图层保存的 Shader 参数无法恢复，已忽略无效项或改用默认值（${layers} 个图层，共 ${items} 项）。`,
+  'notice.shaderParameters.toggle': (expanded: boolean): string => expanded ? '收起详情' : '查看详情',
+  'notice.shaderParameters.details': 'Shader 参数恢复详情',
+  /** A line keeps its two emphasised parts as elements, so only the punctuation moves. */
+  'notice.shaderParameters.parameterSeparator': '：',
+  'notice.shaderParameters.detailOpen': '（',
+  'notice.shaderParameters.detailClose': '）',
+  'notice.shaderParameters.action.groupDefaults': '整组已用默认值',
+  'notice.shaderParameters.action.ignored': '已忽略',
+  'notice.shaderParameters.action.defaultValue': '已用默认值',
+  'notice.shaderParameters.reason.invalidValues': '保存的参数集合无效。',
+  'notice.shaderParameters.reason.invalidName': '参数名不合法。',
+  'notice.shaderParameters.reason.unknownParameter': '当前 Shader 未声明该参数。',
+  'notice.shaderParameters.reason.invalidValue': '保存的取值无效。',
+
+  /**
+   * Autosave gives up when the Paper is not in a state it can save. Both lines
+   * describe a skipped save, never a failed one.
+   */
+  'notice.autosave.notLoaded': '当前 Paper 尚未完成加载，未执行自动保存。',
+  'notice.autosave.notBound': '当前 Paper 正在切换或尚未完成绑定，未执行自动保存。',
 
   /**
    * The template library. Template names are content, not interface copy: the
@@ -284,7 +332,7 @@ export const messages = {
   'template.dialog.rename.title': '重命名模板',
   'template.nameField': '模板名称',
   'template.nameRequired': '请输入模板名称。',
-  'template.error.unknown': '操作失败，发生未知错误',
+  'template.warning.incompatible': '模板版本不兼容，可能存在风险。',
   'template.delete.title': (name: string) => `删除“${name}”？`,
   'template.preview.failure': (detail: string) => `预览失败：${detail}`,
   'template.preview.unavailableDetail': (detail: string) => `预览不可用：${detail}`,

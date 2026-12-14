@@ -6,6 +6,8 @@ import type { PaperShaderParameterWarning } from 'n1paper';
 
 import { Button } from '../components/button/Button';
 import { Notice } from '../components/feedback/Feedback';
+import { t } from '@/i18n/i18n';
+import type { TextMessageKey } from '@/i18n/messages';
 import styles from './shader-parameter-recovery-notice.module.css';
 
 /** One Layer's persisted-parameter recovery reports, numbered by display order. */
@@ -43,9 +45,9 @@ export function groupShaderParameterWarnings(
 
 interface RecoveryDescription {
   /** What happened to the saved value, independent of the SDK message wording. */
-  readonly action: string;
-  /** The reason in the App's own language. */
-  readonly reason: string;
+  readonly action: TextMessageKey;
+  /** Why, in the App's own words rather than the SDK's. */
+  readonly reason: TextMessageKey;
   /** The SDK's specific detail, kept for locating the offending value. */
   readonly detail: string | null;
 }
@@ -56,10 +58,26 @@ interface RecoveryDescription {
  */
 function describeRecovery(warning: PaperShaderParameterWarning): RecoveryDescription {
   switch (warning.code) {
-    case 'invalid-values': return { action: '整组已用默认值', reason: '保存的参数集合无效。', detail: null };
-    case 'invalid-name': return { action: '已忽略', reason: '参数名不合法。', detail: null };
-    case 'unknown-parameter': return { action: '已忽略', reason: '当前 Shader 未声明该参数。', detail: null };
-    case 'invalid-value': return { action: '已用默认值', reason: '保存的取值无效。', detail: warning.message };
+    case 'invalid-values': return {
+      action: 'notice.shaderParameters.action.groupDefaults',
+      reason: 'notice.shaderParameters.reason.invalidValues',
+      detail: null,
+    };
+    case 'invalid-name': return {
+      action: 'notice.shaderParameters.action.ignored',
+      reason: 'notice.shaderParameters.reason.invalidName',
+      detail: null,
+    };
+    case 'unknown-parameter': return {
+      action: 'notice.shaderParameters.action.ignored',
+      reason: 'notice.shaderParameters.reason.unknownParameter',
+      detail: null,
+    };
+    case 'invalid-value': return {
+      action: 'notice.shaderParameters.action.defaultValue',
+      reason: 'notice.shaderParameters.reason.invalidValue',
+      detail: warning.message,
+    };
   }
 }
 
@@ -84,14 +102,12 @@ export function ShaderParameterRecoveryNotice({
     <Notice
       data-slot="paper-shader-parameter-warning"
       tone="warning"
-      dismissLabel="关闭"
-      dismissAriaLabel="关闭 Shader 参数恢复提示"
+      dismissLabel={t('notice.dismiss')}
+      dismissAriaLabel={t('notice.shaderParameters.close')}
       onDismiss={onDismiss}
     >
       <div className={styles.summary}>
-        <span>
-          部分图层保存的 Shader 参数无法恢复，已忽略无效项或改用默认值（{groups.length} 个图层，共 {warningCount} 项）。
-        </span>
+        <span>{t('notice.shaderParameters.summary', groups.length, warningCount)}</span>
         <Button
           variant="ghost"
           size="stretch"
@@ -101,23 +117,24 @@ export function ShaderParameterRecoveryNotice({
           aria-controls={detailsId}
           onClick={onToggleDetails}
         >
-          {expanded ? '收起详情' : '查看详情'}
+          {t('notice.shaderParameters.toggle', expanded)}
         </Button>
       </div>
       {/* Kept mounted so the disclosure keeps an existing `aria-controls` target. */}
-      <ul id={detailsId} className={styles.details} hidden={!expanded} tabIndex={0} aria-label="Shader 参数恢复详情">
+      <ul id={detailsId} className={styles.details} hidden={!expanded} tabIndex={0} aria-label={t('notice.shaderParameters.details')}>
         {groups.map((group) => <li key={group.layerNumber} className={styles.layer}>
           <span className={styles.layerTitle}>Layer {group.layerNumber}</span>
           <ul className={styles.items}>
             {group.warnings.map((warning, index) => {
               const recovery = describeRecovery(warning);
               return <li key={`${warning.code}:${warning.parameterName ?? ''}:${index}`}>
-                <span className={styles.action}>{recovery.action}</span>{' '}
+                <span className={styles.action}>{t(recovery.action)}</span>{' '}
                 {warning.parameterName !== null
-                  && <><span className={styles.parameter}>{warning.parameterName}</span>：</>}
-                {recovery.reason}
-                {/* The SDK detail stays in its original language. */}
-                {recovery.detail !== null && <>（<span lang="en">{recovery.detail}</span>）</>}
+                  && <><span className={styles.parameter}>{warning.parameterName}</span>
+                    {t('notice.shaderParameters.parameterSeparator')}</>}
+                {t(recovery.reason)}
+                {/* The SDK detail stays in its original language; only the brackets follow the reader. */}
+                {recovery.detail !== null && <>{t('notice.shaderParameters.detailOpen')}<span lang="en">{recovery.detail}</span>{t('notice.shaderParameters.detailClose')}</>}
               </li>;
             })}
           </ul>

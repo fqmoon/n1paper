@@ -10,6 +10,7 @@ import type { PaperCanvasController } from './paper-canvas';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/dialog/AlertDialog';
 import { Notice, NoticeRegion } from '../components/feedback/Feedback';
 import { t } from '@/i18n/i18n';
+import { formatLocalName } from '../paper-workspace/local-name';
 import { groupShaderParameterWarnings, ShaderParameterRecoveryNotice } from './shader-parameter-recovery-notice';
 import { dispatchPaperStatus, PaperStatusPanel } from '../paper-status-panel';
 import { ShaderEditorSessionWindow } from '../shader-editor/shader-editor-window';
@@ -68,12 +69,12 @@ function describeError(caught: unknown) {
     const message = (caught as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  return '操作失败，发生未知错误';
+  return t('common.errorUnknown');
 }
 
+/** A fresh template starts with the same generated name a fresh Paper gets. */
 function defaultTemplateName(now = new Date()) {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `未命名 ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return formatLocalName(now);
 }
 
 /** Current document editing owns its dialogs and projections, not the Workspace. */
@@ -363,7 +364,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     const binding = libraryBinding;
     if (!bindingIsCurrent(binding)) return undefined;
     try {
-      return binding.material.getShaderApiVersion() === template.shaderApiVersion ? undefined : '模板版本不兼容，可能存在风险。';
+      return binding.material.getShaderApiVersion() === template.shaderApiVersion ? undefined : t('template.warning.incompatible');
     } catch { return undefined; }
   };
 
@@ -424,36 +425,44 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
           onLayerError={setError} onViewLinkedChange={onViewLinkedChange} onDrawingBlocked={onDrawingBlocked}
         />
         {paperLoadState === 'failed' && !deviceLost && <div className="paper-load-failure-overlay" data-slot="paper-load-failure" role="alert">
-          <strong>当前 Paper 无法加载</strong><span>请从侧栏切换其他 Paper 或新建 Paper</span>
+          <strong>{t('paper.loadFailure.title')}</strong><span>{t('paper.loadFailure.body')}</span>
         </div>}
-        <NoticeRegion label="画布提示">
+        <NoticeRegion label={t('notice.region')}>
           <div ref={statusElementRef} id="paper-status" className="paper-operation-status" role="status" aria-live="polite"></div>
           <div ref={viewLinkStatusElementRef} id="paper-view-link-status" className="paper-operation-status" role="status" aria-live="polite"></div>
           {!deviceLost && paperLoadState === 'ready' && drawingBlocked && <Notice
             data-slot="paper-drawing-blocked" tone="info" role="status" aria-live="polite"
-            dismissLabel="关闭" dismissAriaLabel="关闭书写提示" onDismiss={() => setDrawingBlocked(null)}
+            dismissLabel={t('notice.dismiss')} dismissAriaLabel={t('notice.drawingBlocked.close')}
+            onDismiss={() => setDrawingBlocked(null)}
           >
             {drawingBlocked.reason === 'layer-disabled'
-              ? '当前图层已禁用，请启用图层或切换到其他可绘制图层后书写。'
-              : '当前图层效果不使用本层笔画，请切换到笔画图层后书写。'}
+              ? t('notice.drawingBlocked.layerDisabled')
+              : t('notice.drawingBlocked.effect')}
           </Notice>}
           {!deviceLost && runtimeError && <Notice
             id="error-message" data-slot="paper-error" tone="error"
-            dismissLabel="关闭" dismissAriaLabel="关闭错误提示" onDismiss={() => setError('')}
+            dismissLabel={t('notice.dismiss')} dismissAriaLabel={t('notice.error.close')} onDismiss={() => setError('')}
           >
             {runtimeError}
           </Notice>}
           {!deviceLost && shaderVersionWarningVisible && shaderVersionWarnings.length > 0 && <Notice
-            data-slot="paper-shader-version-warning" tone="warning" dismissLabel="关闭" dismissAriaLabel="关闭 Shader 版本警告"
+            data-slot="paper-shader-version-warning" tone="warning"
+            dismissLabel={t('notice.dismiss')} dismissAriaLabel={t('notice.shaderVersion.close')}
             onDismiss={() => setShaderVersionWarningVisible(false)}
           >
-            此 Paper 的 {shaderVersionWarnings.map((warning) => `Layer ${warning.layerNumber}（文件声明 Shader API v${warning.fileShaderApiVersion}，当前版本 v${warning.materialShaderApiVersion}）`).join('、')} 版本不兼容当前 Shader API，已保留源码并使用默认渲染。
+            {t('notice.shaderVersion.body', shaderVersionWarnings.map((warning) => t(
+              'notice.shaderVersion.item',
+              warning.layerNumber,
+              warning.fileShaderApiVersion,
+              warning.materialShaderApiVersion,
+            )))}
           </Notice>}
           {!deviceLost && shaderFallbackWarningVisible && shaderFallbackLayerNumbers.length > 0 && <Notice
-            data-slot="paper-shader-fallback-warning" tone="warning" dismissLabel="关闭" dismissAriaLabel="关闭 Shader 警告"
+            data-slot="paper-shader-fallback-warning" tone="warning"
+            dismissLabel={t('notice.dismiss')} dismissAriaLabel={t('notice.shaderFallback.close')}
             onDismiss={() => setShaderFallbackWarningVisible(false)}
           >
-            此 Paper 的 Layer {shaderFallbackLayerNumbers.join('、')} 的 Shader 无法编译，已使用默认渲染。
+            {t('notice.shaderFallback.body', shaderFallbackLayerNumbers)}
           </Notice>}
           {!deviceLost && paperLoadState === 'ready' && loadedPaper !== null
             && dismissedShaderParameterWarnings !== loadedPaper && shaderParameterWarningGroups.length > 0 && <ShaderParameterRecoveryNotice

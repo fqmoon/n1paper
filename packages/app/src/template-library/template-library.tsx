@@ -59,7 +59,7 @@ function describeError(error: unknown) {
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message) return message;
   }
-  return t('template.error.unknown');
+  return t('common.errorUnknown');
 }
 
 function resolveWarning(
