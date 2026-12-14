@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/menu/DropdownMenu';
+import { t } from '@/i18n/i18n';
 import styles from './PaperListPanel.module.css';
 
 interface PaperListItemMenuProps {
@@ -38,7 +39,7 @@ export function PaperListItemMenu({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         disabled={disabled}
-        aria-label={`${paperName} 的菜单`}
+        aria-label={t('paper.item.menuAria', paperName)}
         render={(
           <Button
             type="button"
@@ -51,26 +52,26 @@ export function PaperListItemMenu({
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label={`${paperName} 操作`}>
+      <DropdownMenuContent align="end" aria-label={t('paper.item.actionsAria', paperName)}>
         <DropdownMenuItem disabled={disabled} onClick={onRename}>
           <PencilIcon />
-          重命名
+          {t('common.rename')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} onClick={onDuplicate}>
           <CopyIcon />
-          创建副本
+          {t('paper.item.duplicate')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} onClick={onMoveToTop}>
           <ArrowUpToLineIcon />
-          置顶
+          {t('paper.item.moveToTop')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} onClick={onExport}>
           <DownloadIcon />
-          导出
+          {t('paper.item.export')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} variant="destructive" onClick={onDelete}>
           <TrashIcon />
-          删除
+          {t('common.delete')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

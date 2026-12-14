@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../style.css';
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { initLocale } from '@/i18n/i18n';
 import { PaperListPanel } from './paper-list-panel';
 import type { PaperListEntry } from '../paper-workspace/contracts';
 
@@ -448,4 +449,81 @@ test('duplicates the Paper represented by its menu and closes the menu', () => {
   expect(onDuplicate).toHaveBeenCalledWith('two');
   expect(onSelect).not.toHaveBeenCalled();
   expect(menuButtons[1].getAttribute('aria-expanded')).toBe('false');
+});
+
+test('英文界面下列表、条目菜单与删除确认按英文取词', () => {
+  try {
+    // The language is a startup parameter: setting it here is the path a reload takes.
+    initLocale(null, ['en-US']);
+    const { root, onDelete } = createList();
+    act(() => renderList?.([{ id: 'one', name: 'One' }], 'one'));
+
+    expect(root.querySelector('[aria-label="Paper list"]')).not.toBeNull();
+    const create = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'New');
+    expect(create).toBeDefined();
+    expect(root.querySelector('[aria-label="Workspace menu"]')).not.toBeNull();
+
+    // The Paper's name is content: it is quoted by the labels around it, never translated.
+    const menuButton = root.querySelector<HTMLButtonElement>('[aria-label="Menu for One"]')!;
+    expect(menuButton).not.toBeNull();
+    act(() => menuButton.click());
+    expect(document.querySelector('[role="menu"][data-open]')?.getAttribute('aria-label')).toBe('One actions');
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+      .map((item) => item.textContent);
+    expect(items).toEqual(['Rename', 'Duplicate', 'Move to top', 'Export', 'Delete']);
+
+    act(() => document.querySelector<HTMLElement>('[role="menuitem"]:last-child')?.click());
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('Delete One?');
+    expect(dialog.textContent).toContain('This cannot be undone.');
+    expect(Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).map((button) => button.textContent))
+      .toEqual(['Cancel', 'Confirm']);
+
+    act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Confirm')?.click());
+    expect(onDelete).toHaveBeenCalledWith('one');
+
+    // Nothing in this face is left in the source language.
+    expect(root.textContent).not.toMatch(/[\u3400-\u9fff]/);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
+test('英文界面下清空确认要求输入英文词，提示与禁用条件同源', () => {
+  try {
+    initLocale(null, ['en-US']);
+    const { root, onClearWorkspace } = createList();
+    act(() => renderList?.([], null));
+
+    act(() => root.querySelector<HTMLButtonElement>('[aria-label="Workspace menu"]')?.click());
+    act(() => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+      .find((item) => item.textContent === 'Clear workspace')?.click());
+
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('Clear workspace?');
+    // The sentence quotes the word the button compares against; one key feeds both.
+    expect(dialog.textContent).toContain('Every Paper will be permanently deleted. Type “Clear workspace” to confirm.');
+    const input = dialog.querySelector<HTMLInputElement>('[aria-label="Confirm clearing the workspace"]')!;
+    const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Confirm')!;
+
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    act(() => {
+      valueSetter?.call(input, '清空工作区');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(confirm.disabled).toBe(true);
+
+    act(() => {
+      valueSetter?.call(input, 'Clear workspace');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(confirm.disabled).toBe(false);
+    act(() => confirm.click());
+    expect(onClearWorkspace).toHaveBeenCalledOnce();
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });

@@ -3,6 +3,7 @@
 
 import * as browserStorage from '../storage/browser-storage';
 import type { PaperMetadata, PaperStorage } from '../storage/browser-storage';
+import { formatLocalName } from './local-name';
 
 function getPaperSortAt(paper: PaperMetadata): number {
     return paper.sortAt ?? paper.createdAt;
@@ -12,12 +13,6 @@ function comparePapers(left: PaperMetadata, right: PaperMetadata): number {
     if (getPaperSortAt(left) > getPaperSortAt(right)) return -1;
     if (getPaperSortAt(left) < getPaperSortAt(right)) return 1;
     return right.id.localeCompare(left.id);
-}
-
-function formatLocalName(value: Date | number): string {
-    const date = value instanceof Date ? value : new Date(value);
-    const part = (number: number) => String(number).padStart(2, '0');
-    return `${date.getFullYear()}${part(date.getMonth() + 1)}${part(date.getDate())}_${part(date.getHours())}${part(date.getMinutes())}`;
 }
 
 /** Manage Paper metadata, data, and the current selection within one Workspace. */

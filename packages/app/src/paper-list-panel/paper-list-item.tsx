@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Input } from '@/components/input/Input';
+import { t } from '@/i18n/i18n';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import type { PaperListEntry } from '../paper-workspace/contracts';
 import { PaperListItemMenu } from './paper-list-item-menu';
@@ -80,7 +81,7 @@ export function PaperListItem({
           ref={inputRef}
           className={styles.nameInput}
           disabled={actionsDisabled}
-          aria-label={`重命名 ${paper.name}`}
+          aria-label={t('paper.item.renameField', paper.name)}
           aria-invalid={draftName.trim() ? undefined : 'true'}
           value={draftName}
           onChange={(event) => setDraftName(event.target.value)}

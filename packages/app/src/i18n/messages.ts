@@ -96,6 +96,14 @@ export const messages = {
   /** Shared by every dialog, whichever face opens it. */
   'common.cancel': '取消',
   'common.confirm': '确认',
+  /**
+   * Sentences and actions more than one face shows. They live here because the
+   * words do not change with the face; a fragment whose wording follows its own
+   * noun stays in that surface's family instead.
+   */
+  'common.rename': '重命名',
+  'common.delete': '删除',
+  'common.irreversible': '此操作无法撤销。',
 
   /**
    * The drawing toolbar: history, the tool switch, and the width control. The
@@ -162,6 +170,36 @@ export const messages = {
   'layer.confirmDescription': '此操作不可撤销！',
 
   /**
+   * The Paper list and the Workspace menu that acts on all of it. A Paper names
+   * itself: the messages that mention one take the name as a parameter and never
+   * translate it.
+   */
+  'paper.list.label': 'Paper 列表',
+  'paper.create': '新建',
+  'paper.item.menuAria': (name: string) => `${name} 的菜单`,
+  'paper.item.actionsAria': (name: string) => `${name} 操作`,
+  'paper.item.renameField': (name: string) => `重命名 ${name}`,
+  'paper.item.duplicate': '创建副本',
+  'paper.item.moveToTop': '置顶',
+  'paper.item.export': '导出',
+  'paper.delete.title': (name: string) => `删除“${name}”？`,
+  'workspace.menu.label': 'Workspace 菜单',
+  'workspace.menu.actionsLabel': 'Workspace 操作',
+  'workspace.newLogoPaper': '新建 Logo Paper',
+  'workspace.import': '导入 Paper',
+  'workspace.export': '导出工作区',
+  'workspace.clear': '清空工作区',
+  'workspace.clearConfirm.title': '清空工作区？',
+  'workspace.clearConfirm.description': (token: string) => `所有 Paper 将被永久删除。请输入“${token}”以确认。`,
+  'workspace.clearConfirm.field': '确认清空工作区',
+  /**
+   * The word the user has to type. The sentence above quotes it instead of
+   * repeating it, and the confirm button compares against this same word — so the
+   * instruction and the rule that enforces it cannot drift apart.
+   */
+  'workspace.clearConfirm.token': '清空工作区',
+
+  /**
    * The template library. Template names are content, not interface copy: the
    * messages that mention one take it as a parameter and never translate it.
    * Preview failures keep their detail verbatim for the same reason — only the
@@ -181,8 +219,6 @@ export const messages = {
   'template.card.menuAria': (name: string) => `${name} 的菜单`,
   'template.card.actionsAria': (name: string) => `${name} 操作`,
   'template.action.apply': '应用',
-  'template.action.rename': '重命名',
-  'template.action.delete': '删除',
   'template.applying': '应用中…',
   'template.appliedFallback': '模板已应用，但目标 Layer 的 Shader 编译失败，已使用默认渲染。',
   'template.preview.pending': '生成中…',
@@ -200,7 +236,6 @@ export const messages = {
   'template.nameRequired': '请输入模板名称。',
   'template.error.unknown': '操作失败，发生未知错误',
   'template.delete.title': (name: string) => `删除“${name}”？`,
-  'template.delete.description': '此操作无法撤销。',
   'template.preview.failure': (detail: string) => `预览失败：${detail}`,
   'template.preview.unavailableDetail': (detail: string) => `预览不可用：${detail}`,
   'template.preview.deviceLost': '预览设备已丢失',

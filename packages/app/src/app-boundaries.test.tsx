@@ -282,7 +282,9 @@ async function renderReadyApp(
   await vi.waitFor(() => expect(document.querySelector('#sidebar')).not.toBeNull());
   await vi.waitFor(() => expect(document.querySelector('#webgpu-canvas')).not.toBeNull());
   await vi.waitFor(() => expect(document.querySelector('[role="toolbar"]')).not.toBeNull());
-  await vi.waitFor(() => expect(Array.from(document.querySelectorAll('[aria-label$="的菜单"]'))).toHaveLength(24));
+  // Counted by the Paper's own id, not by an accessible name: some tests render this
+  // app in English, where the labels around a Paper are translated and only the id stays.
+  await vi.waitFor(() => expect(document.querySelectorAll('[data-paper-id]')).toHaveLength(24));
   // Flush the state updates caused by the ready runtime (canvas/layout/trigger roots).
   await act(async () => { await Promise.resolve(); });
   return container;

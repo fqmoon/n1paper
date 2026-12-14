@@ -60,6 +60,9 @@ export const english: Messages = {
 
   'common.cancel': 'Cancel',
   'common.confirm': 'Confirm',
+  'common.rename': 'Rename',
+  'common.delete': 'Delete',
+  'common.irreversible': 'This cannot be undone.',
 
   'toolbar.label': 'Drawing toolbar',
   'toolbar.undo': 'Undo',
@@ -117,6 +120,29 @@ export const english: Messages = {
   'layer.clearConfirmDescription': 'This clears every stroke in the layer and cannot be undone!',
   'layer.confirmDescription': 'This cannot be undone!',
 
+  'paper.list.label': 'Paper list',
+  'paper.create': 'New',
+  'paper.item.menuAria': (name) => `Menu for ${name}`,
+  'paper.item.actionsAria': (name) => `${name} actions`,
+  'paper.item.renameField': (name) => `Rename ${name}`,
+  'paper.item.duplicate': 'Duplicate',
+  'paper.item.moveToTop': 'Move to top',
+  'paper.item.export': 'Export',
+  'paper.delete.title': (name) => `Delete ${name}?`,
+  'workspace.menu.label': 'Workspace menu',
+  'workspace.menu.actionsLabel': 'Workspace actions',
+  'workspace.newLogoPaper': 'New Logo Paper',
+  'workspace.import': 'Import Paper',
+  'workspace.export': 'Export workspace',
+  'workspace.clear': 'Clear workspace',
+  'workspace.clearConfirm.title': 'Clear workspace?',
+  'workspace.clearConfirm.description': (token) =>
+    `Every Paper will be permanently deleted. Type “${token}” to confirm.`,
+  'workspace.clearConfirm.field': 'Confirm clearing the workspace',
+  /* The same word the sentence quotes, and the same word the confirm button
+     compares against — one key, so the instruction and the rule cannot drift. */
+  'workspace.clearConfirm.token': 'Clear workspace',
+
   'template.library.label': 'Template Library',
   'template.library.close': 'Close Template Library',
   'template.group.user': 'My Templates',
@@ -131,8 +157,6 @@ export const english: Messages = {
   'template.card.menuAria': (name) => `Menu for ${name}`,
   'template.card.actionsAria': (name) => `${name} actions`,
   'template.action.apply': 'Apply',
-  'template.action.rename': 'Rename',
-  'template.action.delete': 'Delete',
   'template.applying': 'Applying…',
   'template.appliedFallback': 'The template was applied, but its Shader failed to compile for this layer, so the default rendering is in use.',
   'template.preview.pending': 'Generating…',
@@ -152,7 +176,6 @@ export const english: Messages = {
   'template.nameRequired': 'Enter a template name.',
   'template.error.unknown': 'Something went wrong, and the error is unknown.',
   'template.delete.title': (name) => `Delete ${name}?`,
-  'template.delete.description': 'This cannot be undone.',
   'template.preview.failure': (detail) => `Preview failed: ${detail}`,
   'template.preview.unavailableDetail': (detail) => `Preview unavailable: ${detail}`,
   'template.preview.deviceLost': 'The preview device was lost',

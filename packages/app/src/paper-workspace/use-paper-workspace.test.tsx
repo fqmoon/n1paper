@@ -1244,7 +1244,9 @@ test.each(['one', 'two'])('duplicates %s after saving and binds the independent 
   expect(papers[0].bytes).toEqual(new Uint8Array([9]));
   const expectedBytes = new Uint8Array([sourceId === 'one' ? 9 : 2]);
   expect(workspace.createPaper).toHaveBeenCalledWith(expectedBytes, {
-    name: `${sourceId === 'one' ? 'One' : 'Two'} 副本`,
+    // The copy's suffix is a fixed word, not a translation and not a clock reading:
+    // the interface language never reaches a generated name.
+    name: `${sourceId === 'one' ? 'One' : 'Two'} copy`,
   });
   expect(savePaper.mock.invocationCallOrder[0]).toBeLessThan(
     vi.mocked(workspace.loadPaper).mock.invocationCallOrder[0],

@@ -211,7 +211,7 @@ export function usePaperWorkspace({
       try {
         runtimeChanged = true;
         importResult = await paper.importPaperFile(bytes);
-        const metadata = await workspace.createPaper(bytes.slice(), { name: `${source.name} 副本` });
+        const metadata = await workspace.createPaper(bytes.slice(), { name: `${source.name} copy` });
         currentPaper.bind(metadata.id);
       } catch (caught) {
         await restorePreviousPaper(previous, runtimeChanged);

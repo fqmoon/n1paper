@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/dialog/AlertDialog';
 import { Button } from '@/components/button/Button';
+import { t } from '@/i18n/i18n';
 import { PaperListItem } from './paper-list-item';
 import { WorkspaceMenu } from './workspace-menu';
 import styles from './PaperListPanel.module.css';
@@ -64,7 +65,7 @@ export function PaperListPanel({
       <div className={styles.headerActions}>
         <Button className={styles.createButton} type="button" disabled={navigationDisabled} onClick={onCreate}>
           <Plus data-icon="inline-start" />
-          新建
+          {t('paper.create')}
         </Button>
         <WorkspaceMenu
           disabled={actionsDisabled}
@@ -74,7 +75,7 @@ export function PaperListPanel({
           onExportWorkspace={onExportWorkspace}
         />
       </div>
-      <div className={styles.list} aria-label="Paper 列表">
+      <div className={styles.list} aria-label={t('paper.list.label')}>
         {papers.map((paper) => (
           <PaperListItem
             key={paper.id}
@@ -116,13 +117,13 @@ export function PaperListPanel({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除“{paperToDelete?.name}”？</AlertDialogTitle>
-            <AlertDialogDescription>此操作无法撤销。</AlertDialogDescription>
+            <AlertDialogTitle>{t('paper.delete.title', paperToDelete?.name ?? '')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('common.irreversible')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel label="取消" />
+            <AlertDialogCancel label={t('common.cancel')} />
             <AlertDialogAction
-              label="确认"
+              label={t('common.confirm')}
               variant="destructive"
               onClick={() => {
                 if (paperToDelete) onDelete(paperToDelete.id);

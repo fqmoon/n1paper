@@ -488,10 +488,10 @@ export function ShaderTemplateLibrary({
                           {t('template.action.apply')}
                         </DropdownMenuItem>
                         {template.source === 'user' && onRenameTemplate && (
-                          <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>{t('template.action.rename')}</DropdownMenuItem>
+                          <DropdownMenuItem disabled={busyAction !== null} onClick={() => setNameDialog({ uuid: template.uuid, open: true })}>{t('common.rename')}</DropdownMenuItem>
                         )}
                         {template.source === 'user' && onDeleteTemplate && (
-                          <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteDialog({ uuid: template.uuid, open: true })}>{t('template.action.delete')}</DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" disabled={busyAction !== null} onClick={() => setDeleteDialog({ uuid: template.uuid, open: true })}>{t('common.delete')}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -541,7 +541,7 @@ export function ShaderTemplateLibrary({
         <AlertDialogContent finalFocus={() => deleteDialog ? focusCard(deleteDialog.uuid) : libraryRef.current}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('template.delete.title', templateToDelete?.name ?? '')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('template.delete.description')}</AlertDialogDescription>
+            <AlertDialogDescription>{t('common.irreversible')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel label={t('common.cancel')} disabled={busyAction === 'delete'} />

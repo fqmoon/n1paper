@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from '@/components/dialog/AlertDialog';
 import { Input } from '@/components/input/Input';
+import { t } from '@/i18n/i18n';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,25 +43,29 @@ export function WorkspaceMenu({ disabled = false, onCreateLogoPaper, onImport, o
     setClearConfirmation('');
   };
 
+  // The word the dialog quotes and the word the confirm button compares against
+  // come from one key: a translation cannot change one and leave the other.
+  const confirmationToken = t('workspace.clearConfirm.token');
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        aria-label="Workspace 菜单"
+        aria-label={t('workspace.menu.label')}
         render={(
           <Button type="button" variant="ghost" size="icon" className={styles.workspaceMenuButton} disabled={disabled} />
         )}
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label="Workspace 操作">
+      <DropdownMenuContent align="end" aria-label={t('workspace.menu.actionsLabel')}>
         <DropdownMenuItem disabled={disabled} onClick={onCreateLogoPaper}>
           <PenLineIcon />
-          新建 Logo Paper
+          {t('workspace.newLogoPaper')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} onClick={() => fileInput.current?.click()}>
           <UploadIcon />
-          导入 Paper
+          {t('workspace.import')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={disabled || exporting}
@@ -75,11 +80,11 @@ export function WorkspaceMenu({ disabled = false, onCreateLogoPaper, onImport, o
           }}
         >
           <DownloadIcon />
-          导出工作区
+          {t('workspace.export')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={disabled} variant="destructive" onClick={() => setClearDialogOpen(true)}>
           <Trash2Icon />
-          清空工作区
+          {t('workspace.clear')}
         </DropdownMenuItem>
       </DropdownMenuContent>
       {/* Native file selection needs FileList and an OS picker; the shared Input serves editable text. */}
@@ -103,22 +108,22 @@ export function WorkspaceMenu({ disabled = false, onCreateLogoPaper, onImport, o
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>清空工作区？</AlertDialogTitle>
+            <AlertDialogTitle>{t('workspace.clearConfirm.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              所有 Paper 将被永久删除。请输入“清空工作区”以确认。
+              {t('workspace.clearConfirm.description', confirmationToken)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Input
-            aria-label="确认清空工作区"
+            aria-label={t('workspace.clearConfirm.field')}
             value={clearConfirmation}
             onChange={(event) => setClearConfirmation(event.target.value)}
           />
           <AlertDialogFooter>
-            <AlertDialogCancel label="取消" onClick={closeClearDialog} />
+            <AlertDialogCancel label={t('common.cancel')} onClick={closeClearDialog} />
             <AlertDialogAction
-              label="确认"
+              label={t('common.confirm')}
               variant="destructive"
-              disabled={disabled || clearConfirmation !== '清空工作区'}
+              disabled={disabled || clearConfirmation !== confirmationToken}
               onClick={() => {
                 onClearWorkspace();
                 closeClearDialog();
