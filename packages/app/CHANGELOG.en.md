@@ -18,7 +18,7 @@ Versions are listed newest first.
 ## 0.52.0 (2026-12-14)
 
 ### Added
-- The interface supports English: choosing English under "Language" in Settings switches the whole page, from the launch page, launch failure page, settings, template library and shader editor to the notification area, status line and error page. On first launch the language follows the browser, and Chinese-family browsers still open in Chinese.
+- The interface supports English: switching the language in Settings applies to the whole page, and first launch follows the browser language.
 
 ### Improved
 - Auto-generated names are now consistent: a new template's default name is a compact timestamp just like a new document (for example 20261214_0930), with no "Untitled" prefix; "Duplicate" appends copy to the original name.
