@@ -107,6 +107,7 @@
 - 繁体中文用户看到简体界面。
 - 英文文案通常比中文长，窄栏、工具栏与固定尺寸的模板卡片要重新核对溢出。2026-12-14 的全量走查在 1280 与 760 两种宽度下量过：没有整页横向溢出，唯一被裁的是图层参数区里的 SDK 参数标签「非激活层不透明度」（可用宽度 73、需要 104）。这一处**按预期接受，不处置**——它是模板元数据不译的附带后果，不改 CSS、不改文案。被 ADR 钉死的尺寸不会因为语言而改变。
 - 断网状态下静态启动页仍显示正确语言，因为判定所需的两样输入都在本地。
+- 状态行的加载态（`Loading…` / `Loaded`）在英文界面下反复采样与人工复核都复现不出，不计入英文走查的验收项（2026-12-14 决定）。要再查，先确认加载态在英文界面下到底有没有展示路径。
 
 ## 非目标
 
@@ -120,6 +121,6 @@
 
 - `docs/progress/app-i18n-phase1.md` 起的八份实施方案：逐阶段的改动面、判据与证据。上游 handoff 是脚手架，收尾时已删除，原文可用 `git show 96376fc:docs/handoff/app-i18n.md` 取回。
 - [诊断导出的语言](../hardening/app-diagnostics-english.md)：ADR 定固定英文、现状仍是中文的那处偏差，另开未开工。
-- 收尾阶段的 handoff（`docs/handoff/app-i18n-followups.md`）是脚手架，走查完成后已删除。取回方式：`git log --diff-filter=D --oneline -- docs/handoff/app-i18n-followups.md` 找到删除提交，再 `git show <该提交>^:docs/handoff/app-i18n-followups.md`。
+- 收尾阶段的 handoff（`docs/handoff/app-i18n-followups.md`）是脚手架，走查完成后已删除。取回方式：`git log --diff-filter=D --oneline -- docs/handoff/app-i18n-followups.md` 找到删除提交，再 `git show <该提交>^:docs/handoff/app-i18n-followups.md`。注意取回的是删除前最后一次提交的副本，其中加载态与裁切两处的最终决定记录在本 ADR，与副本不一致时以本 ADR 为准。
 - [ADR：App 侧栏与响应式布局](app-responsive-layout.md)：窄栏与固定尺寸的来源，英文变长时首先核对这里。
 - [ADR：模板预览卡片尺寸](0007-template-preview-card-size.md)、[ADR：模板库卡片尺寸](0011-template-library-card-size.md)：被钉死的尺寸，不随语言变化。
