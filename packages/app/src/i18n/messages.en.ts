@@ -30,6 +30,8 @@ function counted(count: number, one: string, other: string): string {
 export const english: Messages = {
   'settings.interface.title': 'Interface',
   'settings.language.title': 'Language',
+  'settings.language.zh': '中文',
+  'settings.language.en': 'English',
   'settings.language.failed': 'Could not switch language: your work was not saved. Try again once it saves.',
   'setting.fingerDrawing.label': 'Finger Drawing',
   'setting.holdToErase.label': 'Hold to Erase',
@@ -85,6 +87,7 @@ export const english: Messages = {
   'toolbar.toolGroup': 'Drawing mode',
   'toolbar.brush': 'Brush',
   'toolbar.eraser': 'Eraser',
+  'toolbar.width.label': 'Width',
   'toolbar.width.editTitle': 'Drag left or right to adjust width; double-click to edit',
 
   'sidebar.label': 'Workspace sidebar',
@@ -136,6 +139,8 @@ export const english: Messages = {
   'layer.rail.emptyDescription': 'There are no layers you can draw on. Add a layer to start drawing.',
   'layer.rail.activeGroup': 'Current layer',
   'layer.sidebar.toggle': (expanded) => expanded ? 'Close layer sidebar' : 'Open layer sidebar',
+  'layer.link': 'Link',
+  'layer.unlink': 'Unlink',
   'layer.add': 'Add layer',
   'layer.expandAll': 'Expand all',
   'layer.collapseAll': 'Collapse all',
@@ -292,6 +297,7 @@ export const english: Messages = {
   'shader.status.dirty': 'Unapplied changes',
   'shader.status.fallback': 'Applied, but using the default rendering',
   'shader.status.applied': 'Applied',
+  'shader.window.title': 'Shader Editor',
   'shader.window.close': 'Close Shader Editor',
   'shader.pane.code': 'Code',
   'shader.pane.parameters': 'Parameters',
@@ -337,6 +343,7 @@ export const english: Messages = {
   'param.color.close': (name) => `Close ${name} color picker`,
   'param.color.group': (name) => `${name} color controls`,
   'param.color.hex': (name) => `${name} HEX`,
+  'param.color.hexLabel': 'HEX',
 
   'boot.error.startFailed': 'The application could not start',
 

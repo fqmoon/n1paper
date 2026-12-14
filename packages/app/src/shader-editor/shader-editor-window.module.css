@@ -85,6 +85,6 @@
 @media (max-width: 40rem) {
   /* The control stays on the title row at every width: the header spacer keeps
      the same width, so the narrow row only needs a width that still leaves the
-     title and the close button their space. */
-  .modal { inset: 0; border-radius: 0; --view-controls-width: min(18rem, calc(100vw - 12rem)); }
+     title and the close button their space, including the longer Chinese name. */
+  .modal { inset: 0; border-radius: 0; --view-controls-width: min(18rem, calc(100vw - 13rem)); }
 }

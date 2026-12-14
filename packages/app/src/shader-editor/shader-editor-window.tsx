@@ -217,7 +217,7 @@ export function ShaderEditorWindow({
         className={styles.modal}
         style={{ '--shader-editor-opacity': peeking ? 0 : editorOpacity / 100 } as CSSProperties}
         data-peeking={peeking ? '' : undefined}
-        aria-label="Shader Editor"
+        aria-label={t('shader.window.title')}
       >
         <ShaderEditorOpacityControl
           className={styles.viewControls}
@@ -226,7 +226,7 @@ export function ShaderEditorWindow({
         />
         <div className={styles.editorSurface} data-slot="shader-editor-surface" inert={peeking}>
           <DialogHeader className={styles.header} data-slot="shader-editor-header">
-            <DialogTitle>Shader Editor</DialogTitle>
+            <DialogTitle>{t('shader.window.title')}</DialogTitle>
             <div className={styles.headerActions}>
               <div className={styles.viewControlsSpace} aria-hidden="true" />
               <DialogClose ref={closeButtonRef} aria-label={t('shader.window.close')} disabled={isApplying}>

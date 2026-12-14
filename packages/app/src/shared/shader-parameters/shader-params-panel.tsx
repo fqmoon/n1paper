@@ -211,7 +211,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
               if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
             }}
           />
-          <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>HEX</label>
+          <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>{t('param.color.hexLabel')}</label>
           {/* HexColorInput owns partial HEX parsing and alpha normalization; a plain Input cannot replace it. */}
           <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={t('param.color.hex', displayName)} aria-describedby={describedBy} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
         </div>

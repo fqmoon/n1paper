@@ -31,7 +31,7 @@ export function WidthControl({ value, getCurrentValue, onChange }: WidthControlP
     dragMode="logarithmic"
     dragSensitivity={PIXELS_PER_DOUBLING}
     step={1}
-    label="Width"
+    label={t('toolbar.width.label')}
     editTitle={t('toolbar.width.editTitle')}
     readTitle={() => t('toolbar.width.editTitle')}
     className={styles.widthControl}

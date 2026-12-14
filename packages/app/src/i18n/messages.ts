@@ -36,6 +36,9 @@ export const messages = {
   'settings.interface.title': '界面',
   /** The row inside the interface section; the group names itself with it. */
   'settings.language.title': '语言',
+  /** Each language names itself; both tables keep the same word for each option. */
+  'settings.language.zh': '中文',
+  'settings.language.en': 'English',
   'settings.language.failed': '切换语言失败：当前内容没能保存，保存好再试一次。',
   'setting.fingerDrawing.label': '手指书写',
   'setting.holdToErase.label': '停顿变橡皮擦',
@@ -118,6 +121,7 @@ export const messages = {
   'toolbar.toolGroup': '绘图模式切换',
   'toolbar.brush': '画笔',
   'toolbar.eraser': '橡皮擦',
+  'toolbar.width.label': '粗细',
   'toolbar.width.editTitle': '左右拖动调整粗细，双击编辑',
 
   /** The Workspace sidebar shell. Its name is the area, not the Paper list inside it. */
@@ -186,6 +190,9 @@ export const messages = {
   'layer.rail.activeGroup': '当前图层',
   /** The toggle that pulls the Layer sidebar open; the Workspace sidebar keeps its own wording. */
   'layer.sidebar.toggle': (expanded: boolean): string => expanded ? '关闭图层侧栏' : '打开图层侧栏',
+  /** The view-linking toggle shared by the Layer Rail and the Layer Sidebar. */
+  'layer.link': '联动',
+  'layer.unlink': '取消联动',
   'layer.add': '添加图层',
   'layer.expandAll': '全部展开',
   'layer.collapseAll': '全部折叠',
@@ -212,7 +219,7 @@ export const messages = {
   'layer.openTemplateLibraryAria': (number: number) => `打开图层 ${number} 模板库`,
   'layer.openTemplateLibrary': '打开模板库',
   'layer.editShaderAria': (number: number) => `编辑图层 ${number} Shader`,
-  'layer.editShader': '打开 Shader Editor',
+  'layer.editShader': '打开 Shader 编辑器',
   'layer.activate': (label: string) => `激活${label}`,
   'layer.current': (label: string) => `${label}（当前图层）`,
   'layer.clearConfirmTitle': (number: number) => `清空图层 ${number}？`,
@@ -375,7 +382,9 @@ export const messages = {
   'shader.status.dirty': '有未应用更改',
   'shader.status.fallback': '已应用，但正在使用默认渲染',
   'shader.status.applied': '已应用',
-  'shader.window.close': '关闭 Shader Editor',
+  /** The window name keeps the Shader term in both interfaces. */
+  'shader.window.title': 'Shader 编辑器',
+  'shader.window.close': '关闭 Shader 编辑器',
   'shader.pane.code': '代码',
   'shader.pane.parameters': '参数',
   'shader.help.link': 'Shader API 帮助（在新标签页打开）',
@@ -397,9 +406,9 @@ export const messages = {
   'shader.footer.apply': '应用',
   'shader.footer.applying': '应用中…',
   'shader.confirm.overwrite.title': '覆盖未应用的 Shader 更改？',
-  'shader.confirm.overwrite.body': '应用模板将覆盖当前 Shader Editor 的未应用更改。',
+  'shader.confirm.overwrite.body': '应用模板将覆盖当前 Shader 编辑器的未应用更改。',
   'shader.confirm.discard.title': '丢弃未应用的 Shader 更改？',
-  'shader.confirm.discard.body': '关闭 Shader Editor 将丢弃尚未应用的 WGSL 草稿。',
+  'shader.confirm.discard.body': '关闭 Shader 编辑器将丢弃尚未应用的 WGSL 草稿。',
   'shader.opacity.hold': '按住查看画布',
   'shader.opacity.holdTitle': (percent: number) => `按住查看画布，松手恢复到 ${percent}%`,
   'shader.opacity.dragHint': (min: number) => `向左拖入空槽临时查看，松手回到 ${min}%`,
@@ -421,6 +430,7 @@ export const messages = {
   'param.color.close': (name: string) => `关闭 ${name} 颜色面板`,
   'param.color.group': (name: string) => `${name} 颜色控件`,
   'param.color.hex': (name: string) => `${name} HEX`,
+  'param.color.hexLabel': 'HEX',
 
   /** A one-line terminal error, for a startup throw nobody could classify. */
   'boot.error.startFailed': '应用没能启动',

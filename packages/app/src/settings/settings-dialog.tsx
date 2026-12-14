@@ -13,6 +13,7 @@ import { Slider } from '@/components/slider/Slider';
 import { Switch } from '@/components/switch/Switch';
 
 import { currentLocale, t } from '../i18n/i18n';
+import type { TextMessageKey } from '../i18n/messages';
 import { isAppLocale, type AppLocale } from '../i18n/locale';
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
@@ -58,13 +59,13 @@ export interface SettingsDialogProps {
 const frameRateValues: readonly AnimationFrameRateSetting[] = ['off', '15', '30', '60', 'display'];
 
 /**
- * Each language names itself. These are not messages: translating them would
- * show "Chinese" inside an English interface, which is a step removed from
- * what the reader is choosing.
+ * Each language names itself. Both message tables keep the same word for each
+ * option: translating them would show "Chinese" inside an English interface,
+ * which is a step removed from what the reader is choosing.
  */
-const languageOptions: readonly { value: AppLocale; label: string }[] = [
-  { value: 'zh-CN', label: '中文' },
-  { value: 'en', label: 'English' },
+const languageOptions: readonly { value: AppLocale; label: TextMessageKey }[] = [
+  { value: 'zh-CN', label: 'settings.language.zh' },
+  { value: 'en', label: 'settings.language.en' },
 ];
 
 /** How long the export confirmation stays visible, matching the App's status timing. */
@@ -165,7 +166,7 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
                 onValueChange={selectLanguage}
               >
                 {languageOptions.map((option) => <SelectionGroupItem key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.label)}
                 </SelectionGroupItem>)}
               </SelectionGroup>
             </div>

@@ -166,6 +166,9 @@ test('英文界面下 Shader 编辑器各区域按英文取词', () => {
     expect(fallback.textContent).toContain(t('shader.warnings.compile.title'));
     expect(fallback.textContent).toContain(t('shader.warnings.compile.body'));
     expect(fallback.textContent).toContain('Shader ABI runtime');
+    const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
+    expect(modal.getAttribute('aria-label')).toBe('Shader Editor');
+    expect(modal.querySelector('[data-slot="dialog-title"]')?.textContent).toBe('Shader Editor');
     expect(document.querySelector(`[aria-label="${t('shader.window.close')}"]`)).not.toBeNull();
     expect(document.querySelector(`[aria-label="${t('shader.pane.code')}"]`)).not.toBeNull();
     expect(document.querySelector(`[aria-label="${t('shader.pane.parameters')}"]`)).not.toBeNull();
@@ -182,6 +185,8 @@ test('is a modal editor with a backdrop, draft, and apply controls', () => {
   const values = renderEditor();
   const modal = document.querySelector('[data-slot="shader-editor-modal"]')!;
   expect(modal.getAttribute('role')).toBe('dialog');
+  expect(modal.getAttribute('aria-label')).toBe('Shader 编辑器');
+  expect(modal.querySelector('[data-slot="dialog-title"]')?.textContent).toBe('Shader 编辑器');
   expect(document.querySelector('[data-slot="shader-editor-backdrop"]')).not.toBeNull();
   expect(modal.textContent).not.toContain('paper-1');
   expect(modal.textContent).not.toContain('layer-1');
@@ -221,7 +226,7 @@ function peekButton() {
 }
 
 async function waitForEditorFocus() {
-  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[aria-label="关闭 Shader Editor"]')));
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[aria-label="关闭 Shader 编辑器"]')));
 }
 
 function expectCanvasPeek() {
@@ -769,7 +774,7 @@ test('keeps the editor frame, footer actions, and scrolling diagnostics within 3
     const footer = editorPane('footer');
     const headerActions = header.lastElementChild as HTMLElement;
     const helpLink = modal.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
-    const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
+    const closeButton = header.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!;
     const opacityControl = modal.querySelector<HTMLElement>('[data-slot="shader-editor-opacity-control"]')!;
     const textarea = modal.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!;
     const textEditor = textarea.closest<HTMLElement>('[data-slot="text-editor"]')!;
@@ -867,7 +872,7 @@ test('uses the header close button as the explicit close action', () => {
   const onRequestClose = vi.fn(() => false);
   renderEditor({ onRequestClose });
 
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!.click());
 
   expect(onRequestClose).toHaveBeenCalledOnce();
   expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull();

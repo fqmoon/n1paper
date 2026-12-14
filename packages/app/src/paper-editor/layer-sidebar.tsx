@@ -394,7 +394,7 @@ export function LayerSidebar({
   const revealOwnerRef = useRef<LayerStripLayer | null>(null);
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
-  const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
+  const linkLabel = t(paper.viewLinked ? 'layer.link' : 'layer.unlink');
   // Keep display order and numbering consistent with the Layer Rail: the
   // number is the zero-based index in the complete Layer collection.
   const rows = layers.map((layer, index) => ({ layer, number: index }));

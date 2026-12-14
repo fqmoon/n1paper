@@ -400,7 +400,7 @@ test('Shader opening, draft editing, and closing do not update the Workspace or 
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'new draft');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await clickButton(document.querySelector('[aria-label="关闭 Shader Editor"]'));
+  await clickButton(document.querySelector('[aria-label="关闭 Shader 编辑器"]'));
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull());
   await clickButton(document.querySelector('[data-slot="alert-dialog-action"]'));
   await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
@@ -424,7 +424,7 @@ test.each([false, true])('clean Shader Editor restores Sidebar origin focus or D
     await clickAsUser(origin);
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).not.toBeNull());
     if (removeOrigin) await clickButton(document.querySelector('[aria-label="关闭图层侧栏"]'));
-    await clickAsUser(document.querySelector('[aria-label="关闭 Shader Editor"]'));
+    await clickAsUser(document.querySelector('[aria-label="关闭 Shader 编辑器"]'));
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
     const expected = removeOrigin ? document.querySelector('.layer-dock-toggle') : origin;
     await expect.poll(() => document.activeElement).toBe(expected);

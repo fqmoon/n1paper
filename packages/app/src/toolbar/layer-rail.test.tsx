@@ -186,7 +186,7 @@ test('激活层被隐藏时，首个可见层成为唯一 Tab 入口但不自动
   expect(buttons.map((button) => button.textContent)).toEqual(['2']);
   expect(buttons[0].getAttribute('aria-checked')).toBe('false');
   expect(buttons[0].tabIndex).toBe(0);
-  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!;
   link.focus();
   await act(async () => { await userEvent.keyboard('{Tab}'); });
   expect(document.activeElement).toBe(buttons[0]);
@@ -206,10 +206,10 @@ test('没有可显示图层时保留警告入口，新增与 Link 仍可用，�
   const warning = strip.querySelector<HTMLButtonElement>('button[aria-label="无可绘制图层"]')!;
   expectHitTarget(warning);
   expect(warning.querySelector('.lucide-circle-alert')).not.toBeNull();
-  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!;
   act(() => link.click());
   expect(paper.viewLinked).toBe(false);
-  expect(strip.querySelector('[aria-label="Unlink"]')).not.toBeNull();
+  expect(strip.querySelector('[aria-label="取消联动"]')).not.toBeNull();
   expect(paper.layers.active).toBe(paper.layers.items[0]);
   act(() => warning.click());
   await vi.waitFor(() => expect(document.querySelector('[data-slot="popover-content"][data-open]')?.textContent)
@@ -249,7 +249,7 @@ test('无可绘制图层警告支持悬停和键盘打开，气泡在窄屏内�
   await vi.waitFor(() => expect(popup()).toBeNull());
   // Finish the hover popup's exit lifecycle before starting a separate keyboard interaction.
   await vi.waitFor(() => expect(document.querySelector('[data-slot="popover-content"]')).toBeNull());
-  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!.focus());
+  act(() => strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!.focus());
   await act(async () => { await userEvent.keyboard('{Tab}'); });
   expect(document.activeElement).toBe(warning);
   for (const key of ['{Enter}', '[Space]']) {
@@ -301,7 +301,7 @@ test('操作前收尾改变 Shader 声明时，重新检查目标是否接受笔
 test('keeps Link, both dividers and Add outside the scrolling layer switch and reflects SDK link changes', () => {
   const paper = createPaper();
   const { strip } = createLayerRail(paper);
-  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="联动"]')!;
   const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   const dividers = Array.from(strip.querySelectorAll<HTMLElement>('[class*="layerDivider"]'));
@@ -319,9 +319,9 @@ test('keeps Link, both dividers and Add outside the scrolling layer switch and r
   expect(dividers[1].getBoundingClientRect().bottom).toBeLessThanOrEqual(add.getBoundingClientRect().top);
   act(() => link.click());
   expect(paper.viewLinked).toBe(false);
-  expect(strip.querySelector('button[aria-label="Unlink"] .lucide-unlink')).not.toBeNull();
+  expect(strip.querySelector('button[aria-label="取消联动"] .lucide-unlink')).not.toBeNull();
   act(() => paper.setViewLinked(true));
-  expect(strip.querySelector('button[aria-label="Link"]')).not.toBeNull();
+  expect(strip.querySelector('button[aria-label="联动"]')).not.toBeNull();
 });
 
 test('vertical rail geometry fits one layer and scrolls only the layer switch while Link, dividers and Add stay fixed', () => {
@@ -334,7 +334,7 @@ test('vertical rail geometry fits one layer and scrolls only the layer switch wh
   expect(oneGroup.scrollHeight).toBeGreaterThanOrEqual(oneGroup.clientHeight);
   expect(oneAdd.getBoundingClientRect().top).toBeGreaterThanOrEqual(oneGroup.getBoundingClientRect().bottom);
 
-  const link = one.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const link = one.strip.querySelector<HTMLButtonElement>('button[aria-label="联动"]')!;
   const expectRailCorners = () => {
     const railRect = one.strip.getBoundingClientRect();
     for (const [button, corner] of [[link, 'borderTopLeftRadius'], [oneAdd, 'borderBottomLeftRadius']] as const) {
@@ -358,7 +358,7 @@ test('vertical rail geometry fits one layer and scrolls only the layer switch wh
   const many = createLayerRail(createPaper(80));
   const railRect = many.strip.getBoundingClientRect();
   const group = many.strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
-  const fixedLink = many.strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const fixedLink = many.strip.querySelector<HTMLButtonElement>('button[aria-label="联动"]')!;
   const dividers = Array.from(many.strip.querySelectorAll<HTMLElement>('[class*="layerDivider"]'));
   const add = many.strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(railRect.height).toBeLessThan(window.innerHeight);
@@ -397,7 +397,7 @@ test('rail stays against the Canvas right edge without occupying a sidebar colum
   root.style.cssText = 'position: relative; width: 240px; height: 320px;';
   const canvas = root.getBoundingClientRect();
   const rail = strip.getBoundingClientRect();
-  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="联动"]')!;
   const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(rail.right).toBeCloseTo(canvas.right, 0);
@@ -425,7 +425,7 @@ test('LayerRail fits and remains hittable on a 360px Canvas', async () => {
   expect(rail.right).toBeCloseTo(canvasRect.right, 0);
   expect(rail.left).toBeGreaterThanOrEqual(canvasRect.left);
 
-  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('button[aria-label="联动"]')!;
   const index = layerButtons(strip)[0];
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   [link, index, add].forEach(expectHitTarget);
@@ -564,7 +564,7 @@ test('Tab enters only the checked radio and leaves for the independent Add or Li
   const { strip } = createLayerRail(paper);
   const group = strip.querySelector<HTMLElement>('[role="radiogroup"]')!;
   const buttons = layerButtons(strip);
-  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!;
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
   expect(group.getAttribute('aria-orientation')).toBe('vertical');
   expect(group.querySelectorAll('[role="radio"]')).toHaveLength(3);
@@ -653,7 +653,7 @@ test('hover and focus preserve selection and active styling, while external acti
   expect(document.activeElement).toBe(buttons[1]);
   act(() => paper.layers.activate(paper.layers.items[0]));
   expect(document.activeElement).toBe(buttons[0]);
-  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!;
   link.focus();
   act(() => paper.layers.activate(paper.layers.items[1]));
   expect(document.activeElement).toBe(link);
@@ -755,7 +755,7 @@ test('操作前收尾改变激活层后，按最新激活层的位置新增', ()
 test('输入能力：Rail 触摸新增不残留 Hover，选中与禁用图层语义保留', async () => {
   const { strip, paper } = createLayerRail();
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!;
   const [active, other] = layerButtons(strip);
   await expectInputHover(link);
   await expectInputHover(active, false);
@@ -773,7 +773,7 @@ test('输入能力：Rail 触摸新增不残留 Hover，选中与禁用图层语
 test('按压反馈：Rail 零位移按钮和已选图层可见反馈，取消不操作且松手只新增一次', async () => {
   const { strip, paper } = createLayerRail();
   const add = strip.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!;
-  const link = strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')!;
+  const link = strip.querySelector<HTMLButtonElement>('[aria-label="联动"]')!;
   const selected = layerButtons(strip)[0];
   for (const target of [selected, link, add]) {
     await settleFeedback(target);
@@ -819,8 +819,7 @@ test('英文界面下图层快速选择条按英文取词', () => {
     expect(Array.from(strip.querySelectorAll<HTMLButtonElement>('[data-selection-item]')).map((button) => button.getAttribute('aria-label')))
       .toEqual(['Layer 0', 'Layer 1']);
     expect(strip.querySelector<HTMLButtonElement>('[aria-label="Add layer"]')).not.toBeNull();
-    // Link / Unlink were already English in both interfaces and keep their wording.
-    expect(strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')).not.toBeNull();
+    expect(strip.querySelector<HTMLButtonElement>('[aria-label="Link"]')?.getAttribute('title')).toBe('Link');
     expect(strip.textContent).not.toMatch(/[一-龥]/);
   } finally {
     initLocale(null, ['zh-CN']);

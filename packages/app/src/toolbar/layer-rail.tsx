@@ -37,7 +37,7 @@ function LayerRailView({ paper, docked = false, actions }: LayerStripProps & { a
   const { duplicating, error } = actions;
   const layers = paper.layers.items;
   const activeLayer = paper.layers.active;
-  const linkLabel = paper.viewLinked ? 'Link' : 'Unlink';
+  const linkLabel = t(paper.viewLinked ? 'layer.link' : 'layer.unlink');
   // Numbers come from the complete collection, so hiding a Layer never renumbers the rest.
   const rows = layers.flatMap((layer, number) => layerAcceptsStrokes(layer) ? [{ layer, number }] : []);
 

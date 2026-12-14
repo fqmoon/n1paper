@@ -78,7 +78,7 @@ const paper = {
 };
 
 function getWidthControl() {
-  return document.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
+  return document.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="粗细"]')!;
 }
 
 function expectHitTarget(element: HTMLElement) {
@@ -136,7 +136,7 @@ function pressKey(element: HTMLElement, keyName: string) {
 }
 
 function widthEditor() {
-  return document.querySelector<HTMLInputElement>('input[type="text"][aria-label="Width"]');
+  return document.querySelector<HTMLInputElement>('input[type="text"][aria-label="粗细"]');
 }
 
 function openWidthEditor() {
@@ -241,7 +241,7 @@ test('renders Draw as the initially selected tool and renders Draw Context with 
 
   const contextSlot = document.querySelector('[data-slot="context-slot"]')!;
   expect(contextSlot).not.toBeNull();
-  const width = contextSlot.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="Width"]')!;
+  const width = contextSlot.querySelector<HTMLButtonElement>('button[role="slider"][aria-label="粗细"]')!;
   expect(width).not.toBeNull();
   expect(width.getAttribute('aria-valuemin')).toBe('1');
   expect(width.getAttribute('aria-valuemax')).toBe('100');
@@ -513,8 +513,8 @@ test('double-clicking the Width control opens an exact integer editor that commi
   const editor = openWidthEditor();
   // The editor replaces the whole control and keeps the accessible name.
   expect(widthEditor()).toBe(editor);
-  expect(document.querySelector('button[role="slider"][aria-label="Width"]')).toBeNull();
-  expect(editor.getAttribute('aria-label')).toBe('Width');
+  expect(document.querySelector('button[role="slider"][aria-label="粗细"]')).toBeNull();
+  expect(editor.getAttribute('aria-label')).toBe('粗细');
   expect(editor.value).toBe('5');
 
   typeText(editor, '37');
@@ -751,7 +751,7 @@ test('centers the entire toolbar and preserves its geometry across modes on narr
       }
 
       const geometry = [rect.left, rect.top, rect.width, rect.height];
-      for (const selector of ['[aria-label="撤销"]', '[aria-label="重做"]', '[aria-label="绘图模式切换"]', 'button[aria-label="画笔"]', 'button[aria-label="橡皮擦"]', 'button[role="slider"][aria-label="Width"]']) {
+      for (const selector of ['[aria-label="撤销"]', '[aria-label="重做"]', '[aria-label="绘图模式切换"]', 'button[aria-label="画笔"]', 'button[aria-label="橡皮擦"]', 'button[role="slider"][aria-label="粗细"]']) {
         const controlRect = toolbar.querySelector(selector)!.getBoundingClientRect();
         geometry.push(controlRect.left, controlRect.top, controlRect.width, controlRect.height);
       }
@@ -916,6 +916,7 @@ test('英文界面下工具栏、工具切换与粗细控件按英文取词', as
     expect(document.querySelector('[role="toolbar"] [aria-label="Undo"]')).not.toBeNull();
     expect(document.querySelector('[role="toolbar"] [aria-label="Redo"]')).not.toBeNull();
     const width = document.querySelector<HTMLButtonElement>('button[role="slider"]')!;
+    expect(width.getAttribute('aria-label')).toBe('Width');
     expect(width.title).toBe('Drag left or right to adjust width; double-click to edit');
     // The value and its unit stay as they are: only the words around them are translated.
     expect(document.querySelector('[role="toolbar"]')!.textContent).not.toMatch(/[一-龥]/);

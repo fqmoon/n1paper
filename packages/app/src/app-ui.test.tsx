@@ -1173,7 +1173,7 @@ test.each([360, 1000, 1280])('opening Shader Editor dismisses only the overlay L
     expect(toggle.getAttribute('aria-expanded')).toBe(String(mode === 'dock'));
     expect(shell.dataset.paperMode).toBe(paperMode);
 
-    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!.click());
     await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
     await vi.waitFor(() => expect(document.activeElement).toBe(mode === 'overlay' ? toggle : trigger));
     expect(shell.dataset.layerMode).toBe(mode === 'overlay' ? 'hidden' : 'dock');
@@ -1220,7 +1220,7 @@ test.each([360, 1280])('writes applied parameters on the first opening and after
       act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 tint 颜色面板"]')!.click());
       expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
       expect(modal.querySelector('[data-apply-state="applied"]')).not.toBeNull();
-      act(() => modal.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+      act(() => modal.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!.click());
       await vi.waitFor(() => expect(document.querySelector('[data-slot="shader-editor-modal"]')).toBeNull());
       if (opening === 0) {
         openActiveLayerShaderAction('editor');
@@ -2096,7 +2096,7 @@ test('dirty Shader close asks in-app, cancels without losing draft, and confirms
   const nativeConfirm = vi.spyOn(window, 'confirm');
   await renderReadyApp(makeStore());
   changeEditorDraft('unapplied draft');
-  const close = document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!;
+  const close = document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!;
   act(() => { close.focus(); close.click(); });
   const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   const editor = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
@@ -2121,7 +2121,7 @@ test('dirty Shader close asks in-app, cancels without losing draft, and confirms
 test('invalidates a pending discard when the Shader draft changes', async () => {
   await renderReadyApp(makeStore());
   changeEditorDraft('first draft');
-  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!.click());
   changeEditorDraft('new draft');
   await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   expect(document.querySelector<HTMLTextAreaElement>('[aria-label="WGSL 草稿"]')!.value).toBe('new draft');
@@ -2234,7 +2234,7 @@ test('Layer 1 激活时直接编辑 Layer 3，切换 Active 后仍只应用到 L
     expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
     expect(mocks.paper.layers.active).toBe(second);
     expect(mocks.paper.layers.items[2]).toBe(third);
-    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader Editor"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Shader 编辑器"]')!.click());
     await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(document.querySelector('.layer-sidebar')).not.toBeNull();
   } finally {
