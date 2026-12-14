@@ -17,10 +17,8 @@ import type { PrimaryPanModifier } from '@/input/canvas-input';
 import { t } from '@/i18n/i18n';
 import { settingLabel } from '@/settings/setting-labels';
 
-import { guideIntents, type GuideInput } from './input-guide-catalog';
+import { guideIntents, tokenText, type GuideInput } from './input-guide-catalog';
 import styles from './input-guide-panel.module.css';
-
-export const INPUT_GUIDE_TITLE = '操作说明';
 
 export interface InputGuidePanelProps {
   open: boolean;
@@ -34,11 +32,11 @@ export interface InputGuidePanelProps {
 /** Every way to express one intent or one of its labelled blocks. */
 function Inputs({ inputs }: { inputs: readonly GuideInput[] }) {
   return <div className={styles.inputs} data-slot="guide-inputs">
-    {inputs.map((input) => <span key={input.keys.join('+')} className={styles.input} data-slot="guide-input">
+    {inputs.map((input) => <span key={input.keys.map(tokenText).join('+')} className={styles.input} data-slot="guide-input">
       <span className={styles.keys}>
-        {input.keys.map((key, keyIndex) => <Fragment key={key}>
+        {input.keys.map((key, keyIndex) => <Fragment key={`${keyIndex}-${tokenText(key)}`}>
           {keyIndex > 0 && <span className={styles.separator} aria-hidden="true">+</span>}
-          <kbd className={styles.key}>{key}</kbd>
+          <kbd className={styles.key}>{tokenText(key)}</kbd>
         </Fragment>)}
       </span>
       {/* Only the inputs a switch can change carry the switch's name, and the
@@ -79,16 +77,16 @@ function Inputs({ inputs }: { inputs: readonly GuideInput[] }) {
  */
 export function InputGuidePanel({ finalFocus, onOpenChange, open, primary }: InputGuidePanelProps) {
   return <DialogRoot open={open} onOpenChange={onOpenChange}>
-    <DialogContent finalFocus={finalFocus} centered className={styles.popup} aria-label={INPUT_GUIDE_TITLE}>
+    <DialogContent finalFocus={finalFocus} centered className={styles.popup} aria-label={t('appMenu.inputGuide')}>
       <DialogHeader className={styles.header}>
-        <DialogTitle>{INPUT_GUIDE_TITLE}</DialogTitle>
-        <DialogClose aria-label={`关闭${INPUT_GUIDE_TITLE}`}>
+        <DialogTitle>{t('appMenu.inputGuide')}</DialogTitle>
+        <DialogClose aria-label={t('inputGuide.close')}>
           <X size={18} aria-hidden="true" />
         </DialogClose>
       </DialogHeader>
-      <DialogBody className={styles.body} role="region" aria-label={`${INPUT_GUIDE_TITLE}内容`} tabIndex={0}>
+      <DialogBody className={styles.body} role="region" aria-label={t('inputGuide.body')} tabIndex={0}>
         {guideIntents(primary).map((intent) => <section key={intent.name} className={styles.intent} data-slot="guide-intent">
-          <h3 className={styles.intentName} data-slot="guide-intent-name">{intent.name}</h3>
+          <h3 className={styles.intentName} data-slot="guide-intent-name">{t(intent.name)}</h3>
           <Inputs inputs={intent.inputs} />
         </section>)}
       </DialogBody>

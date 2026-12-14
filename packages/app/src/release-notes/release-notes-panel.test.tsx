@@ -9,6 +9,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { APP_VERSION } from '@/app-version';
+import { initLocale } from '@/i18n/i18n';
 
 import type { Release } from './changelog';
 import { CHANGELOG_URL, ReleaseNotesPanel, type ReleaseNotesPanelProps } from './release-notes-panel';
@@ -244,5 +245,37 @@ test('长期内容只在正文里滚动，标题行与底栏不动', async () =>
   } finally {
     panel.destroy();
     await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('英文界面下只迁外壳，更新记录正文仍是同一份原文', () => {
+  try {
+    // The language is a startup parameter: setting it here is the path a reload takes.
+    initLocale(null, ['en-US']);
+    const panel = mount({ previousVersion: '0.50.1' });
+    try {
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog.getAttribute('aria-label')).toBe('Release Notes');
+      expect(dialog.querySelector('h2')?.textContent).toBe('Release Notes');
+      expect(dialog.querySelector('button[aria-label="Close Release Notes"]')).not.toBeNull();
+      expect(dialog.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Release Notes content');
+      expect(dialog.textContent).toContain('Previously 0.50.1');
+      expect(dialog.querySelector<HTMLAnchorElement>('a')?.textContent).toBe('See all release notes');
+      // The body is the changelog itself, written once and never translated per
+      // interface language; only the shell around it follows the reader.
+      expect(Array.from(dialog.querySelectorAll('h3')).map((heading) => heading.textContent)).toEqual(['新增', '修复']);
+    } finally {
+      panel.destroy();
+    }
+
+    const empty = mount({ release: null });
+    try {
+      expect(document.querySelector<HTMLElement>('[role="dialog"]')!.textContent)
+        .toContain('The release notes for this version could not be read.');
+    } finally {
+      empty.destroy();
+    }
+  } finally {
+    initLocale(null, ['zh-CN']);
   }
 });

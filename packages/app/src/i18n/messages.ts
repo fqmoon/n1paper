@@ -125,6 +125,56 @@ export const messages = {
   'sidebar.openSettings': '打开设置',
   'sidebar.repository': '在 GitHub 查看 -1paper 仓库',
 
+  /**
+   * The app menu in the Sidebar header. Its two entries name panels, so the panel
+   * titles are these same two keys — one name per thing, whichever surface says it.
+   * The panel's close and body labels are sentences of their own, not built from
+   * the title.
+   */
+  'appMenu.label': '-1paper 应用菜单',
+  'appMenu.content': '应用菜单',
+  'appMenu.releaseNotes': '版本说明',
+  'appMenu.inputGuide': '操作说明',
+  'appMenu.repositoryEntry': '项目地址',
+  'appMenu.repositoryLabel': '在 GitHub 打开 -1paper 项目',
+
+  'inputGuide.close': '关闭操作说明',
+  'inputGuide.body': '操作说明内容',
+
+  /**
+   * The shortcuts guide is a manual: an intent names itself, and each input lists
+   * the tokens pressed in order. A token is either interface copy (`鼠标左键`) or a
+   * key cap that no language changes (`Z`, `Shift`, `⌘`); the catalog says which.
+   */
+  'guide.intent.write': '书写',
+  'guide.intent.erase': '擦除',
+  'guide.intent.pan': '平移',
+  'guide.intent.zoom': '缩放',
+  'guide.intent.undo': '撤销',
+  'guide.intent.redo': '重做',
+  'guide.input.leftMouse': '鼠标左键',
+  'guide.input.rightMouse': '鼠标右键',
+  'guide.input.middleMouse': '鼠标中键',
+  'guide.input.mouseBack': '鼠标后退键',
+  'guide.input.mouseForward': '鼠标前进键',
+  'guide.input.wheel': '鼠标滚轮',
+  'guide.input.stylus': '手写笔',
+  'guide.input.oneFingerDrag': '单指拖动',
+  'guide.input.twoFingerDrag': '双指拖动',
+  'guide.input.holdStill': '按住不动',
+  'guide.input.space': '空格',
+  'guide.input.drag': '拖动',
+
+  /**
+   * The release notes panel's shell. Its body is the changelog itself — one copy of
+   * that text, in the language it is written in, never translated per interface.
+   */
+  'releaseNotes.close': '关闭版本说明',
+  'releaseNotes.body': '版本说明内容',
+  'releaseNotes.empty': '这一版的更新记录没有读到。',
+  'releaseNotes.previousVersion': (version: string) => `之前用的是 ${version}`,
+  'releaseNotes.allChanges': '查看全部更新记录',
+
   'layer.sidebar.label': '图层侧栏',
   'layer.sidebar.title': '图层',
   /** The Layer Rail's own name and empty state: it lists quick picks, not the full sidebar. */

@@ -11,7 +11,6 @@ import { AutosaveScheduler } from '@/autosave-scheduler';
 import { CurrentPaperSession } from '@/paper-workspace/current-paper-session';
 import type { PaperWorkspace } from '@/paper-workspace/paper-workspace';
 import { WorkspaceArea } from '@/paper-workspace/workspace-area';
-import { APP_MENU_LABEL } from './app-menu';
 import { GITHUB_REPOSITORY_URL } from './github-mark';
 import { Sidebar, SIDEBAR_STATE_STORAGE_KEY } from './sidebar';
 import { WorkspaceLayout } from './workspace-layout';
@@ -244,7 +243,7 @@ test('renders the branded three-section sidebar and GitHub repository link', () 
 
   // The wordmark is the app menu's trigger; it is not a title that
   // happens to have an icon beside it.
-  const trigger = document.querySelector<HTMLElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+  const trigger = document.querySelector<HTMLElement>('.sidebar-header-menu')!;
   expect(trigger.querySelector('.sidebar-header-wordmark')?.textContent).toBe('-1paper');
   expect(document.querySelector('.sidebar-header h2')).toBeNull();
   expect(document.querySelector('.sidebar-content .paper-list-panel')).not.toBeNull();
@@ -279,7 +278,7 @@ test('renders icon-only controls with accessible labels', () => {
 test('the header wordmark and its icon press as one target', async () => {
   createSidebar();
 
-  const trigger = document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+  const trigger = document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
   const wordmark = trigger.querySelector<HTMLElement>('.sidebar-header-wordmark')!;
   const word = wordmark.getBoundingClientRect();
   const icon = trigger.querySelector('svg')!.getBoundingClientRect();
@@ -360,6 +359,30 @@ test.each([
   expect(canvasInput).not.toHaveBeenCalled();
 });
 
+test('英文界面下应用菜单按英文取词，项目地址仍是外链', async () => {
+  try {
+    // The language is a startup parameter: setting it here is the path a reload takes.
+    initLocale(null, ['en-US']);
+    createSidebar();
+    const trigger = document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
+    expect(trigger.getAttribute('aria-label')).toBe('-1paper app menu');
+    await act(async () => trigger.click());
+    const content = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[role="menu"][data-open]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(content.getAttribute('aria-label')).toBe('App menu');
+    expect(Array.from(content.querySelectorAll<HTMLElement>('[role="menuitem"]')).map((item) => item.textContent))
+      .toEqual(['Release Notes', 'Input Guide', 'Project link']);
+    const repository = content.querySelector<HTMLAnchorElement>('a[role="menuitem"]')!;
+    expect(repository.getAttribute('aria-label')).toBe('Open the -1paper project on GitHub');
+    expect(repository.getAttribute('target')).toBe('_blank');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
 test('the header app menu lists its entries and passes its trigger as origin', async () => {
   const onOpenSettings = vi.fn();
   const onOpenReleaseNotes = vi.fn<(origin?: HTMLElement | null) => void>();
@@ -372,7 +395,7 @@ test('the header app menu lists its entries and passes its trigger as origin', a
   for (const label of ['版本说明', '操作说明'] as const) {
     onOpenReleaseNotes.mockClear();
     onOpenInputGuide.mockClear();
-    await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!.click());
     const items = await vi.waitFor(() => {
       const found = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       expect(found.map((item) => item.textContent)).toEqual(['版本说明', '操作说明', '项目地址']);
@@ -384,14 +407,14 @@ test('the header app menu lists its entries and passes its trigger as origin', a
     // The action runs inside the press, so the dialog it opens records the
     // trigger rather than an item inside the leaving popup.
     await vi.waitFor(() => expect(action).toHaveBeenCalledOnce());
-    expect(action.mock.calls[0]?.[0]).toBe(document.querySelector(`[aria-label="${APP_MENU_LABEL}"]`));
+    expect(action.mock.calls[0]?.[0]).toBe(document.querySelector('.sidebar-header-menu'));
     expect(other).not.toHaveBeenCalled();
   }
   expect(onOpenSettings).not.toHaveBeenCalled();
 
   // The repository leaves the app, so it is a link rather than a menu action: it
   // opens in a new tab and never reaches the origin contract used above.
-  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!.click());
   const repository = await vi.waitFor(() => {
     const found = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]'));
     expect(found).toHaveLength(1);
@@ -426,7 +449,7 @@ test('Escape closes the header menu before the Overlay Sidebar', async () => {
   act(() => toggle.click());
   expect(root.dataset.paperMode).toBe('overlay');
 
-  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })));
@@ -445,7 +468,7 @@ test('a real Canvas press closes the header menu and leaves the Overlay Sidebar 
   act(() => toggle.click());
   expect(storage.getItem(SIDEBAR_STATE_STORAGE_KEY)).toBe('true');
 
-  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   // A real press, not a synthetic event on the Canvas element: the menu's own
@@ -472,7 +495,7 @@ test('a real Canvas press closes the header menu without reaching the Canvas in 
   canvas.addEventListener('pointerdown', canvasInput);
   expect(root.dataset.paperMode).toBe('dock');
 
-  await act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!.click());
   await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
 
   const rect = canvas.getBoundingClientRect();
@@ -668,7 +691,7 @@ test('fits the open narrow Sidebar and its controls inside the 360px app layout'
     const workspaceMenu = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="Workspace 菜单"]')!;
     const repository = sidebarRoot.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
     const settings = sidebarRoot.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
-    const infoMenu = sidebarRoot.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+    const infoMenu = sidebarRoot.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
     [create, workspaceMenu, repository, settings, infoMenu].forEach((control) => expectInsideSidebar(control, sidebarRoot));
 
     act(() => close.click());
@@ -766,7 +789,7 @@ test('loads and operates on Papers through the WorkspaceArea', async () => {
 test('输入能力：顶栏应用菜单与 footer 入口无触摸 Hover 残留，关闭后入口可继续打开', async () => {
   const onOpenSettings = vi.fn();
   const handles = createSidebar({ onOpenSettings });
-  const infoMenu = document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+  const infoMenu = document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
   const settings = document.querySelector<HTMLButtonElement>('[aria-label="打开设置"]')!;
   const link = document.querySelector<HTMLAnchorElement>('.sidebar-footer a')!;
   await expectInputHover(link);

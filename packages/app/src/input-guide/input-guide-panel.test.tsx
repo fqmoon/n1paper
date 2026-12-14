@@ -13,7 +13,7 @@ import { initLocale, t } from '@/i18n/i18n';
 import { settingLabel } from '@/settings/setting-labels';
 import { SettingsDialog } from '@/settings/settings-dialog';
 
-import { guideIntents } from './input-guide-catalog';
+import { guideIntents, tokenText } from './input-guide-catalog';
 import { InputGuidePanel, type InputGuidePanelProps } from './input-guide-panel';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -37,8 +37,10 @@ function mount(overrides: Partial<Omit<InputGuidePanelProps, 'open' | 'onOpenCha
   }
 
   act(() => root.render(<Harness />));
-  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="操作说明"]');
-  const body = () => dialog()?.querySelector<HTMLElement>('[role="region"][aria-label="操作说明内容"]') ?? null;
+  // Found by role, not by its name: the panel's name follows the interface language,
+  // and this helper is used in both.
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const body = () => dialog()?.querySelector<HTMLElement>('[role="region"]') ?? null;
   return {
     onOpenChange,
     dialog,
@@ -121,7 +123,7 @@ test('is a manual: intent on the left, every way to express it on the right', ()
 
     // The catalog is the only copy of the list; the assertion above is the
     // screen, so this keeps them from drifting apart silently.
-    expect(guideIntents('ctrl').map((intent) => intent.name)).toEqual(['书写', '擦除', '平移', '缩放', '撤销', '重做']);
+    expect(guideIntents('ctrl').map((intent) => t(intent.name))).toEqual(['书写', '擦除', '平移', '缩放', '撤销', '重做']);
   } finally {
     panel.destroy();
   }
@@ -202,9 +204,19 @@ test('in English the guide quotes the setting name the English settings panel sh
         t('guide.settingMarker', settingLabel('holdToErase'), true),
         t('guide.settingMarker', settingLabel('fingerDrawing'), false),
       ]);
-      // The intent names stay as written: the rest of this panel belongs to a later
-      // stage, and these three lines are the whole of this one.
-      expect(panel.dialog()!.querySelector('h3')?.textContent).toBe('书写');
+      // The manual itself is interface copy too: intents and tokens follow the
+      // language, while the key caps stay as the keyboard prints them.
+      const dialog = panel.dialog()!;
+      expect(Array.from(dialog.querySelectorAll('[data-slot="guide-intent-name"]')).map((name) => name.textContent))
+        .toEqual(['Write', 'Erase', 'Pan', 'Zoom', 'Undo', 'Redo']);
+      expect(dialog.querySelector<HTMLElement>('[role="region"]')?.getAttribute('aria-label')).toBe('Input Guide content');
+      expect(dialog.querySelector('h2')?.textContent).toBe('Input Guide');
+      const caps = Array.from(dialog.querySelectorAll('kbd')).map((cap) => cap.textContent);
+      expect(caps).toContain('Ctrl');
+      expect(caps).toContain('Z');
+      expect(caps).toContain('One-finger drag');
+      expect(caps.join(' ')).not.toMatch(/[\u3400-\u9fff]/);
+      expect(dialog.textContent).not.toMatch(/[\u3400-\u9fff]/);
     } finally {
       panel.destroy();
     }
@@ -225,7 +237,7 @@ test('names the platform primary modifier the Canvas actually uses for pan', () 
       expect(text).not.toContain(other);
       const documented = guideIntents(primary as PrimaryPanModifier)
         .flatMap((intent) => intent.inputs)
-        .filter((input) => input.keys.includes(modifier));
+        .filter((input) => input.keys.map(tokenText).includes(modifier));
       expect(documented.length).toBeGreaterThan(0);
     } finally {
       panel.destroy();

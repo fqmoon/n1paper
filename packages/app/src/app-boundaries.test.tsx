@@ -9,7 +9,6 @@ import { N1Paper } from 'n1paper';
 import './style.css';
 import { APP_VERSION } from './app-version';
 import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-version';
-import { APP_MENU_LABEL } from './sidebar/app-menu';
 import { SIDEBAR_STATE_STORAGE_KEY } from './sidebar/sidebar';
 import { initLocale, t } from './i18n/i18n';
 import { detectPrimaryPanModifier } from './input/canvas-input';
@@ -748,7 +747,7 @@ test('an inline runtime error suppresses the announcement but not the menu entry
   await act(async () => { await Promise.resolve(); });
   expect(notes()).toBeNull();
 
-  await clickButton(document.querySelector(`[aria-label="${APP_MENU_LABEL}"]`));
+  await clickButton(document.querySelector('.sidebar-header-menu'));
   await vi.waitFor(() => expect(document.querySelector('[role="menu"][data-open]')).not.toBeNull());
   const entry = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
     .find((item) => item.textContent === '版本说明');
@@ -759,7 +758,7 @@ test('an inline runtime error suppresses the announcement but not the menu entry
 test('the header app menu opens release notes and gives focus back to its trigger', async () => {
   await renderReadyApp();
   await openPaperSidebar();
-  const trigger = () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+  const trigger = () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
   const menuItem = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
     .find((item) => item.textContent === label);
 
@@ -789,7 +788,7 @@ test('the header app menu opens release notes and gives focus back to its trigge
 test('the header app menu opens the input guide and gives focus back to its trigger', async () => {
   await renderReadyApp();
   await openPaperSidebar();
-  const trigger = () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+  const trigger = () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
   const guide = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="操作说明"]');
 
   await clickButton(trigger());
@@ -829,7 +828,7 @@ test('the footer settings button opens settings directly and gives focus back', 
 test('the header menu stays responsive while the release notes panel is opened and closed quickly', async () => {
   await renderReadyApp();
   await openPaperSidebar();
-  const trigger = () => document.querySelector<HTMLButtonElement>(`[aria-label="${APP_MENU_LABEL}"]`)!;
+  const trigger = () => document.querySelector<HTMLButtonElement>('.sidebar-header-menu')!;
   const notes = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="版本说明"]');
   const menuOpen = () => document.querySelector('[role="menu"][data-open]') !== null;
   const entry = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))

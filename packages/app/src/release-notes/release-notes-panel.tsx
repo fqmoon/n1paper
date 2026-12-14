@@ -6,12 +6,11 @@ import { useEffect } from 'react';
 
 import { DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogRoot, DialogTitle, type DialogFinalFocus } from '@/components/dialog/Dialog';
 import { ExternalLinkMark } from '@/components/external-link/ExternalLinkMark';
+import { t } from '@/i18n/i18n';
 
 import type { Release } from './changelog';
 import { markVersionSeen } from './previous-version';
 import styles from './release-notes-panel.module.css';
-
-const RELEASE_NOTES_TITLE = '版本说明';
 
 /** The whole history, which this panel deliberately does not try to hold. */
 export const CHANGELOG_URL = 'https://github.com/fqmoon/n1paper/blob/master/packages/app/CHANGELOG.md';
@@ -43,21 +42,21 @@ export function ReleaseNotesPanel({ finalFocus, open, release, previousVersion, 
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent finalFocus={finalFocus} centered className={styles.popup} aria-label={RELEASE_NOTES_TITLE}>
+      <DialogContent finalFocus={finalFocus} centered className={styles.popup} aria-label={t('appMenu.releaseNotes')}>
         <DialogHeader className={styles.header}>
           <div className={styles.titleGroup}>
-            <DialogTitle>{RELEASE_NOTES_TITLE}</DialogTitle>
+            <DialogTitle>{t('appMenu.releaseNotes')}</DialogTitle>
             {release && <span className={styles.release}>
               <span className={styles.version}>{release.version}</span>
               <span>·</span>
               <span>{release.date}</span>
             </span>}
           </div>
-          <DialogClose aria-label={`关闭${RELEASE_NOTES_TITLE}`}>
+          <DialogClose aria-label={t('releaseNotes.close')}>
             <X size={18} aria-hidden="true" />
           </DialogClose>
         </DialogHeader>
-        <DialogBody className={styles.body} role="region" aria-label={`${RELEASE_NOTES_TITLE}内容`} tabIndex={0}>
+        <DialogBody className={styles.body} role="region" aria-label={t('releaseNotes.body')} tabIndex={0}>
           {release
             ? release.groups.map((group) => <section key={group.name} className={styles.group}>
               <h3 className={styles.groupTitle}>{group.name}</h3>
@@ -65,12 +64,12 @@ export function ReleaseNotesPanel({ finalFocus, open, release, previousVersion, 
                 {group.items.map((item, index) => <li key={`${group.name}-${index}`} className={styles.item}>{item}</li>)}
               </ul>
             </section>)
-            : <p className={styles.empty}>这一版的更新记录没有读到。</p>}
+            : <p className={styles.empty}>{t('releaseNotes.empty')}</p>}
         </DialogBody>
         <DialogFooter className={styles.footer}>
-          {previousVersion !== null && <span className={styles.previous}>之前用的是 {previousVersion}</span>}
+          {previousVersion !== null && <span className={styles.previous}>{t('releaseNotes.previousVersion', previousVersion)}</span>}
           <a className={styles.link} href={CHANGELOG_URL} target="_blank" rel="noreferrer">
-            查看全部更新记录
+            {t('releaseNotes.allChanges')}
             <ExternalLinkMark />
           </a>
         </DialogFooter>

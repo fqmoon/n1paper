@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
+import { t } from '@/i18n/i18n';
+import type { TextMessageKey } from '@/i18n/messages';
 import type { PrimaryPanModifier } from '@/input/canvas-input';
 import type { SettingLabelKey } from '@/settings/setting-labels';
+
+/**
+ * One token of an input, as a key cap the reader presses. Interface copy such as
+ * 鼠标左键 comes from the dictionary; a cap like `Z`, `Shift` or `⌘` is printed on
+ * the keyboard in that same spelling in every language, so it is written here
+ * once and never translated.
+ */
+export type GuideToken = { message: TextMessageKey } | { text: string };
+
+/** How a token is drawn: its own copy, or the cap as printed. */
+export function tokenText(token: GuideToken): string {
+  return 'message' in token ? t(token.message) : token.text;
+}
 
 /**
  * One way of expressing an intent. The tokens are pressed in order; the panel
  * joins them with "+".
  */
 export interface GuideInput {
-  keys: readonly string[];
+  keys: readonly GuideToken[];
   /**
    * The setting this input depends on, and the position it has to be in.
    *
@@ -31,7 +46,7 @@ export interface GuideSetting {
 
 /** An intent and every way to express it, one per line. */
 export interface GuideIntent {
-  name: string;
+  name: TextMessageKey;
   inputs: readonly GuideInput[];
 }
 
@@ -51,55 +66,55 @@ export interface GuideIntent {
  * Canvas uses, so the guide cannot name a key the Canvas does not listen for.
  */
 export function guideIntents(primary: PrimaryPanModifier): readonly GuideIntent[] {
-  const modifier = primary === 'meta' ? '⌘' : 'Ctrl';
+  const modifier: GuideToken = { text: primary === 'meta' ? '⌘' : 'Ctrl' };
   return [
     {
-      name: '书写',
+      name: 'guide.intent.write',
       inputs: [
-        { keys: ['鼠标左键'] },
-        { keys: ['手写笔'] },
-        { keys: ['单指拖动'], setting: { name: 'fingerDrawing', on: true } },
+        { keys: [{ message: 'guide.input.leftMouse' }] },
+        { keys: [{ message: 'guide.input.stylus' }] },
+        { keys: [{ message: 'guide.input.oneFingerDrag' }], setting: { name: 'fingerDrawing', on: true } },
       ],
     },
     {
-      name: '擦除',
+      name: 'guide.intent.erase',
       inputs: [
-        { keys: ['鼠标右键'] },
-        { keys: ['按住不动'], setting: { name: 'holdToErase', on: true } },
+        { keys: [{ message: 'guide.input.rightMouse' }] },
+        { keys: [{ message: 'guide.input.holdStill' }], setting: { name: 'holdToErase', on: true } },
       ],
     },
     {
-      name: '平移',
+      name: 'guide.intent.pan',
       inputs: [
-        { keys: ['空格', '拖动'] },
-        { keys: [modifier, '拖动'] },
-        { keys: ['鼠标中键', '拖动'] },
+        { keys: [{ message: 'guide.input.space' }, { message: 'guide.input.drag' }] },
+        { keys: [modifier, { message: 'guide.input.drag' }] },
+        { keys: [{ message: 'guide.input.middleMouse' }, { message: 'guide.input.drag' }] },
         // Touch has two pans. The finger one only pans while finger drawing is
         // off, so it carries that position; two fingers leave the tool alone and
         // move the view whichever way the switch sits, so it carries nothing.
-        { keys: ['单指拖动'], setting: { name: 'fingerDrawing', on: false } },
-        { keys: ['双指拖动'] },
+        { keys: [{ message: 'guide.input.oneFingerDrag' }], setting: { name: 'fingerDrawing', on: false } },
+        { keys: [{ message: 'guide.input.twoFingerDrag' }] },
       ],
     },
     {
-      name: '缩放',
+      name: 'guide.intent.zoom',
       inputs: [
-        { keys: ['鼠标滚轮'] },
-        { keys: ['双指拖动'] },
+        { keys: [{ message: 'guide.input.wheel' }] },
+        { keys: [{ message: 'guide.input.twoFingerDrag' }] },
       ],
     },
     {
-      name: '撤销',
+      name: 'guide.intent.undo',
       inputs: [
-        { keys: [modifier, 'Z'] },
-        { keys: ['鼠标后退键'] },
+        { keys: [modifier, { text: 'Z' }] },
+        { keys: [{ message: 'guide.input.mouseBack' }] },
       ],
     },
     {
-      name: '重做',
+      name: 'guide.intent.redo',
       inputs: [
-        { keys: [modifier, 'Shift', 'Z'] },
-        { keys: ['鼠标前进键'] },
+        { keys: [modifier, { text: 'Shift' }, { text: 'Z' }] },
+        { keys: [{ message: 'guide.input.mouseForward' }] },
       ],
     },
   ];

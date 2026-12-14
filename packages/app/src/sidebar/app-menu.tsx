@@ -13,6 +13,7 @@ import {
 } from '@/components/menu/DropdownMenu';
 
 import { ExternalLinkMark } from '@/components/external-link/ExternalLinkMark';
+import { t } from '@/i18n/i18n';
 
 import { GitHubMark, GITHUB_REPOSITORY_URL } from './github-mark';
 
@@ -24,8 +25,11 @@ import { GitHubMark, GITHUB_REPOSITORY_URL } from './github-mark';
  * that boundary out of the name is deliberate: a name that describes the contents
  * invites any content to claim it. Read the component comment before adding an
  * entry.
+ *
+ * Reading it happens in the render body rather than in a top-level constant: a
+ * constant is evaluated once, before the language of this page load is known.
+ * Tests and callers find the trigger by its class, never by this name.
  */
-export const APP_MENU_LABEL = '-1paper 应用菜单';
 
 export interface AppMenuProps {
   open: boolean;
@@ -86,20 +90,20 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
   >
     <DropdownMenuTrigger
       ref={trigger}
-      aria-label={APP_MENU_LABEL}
+      aria-label={t('appMenu.label')}
       render={<Button type="button" variant="ghost" className="sidebar-header-menu" />}
     >
       <span className="sidebar-header-wordmark">-1paper</span>
       <Info aria-hidden="true" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="bottom" align="start" aria-label="应用菜单">
+    <DropdownMenuContent side="bottom" align="start" aria-label={t('appMenu.content')}>
       <DropdownMenuItem onClick={() => choose(onOpenReleaseNotes)}>
         <Sparkles aria-hidden="true" />
-        版本说明
+        {t('appMenu.releaseNotes')}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => choose(onOpenInputGuide)}>
         <Keyboard aria-hidden="true" />
-        操作说明
+        {t('appMenu.inputGuide')}
       </DropdownMenuItem>
       <DropdownMenuItem
         render={<a
@@ -110,11 +114,11 @@ export function AppMenu({ open, onOpenChange, onOpenReleaseNotes, onOpenInputGui
              and saying it is an address tells the reader that before the press,
              not after. A reader who cannot see the mark gets the site in full
              from the name, which is why it is not just 项目地址. */
-          aria-label="在 GitHub 打开 -1paper 项目"
+          aria-label={t('appMenu.repositoryLabel')}
         />}
       >
         <GitHubMark />
-        项目地址
+        {t('appMenu.repositoryEntry')}
         <ExternalLinkMark />
       </DropdownMenuItem>
     </DropdownMenuContent>
