@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 2（5b Paper 列表与工作区菜单）pending
-- Next: 5b 的 `paper-list-panel/*` 与副本名
+- Current: Phase 3（5c 信息入口）pending
+- Next: 5c 的应用菜单、操作说明与更新说明；开工先处理 `APP_MENU_LABEL` 的模块顶层常量
 
 ## Relevant Intent / Gate / Constraints
 
@@ -88,9 +88,9 @@ ADR 已定「自动生成的名称一律只含数字与分隔符、文稿名与�
 
 - 文稿默认名已符合：`paper-workspace.ts:70` 用 `formatLocalName` 产出 `20260101_1234`。
 - 模板默认名仍是 `未命名 2026-01-01 12:34`（`current-paper-editor.tsx:74`）：改成同一紧凑格式，去掉「未命名」。
-- 副本名仍是 `${source.name} 副本`（`use-paper-workspace.ts:214`）：改成 `${source.name}_${紧凑时间戳}`。
+- 副本名仍是 `${source.name} 副本`（`use-paper-workspace.ts:214`）：改成 `${source.name} copy`（固定英文短词，不翻译、不带时间；用户 2026-12-13 定）。
 
-共用一处生成：把 `formatLocalName` 从 `paper-workspace.ts` 提出来，模板默认名与副本名都调它，不再各写一份 pad 逻辑。使用者可观察，进 CHANGELOG 一条。落点在 5b（副本名）与 5d（模板默认名），格式口径在这里定死。
+共用一处生成：把 `formatLocalName` 从 `paper-workspace.ts` 提出来，文稿默认名与模板默认名都调它，不再各写一份 pad 逻辑（副本名不用它，用固定后缀）。使用者可观察，进 CHANGELOG 一条。落点在 5b（副本名）与 5d（模板默认名），格式口径在这里定死。
 
 ### M1 格式化入口：不补
 
@@ -165,7 +165,7 @@ Notes：
 
 ### Phase 2：5b Paper 列表与工作区菜单
 
-Status: pending
+Status: done（2026-12-14 人工验收通过）
 
 Purpose：Paper 列表、条目菜单与工作区菜单整体按语言显示；顺带落地生成名口径。
 
@@ -179,9 +179,30 @@ Gate：
 - 段内非测试代码无界面中文字面量；清空按钮的禁用条件与提示语同源（同一个键），不允许一处取词一处字面量。
 - 中文界面下清空确认的三个元素（标题、正文、输入框名）与迁移前逐字相同。
 
-Notes：
+Notes:
 - `use-paper-workspace.test.tsx:1247` 的副本名断言随 D4 更新，是本段唯一登记的既有用例改动。
 - `paper-list-panel.test.tsx` 用 28 行中文选择节点，中文值照抄原文即零改动。
+
+Result:
+- 五个源文件全部取词，段内非测试代码已无中文：`paper-list-panel.tsx`、`paper-list-item.tsx`、`paper-list-item-menu.tsx`、`workspace-menu.tsx`、`use-paper-workspace.ts`。新增键族 `paper.*`（9 条）与 `workspace.*`（10 条）。
+- D1 在段内触发一次收敛，比 Cross-cutting 多出三条公共键：`common.rename`、`common.delete`、`common.irreversible`。判据是同句且语义不随面变——模板库的「重命名 / 删除 / 此操作无法撤销。」与 Paper 列表一字不差，模板库三处调用点改指过去（值不变，用例零改），删掉 `template.action.rename`、`template.action.delete`、`template.delete.description`。不收敛的反例同段可见：`paper.item.menuAria` 与 `template.card.menuAria` 都是「X 的菜单」，属片段，各自保留。
+- 清空确认的提示句做成接 token 的函数键，token 另有一条键；正文引用、输入框规则与禁用条件同源，英文界面要打英文词（不再是字面量比较）。trim 与不可粘贴的既有行为未动。
+- 副本命名落地 D4：`formatLocalName` 从 `paper-workspace.ts` 提到 `paper-workspace/local-name.ts`，文稿默认名（与 5d 的模板默认名）共用；副本名从 `源名 副本` 改为 `源名 copy`。后缀是代码里的固定英文短词，不进字典——它不参与本地化，因此也不触发「用哪种语言」的问题。ADR 0025 的生成名一段已同步改成这个口径（原文要求「只含数字与分隔符」）。
+
+Evidence:
+- `npm run typecheck --workspace=n1paper-app` 干净。
+- 段内单项目用例：`paper-list-panel` 18、`use-paper-workspace` 34，同轮 52 passed（含新增两条英文用例）。模板库、`messages`、`paper-workspace` 一并跑过：134 passed，5 红全在 `template-library.test.tsx` 的真实渲染用例（canvas 宽 168/252/336 拿到 0/1、像素读回全 0）。
+- 全量 `app-browser`：95 文件 1595 条，46 failed / 1549 passed，红的 10 个文件与既有 GPU 基线逐条对应；新跑出的唯一非 GPU 红已修（见 Notes）。
+
+Remaining:
+- 无。
+
+验收：
+- 2026-12-14 本机站点重建后用户走查通过。副本名按用户口述定为「原名 + copy」而非紧凑时间戳，ADR 0025 的生成名一段已同步改（原文要求「只含数字与分隔符」），改动面见 D4 与本段 Result。
+
+Notes（执行期新增）：
+- **5a 的英文用例在 5b 后失效过一次**：`app-boundaries` 的 `renderReadyApp` 用 `[aria-label$="的菜单"]` 数 24 条列表条目当「就绪」信号，走进英文渲染时该后缀已被迁走，等待直接超时。已改为按 `[data-paper-id]` 计数（列表条目本就带稳定标识），与 5a 定下的「选择不依赖可访问名」同一条规则。这是 Cross-cutting 里「只有两处测试必改」之外的第二处，属于消费者归属，不是新口径。
+- 模板库的 5 条红不是本段引入：它们跑真实渲染与读回，与本机 GPU 基线同因；本段只动了模板库的三个标签键。
 
 ### Phase 3：5c 信息入口
 
@@ -267,7 +288,7 @@ Notes：
 ## Cross-cutting Changes
 
 - **字典**：新建 `common.errorUnknown` 与 `notice.dismiss`；两处列表函数键；5c 三条标题同源键（版本说明、操作说明各一条被菜单与面板共用）。删除 `template.error.unknown` 一处。
-- **测试**：受影响且必须改的只有两处——5b 的副本名断言（D4）、5c 的 `APP_MENU_LABEL` 相关选择器（13 处）。其余各段靠「中文值照抄原文」保持既有用例零改动，每段另加一条英文用例。
+- **测试**：受影响且必须改的有三处——5b 的副本名断言（D4）、5b 修正的 `app-boundaries` 就绪信号（原来按可访问名数条目）、5c 的 `APP_MENU_LABEL` 相关选择器（13 处）。其余各段靠「中文值照抄原文」保持既有用例零改动，每段另加英文用例。
 - **文档**：handoff 状态随各段推进；ADR 0025 与 `docs/dev/guide.md` 索引在 Phase 6 一次改完；CHANGELOG 两条。
 - **公共组件**：不改。4a 的契约（文案由业务传入）在本阶段继续作为前提。
 - **构建**：`verify-dist` 不改（4d 已按语言断言）。
