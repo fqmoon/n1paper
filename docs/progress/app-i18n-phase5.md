@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 3（5c 信息入口）pending
-- Next: 5c 的应用菜单、操作说明与更新说明；开工先处理 `APP_MENU_LABEL` 的模块顶层常量
+- Current: Phase 4（5d 通知区）pending
+- Next: 5d 的通知区、参数恢复提示与运行时错误文案；开工先看 `current-paper-editor` 的通知切片与五处关闭标签
 
 ## Relevant Intent / Gate / Constraints
 
@@ -206,7 +206,7 @@ Notes（执行期新增）：
 
 ### Phase 3：5c 信息入口
 
-Status: pending
+Status: done（2026-12-14 人工验收通过）
 
 Purpose：应用菜单、操作说明与更新说明三者同步按语言显示，避免「英文菜单点开中文面板」。
 
@@ -224,6 +224,27 @@ Gate：
 Notes：
 - 模块顶层不能取词是 4d 已经踩过的坑，本段是第二次；`APP_MENU_LABEL` 的形态由它决定。
 - `input-guide-catalog.ts` 是三段里唯一带数据结构的文件：`name` 与 `keys` 都是文案，`setting.name` 是指向设置项名称的键引用，不是文案。
+
+Result:
+- 三个面全部取词：应用菜单（含项目地址外链）、操作说明两列词表、版本说明外壳。新增键族 `appMenu.*`（6）、`inputGuide.*`（2）、`guide.intent.*`（6）、`guide.input.*`（12）、`releaseNotes.*`（5）。
+- 菜单项与面板标题共享一条键（`appMenu.releaseNotes` / `appMenu.inputGuide`），关闭名与正文区名各写成句（`inputGuide.close` / `inputGuide.body`、`releaseNotes.close` / `releaseNotes.body`），没有 `关闭{标题}` 模板。
+- `APP_MENU_LABEL` 与另两份标题常量一同删除，取词改在渲染期；两处测试文件的选择器改成稳定类名 `.sidebar-header-menu`（与 5a 的英文用例同一种，不是可访问名）。
+- **操作说明的词表从字符串数组改成带类型的 token 数组**：`{ message }` 走字典，`{ text }` 是键帽（`Z` / `Shift` / `⌘` / `Ctrl`），由目录声明哪一种是哪一种，面板不猜。意图名也从字面量改成键。这是本段唯一的结构改动。
+
+Evidence:
+- `npm run typecheck --workspace=n1paper-app` 干净；段内四个源文件的非注释中文为零。
+- `sidebar` 31、`app-boundaries` 23、`input-guide-panel` 7、`release-notes` 共 101 条：首轮 1 红是自己新写用例的断言写错（对数组用了字符串的匹配），改完 101 passed。
+- 全量 `app-browser`：95 文件 1597 条，46 failed / 1551 passed，红的 10 个文件与基线逐条一致（新增 2 条是本段的英文用例）。
+- App 已重建并上线，本机站点 200，首页与 `dist/index.html` 一致。
+
+Remaining:
+- 无。
+
+验收：
+- 2026-12-14 站点重建后用户走查通过（顶栏应用菜单三项、操作说明两列词表、版本说明外壳）。
+
+Notes（执行期新增）：
+- 既有中文断言的改动集中在两处，都在预期内：`input-guide-panel.test.tsx` 因目录变成 token 而要改（断言从 `intent.name` 改为 `t(intent.name)`，词形检查改为 `tokenText`），以及该文件的英文用例原本按中文标题选弹窗（原本面板标题不随语言走），现已改为按 role 选。版本说明与侧栏的既有中文用例零改动。
 
 ### Phase 4：5d 通知区
 
