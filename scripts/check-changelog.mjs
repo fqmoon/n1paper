@@ -19,7 +19,18 @@ const packages = [
     // The App panel prints these lines as plain text, so inline Markdown would
     // reach the reader as raw punctuation. The SDK file is read on npm and
     // GitHub, which both render it, so it keeps its Markdown.
-    { name: 'n1paper-app', dir: 'packages/app', groups: ['新增', '改进', '修复', '破坏性变化'], inlineTextOnly: true },
+    {
+        name: 'n1paper-app',
+        dir: 'packages/app',
+        groups: ['新增', '改进', '修复', '破坏性变化'],
+        inlineTextOnly: true,
+        // The English copy is a mirror of CHANGELOG.md, not a second source: the
+        // pair aligns version by version, group by group under this map.
+        translation: {
+            file: 'CHANGELOG.en.md',
+            groups: { '新增': 'Added', '改进': 'Improved', '修复': 'Fixed', '破坏性变化': 'Breaking' },
+        },
+    },
     { name: 'n1paper', dir: 'packages/sdk', groups: ['Added', 'Changed', 'Fixed', 'Breaking'] },
 ];
 
@@ -188,6 +199,74 @@ function checkGroups(versions, allowed, problems) {
     });
 }
 
+/**
+ * The translation mirrors the primary document: the same versions with the same
+ * dates, and in each version the same groups (under the fixed name map) holding
+ * the same number of items. Shape checks run on both files; this is the half
+ * that only exists because there are two.
+ */
+function checkAlignment(primaryVersions, translatedVersions, groupNames, problems) {
+    const translatedByVersion = new Map(translatedVersions.map((current) => [current.version, current]));
+    const primaryByVersion = new Map(primaryVersions.map((current) => [current.version, current]));
+
+    for (const primary of primaryVersions) {
+        const translated = translatedByVersion.get(primary.version);
+        if (!translated) {
+            problems.add(0, `missing ${primary.version}; ${primaryFile} has a section for it`);
+            continue;
+        }
+        if (translated.date !== primary.date) {
+            problems.add(translated.line, `date ${translated.date} does not match ${primaryFile} (${primary.date})`);
+        }
+        const pairCount = Math.max(primary.groups.length, translated.groups.length);
+        for (let index = 0; index < pairCount; index += 1) {
+            const source = primary.groups[index];
+            const target = translated.groups[index];
+            if (!target) {
+                const expected = source ? groupNames[source.name] : undefined;
+                if (expected) problems.add(translated.line, `missing group "${expected}" (${primaryFile} has "${source.name}")`);
+                continue;
+            }
+            if (!source) {
+                problems.add(target.line, `group "${target.name}" has no counterpart in ${primaryFile}`);
+                continue;
+            }
+            const expected = groupNames[source.name];
+            if (!expected) continue; // the primary's unknown group is already reported there
+            if (target.name !== expected) {
+                problems.add(target.line, `group "${target.name}" should be "${expected}" (for ${primaryFile}'s "${source.name}")`);
+                continue;
+            }
+            if (target.items !== source.items) {
+                problems.add(target.line, `group "${target.name}" has ${target.items} item(s) but ${primaryFile}'s "${source.name}" has ${source.items}`);
+            }
+        }
+    }
+
+    for (const translated of translatedVersions) {
+        if (!primaryByVersion.has(translated.version)) {
+            problems.add(translated.line, `version ${translated.version} is not in ${primaryFile}`);
+        }
+    }
+}
+
+async function checkTranslation(entry, primaryVersions) {
+    const problems = new Problems(`${entry.dir}/${entry.translation.file}`);
+    let text;
+    try {
+        text = await readFile(path.join(root, entry.dir, entry.translation.file), 'utf8');
+    } catch {
+        problems.add(0, `missing ${entry.translation.file}; ${primaryFile} has a translation, and the two must stay aligned`);
+        return problems;
+    }
+
+    const versions = parseDocument(text, problems, entry.inlineTextOnly === true);
+    checkShape(versions, problems);
+    checkGroups(versions, Object.values(entry.translation.groups), problems);
+    checkAlignment(primaryVersions, versions, entry.translation.groups, problems);
+    return problems;
+}
+
 async function readManifestVersion(dir, problems) {
     let manifest;
     try {
@@ -216,7 +295,7 @@ async function checkPackage(entry) {
         text = await readFile(path.join(root, entry.dir, primaryFile), 'utf8');
     } catch {
         problems.add(0, `missing ${primaryFile}; every package keeps this file, even with a single version section`);
-        return { problems, version };
+        return { problems: [problems], version };
     }
 
     const versions = parseDocument(text, problems, entry.inlineTextOnly === true);
@@ -234,14 +313,17 @@ async function checkPackage(entry) {
         }
     }
 
-    return { problems, version };
+    const all = [problems];
+    if (entry.translation) all.push(await checkTranslation(entry, versions));
+
+    return { problems: all, version };
 }
 
 const collected = [];
 const summary = [];
 for (const entry of packages) {
     const { problems, version } = await checkPackage(entry);
-    collected.push(problems);
+    collected.push(...problems);
     summary.push(`${entry.name}@${version ?? '?'}`);
 }
 

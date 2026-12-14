@@ -3,10 +3,11 @@
 
 import { expect, test } from 'vitest';
 
+import CHANGELOG_EN_SOURCE from '../../CHANGELOG.en.md?raw';
 import CHANGELOG_SOURCE from '../../CHANGELOG.md?raw';
 import { APP_VERSION } from '../app-version';
-import { latestRelease } from './app-changelog';
-import { parseLatestRelease } from './changelog';
+import { latestReleaseFor, resolveRelease } from './app-changelog';
+import { parseLatestRelease, type Release } from './changelog';
 
 const DOCUMENT = `[//]: # (SPDX-License-Identifier: MIT)
 
@@ -63,19 +64,30 @@ test('keeps items that appear before any group out of the result', () => {
   expect(parsed?.groups).toEqual([{ name: '新增', items: ['有分组的条目。'] }]);
 });
 
-test('the shipped changelog parses as the running build version', () => {
-  const shipped = latestRelease;
-  expect(shipped).not.toBeNull();
-  expect(shipped!.version).toBe(APP_VERSION);
-  expect(shipped!.groups.length).toBeGreaterThan(0);
-  for (const group of shipped!.groups) expect(group.items.length).toBeGreaterThan(0);
+test('the shipped changelogs parse as the running build version, in both languages', () => {
+  const sources = { 'zh-CN': CHANGELOG_SOURCE, en: CHANGELOG_EN_SOURCE } as const;
+  for (const locale of ['zh-CN', 'en'] as const) {
+    const shipped = latestReleaseFor(locale);
+    expect(shipped).not.toBeNull();
+    expect(shipped!.version).toBe(APP_VERSION);
+    expect(shipped!.groups.length).toBeGreaterThan(0);
+    for (const group of shipped!.groups) expect(group.items.length).toBeGreaterThan(0);
 
-  // Every "- " line of the newest section must survive the split. A silently
-  // dropped entry would still leave the version and the other entries intact,
-  // so this is the assertion that actually notices a parser drift.
-  const newestSection = CHANGELOG_SOURCE.split(/^## /m)[1] ?? '';
-  const writtenItems = newestSection.split('\n').filter((line) => line.trim().startsWith('- ')).length;
-  const parsedItems = shipped!.groups.reduce((total, group) => total + group.items.length, 0);
-  expect(writtenItems).toBeGreaterThan(0);
-  expect(parsedItems).toBe(writtenItems);
+    // Every "- " line of the newest section must survive the split. A silently
+    // dropped entry would still leave the version and the other entries intact,
+    // so this is the assertion that actually notices a parser drift.
+    const newestSection = sources[locale].split(/^## /m)[1] ?? '';
+    const writtenItems = newestSection.split('\n').filter((line) => line.trim().startsWith('- ')).length;
+    const parsedItems = shipped!.groups.reduce((total, group) => total + group.items.length, 0);
+    expect(writtenItems).toBeGreaterThan(0);
+    expect(parsedItems).toBe(writtenItems);
+  }
+});
+
+test('a language whose copy cannot be read falls back to English, and nothing readable shows nothing', () => {
+  const english: Release = { version: '1.0.0', date: '2026-01-01', groups: [{ name: 'Added', items: ['One line.'] }] };
+  const chinese: Release = { ...english, version: '0.9.0', groups: [{ name: '新增', items: ['一条。'] }] };
+  expect(resolveRelease('zh-CN', { en: english })).toBe(english);
+  expect(resolveRelease('en', { 'zh-CN': chinese })).toBeNull();
+  expect(resolveRelease('en', { en: null })).toBeNull();
 });

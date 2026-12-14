@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-// `packages/app/CHANGELOG.md` is the single source of the change text, and
-// `scripts/check-changelog.mjs` is the contract that keeps its shape stable:
+// `packages/app/CHANGELOG.md` is the single source of the change text and
+// `packages/app/CHANGELOG.en.md` its aligned English mirror; both have the same
+// shape, and `scripts/check-changelog.mjs` is the contract that keeps it stable:
 // version headings, four known group names, one line per item, no relative
 // links. That is why this is a line splitter, not a Markdown renderer — the
 // document only has to be read back the way the gate forced it to be written.

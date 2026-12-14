@@ -172,8 +172,8 @@ export const messages = {
   'guide.input.drag': '拖动',
 
   /**
-   * The release notes panel's shell. Its body is the changelog itself — one copy of
-   * that text, in the language it is written in, never translated per interface.
+   * The release notes panel's shell. Its body is the changelog in the reader's
+   * language, falling back to English when that copy cannot be read.
    */
   'releaseNotes.close': '关闭版本说明',
   'releaseNotes.body': '版本说明内容',

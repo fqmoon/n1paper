@@ -3,7 +3,9 @@
 
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
-import { latestRelease } from './app-changelog';
+import { currentLocale } from '@/i18n/i18n';
+
+import { latestReleaseFor } from './app-changelog';
 import { readVersionNotesState } from './previous-version';
 import { ReleaseNotesPanel } from './release-notes-panel';
 
@@ -67,7 +69,7 @@ export const ReleaseNotesHost = memo(forwardRef<ReleaseNotesController, ReleaseN
     return <ReleaseNotesPanel
       finalFocus={finalFocus}
       open={open}
-      release={latestRelease}
+      release={latestReleaseFor(currentLocale())}
       previousVersion={launch.previousVersion}
       onOpenChange={setOpen}
     />;

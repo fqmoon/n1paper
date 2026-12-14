@@ -142,7 +142,7 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 
 ## 更新说明
 
-使用者可观察的改动要记一条：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，跟各自 README 的语言方向一致。格式很窄——`## 版本 (日期)`、四个固定分组、单行条目；只写使用者能看见的变化，重构与文档不入。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本，落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在 CI 里跑，失败时指出文件与行号。
+使用者可观察的改动要记一条：`packages/app/CHANGELOG.md` 用中文，`packages/sdk/CHANGELOG.md` 用英文，跟各自 README 的语言方向一致。格式很窄——`## 版本 (日期)`、四个固定分组、单行条目；只写使用者能看见的变化，重构与文档不入。App 还有一份英文镜像 `packages/app/CHANGELOG.en.md`，发版时两边都要写；它的分组标题与中文固定配对（`新增↔Added`、`改进↔Improved`、`修复↔Fixed`、`破坏性变化↔Breaking`），版本集合、日期与每组条目数必须与中文一致。规则只有一条：文件里最新的版本必须精确等于那个包 manifest 的版本，落后报“改了没写”，超前报“没发先写”。`npm run verify:changelog` 在 CI 里跑，失败时指出文件与行号。
 
 ---
 

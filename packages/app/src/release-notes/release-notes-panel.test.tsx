@@ -17,6 +17,15 @@ import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './previous-version';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const ENGLISH_RELEASE: Release = {
+  version: '0.51.0',
+  date: '2026-12-10',
+  groups: [
+    { name: 'Added', items: ['Release notes are here.'] },
+    { name: 'Fixed', items: ['Fixed it.'] },
+  ],
+};
+
 const RELEASE: Release = {
   version: '0.51.0',
   date: '2026-12-10',
@@ -248,11 +257,11 @@ test('长期内容只在正文里滚动，标题行与底栏不动', async () =>
   }
 });
 
-test('英文界面下只迁外壳，更新记录正文仍是同一份原文', () => {
+test('英文界面下外壳与更新记录正文都随读者语言显示', () => {
   try {
     // The language is a startup parameter: setting it here is the path a reload takes.
     initLocale(null, ['en-US']);
-    const panel = mount({ previousVersion: '0.50.1' });
+    const panel = mount({ release: ENGLISH_RELEASE, previousVersion: '0.50.1' });
     try {
       const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog.getAttribute('aria-label')).toBe('Release Notes');
@@ -261,9 +270,9 @@ test('英文界面下只迁外壳，更新记录正文仍是同一份原文', ()
       expect(dialog.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Release Notes content');
       expect(dialog.textContent).toContain('Previously 0.50.1');
       expect(dialog.querySelector<HTMLAnchorElement>('a')?.textContent).toBe('See all release notes');
-      // The body is the changelog itself, written once and never translated per
-      // interface language; only the shell around it follows the reader.
-      expect(Array.from(dialog.querySelectorAll('h3')).map((heading) => heading.textContent)).toEqual(['新增', '修复']);
+      // The body is the English copy of the changelog, headings and items alike.
+      expect(Array.from(dialog.querySelectorAll('h3')).map((heading) => heading.textContent)).toEqual(['Added', 'Fixed']);
+      expect(dialog.querySelector('[role="region"]')?.textContent).toContain('Release notes are here.');
     } finally {
       panel.destroy();
     }
