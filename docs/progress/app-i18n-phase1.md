@@ -13,7 +13,7 @@
 
 本阶段唯一的界面面是设置面板新增的「语言」分组。其余文案一律不动。
 
-决定与排除项见 [ADR：App 界面多语言](../adr/0025-app-localization.md)，阶段划分见 [handoff：App 界面多语言](../handoff/app-i18n.md)。本文只把阶段 1 具体到改动面。
+决定与排除项见 [ADR：App 界面多语言](../adr/0025-app-localization.md)，阶段划分见同目录下的各阶段实施方案。本文只把阶段 1 具体到改动面。
 
 ## Progress
 

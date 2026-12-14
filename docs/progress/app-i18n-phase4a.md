@@ -13,7 +13,7 @@
 
 做完之后公共层不再有任何界面文案，后续三步（4b 侧栏、4c 模板库、4d Shader 编辑器、阶段 5）只负责把业务侧传入的中文原样串换成字典取词。
 
-决定与阶段划分见 [ADR：App 界面多语言](../adr/0025-app-localization.md) 与 [handoff：App 界面多语言](../handoff/app-i18n.md)。
+决定与阶段划分见 [ADR：App 界面多语言](../adr/0025-app-localization.md) 与同目录下的各阶段实施方案。
 
 ## Progress
 

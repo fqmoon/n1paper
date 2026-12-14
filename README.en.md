@@ -11,7 +11,7 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 
 [**Open the app**](https://fqmoon.github.io/n1paper/) · Needs WebGPU (Chrome / Edge 113+, Safari 26+, Firefox 141+ on Windows only). If the canvas stays blank, see [Known limitations](#known-limitations).
 
-**The app UI is Chinese only for now**, and so are the guides linked below. Translating them is still on the list. The Shader API document is the exception: English is its original version, with a Chinese translation next to it.
+**The app UI is available in Chinese and English** — switch it in Settings, under the interface section. The guides linked below are Chinese only for now; translating them is still on the list. The Shader API document is the exception: English is its original version, with a Chinese translation next to it.
 
 <img src="docs/assets/stroke-writing.webp" alt="The word -1paper written by hand: the ghost pen's shadow follows the tip and leaves fly out of it" width="900">
 

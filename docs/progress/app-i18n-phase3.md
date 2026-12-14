@@ -11,7 +11,7 @@
 2. 帮助说明的长句进字典，含句子里嵌入的默认值常量与「自动档当前百分比」这类数值；
 3. 唯一写死的数字格式随 locale。
 
-决定与阶段划分见 [ADR：App 界面多语言](../adr/0025-app-localization.md) 与 [handoff：App 界面多语言](../handoff/app-i18n.md)。复数不属本阶段（按 handoff 已改，跟阶段 4 的编辑器一起做）。
+决定与阶段划分见 [ADR：App 界面多语言](../adr/0025-app-localization.md) 与同目录下的各阶段实施方案。复数不属本阶段（按阶段划分已改，跟阶段 4 的编辑器一起做）。
 
 ## Progress
 

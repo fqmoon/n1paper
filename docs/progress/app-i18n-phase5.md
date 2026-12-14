@@ -7,12 +7,12 @@
 
 把剩下的界面面全部按读者语言显示：常驻外框、Paper 列表与工作区菜单、信息入口（应用菜单 + 操作说明 + 更新说明）、通知区、状态线与故障面。每段仍是一个完整的面：中文逐字不变，英文可走查。
 
-阶段划分的上游记录在 [handoff：App 界面多语言](../handoff/app-i18n.md)；本文是它的实施方案，含准备段（口径与机制）的结论。
+阶段划分见同目录下的各阶段实施方案，决定见 [ADR：App 界面多语言](../adr/0025-app-localization.md)；本文是阶段 5 的实施方案，含准备段（口径与机制）的结论。
 
 ## Progress
 
-- Current: Phase 5（5e 状态线与故障面）awaiting-human
-- Next: 人工走查英文界面下的状态行、联动提示、设备丢失页与渲染失败页；通过后只剩 Phase 6（收尾）
+- Current: Phase 6（收尾）文档与版本条目已完成，英文全量走查 awaiting-human
+- Next: 跨段走查英文界面（菜单 → 面板 → 通知 → 故障），确认无残留中文后收尾结束
 
 ## Relevant Intent / Gate / Constraints
 
@@ -293,7 +293,7 @@ Notes（执行期新增）：
 
 ### Phase 5：5e 状态线与故障面
 
-Status: awaiting-human
+Status: done（2026-12-14 人工验收通过）
 
 Purpose：状态行与两个整页故障面按语言显示；这是最后一块渲染期文案。
 
@@ -329,7 +329,7 @@ Remaining:
 
 ### Phase 6：收尾
 
-Status: pending
+Status: awaiting-human（文档与版本条目已完成；英文全量走查待人工）
 
 Purpose：把长期结论归位，删掉脚手架。
 
@@ -342,6 +342,21 @@ Changes：
 Gate：
 - 英文界面走查覆盖全部五段的面，未发现残留中文（模板元数据、诊断原文与已登记例外除外）。
 - ADR 0025 与最终实现一致；handoff 已删除，索引无死链。
+
+Result:
+- ADR 0025：状态改「已实现于 App 0.52.0」；「公共层三处自有文案」校准为四处并补上提半径（12 个业务调用点）；新增「同一句话只写一条键」一节（判据是整句 / 片段，不是字面相同）；「三个面各有各的取词」补上取词时机（React 渲染期、非 React 事件期、错误边界只读已解析的语言）；列表连接符与数词词形写进消息体内，并明说不建通用格式化入口；「相关记录」改成各阶段实施方案，handoff 原文留 git 取回锚点。
+- CHANGELOG：`packages/app/CHANGELOG.md` 加 `## 0.52.0 (2026-12-14)`，两条（界面支持英文；生成名统一，含模板默认名与副本名）。版本随之 bump 到 0.52.0（`packages/app/package.json` 与 `package-lock.json` 各一处），`npm run verify:changelog` 输出 `changelog ok: n1paper-app@0.52.0, n1paper@0.50.1`。
+- handoff 已删（`docs/handoff/app-i18n.md`）。八处 Markdown 链接改指 ADR 0025 与同目录实施方案：`app-i18n-phase1/2/3/4a/5.md` 五处、ADR 两处（状态段与相关记录）；现在 `rg '\.\./handoff/app-i18n\.md'` 零命中。正文里以路径形式提到 handoff 的几处保留原样，它们是当时的执行记录，不是链接。
+- `docs/dev/guide.md` 的 ADR 索引不必再动：0025 那一行在 `96376fc` 建 ADR 时已补，计划里「索引缺一行」是过期待办。
+- `docs/hardening/release-and-changelog-followups.md` 的「现为 0.51.0」改为 0.52.0，与本版号对齐。
+
+Evidence:
+- 非测试源码的中文清点：`packages/app/src` 里带中文的文件只剩系统模板名（内容）、内部断言式 `Error`（4b/4c 已登记）、诊断导出三个文件（D3 另开）、以及语言选项标签（`中文` / `English` 各自写自己的语言，属刻意不译）。
+- `npm run verify:changelog` 通过（见上）。
+- 死链扫描：`rg '\.\./handoff/app-i18n\.md' -g '*.md'` 零命中。
+
+Remaining:
+- 英文全量走查：按段各已约过，这里只补跨段一次通看（菜单 → 面板 → 通知 → 故障）。本机没有可靠 WebGPU，完整 App 多数尝试落在启动失败页，所以这一项只能人工在能起渲染的设备上做。这条 Gate 因此**没有真正核对过**，与另外两件遗留项一起记在 [`docs/handoff/app-i18n-followups.md`](../handoff/app-i18n-followups.md)。
 
 Notes：
 - 删 handoff 是这套脚手架的预定终点：计划留着会和新实现打架。
