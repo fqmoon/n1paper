@@ -3,7 +3,7 @@
 
 import { ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, EyeOff, LibraryBig, Link, LoaderCircle, Plus, SquarePenIcon, Trash2, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
+import { selectLocalizedText, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
 import { CollapsePanel, CollapseRoot, CollapseToggle } from '@/components/collapse/Collapse';
@@ -11,7 +11,7 @@ import { InlineFeedback } from '@/components/feedback/Feedback';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { HelpPopover } from '@/components/help/HelpPopover';
-import { t } from '@/i18n/i18n';
+import { currentLocale, t } from '@/i18n/i18n';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
 import { LayerActivationRail } from './layer-activation-rail';
@@ -78,8 +78,9 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
       values = material.getParameterValues();
       const metadata = material.getShaderMetadata();
       acceptStrokes = metadata.acceptStrokes;
-      name = typeof metadata.name === 'string' ? metadata.name.trim() : '';
-      description = typeof metadata.description === 'string' ? metadata.description.trim() : '';
+      const locale = currentLocale();
+      name = selectLocalizedText(metadata, 'name', locale)?.trim() ?? '';
+      description = selectLocalizedText(metadata, 'description', locale)?.trim() ?? '';
     } catch {
       return UNAVAILABLE_MATERIAL;
     }

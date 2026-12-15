@@ -9,8 +9,10 @@ import { createBrushMaterial } from './brush-material.ts';
 /** Metadata declared by the built-in default stroke shader. */
 const DEFAULT_METADATA = Object.freeze({
   acceptStrokes: true,
-  name: '水性笔',
-  description: '绘制本层笔画，并在图层切换时平滑调整不透明度。',
+  name: 'Ink Pen',
+  name_zh: '水性笔',
+  description: "Draws this layer's strokes and adjusts their opacity smoothly when switching layers.",
+  description_zh: '绘制本层笔画，并在图层切换时平滑调整不透明度。',
 });
 
 const runtime = vi.hoisted(() => ({
@@ -355,8 +357,8 @@ test('Shader 元数据缺省接受本层笔画，声明只改变元数据且不�
   expect(material.getShaderMetadata()).toEqual(DEFAULT_METADATA);
   expect(Object.isFrozen(material.getShaderMetadata())).toBe(true);
   expect(material.getParameterDefinitions()).toMatchObject([
-    { name: 'n1_param_color', type: 'color', description: expect.stringMatching(/\S/) },
-    { name: 'n1_param_inactive_opacity', type: 'f32', defaultValue: Math.fround(0.4), min: 0, max: 1, control: 'number', label: '非激活层不透明度', description: expect.stringMatching(/\S/) },
+    { name: 'n1_param_color', type: 'color', description: expect.stringMatching(/\S/), description_zh: expect.stringMatching(/\S/) },
+    { name: 'n1_param_inactive_opacity', type: 'f32', defaultValue: Math.fround(0.4), min: 0, max: 1, control: 'number', label: 'Inactive Layer Opacity', label_zh: '非激活层不透明度', description: expect.stringMatching(/\S/), description_zh: expect.stringMatching(/\S/) },
   ]);
   expect(material.getParameterValues()).toEqual({ n1_param_color: '#000000FF', n1_param_inactive_opacity: Math.fround(0.4) });
 

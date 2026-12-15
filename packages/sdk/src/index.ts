@@ -50,10 +50,14 @@ export type {
   BrushMaterialDefinitionUpdate,
 } from './brush-material.js';
 export {
+  COMPATIBLE_SHADER_API_VERSION,
   SHADER_API_VERSION,
+  isCompatibleShaderApiVersion,
   scanShaderParameters,
+  selectLocalizedText,
 } from './shader-abi.js';
 export type {
+  LocalizedTextField,
   ShaderCompilationDiagnostic,
   ShaderDiagnostic,
   ShaderMetadata,

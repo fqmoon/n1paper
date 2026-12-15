@@ -8,7 +8,7 @@ import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './release-notes/previous-vers
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { N1Paper, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
+import { N1Paper, SHADER_API_VERSION, type PaperImportResult, type ShaderDiagnostic, type ShaderCompilationDiagnostic, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 import { ANIMATION_FRAME_RATE_STORAGE_KEY, HOLD_TO_ERASE_STORAGE_KEY, RENDER_RESOLUTION_STORAGE_KEY, POSITION_SMOOTHING_STORAGE_KEY, SHADER_EDITOR_OPACITY_STORAGE_KEY, SPEED_SMOOTHING_STORAGE_KEY } from './settings/app-settings';
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 import type { DrawingBlockedFeedback, DrawingBlockedListener } from './input/drawing-feedback';
@@ -2172,7 +2172,7 @@ function installShaderLayers() {
   let source = 'layer 3 shader';
   const material = {
     ...mocks.material,
-    getShaderApiVersion: vi.fn(() => 17),
+    getShaderApiVersion: vi.fn(() => SHADER_API_VERSION),
     getShaderSource: vi.fn(() => source),
     setShaderSource: vi.fn(async (next: string) => { source = next; }),
     setParameter: vi.fn(),
@@ -2244,7 +2244,7 @@ test('Layer 1 激活时直接编辑 Layer 3，切换 Active 后仍只应用到 L
   }
 });
 
-test.each([17, 3])('非激活 Layer 的模板版本警告和异步应用都使用打开时的 Material：v%s', async (version) => {
+test.each([[SHADER_API_VERSION, false], [20, false], [3, true]] as const)('非激活 Layer 的模板版本警告和异步应用都使用打开时的 Material：v%s', async (version, incompatible) => {
   const { first, second, material } = installShaderLayers();
   const { store } = shaderTemplateStore(version);
   let finish!: () => void;
@@ -2254,7 +2254,7 @@ test.each([17, 3])('非激活 Layer 的模板版本警告和异步应用都使�
   expect(mocks.paper.layers.active).toBe(first);
   await applyLayerTestTemplate(() => {
     const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-    expect(menu.textContent?.includes('模板版本不兼容')).toBe(version !== 17);
+    expect(menu.textContent?.includes('模板版本不兼容')).toBe(incompatible);
   });
   expect(material.setShaderSource).toHaveBeenCalledWith('template for layer 3');
   act(() => { mocks.paper.layers.active = second; mocks.paper.emit('viewchange'); });

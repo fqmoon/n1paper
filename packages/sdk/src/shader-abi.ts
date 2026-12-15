@@ -3,7 +3,7 @@
 
 import RUNTIME_PRELUDE from './shader-abi-prelude.wgsl?raw';
 
-export const SHADER_API_VERSION = 20 as const;
+export const SHADER_API_VERSION = 21 as const;
 /** Oldest Shader API version whose source composes against the current runtime. */
 export const COMPATIBLE_SHADER_API_VERSION = 20 as const;
 export const SHADER_PARAMETER_UNIFORM_CAPACITY = 256;
@@ -80,12 +80,50 @@ export interface ShaderParameters {
 
 export type ShaderParamValue = string | number | boolean;
 
+/** Display fields that carry optional language-suffixed siblings (`name_zh`, `label_zh`, `description_zh`). */
+export type LocalizedTextField = 'name' | 'label' | 'description';
+
+/**
+ * Picks the display text of `field` (`name`, `label` or `description`) for `locale` from a record
+ * that carries the untagged value under `field` and each language as `${field}_${tag}` — a
+ * lowercased language tag with `-` written as `_` (for example `name_zh`, `label_en_gb`). An exact
+ * match wins, then a primary-subtag match (`zh-CN` finds `zh` or `zh_hans`, preferring the bare
+ * primary tag), then the untagged value, then the first declared language field — variants are
+ * considered in object key order, so a record built from parsed source keeps source order. Empty
+ * or malformed entries count as undeclared; returns null when the field declares nothing.
+ */
+export function selectLocalizedText(texts: object, field: LocalizedTextField, locale: string): string | null {
+    if (texts === null || typeof texts !== 'object') return null;
+    const record = texts as Record<string, unknown>;
+    const prefix = `${field}_`;
+    const variants: { tag: string; text: string }[] = [];
+    for (const key of Object.keys(record)) {
+        if (!key.startsWith(prefix)) continue;
+        const text = record[key];
+        if (typeof text === 'string' && text !== '') variants.push({ tag: key.slice(prefix.length), text });
+    }
+    const requested = typeof locale === 'string' ? locale.trim().toLowerCase().replace(/-/g, '_') : '';
+    if (requested !== '') {
+        const exact = variants.find((variant) => variant.tag === requested);
+        if (exact !== undefined) return exact.text;
+        const primary = requested.split('_')[0];
+        const byPrimary = variants.find((variant) => variant.tag === primary)
+            ?? variants.find((variant) => variant.tag.split('_')[0] === primary);
+        if (byPrimary !== undefined) return byPrimary.text;
+    }
+    const fallback = record[field];
+    if (typeof fallback === 'string' && fallback !== '') return fallback;
+    return variants[0]?.text ?? null;
+}
+
 /** Optional display text for a declared parameter; omitted when the source does not provide it. */
 interface ShaderParamText {
     /** Display name replacing the identifier shown in the parameter panel. */
     readonly label?: string;
     /** Short single-line help text describing what the parameter changes. */
     readonly description?: string;
+    readonly [localized: `label_${string}`]: string | undefined;
+    readonly [localized: `description_${string}`]: string | undefined;
 }
 
 export type ShaderParamDefinition = { readonly name: string; readonly line: number } & ShaderParamText & (
@@ -105,6 +143,8 @@ export interface ShaderMetadata {
     readonly name?: string;
     /** Single-line description of the effect; omitted when the source does not declare one. */
     readonly description?: string;
+    readonly [localized: `name_${string}`]: string | undefined;
+    readonly [localized: `description_${string}`]: string | undefined;
 }
 
 /** Metadata used when a source omits the declaration or cannot provide a reliable declaration set. */
@@ -154,8 +194,10 @@ function moduleDeclarationNames(source: string): Set<string> {
 }
 
 const LABEL_TEXT = /^[\p{L} _-]+$/u;
-/** Parameter attributes whose value is one double-quoted, single-line string without escapes. */
+/** `label[zh]="…"` and `description[zh]="…"` stay one token. */
 const QUOTED_ATTRIBUTES = new Set(['label', 'description']);
+/** A language tag: 2–8 letter primary subtag plus hyphen-separated alphanumeric subtags. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 /** Metadata attributes on a `title` line; `name` is only valid here, never on a parameter line. */
 const TITLE_ATTRIBUTES = new Set(['name', 'description']);
 /**
@@ -164,7 +206,7 @@ const TITLE_ATTRIBUTES = new Set(['name', 'description']);
  * to the title-line diagnostics instead of the parameter tokenizer.
  */
 const TITLE_LINE = /^title(?=\s|$|\/\/|=)/;
-const ATTRIBUTE_KEY = /^[A-Za-z][A-Za-z0-9_]*=/;
+const ATTRIBUTE_KEY = /^[A-Za-z][A-Za-z0-9_]*(?:\[[^\]\s]+\])?=/;
 
 type QuotedValueFailure = 'expected' | 'unclosed' | 'trailing';
 
@@ -194,7 +236,7 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
         while (index < text.length && /\s/.test(text[index])) index++;
         if (index >= text.length || text.startsWith('//', index)) break;
         const quotedKey = ATTRIBUTE_KEY.exec(text.slice(index));
-        if (quotedKey !== null && QUOTED_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
+        if (quotedKey !== null && QUOTED_ATTRIBUTES.has(quotedKey[0].slice(0, -1).split('[')[0])) {
             const attribute = quotedKey[0].slice(0, -1);
             const value = quotedValueEnd(text, index + quotedKey[0].length);
             if ('failure' in value) return { error: quotedAttributeError(attribute, value.failure, false) };
@@ -210,33 +252,39 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
 }
 
 /** Splits one `title` metadata line whose `title` keyword has already been consumed. */
-function tokenizeTitleDeclaration(text: string): { entries: readonly { attribute: string; value: string }[] } | { error: string } {
-    const entries: { attribute: string; value: string }[] = [];
+function tokenizeTitleDeclaration(text: string): { entries: readonly { attribute: string; language?: string; value: string }[] } | { error: string } {
+    const entries: { attribute: string; language?: string; value: string }[] = [];
     let index = 0;
     while (index < text.length) {
         while (index < text.length && /\s/.test(text[index])) index++;
         if (index >= text.length || text.startsWith('//', index)) break;
         const quotedKey = ATTRIBUTE_KEY.exec(text.slice(index));
-        if (quotedKey === null || !TITLE_ATTRIBUTES.has(quotedKey[0].slice(0, -1))) {
-            if (quotedKey === null) return { error: 'Invalid title line; expected title name="..." description="...".' };
+        if (quotedKey === null) return { error: 'Invalid title line; expected title name="..." description="...".' };
+        const parsedKey = /^([A-Za-z][A-Za-z0-9_]*)(?:\[([^\]\s]+)\])?=$/.exec(quotedKey[0]);
+        if (parsedKey === null || !TITLE_ATTRIBUTES.has(parsedKey[1])) {
             return { error: `Invalid or unknown title attribute "${quotedKey[0].slice(0, -1)}".` };
         }
-        const attribute = quotedKey[0].slice(0, -1);
+        const [, attribute, language] = parsedKey;
+        if (language !== undefined && !LANGUAGE_TAG.test(language)) {
+            return { error: `Invalid language tag "${language}" on title attribute "${attribute}".` };
+        }
         const valueStart = index + quotedKey[0].length;
         const value = quotedValueEnd(text, valueStart);
         if ('failure' in value) return { error: quotedAttributeError(attribute, value.failure, true) };
-        entries.push({ attribute, value: text.slice(valueStart + 1, value.end - 1).trim() });
+        entries.push({ attribute, ...(language === undefined ? {} : { language }), value: text.slice(valueStart + 1, value.end - 1).trim() });
         index = value.end;
     }
     return { entries };
 }
 
-/** Quoted text attributes that ended up empty are omitted instead of reported as fields. */
-function declaredText<K extends string>(attributes: ReadonlyMap<string, string>, keys: readonly K[]): { [P in K]?: string } {
-    const declared: { [P in K]?: string } = {};
-    for (const key of keys) {
-        const value = attributes.get(key);
-        if (value) declared[key] = value;
+/** Display text fields: the untagged value under the attribute name and each language as `${attribute}_${tag}`. */
+function declaredDisplayText(attributes: ReadonlyMap<string, string>, keys: readonly string[]): Record<string, string> {
+    const declared: Record<string, string> = {};
+    for (const [attribute, text] of attributes) {
+        if (text === '') continue;
+        const match = /^([A-Za-z][A-Za-z0-9_]*)(?:\[([^\]]+)\])?$/.exec(attribute);
+        if (match === null || !keys.includes(match[1])) continue;
+        declared[match[2] === undefined ? match[1] : `${match[1]}_${match[2].toLowerCase().replace(/-/g, '_')}`] = text;
     }
     return declared;
 }
@@ -271,13 +319,13 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         titleSeen = true;
         const tokenized = tokenizeTitleDeclaration(text);
         if ('error' in tokenized) { report(line, tokenized.error); return; }
-        const attributes = new Map<string, string>();
-        for (const { attribute, value } of tokenized.entries) {
-            if (attributes.has(attribute)) { report(line, `Duplicate title attribute "${attribute}".`); return; }
-            attributes.set(attribute, value);
-        }
-        for (const [attribute, value] of attributes) {
-            if (value !== '') titleAttributes.set(attribute, value);
+        const seenAttributes = new Set<string>();
+        for (const { attribute, language, value } of tokenized.entries) {
+            const written = language === undefined ? attribute : `${attribute}[${language}]`;
+            const key = written.toLowerCase();
+            if (seenAttributes.has(key)) { report(line, `Duplicate title attribute "${written}".`); return; }
+            seenAttributes.add(key);
+            if (value !== '') titleAttributes.set(written, value);
         }
     };
 
@@ -301,23 +349,30 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             report(line, 'Expected "name type default [key=value ...]" on one line.'); return;
         }
         const attributes = new Map<string, string>();
+        const seenAttributes = new Set<string>();
         for (const token of tokens) {
-            const quoted = /^([A-Za-z][A-Za-z0-9_]*)="([^"]*)"$/.exec(token);
+            const quoted = /^([A-Za-z][A-Za-z0-9_]*)(?:\[([^\]\s]+)\])?="([^"]*)"$/.exec(token);
             if (quoted) {
-                const [, attribute, raw] = quoted;
+                const [, attribute, language, raw] = quoted;
+                const written = language === undefined ? attribute : `${attribute}[${language}]`;
                 if (!QUOTED_ATTRIBUTES.has(attribute)) { report(line, `Invalid or unknown shader parameter attribute "${token}".`); return; }
-                if (attributes.has(attribute)) { report(line, `Duplicate shader parameter attribute "${attribute}".`); return; }
+                if (language !== undefined && !LANGUAGE_TAG.test(language)) {
+                    report(line, `Invalid language tag "${language}" on shader parameter attribute "${attribute}".`); return;
+                }
+                if (seenAttributes.has(written.toLowerCase())) { report(line, `Duplicate shader parameter attribute "${written}".`); return; }
                 const text = raw.trim();
                 if (attribute === 'label' && text !== '' && !LABEL_TEXT.test(text)) {
                     report(line, `Invalid label for "${name}"; use letters, Han characters, spaces, hyphens, or underscores.`);
                     return;
                 }
-                attributes.set(attribute, text);
+                seenAttributes.add(written.toLowerCase());
+                attributes.set(written, text);
                 continue;
             }
             const attribute = /^(control|min|max)=([^=]+)$/.exec(token);
             if (!attribute) { report(line, `Invalid or unknown shader parameter attribute "${token}".`); return; }
-            if (attributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
+            if (seenAttributes.has(attribute[1])) { report(line, `Duplicate shader parameter attribute "${attribute[1]}".`); return; }
+            seenAttributes.add(attribute[1]);
             attributes.set(attribute[1], attribute[2]);
         }
         if (name === 'n1_animation_continuous' || name === 'n1_animation_layer_switch_time' || name === 'n1_animation_pointer' || name === 'n1_layer_accept_strokes'
@@ -380,17 +435,17 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             if (min === null || max === null || min > defaultValue || defaultValue > max) {
                 report(line, `Expected valid min <= default <= max for "${name}".`); return;
             }
-            definitions.push({ name, line, ...declaredText(attributes, ['label', 'description'] as const), type, defaultValue, control: 'number', min, max });
+            definitions.push({ name, line, ...declaredDisplayText(attributes, ['label', 'description']), type, defaultValue, control: 'number', min, max });
         } else if (type === 'bool') {
             if (hasRange || (value !== 'true' && value !== 'false') || (control !== undefined && control !== 'switch')) {
                 report(line, `Invalid bool declaration for "${name}".`); return;
             }
-            definitions.push({ name, line, ...declaredText(attributes, ['label', 'description'] as const), type, defaultValue: value === 'true', control: 'switch' });
+            definitions.push({ name, line, ...declaredDisplayText(attributes, ['label', 'description']), type, defaultValue: value === 'true', control: 'switch' });
         } else if (type === 'color') {
             if (hasRange || !/^#[0-9a-fA-F]{8}$/.test(value) || (control !== undefined && control !== 'color_picker')) {
                 report(line, `Invalid color declaration for "${name}"; expected #RRGGBBAA.`); return;
             }
-            definitions.push({ name, line, ...declaredText(attributes, ['label', 'description'] as const), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
+            definitions.push({ name, line, ...declaredDisplayText(attributes, ['label', 'description']), type, defaultValue: value.toUpperCase(), control: control ?? 'color_picker' });
         } else report(line, `Unknown shader parameter type "${type}".`);
     };
 
@@ -438,7 +493,7 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
     return {
         parameters: Object.freeze(parameters),
         metadata: diagnostics.length === 0
-            ? Object.freeze({ acceptStrokes, ...declaredText(titleAttributes, ['name', 'description'] as const) })
+            ? Object.freeze({ acceptStrokes, ...declaredDisplayText(titleAttributes, ['name', 'description']) })
             : DEFAULT_SHADER_METADATA,
         definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
         diagnostics: Object.freeze(diagnostics.map(diagnostic => Object.freeze(diagnostic))),

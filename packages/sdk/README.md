@@ -99,7 +99,7 @@ No UI, no toolbar or layer panel, no file download, no IndexedDB, no keyboard sh
 ## Versions and compatibility
 
 - The SDK version and the WASM version must match; on a mismatch the SDK refuses to start.
-- The shader API carries its own version number, exported as `SHADER_API_VERSION` (20 today) and floored by `COMPATIBLE_SHADER_API_VERSION`. Source below the compatibility floor takes no part in composition, falls back to the default brush and reports a warning.
+- The shader API carries its own version number, exported as `SHADER_API_VERSION` (21 today) and floored by `COMPATIBLE_SHADER_API_VERSION`. Source below the compatibility floor takes no part in composition, falls back to the default brush and reports a warning.
 - The paper format is 0.x and still moving; export any paper you care about.
 
 ## License

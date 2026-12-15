@@ -8,7 +8,7 @@ User-visible changes only. Refactors, documentation and internal test work are n
 What stays true across releases:
 
 - The JS bundle and the WASM core ship together, and the SDK refuses to start when their versions differ. A mismatched pair is never a supported combination.
-- The shader API carries its own version, 20 today, with a compatibility floor of 20. Source written below the floor takes no part in composition and falls back to the default brush.
+- The shader API carries its own version, 21 today, with a compatibility floor of 20. Source written below the floor takes no part in composition and falls back to the default brush.
 - The paper container is 0.1. A paper written in container 0.1 stays readable from 0.50.0 onward; the promise is attached to that version number, not to "whichever SDK wrote it".
 
 Newest release first.

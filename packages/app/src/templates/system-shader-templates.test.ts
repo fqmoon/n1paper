@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { expect, test } from 'vitest';
-import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION, scanShaderParameters } from 'n1paper';
+import { DEFAULT_WGSL_SOURCE, SHADER_API_VERSION, scanShaderParameters, selectLocalizedText } from 'n1paper';
 
 import { PAPER_BACKGROUND_SHADER_SOURCE } from '../paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from '../paper-hud';
@@ -44,12 +44,22 @@ test('system templates declare their intended stroke usage', () => {
 });
 
 // The shipped templates should display their own name and one-line description
-// instead of falling back to the generic layer copy.
+// in both languages: English as the untagged default and Chinese as `[zh]`.
 test('system templates declare a display name and description', () => {
-    expect(SYSTEM_SHADER_TEMPLATES.map((template) => {
-        const { name, description } = scanShaderParameters(template.shaderSource).metadata;
-        return { name, description };
-    })).toEqual([
+    const localized = (locale: string) => SYSTEM_SHADER_TEMPLATES.map((template) => {
+        const metadata = scanShaderParameters(template.shaderSource).metadata;
+        return { name: selectLocalizedText(metadata, 'name', locale), description: selectLocalizedText(metadata, 'description', locale) };
+    });
+    expect(localized('en')).toEqual([
+        { name: 'Ink Pen', description: "Draws this layer's strokes and adjusts their opacity smoothly when switching layers." },
+        { name: 'Grid Paper', description: 'Draws a paper background with major and minor grid lines, switching density smoothly with zoom.' },
+        { name: 'HUD', description: 'Draws a hover ring and halo for the pointer; shows a window on finger touch so you can see the point the finger covers. The window is fixed to the top right corner by default and can be set to follow the contact point.' },
+        { name: 'Falling Leaves', description: 'Leaves fly out of the pen tip while you write; each leaf picks one of three shapes and bends on its own, gets a random initial speed and a direction uniform around the circle, withers from the start color to the end color while alive, and fades out after its lifetime. Leaves already in flight keep flying until they fade after the pen is lifted; they do not stay along the stroke.' },
+        { name: 'Rainbow', description: "Draws this layer's strokes with continuously flowing seven-color stripes; adjusts stripe direction, density, and whether stripes follow the screen or the paper." },
+        { name: 'Ghost Pen', description: 'Draws solid strokes with a same-shaped projection offset in a fixed direction. The projection and the ink share the same antialiased edge and differ only in color and position.' },
+        { name: 'Outline Pen', description: "Fills this layer's strokes solid and draws an outline around the outside of the ink; overlapping strokes merge into one shape and only the outermost contour is outlined." },
+    ]);
+    expect(localized('zh-CN')).toEqual([
         { name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' },
         { name: '网格纸', description: '绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。' },
         { name: 'HUD', description: '指针悬停时绘制光圈与光晕；手指触摸时显示视窗，查看被手指遮住的落点。视窗默认固定在右上角，可以改为跟随触点。' },
@@ -60,12 +70,45 @@ test('system templates declare a display name and description', () => {
     ]);
 });
 
+// Every shipped template declares English defaults and Chinese variants for its
+// display text. The effect name may omit the Chinese variant when the name is
+// not translated (HUD, proper names); every declared field must carry both.
+test('built-in templates declare English defaults and Chinese variants for display text', () => {
+    for (const template of [...SYSTEM_SHADER_TEMPLATES, ...EXPERIMENTAL_SHADER_TEMPLATES]) {
+        const { metadata, definitions, diagnostics } = scanShaderParameters(template.shaderSource);
+        expect(diagnostics, template.name).toEqual([]);
+        const fields = [
+            { subject: 'effect name', record: metadata, field: 'name' as const, zhRequired: false },
+            { subject: 'effect description', record: metadata, field: 'description' as const, zhRequired: true },
+            ...definitions.flatMap((definition) => [
+                { subject: `n1_param ${definition.name} label`, record: definition, field: 'label' as const, zhRequired: true },
+                ...(definition.description === undefined && definition.description_zh === undefined
+                    ? []
+                    : [{ subject: `n1_param ${definition.name} description`, record: definition, field: 'description' as const, zhRequired: true }]),
+            ]),
+        ];
+        for (const { subject, record, field, zhRequired } of fields) {
+            const values = record as unknown as Record<string, unknown>;
+            const english = values[field];
+            expect(typeof english === 'string' && english !== '', `${template.name} ${subject} English default`).toBe(true);
+            const chineseField = `${field}_zh`;
+            const chinese = values[chineseField];
+            if (zhRequired) expect(typeof chinese === 'string' && chinese !== '', `${template.name} ${subject} ${chineseField}`).toBe(true);
+            if (typeof chinese === 'string') {
+                expect(chinese, `${template.name} ${subject} Chinese differs from English`).not.toBe(english);
+                expect(selectLocalizedText(record, field, 'zh-CN'), `${template.name} ${subject} zh selection`).toBe(chinese);
+            }
+            expect(selectLocalizedText(record, field, 'en'), `${template.name} ${subject} en selection`).toBe(english);
+        }
+    }
+});
+
 // 模板名称与源码声明的名称是两份独立数据，没有派生或回填关系（见术语表
 // 的“模板名称”）。这条用例只锁定 App 自带模板人工对齐的结果，防止改动其中
 // 一处时另一处悄悄漂移。
 test('system template names match the names declared by their own sources', () => {
     for (const template of SYSTEM_SHADER_TEMPLATES) {
-        expect(scanShaderParameters(template.shaderSource).metadata.name, `${template.name} 的模板名称应与源码声明一致`).toBe(template.name);
+        expect(selectLocalizedText(scanShaderParameters(template.shaderSource).metadata, 'name', 'zh-CN'), `${template.name} 的模板名称应与源码声明一致`).toBe(template.name);
     }
 });
 
@@ -87,8 +130,8 @@ test('experimental templates carry their own declared animation and persistence'
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map((template) => {
         const { metadata, parameters } = scanShaderParameters(template.shaderSource);
         return {
-            name: metadata.name,
-            description: metadata.description,
+            name: selectLocalizedText(metadata, 'name', 'zh-CN'),
+            description: selectLocalizedText(metadata, 'description', 'zh-CN'),
             acceptStrokes: metadata.acceptStrokes,
             continuous: parameters.n1_animation_continuous,
             pixel: parameters.n1_persist_pixel,
@@ -113,8 +156,8 @@ test('the falling-leaves system template carries its own declared animation and 
     if (!template) throw new Error('落叶特效应登记在系统模板中');
     const { metadata, parameters } = scanShaderParameters(template.shaderSource);
     expect({
-        name: metadata.name,
-        description: metadata.description,
+        name: selectLocalizedText(metadata, 'name', 'zh-CN'),
+        description: selectLocalizedText(metadata, 'description', 'zh-CN'),
         acceptStrokes: metadata.acceptStrokes,
         continuous: parameters.n1_animation_continuous,
         pixel: parameters.n1_persist_pixel,

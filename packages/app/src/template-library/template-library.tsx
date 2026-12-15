@@ -19,11 +19,11 @@ import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
 import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Input } from '@/components/input/Input';
-import { t } from '@/i18n/i18n';
+import { currentLocale, t } from '@/i18n/i18n';
 import type { TextMessageKey } from '@/i18n/messages';
 import { ChevronDown, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { scanShaderParameters } from 'n1paper';
+import { scanShaderParameters, selectLocalizedText } from 'n1paper';
 
 import { Button } from '@/components/button/Button';
 import { CollapsePanel, CollapseRoot, CollapseToggle } from '@/components/collapse/Collapse';
@@ -271,7 +271,14 @@ function PreviewImage({ uuid, controller, preview }: { uuid: string; controller?
  * The diagnostics themselves stay in the Shader Editor.
  */
 function TemplateMenuHeader({ template }: { template: ShaderTemplate }) {
-  const { name, description } = useMemo(() => scanShaderParameters(template.shaderSource).metadata, [template.shaderSource]);
+  const { name, description } = useMemo(() => {
+    const metadata = scanShaderParameters(template.shaderSource).metadata;
+    const locale = currentLocale();
+    return {
+      name: selectLocalizedText(metadata, 'name', locale),
+      description: selectLocalizedText(metadata, 'description', locale),
+    };
+  }, [template.shaderSource]);
   return (
     <div className={styles.menuHeader}>
       <p className={styles.menuTitle} data-slot="template-shader-heading">

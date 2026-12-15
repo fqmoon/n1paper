@@ -9,6 +9,7 @@ import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import '../style.css';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
+import { initLocale } from '@/i18n/i18n';
 
 import type { LayerBrushMaterial, LayerShaderMetadata, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 import { WorkspaceLayout } from '@/sidebar/workspace-layout';
@@ -212,7 +213,7 @@ test('renders shader parameters and updates the active Material through guarded 
 test('shows parameter help for its Layer and removes the popup when that Layer is deleted', async () => {
   const description = '此图层的大小，范围 0–10。';
   const paper = createPaper(2, {
-    definitions: [{ ...definitions[0], description }],
+    definitions: [{ ...definitions[0], description: description }],
     initialValues: () => ({ n1_param_size: 2 }),
   });
   const { root } = mount(paper);
@@ -792,7 +793,7 @@ function metadataPaper(metadata: LayerShaderMetadata) {
 test('shows the declared effect name and description in the Layer title and the effect row', async () => {
   const name = '墨水晕染';
   const description = '让笔迹边缘柔化，并保留纸面纹理。';
-  const { root } = mount(metadataPaper({ acceptStrokes: true, name, description }));
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name: name, description: description }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
@@ -813,9 +814,50 @@ test('shows the declared effect name and description in the Layer title and the 
   await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
 });
 
+test('selects the effect name and description for the resolved language, falling back to the untagged value', async () => {
+  const readEffect = async (languages: readonly string[], metadata: LayerShaderMetadata) => {
+    initLocale(null, languages);
+    const { root } = mount(metadataPaper(metadata));
+    act(() => trigger(root).click());
+    const sectionElement = section()!;
+    const title = sectionElement.querySelector<HTMLElement>('.layer-section-shader-title')?.textContent ?? '';
+    let description = '';
+    const help = sectionElement.querySelector<HTMLButtonElement>('[aria-label$="说明"], [aria-label$=" help"]');
+    if (help) {
+      act(() => help.click());
+      await vi.waitFor(() => {
+        description = document.querySelector('[data-slot="help-popover"][data-open]')?.textContent ?? '';
+        expect(description).not.toBe('');
+      });
+    }
+    act(() => reactRoot?.unmount());
+    reactRoot = undefined;
+    document.body.replaceChildren();
+    return { title, description };
+  };
+  const declared: LayerShaderMetadata = {
+    acceptStrokes: true,
+    name: 'Ink Bloom',
+    name_zh: '墨水晕染',
+    description: 'Softens stroke edges.',
+    description_zh: '柔化笔迹边缘。',
+  };
+  try {
+    expect(await readEffect(['en-US'], declared)).toEqual({ title: 'Ink Bloom', description: 'Softens stroke edges.' });
+    expect(await readEffect(['zh-CN'], declared)).toEqual({ title: '墨水晕染', description: '柔化笔迹边缘。' });
+    // Missing language falls back to the untagged value; a language-only declaration shows to every reader.
+    expect(await readEffect(['zh-CN'], { acceptStrokes: true, name: 'Ink Only', description: 'Default only.' }))
+      .toEqual({ title: 'Ink Only', description: 'Default only.' });
+    expect(await readEffect(['en-US'], { acceptStrokes: true, name_zh: '只有中文', description_zh: '只有中文说明。' }))
+      .toEqual({ title: '只有中文', description: '只有中文说明。' });
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
 test('keeps the effect row identical to the original when only a description is declared', () => {
   const description = '只有说明，没有名称。';
-  const { root } = mount(metadataPaper({ acceptStrokes: true, description }));
+  const { root } = mount(metadataPaper({ acceptStrokes: true, description: description }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   expect(sectionElement.getAttribute('aria-label')).toBe('图层 0');
@@ -853,7 +895,7 @@ test('keeps the effect row identical to the original when the Shader declares ne
 
 test('names the activation rail and action controls by Layer number only when a Shader name is declared', () => {
   const name = '超长名称的墨水晕染效果';
-  const { root } = mount(metadataPaper({ acceptStrokes: true, name }));
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name: name }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   const labels = [
@@ -872,7 +914,7 @@ test('names the activation rail and action controls by Layer number only when a 
 test('keeps a long declared name on the single effect row and truncates it beside the entry points', async () => {
   await page.viewport(360, 800);
   const name = '超长名称的墨水晕染效果渲染管线说明';
-  const { root } = mount(metadataPaper({ acceptStrokes: true, name, description: '说明文本。' }));
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name: name, description: '说明文本。' }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
   const shaderHeader = sectionElement.querySelector<HTMLElement>('.layer-section-shader-header')!;

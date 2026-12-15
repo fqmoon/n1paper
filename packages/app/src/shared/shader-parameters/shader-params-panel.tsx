@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { useCallback, useId } from 'react';
-import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
+import { selectLocalizedText, type ShaderParamDefinition, type ShaderParamValue } from 'n1paper';
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import { Button } from '@/components/button/Button';
@@ -12,7 +12,7 @@ import { NumericControl } from '@/components/numeric-control/NumericControl';
 import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
 import { Switch } from '@/components/switch/Switch';
 
-import { t } from '@/i18n/i18n';
+import { currentLocale, t } from '@/i18n/i18n';
 import styles from './shader-params-panel.module.css';
 
 export interface ShaderParamsPanelProps {
@@ -88,13 +88,13 @@ function normalizeControlColor(color: string): string {
 }
 
 function parameterDisplayName(definition: ShaderParamDefinition): string {
-  const label = typeof definition.label === 'string' ? definition.label.trim() : '';
+  const label = selectLocalizedText(definition, 'label', currentLocale())?.trim() ?? '';
   if (label && /^[\p{L} _-]+$/u.test(label)) return label;
   return definition.name.slice('n1_param_'.length);
 }
 
 function parameterDescription(definition: ShaderParamDefinition): string {
-  return typeof definition.description === 'string' ? definition.description.trim() : '';
+  return selectLocalizedText(definition, 'description', currentLocale())?.trim() ?? '';
 }
 
 function ParameterLabel({ definition, controlId, disabled, invalid = false }: {

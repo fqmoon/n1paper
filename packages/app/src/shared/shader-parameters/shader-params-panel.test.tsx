@@ -10,6 +10,7 @@ import '../../style.css';
 import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 import { ShaderParamsPanel } from './shader-params-panel';
 
+import { initLocale } from '@/i18n/i18n';
 import { expectInputHover, feedbackColors, hasMouseHover, tap } from '@/test-support/input-feedback.helpers';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -166,6 +167,44 @@ test('uses a declared label for number and color names', () => {
   expect(popup.getAttribute('aria-label')).toBe('墨水颜色 颜色面板');
   expect(popup.textContent).toContain('墨水颜色');
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 墨水颜色 颜色面板"]')!.click());
+});
+
+test('selects parameter label and description for the resolved language', () => {
+  const localizedDefinitions: readonly ShaderParamDefinition[] = [
+    {
+      name: 'n1_param_opacity', line: 1, type: 'f32', defaultValue: 0.8, control: 'number', min: 0, max: 1,
+      label: 'Opacity', label_zh: '不透明度',
+      description: 'How opaque the stroke is.', description_zh: '笔画的不透明程度。',
+    },
+    { name: 'n1_param_ink', line: 2, type: 'color', defaultValue: '#000000FF', control: 'color_picker', label_zh: '只有中文颜色' },
+  ];
+  const localizedValues: Readonly<Record<string, ShaderParamValue>> = {
+    n1_param_opacity: 0.8,
+    n1_param_ink: '#000000FF',
+  };
+  const readPanel = () => {
+    const container = render({ definitions: localizedDefinitions, values: localizedValues, onChange: vi.fn() });
+    const labels = [...container.querySelectorAll('label')].map((label) => label.textContent);
+    const description = container.querySelector('span[id$="-description"]')?.textContent ?? '';
+    return { labels, description };
+  };
+  try {
+    initLocale(null, ['en-US']);
+    expect(readPanel()).toEqual({
+      labels: ['Opacity', '只有中文颜色'],
+      description: 'How opaque the stroke is.',
+    });
+    act(() => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+    initLocale(null, ['zh-CN']);
+    expect(readPanel()).toEqual({
+      labels: ['不透明度', '只有中文颜色'],
+      description: '笔画的不透明程度。',
+    });
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });
 
 test('description supplies help and accessible descriptions for numeric, switch, and color controls', async () => {

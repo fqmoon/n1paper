@@ -2,17 +2,17 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时显示视窗，查看被手指遮住的落点。视窗默认固定在右上角，可以改为跟随触点。"
+title name="HUD" description="Draws a hover ring and halo for the pointer; shows a window on finger touch so you can see the point the finger covers. The window is fixed to the top right corner by default and can be set to follow the contact point." description[zh]="指针悬停时绘制光圈与光晕；手指触摸时显示视窗，查看被手指遮住的落点。视窗默认固定在右上角，可以改为跟随触点。"
 n1_layer_accept_strokes bool false
 n1_animation_pointer bool true
-n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色" description="设置画笔意图下的悬停光圈与光晕，以及书写时视窗边框与准星的颜色和不透明度。"
-n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色" description="设置橡皮意图下的悬停光圈与光晕，以及擦除时视窗边框与准星的颜色和不透明度。"
-n1_param_hover bool true control=switch label="悬停光圈" description="开启后，鼠标或手写笔悬停在画布上时显示光圈。"
-n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径" description="设置悬停光圈的半径，单位为 CSS 像素，不随画布缩放改变。"
-n1_param_window bool true control=switch label="触摸视窗" description="开启后手指触摸画布时显示视窗，抬起即消失；视窗始终显示被手指遮住的落点。"
-n1_param_window_follow bool false control=switch label="跟随触点" description="开启后视窗停在触点上方并随手指移动，关闭时固定在画布右上角。"
-n1_param_window_size f32 150 min=80 max=280 label="视窗尺寸" description="设置视窗的边长，单位为 CSS 像素。"
-n1_param_window_gap f32 8 min=0 max=40 label="离手间隙" description="设置跟随触点时视窗底边与手指遮挡范围之间的间隙，单位为 CSS 像素；固定在右上角时不使用。"
+n1_param_draw_color color #1AC7FFB3 control=color_picker label="Drawing Color" label[zh]="书写颜色" description="Sets the color and opacity of the hover ring and halo for the drawing tool, and of the window frame and crosshair while drawing." description[zh]="设置画笔意图下的悬停光圈与光晕，以及书写时视窗边框与准星的颜色和不透明度。"
+n1_param_erase_color color #FF4D4DB3 control=color_picker label="Erasing Color" label[zh]="擦除颜色" description="Sets the color and opacity of the hover ring and halo for the eraser tool, and of the window frame and crosshair while erasing." description[zh]="设置橡皮意图下的悬停光圈与光晕，以及擦除时视窗边框与准星的颜色和不透明度。"
+n1_param_hover bool true control=switch label="Hover Ring" label[zh]="悬停光圈" description="When on, shows a ring when a mouse or pen hovers over the canvas." description[zh]="开启后，鼠标或手写笔悬停在画布上时显示光圈。"
+n1_param_hover_radius f32 20 min=8 max=100 label="Hover Radius" label[zh]="悬停半径" description="Sets the radius of the hover ring in CSS pixels; it does not change with canvas zoom." description[zh]="设置悬停光圈的半径，单位为 CSS 像素，不随画布缩放改变。"
+n1_param_window bool true control=switch label="Touch Window" label[zh]="触摸视窗" description="When on, shows a window while a finger touches the canvas and hides it on lift; the window always shows the point covered by the finger." description[zh]="开启后手指触摸画布时显示视窗，抬起即消失；视窗始终显示被手指遮住的落点。"
+n1_param_window_follow bool false control=switch label="Follow Contact" label[zh]="跟随触点" description="When on, the window sits above the contact point and follows the finger; when off, it stays fixed at the top right corner of the canvas." description[zh]="开启后视窗停在触点上方并随手指移动，关闭时固定在画布右上角。"
+n1_param_window_size f32 150 min=80 max=280 label="Window Size" label[zh]="视窗尺寸" description="Sets the side length of the window in CSS pixels." description[zh]="设置视窗的边长，单位为 CSS 像素。"
+n1_param_window_gap f32 8 min=0 max=40 label="Lift Gap" label[zh]="离手间隙" description="Sets the gap between the bottom edge of the window and the area covered by the finger when following the contact point, in CSS pixels; not used when fixed at the top right corner." description[zh]="设置跟随触点时视窗底边与手指遮挡范围之间的间隙，单位为 CSS 像素；固定在右上角时不使用。"
 */
 
 // Finger occlusion radius in CSS px. A following window never draws inside it,

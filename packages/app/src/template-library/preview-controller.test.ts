@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, expect, test, vi } from 'vitest';
-import type { PaperEvent, PaperEventListener } from 'n1paper';
+import { SHADER_API_VERSION, type PaperEvent, type PaperEventListener } from 'n1paper';
 import { TemplatePreviewController, type PreviewPaper, type PreviewSize } from './preview-controller';
 import type { ShaderTemplate } from './types';
 
@@ -17,7 +17,7 @@ function deferred<T>() {
 }
 
 function template(uuid: string, shaderSource = uuid): ShaderTemplate {
-  return { uuid, name: uuid, shaderSource, shaderApiVersion: 8, source: 'user' };
+  return { uuid, name: uuid, shaderSource, shaderApiVersion: SHADER_API_VERSION, source: 'user' };
 }
 
 function mockPaper() {
@@ -33,7 +33,7 @@ function mockPaper() {
     for (const listener of [...(listeners.get(event.type) ?? [])]) void listener(event); };
   const material = {
     setShaderSource: vi.fn(async (next: string) => { if (source !== next) dirty = true; source = next; }),
-    getShaderApiVersion: () => 8,
+    getShaderApiVersion: () => SHADER_API_VERSION,
     isUsingFallbackPipeline: vi.fn(() => false),
     getShaderCompilationDiagnostics: () => [{ message: 'invalid WGSL', line: null, column: null }],
     getShaderParameterWarnings: () => [],
@@ -179,6 +179,18 @@ test('读图失败不阻断相同源码后续条目；fallback 图和 diagnostic
   expect(result.warning).toContain('invalid WGSL');
   expect(result.bitmap).toBeDefined();
   expect(mock.paper.requestRender).toHaveBeenCalledOnce();
+});
+
+test('兼容区间内的旧模板不产生 API 不匹配警告，区间外才警告', async () => {
+  const mock = mockPaper();
+  const controller = session(async () => mock.paper);
+  const compatible = { ...template('compatible'), shaderApiVersion: 20 };
+  const outdated = { ...template('outdated'), shaderApiVersion: 19 };
+  controller.sync([compatible, outdated]);
+  const ok = await ready(controller, compatible);
+  expect(ok.warning ?? '').not.toContain('不一致');
+  const rejected = await ready(controller, outdated);
+  expect(rejected.warning).toContain('Shader API 19');
 });
 
 test('编译失败后仍能复用前一源码，渲染失败会结束等待并继续队列', async () => {

@@ -2,11 +2,11 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="描边笔" description="把本层笔画填成实心，并在墨迹外侧描一圈边；重叠笔画合并成一个形状，只描最外轮廓。"
-n1_param_fill_color color #B8FF3CFF label="填充颜色" description="墨迹内部的填充颜色与不透明度，由颜色的 alpha 通道决定。"
-n1_param_outline_color color #4700C3FF label="描边颜色" description="墨迹外侧描边的颜色与不透明度，由颜色的 alpha 通道决定。"
-n1_param_outline_width f32 3 min=0 max=32 label="描边粗细" description="描边宽度。跟随屏幕时单位为 CSS 像素，跟随文稿时为纸面长度；0 表示不描边。"
-n1_param_follow_screen bool false label="跟随屏幕" description="开启时只有描边粗细跟随屏幕，缩放时页面上的粗细不变；关闭时粗细跟随文稿，随缩放变宽。形状仍在文稿上。"
+title name="Outline Pen" name[zh]="描边笔" description="Fills this layer's strokes solid and draws an outline around the outside of the ink; overlapping strokes merge into one shape and only the outermost contour is outlined." description[zh]="把本层笔画填成实心，并在墨迹外侧描一圈边；重叠笔画合并成一个形状，只描最外轮廓。"
+n1_param_fill_color color #B8FF3CFF label="Fill Color" label[zh]="填充颜色" description="Fill color and opacity inside the ink, taken from the color's alpha channel." description[zh]="墨迹内部的填充颜色与不透明度，由颜色的 alpha 通道决定。"
+n1_param_outline_color color #4700C3FF label="Outline Color" label[zh]="描边颜色" description="Outline color and opacity outside the ink, taken from the color's alpha channel." description[zh]="墨迹外侧描边的颜色与不透明度，由颜色的 alpha 通道决定。"
+n1_param_outline_width f32 3 min=0 max=32 label="Outline Width" label[zh]="描边粗细" description="Outline width. In CSS pixels when following the screen, in paper length when following the paper; 0 draws no outline." description[zh]="描边宽度。跟随屏幕时单位为 CSS 像素，跟随文稿时为纸面长度；0 表示不描边。"
+n1_param_follow_screen bool false label="Follow Screen" label[zh]="跟随屏幕" description="When on, only the outline width follows the screen, keeping the width on screen constant while zooming; when off, the width follows the paper and widens with zoom. The shape stays on the paper." description[zh]="开启时只有描边粗细跟随屏幕，缩放时页面上的粗细不变；关闭时粗细跟随文稿，随缩放变宽。形状仍在文稿上。"
 */
 
 // ===========================================================================

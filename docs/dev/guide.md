@@ -66,7 +66,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 
 声明过的参数在 WGSL 里用同名无参函数读取，例如 `n1_param_hover_radius()`。界面面板由这些声明生成，不需要另写 UI。
 
-当前 `SHADER_API_VERSION` 是 20，定义在 `shader-abi.ts`；`COMPATIBLE_SHADER_API_VERSION` 也是 20，因此只有当前版本的源码能组合与编译。版本不匹配时分三种情形：
+当前 `SHADER_API_VERSION` 是 21，定义在 `shader-abi.ts`；`COMPATIBLE_SHADER_API_VERSION` 是 20，落在 [20, 21] 区间内的源码都能组合与编译。版本不匹配时分三种情形：
 
 - 导入 `.n1paper` 时某个图层的版本不兼容：**不拒绝导入**，保留源码、用默认管线渲染，并在界面上给一条可关闭的警告。用户不会因此丢掉文件。
 - 应用模板库里的旧模板：只警告，仍可应用。
@@ -102,7 +102,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 好的模板是一件真能用的工具，不是现有模板换个颜色。要进模板库：
 
 1. **位置**：新增模板放在 `packages/app/src/shaders/`，并在 `packages/app/src/templates/system-shader-templates.ts` 注册。水性笔是 SDK 的默认笔，源文件在 `packages/sdk/src/rollerball-pen.wgsl`，不随 app 模板走。
-2. **声明**：在 `@n1paper meta` 里写名字与说明，模板库才能预览它。名字用中文，与现有七款保持一致。
+2. **声明**：在 `@n1paper meta` 里写名字与说明，模板库才能预览它。名字与说明写英文默认值、中文用 `[zh]` 覆盖（如 `name="Ink Pen" name[zh]="水性笔"`），与现有模板保持一致。
 3. **验收**：预览能渲染、`SHADER_API_VERSION` 与当前一致、动起来不掉帧。
 4. **不重复**：不与现有模板撞效果，也不是同一个效果换配色。
 
@@ -156,10 +156,10 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 | 笔画：粗细、平滑、抗锯齿、命中范围 | `stroke-thick.md`、`stroke-input-smoothing.md`、`stroke-antialiasing.md`、`stroke-distance-query-bounds.md`、`brush-decoupling.md` |
 | 撤销重做与历史坐标 | `undo-redo-timeline.md` |
 | 图层的重建、纹理格式与持久缓冲 | `full-layer-rebuild.md`、`0002-layer-switch-full-rebuild.md`、`0009-float16-layer-textures.md`、`0010-layer-persistent-buffer.md`、`0014-layer-persistent-pixel-and-memory.md` |
-| Shader 的 ABI、命名与入口限制 | `shader-configurable-parameter-naming.md`、`0004-fullscreen-layer-shader.md`、`0008-shader-name.md` |
+| Shader 的 ABI、命名与入口限制 | `shader-configurable-parameter-naming.md`、`0004-fullscreen-layer-shader.md`、`0008-shader-name.md`、`0026-shader-metadata-localization.md` |
 | 输入与交互 | `0001-pointerup-stroke-end.md`、`0023-pointer-and-tool-input.md`、`0005-canvas-mouse-history-shortcuts.md`、`0013-space-and-ctrl-pan.md`、`0020-hold-to-erase.md`、`0021-finger-drawing.md`、`eraser-gpu-optimization.md` |
 | 文稿种类、文件格式、浏览器存储 | `0019-new-paper-kinds.md`、`paper-file-format.md`、`browser-paper-database.md`、`paper-frame-capture.md` |
 | 布局与视觉 | `app-responsive-layout.md`、`sidebar-responsive-state.md`、`0006-app-corner-radius.md` |
 | 模板库与内置模板 | `0007-template-preview-card-size.md`、`0011-template-library-card-size.md`、`0012-template-library-view-state.md`、`0015-falling-leaves-shape-and-color.md`、`0017-template-preview-content.md` |
 | Logo 与内置素材 | `0016-svg-stroke-sampler.md`、`0018-logo-ink-reference.md` |
-| 界面语言与本地化 | `0025-app-localization.md` |
+| 界面语言与本地化 | `0025-app-localization.md`、`0026-shader-metadata-localization.md` |

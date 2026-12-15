@@ -1226,6 +1226,20 @@ test('Material v4 with mismatched Shader API preserves source but falls back wit
     } finally { source.destroy(); target.destroy(); }
 });
 
+test('Material v4 within the compatibility floor imports v20 layers and exports the current version', async () => {
+    const source = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    const target = new Layer(mockRenderer, device, mockContext, mockWasmModule);
+    try {
+        const file = recoveryFile({ n1_param_gain: 0.75 }, { shaderApiVersion: COMPATIBLE_SHADER_API_VERSION });
+        const result = await target.importLayerFile(file);
+        expect(result.shaderVersionWarning).toBeNull();
+        const material = target.getBrushMaterial();
+        expect(material.getShaderSource()).toBe(RECOVERY_SHADER);
+        expect(material.getParameterValues()).toEqual({ ...RECOVERY_DEFAULTS, n1_param_gain: 0.75 });
+        expect(decodeLayerFile(target.exportLayerFile()).brushMaterial.shaderApiVersion).toBe(SHADER_API_VERSION);
+    } finally { source.destroy(); target.destroy(); }
+});
+
 test('Material v4 with the current Shader API compiles and restores non-default parameter values', async () => {
     const shaderSource = `/* @n1paper meta
 n1_param_gain f32 0.25 min=0 max=1
@@ -1276,7 +1290,7 @@ test('声明不使用本层笔画的 Layer 仍可写入、擦除并随 LAYER 文
     const eraseMark = vi.spyOn(exports, 'sd_erase_mark');
     const declared = '/* @n1paper meta\nn1_layer_accept_strokes bool false\n*/\n@fragment fn n1_fragment_main() -> @location(0) vec4f { return vec4f(1.0); }';
     try {
-        expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true, name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' });
+        expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: true, name: 'Ink Pen', name_zh: '水性笔', description: "Draws this layer's strokes and adjusts their opacity smoothly when switching layers.", description_zh: '绘制本层笔画，并在图层切换时平滑调整不透明度。' });
         await layer.getBrushMaterial().setShaderSource(declared);
         expect(layer.getBrushMaterial().getShaderMetadata()).toEqual({ acceptStrokes: false });
         expect(layer.getBrushMaterial().getParameterDefinitions()).toEqual([]);

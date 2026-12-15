@@ -2,6 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { isCompatibleShaderApiVersion } from 'n1paper';
 import type { BrushMaterial, N1Paper, PaperImportResult, PaperShaderVersionWarning } from 'n1paper';
 import wasmUrl from 'n1paper/n1paper-core.wasm?url';
 import type { WorkspaceSession } from '../paper-workspace/workspace-session';
@@ -364,7 +365,7 @@ export const CurrentPaperEditor = memo(function CurrentPaperEditor({
     const binding = libraryBinding;
     if (!bindingIsCurrent(binding)) return undefined;
     try {
-      return binding.material.getShaderApiVersion() === template.shaderApiVersion ? undefined : t('template.warning.incompatible');
+      return isCompatibleShaderApiVersion(template.shaderApiVersion) ? undefined : t('template.warning.incompatible');
     } catch { return undefined; }
   };
 

@@ -4,15 +4,15 @@
 import { expect, test } from 'vitest';
 import shaderApiDocumentation from '../docs/shader-api.md?raw';
 import shaderApiDocumentationZh from '../docs/shader-api.zh.md?raw';
-import { composeShaderModule, scanShaderParameters, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
+import { composeShaderModule, scanShaderParameters, selectLocalizedText, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
 
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
 
-test('API v20 and built-in defaults use canonical f32 values', () => {
-    expect(SHADER_API_VERSION).toBe(20);
+test('API v21 and built-in defaults use canonical f32 values', () => {
+    expect(SHADER_API_VERSION).toBe(21);
     expect(COMPATIBLE_SHADER_API_VERSION).toBe(20);
-    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:20;runtime:20;source');
+    expect(shaderPipelineKey('source', SHADER_API_VERSION)).toBe('shader-api:21;runtime:21;source');
     const defaults = { n1_animation_continuous: false, n1_animation_layer_switch_time: 0, n1_animation_pointer: false, n1_persist_pixel: null, n1_persist_memory: null };
     expect(scanShaderParameters('').parameters).toEqual(defaults);
     expect(scanShaderParameters('').metadata).toEqual({ acceptStrokes: true });
@@ -260,10 +260,15 @@ test('any block diagnostic drops the declared name and description together', ()
     expect(accepted.metadata).toEqual({ acceptStrokes: false, name: '墨水晕染' });
 });
 
-test('the declared compatibility range accepts only v20', () => {
+test('the declared compatibility range accepts v20 and v21', () => {
     expect(isCompatibleShaderApiVersion(SHADER_API_VERSION)).toBe(true);
     expect(isCompatibleShaderApiVersion(COMPATIBLE_SHADER_API_VERSION)).toBe(true);
+    expect(isCompatibleShaderApiVersion(20)).toBe(true);
     expect(isCompatibleShaderApiVersion(19)).toBe(false);
+    expect(isCompatibleShaderApiVersion(22)).toBe(false);
+    // A v20 source still composes against the v21 runtime.
+    expect(composeShaderModule('@fragment fn n1_fragment_main() -> @location(0) vec4f { return n1_pointer().position.xyxy; }', COMPATIBLE_SHADER_API_VERSION).source)
+        .toContain('struct N1Pointer');
     expect(() => composeShaderModule('invalid body', SHADER_API_VERSION)).not.toThrow();
     for (const version of [0, 1, 2, 7, 10, 12, 13, 14, 15, 16, 17, 18, 19, 99, 13.5, 16.5, Number.NaN]) {
         expect(isCompatibleShaderApiVersion(version), `Shader API v${version}`).toBe(false);
@@ -390,7 +395,7 @@ test('description is optional single-line help text independent of label', () =>
     expect(ordered.definitions[1]).not.toHaveProperty('label');
 
     // Text is taken verbatim between the quotes: spaces, punctuation and comment markers keep their meaning.
-    expect(scan('n1_param_x f32 1 min=0 max=1 description="a = b // c"').definitions[0].description).toBe('a = b // c');
+    expect(scan('n1_param_x f32 1 min=0 max=1 description="a = b // c"').definitions[0].description).toEqual('a = b // c');
 });
 
 test('empty or omitted description keeps definition identity, values and WGSL unchanged', () => {
@@ -756,11 +761,11 @@ test('pixel and memory declarations together keep separate accessors', () => {
 });
 
 const shaderApiDocuments = [
-    { file: 'shader-api.md', source: shaderApiDocumentation, title: '# Shader authoring guide (API v20)' },
-    { file: 'shader-api.zh.md', source: shaderApiDocumentationZh, title: '# Shader 编写指南（API v20）' },
+    { file: 'shader-api.md', source: shaderApiDocumentation, title: '# Shader authoring guide (API v21)' },
+    { file: 'shader-api.zh.md', source: shaderApiDocumentationZh, title: '# Shader 编写指南（API v21）' },
 ];
 
-test('both shader-api documents name v20 and share one structure', () => {
+test('both shader-api documents name v21 and share one structure', () => {
     for (const { file, source, title } of shaderApiDocuments) {
         expect(source, file).toContain(title);
     }
@@ -785,4 +790,73 @@ test('every complete example in either shader-api document composes', () => {
             expect(composeShaderModule(blockSource, SHADER_API_VERSION).source).toContain('fn n1_fragment_main');
         }
     }
+});
+
+test('language-tagged text fields sit next to the untagged value', () => {
+    const declared = scan('title name="Ink" name[zh]="墨水" description="Softens edges" description[zh]="柔化边缘"\nn1_param_x f32 1 min=0 max=1 label="Opacity" label[zh]="不透明度" description="Strength" description[zh]="强度"');
+    expect(declared.diagnostics).toEqual([]);
+    expect(declared.metadata).toEqual({
+        acceptStrokes: true,
+        name: 'Ink',
+        name_zh: '墨水',
+        description: 'Softens edges',
+        description_zh: '柔化边缘',
+    });
+    expect(declared.definitions[0]).toMatchObject({
+        label: 'Opacity',
+        label_zh: '不透明度',
+        description: 'Strength',
+        description_zh: '强度',
+    });
+
+    // A tagged value needs no untagged default, and tags become lower-case property suffixes.
+    const taggedOnly = scan('title name[zh]="只有中文"\nn1_param_x f32 1 min=0 max=1 label[zh-Hans]="甲" label[en-GB]="A"');
+    expect(taggedOnly.diagnostics).toEqual([]);
+    expect(taggedOnly.metadata).toEqual({ acceptStrokes: true, name_zh: '只有中文' });
+    expect(taggedOnly.definitions[0].label_zh_hans).toBe('甲');
+    expect(taggedOnly.definitions[0].label_en_gb).toBe('A');
+    expect(taggedOnly.definitions[0]).not.toHaveProperty('label');
+});
+
+test('selectLocalizedText picks by exact tag, primary subtag, default and declared language field', () => {
+    const record = { name: 'Ink', name_zh: '墨水', name_en_gb: 'Ink GB' };
+    expect(selectLocalizedText(record, 'name', 'zh-CN')).toBe('墨水');
+    expect(selectLocalizedText(record, 'name', 'ZH')).toBe('墨水');
+    // A primary-subtag match counts as the current language before the untagged value.
+    expect(selectLocalizedText(record, 'name', 'en')).toBe('Ink GB');
+    expect(selectLocalizedText(record, 'name', 'en-GB')).toBe('Ink GB');
+    expect(selectLocalizedText(record, 'name', 'fr')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', 'zh-Hans')).toBe('墨水');
+    expect(selectLocalizedText({ name: 'Ink', name_zh: '墨水' }, 'name', 'en')).toBe('Ink');
+    expect(selectLocalizedText({ name_zh: '只有中文' }, 'name', 'en')).toBe('只有中文');
+    expect(selectLocalizedText({ acceptStrokes: true }, 'name', 'en')).toBeNull();
+    // Malformed entries count as undeclared.
+    expect(selectLocalizedText({ name: 42, name_zh: null }, 'name', 'zh')).toBeNull();
+    // The bare primary tag wins over regional variants; empty strings count as undeclared.
+    expect(selectLocalizedText({ name_zh_hans: '简体', name_zh: '中文' }, 'name', 'zh-CN')).toBe('中文');
+    expect(selectLocalizedText({ name_zh_hans: '简体', name: 'Default' }, 'name', 'zh-CN')).toBe('简体');
+    expect(selectLocalizedText({ name: 'Ink', name_zh: '' }, 'name', 'zh-CN')).toBe('Ink');
+    expect(selectLocalizedText({ name: 'Ink' }, 'name', undefined)).toBe('Ink');
+});
+
+test('language tags validate shape and duplicate per language', () => {
+    for (const declaration of [
+        'title name[zh_CN]="甲"',
+        'title name[z]="甲"',
+        'title name[]="甲"',
+        'title name[zh]="甲" name[ZH]="乙"',
+        'title description[zh]="甲" description[ZH]="乙"',
+        'n1_param_x f32 1 min=0 max=1 label[zh_CN]="甲"',
+        'n1_param_x f32 1 min=0 max=1 label[zh]="甲" label[ZH]="乙"',
+        'n1_param_x f32 1 min=0 max=1 description[zh]="甲" description[zh]="乙"',
+        'n1_param_x f32 1 min=0 max=1 control[zh]=number',
+        'n1_param_x f32 1 min=0 max=1 label[zh]="层 1"',
+        'n1_animation_pointer bool true label[zh]="指针"',
+    ]) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toHaveLength(1);
+        expect(result.definitions, declaration).toEqual([]);
+        expect(result.metadata, declaration).toEqual({ acceptStrokes: true });
+    }
+    expect(scan('n1_param_x f32 1 min=0 max=1 label[zh]="   "').definitions[0]).not.toHaveProperty('label_zh');
 });

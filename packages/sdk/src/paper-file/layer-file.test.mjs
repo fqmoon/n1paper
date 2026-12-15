@@ -245,7 +245,7 @@ describe('standalone layer file', () => {
 
     // A stale declaration is transport-level metadata on decode: the source is kept for
     // the caller to fall back on, so it must never fail the whole file.
-    test.each([2, 13, 14, 15])('accepts Shader API v%s as decode metadata', (shaderApiVersion) => {
+    test.each([2, 13, 14, 15, 20])('accepts Shader API v%s as decode metadata', (shaderApiVersion) => {
         const decoded = decodeLayerFile(rewriteDescriptor(validFile(material), (json) => {
             json.brushMaterial.shaderApiVersion = shaderApiVersion;
         }));

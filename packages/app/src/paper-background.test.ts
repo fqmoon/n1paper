@@ -9,6 +9,7 @@ import {
 } from './paper-background';
 import { PAPER_HUD_SHADER_SOURCE } from './paper-hud';
 
+
 test('新 Paper 描述为网格背景、水性笔和顶层HUD，并选中笔刷层', () => {
   const options = newPaperOptions();
 
@@ -32,8 +33,10 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     type: 'color',
     defaultValue: '#6B859E18',
     control: 'color_picker',
-    label: '颜色',
+    label: 'Color',
+    label_zh: '颜色',
     description: expect.stringMatching(/\S/),
+    description_zh: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[1]).toMatchObject({
     name: 'n1_param_subdivisions',
@@ -42,16 +45,20 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     control: 'number',
     min: 1,
     max: 20,
-    label: '细分数',
+    label: 'Subdivisions',
+    label_zh: '细分数',
     description: expect.stringMatching(/\S/),
+    description_zh: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[2]).toMatchObject({
     name: 'n1_param_continuous',
     type: 'bool',
     defaultValue: false,
     control: 'switch',
-    label: '无级',
+    label: 'Continuous',
+    label_zh: '无级',
     description: expect.stringMatching(/\S/),
+    description_zh: expect.stringMatching(/\S/),
   });
 });
 

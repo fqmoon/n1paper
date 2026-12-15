@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import type { BrushMaterial } from 'n1paper';
+import { isCompatibleShaderApiVersion, type BrushMaterial } from 'n1paper';
 import type { ShaderTemplate } from '../templates/shader-template';
 import type { ShaderTemplateApplyResult } from '../template-library';
 import type { ShaderTarget } from './contracts';
@@ -55,7 +55,7 @@ async function writeShaderTemplate(
 ) {
   if (!binding.isCurrent()) return false;
   const { material, paper } = binding;
-  if (material.getShaderApiVersion() !== template.shaderApiVersion) {
+  if (!isCompatibleShaderApiVersion(template.shaderApiVersion)) {
     console.warn(`Applying Shader template API v${template.shaderApiVersion} to Material API v${material.getShaderApiVersion()}; compatibility is not guaranteed.`);
   }
   await material.setShaderSource(template.shaderSource.slice());

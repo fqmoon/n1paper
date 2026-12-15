@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import { N1Paper, type PaperEventListener } from 'n1paper';
+import { N1Paper, isCompatibleShaderApiVersion, type PaperEventListener } from 'n1paper';
 import { t } from '@/i18n/i18n';
 import type { ShaderTemplate } from './types';
 import { populatePreviewStrokes } from './preview-strokes';
@@ -278,7 +278,7 @@ export class TemplatePreviewController {
           }
           const material = paper.layers.active!.getBrushMaterial();
           const warnings: string[] = [];
-          if (entry.shaderApiVersion !== material.getShaderApiVersion()) {
+          if (!isCompatibleShaderApiVersion(entry.shaderApiVersion)) {
             warnings.push(t('template.preview.apiMismatch', entry.shaderApiVersion, material.getShaderApiVersion()));
           }
           entry.fallback = material.isUsingFallbackPipeline();

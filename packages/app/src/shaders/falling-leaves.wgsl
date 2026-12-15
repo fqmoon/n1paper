@@ -12,18 +12,18 @@
 // the pixel. Leaves wilt from the start color to the end color along their
 // lifetime, and each one is one of three silhouettes with its own midrib bend.
 /* @n1paper meta
-title name="落叶特效" description="书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
+title name="Falling Leaves" name[zh]="落叶特效" description="Leaves fly out of the pen tip while you write; each leaf picks one of three shapes and bends on its own, gets a random initial speed and a direction uniform around the circle, withers from the start color to the end color while alive, and fades out after its lifetime. Leaves already in flight keep flying until they fade after the pen is lifted; they do not stay along the stroke." description[zh]="书写时从笔尖飞出落叶，叶形在三种之间随机并各自弯折，初速度大小随机、方向在整圈上均匀，活着的时间里从起始色枯萎到终止色，活到生存时间后淡出。抬笔后已经飞出的叶子继续活到淡出，不沿笔迹保留。"
 n1_layer_accept_strokes bool false
 n1_animation_continuous bool true
 n1_persist_memory vec4f 73
-n1_param_start color #6FA83CFF label="起始色" description="新叶的颜色与不透明度，作为分布中心。每片叶子的色相、饱和度与明度都围绕它随机，色相在约正负 20 度内。"
-n1_param_end color #C8792AFF label="终止色" description="叶子枯萎到生命末尾时的颜色与不透明度，作为分布中心。默认黄橙，随机后覆盖红橙到黄。每片叶子的色相、饱和度与明度都围绕它随机。"
-n1_param_shade f32 0.8 min=0 max=1 label="明暗" description="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机，最暗不低于中心的 56%。"
-n1_param_count i32 12 min=1 max=24 label="数量" description="同时存活的落叶上限。超过后，新叶子替换最老的一片。"
-n1_param_size f32 20 min=4 max=96 label="大小" description="叶子长度的分布中心，按 CSS 像素计，从叶柄到叶尖。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
-n1_param_speed f32 62 min=0 max=240 label="初速度" description="初速度大小的分布中心，按 CSS 像素每秒计。每片叶子在此附近随机，不随文稿缩放变快。方向不由旋钮决定，在整圈上均匀分布。"
-n1_param_roll f32 1 min=0 max=4 label="转速" description="每秒翻滚圈数的分布中心。每片叶子在此附近随机，活着就一直转。"
-n1_param_life f32 1 min=0.3 max=12 label="生存时间" description="生存时间的分布中心，单位是秒。每片叶子在此附近随机，到自己的时间后淡出。动画暂停或帧率为 0 时时间不走。"
+n1_param_start color #6FA83CFF label="Start Color" label[zh]="起始色" description="Color and opacity of a new leaf, used as the center of the distribution. Each leaf's hue, saturation and lightness vary around it, with hue within about plus or minus 20 degrees." description[zh]="新叶的颜色与不透明度，作为分布中心。每片叶子的色相、饱和度与明度都围绕它随机，色相在约正负 20 度内。"
+n1_param_end color #C8792AFF label="End Color" label[zh]="终止色" description="Color and opacity of a leaf withered at the end of its life, used as the center of the distribution. Default yellow-orange; the variation covers red-orange to yellow. Each leaf's hue, saturation and lightness vary around it." description[zh]="叶子枯萎到生命末尾时的颜色与不透明度，作为分布中心。默认黄橙，随机后覆盖红橙到黄。每片叶子的色相、饱和度与明度都围绕它随机。"
+n1_param_shade f32 0.8 min=0 max=1 label="Shade" label[zh]="明暗" description="Center of the lightness distribution. 1 is the color itself, 0 is fully black. Each leaf varies around it, never darker than 56% of the center." description[zh]="明暗的分布中心。1 是颜色本身，0 是全黑。每片叶子在此附近随机，最暗不低于中心的 56%。"
+n1_param_count i32 12 min=1 max=24 label="Count" label[zh]="数量" description="Maximum number of leaves alive at once. Beyond it, a new leaf replaces the oldest one." description[zh]="同时存活的落叶上限。超过后，新叶子替换最老的一片。"
+n1_param_size f32 20 min=4 max=96 label="Size" label[zh]="大小" description="Center of the leaf length distribution in CSS pixels from stem to tip. Each leaf varies around it. Leaves follow the screen: panning and zooming the paper does not move or resize them." description[zh]="叶子长度的分布中心，按 CSS 像素计，从叶柄到叶尖。每片叶子在此附近随机。落叶跟随屏幕，文稿平移和缩放不改变它的位置和大小。"
+n1_param_speed f32 62 min=0 max=240 label="Initial Speed" label[zh]="初速度" description="Center of the initial speed distribution in CSS pixels per second. Each leaf varies around it and does not speed up with paper zoom. The direction is not controlled by this knob and is uniform around the circle." description[zh]="初速度大小的分布中心，按 CSS 像素每秒计。每片叶子在此附近随机，不随文稿缩放变快。方向不由旋钮决定，在整圈上均匀分布。"
+n1_param_roll f32 1 min=0 max=4 label="Spin Rate" label[zh]="转速" description="Center of the spins-per-second distribution. Each leaf varies around it and keeps spinning while alive." description[zh]="每秒翻滚圈数的分布中心。每片叶子在此附近随机，活着就一直转。"
+n1_param_life f32 1 min=0.3 max=12 label="Lifetime" label[zh]="生存时间" description="Center of the lifetime distribution in seconds. Each leaf varies around it and fades out when its own time is up. Time does not advance while animation is paused or the frame rate is 0." description[zh]="生存时间的分布中心，单位是秒。每片叶子在此附近随机，到自己的时间后淡出。动画暂停或帧率为 0 时时间不走。"
 */
 
 const LEAF_SLOTS: u32 = 24u;

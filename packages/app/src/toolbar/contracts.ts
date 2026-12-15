@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import type { ShaderParamDefinition, ShaderParamValue } from 'n1paper';
+import type { ShaderMetadata, ShaderParamDefinition, ShaderParamValue } from 'n1paper';
 
 /**
  * The read-only Shader metadata the Layer entry points need. The declaration
  * lives in the Shader source, so it is never a user-editable Layer setting.
  */
-export interface LayerShaderMetadata {
-  readonly acceptStrokes: boolean;
-  /** Display name declared by the Shader source; absent when it declares none. */
-  readonly name?: string;
-  /** Single-line description declared by the Shader source; absent when it declares none. */
-  readonly description?: string;
-}
+export type LayerShaderMetadata = ShaderMetadata;
 
 /** Material capabilities shared by drawing tools; no view owns the target. */
 export interface LayerBrushMaterial {

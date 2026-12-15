@@ -185,7 +185,7 @@ test('reads help from the applied Material and closes it when the editor becomes
   const { paper, layers, session, container, render } = mount();
   const description = '半径以像素为单位，范围 0–10。';
   act(() => {
-    layers[0].state.definitions = [{ ...DEFAULT_DEFINITIONS[0], description }];
+    layers[0].state.definitions = [{ ...DEFAULT_DEFINITIONS[0], description: description }];
     paper.emit('contentchange');
     session.changeDraft('尚未应用的 Shader 草稿');
   });

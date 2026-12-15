@@ -414,6 +414,36 @@ test('shows the effect name and description declared by the template source', ()
   expect(Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) => item.textContent)).toEqual(['应用']);
 });
 
+test('shows the effect name and description in the resolved language', () => {
+  const declared: ShaderTemplate = {
+    uuid: 'system-3',
+    name: '模板名称',
+    shaderSource: '/* @n1paper meta\ntitle name="Ink Bloom" name[zh]="墨水晕染" description="Softens edges." description[zh]="柔化笔迹边缘。"\n*/',
+    shaderApiVersion: 3,
+    source: 'system',
+  };
+  try {
+    initLocale(null, ['en-US']);
+    const english = renderLibrary({ templates: [declared] });
+    act(() => english.container.querySelector<HTMLButtonElement>('[data-template-uuid="system-3"]')?.click());
+    const englishMenu = document.querySelector('[role="menu"]')!;
+    expect(englishMenu.querySelector('[data-slot="template-shader-heading"]')?.textContent).toBe('Ink Bloom · Shader API 3');
+    expect(englishMenu.querySelector('[data-slot="template-shader-description"]')?.textContent).toBe('Softens edges.');
+    act(() => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+
+    initLocale(null, ['zh-CN']);
+    const chinese = renderLibrary({ templates: [declared] });
+    act(() => chinese.container.querySelector<HTMLButtonElement>('[data-template-uuid="system-3"]')?.click());
+    const chineseMenu = document.querySelector('[role="menu"]')!;
+    expect(chineseMenu.querySelector('[data-slot="template-shader-heading"]')?.textContent).toBe('墨水晕染 · Shader API 3');
+    expect(chineseMenu.querySelector('[data-slot="template-shader-description"]')?.textContent).toBe('柔化笔迹边缘。');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
 // Every menu leads with the version line; a description without a name sits below it.
 test('keeps the API version above a description that declares no name', () => {
   const { container } = renderLibrary({
