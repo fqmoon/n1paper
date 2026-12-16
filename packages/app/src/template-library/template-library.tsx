@@ -21,6 +21,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/input/Input';
 import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import type { TextMessageKey } from '@/i18n/messages';
+import {
+  FALLING_LEAVES_SHADER_TEMPLATE_UUID,
+  GHOST_PEN_SHADER_TEMPLATE_UUID,
+  GRID_PAPER_SHADER_TEMPLATE_UUID,
+  HUD_SHADER_TEMPLATE_UUID,
+  OUTLINE_PEN_SHADER_TEMPLATE_UUID,
+  PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID,
+  RAINBOW_SHADER_TEMPLATE_UUID,
+  SYSTEM_SHADER_TEMPLATE_UUID,
+} from '@/templates/shader-template';
 import { ChevronDown, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { scanShaderParameters, selectLocalizedText } from 'n1paper';
@@ -51,6 +61,26 @@ import {
 import { applyScrollAnchor, readScrollAnchor } from './library-scroll-anchor';
 
 export type { ShaderTemplate, ShaderTemplateWarningInput } from './types';
+
+/** Built-in template display names belong to the App copy, not to the user
+ * record name or the Shader source. Keyed by stable UUID so a user template
+ * that happens to share the words is never translated. */
+const BUILTIN_TEMPLATE_NAME_KEYS: Readonly<Record<string, TextMessageKey>> = {
+  [SYSTEM_SHADER_TEMPLATE_UUID]: 'template.builtinName.inkPen',
+  [GRID_PAPER_SHADER_TEMPLATE_UUID]: 'template.builtinName.gridPaper',
+  [HUD_SHADER_TEMPLATE_UUID]: 'template.builtinName.hud',
+  [FALLING_LEAVES_SHADER_TEMPLATE_UUID]: 'template.builtinName.fallingLeaves',
+  [RAINBOW_SHADER_TEMPLATE_UUID]: 'template.builtinName.rainbow',
+  [GHOST_PEN_SHADER_TEMPLATE_UUID]: 'template.builtinName.ghostPen',
+  [OUTLINE_PEN_SHADER_TEMPLATE_UUID]: 'template.builtinName.outlinePen',
+  [PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID]: 'template.builtinName.cornellBoxPathTracer',
+};
+
+function templateDisplayName(template: ShaderTemplate): string {
+  if (template.source === 'user') return template.name;
+  const key = BUILTIN_TEMPLATE_NAME_KEYS[template.uuid];
+  return key ? t(key) : template.name;
+}
 
 function describeError(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
@@ -472,6 +502,7 @@ export function ShaderTemplateLibrary({
                 {group.templates.map((template) => {
                   const warning = resolveWarning(templateWarning, template);
                   const preview = previews?.get(template);
+                  const displayName = templateDisplayName(template);
                   return (
                     <DropdownMenu key={template.uuid} open={openMenuUuid === template.uuid} onOpenChange={(open) => {
                       setOpenMenuUuid((current) => open ? template.uuid : current === template.uuid ? null : current);
@@ -479,15 +510,15 @@ export function ShaderTemplateLibrary({
                       <DropdownMenuTrigger
                         render={<Button variant="card" size="stretch" className={styles.card} />}
                         data-template-uuid={template.uuid}
-                        aria-label={t('template.card.menuAria', template.name)}
+                        aria-label={t('template.card.menuAria', displayName)}
                         disabled={busyAction !== null}
                         onPointerEnter={(event) => { if (event.pointerType !== 'touch') previews?.hover(template.uuid); }}
                         onPointerLeave={(event) => { if (event.pointerType !== 'touch') previews?.leave(template.uuid); }}
                       >
                         <PreviewImage uuid={template.uuid} controller={previews} preview={preview} />
-                        <span className={styles.cardName} data-slot="template-name" title={template.name}>{template.name}</span>
+                        <span className={styles.cardName} data-slot="template-name" title={displayName}>{displayName}</span>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent aria-label={t('template.card.actionsAria', template.name)}>
+                      <DropdownMenuContent aria-label={t('template.card.actionsAria', displayName)}>
                         <TemplateMenuHeader template={template} />
                         {warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{warning}</InlineFeedback>}
                         {preview?.warning && <InlineFeedback tone="warning" role="status" className={styles.menuWarning}>{preview.warning}</InlineFeedback>}

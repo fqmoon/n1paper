@@ -330,11 +330,21 @@ export const messages = {
   'notice.autosave.notBound': '当前 Paper 正在切换或尚未完成绑定，未执行自动保存。',
 
   /**
-   * The template library. Template names are content, not interface copy: the
-   * messages that mention one take it as a parameter and never translate it.
+   * The template library. User template names are content, not interface copy:
+   * the messages that mention one take it as a parameter and never translate it.
+   * App-shipped built-in templates carry their own localized display names below,
+   * selected by stable UUID so a user template with the same words is untouched.
    * Preview failures keep their detail verbatim for the same reason — only the
    * sentence around it belongs here.
    */
+  'template.builtinName.inkPen': '水性笔',
+  'template.builtinName.gridPaper': '网格纸',
+  'template.builtinName.hud': 'HUD',
+  'template.builtinName.fallingLeaves': '落叶特效',
+  'template.builtinName.rainbow': '彩虹',
+  'template.builtinName.ghostPen': '重影笔',
+  'template.builtinName.outlinePen': '描边笔',
+  'template.builtinName.cornellBoxPathTracer': '康奈尔盒路径追踪',
   'template.library.label': '模板库',
   'template.library.close': '关闭模板库',
   'template.group.user': '我的模板',

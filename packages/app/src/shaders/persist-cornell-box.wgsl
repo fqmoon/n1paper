@@ -28,7 +28,7 @@
 // 球体颜色只是色相与饱和度：显示时按最亮通道归一化后再压缩亮度，所以取色器里选什么色
 // 就显示什么色，亮度交给「灯光强度」；默认用一个常见的中蓝。
 /* @n1paper meta
-title name="Cornell Box Path Tracer" description="Embeds a Cornell box under the paper; the glowing ball inside follows the last point of the stroke, accumulating samples per pixel in layer persistent buffers to converge progressively to global illumination." description[zh-Hans]="在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
+title name="Cornell Box Path Tracer" name[zh-Hans]="康奈尔盒路径追踪" description="Embeds a Cornell box under the paper; the glowing ball inside follows the last point of the stroke, accumulating samples per pixel in layer persistent buffers to converge progressively to global illumination." description[zh-Hans]="在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
 n1_animation_continuous bool true
 n1_persist_pixel vec4f canvas
 n1_persist_memory vec4f 3

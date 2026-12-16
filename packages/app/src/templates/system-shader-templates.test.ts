@@ -141,7 +141,7 @@ test('experimental templates carry their own declared animation and persistence'
         };
     })).toEqual([
         {
-            name: 'Cornell Box Path Tracer',
+            name: '康奈尔盒路径追踪',
             description: '在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。',
             acceptStrokes: true,
             continuous: true,

@@ -10,6 +10,7 @@ import type { PaperEvent } from 'n1paper';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { initLocale, t } from '@/i18n/i18n';
+import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from '@/templates/system-shader-templates';
 import libraryCssSource from './template-library.module.css?raw';
 import { SaveAsTemplateDialog, ShaderTemplateLibrary, ShaderTemplateLibraryDialog } from './template-library';
 import type { ShaderTemplate } from './types';
@@ -1335,6 +1336,60 @@ test('英文界面下模板库按英文取词', () => {
     expect(confirmation.textContent).toContain('Delete A very long user template name?');
     expect(confirmation.textContent).toContain('This cannot be undone.');
     expect(Array.from(confirmation.querySelectorAll('button'), (button) => button.textContent)).toEqual(['Cancel', 'Confirm']);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
+test('内置模板名按 UUID 查 App 字典，用户模板名与未知模板保持记录名', () => {
+  const builtinNamesZh = ['水性笔', '网格纸', 'HUD', '落叶特效', '彩虹', '重影笔', '描边笔'];
+  const builtinNamesEn = ['Ink Pen', 'Grid Paper', 'HUD', 'Falling Leaves', 'Rainbow', 'Ghost Pen', 'Outline Pen'];
+  const builtinTemplates: ShaderTemplate[] = SYSTEM_SHADER_TEMPLATES.map((template) => ({ ...template, source: 'system' as const }));
+  const experimentalTemplates: ShaderTemplate[] = EXPERIMENTAL_SHADER_TEMPLATES.map((template) => ({ ...template, source: 'experimental' as const }));
+  const fallbackSystem: ShaderTemplate = {
+    uuid: 'system-unknown', name: 'Unknown Built-in', shaderSource: 'system source', shaderApiVersion: 3, source: 'system',
+  };
+  const fallbackExperimental: ShaderTemplate = {
+    uuid: 'experimental-unknown', name: 'Cornell Box Path Tracer', shaderSource: 'experimental source', shaderApiVersion: 3, source: 'experimental',
+  };
+  const userNamedLikeBuiltin: ShaderTemplate = {
+    uuid: 'user-ink', name: '水性笔', shaderSource: 'user source', shaderApiVersion: 3, source: 'user',
+  };
+  const localizedTemplates = [...builtinTemplates, ...experimentalTemplates, fallbackSystem, fallbackExperimental, userNamedLikeBuiltin];
+  const cardName = (uuid: string) => document.querySelector<HTMLElement>(`[data-template-uuid="${uuid}"] [data-slot="template-name"]`)!;
+
+  try {
+    initLocale(null, ['en-US']);
+    renderLibrary({ templates: localizedTemplates });
+    builtinTemplates.forEach((template, index) => {
+      const name = cardName(template.uuid);
+      expect(name.textContent, template.name).toBe(builtinNamesEn[index]);
+      expect(name.title, template.name).toBe(builtinNamesEn[index]);
+      expect(document.querySelector<HTMLElement>(`[data-template-uuid="${template.uuid}"]`)?.getAttribute('aria-label')).toBe(`Menu for ${builtinNamesEn[index]}`);
+    });
+    // The user record is content: even a name equal to a built-in Chinese name stays verbatim.
+    expect(cardName(userNamedLikeBuiltin.uuid).textContent).toBe('水性笔');
+    expect(cardName(fallbackSystem.uuid).textContent).toBe('Unknown Built-in');
+    // The opened card menu's accessible name uses the same resolved display name.
+    act(() => document.querySelector<HTMLButtonElement>(`[data-template-uuid="${builtinTemplates[0].uuid}"]`)!.click());
+    expect(document.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Ink Pen actions');
+    // The experimental template is collapsed by default; open it to check its localized name too.
+    if (groupToggle('Experimental').getAttribute('aria-expanded') === 'false') act(() => groupToggle('Experimental').click());
+    expect(cardName(experimentalTemplates[0].uuid).textContent).toBe('Cornell Box Path Tracer');
+
+    initLocale(null, ['zh-CN']);
+    remountLibrary({ templates: localizedTemplates });
+    builtinTemplates.forEach((template, index) => {
+      const name = cardName(template.uuid);
+      expect(name.textContent, template.name).toBe(builtinNamesZh[index]);
+      expect(name.title, template.name).toBe(builtinNamesZh[index]);
+    });
+    expect(cardName(userNamedLikeBuiltin.uuid).textContent).toBe('水性笔');
+    expect(cardName(fallbackSystem.uuid).textContent).toBe('Unknown Built-in');
+    // The group preference remembered from the English render keeps it open; the mapped name is Chinese while an unknown experimental UUID falls back.
+    if (groupToggle('实验功能').getAttribute('aria-expanded') === 'false') act(() => groupToggle('实验功能').click());
+    expect(cardName(experimentalTemplates[0].uuid).textContent).toBe('康奈尔盒路径追踪');
+    expect(cardName(fallbackExperimental.uuid).textContent).toBe('Cornell Box Path Tracer');
   } finally {
     initLocale(null, ['zh-CN']);
   }
