@@ -13,6 +13,18 @@ What stays true across releases:
 
 Newest release first.
 
+## 0.51.0 (2026-12-16)
+
+### Added
+- Shader display text can declare a Simplified Chinese variant next to its untagged default: write `name[zh-Hans]="水性笔"`, and the same `[zh-Hans]` tag on a parameter's `label` and `description`. Only `zh-Hans` is accepted (case-insensitively); any other language tag is a diagnostic, and an empty default still lets the variant serve every reader.
+- Scan results expose the Simplified Chinese variant on exact fields `name_zh_hans`, `label_zh_hans` and `description_zh_hans`. The new exported `selectLocalizedText(record, field, languageTag)` returns that variant only for an exact `zh-Hans` request and otherwise falls back to the untagged default (then to the variant when no default is declared); the new `LocalizedTextField` type names the three display fields.
+- `isCompatibleShaderApiVersion(version)` and `COMPATIBLE_SHADER_API_VERSION` are exported so a host can check whether a source's Shader API version is still accepted instead of comparing against the current version alone.
+
+### Changed
+- Shader API is now 21, with a compatibility floor of 20. Sources written for v20 keep composing on this runtime; sources using the `[zh-Hans]` tag should declare v21.
+- The built-in Ink Pen shader now declares its display texts with untagged English defaults and Simplified Chinese `[zh-Hans]` variants.
+- `n1paper/shader-api.md` and `n1paper/shader-api.zh.md` are updated for Shader API v21 and document the default text and Simplified Chinese variant rules.
+
 ## 0.50.1 (2026-12-07)
 
 ### Added
