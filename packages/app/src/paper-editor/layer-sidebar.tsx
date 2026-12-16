@@ -11,7 +11,7 @@ import { InlineFeedback } from '@/components/feedback/Feedback';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
 import { HelpPopover } from '@/components/help/HelpPopover';
-import { currentLocale, t } from '@/i18n/i18n';
+import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
 import { LayerActivationRail } from './layer-activation-rail';
@@ -78,9 +78,9 @@ function useLayerMaterial(paper: LayerStripPaper, layer: LayerStripLayer): Mater
       values = material.getParameterValues();
       const metadata = material.getShaderMetadata();
       acceptStrokes = metadata.acceptStrokes;
-      const locale = currentLocale();
-      name = selectLocalizedText(metadata, 'name', locale)?.trim() ?? '';
-      description = selectLocalizedText(metadata, 'description', locale)?.trim() ?? '';
+      const languageTag = shaderTextLanguageTag();
+      name = selectLocalizedText(metadata, 'name', languageTag)?.trim() ?? '';
+      description = selectLocalizedText(metadata, 'description', languageTag)?.trim() ?? '';
     } catch {
       return UNAVAILABLE_MATERIAL;
     }

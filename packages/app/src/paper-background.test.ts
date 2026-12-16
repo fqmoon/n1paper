@@ -34,9 +34,9 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     defaultValue: '#6B859E18',
     control: 'color_picker',
     label: 'Color',
-    label_zh: '颜色',
+    label_zh_hans: '颜色',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[1]).toMatchObject({
     name: 'n1_param_subdivisions',
@@ -46,9 +46,9 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     min: 1,
     max: 20,
     label: 'Subdivisions',
-    label_zh: '细分数',
+    label_zh_hans: '细分数',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[2]).toMatchObject({
     name: 'n1_param_continuous',
@@ -56,9 +56,9 @@ test('网格纸只声明颜色、细分数和默认关闭的无级开关', () =>
     defaultValue: false,
     control: 'switch',
     label: 'Continuous',
-    label_zh: '无级',
+    label_zh_hans: '无级',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
 });
 

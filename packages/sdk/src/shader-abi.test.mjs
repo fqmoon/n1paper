@@ -792,71 +792,103 @@ test('every complete example in either shader-api document composes', () => {
     }
 });
 
-test('language-tagged text fields sit next to the untagged value', () => {
-    const declared = scan('title name="Ink" name[zh]="墨水" description="Softens edges" description[zh]="柔化边缘"\nn1_param_x f32 1 min=0 max=1 label="Opacity" label[zh]="不透明度" description="Strength" description[zh]="强度"');
+test('Simplified Chinese display fields sit next to the untagged default', () => {
+    const declared = scan('title name="Ink" name[zh-Hans]="墨水" description="Softens edges" description[zh-Hans]="柔化边缘"\nn1_param_x f32 1 min=0 max=1 label="Opacity" label[zh-Hans]="不透明度" description="Strength" description[zh-Hans]="强度"');
     expect(declared.diagnostics).toEqual([]);
     expect(declared.metadata).toEqual({
         acceptStrokes: true,
         name: 'Ink',
-        name_zh: '墨水',
+        name_zh_hans: '墨水',
         description: 'Softens edges',
-        description_zh: '柔化边缘',
+        description_zh_hans: '柔化边缘',
     });
     expect(declared.definitions[0]).toMatchObject({
         label: 'Opacity',
-        label_zh: '不透明度',
+        label_zh_hans: '不透明度',
         description: 'Strength',
-        description_zh: '强度',
+        description_zh_hans: '强度',
     });
 
-    // A tagged value needs no untagged default, and tags become lower-case property suffixes.
-    const taggedOnly = scan('title name[zh]="只有中文"\nn1_param_x f32 1 min=0 max=1 label[zh-Hans]="甲" label[en-GB]="A"');
+    // A tagged value needs no untagged default, and the tag is case-insensitive while the field stays fixed.
+    const taggedOnly = scan('title name[zh-Hans]="只有简体"\nn1_param_x f32 1 min=0 max=1 label[ZH-HANS]="甲"');
     expect(taggedOnly.diagnostics).toEqual([]);
-    expect(taggedOnly.metadata).toEqual({ acceptStrokes: true, name_zh: '只有中文' });
+    expect(taggedOnly.metadata).toEqual({ acceptStrokes: true, name_zh_hans: '只有简体' });
     expect(taggedOnly.definitions[0].label_zh_hans).toBe('甲');
-    expect(taggedOnly.definitions[0].label_en_gb).toBe('A');
     expect(taggedOnly.definitions[0]).not.toHaveProperty('label');
+    expect(taggedOnly.definitions[0]).not.toHaveProperty('label_zh');
 });
 
-test('selectLocalizedText picks by exact tag, primary subtag, default and declared language field', () => {
-    const record = { name: 'Ink', name_zh: '墨水', name_en_gb: 'Ink GB' };
-    expect(selectLocalizedText(record, 'name', 'zh-CN')).toBe('墨水');
-    expect(selectLocalizedText(record, 'name', 'ZH')).toBe('墨水');
-    // A primary-subtag match counts as the current language before the untagged value.
-    expect(selectLocalizedText(record, 'name', 'en')).toBe('Ink GB');
-    expect(selectLocalizedText(record, 'name', 'en-GB')).toBe('Ink GB');
-    expect(selectLocalizedText(record, 'name', 'fr')).toBe('Ink');
+test('selectLocalizedText reads the exact zh_hans field and falls back to the default', () => {
+    const record = { name: 'Ink', name_zh_hans: '墨水' };
     expect(selectLocalizedText(record, 'name', 'zh-Hans')).toBe('墨水');
-    expect(selectLocalizedText({ name: 'Ink', name_zh: '墨水' }, 'name', 'en')).toBe('Ink');
-    expect(selectLocalizedText({ name_zh: '只有中文' }, 'name', 'en')).toBe('只有中文');
-    expect(selectLocalizedText({ acceptStrokes: true }, 'name', 'en')).toBeNull();
-    // Malformed entries count as undeclared.
-    expect(selectLocalizedText({ name: 42, name_zh: null }, 'name', 'zh')).toBeNull();
-    // The bare primary tag wins over regional variants; empty strings count as undeclared.
-    expect(selectLocalizedText({ name_zh_hans: '简体', name_zh: '中文' }, 'name', 'zh-CN')).toBe('中文');
-    expect(selectLocalizedText({ name_zh_hans: '简体', name: 'Default' }, 'name', 'zh-CN')).toBe('简体');
-    expect(selectLocalizedText({ name: 'Ink', name_zh: '' }, 'name', 'zh-CN')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', 'zh-hans')).toBe('墨水');
+    expect(selectLocalizedText(record, 'name', 'ZH-HANS')).toBe('墨水');
+    // Region, bare language and the field suffix itself are not the language tag.
+    expect(selectLocalizedText(record, 'name', 'zh-CN')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', 'zh-TW')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', 'zh')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', 'zh_hans')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', 'en')).toBe('Ink');
+    // Leading/trailing whitespace is not part of the tag and is not tolerated.
+    expect(selectLocalizedText(record, 'name', ' zh-Hans ')).toBe('Ink');
+    expect(selectLocalizedText(record, 'name', '   ')).toBe('Ink');
+    // Only the fixed field is read; stray suffix fields are ignored.
+    expect(selectLocalizedText({ name: 'Ink', name_zh: '旧字段', name_en_gb: 'Other' }, 'name', 'zh-Hans')).toBe('Ink');
+    expect(selectLocalizedText({ name_zh: '旧字段' }, 'name', 'zh-Hans')).toBeNull();
+    // Without a default, the declared variant is returned to every caller.
+    expect(selectLocalizedText({ name_zh_hans: '只有简体' }, 'name', 'zh-Hans')).toBe('只有简体');
+    expect(selectLocalizedText({ name_zh_hans: '只有简体' }, 'name', 'en')).toBe('只有简体');
+    // Missing variant falls back to the default.
+    expect(selectLocalizedText({ name: 'Ink' }, 'name', 'zh-Hans')).toBe('Ink');
+    // Empty or malformed entries count as undeclared.
+    expect(selectLocalizedText({ acceptStrokes: true }, 'name', 'zh-Hans')).toBeNull();
+    expect(selectLocalizedText({ name: 42, name_zh_hans: null }, 'name', 'zh-Hans')).toBeNull();
+    expect(selectLocalizedText({ name: 'Ink', name_zh_hans: '' }, 'name', 'zh-Hans')).toBe('Ink');
     expect(selectLocalizedText({ name: 'Ink' }, 'name', undefined)).toBe('Ink');
+    expect(selectLocalizedText(null, 'name', 'zh-Hans')).toBeNull();
+    expect(selectLocalizedText({ label: 'Color', label_zh_hans: '颜色' }, 'label', 'zh-Hans')).toBe('颜色');
+    expect(selectLocalizedText({ description: 'Strength', description_zh_hans: '强度' }, 'description', 'zh-Hans')).toBe('强度');
 });
 
-test('language tags validate shape and duplicate per language', () => {
+test('only zh-Hans is accepted as a language tag and duplicates include case variants', () => {
     for (const declaration of [
+        'title name[zh]="甲"',
         'title name[zh_CN]="甲"',
+        'title name[zh-Hans-CN]="甲"',
+        'title name[en]="甲"',
+        'title name[en-GB]="甲"',
         'title name[z]="甲"',
         'title name[]="甲"',
-        'title name[zh]="甲" name[ZH]="乙"',
-        'title description[zh]="甲" description[ZH]="乙"',
-        'n1_param_x f32 1 min=0 max=1 label[zh_CN]="甲"',
-        'n1_param_x f32 1 min=0 max=1 label[zh]="甲" label[ZH]="乙"',
-        'n1_param_x f32 1 min=0 max=1 description[zh]="甲" description[zh]="乙"',
-        'n1_param_x f32 1 min=0 max=1 control[zh]=number',
-        'n1_param_x f32 1 min=0 max=1 label[zh]="层 1"',
-        'n1_animation_pointer bool true label[zh]="指针"',
+        'title name[zh-Hans]="甲" name[zh-Hans]="乙"',
+        'title name[zh-Hans]="甲" name[zh-hans]="乙"',
+        'title name[zh-Hans]="甲" name[ZH-HANS]="乙"',
+        'title description[zh-Hans]="甲" description[zh-hans]="乙"',
+        'n1_param_x f32 1 min=0 max=1 label[zh]="甲"',
+        'n1_param_x f32 1 min=0 max=1 label[en-GB]="甲"',
+        'n1_param_x f32 1 min=0 max=1 label[zh-Hans]="甲" label[zh-Hans]="乙"',
+        'n1_param_x f32 1 min=0 max=1 label[zh-Hans]="甲" label[zh-hans]="乙"',
+        'n1_param_x f32 1 min=0 max=1 description[zh-Hans]="甲" description[zh-Hans]="乙"',
+        'n1_param_x f32 1 min=0 max=1 control[zh-Hans]=number',
+        'n1_param_x f32 1 min=0 max=1 label[zh-Hans]="层 1"',
+        'n1_animation_pointer bool true label[zh-Hans]="指针"',
     ]) {
         const result = scan(declaration);
         expect(result.diagnostics, declaration).toHaveLength(1);
         expect(result.definitions, declaration).toEqual([]);
         expect(result.metadata, declaration).toEqual({ acceptStrokes: true });
     }
-    expect(scan('n1_param_x f32 1 min=0 max=1 label[zh]="   "').definitions[0]).not.toHaveProperty('label_zh');
+    for (const declaration of [
+        'title name[zh]="甲"',
+        'title name[zh-CN]="甲"',
+        'title name[zh-Hans-CN]="甲"',
+        'title name[en-GB]="甲"',
+        'n1_param_x f32 1 min=0 max=1 label[zh]="甲"',
+        'n1_param_x f32 1 min=0 max=1 label[zh_hans]="甲"',
+        'n1_param_x f32 1 min=0 max=1 label[en-GB]="甲"',
+    ]) {
+        const result = scan(declaration);
+        expect(result.diagnostics, declaration).toHaveLength(1);
+        expect(result.diagnostics[0].message, declaration).toContain('only zh-Hans is supported');
+    }
+    expect(scan('n1_param_x f32 1 min=0 max=1 label[zh-Hans]="   "').definitions[0]).not.toHaveProperty('label_zh_hans');
 });

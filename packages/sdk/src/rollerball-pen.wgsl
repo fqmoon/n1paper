@@ -2,10 +2,10 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="Ink Pen" name[zh]="水性笔" description="Draws this layer's strokes and adjusts their opacity smoothly when switching layers." description[zh]="绘制本层笔画，并在图层切换时平滑调整不透明度。"
+title name="Ink Pen" name[zh-Hans]="水性笔" description="Draws this layer's strokes and adjusts their opacity smoothly when switching layers." description[zh-Hans]="绘制本层笔画，并在图层切换时平滑调整不透明度。"
 n1_animation_layer_switch_time f32 0.3
-n1_param_color color #000000FF label="Color" label[zh]="颜色" description="Color and opacity of this layer's strokes, including strokes already drawn." description[zh]="设置本层笔画的颜色与不透明度，包含已绘制的笔画。"
-n1_param_inactive_opacity f32 0.4 min=0 max=1 label="Inactive Layer Opacity" label[zh]="非激活层不透明度" description="Opacity kept while this layer is inactive, multiplied with the color's opacity; 0 is fully transparent, 1 is unchanged." description[zh]="设置本层未激活时保留的不透明度比例，与颜色中的不透明度相乘；0 为完全透明，1 为不变淡。"
+n1_param_color color #000000FF label="Color" label[zh-Hans]="颜色" description="Color and opacity of this layer's strokes, including strokes already drawn." description[zh-Hans]="设置本层笔画的颜色与不透明度，包含已绘制的笔画。"
+n1_param_inactive_opacity f32 0.4 min=0 max=1 label="Inactive Layer Opacity" label[zh-Hans]="非激活层不透明度" description="Opacity kept while this layer is inactive, multiplied with the color's opacity; 0 is fully transparent, 1 is unchanged." description[zh-Hans]="设置本层未激活时保留的不透明度比例，与颜色中的不透明度相乘；0 为完全透明，1 为不变淡。"
 */
 
 fn layer_elapsed_seconds(now: vec2u, since: vec2u) -> f32 {

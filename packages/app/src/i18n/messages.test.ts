@@ -4,7 +4,7 @@
 import { expect, test } from 'vitest';
 
 import { settingLabel } from '../settings/setting-labels';
-import { currentLocale, initLocale, messagesFor, t, tList } from './i18n';
+import { currentLocale, initLocale, messagesFor, shaderTextLanguageTag, t, tList } from './i18n';
 import { messages } from './messages';
 import { english } from './messages.en';
 
@@ -46,6 +46,17 @@ test('one setting name serves the settings panel and the shortcuts guide, in wha
   expect(currentLocale()).toBe('zh-CN');
   expect(document.documentElement.lang).toBe('zh-CN');
   expect(settingLabel('fingerDrawing')).toBe(zhName);
+});
+
+test('maps the interface language to the Shader metadata language tag', () => {
+  try {
+    initLocale(null, ['zh-CN']);
+    expect(shaderTextLanguageTag()).toBe('zh-Hans');
+    initLocale(null, ['en']);
+    expect(shaderTextLanguageTag()).toBe('');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
 });
 
 test('no English value is left in the source language', () => {

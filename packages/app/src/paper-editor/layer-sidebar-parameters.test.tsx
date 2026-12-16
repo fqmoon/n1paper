@@ -814,7 +814,7 @@ test('shows the declared effect name and description in the Layer title and the 
   await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
 });
 
-test('selects the effect name and description for the resolved language, falling back to the untagged value', async () => {
+test('selects the effect name and description for the resolved interface language, falling back to the untagged default', async () => {
   const readEffect = async (languages: readonly string[], metadata: LayerShaderMetadata) => {
     initLocale(null, languages);
     const { root } = mount(metadataPaper(metadata));
@@ -838,18 +838,18 @@ test('selects the effect name and description for the resolved language, falling
   const declared: LayerShaderMetadata = {
     acceptStrokes: true,
     name: 'Ink Bloom',
-    name_zh: '墨水晕染',
+    name_zh_hans: '墨水晕染',
     description: 'Softens stroke edges.',
-    description_zh: '柔化笔迹边缘。',
+    description_zh_hans: '柔化笔迹边缘。',
   };
   try {
     expect(await readEffect(['en-US'], declared)).toEqual({ title: 'Ink Bloom', description: 'Softens stroke edges.' });
     expect(await readEffect(['zh-CN'], declared)).toEqual({ title: '墨水晕染', description: '柔化笔迹边缘。' });
-    // Missing language falls back to the untagged value; a language-only declaration shows to every reader.
+    // Missing variant falls back to the untagged default; a variant-only declaration shows to every reader.
     expect(await readEffect(['zh-CN'], { acceptStrokes: true, name: 'Ink Only', description: 'Default only.' }))
       .toEqual({ title: 'Ink Only', description: 'Default only.' });
-    expect(await readEffect(['en-US'], { acceptStrokes: true, name_zh: '只有中文', description_zh: '只有中文说明。' }))
-      .toEqual({ title: '只有中文', description: '只有中文说明。' });
+    expect(await readEffect(['en-US'], { acceptStrokes: true, name_zh_hans: '只有简体', description_zh_hans: '只有简体说明。' }))
+      .toEqual({ title: '只有简体', description: '只有简体说明。' });
   } finally {
     initLocale(null, ['zh-CN']);
   }

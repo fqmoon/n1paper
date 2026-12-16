@@ -21,9 +21,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     defaultValue: '#1AC7FFB3',
     control: 'color_picker',
     label: 'Drawing Color',
-    label_zh: '书写颜色',
+    label_zh_hans: '书写颜色',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[1]).toMatchObject({
     name: 'n1_param_erase_color',
@@ -31,9 +31,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     defaultValue: '#FF4D4DB3',
     control: 'color_picker',
     label: 'Erasing Color',
-    label_zh: '擦除颜色',
+    label_zh_hans: '擦除颜色',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[2]).toMatchObject({
     name: 'n1_param_hover',
@@ -41,9 +41,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     defaultValue: true,
     control: 'switch',
     label: 'Hover Ring',
-    label_zh: '悬停光圈',
+    label_zh_hans: '悬停光圈',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[3]).toMatchObject({
     name: 'n1_param_hover_radius',
@@ -52,9 +52,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     min: 8,
     max: 100,
     label: 'Hover Radius',
-    label_zh: '悬停半径',
+    label_zh_hans: '悬停半径',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[4]).toMatchObject({
     name: 'n1_param_window',
@@ -62,9 +62,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     defaultValue: true,
     control: 'switch',
     label: 'Touch Window',
-    label_zh: '触摸视窗',
+    label_zh_hans: '触摸视窗',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[5]).toMatchObject({
     name: 'n1_param_window_follow',
@@ -72,9 +72,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     defaultValue: false,
     control: 'switch',
     label: 'Follow Contact',
-    label_zh: '跟随触点',
+    label_zh_hans: '跟随触点',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[6]).toMatchObject({
     name: 'n1_param_window_size',
@@ -83,9 +83,9 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     min: 80,
     max: 280,
     label: 'Window Size',
-    label_zh: '视窗尺寸',
+    label_zh_hans: '视窗尺寸',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
   expect(scanned.definitions[7]).toMatchObject({
     name: 'n1_param_window_gap',
@@ -94,8 +94,8 @@ test('HUD 默认开启独立 Pointer 开关，声明两支颜色、悬停半径�
     min: 0,
     max: 40,
     label: 'Lift Gap',
-    label_zh: '离手间隙',
+    label_zh_hans: '离手间隙',
     description: expect.stringMatching(/\S/),
-    description_zh: expect.stringMatching(/\S/),
+    description_zh_hans: expect.stringMatching(/\S/),
   });
 });

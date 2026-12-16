@@ -37,6 +37,15 @@ export function currentLocale(): AppLocale {
   return activeLocale;
 }
 
+/**
+ * Language tag handed to the SDK's Shader metadata selector for this page load.
+ * The `zh-CN` interface is Simplified Chinese; every other interface language asks
+ * for the untagged default text by passing an unmatched tag.
+ */
+export function shaderTextLanguageTag(): 'zh-Hans' | '' {
+  return activeLocale === 'zh-CN' ? 'zh-Hans' : '';
+}
+
 /** The message for `key`, in the language this page load resolved. */
 export function t<K extends TextMessageKey>(key: K, ...args: MessageArgs<K>): string {
   const value: unknown = messagesFor(activeLocale)[key];

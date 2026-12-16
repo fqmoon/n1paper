@@ -111,17 +111,17 @@ test('彩虹模板声明持续动画与三个影响画面的参数', () => {
     expect(scanned.diagnostics).toEqual([]);
     expect(scanned.metadata).toMatchObject({
         name: 'Rainbow',
-        name_zh: '彩虹',
+        name_zh_hans: '彩虹',
         description: "Draws this layer's strokes with continuously flowing seven-color stripes; adjusts stripe direction, density, and whether stripes follow the screen or the paper.",
-        description_zh: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。',
+        description_zh_hans: '以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。',
         acceptStrokes: true,
     });
     expect(scanned.parameters.n1_animation_continuous).toBe(true);
     expect(scanned.definitions).toMatchObject([
-        { name: 'n1_param_stripe_angle', type: 'f32', defaultValue: 45, min: 0, max: 360, label: 'Stripe Angle', label_zh: '条带角度' },
-        { name: 'n1_param_stripe_density', type: 'f32', defaultValue: 1, min: 0.25, max: 8, label: 'Stripe Density', label_zh: '条带密度' },
-        { name: 'n1_param_follow_screen', type: 'bool', defaultValue: true, label: 'Follow Screen', label_zh: '跟随屏幕' },
-        { name: 'n1_param_flow_speed', type: 'f32', defaultValue: 1, min: Math.fround(0.1), max: 8, label: 'Flow Speed', label_zh: '流动速度' },
+        { name: 'n1_param_stripe_angle', type: 'f32', defaultValue: 45, min: 0, max: 360, label: 'Stripe Angle', label_zh_hans: '条带角度' },
+        { name: 'n1_param_stripe_density', type: 'f32', defaultValue: 1, min: 0.25, max: 8, label: 'Stripe Density', label_zh_hans: '条带密度' },
+        { name: 'n1_param_follow_screen', type: 'bool', defaultValue: true, label: 'Follow Screen', label_zh_hans: '跟随屏幕' },
+        { name: 'n1_param_flow_speed', type: 'f32', defaultValue: 1, min: Math.fround(0.1), max: 8, label: 'Flow Speed', label_zh_hans: '流动速度' },
     ]);
 });
 

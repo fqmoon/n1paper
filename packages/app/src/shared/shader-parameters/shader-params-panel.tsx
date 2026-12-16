@@ -12,7 +12,7 @@ import { NumericControl } from '@/components/numeric-control/NumericControl';
 import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
 import { Switch } from '@/components/switch/Switch';
 
-import { currentLocale, t } from '@/i18n/i18n';
+import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import styles from './shader-params-panel.module.css';
 
 export interface ShaderParamsPanelProps {
@@ -88,13 +88,13 @@ function normalizeControlColor(color: string): string {
 }
 
 function parameterDisplayName(definition: ShaderParamDefinition): string {
-  const label = selectLocalizedText(definition, 'label', currentLocale())?.trim() ?? '';
+  const label = selectLocalizedText(definition, 'label', shaderTextLanguageTag())?.trim() ?? '';
   if (label && /^[\p{L} _-]+$/u.test(label)) return label;
   return definition.name.slice('n1_param_'.length);
 }
 
 function parameterDescription(definition: ShaderParamDefinition): string {
-  return selectLocalizedText(definition, 'description', currentLocale())?.trim() ?? '';
+  return selectLocalizedText(definition, 'description', shaderTextLanguageTag())?.trim() ?? '';
 }
 
 function ParameterLabel({ definition, controlId, disabled, invalid = false }: {

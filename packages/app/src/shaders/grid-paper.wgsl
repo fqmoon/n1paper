@@ -3,11 +3,11 @@
 
 // Graph paper: fixed two-level or zoom-adaptive grids with render-pixel line widths.
 /* @n1paper meta
-title name="Grid Paper" name[zh]="网格纸" description="Draws a paper background with major and minor grid lines, switching density smoothly with zoom." description[zh]="绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。"
+title name="Grid Paper" name[zh-Hans]="网格纸" description="Draws a paper background with major and minor grid lines, switching density smoothly with zoom." description[zh-Hans]="绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。"
 n1_layer_accept_strokes bool false
-n1_param_color color #6B859E18 control=color_picker label="Color" label[zh]="颜色" description="Color and opacity of the grid lines." description[zh]="设置网格线的颜色与不透明度。"
-n1_param_subdivisions i32 10 min=1 max=20 control=number label="Subdivisions" label[zh]="细分数" description="Sets how many minor cells each major cell holds; with continuous on, also sets the spacing ratio between neighbouring grid levels." description[zh]="设置每个大格的细分数；开启无级后，也决定相邻网格层级的间距比例。"
-n1_param_continuous bool false control=switch label="Continuous" label[zh]="无级" description="When on, the grid transitions smoothly between density levels as you zoom; when off, the spacing stays fixed." description[zh]="开启后，网格随缩放在不同疏密层级间平滑过渡；关闭时使用固定间距。"
+n1_param_color color #6B859E18 control=color_picker label="Color" label[zh-Hans]="颜色" description="Color and opacity of the grid lines." description[zh-Hans]="设置网格线的颜色与不透明度。"
+n1_param_subdivisions i32 10 min=1 max=20 control=number label="Subdivisions" label[zh-Hans]="细分数" description="Sets how many minor cells each major cell holds; with continuous on, also sets the spacing ratio between neighbouring grid levels." description[zh-Hans]="设置每个大格的细分数；开启无级后，也决定相邻网格层级的间距比例。"
+n1_param_continuous bool false control=switch label="Continuous" label[zh-Hans]="无级" description="When on, the grid transitions smoothly between density levels as you zoom; when off, the spacing stays fixed." description[zh-Hans]="开启后，网格随缩放在不同疏密层级间平滑过渡；关闭时使用固定间距。"
 */
 const BASE_SPACING: f32 = 0.1;
 const MINOR_WIDTH_PX: f32 = 0.7;

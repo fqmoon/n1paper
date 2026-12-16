@@ -80,40 +80,27 @@ export interface ShaderParameters {
 
 export type ShaderParamValue = string | number | boolean;
 
-/** Display fields that carry optional language-suffixed siblings (`name_zh`, `label_zh`, `description_zh`). */
+/** Display fields that carry an optional Simplified Chinese sibling (`name_zh_hans`, `label_zh_hans`, `description_zh_hans`). */
 export type LocalizedTextField = 'name' | 'label' | 'description';
 
 /**
- * Picks the display text of `field` (`name`, `label` or `description`) for `locale` from a record
- * that carries the untagged value under `field` and each language as `${field}_${tag}` — a
- * lowercased language tag with `-` written as `_` (for example `name_zh`, `label_en_gb`). An exact
- * match wins, then a primary-subtag match (`zh-CN` finds `zh` or `zh_hans`, preferring the bare
- * primary tag), then the untagged value, then the first declared language field — variants are
- * considered in object key order, so a record built from parsed source keeps source order. Empty
- * or malformed entries count as undeclared; returns null when the field declares nothing.
+ * Picks the display text of `field` (`name`, `label` or `description`) from a record where the
+ * untagged value is the default text and `${field}_zh_hans` is the Simplified Chinese variant.
+ * The language tag is compared case-insensitively and must be exactly `zh-Hans`; no other tag or
+ * field suffix matches. When the requested tag is `zh-Hans` and the variant is non-empty it wins;
+ * otherwise the untagged default is returned; when no default is declared the variant is returned.
+ * Empty or malformed entries count as undeclared; returns null when the field declares nothing.
  */
-export function selectLocalizedText(texts: object, field: LocalizedTextField, locale: string): string | null {
+export function selectLocalizedText(texts: object, field: LocalizedTextField, languageTag: string): string | null {
     if (texts === null || typeof texts !== 'object') return null;
     const record = texts as Record<string, unknown>;
-    const prefix = `${field}_`;
-    const variants: { tag: string; text: string }[] = [];
-    for (const key of Object.keys(record)) {
-        if (!key.startsWith(prefix)) continue;
-        const text = record[key];
-        if (typeof text === 'string' && text !== '') variants.push({ tag: key.slice(prefix.length), text });
-    }
-    const requested = typeof locale === 'string' ? locale.trim().toLowerCase().replace(/-/g, '_') : '';
-    if (requested !== '') {
-        const exact = variants.find((variant) => variant.tag === requested);
-        if (exact !== undefined) return exact.text;
-        const primary = requested.split('_')[0];
-        const byPrimary = variants.find((variant) => variant.tag === primary)
-            ?? variants.find((variant) => variant.tag.split('_')[0] === primary);
-        if (byPrimary !== undefined) return byPrimary.text;
-    }
+    const variant = record[`${field}_zh_hans`];
+    const simplifiedChinese = typeof variant === 'string' && variant !== '' ? variant : null;
+    const requestsSimplifiedChinese = typeof languageTag === 'string' && languageTag.toLowerCase() === 'zh-hans';
+    if (requestsSimplifiedChinese && simplifiedChinese !== null) return simplifiedChinese;
     const fallback = record[field];
     if (typeof fallback === 'string' && fallback !== '') return fallback;
-    return variants[0]?.text ?? null;
+    return simplifiedChinese;
 }
 
 /** Optional display text for a declared parameter; omitted when the source does not provide it. */
@@ -122,8 +109,10 @@ interface ShaderParamText {
     readonly label?: string;
     /** Short single-line help text describing what the parameter changes. */
     readonly description?: string;
-    readonly [localized: `label_${string}`]: string | undefined;
-    readonly [localized: `description_${string}`]: string | undefined;
+    /** Simplified Chinese variant of `label`. */
+    readonly label_zh_hans?: string;
+    /** Simplified Chinese variant of `description`. */
+    readonly description_zh_hans?: string;
 }
 
 export type ShaderParamDefinition = { readonly name: string; readonly line: number } & ShaderParamText & (
@@ -143,8 +132,10 @@ export interface ShaderMetadata {
     readonly name?: string;
     /** Single-line description of the effect; omitted when the source does not declare one. */
     readonly description?: string;
-    readonly [localized: `name_${string}`]: string | undefined;
-    readonly [localized: `description_${string}`]: string | undefined;
+    /** Simplified Chinese variant of `name`. */
+    readonly name_zh_hans?: string;
+    /** Simplified Chinese variant of `description`. */
+    readonly description_zh_hans?: string;
 }
 
 /** Metadata used when a source omits the declaration or cannot provide a reliable declaration set. */
@@ -194,10 +185,14 @@ function moduleDeclarationNames(source: string): Set<string> {
 }
 
 const LABEL_TEXT = /^[\p{L} _-]+$/u;
-/** `label[zh]="…"` and `description[zh]="…"` stay one token. */
+/** `label[zh-Hans]="…"` and `description[zh-Hans]="…"` stay one token. */
 const QUOTED_ATTRIBUTES = new Set(['label', 'description']);
-/** A language tag: 2–8 letter primary subtag plus hyphen-separated alphanumeric subtags. */
-const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
+/** The only supported language tag: Simplified Chinese, compared case-insensitively. */
+const SIMPLIFIED_CHINESE_TAG = 'zh-Hans';
+const SIMPLIFIED_CHINESE_FIELD_SUFFIX = 'zh_hans';
+function isSimplifiedChineseTag(tag: string): boolean {
+    return tag.toLowerCase() === SIMPLIFIED_CHINESE_TAG.toLowerCase();
+}
 /** Metadata attributes on a `title` line; `name` is only valid here, never on a parameter line. */
 const TITLE_ATTRIBUTES = new Set(['name', 'description']);
 /**
@@ -252,8 +247,8 @@ function tokenizeParameterDeclaration(text: string): { tokens: string[] } | { er
 }
 
 /** Splits one `title` metadata line whose `title` keyword has already been consumed. */
-function tokenizeTitleDeclaration(text: string): { entries: readonly { attribute: string; language?: string; value: string }[] } | { error: string } {
-    const entries: { attribute: string; language?: string; value: string }[] = [];
+function tokenizeTitleDeclaration(text: string): { entries: readonly { attribute: string; languageTag?: string; value: string }[] } | { error: string } {
+    const entries: { attribute: string; languageTag?: string; value: string }[] = [];
     let index = 0;
     while (index < text.length) {
         while (index < text.length && /\s/.test(text[index])) index++;
@@ -264,27 +259,27 @@ function tokenizeTitleDeclaration(text: string): { entries: readonly { attribute
         if (parsedKey === null || !TITLE_ATTRIBUTES.has(parsedKey[1])) {
             return { error: `Invalid or unknown title attribute "${quotedKey[0].slice(0, -1)}".` };
         }
-        const [, attribute, language] = parsedKey;
-        if (language !== undefined && !LANGUAGE_TAG.test(language)) {
-            return { error: `Invalid language tag "${language}" on title attribute "${attribute}".` };
+        const [, attribute, languageTag] = parsedKey;
+        if (languageTag !== undefined && !isSimplifiedChineseTag(languageTag)) {
+            return { error: `Unsupported language tag "${languageTag}" on title attribute "${attribute}"; only ${SIMPLIFIED_CHINESE_TAG} is supported.` };
         }
         const valueStart = index + quotedKey[0].length;
         const value = quotedValueEnd(text, valueStart);
         if ('failure' in value) return { error: quotedAttributeError(attribute, value.failure, true) };
-        entries.push({ attribute, ...(language === undefined ? {} : { language }), value: text.slice(valueStart + 1, value.end - 1).trim() });
+        entries.push({ attribute, ...(languageTag === undefined ? {} : { languageTag }), value: text.slice(valueStart + 1, value.end - 1).trim() });
         index = value.end;
     }
     return { entries };
 }
 
-/** Display text fields: the untagged value under the attribute name and each language as `${attribute}_${tag}`. */
+/** Display text fields: the untagged default under the attribute name and the Simplified Chinese variant as `${attribute}_zh_hans`. */
 function declaredDisplayText(attributes: ReadonlyMap<string, string>, keys: readonly string[]): Record<string, string> {
     const declared: Record<string, string> = {};
     for (const [attribute, text] of attributes) {
         if (text === '') continue;
         const match = /^([A-Za-z][A-Za-z0-9_]*)(?:\[([^\]]+)\])?$/.exec(attribute);
         if (match === null || !keys.includes(match[1])) continue;
-        declared[match[2] === undefined ? match[1] : `${match[1]}_${match[2].toLowerCase().replace(/-/g, '_')}`] = text;
+        declared[match[2] === undefined ? match[1] : `${match[1]}_${SIMPLIFIED_CHINESE_FIELD_SUFFIX}`] = text;
     }
     return declared;
 }
@@ -320,8 +315,8 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         const tokenized = tokenizeTitleDeclaration(text);
         if ('error' in tokenized) { report(line, tokenized.error); return; }
         const seenAttributes = new Set<string>();
-        for (const { attribute, language, value } of tokenized.entries) {
-            const written = language === undefined ? attribute : `${attribute}[${language}]`;
+        for (const { attribute, languageTag, value } of tokenized.entries) {
+            const written = languageTag === undefined ? attribute : `${attribute}[${languageTag}]`;
             const key = written.toLowerCase();
             if (seenAttributes.has(key)) { report(line, `Duplicate title attribute "${written}".`); return; }
             seenAttributes.add(key);
@@ -353,11 +348,11 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
         for (const token of tokens) {
             const quoted = /^([A-Za-z][A-Za-z0-9_]*)(?:\[([^\]\s]+)\])?="([^"]*)"$/.exec(token);
             if (quoted) {
-                const [, attribute, language, raw] = quoted;
-                const written = language === undefined ? attribute : `${attribute}[${language}]`;
+                const [, attribute, languageTag, raw] = quoted;
+                const written = languageTag === undefined ? attribute : `${attribute}[${languageTag}]`;
                 if (!QUOTED_ATTRIBUTES.has(attribute)) { report(line, `Invalid or unknown shader parameter attribute "${token}".`); return; }
-                if (language !== undefined && !LANGUAGE_TAG.test(language)) {
-                    report(line, `Invalid language tag "${language}" on shader parameter attribute "${attribute}".`); return;
+                if (languageTag !== undefined && !isSimplifiedChineseTag(languageTag)) {
+                    report(line, `Unsupported language tag "${languageTag}" on shader parameter attribute "${attribute}"; only ${SIMPLIFIED_CHINESE_TAG} is supported.`); return;
                 }
                 if (seenAttributes.has(written.toLowerCase())) { report(line, `Duplicate shader parameter attribute "${written}".`); return; }
                 const text = raw.trim();

@@ -325,9 +325,9 @@ Declare `n1_param_*` parameters in the metadata block to let the user adjust num
 
 Numeric parameters must declare both `min` and `max` with `min <= default <= max`; an `i32` range must also be valid i32. `control` only picks a widget for the generated parameter panel: numeric parameters support `number` alone and may omit it, and it never changes the value type. Names follow WGSL's Unicode identifier rules, keep their original code points and are not Unicode-normalized. Attributes may come in any order; unknown or duplicate attributes, extra fields, duplicate names, illegal names and clashes with API names are all errors. Multi-line declarations, expressions, `group` and `step` are not supported. Apart from the quoted `label` and `description` strings, a parameter line supports no other strings; a parameter line does not accept `name=` (it reports an unknown parameter attribute), and `name` is valid on the effect metadata line only — see "Declaring the effect name and description".
 
-`label` is optional and only changes the display name in the panel. Add a language tag such as `label[zh]="…"` to declare another language — see "Declaring display text in more than one language". Internal identifiers, the generated WGSL reader, storage keys, import and export are all unchanged. Write it as a quoted string right after the equals sign: `label="Ink-Opacity_A"`. Inside the quotes only letters (CJK included), spaces, hyphens `-` and underscores `_` are allowed, so `label="墨水颜色"` is just as valid. Leading and trailing whitespace is trimmed; an empty string counts as no `label`, and the display name stays the identifier without its `n1_param_` prefix. Single quotes, digits, other punctuation and escapes are not supported. Built-in parameters still accept no attribute at all, `label` and `description` included.
+`label` is optional and only changes the display name in the panel. Add the tag `label[zh-Hans]="…"` to declare the Simplified Chinese variant — see "Declaring default and Simplified Chinese display text". Internal identifiers, the generated WGSL reader, storage keys, import and export are all unchanged. Write it as a quoted string right after the equals sign: `label="Ink-Opacity_A"`. Inside the quotes only letters (CJK included), spaces, hyphens `-` and underscores `_` are allowed, so `label="墨水颜色"` is just as valid. Leading and trailing whitespace is trimmed; an empty string counts as no `label`, and the display name stays the identifier without its `n1_param_` prefix. Single quotes, digits, other punctuation and escapes are not supported. Built-in parameters still accept no attribute at all, `label` and `description` included.
 
-`description` is optional and gives a parameter one line of help text, used for the question mark in the panel and for the control's description. Also written as a quoted string right after the equals sign: `description="How opaque the stroke is; smaller values are more transparent."`. Inside the quotes ordinary text — digits, punctuation — is kept as written with leading and trailing whitespace trimmed; an empty string counts as no `description` and shows no question mark. It works without `label` and affects neither reading the parameter, its default, its range nor the rendering semantics. The text cannot span lines and supports no escapes, so it cannot contain a double quote; `/*` and `*/` are read as comment markers and cannot appear in it either.
+`description` is optional and gives a parameter one line of help text, used for the question mark in the panel and for the control's description. Also written as a quoted string right after the equals sign: `description="How opaque the stroke is; smaller values are more transparent."`. Inside the quotes ordinary text — digits, punctuation — is kept as written with leading and trailing whitespace trimmed; an empty string counts as no `description` and shows no question mark. It works without `label` and affects neither reading the parameter, its default, its range nor the rendering semantics. Like `label`, `description` also accepts a tag such as `description[zh-Hans]="…"` to declare the Simplified Chinese variant, with the same tag rules. The text cannot span lines and supports no escapes, so it cannot contain a double quote; `/*` and `*/` are read as comment markers and cannot appear in it either.
 
 ```wgsl
 n1_param_opacity f32 0.8 min=0 max=1 label="Ink-Opacity_A" description="How opaque the stroke is; smaller values are more transparent."
@@ -368,33 +368,33 @@ n1_param_ink color #000000FF
 - At most one `title` line per metadata block; a second `title` line is an error (duplicate title line), whether or not it carries attributes and whether its values are empty.
 - `name` is valid on the `title` line only. `name=` on a parameter line is not a legal attribute and reports an unknown parameter attribute; it is not ignored. `description` on a parameter line keeps its meaning and describes that one control.
 - Values are single-line text: leading and trailing whitespace trimmed, no escapes, no multiple lines, no double quotes, `/*` or `*/`. Empty after trimming counts as not declared.
-- The declaration is presentation metadata: it generates no WGSL reader, takes no parameter slot, does not enter parameter values, and changes neither the rendering result nor the animation scheduling. Language-tagged values are part of Shader API v21; an untagged declaration behaves as before.
+- The declaration is presentation metadata: it generates no WGSL reader, takes no parameter slot, does not enter parameter values, and changes neither the rendering result nor the animation scheduling. The Simplified Chinese variant tag is part of Shader API v21; an untagged declaration behaves as before.
 - Errors on a `title` line are reported as metadata-line errors with a line number, naming it a `title` line — an unterminated quote, trailing text after the closing quote, a duplicate or unknown attribute. A `title` immediately followed by `=` (`title=1`, `title = 1`) is reported the same way.
 - Any diagnostic anywhere in the metadata block drops the whole declaration to defaults: name and description disappear together, the UI returns to the fixed "Rendered effect" text and stops showing the question mark. A recoverable WGSL compile failure keeps the declared name and description.
 
 The row in the effect area that describes this layer's parameters shows the name: the name when there is one, the fixed "Rendered effect" text when there is none; with a description declared a question mark follows the name, and with a description but no name there is no question mark.
 
-## Declaring display text in more than one language
+## Declaring default and Simplified Chinese display text
 
-The four display texts — the effect `name` and `description` on the `title` line, and each parameter's `label` and `description` — may declare language variants next to an untagged default. The host passes the language it resolved to the selection rule below; the Shader API itself carries no language state and reads no browser setting.
+The four display texts — the effect `name` and `description` on the `title` line, and each parameter's `label` and `description` — have an untagged default and may also declare a Simplified Chinese variant. The untagged value carries no language identity; the Shader API itself carries no language state and reads no browser setting. The host decides what to request; the SDK only returns the default text and the `zh-Hans` variant.
 
-A language tag goes in square brackets right after the attribute name:
+The only accepted tag is `zh-Hans`, written in square brackets right after the attribute name:
 
 ```wgsl
 /* @n1paper meta
-title name="Ink Pen" name[zh]="水性笔" description="Draws this layer's strokes." description[zh]="绘制本层笔画。"
-n1_param_ink color #000000FF label="Color" label[zh]="颜色" description="Stroke color and opacity." description[zh]="笔画的颜色与不透明度。"
+title name="Ink Pen" name[zh-Hans]="水性笔" description="Draws this layer's strokes." description[zh-Hans]="绘制本层笔画。"
+n1_param_ink color #000000FF label="Color" label[zh-Hans]="颜色" description="Stroke color and opacity." description[zh-Hans]="笔画的颜色与不透明度。"
 */
 ```
 
-- The tag takes the BCP 47 shape: a two-to-eight letter primary subtag followed by hyphen-separated alphanumeric subtags (`zh`, `zh-Hans`, `en`, `en-GB`). Tags compare case-insensitively. A malformed tag is an error (invalid language tag).
+- `zh-Hans` compares case-insensitively (`[zh-hans]` and `[ZH-HANS]` are the same tag) and always maps to the fixed field suffix `_zh_hans`. No other language tag is accepted: `[zh]`, `[zh-CN]`, `[zh-Hans-CN]`, `[en]` and others report a diagnostic saying only `zh-Hans` is supported. Malformed attribute names such as empty brackets remain ordinary syntax or unknown-attribute errors.
 - Only `name`, `label` and `description` accept a tag. Attaching one to `control`, `min`, `max` or a built-in declaration is an unknown or invalid attribute error.
-- The untagged value is the default. It does not have to exist: a field may declare only tagged values (`name[zh]="水性笔"`). An empty value counts as undeclared for that language.
-- Selection for the host's language tries, in order: an exact tag match; a match on the primary subtag (`zh-CN` finds `[zh]`); the untagged default; then the first tagged value the source declares.
-- The same attribute with the same language twice is a duplicate attribute error; the same language in a different case still counts as a duplicate.
-- Every value keeps the rules of its field: `label` allows only letters (CJK included), spaces, hyphens and underscores per language, and `description` is single-line text without a double quote, `/*` or `*/`. Tagged values are not exempt.
-- These tags are still presentation metadata. Language-tagged text was added in Shader API v21: it generates no WGSL reader, takes no parameter slot, changes no rendering, storage key or pipeline, and untagged sources behave exactly as before.
-- Errors behave as elsewhere in the metadata block: any diagnostic drops the whole declaration to defaults, so one malformed tag takes the effect name, description and every parameter declaration with it.
+- The untagged value is the default text. It does not have to exist: a field may declare only the Simplified Chinese variant (`name[zh-Hans]="水性笔"`). An empty value counts as undeclared.
+- Selection has two levels and reads exact fields only: when the host requests `zh-Hans` (case-insensitive) and the field has a non-empty Simplified Chinese variant, that variant is used; otherwise the default text is used; when no default is declared the variant is used for every caller. `zh-CN`, `zh-TW`, `zh` and the field suffix `zh_hans` are not requests for `zh-Hans`.
+- The same attribute with `zh-Hans` twice is a duplicate attribute error; a different capitalization still counts as a duplicate.
+- Every value keeps the rules of its field: `label` allows only letters (CJK included), spaces, hyphens and underscores, and `description` is single-line text without a double quote, `/*` or `*/`. The tagged value is not exempt.
+- This tag is still presentation metadata. The Simplified Chinese variant was added in Shader API v21: it generates no WGSL reader, takes no parameter slot, changes no rendering, storage key or pipeline, and untagged sources behave exactly as before.
+- Errors behave as elsewhere in the metadata block: any diagnostic drops the whole declaration to defaults, so one bad or unsupported tag takes the effect name, description and every parameter declaration with it.
 
 ## Declaring whether the layer uses its strokes
 

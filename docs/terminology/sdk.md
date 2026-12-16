@@ -11,7 +11,7 @@
 |------|------|------|
 | 文稿与编辑 | 图层（Layer）, 激活图层（Active Layer）, 图层启用状态（Layer Enabled State）, 笔画（Stroke）, 点（Point）, 笔画样本（Stroke Sample）, 画笔（Brush）, 基准半径（Base Radius）, 最终半径（Final Radius）, 进行中笔画（Active Stroke）, 已提交历史（Committed History）, 时间线（Timeline）, 笔画生命周期（Stroke Lifecycle）, 擦除预览（Erase Preview） | 图层、笔画输入与编辑历史 |
 | 视图与坐标 | 视图状态（View State）, 视图联动（View Linking）, 归一化视图坐标（Normalized View Coordinates）, 文稿坐标（World Space）, 渲染像素（Render Pixels）, CSS 像素（CSS Pixels） | 视图操作与坐标空间 |
-| Shader 与渲染 | 画笔材质（BrushMaterial）, Shader, 元数据块（Metadata Block）, Shader 名称（Shader Name）, 语言变体（Language Variant）, 接受笔画声明（Accept Strokes Declaration）, 内建声明（Built-in Declarations）, 自定义参数（Custom Parameters）, 参数定义（Parameter Definition）, 参数默认值（Parameter Default）, 参数当前值（Parameter Value）, Pointer 快照（Pointer Snapshot）, 动画时间（Animation Time）, 真实时间（Real Time）, 前序图像（Previous Image）, 累计图像（Accumulated Image）, 层持久缓冲（Layer Persistent Buffer）, 层持久像素缓冲（Layer Persistent Pixel Buffer）, 层持久内存缓冲（Layer Persistent Memory Buffer）, 持久帧计数（Persistent Frame Count）, 参考几何（Reference Geometry）, 参考边界（Reference Bounds）, 渲染几何（Render Geometry） | 材质、声明、参数与图像语义 |
+| Shader 与渲染 | 画笔材质（BrushMaterial）, Shader, 元数据块（Metadata Block）, Shader 名称（Shader Name）, 简体中文变体（Simplified Chinese Variant）, 接受笔画声明（Accept Strokes Declaration）, 内建声明（Built-in Declarations）, 自定义参数（Custom Parameters）, 参数定义（Parameter Definition）, 参数默认值（Parameter Default）, 参数当前值（Parameter Value）, Pointer 快照（Pointer Snapshot）, 动画时间（Animation Time）, 真实时间（Real Time）, 前序图像（Previous Image）, 累计图像（Accumulated Image）, 层持久缓冲（Layer Persistent Buffer）, 层持久像素缓冲（Layer Persistent Pixel Buffer）, 层持久内存缓冲（Layer Persistent Memory Buffer）, 持久帧计数（Persistent Frame Count）, 参考几何（Reference Geometry）, 参考边界（Reference Bounds）, 渲染几何（Render Geometry） | 材质、声明、参数与图像语义 |
 | 文稿文件 | 文稿文件（Paper File）, 图层块（Layer Chunk）, 笔画数据（Stroke Data）, 权威状态（Authoritative State）, 文稿容器（Paper Container）, 图层容器（Layer Container）, 容器描述块（Descriptor Chunk）, 物理数据块（Chunk）, payload, PNTS / STRK, 保留 payload（Reserved Payload）, 文件版本（File Version）, 数据版本（Data Version）, Material 版本（Material Version）, Shader API 版本（Shader API Version） | 持久化数据、容器与版本边界 |
 
 ## Language
@@ -97,10 +97,10 @@ _Avoid_: 屏幕空间
 Shader 源码中以 `/* @n1paper meta` 标记的一份声明区域，承载效果名称与说明、内建声明和自定义参数。它的内容不全是可由用户修改的参数值。
 
 **Shader 名称（Shader Name）**:
-由源码元数据声明、描述当前渲染效果的可选展示名称，只能通过修改源码改变，随源码复制、导入和另存为模板一起出现。它不是图层或模板身份，也不由模板名称推导。名称可以带语言标签声明多个语言变体。
+由源码元数据声明、描述当前渲染效果的可选展示名称，只能通过修改源码改变，随源码复制、导入和另存为模板一起出现。它不是图层或模板身份，也不由模板名称推导。名称可以带 `[zh-Hans]` 标签声明简体中文变体。
 
-**语言变体（Language Variant）**:
-Shader 元数据展示文本中带语言标签的取值（如 `label[zh]="颜色"`）。它与无标签默认值一起构成该字段的多语言声明；选哪个由宿主按已解析的语言调用 SDK 导出的选择函数决定，SDK 不接收也不保存语言。语言变体仍是展示元数据，不进入渲染、参数值或持久化。
+**简体中文变体（Simplified Chinese Variant）**:
+Shader 元数据展示文本中带 `[zh-Hans]` 标签的简体中文取值（如 `label[zh-Hans]="颜色"`）。它与无标签的默认文本一起构成该字段的两层文本；默认文本不带语言身份。选哪个由宿主把界面语言映射成 `zh-Hans` 后调用 SDK 导出的选择函数决定，SDK 不接收也不保存界面语言。简体中文变体仍是展示元数据，不进入渲染、参数值或持久化。
 
 **接受笔画声明（Accept Strokes Declaration）**:
 Shader 对当前效果是否使用本层笔画的元数据声明，供宿主判断该层是否适合作为书写目标。它本身不改变渲染结果、不删除已有笔画，也不限制 Shader 读取笔画数据。
@@ -112,7 +112,7 @@ Shader 对当前效果是否使用本层笔画的元数据声明，供宿主判�
 由 Shader 声明、通过同名 WGSL 函数读取当前值的数值、开关或颜色参数。各图层的参数值独立，参数不等同于元数据块中的所有声明。
 
 **参数定义（Parameter Definition）**:
-源码对一个参数的名称、类型、默认值、取值范围及可选展示信息的声明。它由源码确定，不是 App 另行维护的一份设置；展示信息（`label` 与 `description`）可以是语言变体文本。
+源码对一个参数的名称、类型、默认值、取值范围及可选展示信息的声明。它由源码确定，不是 App 另行维护的一份设置；展示信息（`label` 与 `description`）可以是默认文本与简体中文变体。
 
 **参数默认值（Parameter Default）**:
 源码声明的参数初始值。它与用户在某个图层上调整后的当前值不同。

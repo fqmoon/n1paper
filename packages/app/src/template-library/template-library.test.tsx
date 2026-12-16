@@ -414,11 +414,11 @@ test('shows the effect name and description declared by the template source', ()
   expect(Array.from(menu.querySelectorAll('[role="menuitem"]'), (item) => item.textContent)).toEqual(['应用']);
 });
 
-test('shows the effect name and description in the resolved language', () => {
+test('shows the effect name and description in the resolved interface language', () => {
   const declared: ShaderTemplate = {
     uuid: 'system-3',
     name: '模板名称',
-    shaderSource: '/* @n1paper meta\ntitle name="Ink Bloom" name[zh]="墨水晕染" description="Softens edges." description[zh]="柔化笔迹边缘。"\n*/',
+    shaderSource: '/* @n1paper meta\ntitle name="Ink Bloom" name[zh-Hans]="墨水晕染" description="Softens edges." description[zh-Hans]="柔化笔迹边缘。"\n*/',
     shaderApiVersion: 3,
     source: 'system',
   };
@@ -439,6 +439,31 @@ test('shows the effect name and description in the resolved language', () => {
     const chineseMenu = document.querySelector('[role="menu"]')!;
     expect(chineseMenu.querySelector('[data-slot="template-shader-heading"]')?.textContent).toBe('墨水晕染 · Shader API 3');
     expect(chineseMenu.querySelector('[data-slot="template-shader-description"]')?.textContent).toBe('柔化笔迹边缘。');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
+test('shows a variant-only declaration in both interface languages', () => {
+  const variantOnly: ShaderTemplate = {
+    uuid: 'system-3-variant',
+    name: '模板名称',
+    shaderSource: '/* @n1paper meta\ntitle name[zh-Hans]="只有简体" description[zh-Hans]="只有简体说明。"\n*/',
+    shaderApiVersion: 3,
+    source: 'system',
+  };
+  try {
+    for (const languages of [['en-US'], ['zh-CN']]) {
+      initLocale(null, languages);
+      const { container } = renderLibrary({ templates: [variantOnly] });
+      act(() => container.querySelector<HTMLButtonElement>('[data-template-uuid="system-3-variant"]')?.click());
+      const menu = document.querySelector('[role="menu"]')!;
+      expect(menu.querySelector('[data-slot="template-shader-heading"]')?.textContent).toBe('只有简体 · Shader API 3');
+      expect(menu.querySelector('[data-slot="template-shader-description"]')?.textContent).toBe('只有简体说明。');
+      act(() => root?.unmount());
+      root = undefined;
+      document.body.replaceChildren();
+    }
   } finally {
     initLocale(null, ['zh-CN']);
   }

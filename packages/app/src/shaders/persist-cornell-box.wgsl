@@ -28,15 +28,15 @@
 // 球体颜色只是色相与饱和度：显示时按最亮通道归一化后再压缩亮度，所以取色器里选什么色
 // 就显示什么色，亮度交给「灯光强度」；默认用一个常见的中蓝。
 /* @n1paper meta
-title name="Cornell Box Path Tracer" description="Embeds a Cornell box under the paper; the glowing ball inside follows the last point of the stroke, accumulating samples per pixel in layer persistent buffers to converge progressively to global illumination." description[zh]="在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
+title name="Cornell Box Path Tracer" description="Embeds a Cornell box under the paper; the glowing ball inside follows the last point of the stroke, accumulating samples per pixel in layer persistent buffers to converge progressively to global illumination." description[zh-Hans]="在纸面下嵌一个康奈尔盒，盒里的发光球跟着笔画的最后一个点走，用层持久缓冲逐像素累积采样，渐进收敛出全局光照。"
 n1_animation_continuous bool true
 n1_persist_pixel vec4f canvas
 n1_persist_memory vec4f 3
-n1_param_exposure f32 1.0 min=0.2 max=4.0 label="Exposure" label[zh]="曝光"
-n1_param_light f32 20.0 min=0.0 max=60.0 label="Light Intensity" label[zh]="灯光强度"
-n1_param_ball_color color #0058FFFF control=color_picker label="Ball Color" label[zh]="球体颜色" description="Color of the glowing ball, which sets its hue and saturation; brightness shares Light Intensity with the ceiling light, and opacity takes no part." description[zh]="发光球的颜色，决定它的色相与饱和度；亮度与天花板灯共用「灯光强度」，不透明度不参与计算。"
-n1_param_bounces i32 4 min=1 max=8 label="Bounces" label[zh]="反弹次数"
-n1_param_fov f32 55 min=20 max=110 label="Field of View" label[zh]="视角" description="Horizontal field of view in degrees; smaller values move the eye farther from the paper and flatten the perspective." description[zh]="水平视场角，单位为度；数值越小，视点离纸面越远，透视越平缓。"
+n1_param_exposure f32 1.0 min=0.2 max=4.0 label="Exposure" label[zh-Hans]="曝光"
+n1_param_light f32 20.0 min=0.0 max=60.0 label="Light Intensity" label[zh-Hans]="灯光强度"
+n1_param_ball_color color #0058FFFF control=color_picker label="Ball Color" label[zh-Hans]="球体颜色" description="Color of the glowing ball, which sets its hue and saturation; brightness shares Light Intensity with the ceiling light, and opacity takes no part." description[zh-Hans]="发光球的颜色，决定它的色相与饱和度；亮度与天花板灯共用「灯光强度」，不透明度不参与计算。"
+n1_param_bounces i32 4 min=1 max=8 label="Bounces" label[zh-Hans]="反弹次数"
+n1_param_fov f32 55 min=20 max=110 label="Field of View" label[zh-Hans]="视角" description="Horizontal field of view in degrees; smaller values move the eye farther from the paper and flatten the perspective." description[zh-Hans]="水平视场角，单位为度；数值越小，视点离纸面越远，透视越平缓。"
 */
 
 const N1_PI: f32 = 3.14159265;

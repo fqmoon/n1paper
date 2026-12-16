@@ -44,13 +44,13 @@ test('system templates declare their intended stroke usage', () => {
 });
 
 // The shipped templates should display their own name and one-line description
-// in both languages: English as the untagged default and Chinese as `[zh]`.
+// in both languages: English as the untagged default and Simplified Chinese as `[zh-Hans]`.
 test('system templates declare a display name and description', () => {
-    const localized = (locale: string) => SYSTEM_SHADER_TEMPLATES.map((template) => {
+    const displayTextsFor = (languageTag: string) => SYSTEM_SHADER_TEMPLATES.map((template) => {
         const metadata = scanShaderParameters(template.shaderSource).metadata;
-        return { name: selectLocalizedText(metadata, 'name', locale), description: selectLocalizedText(metadata, 'description', locale) };
+        return { name: selectLocalizedText(metadata, 'name', languageTag), description: selectLocalizedText(metadata, 'description', languageTag) };
     });
-    expect(localized('en')).toEqual([
+    expect(displayTextsFor('en')).toEqual([
         { name: 'Ink Pen', description: "Draws this layer's strokes and adjusts their opacity smoothly when switching layers." },
         { name: 'Grid Paper', description: 'Draws a paper background with major and minor grid lines, switching density smoothly with zoom.' },
         { name: 'HUD', description: 'Draws a hover ring and halo for the pointer; shows a window on finger touch so you can see the point the finger covers. The window is fixed to the top right corner by default and can be set to follow the contact point.' },
@@ -59,7 +59,7 @@ test('system templates declare a display name and description', () => {
         { name: 'Ghost Pen', description: 'Draws solid strokes with a same-shaped projection offset in a fixed direction. The projection and the ink share the same antialiased edge and differ only in color and position.' },
         { name: 'Outline Pen', description: "Fills this layer's strokes solid and draws an outline around the outside of the ink; overlapping strokes merge into one shape and only the outermost contour is outlined." },
     ]);
-    expect(localized('zh-CN')).toEqual([
+    expect(displayTextsFor('zh-Hans')).toEqual([
         { name: '水性笔', description: '绘制本层笔画，并在图层切换时平滑调整不透明度。' },
         { name: '网格纸', description: '绘制带主次网格线的纸张背景，可随缩放平滑切换疏密。' },
         { name: 'HUD', description: '指针悬停时绘制光圈与光晕；手指触摸时显示视窗，查看被手指遮住的落点。视窗默认固定在右上角，可以改为跟随触点。' },
@@ -70,35 +70,37 @@ test('system templates declare a display name and description', () => {
     ]);
 });
 
-// Every shipped template declares English defaults and Chinese variants for its
-// display text. The effect name may omit the Chinese variant when the name is
+// Every shipped template declares untagged defaults and Simplified Chinese variants for its
+// display text. The effect name may omit the Simplified Chinese variant when the name is
 // not translated (HUD, proper names); every declared field must carry both.
-test('built-in templates declare English defaults and Chinese variants for display text', () => {
+test('built-in templates declare untagged defaults and Simplified Chinese variants for display text', () => {
     for (const template of [...SYSTEM_SHADER_TEMPLATES, ...EXPERIMENTAL_SHADER_TEMPLATES]) {
         const { metadata, definitions, diagnostics } = scanShaderParameters(template.shaderSource);
         expect(diagnostics, template.name).toEqual([]);
+        expect(template.shaderSource, `${template.name} 不应保留旧的 [zh] 标签`).not.toContain('[zh]');
         const fields = [
-            { subject: 'effect name', record: metadata, field: 'name' as const, zhRequired: false },
-            { subject: 'effect description', record: metadata, field: 'description' as const, zhRequired: true },
+            { subject: 'effect name', record: metadata, field: 'name' as const, simplifiedChineseRequired: false },
+            { subject: 'effect description', record: metadata, field: 'description' as const, simplifiedChineseRequired: true },
             ...definitions.flatMap((definition) => [
-                { subject: `n1_param ${definition.name} label`, record: definition, field: 'label' as const, zhRequired: true },
-                ...(definition.description === undefined && definition.description_zh === undefined
+                { subject: `n1_param ${definition.name} label`, record: definition, field: 'label' as const, simplifiedChineseRequired: true },
+                ...(definition.description === undefined && definition.description_zh_hans === undefined
                     ? []
-                    : [{ subject: `n1_param ${definition.name} description`, record: definition, field: 'description' as const, zhRequired: true }]),
+                    : [{ subject: `n1_param ${definition.name} description`, record: definition, field: 'description' as const, simplifiedChineseRequired: true }]),
             ]),
         ];
-        for (const { subject, record, field, zhRequired } of fields) {
+        for (const { subject, record, field, simplifiedChineseRequired } of fields) {
             const values = record as unknown as Record<string, unknown>;
             const english = values[field];
-            expect(typeof english === 'string' && english !== '', `${template.name} ${subject} English default`).toBe(true);
-            const chineseField = `${field}_zh`;
-            const chinese = values[chineseField];
-            if (zhRequired) expect(typeof chinese === 'string' && chinese !== '', `${template.name} ${subject} ${chineseField}`).toBe(true);
-            if (typeof chinese === 'string') {
-                expect(chinese, `${template.name} ${subject} Chinese differs from English`).not.toBe(english);
-                expect(selectLocalizedText(record, field, 'zh-CN'), `${template.name} ${subject} zh selection`).toBe(chinese);
+            expect(typeof english === 'string' && english !== '', `${template.name} ${subject} untagged default`).toBe(true);
+            const simplifiedChineseField = `${field}_zh_hans`;
+            const simplifiedChinese = values[simplifiedChineseField];
+            if (simplifiedChineseRequired) expect(typeof simplifiedChinese === 'string' && simplifiedChinese !== '', `${template.name} ${subject} ${simplifiedChineseField}`).toBe(true);
+            if (typeof simplifiedChinese === 'string') {
+                expect(simplifiedChinese, `${template.name} ${subject} Simplified Chinese differs from untagged default`).not.toBe(english);
+                expect(selectLocalizedText(record, field, 'zh-Hans'), `${template.name} ${subject} Simplified Chinese selection`).toBe(simplifiedChinese);
             }
-            expect(selectLocalizedText(record, field, 'en'), `${template.name} ${subject} en selection`).toBe(english);
+            expect(selectLocalizedText(record, field, 'en'), `${template.name} ${subject} default text selection`).toBe(english);
+            expect(selectLocalizedText(record, field, 'zh-CN'), `${template.name} ${subject} region locale falls back to default`).toBe(english);
         }
     }
 });
@@ -108,7 +110,7 @@ test('built-in templates declare English defaults and Chinese variants for displ
 // 一处时另一处悄悄漂移。
 test('system template names match the names declared by their own sources', () => {
     for (const template of SYSTEM_SHADER_TEMPLATES) {
-        expect(selectLocalizedText(scanShaderParameters(template.shaderSource).metadata, 'name', 'zh-CN'), `${template.name} 的模板名称应与源码声明一致`).toBe(template.name);
+        expect(selectLocalizedText(scanShaderParameters(template.shaderSource).metadata, 'name', 'zh-Hans'), `${template.name} 的模板名称应与源码声明一致`).toBe(template.name);
     }
 });
 
@@ -130,8 +132,8 @@ test('experimental templates carry their own declared animation and persistence'
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map((template) => {
         const { metadata, parameters } = scanShaderParameters(template.shaderSource);
         return {
-            name: selectLocalizedText(metadata, 'name', 'zh-CN'),
-            description: selectLocalizedText(metadata, 'description', 'zh-CN'),
+            name: selectLocalizedText(metadata, 'name', 'zh-Hans'),
+            description: selectLocalizedText(metadata, 'description', 'zh-Hans'),
             acceptStrokes: metadata.acceptStrokes,
             continuous: parameters.n1_animation_continuous,
             pixel: parameters.n1_persist_pixel,
@@ -156,8 +158,8 @@ test('the falling-leaves system template carries its own declared animation and 
     if (!template) throw new Error('落叶特效应登记在系统模板中');
     const { metadata, parameters } = scanShaderParameters(template.shaderSource);
     expect({
-        name: selectLocalizedText(metadata, 'name', 'zh-CN'),
-        description: selectLocalizedText(metadata, 'description', 'zh-CN'),
+        name: selectLocalizedText(metadata, 'name', 'zh-Hans'),
+        description: selectLocalizedText(metadata, 'description', 'zh-Hans'),
         acceptStrokes: metadata.acceptStrokes,
         continuous: parameters.n1_animation_continuous,
         pixel: parameters.n1_persist_pixel,

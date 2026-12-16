@@ -19,7 +19,7 @@ import { InlineFeedback, Notice } from '@/components/feedback/Feedback';
 import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/menu/DropdownMenu';
 import { Input } from '@/components/input/Input';
-import { currentLocale, t } from '@/i18n/i18n';
+import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import type { TextMessageKey } from '@/i18n/messages';
 import { ChevronDown, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -273,10 +273,10 @@ function PreviewImage({ uuid, controller, preview }: { uuid: string; controller?
 function TemplateMenuHeader({ template }: { template: ShaderTemplate }) {
   const { name, description } = useMemo(() => {
     const metadata = scanShaderParameters(template.shaderSource).metadata;
-    const locale = currentLocale();
+    const languageTag = shaderTextLanguageTag();
     return {
-      name: selectLocalizedText(metadata, 'name', locale),
-      description: selectLocalizedText(metadata, 'description', locale),
+      name: selectLocalizedText(metadata, 'name', languageTag),
+      description: selectLocalizedText(metadata, 'description', languageTag),
     };
   }, [template.shaderSource]);
   return (

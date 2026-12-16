@@ -102,7 +102,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 好的模板是一件真能用的工具，不是现有模板换个颜色。要进模板库：
 
 1. **位置**：新增模板放在 `packages/app/src/shaders/`，并在 `packages/app/src/templates/system-shader-templates.ts` 注册。水性笔是 SDK 的默认笔，源文件在 `packages/sdk/src/rollerball-pen.wgsl`，不随 app 模板走。
-2. **声明**：在 `@n1paper meta` 里写名字与说明，模板库才能预览它。名字与说明写英文默认值、中文用 `[zh]` 覆盖（如 `name="Ink Pen" name[zh]="水性笔"`），与现有模板保持一致。
+2. **声明**：在 `@n1paper meta` 里写名字与说明，模板库才能预览它。名字与说明写无标签默认文本（内置模板用英文）与简体中文 `[zh-Hans]` 覆盖（如 `name="Ink Pen" name[zh-Hans]="水性笔"`），与现有模板保持一致。
 3. **验收**：预览能渲染、`SHADER_API_VERSION` 与当前一致、动起来不掉帧。
 4. **不重复**：不与现有模板撞效果，也不是同一个效果换配色。
 

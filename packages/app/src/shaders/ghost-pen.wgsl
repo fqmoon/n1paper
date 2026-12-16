@@ -2,11 +2,11 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="Ghost Pen" name[zh]="重影笔" description="Draws solid strokes with a same-shaped projection offset in a fixed direction. The projection and the ink share the same antialiased edge and differ only in color and position." description[zh]="绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。"
-n1_param_ink_color color #111111FF label="Ink Color" label[zh]="墨色" description="Color and opacity of the stroke itself." description[zh]="笔画本体的颜色与不透明度。"
-n1_param_shadow_color color #D64532FF label="Projection Color" label[zh]="投影色" description="Color and opacity of the offset projection." description[zh]="错开的那一块投影的颜色与不透明度。"
-n1_param_shadow_angle f32 -45 min=-180 max=180 label="Direction" label[zh]="方向" description="Direction of the projection relative to the ink, in degrees. 0 is right, 90 is up, -45 is down-right." description[zh]="投影相对墨迹的方向，单位为度。0 向右，90 向上，-45 为右下。"
-n1_param_shadow_distance f32 7 min=0 max=160 label="Offset" label[zh]="偏移" description="Paper-space distance between the projection and the ink, on the same scale as the pen width (1000 = 1 world unit; a pen width of 3 is 0.003). It scales with the paper only, unaffected by zoom, canvas size, screen or device. 0 means the projection coincides with the ink." description[zh]="投影与墨迹错开的纸面距离，与笔宽同尺度（1000 = 1 个世界单位，笔宽 3 即 0.003）。只随纸面缩放，不受缩放倍率、画布尺寸、屏幕与设备影响。0 表示与墨迹重合。"
+title name="Ghost Pen" name[zh-Hans]="重影笔" description="Draws solid strokes with a same-shaped projection offset in a fixed direction. The projection and the ink share the same antialiased edge and differ only in color and position." description[zh-Hans]="绘制实心笔画，并沿固定方向错开一块同形投影。投影与墨迹共用同一套抗锯齿边缘，只是颜色和位置不同。"
+n1_param_ink_color color #111111FF label="Ink Color" label[zh-Hans]="墨色" description="Color and opacity of the stroke itself." description[zh-Hans]="笔画本体的颜色与不透明度。"
+n1_param_shadow_color color #D64532FF label="Projection Color" label[zh-Hans]="投影色" description="Color and opacity of the offset projection." description[zh-Hans]="错开的那一块投影的颜色与不透明度。"
+n1_param_shadow_angle f32 -45 min=-180 max=180 label="Direction" label[zh-Hans]="方向" description="Direction of the projection relative to the ink, in degrees. 0 is right, 90 is up, -45 is down-right." description[zh-Hans]="投影相对墨迹的方向，单位为度。0 向右，90 向上，-45 为右下。"
+n1_param_shadow_distance f32 7 min=0 max=160 label="Offset" label[zh-Hans]="偏移" description="Paper-space distance between the projection and the ink, on the same scale as the pen width (1000 = 1 world unit; a pen width of 3 is 0.003). It scales with the paper only, unaffected by zoom, canvas size, screen or device. 0 means the projection coincides with the ink." description[zh-Hans]="投影与墨迹错开的纸面距离，与笔宽同尺度（1000 = 1 个世界单位，笔宽 3 即 0.003）。只随纸面缩放，不受缩放倍率、画布尺寸、屏幕与设备影响。0 表示与墨迹重合。"
 */
 
 // ===========================================================================

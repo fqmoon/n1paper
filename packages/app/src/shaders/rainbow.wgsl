@@ -2,12 +2,12 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 /* @n1paper meta
-title name="Rainbow" name[zh]="彩虹" description="Draws this layer's strokes with continuously flowing seven-color stripes; adjusts stripe direction, density, and whether stripes follow the screen or the paper." description[zh]="以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。"
+title name="Rainbow" name[zh-Hans]="彩虹" description="Draws this layer's strokes with continuously flowing seven-color stripes; adjusts stripe direction, density, and whether stripes follow the screen or the paper." description[zh-Hans]="以持续流动的七色条纹绘制本层笔画，可调整条带方向、疏密，以及跟随屏幕还是跟随文稿。"
 n1_animation_continuous bool true
-n1_param_stripe_angle f32 45 min=0 max=360 label="Stripe Angle" label[zh]="条带角度" description="Direction of the stripes in degrees: 0 is horizontal, and larger values rotate counterclockwise on screen." description[zh]="条带自身的方向，单位为度：0 为水平，数值增大时在屏幕上逆时针旋转。"
-n1_param_stripe_density f32 1 min=0.25 max=8 label="Stripe Density" label[zh]="条带密度" description="Stripe density multiplier; 1 is the default width (1/64 of the canvas width). Larger values make stripes narrower and denser." description[zh]="条带疏密倍数，1 为默认宽度（画布宽度的 1/64）；数值越大，条带越窄越密。"
-n1_param_follow_screen bool true label="Follow Screen" label[zh]="跟随屏幕" description="When on, stripes follow the screen and do not pan or zoom with the paper; when off, stripes follow the paper, move with it and widen as you zoom in." description[zh]="开启时条带跟随屏幕，不随文稿平移和缩放；关闭时条带跟随文稿，随文稿移动，并随缩放变宽。"
-n1_param_flow_speed f32 1 min=0.1 max=8 label="Flow Speed" label[zh]="流动速度" description="Multiplier of the rainbow flow speed; 1 is the default speed, about 4.2 seconds per cycle. Larger values flow faster." description[zh]="彩虹流动速度的倍数，1 为默认速度，约 4.2 秒一个循环；数值越大流动越快。"
+n1_param_stripe_angle f32 45 min=0 max=360 label="Stripe Angle" label[zh-Hans]="条带角度" description="Direction of the stripes in degrees: 0 is horizontal, and larger values rotate counterclockwise on screen." description[zh-Hans]="条带自身的方向，单位为度：0 为水平，数值增大时在屏幕上逆时针旋转。"
+n1_param_stripe_density f32 1 min=0.25 max=8 label="Stripe Density" label[zh-Hans]="条带密度" description="Stripe density multiplier; 1 is the default width (1/64 of the canvas width). Larger values make stripes narrower and denser." description[zh-Hans]="条带疏密倍数，1 为默认宽度（画布宽度的 1/64）；数值越大，条带越窄越密。"
+n1_param_follow_screen bool true label="Follow Screen" label[zh-Hans]="跟随屏幕" description="When on, stripes follow the screen and do not pan or zoom with the paper; when off, stripes follow the paper, move with it and widen as you zoom in." description[zh-Hans]="开启时条带跟随屏幕，不随文稿平移和缩放；关闭时条带跟随文稿，随文稿移动，并随缩放变宽。"
+n1_param_flow_speed f32 1 min=0.1 max=8 label="Flow Speed" label[zh-Hans]="流动速度" description="Multiplier of the rainbow flow speed; 1 is the default speed, about 4.2 seconds per cycle. Larger values flow faster." description[zh-Hans]="彩虹流动速度的倍数，1 为默认速度，约 4.2 秒一个循环；数值越大流动越快。"
 */
 
 // ===========================================================================

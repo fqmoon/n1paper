@@ -169,21 +169,21 @@ test('uses a declared label for number and color names', () => {
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="关闭 墨水颜色 颜色面板"]')!.click());
 });
 
-test('selects parameter label and description for the resolved language', () => {
-  const localizedDefinitions: readonly ShaderParamDefinition[] = [
+test('selects parameter label and description for the resolved interface language', () => {
+  const taggedDefinitions: readonly ShaderParamDefinition[] = [
     {
       name: 'n1_param_opacity', line: 1, type: 'f32', defaultValue: 0.8, control: 'number', min: 0, max: 1,
-      label: 'Opacity', label_zh: '不透明度',
-      description: 'How opaque the stroke is.', description_zh: '笔画的不透明程度。',
+      label: 'Opacity', label_zh_hans: '不透明度',
+      description: 'How opaque the stroke is.', description_zh_hans: '笔画的不透明程度。',
     },
-    { name: 'n1_param_ink', line: 2, type: 'color', defaultValue: '#000000FF', control: 'color_picker', label_zh: '只有中文颜色' },
+    { name: 'n1_param_ink', line: 2, type: 'color', defaultValue: '#000000FF', control: 'color_picker', label_zh_hans: '只有简体颜色' },
   ];
-  const localizedValues: Readonly<Record<string, ShaderParamValue>> = {
+  const taggedValues: Readonly<Record<string, ShaderParamValue>> = {
     n1_param_opacity: 0.8,
     n1_param_ink: '#000000FF',
   };
   const readPanel = () => {
-    const container = render({ definitions: localizedDefinitions, values: localizedValues, onChange: vi.fn() });
+    const container = render({ definitions: taggedDefinitions, values: taggedValues, onChange: vi.fn() });
     const labels = [...container.querySelectorAll('label')].map((label) => label.textContent);
     const description = container.querySelector('span[id$="-description"]')?.textContent ?? '';
     return { labels, description };
@@ -191,7 +191,7 @@ test('selects parameter label and description for the resolved language', () => 
   try {
     initLocale(null, ['en-US']);
     expect(readPanel()).toEqual({
-      labels: ['Opacity', '只有中文颜色'],
+      labels: ['Opacity', '只有简体颜色'],
       description: 'How opaque the stroke is.',
     });
     act(() => root?.unmount());
@@ -199,7 +199,7 @@ test('selects parameter label and description for the resolved language', () => 
     document.body.replaceChildren();
     initLocale(null, ['zh-CN']);
     expect(readPanel()).toEqual({
-      labels: ['不透明度', '只有中文颜色'],
+      labels: ['不透明度', '只有简体颜色'],
       description: '笔画的不透明程度。',
     });
   } finally {
