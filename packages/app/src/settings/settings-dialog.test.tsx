@@ -427,7 +427,7 @@ test('语言分组显示当前语言，把选择交给业务，保存失败时�
 
     const options = Array.from(group.querySelectorAll<HTMLButtonElement>('[data-selection-item]'));
     // Each language names itself; translating these would show "Chinese" inside an English UI.
-    expect(options.map((option) => option.textContent)).toEqual(['中文', 'English']);
+    expect(options.map((option) => option.textContent)).toEqual(['简体中文', 'English']);
     expect(options.map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
 
     // Picking the language already in use is not a switch.

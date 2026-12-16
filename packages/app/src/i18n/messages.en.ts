@@ -30,7 +30,7 @@ function counted(count: number, one: string, other: string): string {
 export const english: Messages = {
   'settings.interface.title': 'Interface',
   'settings.language.title': 'Language',
-  'settings.language.zh': '中文',
+  'settings.language.zh': '简体中文',
   'settings.language.en': 'English',
   'settings.language.failed': 'Could not switch language: your work was not saved. Try again once it saves.',
   'setting.fingerDrawing.label': 'Finger Drawing',

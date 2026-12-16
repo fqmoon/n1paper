@@ -37,7 +37,7 @@ export const messages = {
   /** The row inside the interface section; the group names itself with it. */
   'settings.language.title': '语言',
   /** Each language names itself; both tables keep the same word for each option. */
-  'settings.language.zh': '中文',
+  'settings.language.zh': '简体中文',
   'settings.language.en': 'English',
   'settings.language.failed': '切换语言失败：当前内容没能保存，保存好再试一次。',
   'setting.fingerDrawing.label': '手指书写',
