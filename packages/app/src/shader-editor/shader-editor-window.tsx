@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
-import type { BrushMaterial, ShaderDiagnostic } from 'n1paper';
+import { SHADER_API_VERSION, type BrushMaterial, type ShaderDiagnostic } from 'n1paper';
 import clsx from 'clsx';
 import { CircleHelp, Library, Save, X } from 'lucide-react';
 import {
@@ -53,6 +53,17 @@ function describeApplyError(error: unknown) {
     if (typeof message === 'string' && message) return message;
   }
   return t('shader.apply.unknownError');
+}
+
+function formatShaderWarning(warning: ShaderDiagnostic): string {
+  switch (warning.code) {
+    case 'runtime-private-namespace':
+      return t('shader.warnings.runtimePrivateNamespace');
+    case 'custom-gpu-binding':
+      return t('shader.warnings.customGpuBinding', SHADER_API_VERSION);
+    default:
+      return warning.message;
+  }
 }
 
 export interface ShaderEditorWindowProps {
@@ -273,11 +284,11 @@ export function ShaderEditorWindow({
                     aria-label={t('shader.warnings.region')}
                   >
                     <div className={styles.warningBody}>
-                      <strong>{t('shader.warnings.unknown.title')}</strong>
-                      <p>{t('shader.warnings.unknown.body')}</p>
+                      <strong>{t('shader.warnings.title')}</strong>
+                      <p>{t('shader.warnings.body')}</p>
                       <ol className={styles.diagnostics}>
                         {shaderParameterWarnings.map((warning, index) => (
-                          <li key={`${warning.line}:${index}`}>{t('shader.warnings.unknown.line', warning.line, warning.message)}</li>
+                          <li key={`${warning.line}:${index}`}>{t('shader.warnings.line', warning.line, formatShaderWarning(warning))}</li>
                         ))}
                       </ol>
                     </div>

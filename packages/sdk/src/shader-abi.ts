@@ -492,7 +492,7 @@ export function scanShaderParameters(source: string): ShaderParameterScan {
             : DEFAULT_SHADER_METADATA,
         definitions: Object.freeze(definitions.map(definition => Object.freeze(definition))),
         diagnostics: Object.freeze(diagnostics.map(diagnostic => Object.freeze(diagnostic))),
-        warnings: Object.freeze([]),
+        warnings: Object.freeze(scanShaderAbiUsage(source)),
     };
 }
 
@@ -512,9 +512,12 @@ export class ShaderCompilationError extends Error {
     }
 }
 
+export type ShaderDiagnosticCode = 'runtime-private-namespace' | 'custom-gpu-binding';
+
 export interface ShaderDiagnostic {
     kind: 'warning';
     line: number;
+    code: ShaderDiagnosticCode;
     message: string;
 }
 
@@ -544,14 +547,14 @@ function stripComments(source: string): string {
 export function scanShaderAbiUsage(source: string): ShaderDiagnostic[] {
     const clean = stripComments(source);
     const diagnostics: ShaderDiagnostic[] = [];
-    const addMatches = (pattern: RegExp, message: string) => {
+    const addMatches = (pattern: RegExp, code: ShaderDiagnosticCode, message: string) => {
         for (const match of clean.matchAll(pattern)) {
             const line = clean.slice(0, match.index).split('\n').length;
-            diagnostics.push({ kind: 'warning', line, message });
+            diagnostics.push({ kind: 'warning', line, code, message });
         }
     };
-    addMatches(/\b(?:__n1_|n1_internal_)[A-Za-z0-9_]*\b/g, '“n1_internal_*” 是 n1paper runtime 私有命名空间，不保证兼容性。');
-    addMatches(/@(group|binding)\s*\(/g, `自定义 GPU binding 不属于 Shader API v${SHADER_API_VERSION}，不保证兼容性。`);
+    addMatches(/\b(?:__n1_|n1_internal_)[A-Za-z0-9_]*\b/g, 'runtime-private-namespace', '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.');
+    addMatches(/@(group|binding)\s*\(/g, 'custom-gpu-binding', `Custom GPU bindings are not part of Shader API v${SHADER_API_VERSION}; compatibility is not guaranteed.`);
     return diagnostics;
 }
 

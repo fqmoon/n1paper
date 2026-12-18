@@ -4,7 +4,7 @@
 import { expect, test } from 'vitest';
 import shaderApiDocumentation from '../docs/shader-api.md?raw';
 import shaderApiDocumentationZh from '../docs/shader-api.zh.md?raw';
-import { composeShaderModule, scanShaderParameters, selectLocalizedText, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
+import { composeShaderModule, scanShaderAbiUsage, scanShaderParameters, selectLocalizedText, shaderPipelineKey, SHADER_API_VERSION, COMPATIBLE_SHADER_API_VERSION, isCompatibleShaderApiVersion, persistBufferByteLength, persistBufferElementCount } from './shader-abi.ts';
 
 const block = (body) => `/* @n1paper meta\n${body}\n*/`;
 const scan = (body) => scanShaderParameters(block(body));
@@ -891,4 +891,34 @@ test('only zh-Hans is accepted as a language tag and duplicates include case var
         expect(result.diagnostics[0].message, declaration).toContain('only zh-Hans is supported');
     }
     expect(scan('n1_param_x f32 1 min=0 max=1 label[zh-Hans]="   "').definitions[0]).not.toHaveProperty('label_zh_hans');
+});
+
+test('ABI hygiene warnings carry stable codes and English messages', () => {
+    const source = [
+        '/* @n1paper meta',
+        'n1_param_x f32 1 min=0 max=1',
+        '*/',
+        '// n1_internal_commented and @group(0) @binding(0) in a comment',
+        'fn read() -> f32 { return n1_internal_stage.persist_half; }',
+        '@group(0) var<uniform> custom: vec4f;',
+    ].join('\n');
+    const warnings = scanShaderParameters(source).warnings;
+    expect(warnings).toEqual([
+        {
+            kind: 'warning',
+            line: 5,
+            code: 'runtime-private-namespace',
+            message: '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.',
+        },
+        {
+            kind: 'warning',
+            line: 6,
+            code: 'custom-gpu-binding',
+            message: `Custom GPU bindings are not part of Shader API v${SHADER_API_VERSION}; compatibility is not guaranteed.`,
+        },
+    ]);
+    expect(scanShaderAbiUsage(source)).toEqual(warnings);
+    // Comments do not trigger warnings, and the scan does not change parameter parsing or composition.
+    expect(scanShaderParameters('// n1_internal_x @group(0) @binding(0)\n').warnings).toEqual([]);
+    expect(scanShaderParameters(source).definitions).toMatchObject([{ name: 'n1_param_x', line: 2 }]);
 });

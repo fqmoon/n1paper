@@ -460,7 +460,7 @@ struct N1Pointer { position: vec2f, device: u32, action: u32, tool_type: u32, to
 | `n1_real_time()` | `vec2<u32>`, low/high microseconds of real time |
 | `n1_animation_time()` | `vec2<u32>`, low/high microseconds of animation time |
 
-Use your own names for custom types, functions and variables. `N1*` and `n1_*` are reserved by the system, apart from the entry `n1_fragment_main`; do not rely on `n1_internal_*` and do not declare `@group` / `@binding` GPU resources yourself.
+Use your own names for custom types, functions and variables. `N1*` and `n1_*` are reserved by the system, apart from the entry `n1_fragment_main`; do not rely on `n1_internal_*` and do not declare `@group` / `@binding` GPU resources yourself. Using a name in the `n1_internal_*` namespace or declaring `@group` / `@binding` resources shows a warning in the Shader editor; it does not prevent compilation.
 
 ## Active state and transition effects
 

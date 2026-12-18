@@ -7,6 +7,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import shaderApiDocumentation from 'n1paper/shader-api.zh.md?raw';
+import { SHADER_API_VERSION, type ShaderDiagnostic } from 'n1paper';
 
 import { initLocale, t } from '@/i18n/i18n';
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
@@ -151,7 +152,7 @@ test('英文界面下 Shader 编辑器各区域按英文取词', () => {
       dirty: true,
       usingFallbackPipeline: true,
       shaderApiVersion: 3,
-      shaderParameterWarnings: [{ kind: 'warning', line: 3, message: 'n1_param_unknown' }],
+      shaderParameterWarnings: [{ kind: 'warning', line: 3, code: 'runtime-private-namespace', message: '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.' }],
       shaderCompilationDiagnostics: [{ line: null, column: null, message: 'validation failed' }],
       onOpenTemplateLibrary: vi.fn(),
       onSaveTemplate: vi.fn(),
@@ -160,8 +161,8 @@ test('英文界面下 Shader 编辑器各区域按英文取词', () => {
     const status = document.querySelector<HTMLElement>('[data-slot="shader-editor-footer"] [role="status"]')!;
     expect(status.textContent).toBe(t('shader.status.dirtyFallback'));
     const warnings = document.querySelector<HTMLElement>('[data-slot="shader-parameter-warnings"]')!;
-    expect(warnings.textContent).toContain(t('shader.warnings.unknown.title'));
-    expect(warnings.textContent).toContain(t('shader.warnings.unknown.line', 3, 'n1_param_unknown'));
+    expect(warnings.textContent).toContain(t('shader.warnings.title'));
+    expect(warnings.textContent).toContain(t('shader.warnings.line', 3, t('shader.warnings.runtimePrivateNamespace')));
     const fallback = document.querySelector<HTMLElement>('[data-slot="shader-fallback-warning"]')!;
     expect(fallback.textContent).toContain(t('shader.warnings.compile.title'));
     expect(fallback.textContent).toContain(t('shader.warnings.compile.body'));
@@ -704,22 +705,62 @@ test('shows persisted fallback diagnostics without treating the applied source a
 
 test('shows parameter warnings for an applied Shader independently of Fallback', () => {
   renderEditor({
-    shaderParameterWarnings: [{ kind: 'warning', line: 4, message: 'Unknown shader parameter "n1_future"; declaration ignored.' }],
+    shaderParameterWarnings: [{ kind: 'warning', line: 4, code: 'custom-gpu-binding', message: 'Custom GPU bindings are not part of Shader API v21; compatibility is not guaranteed.' }],
   });
   const warning = document.querySelector('[data-slot="shader-parameter-warnings"]');
   expect(warning?.textContent).toContain('第 4 行');
-  expect(warning?.textContent).toContain('n1_future');
+  expect(warning?.textContent).toContain(t('shader.warnings.customGpuBinding', SHADER_API_VERSION));
   expect(warning?.classList.contains('ui-notice--inline')).toBe(true);
   expect(getComputedStyle(warning as HTMLElement).boxShadow).toBe('none');
   expect(document.querySelector('[data-slot="shader-fallback-warning"]')).toBeNull();
   expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
 });
 
+test('本地化两条 ABI 警告并在未知 code 时回落 message', () => {
+  try {
+    initLocale(null, ['zh-CN']);
+    const unknown = { kind: 'warning', line: 9, code: 'future-warning', message: 'future warning text' } as unknown as ShaderDiagnostic;
+    renderEditor({
+      shaderParameterWarnings: [
+        { kind: 'warning', line: 2, code: 'runtime-private-namespace', message: 'fallback runtime message' },
+        { kind: 'warning', line: 7, code: 'custom-gpu-binding', message: 'fallback binding message' },
+        unknown,
+      ],
+    });
+    const warning = document.querySelector<HTMLElement>('[data-slot="shader-parameter-warnings"]')!;
+    expect(warning.textContent).toContain('已应用的 Shader 有警告');
+    expect(warning.textContent).toContain('第 2 行：“n1_internal_*” 是 n1paper runtime 私有命名空间，不保证兼容性。');
+    expect(warning.textContent).toContain(`第 7 行：自定义 GPU binding 不属于 Shader API v${SHADER_API_VERSION}，不保证兼容性。`);
+    expect(warning.textContent).toContain('第 9 行：future warning text');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
+test('英文界面下相关 ABI 警告按代码显示英文', () => {
+  try {
+    initLocale(null, ['en-US']);
+    renderEditor({
+      shaderParameterWarnings: [
+        { kind: 'warning', line: 2, code: 'runtime-private-namespace', message: 'fallback runtime message' },
+        { kind: 'warning', line: 7, code: 'custom-gpu-binding', message: 'fallback binding message' },
+      ],
+    });
+    const warning = document.querySelector<HTMLElement>('[data-slot="shader-parameter-warnings"]')!;
+    expect(warning.getAttribute('aria-label')).toBe('Shader warnings');
+    expect(warning.textContent).toContain('The applied Shader has warnings');
+    expect(warning.textContent).toContain('Line 2: "n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.');
+    expect(warning.textContent).toContain(`Line 7: Custom GPU bindings are not part of Shader API v${SHADER_API_VERSION}; compatibility is not guaranteed.`);
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
 test('keeps parameter warnings visible alongside compilation errors', () => {
   renderEditor({
     dirty: true,
     usingFallbackPipeline: true,
-    shaderParameterWarnings: [{ kind: 'warning', line: 3, message: 'Unknown shader parameter "future"; declaration ignored.' }],
+    shaderParameterWarnings: [{ kind: 'warning', line: 3, code: 'runtime-private-namespace', message: '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.' }],
     shaderCompilationDiagnostics: [{ line: 7, column: 1, message: 'invalid WGSL' }],
   });
   expect(document.querySelector('[data-slot="shader-parameter-warnings"]')?.textContent).toContain('第 3 行');
@@ -1057,7 +1098,7 @@ test('keeps code and shared actions usable in a short mobile viewport', async ()
     renderEditor({
       dirty: true,
       usingFallbackPipeline: true,
-      shaderParameterWarnings: [{ kind: 'warning', line: 1, message: 'unknown parameter' }],
+      shaderParameterWarnings: [{ kind: 'warning', line: 1, code: 'runtime-private-namespace', message: '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.' }],
       shaderCompilationDiagnostics: Array.from({ length: 8 }, (_, index) => ({ line: index + 1, column: 1, message: 'expected expression' })),
       onOpenTemplateLibrary: vi.fn(), onSaveTemplate: vi.fn(), shaderApiVersion: 3,
       renderParameters: renderLayoutParameters,

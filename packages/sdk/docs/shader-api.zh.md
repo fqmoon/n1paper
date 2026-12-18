@@ -460,7 +460,7 @@ struct N1Pointer { position: vec2f, device: u32, action: u32, tool_type: u32, to
 | `n1_real_time()` | `vec2<u32>`，真实时间的微秒低/高位 |
 | `n1_animation_time()` | `vec2<u32>`，动画时间的微秒低/高位 |
 
-自定义类型、函数和变量请使用自己的名字。`N1*` 与 `n1_*` 是系统保留命名空间，入口 `n1_fragment_main` 除外；不要依赖 `n1_internal_*`，也不要自行声明 `@group` / `@binding` GPU 资源。
+自定义类型、函数和变量请使用自己的名字。`N1*` 与 `n1_*` 是系统保留命名空间，入口 `n1_fragment_main` 除外；不要依赖 `n1_internal_*`，也不要自行声明 `@group` / `@binding` GPU 资源。使用 `n1_internal_*` 命名空间中的名称或自行声明 `@group` / `@binding` 资源时，Shader 编辑器会显示警告，但不会阻止编译。
 
 ## 激活状态与过渡效果
 

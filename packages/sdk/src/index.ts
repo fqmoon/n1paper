@@ -60,6 +60,7 @@ export type {
   LocalizedTextField,
   ShaderCompilationDiagnostic,
   ShaderDiagnostic,
+  ShaderDiagnosticCode,
   ShaderMetadata,
   ShaderParameters,
   ShaderParameterScan,

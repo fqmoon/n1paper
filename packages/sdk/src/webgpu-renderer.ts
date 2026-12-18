@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material.js';
-import { composeShaderModule, composeShaderSource, scanShaderAbiUsage, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
+import { composeShaderModule, composeShaderSource, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
 import { QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
@@ -523,7 +523,8 @@ export class WebGPURenderer {
         if (pendingCandidate) return pendingCandidate;
 
         // 一份缓冲占一条 group(3) storage 绑定，两份同时存在占两条。像素缓冲原地，内存缓冲的半区在 uniform 里。
-        const declared = scanShaderParameters(shaderSource).parameters;
+        const scanned = scanShaderParameters(shaderSource);
+        const declared = scanned.parameters;
         const hasPixel = declared.n1_persist_pixel !== null;
         const hasMemory = declared.n1_persist_memory !== null;
         const pipelineLayout = !hasPixel && !hasMemory
@@ -533,7 +534,7 @@ export class WebGPURenderer {
                 : this._persistPipelineLayouts.single;
 
         const candidate = (async () => {
-            for (const diagnostic of scanShaderAbiUsage(shaderSource)) {
+            for (const diagnostic of scanned.warnings) {
                 console.warn(`Shader ABI v${shaderApiVersion} warning at user line ${diagnostic.line}: ${diagnostic.message}`);
             }
             const composition = composeShaderModule(shaderSource, shaderApiVersion);
