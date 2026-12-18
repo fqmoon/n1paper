@@ -97,6 +97,12 @@ function parameterDescription(definition: ShaderParamDefinition): string {
   return selectLocalizedText(definition, 'description', shaderTextLanguageTag())?.trim() ?? '';
 }
 
+function parameterControlKind(definition: ShaderParamDefinition): 'number' | 'switch' | 'color' {
+  if (definition.type === 'bool') return 'switch';
+  if (definition.type === 'color') return 'color';
+  return 'number';
+}
+
 function ParameterLabel({ definition, controlId, disabled, invalid = false }: {
   definition: ShaderParamDefinition;
   controlId: string;
@@ -183,7 +189,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
   const changeColor = (color: string) => {
     if (parentOpen && !disabled) onChange(definition.name, normalizeControlColor(color));
   };
-  return <div className={styles.parameterRow} role="group" aria-label={displayName}>
+  return <div className={styles.parameterRow} role="group" aria-label={displayName} data-control="color">
     <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} />
     {/* Keep the entry during parent exit, but reset the nested popup on close or lock. */}
     <PopoverRoot key={`${parentOpen}:${disabled}`} onOpenChange={(open, details) => {
@@ -240,16 +246,19 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       const controlId = `${id}-${definition.name}`;
       const descriptionId = parameterDescription(definition) ? `${controlId}-description` : undefined;
       const label = <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} />;
+      // The invalid row shows feedback text instead of a control, so it keeps
+      // the generic feedback column width rather than a control-specific one.
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
         <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} invalid />
         <InlineFeedback tone="error" role="status" className={styles.invalid}>{t('param.invalid')}</InlineFeedback>
       </div>;
-      if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name}>
+      const controlKind = parameterControlKind(definition);
+      if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name} data-control={controlKind}>
         {label}
         <Switch id={controlId} aria-describedby={descriptionId} checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
-      return <div className={styles.parameterRow} key={definition.name}>
+      return <div className={styles.parameterRow} key={definition.name} data-control={controlKind}>
         {label}
         <NumericParameter definition={definition} value={value as number} controlId={controlId} disabled={disabled || !parentOpen} onChange={onChange} getCurrentValue={getCurrentValue} />
       </div>;

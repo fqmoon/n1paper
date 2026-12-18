@@ -273,7 +273,11 @@ test('keeps long names, help buttons, and values inside a narrow parameter panel
   const help = container.querySelector<HTMLButtonElement>('[aria-label$="说明"]')!;
   const control = container.querySelector('[role="slider"]')!;
   const helpBounds = help.getBoundingClientRect();
-  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  // The long name wraps and is clamped at three lines instead of overflowing.
+  expect(getComputedStyle(label).webkitLineClamp).toBe('3');
+  expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+  expect(label.scrollHeight).toBeGreaterThan(label.clientHeight);
+  expect(label.getBoundingClientRect().height).toBeGreaterThan(20);
   expect(helpBounds.width).toBeGreaterThanOrEqual(24);
   expect(helpBounds.right).toBeLessThanOrEqual(control.getBoundingClientRect().left);
   expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(container.getBoundingClientRect().right + 1);
@@ -284,6 +288,79 @@ test('keeps long names, help buttons, and values inside a narrow parameter panel
     expect(popup.getBoundingClientRect().right).toBeLessThanOrEqual(360);
     expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
   });
+});
+
+test('clamps parameter names at three lines without horizontal overflow', () => {
+  const shortDefinition = { ...definitions[0], name: 'n1_param_short', label: '短' } as const;
+  const longDefinition = { ...definitions[0], name: 'n1_param_long', label: '这是一个超过三行的很长参数显示名称'.repeat(3) } as const;
+  const container = render({
+    definitions: [shortDefinition, longDefinition],
+    values: { ...values, n1_param_short: 1.5, n1_param_long: 1.5 },
+    onChange: vi.fn(),
+  });
+  container.style.width = '218px';
+  const labels = [...container.querySelectorAll<HTMLElement>('label')];
+  const shortLabel = labels.find((candidate) => candidate.textContent === '短')!;
+  const longLabel = labels.find((candidate) => candidate.textContent === longDefinition.label)!;
+  const singleLineHeight = shortLabel.getBoundingClientRect().height;
+  const longHeight = longLabel.getBoundingClientRect().height;
+  expect(getComputedStyle(longLabel).webkitLineClamp).toBe('3');
+  expect(getComputedStyle(longLabel).overflow).toBe('hidden');
+  expect(longHeight).toBeGreaterThan(singleLineHeight * 2);
+  expect(longHeight).toBeLessThanOrEqual(singleLineHeight * 3 + 2);
+  expect(longLabel.scrollHeight).toBeGreaterThan(longLabel.clientHeight);
+  expect(longLabel.scrollWidth).toBeLessThanOrEqual(longLabel.clientWidth + 1);
+  const row = longLabel.parentElement!;
+  expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+  expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
+});
+
+test('keeps invalid feedback wide enough for switches and colours at the layer parameter area width', () => {
+  const invalidDefinitions: readonly ShaderParamDefinition[] = [
+    { name: 'n1_param_invalid_switch', line: 1, type: 'bool', defaultValue: false, control: 'switch', label: 'Invalid Switch' },
+    { name: 'n1_param_invalid_color', line: 2, type: 'color', defaultValue: '#123456FF', control: 'color_picker', label: 'Invalid Color' },
+  ];
+  const container = render({ definitions: invalidDefinitions, values: {}, onChange: vi.fn() });
+  container.style.width = '218px';
+  for (const row of [...container.querySelectorAll<HTMLElement>('[role="group"] > div')]) {
+    const feedback = row.lastElementChild as HTMLElement;
+    const columns = getComputedStyle(row).gridTemplateColumns.split(' ');
+    expect(feedback.getAttribute('role')).toBe('status');
+    expect(parseFloat(columns.at(-1)!)).toBeGreaterThan(96);
+    expect(feedback.scrollWidth).toBeLessThanOrEqual(feedback.clientWidth + 1);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+  }
+});
+
+test('shows full long English parameter names at the layer parameter area width', () => {
+  const englishDefinitions: readonly ShaderParamDefinition[] = [
+    { name: 'n1_param_inactive_opacity', line: 1, type: 'f32', defaultValue: 0.4, control: 'number', min: 0, max: 1, label: 'Inactive Layer Opacity', description: 'Opacity kept while this layer is inactive.' },
+    { name: 'n1_param_outline_color', line: 2, type: 'color', defaultValue: '#4700C3FF', control: 'color_picker', label: 'Outline Color', description: 'Outline color and opacity outside the ink.' },
+    { name: 'n1_param_follow_screen', line: 3, type: 'bool', defaultValue: false, control: 'switch', label: 'Follow Screen', description: 'When on, the outline width follows the screen.' },
+  ];
+  const englishValues: Readonly<Record<string, ShaderParamValue>> = {
+    n1_param_inactive_opacity: 0.4,
+    n1_param_outline_color: '#4700C3FF',
+    n1_param_follow_screen: false,
+  };
+  const container = render({ definitions: englishDefinitions, values: englishValues, onChange: vi.fn() });
+  // Width of the parameter area inside the 280px Layer Sidebar.
+  container.style.width = '218px';
+  for (const definition of englishDefinitions) {
+    const label = [...container.querySelectorAll<HTMLElement>('label')].find((candidate) => candidate.textContent === definition.label)!;
+    const row = label.parentElement!.parentElement!;
+    const control = row.lastElementChild as HTMLElement;
+    expect(label).not.toBeUndefined();
+    expect(getComputedStyle(label).whiteSpace).toBe('normal');
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+    expect(label.scrollHeight).toBeLessThanOrEqual(label.clientHeight + 1);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(control.getBoundingClientRect().left + 1);
+    expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right + 1);
+  }
+  const numericLabel = [...container.querySelectorAll<HTMLElement>('label')].find((candidate) => candidate.textContent === 'Inactive Layer Opacity')!;
+  const colorLabel = [...container.querySelectorAll<HTMLElement>('label')].find((candidate) => candidate.textContent === 'Outline Color')!;
+  expect(numericLabel.getBoundingClientRect().height).toBeGreaterThan(colorLabel.getBoundingClientRect().height);
 });
 
 test('switch uses a pill track and moving thumb, and supports label clicks and Space', async () => {
@@ -934,9 +1011,8 @@ test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('numeric label and value s
   const row = slider.parentElement!;
   const labelRect = label.getBoundingClientRect();
   const controlRect = slider.getBoundingClientRect();
-  expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
-  expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
-  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  expect(getComputedStyle(label).whiteSpace).toBe('normal');
+  expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
   expect(Math.abs((labelRect.top + labelRect.height / 2) - (controlRect.top + controlRect.height / 2))).toBeLessThan(1);
   expect(Math.abs(row.getBoundingClientRect().right - controlRect.right)).toBeLessThanOrEqual(1);
   expect(controlRect.right).toBeLessThanOrEqual(panel.container.getBoundingClientRect().right + 1);
@@ -944,20 +1020,20 @@ test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('numeric label and value s
   expect(slider.scrollWidth).toBeLessThanOrEqual(slider.clientWidth);
 });
 
-test('truncates long parameter names with ellipsis at a narrow width without wrapping or overflow', async () => {
+test('wraps long parameter names at a narrow width and clamps them to three lines without overflow', async () => {
   await page.viewport(360, 640);
   const longName = 'n1_param_ink_width_px_that_is_far_too_long_to_fit_inside_even_a_full_width_row';
   const longDefinition = { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number', min: 0, max: 5 } as const;
   const container = render({ definitions: [longDefinition], values: { [longName]: 1.25 }, onChange: vi.fn() });
   const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(longName))!;
   await vi.waitFor(() => {
-    expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
-    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    expect(getComputedStyle(label).whiteSpace).toBe('normal');
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
   });
   const labelStyle = getComputedStyle(label);
   expect(label.getAttribute('title')).toBe(tail(longName));
-  expect(labelStyle.textOverflow).toBe('ellipsis');
-  expect(labelStyle.overflow).not.toBe('visible');
+  expect(labelStyle.overflow).toBe('hidden');
+  expect(labelStyle.webkitLineClamp).toBe('3');
 
   const input = inputFor(container, longName)!;
   const row = input.parentElement!;
@@ -1022,10 +1098,10 @@ test('caps control widths in a wide standalone panel and keeps mixed rows aligne
     const labelRect = label.getBoundingClientRect();
 
     const labelStyle = getComputedStyle(label);
-    expect(labelStyle.whiteSpace).toBe('nowrap');
-    expect(labelStyle.textOverflow).toBe('ellipsis');
-    expect(labelStyle.overflow).not.toBe('visible');
-    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    expect(labelStyle.whiteSpace).toBe('normal');
+    expect(labelStyle.overflow).toBe('hidden');
+    expect(labelStyle.webkitLineClamp).toBe('3');
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
     expect(labelRect.right).toBeLessThanOrEqual(controlRect.left + 1);
 
     expect(Math.abs(rowRect.right - controlRect.right)).toBeLessThanOrEqual(1);

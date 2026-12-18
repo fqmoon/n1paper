@@ -911,9 +911,9 @@ test('names the activation rail and action controls by Layer number only when a 
   expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
 });
 
-test('keeps a long declared name on the single effect row and truncates it beside the entry points', async () => {
+test('wraps a long declared name on the effect row up to three lines beside the entry points', async () => {
   await page.viewport(360, 800);
-  const name = '超长名称的墨水晕染效果渲染管线说明';
+  const name = '超长名称的墨水晕染效果渲染管线说明'.repeat(3);
   const { root } = mount(metadataPaper({ acceptStrokes: true, name: name, description: '说明文本。' }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
@@ -922,18 +922,39 @@ test('keeps a long declared name on the single effect row and truncates it besid
   // The name takes the placeholder's slot; no second row repeats it.
   expect(nameText.textContent).toBe(name);
   expect(sectionElement.querySelector('.layer-section-shader-meta')).toBeNull();
-  // A genuinely long name truncates on that row instead of wrapping or pushing the controls away.
+  // Very long names wrap up to three lines and then truncate with an ellipsis.
   expect(shaderHeader.scrollWidth).toBeLessThanOrEqual(shaderHeader.clientWidth);
-  expect(nameText.scrollWidth).toBeGreaterThan(nameText.clientWidth);
-  expect(getComputedStyle(nameText).textOverflow).toBe('ellipsis');
-  expect(getComputedStyle(nameText).whiteSpace).toBe('nowrap');
+  expect(nameText.scrollWidth).toBeLessThanOrEqual(nameText.clientWidth + 1);
+  expect(nameText.scrollHeight).toBeGreaterThan(nameText.clientHeight);
+  expect(getComputedStyle(nameText).webkitLineClamp).toBe('3');
+  expect(getComputedStyle(nameText).whiteSpace).toBe('normal');
+  expect(getComputedStyle(nameText).overflow).toBe('hidden');
   // The help chip and both entry points stay on the same row as the name.
   const help = shaderHeader.querySelector<HTMLElement>('[aria-label$="说明"]')!;
   expect(help).not.toBeNull();
   const nameRect = nameText.getBoundingClientRect();
   const helpRect = help.getBoundingClientRect();
+  const actionsRect = shaderHeader.querySelector<HTMLElement>('.layer-section-shader-actions')!.getBoundingClientRect();
   expect(helpRect.top).toBeLessThan(nameRect.bottom);
   expect(helpRect.bottom).toBeGreaterThan(nameRect.top);
+  expect(nameRect.right).toBeLessThanOrEqual(helpRect.left + 1);
+  expect(helpRect.right).toBeLessThanOrEqual(actionsRect.left + 1);
+  expect(actionsRect.right).toBeLessThanOrEqual(shaderHeader.getBoundingClientRect().right + 1);
   expect([...shaderHeader.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
     .toEqual([`${name}说明`, '打开图层 0 模板库', '编辑图层 0 Shader']);
+});
+
+test('shows a long English effect title across two lines without truncation', async () => {
+  await page.viewport(360, 800);
+  const name = 'Cornell Box Path Tracer';
+  const { root } = mount(metadataPaper({ acceptStrokes: true, name: name, description: '说明文本。' }));
+  act(() => trigger(root).click());
+  const shaderHeader = section()!.querySelector<HTMLElement>('.layer-section-shader-header')!;
+  const nameText = shaderHeader.querySelector<HTMLElement>('.layer-section-shader-title')!;
+  expect(nameText.textContent).toBe(name);
+  expect(nameText.title).toBe(name);
+  expect(nameText.scrollWidth).toBeLessThanOrEqual(nameText.clientWidth + 1);
+  expect(nameText.scrollHeight).toBeLessThanOrEqual(nameText.clientHeight + 1);
+  expect(nameText.getBoundingClientRect().height).toBeGreaterThan(20);
+  expect(shaderHeader.scrollWidth).toBeLessThanOrEqual(shaderHeader.clientWidth);
 });

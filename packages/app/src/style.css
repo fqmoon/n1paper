@@ -401,8 +401,7 @@ button,
 
 .layer-section-body { padding: 0 10px 12px; }
 /* One row carries the effect's parameter-group description and both entry
-   points; the name takes the remaining width and truncates instead of moving
-   the controls away. */
+   points; the name takes the remaining width and wraps before the controls. */
 .layer-section-shader-header {
   display: flex;
   align-items: center;
@@ -410,13 +409,15 @@ button,
   margin-bottom: 12px;
   font-size: 0.8125rem;
 }
-/* The effect name names the parameter group below. It keeps the row's own type
-   and the truncation required for long names, plus the shared body tone. */
+/* The effect name names the parameter group below. It wraps up to three lines
+   and then truncates with an ellipsis, matching parameter names in the panel. */
 .layer-section-shader-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--text-primary);
 }
 .layer-section-shader-actions {
@@ -429,7 +430,6 @@ button,
    their controls keep the header's right edge. */
 .layer-section-params {
   padding-left: 8px;
-  --shader-param-control-width: 7.5rem;
 }
 .layer-section-error { margin-top: 8px; min-width: 0; overflow-wrap: anywhere; }
 

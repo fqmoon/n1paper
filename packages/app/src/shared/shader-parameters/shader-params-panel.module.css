@@ -17,17 +17,35 @@
 
 .parameterRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, min(var(--shader-param-control-width, 8rem), 50%));
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(var(--parameter-control-width, 8rem), 50%));
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
   min-height: 2rem;
 }
 
+/* Each control only reserves the column width it actually draws, so shorter
+   controls (switches, colour entries) leave the name more room. Rows without a
+   control (invalid-value feedback) keep the generic fallback width. */
+.parameterRow[data-control='number'] { --parameter-control-width: 6rem; }
+.parameterRow[data-control='switch'] { --parameter-control-width: 2.5rem; }
+.parameterRow[data-control='color'] { --parameter-control-width: 2rem; }
+
 .parameterRow > :last-child { box-sizing: border-box; min-width: 0; max-width: 100%; }
 .parameterRow > [data-slot='switch'] { justify-self: end; }
 
-.label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
+/* Names wrap instead of truncating; long unbroken identifiers break anywhere so
+   the row never gains a horizontal scroll area. Names longer than three lines
+   are clamped so one extreme label cannot make its row arbitrarily tall. */
+.label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
 .labelWithHelp { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .labelWithHelp > .label { flex: 0 1 auto; }
 .parameterRow .number {
