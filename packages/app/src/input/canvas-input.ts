@@ -390,14 +390,14 @@ export class CanvasInput {
       `${event.pointerType || 'unknown'} id=${event.pointerId}`,
       `btn=${boundaryNumber(event.buttons, 0)}`,
       `@${boundaryNumber(event.clientX, 1)},${boundaryNumber(event.clientY, 1)}`,
-      `画布内=${inside ? '是' : '否'}`,
+      `inside=${inside ? 'yes' : 'no'}`,
       `primary=${String(event.isPrimary)}`,
-      `压力=${boundaryNumber(event.pressure, 3)}`,
-      `倾斜=${boundaryNumber(event.tiltX, 0)},${boundaryNumber(event.tiltY, 0)}`,
-      `可信=${String(event.isTrusted)}`,
+      `pressure=${boundaryNumber(event.pressure, 3)}`,
+      `tilt=${boundaryNumber(event.tiltX, 0)},${boundaryNumber(event.tiltY, 0)}`,
+      `trusted=${String(event.isTrusted)}`,
       `target=${describeElement(event.target)}`,
       `related=${describeElement(event.relatedTarget as EventTarget | null)}`,
-      `命中=${hit}`,
+      `hit=${hit}`,
     ].join(' '));
   }
 

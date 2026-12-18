@@ -5,7 +5,7 @@
 
 ## 状态
 
-已采用，已实现于 App 0.52.0。逐阶段的改动面、判据与证据在 `docs/progress/app-i18n-phase1.md` 起的八份实施方案里。英文界面的全量走查已于 2026-12-14 完成，结论并入下面的「可观察后果」；仍在挂着的只剩诊断导出的措辞改写，记在 [诊断导出的语言](../hardening/app-diagnostics-english.md)。
+已采用，已实现于 App 0.52.0。逐阶段的改动面、判据与证据在 `docs/progress/app-i18n-phase1.md` 起的八份实施方案里。英文界面的全量走查已于 2026-12-14 完成，结论并入下面的「可观察后果」；诊断导出的措辞改写也已完成，导出文本固定英文，不再有挂着的遗留项。
 
 ## 背景
 
@@ -120,7 +120,7 @@
 ## 相关记录
 
 - `docs/progress/app-i18n-phase1.md` 起的八份实施方案：逐阶段的改动面、判据与证据。上游 handoff 是脚手架，收尾时已删除，原文可用 `git show 96376fc:docs/handoff/app-i18n.md` 取回。
-- [诊断导出的语言](../hardening/app-diagnostics-english.md)：ADR 定固定英文、现状仍是中文的那处偏差，另开未开工。
+- [诊断导出固定英文](../progress/diagnostics-english.md)：导出文本的措辞改写已完成。
 - 收尾阶段的 handoff（`docs/handoff/app-i18n-followups.md`）是脚手架，走查完成后已删除。取回方式：`git log --diff-filter=D --oneline -- docs/handoff/app-i18n-followups.md` 找到删除提交，再 `git show <该提交>^:docs/handoff/app-i18n-followups.md`。注意取回的是删除前最后一次提交的副本，其中加载态与裁切两处的最终决定记录在本 ADR，与副本不一致时以本 ADR 为准。
 - [ADR：App 侧栏与响应式布局](app-responsive-layout.md)：窄栏与固定尺寸的来源，英文变长时首先核对这里。
 - [ADR：模板预览卡片尺寸](0007-template-preview-card-size.md)、[ADR：模板库卡片尺寸](0011-template-library-card-size.md)：被钉死的尺寸，不随语言变化。

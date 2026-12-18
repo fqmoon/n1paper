@@ -36,21 +36,34 @@ test('formats the header, environment and both sample tables', () => {
 
   const text = formatDiagnostics(recorder.snapshot(), environment, new Date('2026-01-02T03:04:05.000Z'));
 
-  expect(text).toContain('n1paper 诊断记录');
+  expect(text).toContain('n1paper diagnostics');
   expect(text).toContain('2026-01-02T03:04:05.000Z');
-  expect(text).toContain('应用版本: 0.26.0');
-  expect(text).toContain('SDK 版本: 0.27.0');
-  expect(text).toContain('用户代理: TestAgent/1.0');
-  expect(text).toContain('视口: 800×1280 CSS px @ dpr 2');
-  expect(text).toContain('画布 #0: 640×480 CSS px / 1280×960 后备像素');
+  expect(text).toContain('App version: 0.26.0');
+  expect(text).toContain('SDK version: 0.27.0');
+  expect(text).toContain('User agent: TestAgent/1.0');
+  expect(text).toContain('Viewport: 800×1280 CSS px @ dpr 2');
+  expect(text).toContain('Canvas #0: 640×480 CSS px / 1280×960 backing pixels');
   expect(text).toContain('[+1.000s] [warn] shader warning');
   expect(text).toContain('move');
   expect(text).toContain('2[3,5]');
   expect(text).toContain('eraser');
   expect(text).toContain('0.0030');
-  expect(text).toContain('动作');
-  expect(text).toContain('单条采样写入平均耗时');
+  expect(text).toContain('action');
+  expect(text).toContain('Average sample write');
   expect(text.endsWith('\n')).toBe(true);
+});
+
+test('keeps the exported text free of Chinese labels for ASCII input', () => {
+  const { recorder, advance } = createRecorder();
+  advance(1000);
+  recorder.recordConsole('error', 'boom');
+  recorder.recordPointerEvent(POINTER_EVENT_MOVE, 3, 2, 0, 120.5, 240.25, true);
+  recorder.recordPointerPublish(3, 2, 1, 120.5, 240.25, 241, 480.5, 2, [3, 5, -1], 2, 0.003);
+  recorder.recordPointerBoundary('enter', 'mouse id=1 btn=0 @10.0,20.0 inside=yes pressure=0.500 tilt=0,0 trusted=true target=canvas related=null hit=canvas');
+
+  const text = formatDiagnostics(recorder.snapshot(), environment, new Date('2026-01-02T03:04:05.000Z'));
+
+  expect(text).not.toMatch(/[\u4e00-\u9fff]/);
 });
 
 test('marks a publication that cleared the pointer instead of inventing a position', () => {
@@ -74,11 +87,11 @@ test('keeps newlines in console text readable inside one entry', () => {
 test('formats boundary detail with its kind and the recorded clause', () => {
   const { recorder, advance } = createRecorder();
   advance(2000);
-  recorder.recordPointerBoundary('enter', 'mouse id=1 btn=0 @10.0,20.0 画布内=是 target=canvas 命中=canvas');
+  recorder.recordPointerBoundary('enter', 'mouse id=1 btn=0 @10.0,20.0 inside=yes target=canvas hit=canvas');
 
   const text = formatDiagnostics(recorder.snapshot(), environment);
 
-  expect(text).toContain('— 指针边界 —');
+  expect(text).toContain('— Pointer boundaries —');
   expect(text).toContain('[+2.000s] enter mouse id=1 btn=0 @10.0,20.0');
   expect(text).toContain('target=canvas');
 });

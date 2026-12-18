@@ -17,7 +17,7 @@ test('names the archive with the export time', () => {
 });
 
 test('packages the text as one entry inside a zip', async () => {
-  const text = 'n1paper 诊断记录\n[+0.000s] [log] hello\n';
+  const text = 'n1paper diagnostics\n[+0.000s] [log] hello\n';
   const blob = buildDiagnosticsArchive(text);
   expect(blob.type).toBe('application/zip');
 

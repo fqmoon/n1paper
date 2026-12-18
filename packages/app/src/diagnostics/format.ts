@@ -95,23 +95,23 @@ function localTimestamp(value: Date): string {
 
 function formatEnvironment(environment: DiagnosticsEnvironment): string[] {
   const lines = [
-    `应用版本: ${environment.appVersion}`,
-    `SDK 版本: ${environment.sdkVersion}`,
-    `用户代理: ${environment.userAgent}`,
-    `语言: ${environment.language}`,
-    `视口: ${environment.viewportWidth}×${environment.viewportHeight} CSS px @ dpr ${environment.devicePixelRatio}`,
-    `页面可见性: ${environment.pageHidden ? 'hidden' : 'visible'}`,
+    `App version: ${environment.appVersion}`,
+    `SDK version: ${environment.sdkVersion}`,
+    `User agent: ${environment.userAgent}`,
+    `Language: ${environment.language}`,
+    `Viewport: ${environment.viewportWidth}×${environment.viewportHeight} CSS px @ dpr ${environment.devicePixelRatio}`,
+    `Page visibility: ${environment.pageHidden ? 'hidden' : 'visible'}`,
   ];
-  if (environment.canvases.length === 0) lines.push('画布: 无');
+  if (environment.canvases.length === 0) lines.push('Canvas: none');
   for (const canvas of environment.canvases) {
-    lines.push(`画布 #${canvas.index}: ${canvas.cssWidth}×${canvas.cssHeight} CSS px / ${canvas.width}×${canvas.height} 后备像素`);
+    lines.push(`Canvas #${canvas.index}: ${canvas.cssWidth}×${canvas.cssHeight} CSS px / ${canvas.width}×${canvas.height} backing pixels`);
   }
   return lines;
 }
 
 function formatConsole(tables: DiagnosticsTables): string[] {
   const lines = [
-    `控制台: ${tables.consoleEntries.length} 条，丢弃 ${tables.consoleDropped} 条，字符 ${tables.consoleChars}`,
+    `Console: ${tables.consoleEntries.length} entries, ${tables.consoleDropped} dropped, ${tables.consoleChars} chars`,
   ];
   for (const entry of tables.consoleEntries) {
     lines.push(`[+${seconds(entry.elapsedMs)}s] [${entry.level}] ${entry.text.replace(/\n/g, '\n    ')}`);
@@ -121,8 +121,17 @@ function formatConsole(tables: DiagnosticsTables): string[] {
 
 function formatEvents(tables: DiagnosticsTables): string[] {
   const lines = [
-    `指针事件: ${tables.eventCount} 条，丢弃 ${tables.eventDropped} 条`,
-    '  t(s)    类型        id 设备    按键 x        y        在内',
+    `Pointer events: ${tables.eventCount} entries, ${tables.eventDropped} dropped`,
+    [
+      '  ' + 't(s)'.padStart(8),
+      'type'.padEnd(10),
+      'id'.padStart(3),
+      'device'.padEnd(7),
+      'buttons'.padStart(7),
+      'x'.padStart(8),
+      'y'.padStart(9),
+      'inside'.padStart(6),
+    ].join(' '),
   ];
   const { events, eventStride } = tables;
   for (let offset = 0; offset < events.length; offset += eventStride) {
@@ -132,10 +141,10 @@ function formatEvents(tables: DiagnosticsTables): string[] {
       kind.padEnd(10),
       String(events[offset + 2]).padStart(3),
       deviceName(events[offset + 3]).padEnd(7),
-      String(events[offset + 4]).padStart(4),
+      String(events[offset + 4]).padStart(7),
       coordinate(events[offset + 5]).padStart(8),
       coordinate(events[offset + 6]).padStart(9),
-      events[offset + 7] ? ' 是' : ' 否',
+      (events[offset + 7] ? 'yes' : 'no').padStart(6),
     ].join(' '));
   }
   return lines;
@@ -143,7 +152,7 @@ function formatEvents(tables: DiagnosticsTables): string[] {
 
 function formatBoundaries(tables: DiagnosticsTables): string[] {
   const lines = [
-    `指针边界: ${tables.boundaries.length} 条，丢弃 ${tables.boundaryDropped} 条`,
+    `Pointer boundaries: ${tables.boundaries.length} entries, ${tables.boundaryDropped} dropped`,
   ];
   for (const entry of tables.boundaries) {
     lines.push(`[+${seconds(entry.elapsedMs)}s] ${entry.kind.padEnd(5)} ${entry.detail}`);
@@ -153,8 +162,20 @@ function formatBoundaries(tables: DiagnosticsTables): string[] {
 
 function formatPublishes(tables: DiagnosticsTables): string[] {
   const lines = [
-    `指针发布: ${tables.publishCount} 条，丢弃 ${tables.publishDropped} 条`,
-    '  t(s)     id 类别    动作 光标x    光标y    渲染x    渲染y    工具     粗细    候选',
+    `Pointer publishes: ${tables.publishCount} entries, ${tables.publishDropped} dropped`,
+    [
+      '  ' + 't(s)'.padStart(8),
+      'id'.padStart(3),
+      'device'.padEnd(7),
+      'action'.padStart(6),
+      'client x'.padStart(8),
+      'client y'.padStart(9),
+      'render x'.padStart(8),
+      'render y'.padStart(9),
+      'tool'.padEnd(7),
+      'size'.padStart(7),
+      'candidates',
+    ].join(' '),
   ];
   const { publishes, publishStride } = tables;
   for (let offset = 0; offset < publishes.length; offset += publishStride) {
@@ -168,14 +189,14 @@ function formatPublishes(tables: DiagnosticsTables): string[] {
       `  ${seconds(publishes[offset]).padStart(8)}`,
       String(publishes[offset + 1]).padStart(3),
       deviceName(publishes[offset + 2]).padEnd(7),
-      actionName(publishes[offset + 3]).padStart(4),
+      actionName(publishes[offset + 3]).padStart(6),
       coordinate(publishes[offset + 4]).padStart(8),
       coordinate(publishes[offset + 5]).padStart(9),
       coordinate(publishes[offset + 6]).padStart(8),
       coordinate(publishes[offset + 7]).padStart(9),
       (TOOL_TYPE_NAMES[publishes[offset + 12]] ?? String(publishes[offset + 12])).padEnd(7),
       toolSize(publishes[offset + 13]).padStart(7),
-      ` ${count}[${ids.join(',')}]`,
+      `${count}[${ids.join(',')}]`,
     ].join(' '));
   }
   return lines;
@@ -187,25 +208,25 @@ export function formatDiagnostics(
   generatedAt: Date = new Date(),
 ): string {
   const header = [
-    'n1paper 诊断记录',
-    `生成时间: ${generatedAt.toISOString()} (本地 ${localTimestamp(generatedAt)})`,
-    `记录覆盖: ${seconds(tables.elapsedMs)} s`,
+    'n1paper diagnostics',
+    `Generated: ${generatedAt.toISOString()} (local ${localTimestamp(generatedAt)})`,
+    `Covered: ${seconds(tables.elapsedMs)} s`,
     ...formatEnvironment(environment),
-    `单条采样写入平均耗时: ${tables.averageWriteMicroseconds.toFixed(2)} µs`,
+    `Average sample write: ${tables.averageWriteMicroseconds.toFixed(2)} µs`,
   ];
   return [
     ...header,
     '',
-    '— 控制台（最早在前）—',
+    '— Console (oldest first) —',
     ...formatConsole(tables),
     '',
-    '— 指针事件 —',
+    '— Pointer events —',
     ...formatEvents(tables),
     '',
-    '— 指针边界 —',
+    '— Pointer boundaries —',
     ...formatBoundaries(tables),
     '',
-    '— 指针发布 —',
+    '— Pointer publishes —',
     ...formatPublishes(tables),
     '',
   ].join('\n');

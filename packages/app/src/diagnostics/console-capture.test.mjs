@@ -68,7 +68,7 @@ test('records uncaught errors and unhandled rejections from the window', async (
 
   const texts = entries.map((entry) => entry.text);
   expect(texts[0]).toContain('uncaught problem');
-  expect(texts[1]).toContain('未处理的 Promise 拒绝');
+  expect(texts[1]).toContain('Unhandled promise rejection');
   expect(texts[1]).toContain('Error: rejected');
 });
 

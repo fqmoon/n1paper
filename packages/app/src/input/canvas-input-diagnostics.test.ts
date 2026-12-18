@@ -108,10 +108,14 @@ test('records boundary detail with the target and the element under the coordina
   expect(kind).toBe('enter');
   expect(detail).toContain('pen id=12');
   expect(detail).toContain('@30.0,20.0');
-  expect(detail).toContain('画布内=是');
+  expect(detail).toContain('inside=yes');
+  expect(detail).toContain('pressure=');
+  expect(detail).toContain('tilt=');
+  expect(detail).toContain('trusted=');
   expect(detail).toContain('target=canvas');
   expect(detail).toContain('related=null');
-  expect(detail).toContain('命中=');
+  expect(detail).toContain('hit=');
+  expect(detail).not.toMatch(/[\u4e00-\u9fff]/);
 });
 
 test('records a cleared publication when the pointer leaves', () => {

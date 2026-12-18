@@ -64,7 +64,7 @@ export function describeDiagnosticValue(value: unknown): string {
     if (typeof value === 'object') return describePlainObject(value);
     return String(value);
   } catch {
-    return '<无法描述的日志参数>';
+    return '<undescribable log argument>';
   }
 }
 
@@ -80,7 +80,7 @@ function describeUncaughtError(event: ErrorEvent): string {
 }
 
 function describeUnhandledRejection(event: PromiseRejectionEvent): string {
-  return `未处理的 Promise 拒绝: ${describeDiagnosticValue(event.reason)}`;
+  return `Unhandled promise rejection: ${describeDiagnosticValue(event.reason)}`;
 }
 
 export interface ConsoleCaptureOptions {
