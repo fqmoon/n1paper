@@ -11,8 +11,8 @@
 
 ## Progress
 
-- Current: Phase 6（收尾）文档与版本条目已完成，英文全量走查 awaiting-human
-- Next: 跨段走查英文界面（菜单 → 面板 → 通知 → 故障），确认无残留中文后收尾结束
+- Current: 已完成（Phase 6 收尾完成，英文全量走查已按 ADR 0025 于 2026-12-14 完成）
+- Next: 无
 
 ## Relevant Intent / Gate / Constraints
 
@@ -329,7 +329,7 @@ Remaining:
 
 ### Phase 6：收尾
 
-Status: awaiting-human（文档与版本条目已完成；英文全量走查待人工）
+Status: done
 
 Purpose：把长期结论归位，删掉脚手架。
 
@@ -356,7 +356,7 @@ Evidence:
 - 死链扫描：`rg '\.\./handoff/app-i18n\.md' -g '*.md'` 零命中。
 
 Remaining:
-- 英文全量走查：按段各已约过，这里只补跨段一次通看（菜单 → 面板 → 通知 → 故障）。本机没有可靠 WebGPU，完整 App 多数尝试落在启动失败页，所以这一项只能人工在能起渲染的设备上做。这条 Gate 因此**没有真正核对过**，与另外两件遗留项一起记在 [`docs/handoff/app-i18n-followups.md`](../handoff/app-i18n-followups.md)。
+- 英文全量走查：按段各已约过，2026-12-14 按 ADR 0025 完成跨段一次通看；原 handoff-followups 已删除，相关剩余项见 ADR 0025 与 `docs/hardening/release-and-changelog-followups.md`。
 
 Notes：
 - 删 handoff 是这套脚手架的预定终点：计划留着会和新实现打架。
@@ -373,7 +373,7 @@ Notes：
 
 - **诊断导出改写**（D3）：`diagnostics/format.ts`、`input/canvas-input.ts` 的诊断行、`console-capture.ts` 与锁中文的三个用例。另开任务，不随阶段 5。
 - 模板元数据（模板名、参数名与描述）与 Shader 源码里的中文注释：内容，不译。
-- 更新说明的正文本体：不写两份。
+- 更新说明的正文本体：现行做法是中英文两份镜像，见 ADR 0025 与 `docs/progress/changelog-translation.md`。
 - 布局与断点：只在英文变长真正撞到裁切时做最小处置。
 - 公共组件：契约 4a 已上提完毕，本阶段不再动。
 - 繁体中文、第三种语言、「英文界面无残留中文」的自动检查脚本：非目标（ADR 已写）。

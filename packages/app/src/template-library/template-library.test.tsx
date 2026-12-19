@@ -6,7 +6,7 @@ import { act } from 'react';
 import { page } from 'vitest/browser';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { PaperEvent } from 'n1paper';
+import { scanShaderParameters, selectLocalizedText, type PaperEvent } from 'n1paper';
 
 import { OverlayStackProvider } from '@/components/overlay/OverlayStack';
 import { initLocale, t } from '@/i18n/i18n';
@@ -1357,6 +1357,7 @@ test('内置模板名按 UUID 查 App 字典，用户模板名与未知模板保
   };
   const localizedTemplates = [...builtinTemplates, ...experimentalTemplates, fallbackSystem, fallbackExperimental, userNamedLikeBuiltin];
   const cardName = (uuid: string) => document.querySelector<HTMLElement>(`[data-template-uuid="${uuid}"] [data-slot="template-name"]`)!;
+  const menuAria = (uuid: string) => document.querySelector<HTMLElement>(`[data-template-uuid="${uuid}"]`)?.getAttribute('aria-label');
 
   try {
     initLocale(null, ['en-US']);
@@ -1365,17 +1366,31 @@ test('内置模板名按 UUID 查 App 字典，用户模板名与未知模板保
       const name = cardName(template.uuid);
       expect(name.textContent, template.name).toBe(builtinNamesEn[index]);
       expect(name.title, template.name).toBe(builtinNamesEn[index]);
-      expect(document.querySelector<HTMLElement>(`[data-template-uuid="${template.uuid}"]`)?.getAttribute('aria-label')).toBe(`Menu for ${builtinNamesEn[index]}`);
+      expect(menuAria(template.uuid)).toBe(`Menu for ${builtinNamesEn[index]}`);
+      const sourceName = selectLocalizedText(scanShaderParameters(template.shaderSource).metadata, 'name', '');
+      expect(sourceName, template.name).toBe(builtinNamesEn[index]);
     });
     // The user record is content: even a name equal to a built-in Chinese name stays verbatim.
-    expect(cardName(userNamedLikeBuiltin.uuid).textContent).toBe('水性笔');
-    expect(cardName(fallbackSystem.uuid).textContent).toBe('Unknown Built-in');
+    const userCollision = cardName(userNamedLikeBuiltin.uuid);
+    expect(userCollision.textContent).toBe('水性笔');
+    expect(userCollision.title).toBe('水性笔');
+    expect(menuAria(userNamedLikeBuiltin.uuid)).toBe('Menu for 水性笔');
+    const unknownCard = cardName(fallbackSystem.uuid);
+    expect(unknownCard.textContent).toBe('Unknown Built-in');
+    expect(unknownCard.title).toBe('Unknown Built-in');
+    expect(menuAria(fallbackSystem.uuid)).toBe('Menu for Unknown Built-in');
     // The opened card menu's accessible name uses the same resolved display name.
     act(() => document.querySelector<HTMLButtonElement>(`[data-template-uuid="${builtinTemplates[0].uuid}"]`)!.click());
     expect(document.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Ink Pen actions');
     // The experimental template is collapsed by default; open it to check its localized name too.
     if (groupToggle('Experimental').getAttribute('aria-expanded') === 'false') act(() => groupToggle('Experimental').click());
-    expect(cardName(experimentalTemplates[0].uuid).textContent).toBe('Cornell Box Path Tracer');
+    const experimentalName = cardName(experimentalTemplates[0].uuid);
+    expect(experimentalName.textContent).toBe('Cornell Box Path Tracer');
+    expect(experimentalName.title).toBe('Cornell Box Path Tracer');
+    expect(menuAria(experimentalTemplates[0].uuid)).toBe('Menu for Cornell Box Path Tracer');
+    const fallbackExperimentalCard = cardName(fallbackExperimental.uuid);
+    expect(fallbackExperimentalCard.textContent).toBe('Cornell Box Path Tracer');
+    expect(fallbackExperimentalCard.title).toBe('Cornell Box Path Tracer');
 
     initLocale(null, ['zh-CN']);
     remountLibrary({ templates: localizedTemplates });
@@ -1383,13 +1398,28 @@ test('内置模板名按 UUID 查 App 字典，用户模板名与未知模板保
       const name = cardName(template.uuid);
       expect(name.textContent, template.name).toBe(builtinNamesZh[index]);
       expect(name.title, template.name).toBe(builtinNamesZh[index]);
+      expect(menuAria(template.uuid)).toBe(t('template.card.menuAria', builtinNamesZh[index]));
     });
     expect(cardName(userNamedLikeBuiltin.uuid).textContent).toBe('水性笔');
+    expect(cardName(userNamedLikeBuiltin.uuid).title).toBe('水性笔');
     expect(cardName(fallbackSystem.uuid).textContent).toBe('Unknown Built-in');
+    expect(cardName(fallbackSystem.uuid).title).toBe('Unknown Built-in');
     // The group preference remembered from the English render keeps it open; the mapped name is Chinese while an unknown experimental UUID falls back.
     if (groupToggle('实验功能').getAttribute('aria-expanded') === 'false') act(() => groupToggle('实验功能').click());
-    expect(cardName(experimentalTemplates[0].uuid).textContent).toBe('康奈尔盒路径追踪');
+    const experimentalZh = cardName(experimentalTemplates[0].uuid);
+    expect(experimentalZh.textContent).toBe('康奈尔盒路径追踪');
+    expect(experimentalZh.title).toBe('康奈尔盒路径追踪');
+    expect(menuAria(experimentalTemplates[0].uuid)).toBe(t('template.card.menuAria', '康奈尔盒路径追踪'));
     expect(cardName(fallbackExperimental.uuid).textContent).toBe('Cornell Box Path Tracer');
+    expect(cardName(fallbackExperimental.uuid).title).toBe('Cornell Box Path Tracer');
+
+    // A user record carrying a built-in UUID is still user content: source decides, not the map.
+    initLocale(null, ['en-US']);
+    remountLibrary({ templates: [{ ...builtinTemplates[0], source: 'user' }] });
+    const collidingUser = cardName(builtinTemplates[0].uuid);
+    expect(collidingUser.textContent).toBe('水性笔');
+    expect(collidingUser.title).toBe('水性笔');
+    expect(menuAria(builtinTemplates[0].uuid)).toBe('Menu for 水性笔');
   } finally {
     initLocale(null, ['zh-CN']);
   }

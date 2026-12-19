@@ -5,7 +5,7 @@
 
 ## Goal
 
-把诊断导出文本里的中文标签、表头与兜底句改写为英文，使导出的 `diagnostics.txt` 只含英文标签与既有环境值，且在中英文界面下内容完全一致。口径来自 [ADR 0025](../adr/0025-app-localization.md) 与 [诊断导出的语言](../hardening/app-diagnostics-english.md)。
+把诊断导出文本里的中文标签、表头与兜底句改写为英文，使导出的 `diagnostics.txt` 只含英文标签与既有环境值，且在中英文界面下内容完全一致。口径来自 [ADR 0025](../adr/0025-app-localization.md)。原 `docs/hardening/app-diagnostics-english.md` 已随完成删除。
 
 只改导出文本的措辞（标签、字段名、表头、兜底句），不翻译运行时已有内容，不改采样、数值格式、字段顺序、分段结构、归档文件名与 `diagnostics.txt` 条目名，也不让诊断导出感知界面语言。
 
@@ -53,7 +53,7 @@ Constraints：
   - `packages/app/src/diagnostics/console-capture.test.mjs`：未处理 Promise 拒绝前缀；
   - `packages/app/src/input/canvas-input-diagnostics.test.ts`：`画布内=是`、`命中=`；
   - `packages/app/src/diagnostics/app-diagnostics-archive.test.mjs`：ZIP 用例里的示例文本含中文标题（与归档逻辑无关，只需同步示例文本）。
-- 文档现状：`docs/adr/0025-app-localization.md` 的状态段与「相关记录」仍把该改写列为未开工的偏差；`docs/hardening/app-diagnostics-english.md` 记录该偏差的现状、锚与验收方向。
+- 文档现状（实施前）：`docs/adr/0025-app-localization.md` 的状态段与「相关记录」仍把该改写列为未开工的偏差；`docs/hardening/app-diagnostics-english.md` 当时记录该偏差的现状、锚与验收方向。
 - 全仓没有其他地方消费或断言这些中文导出标签；设置面板只把 `formatDiagnostics` 的结果交给归档下载。
 
 ## Technical Direction

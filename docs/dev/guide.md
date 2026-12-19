@@ -46,7 +46,7 @@ npm run typecheck --workspace=svg-stroke
 - **图层** — 每一层是以上一层图像为输入的一段 WGSL，可选一块跨帧持久缓冲，渲染顺序由图层顺序决定。
 - **svg-stroke**（`packages/svg-stroke`）— 把 SVG 路径采样成笔画点序列，只在生成 App 内置 logo 的笔迹时用到，见 `0016-svg-stroke-sampler.md`。
 
-SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` 与 `paper-layers.ts`（图层与集合）、`brush-material.ts`（每层的 shader 源码与参数）、`webgpu-renderer.ts`（渲染）、`shader-abi.ts`（元信息解析与模块组合）、`paper-file/`（文件格式）。
+SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` 与 `paper-layers.ts`（图层与集合）、`brush-material.ts`（每层的 shader 源码与参数）、`webgpu-renderer.ts`（渲染）、`shader-abi.ts`（元数据解析与模块组合）、`paper-file/`（文件格式）。
 
 边界背后的设计决定记在 [`docs/adr`](../adr)，其中 `sdk-app-boundary.md` 是这一节的上位依据。
 
@@ -72,7 +72,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 - 应用模板库里的旧模板：只警告，仍可应用。
 - 组合模块时版本不兼容：SDK 内部抛错。正常路径走不到这里，走到了说明常量没同步。
 
-编译错误会换算回**用户源码的行号**再显示。组合后的模块比用户源码多出前导部分，这个换算在 `shader-abi.ts` 的 `userLineForComposedLine` 里做；元信息解析错误则自带行号。
+编译错误会换算回**用户源码的行号**再显示。组合后的模块比用户源码多出前导部分，这个换算在 `shader-abi.ts` 的 `userLineForComposedLine` 里做；元数据解析错误则自带行号。面向作者的诊断（WGSL 编译错误与 SDK 元数据解析、版本不兼容、持久缓冲超限）保留英文原文，界面只本地化行号等外壳。
 
 ---
 
@@ -91,7 +91,7 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 - 想表达持续的、与笔画无关的行为，用 `n1_animation_time()`、`n1_real_time()` 这类时间函数。
 - 想读指针位置、设备类别与它此刻在做什么（接触 / 操作视图 / 悬停 / 无指针），用 `n1_pointer()`。动作由宿主报告，不是从按键位推断出来的。
 - 想按当前工具改变外观（悬停光圈用书写色还是擦除色、按工具粗细画圈），读 `n1_pointer().tool_type` 与 `.tool_size`。工具是指针的属性，跟随同一份快照与同一个依赖开关；没有指针时也没有工具可读。
-- 想做跨帧累积（拖尾、流体、反应扩散），用持久缓冲：在元信息里声明后，通过 `n1_persist_pixel_*` 与 `n1_persist_memory_*` 读取和写回。
+- 想做跨帧累积（拖尾、流体、反应扩散），用持久缓冲：在元数据里声明后，通过 `n1_persist_pixel_*` 与 `n1_persist_memory_*` 读取和写回。
 
 要提醒 agent 的一件事：Shader API 没有模块系统。仓库里几款画笔模板共用的那段约 340 行的笔画绘制块是**逐字复制**的，不是 import。写新模板时要么复制这段，要么从最简的模板起步——`packages/app/src/shaders/hud.wgsl`，是最好的起点。
 
@@ -102,9 +102,10 @@ SDK 里几个常用入口文件：`n1paper.ts`（门面）、`paper-layer.ts` �
 好的模板是一件真能用的工具，不是现有模板换个颜色。要进模板库：
 
 1. **位置**：新增模板放在 `packages/app/src/shaders/`，并在 `packages/app/src/templates/system-shader-templates.ts` 注册。水性笔是 SDK 的默认笔，源文件在 `packages/sdk/src/rollerball-pen.wgsl`，不随 app 模板走。
-2. **声明**：在 `@n1paper meta` 里写名字与说明，模板库才能预览它。名字与说明写无标签默认文本（内置模板用英文）与简体中文 `[zh-Hans]` 覆盖（如 `name="Ink Pen" name[zh-Hans]="水性笔"`），与现有模板保持一致。
-3. **验收**：预览能渲染、`SHADER_API_VERSION` 与当前一致、动起来不掉帧。
-4. **不重复**：不与现有模板撞效果，也不是同一个效果换配色。
+2. **声明**：在 `@n1paper meta` 里写名字、说明与参数的 `label` / `description`，模板库才能预览它、参数面板才能跟随界面语言。这些展示文本写无标签默认文本（内置模板用英文）与简体中文 `[zh-Hans]` 覆盖（如 `name="Ink Pen" name[zh-Hans]="水性笔"`、`label="Color" label[zh-Hans]="颜色"`），与现有模板保持一致。
+3. **字典与回落**：内置模板显示名按稳定 UUID 查 App 界面字典；把新模板注册为系统或实验模板时，还要在 `packages/app/src/template-library/template-library.tsx` 的 UUID 到消息键映射与 `packages/app/src/i18n/messages.ts` / `messages.en.ts` 的 `template.builtinName.*` 键里登记中英文显示名，系统模板目录的 `name` 保留作回落。未登记会回落记录 `name`，英文界面不会自动翻译。
+4. **验收**：预览能渲染、`SHADER_API_VERSION` 与当前一致、动起来不掉帧。
+5. **不重复**：不与现有模板撞效果，也不是同一个效果换配色。
 
 ---
 

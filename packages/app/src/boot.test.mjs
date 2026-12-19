@@ -87,6 +87,17 @@ test('the static markup default is the same answer as the fallback', () => {
   expect(parsed.documentElement.lang).toBe(resolveLocale(null, []));
 });
 
+test('the stylesheet default side is the same answer as the fallback', () => {
+  const fallbackLocale = resolveLocale(null, []);
+  const parsed = new DOMParser().parseFromString(indexHtml, 'text/html');
+  const fallbackCopy = parsed.querySelector(`#boot-status-text .boot-copy[data-locale="${fallbackLocale}"]`)?.textContent;
+  expect(fallbackCopy).toBeTruthy();
+  // Without a lang attribute no `html[lang^="zh"]` rule matches; the base CSS
+  // has to show the same copy the fallback resolves to.
+  document.documentElement.removeAttribute('lang');
+  expect(visibleText('#boot-status-text .boot-copy')).toBe(fallbackCopy);
+});
+
 test('includes a static module-load failure fallback', () => {
   expect(indexHtml).toContain('window.__n1paperStaticBootError');
   // A capture-phase listener, not an `onerror` attribute: the build emits its own

@@ -9,8 +9,8 @@
 
 ## Progress
 
-- Current: Phase 1–3 已完成，待人工验收
-- Next: 用户确认后再收尾（如需回归检查）
+- Current: Phase 1–3 已完成，功能已随 0.52.0 合入（0.52.0 尚未发版）
+- Next: 无（随 0.52.0 发版）
 
 ## Relevant Intent / Gate / Constraints
 

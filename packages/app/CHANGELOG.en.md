@@ -19,9 +19,15 @@ Versions are listed newest first.
 
 ### Added
 - The interface supports English: switching the language in Settings applies to the whole page, and first launch follows the browser language.
+- Built-in template names follow the interface language: English in the English UI, while user-given template names stay verbatim; unregistered built-in templates fall back to the recorded name.
+- Shader editor display text and warnings follow the interface language: built-in Shader parameter labels and descriptions use the source's default text and Simplified Chinese variants, and ABI hygiene warnings display in the corresponding language.
 
 ### Improved
 - Auto-generated names are now consistent: a new template's default name is a compact timestamp just like a new document (for example 20261214_0930), with no "Untitled" prefix; "Duplicate" appends copy to the original name.
+- Exported diagnostics log labels and headers are fixed in English regardless of the interface language.
+
+### Fixed
+- Long English Shader parameter names and layer-sidebar Shader titles wrap to the available width, up to three lines and then truncate with an ellipsis instead of clipping on one line.
 
 ## 0.51.0 (2026-12-09)
 

@@ -11,7 +11,7 @@
 
 A handwriting notebook you can actually write in — and a Shadertoy-like shader sandbox, where every layer is an editable WGSL shader.
 
-[**打开应用**](https://fqmoon.github.io/n1paper/) · 需要 WebGPU（Chrome / Edge 113+，Safari 26+，Firefox 141+ 仅 Windows）。画布一片空白时见[已知限制](#已知限制)。
+[**打开应用**](https://fqmoon.github.io/n1paper/) · 需要 WebGPU（Chrome / Edge 113+，Safari 26+，Firefox 141+ 仅 Windows）。画布一片空白时见[已知限制](#已知限制)。界面支持中英切换：在设置里切换语言后整页生效，首次打开跟随浏览器语言；下面链接的指南目前仍只有中文。
 
 <img src="docs/assets/stroke-writing.webp" alt="手写「-1paper」的过程，重影笔的投影跟着笔尖走，落叶从笔尖飞散" width="900">
 
@@ -35,14 +35,13 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 
 网格纸、彩虹笔、飞散的落叶，三样东西是同一个机制：一段挂在图层上的 WGSL。改掉这一层，就改掉了这支笔。
 
-下面是「HUD」的节选。元信息块声明这一层的名字、说明和参数，应用据此生成面板：
+下面是「HUD」的节选。元数据块声明这一层的名字、说明和参数，应用据此生成面板：
 
 ```wgsl
 /* @n1paper meta
-title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
-n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色"
-n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色"
-n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径"
+title name="HUD" description="Draws a hover ring and halo for the pointer; shows a window on finger touch so you can see the point the finger covers." description[zh-Hans]="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
+n1_param_draw_color color #1AC7FFB3 control=color_picker label="Drawing Color" label[zh-Hans]="书写颜色"
+n1_param_hover_radius f32 20 min=8 max=100 label="Hover Radius" label[zh-Hans]="悬停半径"
 */
 
 @fragment
@@ -53,6 +52,8 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     return result;  // 没画到的地方原样返回，下面那层的墨迹才留得住
 }
 ```
+
+元数据里的展示文本用无标签默认文本（内置模板用英文）加简体中文 `[zh-Hans]` 变体，应用按界面语言选择。
 
 编译失败会说清是第几行第几列、错在哪，改完再应用。
 
@@ -75,7 +76,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 | **Shader** | 带行号诊断的 WGSL 编辑器 · 参数面板由 shader 自己声明 · 模板库与动画预览 · 跨帧持久缓冲 |
 | **文稿** | 一个工作区多张 paper · 自动保存到浏览器 · 导入导出 `.n1paper` 与 `.n1workspace` |
 
-内置七款模板：水性笔、网格纸、HUD、落叶特效、彩虹、重影笔、描边笔。
+内置七款模板：水性笔（Ink Pen）、网格纸（Grid Paper）、HUD、落叶特效（Falling Leaves）、彩虹（Rainbow）、重影笔（Ghost Pen）、描边笔（Outline Pen）；模板库按界面语言显示内置模板名。
 
 ## 作为 SDK
 

@@ -17,7 +17,7 @@ A handwriting notebook you can actually write in — and a Shadertoy-like shader
 
 ## Three steps to a first stroke
 
-1. Open the app. An empty workspace opens a Logo paper: five layers with the logo already painted on them — grid paper, ghost pen, rainbow, one layer left for you, leaves floating on top. The **+ 新建** button instead creates a blank paper of three layers: grid paper, one layer left for you, and a pointer ring.
+1. Open the app. An empty workspace opens a Logo paper: five layers with the logo already painted on them — grid paper, ghost pen, rainbow, one layer left for you, leaves floating on top. The **New** button (`+ 新建` in the Chinese interface) instead creates a blank paper of three layers: grid paper, one layer left for you, and a pointer ring.
 2. Pick a pen and write. Scroll to zoom, hold Space or Ctrl/⌘ and drag to pan, keep the pen down without moving for half a second and that stroke turns into an eraser.
 3. Open a layer's shader, change it, apply. That layer redraws immediately.
 
@@ -39,10 +39,9 @@ This is an excerpt from the HUD template. The metadata block declares the layer'
 
 ```wgsl
 /* @n1paper meta
-title name="HUD" description="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
-n1_param_draw_color color #1AC7FFB3 control=color_picker label="书写颜色"
-n1_param_erase_color color #FF4D4DB3 control=color_picker label="擦除颜色"
-n1_param_hover_radius f32 20 min=8 max=100 label="悬停半径"
+title name="HUD" description="Draws a hover ring and halo for the pointer; shows a window on finger touch so you can see the point the finger covers." description[zh-Hans]="指针悬停时绘制光圈与光晕；手指触摸时在触点上方显示视窗。"
+n1_param_draw_color color #1AC7FFB3 control=color_picker label="Drawing Color" label[zh-Hans]="书写颜色"
+n1_param_hover_radius f32 20 min=8 max=100 label="Hover Radius" label[zh-Hans]="悬停半径"
 */
 
 @fragment
@@ -54,7 +53,7 @@ fn n1_fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 ```
 
-Labels and descriptions in the metadata block are Chinese, because the panel it generates is part of the Chinese UI.
+Display text in the metadata block uses an untagged default (English in the built-in templates) plus a Simplified Chinese `[zh-Hans]` variant; the app picks by interface language.
 
 When compilation fails the editor says which line and column, and why. Fix it and apply again.
 
@@ -77,7 +76,7 @@ Know the boundary before you promise yourself a fluid simulation: a shader reads
 | **Shaders** | WGSL editor with line-numbered diagnostics · parameter panels generated from the shader's own declaration · template library with animated previews · buffers that persist across frames |
 | **Papers** | Many papers per workspace · autosave to the browser · import and export `.n1paper` and `.n1workspace` |
 
-Seven templates ship with the app: 水性笔 (water-ink pen), 网格纸 (grid paper), HUD (heads-up display), 落叶特效 (falling leaves), 彩虹 (rainbow), 重影笔 (ghost pen), 描边笔 (outline pen).
+Seven templates ship with the app: Ink Pen (水性笔), Grid Paper (网格纸), HUD, Falling Leaves (落叶特效), Rainbow (彩虹), Ghost Pen (重影笔), Outline Pen (描边笔).
 
 ## Use it as an SDK
 
@@ -130,14 +129,14 @@ Environment, directory layout, how to use the shader API, template contributions
 - **WebGPU is required.** No WebGPU, no canvas. This is the renderer, not a fallback path.
 - **0.x.** The paper format is still moving; backward compatibility starts at release. Until then, export what matters.
 - **No account, no sync, no telemetry.** Papers do not follow you between browsers or machines; `.n1paper` files do.
-- **Everything is in Chinese.** The UI, the shader API document and both guides.
+- **Guides are Chinese only for now.** The app UI switches between Chinese and English, and the Shader API document is English with a Chinese translation; the user guide and developer guide are still Chinese.
 
 ## Contributing
 
 Shader contributions are welcome — a good one is a real tool, not a variant of an existing one. To be accepted:
 
 1. It lives in `packages/app/src/shaders/` and is registered in `packages/app/src/templates/system-shader-templates.ts`. The water-ink pen is the SDK's default brush and lives in `packages/sdk/src/` instead.
-2. It declares its name and description in the `@n1paper meta` block, so the library can preview it.
+2. It declares its name, description and parameter labels/descriptions in the `@n1paper meta` block with untagged English defaults and Simplified Chinese `[zh-Hans]` variants, so the library can preview it and the parameter panel can follow the interface language.
 3. Its preview renders, its API version matches, and animating it does not tank the frame rate.
 4. It is not a duplicate of an existing template, and not the same effect with a different colour.
 

@@ -752,6 +752,18 @@ test('英文界面下相关 ABI 警告按代码显示英文', () => {
   }
 });
 
+test('英文界面下未知警告 code 也回落英文 message', () => {
+  try {
+    initLocale(null, ['en-US']);
+    const unknown = { kind: 'warning', line: 9, code: 'future-warning', message: 'future warning text' } as unknown as ShaderDiagnostic;
+    renderEditor({ shaderParameterWarnings: [unknown] });
+    const warning = document.querySelector<HTMLElement>('[data-slot="shader-parameter-warnings"]')!;
+    expect(warning.textContent).toContain('Line 9: future warning text');
+  } finally {
+    initLocale(null, ['zh-CN']);
+  }
+});
+
 test('keeps parameter warnings visible alongside compilation errors', () => {
   renderEditor({
     dirty: true,

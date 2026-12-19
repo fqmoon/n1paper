@@ -76,7 +76,7 @@ material.getShaderCompilationDiagnostics();   // 非空即说明这份源码没�
 material.isUsingFallbackPipeline();           // 编译失败后已回退默认笔
 ```
 
-改掉某一层的 shader，就改掉了那一层画出来的效果。参数与默认值由 shader 在元信息块里自己声明，见 `n1paper/shader-api.md`。
+改掉某一层的 shader，就改掉了那一层画出来的效果。参数与默认值由 shader 在元数据块里自己声明，见 `n1paper/shader-api.md`。
 
 ## 文稿文件
 

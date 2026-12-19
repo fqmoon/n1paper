@@ -7,7 +7,7 @@
 
 让模板库里的**内置模板**（系统/实验模板）显示名随界面语言切换，使用 App 侧界面字典、按稳定 UUID 查询内置模板显示名；用户模板名保持用户输入的单个字符串，不翻译、不改变模板 schema、不改另存为/重命名流程，也不从 Shader 源码 `title` 取名。
 
-关联记录：[模板名与 Shader 名称的多语言归属未定](../hardening/app-template-name-localization.md)。
+关联记录：[模板名与 Shader 名称的独立现状与合并待定](../hardening/app-template-name-localization.md)。
 
 ## Progress
 
@@ -158,7 +158,7 @@ Notes:
 
 - 用户模板名的自动翻译或多语言存储：用户内容不支持，不做。
 - 模板名称与 Shader `title` 合并：包括取消另存为名称输入、重命名直接改写 Shader 源码、调整模板身份与数据归属，继续记在 hardening，待明确产品 UX 后再评估。
-- 模板预览、模板描述和参数名的其它本地化问题（参数名截断另见 `docs/hardening/app-shader-parameter-label-overflow.md`）。
+- 模板预览、模板描述和参数名的其它本地化问题：参数名截断已由 ADR 0025 的英文布局处置覆盖，原 `docs/hardening/app-shader-parameter-label-overflow.md` 已删除。
 - 不修改 Shader 源码、不新增 Shader 元数据字段、不改变模板应用与参数值行为。
 
 ## Execution Notes

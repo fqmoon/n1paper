@@ -74,6 +74,7 @@ test('system templates declare a display name and description', () => {
 // display text. The effect name may omit the Simplified Chinese variant when the name is
 // not translated (HUD, proper names); every declared field must carry both.
 test('built-in templates declare untagged defaults and Simplified Chinese variants for display text', () => {
+    const cjk = /[\u3400-\u9fff\uf900-\ufaff]/;
     for (const template of [...SYSTEM_SHADER_TEMPLATES, ...EXPERIMENTAL_SHADER_TEMPLATES]) {
         const { metadata, definitions, diagnostics } = scanShaderParameters(template.shaderSource);
         expect(diagnostics, template.name).toEqual([]);
@@ -92,6 +93,7 @@ test('built-in templates declare untagged defaults and Simplified Chinese varian
             const values = record as unknown as Record<string, unknown>;
             const english = values[field];
             expect(typeof english === 'string' && english !== '', `${template.name} ${subject} untagged default`).toBe(true);
+            expect(typeof english !== 'string' || cjk.test(english), `${template.name} ${subject} untagged default must not be Chinese`).toBe(false);
             const simplifiedChineseField = `${field}_zh_hans`;
             const simplifiedChinese = values[simplifiedChineseField];
             if (simplifiedChineseRequired) expect(typeof simplifiedChinese === 'string' && simplifiedChinese !== '', `${template.name} ${subject} ${simplifiedChineseField}`).toBe(true);

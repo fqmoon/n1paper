@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { WebGPURenderer } from './webgpu-renderer.ts';
+import { DEFAULT_SHADER_COMPILATION_REPORT_TITLE, formatDefaultShaderCompilationMessage, WebGPURenderer } from './webgpu-renderer.ts';
 import { ShaderCompilationError } from './shader-abi.ts';
 
 let device;
@@ -14,6 +14,13 @@ let encoder;
 let canvas;
 let adapter;
 let resolveDeviceLost;
+
+test('default Shader compilation report stays English console text', () => {
+  const line = formatDefaultShaderCompilationMessage({ type: 'info', lineNum: 3, linePos: 7, message: 'compiler detail' });
+  expect(DEFAULT_SHADER_COMPILATION_REPORT_TITLE).toBe('Default Shader ABI WGSL compilation report:');
+  expect(line).toBe('[info] line 3:7 - compiler detail');
+  expect(`${DEFAULT_SHADER_COMPILATION_REPORT_TITLE}\n${line}`).not.toMatch(/[\u4e00-\u9fff]/);
+});
 
 /** Scene Uniform writes captured for one byte offset, as plain arrays. */
 function sceneWrites(renderer, offset) {

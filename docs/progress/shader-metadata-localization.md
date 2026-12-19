@@ -232,7 +232,7 @@ Notes:
 
 - 模板目录 `name` 是否改成从源码取（模板库卡片名是否跟随语言）。
 - SDK 那两条中文 ABI 卫生诊断（`packages/sdk/src/shader-abi.ts:503-504`）与 SDK 文案策略。
-- 诊断导出的英文改写（`docs/hardening/app-diagnostics-english.md`）。
+- 诊断导出的英文改写（已由 `docs/progress/diagnostics-english.md` 完成，原 hardening 记录已删除）。
 - 发版流程：包版本号、CHANGELOG 新版本条目。
 - 繁体中文与第三种语言；富文本或多行说明。
 - App 布局与样式调整（英文标签变长后的溢出核对另做）。

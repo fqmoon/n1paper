@@ -86,7 +86,7 @@ Shader API 从 20 升到 21，兼容下限保持 20。v21 尚未发布，标签�
 - 层与模板保存的 API 版本跟着常量走：旧文稿重新导出时，层的版本会被写成当前版本（解码放行旧版本，编码要求当前版本），语义无害，因为新版本是旧版本的超集。
 - App 里「模板与当前 API 不兼容」的几处判断（模板库列表提示、模板预览警告、应用模板时的控制台警告）原本是相等比较，升版后会让旧版本存下的用户模板亮起提示，均改成兼容区间判断，并导出对应的兼容判据函数。
 - 诊断文本里的版本号跟随常量自动变化；写死版本号的地方（SDK CHANGELOG 固定句、`README.md` 的 `(20 today)`、`docs/dev/guide.md`、`docs/adr/version-numbering.md`）都改成 21／20；`README.zh.md` 只写「当前值见 `SHADER_API_VERSION`」，不用动。
-- 内置模板名与源码里的 Shader `title name` 是两份独立数据，没有派生、回填、同步或匹配关系（见 [0008](0008-shader-name.md)）；模板库内置模板名显示由 App 侧界面字典按稳定 UUID 提供本地化，未登记时回落模板目录 `name`，见 [0025](0025-app-localization.md)。模板名与 Shader 名称是否合并等未决方向记在 [模板名与 Shader 名称的多语言归属未定](../hardening/app-template-name-localization.md)。
+- 内置模板名与源码里的 Shader `title name` 是两份独立数据，没有派生、回填、同步或匹配关系（见 [0008](0008-shader-name.md)）；模板库内置模板名显示由 App 侧界面字典按稳定 UUID 提供本地化，未登记时回落模板目录 `name`，见 [0025](0025-app-localization.md)。模板名与 Shader 名称是否合并等未决方向记在 [模板名与 Shader 名称的独立现状与合并待定](../hardening/app-template-name-localization.md)。
 
 ## 已否决的做法
 

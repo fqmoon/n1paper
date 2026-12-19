@@ -284,7 +284,7 @@ function declaredDisplayText(attributes: ReadonlyMap<string, string>, keys: read
     return declared;
 }
 
-/** Reads API v18 declarations without creating GPU resources or parameter instances. */
+/** Reads Shader API declarations without creating GPU resources or parameter instances. */
 export function scanShaderParameters(source: string): ShaderParameterScan {
     const parameters: {
         n1_animation_continuous: boolean;

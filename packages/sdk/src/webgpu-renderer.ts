@@ -22,6 +22,14 @@ export const EXISTING_FRAGMENT_STORAGE_BUFFERS = 8;
 /** Highest storage-buffer count the renderer requests from the adapter for persistent buffers. */
 export const PERSIST_STORAGE_BUFFER_LIMIT = 10;
 
+/** Default Shader compilation report title; stays English with the rest of the SDK console output. */
+export const DEFAULT_SHADER_COMPILATION_REPORT_TITLE = 'Default Shader ABI WGSL compilation report:';
+
+/** One line of the default Shader compilation report; the message itself comes from the GPU compiler. */
+export function formatDefaultShaderCompilationMessage(message: Pick<GPUCompilationMessage, 'type' | 'lineNum' | 'linePos' | 'message'>): string {
+    return `[${message.type}] line ${message.lineNum}:${message.linePos} - ${message.message}`;
+}
+
 /** Bytes per pixel for the color formats this renderer can read back. */
 export function bytesPerPixel(format: GPUTextureFormat): number {
     switch (format) {
@@ -486,9 +494,9 @@ export class WebGPURenderer {
         this._strokePipelines.set(shaderPipelineKey(DEFAULT_WGSL_SOURCE, SHADER_API_VERSION), defaultPipeline);
 
         if (defaultCompilation.messages.length > 0) {
-            console.warn('Default Shader ABI WGSL 编译报告:');
+            console.warn(DEFAULT_SHADER_COMPILATION_REPORT_TITLE);
             defaultCompilation.messages.forEach((msg: GPUCompilationMessage) => {
-                console.log(`[${msg.type}] 行 ${msg.lineNum}:${msg.linePos} - ${msg.message}`);
+                console.log(formatDefaultShaderCompilationMessage(msg));
             });
         }
     }

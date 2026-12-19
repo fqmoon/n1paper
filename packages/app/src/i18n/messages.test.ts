@@ -59,18 +59,28 @@ test('maps the interface language to the Shader metadata language tag', () => {
   }
 });
 
+test('each language option names itself in both tables', () => {
+  expect(messages['settings.language.zh']).toBe('简体中文');
+  expect(english['settings.language.zh']).toBe('简体中文');
+  expect(messages['settings.language.en']).toBe('English');
+  expect(english['settings.language.en']).toBe('English');
+});
+
 test('no English value is left in the source language', () => {
   // Copying a Chinese value into the translation type-checks: the two tables
   // share keys and signatures, not words. Chinese characters are the one thing
   // the two languages never share, so they are the runtime half of "this value
-  // was translated".
+  // was translated". The language option names are the deliberate exception:
+  // each language names itself with the same word in both tables.
   //
   // Function values are not covered: calling them would mean fabricating
   // arguments. They are the other half of the table, and they rely on each
   // phase's grep for leftover Chinese plus review of the translation.
   const cjk = /[\u3400-\u9fff\uf900-\ufaff]/;
+  const selfNamed = new Set(['settings.language.zh']);
   const untranslated: string[] = [];
   for (const [key, value] of Object.entries(english)) {
+    if (selfNamed.has(key)) continue;
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === 'string' && cjk.test(item)) untranslated.push(`${key}: ${item}`);
     }
