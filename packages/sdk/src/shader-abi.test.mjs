@@ -576,7 +576,7 @@ test('custom identifiers follow WGSL Unicode rules without normalizing names', (
         expect(scanShaderParameters(declaration).definitions[0].name).toBe(name);
         expect(scanShaderParameters(declaration + `\nfn ${name}() -> f32 { return 1.; }`).diagnostics).toHaveLength(1);
     }
-    for (const name of ['n1_param_😀', 'n1_param_x-y', '__n1_param_x', '_']) {
+    for (const name of ['n1_param_😀', 'n1_param_x-y', '__param_x', '_']) {
         expect(scan(`${name} f32 1`).diagnostics).toHaveLength(1);
     }
     expect(scan('n1_param_é f32 1 min=0 max=2\nn1_param_e\u0301 f32 2 min=0 max=2').definitions).toHaveLength(2);
@@ -893,7 +893,7 @@ test('only zh-Hans is accepted as a language tag and duplicates include case var
     expect(scan('n1_param_x f32 1 min=0 max=1 label[zh-Hans]="   "').definitions[0]).not.toHaveProperty('label_zh_hans');
 });
 
-test('ABI hygiene warnings carry stable codes and English messages', () => {
+test('custom GPU binding warnings carry a stable code and English message', () => {
     const source = [
         '/* @n1paper meta',
         'n1_param_x f32 1 min=0 max=1',
@@ -906,17 +906,13 @@ test('ABI hygiene warnings carry stable codes and English messages', () => {
     expect(warnings).toEqual([
         {
             kind: 'warning',
-            line: 5,
-            code: 'runtime-private-namespace',
-            message: '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.',
-        },
-        {
-            kind: 'warning',
             line: 6,
             code: 'custom-gpu-binding',
             message: `Custom GPU bindings are not part of Shader API v${SHADER_API_VERSION}; compatibility is not guaranteed.`,
         },
     ]);
+    // Runtime-private names are not part of the hygiene warnings.
+    expect(scanShaderParameters('fn read() -> f32 { return n1_internal_stage.persist_half; }').warnings).toEqual([]);
     expect(scanShaderAbiUsage(source)).toEqual(warnings);
     // Comments do not trigger warnings, and the scan does not change parameter parsing or composition.
     expect(scanShaderParameters('// n1_internal_x @group(0) @binding(0)\n').warnings).toEqual([]);

@@ -57,8 +57,6 @@ function describeApplyError(error: unknown) {
 
 function formatShaderWarning(warning: ShaderDiagnostic): string {
   switch (warning.code) {
-    case 'runtime-private-namespace':
-      return t('shader.warnings.runtimePrivateNamespace');
     case 'custom-gpu-binding':
       return t('shader.warnings.customGpuBinding', SHADER_API_VERSION);
     default:

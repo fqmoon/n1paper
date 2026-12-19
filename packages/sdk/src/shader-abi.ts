@@ -512,7 +512,7 @@ export class ShaderCompilationError extends Error {
     }
 }
 
-export type ShaderDiagnosticCode = 'runtime-private-namespace' | 'custom-gpu-binding';
+export type ShaderDiagnosticCode = 'custom-gpu-binding';
 
 export interface ShaderDiagnostic {
     kind: 'warning';
@@ -553,7 +553,6 @@ export function scanShaderAbiUsage(source: string): ShaderDiagnostic[] {
             diagnostics.push({ kind: 'warning', line, code, message });
         }
     };
-    addMatches(/\b(?:__n1_|n1_internal_)[A-Za-z0-9_]*\b/g, 'runtime-private-namespace', '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.');
     addMatches(/@(group|binding)\s*\(/g, 'custom-gpu-binding', `Custom GPU bindings are not part of Shader API v${SHADER_API_VERSION}; compatibility is not guaranteed.`);
     return diagnostics;
 }

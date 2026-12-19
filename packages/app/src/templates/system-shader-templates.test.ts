@@ -231,3 +231,9 @@ test('水性笔、彩虹、重影笔与描边笔共享逐字节相同的笔画�
     expect(OUTLINE_PEN_SHADER_SOURCE.split('fn stroke_sdf(').length - 1, '描边笔 中 stroke_sdf 定义唯一').toBe(1);
     expect(OUTLINE_PEN_SHADER_SOURCE.split('let distance = stroke_distance(').length - 1, '描边笔 的共享块和加宽描边各查询一次距离场').toBe(2);
 });
+
+test('系统模板源码不触发任何 ABI 卫生警告', () => {
+    for (const template of [...SYSTEM_SHADER_TEMPLATES, ...EXPERIMENTAL_SHADER_TEMPLATES]) {
+        expect(scanShaderParameters(template.shaderSource).warnings, template.name).toEqual([]);
+    }
+});

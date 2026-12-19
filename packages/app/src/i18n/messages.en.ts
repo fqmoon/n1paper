@@ -312,7 +312,6 @@ export const english: Messages = {
   'shader.help.link': 'Shader API help (opens in a new tab)',
   'shader.draft.label': 'WGSL draft',
   'shader.warnings.region': 'Shader warnings',
-  'shader.warnings.runtimePrivateNamespace': '"n1_internal_*" is a private n1paper runtime namespace; compatibility is not guaranteed.',
   'shader.warnings.customGpuBinding': (apiVersion) =>
     `Custom GPU bindings are not part of Shader API v${apiVersion}; compatibility is not guaranteed.`,
   'shader.warnings.title': 'The applied Shader has warnings',

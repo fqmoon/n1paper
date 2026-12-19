@@ -400,7 +400,6 @@ export const messages = {
   'shader.help.link': 'Shader API 帮助（在新标签页打开）',
   'shader.draft.label': 'WGSL 草稿',
   'shader.warnings.region': 'Shader 警告',
-  'shader.warnings.runtimePrivateNamespace': '“n1_internal_*” 是 n1paper runtime 私有命名空间，不保证兼容性。',
   'shader.warnings.customGpuBinding': (apiVersion: number) =>
     `自定义 GPU binding 不属于 Shader API v${apiVersion}，不保证兼容性。`,
   'shader.warnings.title': '已应用的 Shader 有警告',
