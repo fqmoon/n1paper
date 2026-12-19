@@ -5,7 +5,7 @@
 
 ## 状态
 
-已采用，已实现于 App 0.52.0。逐阶段的改动面、判据与证据在 `docs/progress/app-i18n-phase1.md` 起的八份实施方案里。英文界面的全量走查已于 2026-12-14 完成，结论并入下面的「可观察后果」；诊断导出的措辞改写也已完成，导出文本固定英文，不再有挂着的遗留项。
+已采用，已实现于 App 0.52.0。逐阶段的实施记录已完成并删除，实施结论并入本 ADR 与相关 hardening；需要查逐阶段证据时，用 `git log --diff-filter=D --oneline -- docs/progress` 找到删除提交，再 `git show <提交>^:<路径>` 取回。英文界面的全量走查已于 2026-12-14 完成，结论并入下面的「可观察后果」；诊断导出的措辞改写也已完成，导出文本固定英文，不再有挂着的遗留项。
 
 ## 背景
 
@@ -125,9 +125,7 @@
 
 ## 相关记录
 
-- `docs/progress/app-i18n-phase1.md` 起的八份实施方案：逐阶段的改动面、判据与证据。上游 handoff 是脚手架，收尾时已删除，原文可用 `git show 96376fc:docs/handoff/app-i18n.md` 取回。
-- [诊断导出固定英文](../progress/diagnostics-english.md)：导出文本的措辞改写已完成。
-- [更新说明译文](../progress/changelog-translation.md)：版本说明正文的中英文镜像与摘要。
+- 已完成的实施记录原在 `docs/progress/`（App 多语言八份阶段计划、`changelog-translation.md`、`diagnostics-english.md`、`shader-metadata-localization.md`、`shader-metadata-zh-hans.md`、`template-name-localization.md`），完成后已删除；需要逐阶段证据时可用 `git log --diff-filter=D --oneline -- docs/progress` 定位删除提交，再 `git show <提交>^:<路径>` 取回。
 - [发布与更新说明的遗留项](../hardening/release-and-changelog-followups.md)：版本说明面板与更新说明门禁的剩余缺口。
 - [SDK 开发者诊断的稳定代码与本地化边界](../hardening/sdk-shader-diagnostic-codes.md)：SDK 自有编译/元数据诊断的英文原文与未来 code 边界。
 - 收尾阶段的 handoff（`docs/handoff/app-i18n-followups.md`）是脚手架，走查完成后已删除。取回方式：`git log --diff-filter=D --oneline -- docs/handoff/app-i18n-followups.md` 找到删除提交，再 `git show <该提交>^:docs/handoff/app-i18n-followups.md`。注意取回的是删除前最后一次提交的副本，其中加载态与裁切两处的最终决定记录在本 ADR，与副本不一致时以本 ADR 为准。
