@@ -5,15 +5,7 @@
 
 ## 范围与状态
 
-更新说明（两份 `CHANGELOG.md` 加 [check-changelog.mjs](../../scripts/check-changelog.mjs)）已经落地并在 CI 里守住了版本对齐，发版路径也已经由 tag 触发。这里记的是同一条线上仍未处理、可延后、彼此独立的两件事，不要求一次处理，也不预设处理顺序。[App 内的版本说明面板](#app-内的版本说明面板已实现)已经落地，留在本文的只有它带出来的缺口。
-
-## 与 tag 约定不符的 v0.50.0
-
-[version-numbering](../adr/version-numbering.md) 定下的形式是 `n1paper@<x>` 与 `n1paper-app@<x>`，带包名，因为两个号独立之后 `v<版本>` 表达不了是哪个包。仓库里仍有一个 `v0.50.0`（指向 `db07482`，2026-12-04），产生于这条约定之前，看不出归属。
-
-不妨碍任何流程：没有任何 workflow 匹配 `v*`，推它不会触发发布或部署。它现在只作为「App 0.50.0 上线」这个时间点的标记存在。
-
-要动它的时候注意三件事。删远端 tag 是可逆的：本地还留着 tag object 时 `git push origin refs/tags/v0.50.0` 能原样推回去，只有本地也删掉并 gc 之后才真的没了。`git tag -fa` 可以让它改指向别的提交，代价是 force push，且原 tag object 的消息不会自动回来。而「补一个 `n1paper-app@0.50.0` 指向同一个提交」这条路走不通：`db07482` 上还没有 [App 的更新记录](../../packages/app/CHANGELOG.md)，`n1paper-app@*` 会触发发布流程并在 changelog 校验那一步失败，只会多一条红 run。所以它现在只有两个选项：留着，或者删掉。
+更新说明（两份 `CHANGELOG.md` 加 [check-changelog.mjs](../../scripts/check-changelog.mjs)）已经落地并在 CI 里守住了版本对齐，发版路径也已经由 tag 触发。这里记的是同一条线上仍未处理、可延后、彼此独立的遗留项，不要求一次处理，也不预设处理顺序。[App 内的版本说明面板](#app-内的版本说明面板已实现)已经落地，留在本文的只有它带出来的缺口。
 
 ## App 内的版本说明面板（已实现）
 

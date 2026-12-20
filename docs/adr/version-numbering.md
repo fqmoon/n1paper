@@ -19,7 +19,7 @@
 
 **三个契约号独立于包版本。** Shader API（`SHADER_API_VERSION` 21，兼容下限 20）、文稿容器版本（`0.1`）、IndexedDB schema（`DATABASE_VERSION` 3）各自按接口变更才升，不并进 App 或 SDK 的版本号，也不出现在版本行里。它们的变更规则由各自的 ADR 与读取代码负责。
 
-**升级只动要发的那一处，tag 带包名。** 发 npm 包用 `npm version <x> --workspace=n1paper`，只改 App 用 `--workspace=n1paper-app`；workspace 模式下 `npm version` 只改 `package.json` 与 lock，不提交也不打 tag，因此随后手动提交并打 `n1paper@<x>` / `n1paper-app@<x>` 形式的 tag（`v<版本>` 在两个号独立后表达不了是哪个包）。tag 本身就是发布动作：SDK 的 tag 触发 npm 受信发布（`prepublishOnly` 重跑 release 构建），App 的 tag 触发站点构建、部署与 GitHub Release。同一次发布里两个号各自按需 bump，谁都不以对方为前提。
+**升级只动要发的那一处，tag 带包名。** 发 npm 包用 `npm version <x> --workspace=n1paper`，只改 App 用 `--workspace=n1paper-app`；workspace 模式下 `npm version` 只改 `package.json` 与 lock，不提交也不打 tag，因此随后手动提交并打 `n1paper@<x>` / `n1paper-app@<x>` 形式的 tag（`v<版本>` 在两个号独立后表达不了是哪个包）。tag 本身就是发布动作：SDK 的 tag 触发 npm 受信发布（`prepublishOnly` 重跑 release 构建），App 的 tag 触发站点构建、部署与 GitHub Release。同一次发布里两个号各自按需 bump，谁都不以对方为前提。约定之前打过的 `v0.50.0`（指向 `db07482`）留在原处，只作为 0.50.0 上线时间点的历史标记，不补包名、不改指向、不删；它不匹配任何发布 workflow，推它不会触发发布或部署。
 
 **产物要能自证版本。** SDK 的 `verify-dist` 断言 `dist` 报告的版本等于 manifest，避免旧的 dist 顶着新版本号发布。
 
