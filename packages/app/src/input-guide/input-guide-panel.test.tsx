@@ -178,7 +178,7 @@ test('names a setting only where a switch can change the input, in the settings 
         </OverlayStackProvider>,
       ));
       const settings = document.querySelector<HTMLElement>('[role="dialog"][aria-label="设置"]')!;
-      const labels = Array.from(settings.querySelectorAll('label')).map((label) => label.textContent);
+      const labels = Array.from(settings.querySelectorAll('span[id$="-label"]')).map((label) => label.textContent);
       expect(labels).toContain(settingLabel('fingerDrawing'));
       expect(labels).toContain(settingLabel('holdToErase'));
     } finally {

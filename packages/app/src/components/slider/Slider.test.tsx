@@ -254,3 +254,47 @@ test('keeps track hit-testing and the thumb on the track inside a narrow contain
     unmount();
   }
 });
+
+test('label clicks never activate the slider and only open help when one is offered', async () => {
+  const { container, root, unmount } = setup();
+  const onValueChange = vi.fn();
+  const render = (help?: { label: string; content: string }, hideLabel = false) => act(() => root.render(
+    <Slider
+      id="label-behavior"
+      label="强度"
+      value={30}
+      min={0}
+      max={100}
+      step={10}
+      hideLabel={hideLabel}
+      help={help}
+      onValueChange={onValueChange}
+    />,
+  ));
+
+  try {
+    render();
+    const input = container.querySelector<HTMLInputElement>('input')!;
+    const label = document.getElementById('label-behavior-label')!;
+    await expect.element(input).toHaveAccessibleName('强度');
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await userEvent.click(label);
+    expect(document.activeElement).not.toBe(input);
+    expect(document.activeElement).not.toBe(container.querySelector('[data-slot="slider-thumb"]'));
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+
+    render({ label: '强度帮助', content: '强度说明' });
+    await userEvent.click(label);
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')).not.toBeNull());
+    expect(document.activeElement).not.toBe(input);
+    expect(onValueChange).not.toHaveBeenCalled();
+    await userEvent.click(label);
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"]')).toBeNull());
+
+    render(undefined, true);
+    await expect.element(input).toHaveAccessibleName('强度');
+  } finally {
+    unmount();
+  }
+});

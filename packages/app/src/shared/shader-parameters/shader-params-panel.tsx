@@ -6,8 +6,8 @@ import { selectLocalizedText, type ShaderParamDefinition, type ShaderParamValue 
 import { HexAlphaColorPicker, HexColorInput } from 'react-colorful';
 
 import { Button } from '@/components/button/Button';
+import { FieldLabel } from '@/components/field-label/FieldLabel';
 import { InlineFeedback } from '@/components/feedback/Feedback';
-import { HelpPopover } from '@/components/help/HelpPopover';
 import { NumericControl } from '@/components/numeric-control/NumericControl';
 import { PopoverClose, PopoverContent, PopoverHeader, PopoverRoot, PopoverTitle, PopoverTrigger } from '@/components/popover/Popover';
 import { Switch } from '@/components/switch/Switch';
@@ -103,21 +103,27 @@ function parameterControlKind(definition: ShaderParamDefinition): 'number' | 'sw
   return 'number';
 }
 
-function ParameterLabel({ definition, controlId, disabled, invalid = false }: {
+function ParameterLabel({ definition, controlId, disabled }: {
   definition: ShaderParamDefinition;
   controlId: string;
   disabled: boolean;
-  invalid?: boolean;
 }) {
   const displayName = parameterDisplayName(definition);
   const description = parameterDescription(definition);
-  const label = invalid
-    ? <span className={styles.label} title={description || displayName}>{displayName}</span>
-    : <label className={styles.label} htmlFor={controlId} title={description || displayName}>{displayName}</label>;
+  const labelId = `${controlId}-label`;
+  const label = <FieldLabel
+    id={labelId}
+    className={styles.label}
+    title={description || displayName}
+    help={description ? {
+      label: t('param.helpLabel', displayName),
+      content: description,
+      disabled,
+    } : undefined}
+  >{displayName}</FieldLabel>;
   if (!description) return label;
   return <div className={styles.labelWithHelp}>
     {label}
-    <HelpPopover label={t('param.helpLabel', displayName)} disabled={disabled}>{description}</HelpPopover>
     {/* The control's description remains available while the popup is closed. */}
     <span id={`${controlId}-description`} hidden>{description}</span>
   </div>;
@@ -217,7 +223,7 @@ function ColorParameter({ definition, value, controlId, disabled, parentOpen, on
               if (event.button === 0 && event.isPrimary) event.currentTarget.setPointerCapture(event.pointerId);
             }}
           />
-          <label className={styles.colorInputLabel} htmlFor={`${controlId}-hex`}>{t('param.color.hexLabel')}</label>
+          <span className={styles.colorInputLabel}>{t('param.color.hexLabel')}</span>
           {/* HexColorInput owns partial HEX parsing and alpha normalization; a plain Input cannot replace it. */}
           <HexColorInput id={`${controlId}-hex`} className={styles.colorInput} aria-label={t('param.color.hex', displayName)} aria-describedby={describedBy} color={value} onChange={changeColor} alpha prefixed disabled={disabled || !parentOpen} />
         </div>
@@ -249,13 +255,13 @@ export function ShaderParamsPanel({ definitions, values, onChange, getCurrentVal
       // The invalid row shows feedback text instead of a control, so it keeps
       // the generic feedback column width rather than a control-specific one.
       if (!isValidValue(definition, value)) return <div className={styles.parameterRow} key={definition.name}>
-        <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} invalid />
+        <ParameterLabel definition={definition} controlId={controlId} disabled={disabled || !parentOpen} />
         <InlineFeedback tone="error" role="status" className={styles.invalid}>{t('param.invalid')}</InlineFeedback>
       </div>;
       const controlKind = parameterControlKind(definition);
       if (definition.type === 'bool') return <div className={styles.parameterRow} key={definition.name} data-control={controlKind}>
         {label}
-        <Switch id={controlId} aria-describedby={descriptionId} checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
+        <Switch id={controlId} aria-labelledby={`${controlId}-label`} aria-describedby={descriptionId} checked={value as boolean} disabled={disabled || !parentOpen} onChange={(event) => onChange(definition.name, event.currentTarget.checked)} />
       </div>;
       if (definition.type === 'color') return <ColorParameter key={definition.name} definition={definition} value={value as string} controlId={controlId} disabled={disabled} parentOpen={parentOpen} onChange={onChange} />;
       return <div className={styles.parameterRow} key={definition.name} data-control={controlKind}>

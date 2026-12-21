@@ -34,6 +34,7 @@
 | `menu/DropdownMenu` | 菜单原语、定位、Portal、导航和层级 |
 | `popover/Popover` | 锚定浮层的 Portal、定位、公共壳体、标题及关闭组合 |
 | `external-link/ExternalLinkMark` | 尾随箭头，表示这一行会离开应用；只跟在有文案的外链后面，纯图标入口不加 |
+| `field-label/FieldLabel` | 控件文案与可选帮助按钮的组合：点击文案不激活控件，有帮助时转发到帮助入口，无帮助时不响应 |
 | `help/HelpPopover` | 帮助入口与说明浮层；复用 Button 与 Popover，业务提供 `label`、文字与 `container` |
 | `dialog/Dialog` | 普通 Dialog 的壳体、结构及原语关闭机制 |
 | `dialog/AlertDialog` | 确认操作，保持独立的 AlertDialog 语义 |
@@ -103,7 +104,9 @@ Button 默认用单一内部临时状态表示指针或键盘按下，通过 `da
 
 NumericControl 的 `appearance="field"` 提供参数表单使用的边框、文字和 Hover 外观，同时适用于拖动按钮与文本编辑输入。业务只设置宽高与布局，不覆盖公共 Hover。
 
-Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块默认 `1.25rem`，可用 `--slider-thumb-size` 调整；紧凑外观两侧留白跟随滑块半径。滑块可放入不参与命中的装饰内容。两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。默认外观显示离散刻度；`appearance="compact"` 供工具栏横向排列标签、当前值和轨道，不显示刻度，`compact-end` 将标签与当前值放在轨道右侧。两种紧凑外观沿用相同的拖动、键盘、焦点和标签关联语义。`hideLabel` 在视觉上隐藏标签及其帮助区域，保留可访问名称，供已由图标和整体上下文说明用途的复合控件使用；`hideValue` 同样隐藏当前值读数，读数仍保留在滑块的辅助文本中。`trackRef` 供复合控件测量真实轨道位置；前置连接段与轨道同粗，起点标记、滑块位移及层级可分别通过 `--slider-track-leading-length`、`--slider-track-stop-height`、`--slider-thumb-transform` 和 `--slider-thumb-layer` 配置。当前值宽度可用 `--slider-value-width` 和 `--slider-value-min-width` 固定，缺省时紧凑外观仍为 `4ch`。`--slider-thumb-motion-duration` 与 `--slider-thumb-docking-duration` 分别控制静止时的位置过渡与拖动时的入槽位移；默认均为零，减少动态效果偏好下关闭动画。业务可在临时接管命中时通过 `--slider-thumb-pointer-events` 将命中交给配套操作区。业务继续拥有取值、步长、格式化及帮助内容。
+公共表单文案统一通过 `FieldLabel` 与控件关联：文案本身不绑定 `<label htmlFor>` 激活关系，控件使用 `aria-labelledby` 或自身的 `aria-label` 保留名称；有帮助按钮时点击文案等同点击该按钮，没有帮助时点击无动作。
+
+Slider 使用 Base UI 的中心端点对齐，轨道与刻度共用水平范围，刻度按取值比例定位，标签宽度不参与刻度间距计算。滑块默认 `1.25rem`，可用 `--slider-thumb-size` 调整；紧凑外观两侧留白跟随滑块半径。滑块可放入不参与命中的装饰内容。两侧留出滑块及端点文字的空间，不依赖平台原生 range 外观或 datalist 刻度。默认外观显示离散刻度；`appearance="compact"` 供工具栏横向排列标签、当前值和轨道，不显示刻度，`compact-end` 将标签与当前值放在轨道右侧。两种紧凑外观沿用相同的拖动、键盘和焦点语义；标签通过 `aria-labelledby` 命名滑块，点击文案不会聚焦滑块，只按是否配置帮助决定是否转发帮助按钮。`hideLabel` 在视觉上隐藏标签及其帮助区域，保留可访问名称，供已由图标和整体上下文说明用途的复合控件使用；`hideValue` 同样隐藏当前值读数，读数仍保留在滑块的辅助文本中。`trackRef` 供复合控件测量真实轨道位置；前置连接段与轨道同粗，起点标记、滑块位移及层级可分别通过 `--slider-track-leading-length`、`--slider-track-stop-height`、`--slider-thumb-transform` 和 `--slider-thumb-layer` 配置。当前值宽度可用 `--slider-value-width` 和 `--slider-value-min-width` 固定，缺省时紧凑外观仍为 `4ch`。`--slider-thumb-motion-duration` 与 `--slider-thumb-docking-duration` 分别控制静止时的位置过渡与拖动时的入槽位移；默认均为零，减少动态效果偏好下关闭动画。业务可在临时接管命中时通过 `--slider-thumb-pointer-events` 将命中交给配套操作区。业务继续拥有取值、步长、格式化及帮助内容。
 
 Button 的 `indicator` 变体供细条式操作使用：按钮命中区域保持透明，内部带 `data-slot="button-indicator"` 的直接子元素承接 Hover 与按下颜色，使用 `--button-bg` 作为基础色。Hover 仅在精确悬停输入下生效，缺省在基础色上混入焦点色，由 `--button-indicator-hover-bg` 承载（默认 `color-mix(in srgb, var(--button-bg) 70%, var(--control-focus))`）。细条上这点焦点色是可辨认的高亮；整片的不透明插槽叠上同一色调会变成另一块带色表面，这种场景改为整体替换这个变量，用基础色的中性变暗与相邻中性控件对齐，而不是换用别的变体或自行覆盖背景。按下沿用公共变暗与释放过渡；禁用和键盘焦点仍由 Button 维护。调用方只负责几何、圆角与受控选中时的基础色，不逐条覆盖静置、按下颜色或槽位过渡。槽位不参与命中，按钮根节点保持稳定的命中区域与焦点轮廓；需要装饰性位移时，调用方只为槽位给出 transform 目标，时长与曲线由公共层的 `--button-indicator-motion-duration`（默认 `0ms`）和 `--button-indicator-motion-easing`（默认 `ease-out`）决定。按下时底色仍然立即变化，位移继续按配置时长运行；未设置这两个变量的 indicator 不新增位移动画。Layer Sidebar 的图层激活条（Layer Activation Rail）封装位于 `paper-editor/layer-activation-rail.tsx`，布局占宽 20px；具备粗指针输入能力时，透明热区向右覆盖图层卡片左缘 12px，总宽 32px，保留整高点击区域与纵向滚动。背挂式 Layer Sidebar Toggle 拉片复用同一插槽承接相对位移：业务提供拉片几何与 transform 目标，公共层继续负责 Hover、按压颜色和过渡配置。拉片尺寸远大于细条，因此把 `--button-indicator-hover-bg` 换为基础色混入 10% 按压阴影的中性变暗，悬停观感与 Layer Rail 的 `--control-neutral-bg-hover` 一致，不引入焦点色相。
 

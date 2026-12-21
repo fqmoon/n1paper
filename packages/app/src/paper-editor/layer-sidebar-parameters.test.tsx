@@ -105,10 +105,10 @@ function tail(name: string) {
   return name.replace(/^n1_param_/, '');
 }
 function input(name: string) {
-  const ariaInput = document.querySelector<HTMLInputElement>(`input[aria-label="${tail(name)}"]`);
-  if (ariaInput) return ariaInput;
-  const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
-  return label ? document.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`)! : null!;
+  return document.querySelector<HTMLInputElement>(`input[aria-label="${tail(name)}"]`)!;
+}
+function controlFor(name: string) {
+  return document.querySelector<HTMLElement>(`button[aria-label="${tail(name)}"], input[aria-label="${tail(name)}"]`);
 }
 function enter(inputElement: HTMLInputElement, value: string) {
   act(() => {
@@ -119,10 +119,9 @@ function enter(inputElement: HTMLInputElement, value: string) {
   });
 }
 
-// Slider parameters are a button role=slider linked to the row label.
+// Slider parameters are a button role=slider named by the row label.
 function slider(name: string) {
-  const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
-  return label?.parentElement?.querySelector<HTMLButtonElement>('button[role="slider"]') ?? null;
+  return document.querySelector<HTMLButtonElement>(`button[role="slider"][aria-label="${tail(name)}"]`);
 }
 // All numeric parameters use the same button, so typed input happens in its in-place editor.
 function numericEditor(name: string) {
@@ -193,10 +192,12 @@ test('renders shader parameters and updates the active Material through guarded 
   const beforeMutation = vi.fn();
   const { paper, root } = mount(createPaper(), { beforeMutation });
   act(() => trigger(root).click());
-  expect(input('n1_param_size')).not.toBeNull();
+  expect(controlFor('n1_param_size')).not.toBeNull();
   expect(colorEntry()).not.toBeNull();
   expect(colorEntry()!.textContent).toBe('');
-  expect(colorEntry()!.labels?.[0].textContent).toBe(tail(COLOR_PARAMETER));
+  const colorRow = colorEntry()!.closest<HTMLElement>('[role="group"]')!;
+  expect(colorRow.getAttribute('aria-label')).toBe(tail(COLOR_PARAMETER));
+  expect(colorRow.querySelector<HTMLElement>('span[id$="-label"]')?.textContent).toBe(tail(COLOR_PARAMETER));
   expect(input(`${COLOR_PARAMETER} HEX`)).toBeNull();
 
   openColorPanel();
@@ -677,7 +678,7 @@ test('a slider edit cancels on Escape without closing the Sidebar and is discard
   const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
   act(() => editor.dispatchEvent(escape));
   expect(escape.defaultPrevented).toBe(true);
-  expect(input(FLOW_PARAMETER).tagName).toBe('BUTTON');
+  expect(controlFor(FLOW_PARAMETER)!.tagName).toBe('BUTTON');
   expect(section()).toBe(sectionElement);
   expect(write).not.toHaveBeenCalled();
 
@@ -691,7 +692,7 @@ test('a slider edit cancels on Escape without closing the Sidebar and is discard
   // Reopening starts a fresh control, and a valid edit still commits exactly once.
   act(() => toggle.click());
   expect(section()).not.toBeNull();
-  expect(input(FLOW_PARAMETER).tagName).toBe('BUTTON');
+  expect(controlFor(FLOW_PARAMETER)!.tagName).toBe('BUTTON');
   act(() => slider(FLOW_PARAMETER)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
   enter(input(FLOW_PARAMETER), '0.75');
   const commit = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
@@ -810,6 +811,10 @@ test('shows the declared effect name and description in the Layer title and the 
 
   const help = header.querySelector<HTMLButtonElement>(`[aria-label="${name}说明"]`)!;
   expect(help).not.toBeNull();
+  act(() => title.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
+  act(() => title.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"]')).toBeNull());
   act(() => help.click());
   await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent).toBe(description));
 });

@@ -124,14 +124,16 @@ function tail(name: string) {
   return name.replace(/^n1_param_/, '');
 }
 function labelFor(container: HTMLElement, name: string) {
-  return [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name)) ?? null;
+  return [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === tail(name)) ?? null;
 }
 function slider(container: HTMLElement, name: string) {
-  return labelFor(container, name)?.parentElement?.querySelector<HTMLButtonElement>('button[role="slider"]') ?? null;
+  return labelFor(container, name)
+    ? container.querySelector<HTMLButtonElement>(`button[role="slider"][aria-label="${tail(name)}"]`)
+    : null;
 }
 function switchControl(container: HTMLElement, name: string) {
   const label = labelFor(container, name);
-  return label ? container.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`) : null;
+  return label ? container.querySelector<HTMLInputElement>(`[aria-labelledby~="${CSS.escape(label.id)}"]`) : null;
 }
 function doubleClick(element: HTMLElement) {
   act(() => element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));

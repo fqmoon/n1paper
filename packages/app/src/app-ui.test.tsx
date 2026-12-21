@@ -1250,7 +1250,7 @@ test('edits committed parameters inside the Shader editor and refreshes declarat
     const modal = document.querySelector<HTMLElement>('[data-slot="shader-editor-modal"]')!;
     const toggle = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
     expect(toggle.disabled).toBe(false);
-    expect(toggle.labels?.[0].textContent).toBe('enabled');
+    expect(document.getElementById(toggle.getAttribute('aria-labelledby')!)?.textContent).toBe('enabled');
     act(() => toggle.click());
     expect(mocks.material.setParameter).toHaveBeenCalledWith('n1_param_enabled', true);
     expect(mocks.material.setShaderSource).not.toHaveBeenCalled();
@@ -1267,7 +1267,7 @@ test('edits committed parameters inside the Shader editor and refreshes declarat
     await act(async () => { apply.click(); });
     const replacement = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
     expect(replacement).not.toBe(toggle);
-    expect(replacement.labels?.[0].textContent).toBe('replacement');
+    expect(document.getElementById(replacement.getAttribute('aria-labelledby')!)?.textContent).toBe('replacement');
     expect(replacement.checked).toBe(true);
     expect(document.querySelector('[data-apply-state="applied"]')).not.toBeNull();
   } finally {

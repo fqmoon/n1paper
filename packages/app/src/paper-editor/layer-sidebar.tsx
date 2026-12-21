@@ -10,7 +10,7 @@ import { CollapsePanel, CollapseRoot, CollapseToggle } from '@/components/collap
 import { InlineFeedback } from '@/components/feedback/Feedback';
 import { ListItemRow, ListItemRowButton, ListItemRowLabel } from '@/components/list-item-row/ListItemRow';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/dialog/AlertDialog';
-import { HelpPopover } from '@/components/help/HelpPopover';
+import { FieldLabel } from '@/components/field-label/FieldLabel';
 import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
@@ -318,8 +318,15 @@ export function LayerSection({
             ><Trash2 aria-hidden="true" /></Button>
           </div>
           <div className="layer-section-shader-header">
-            <span className="layer-section-shader-title" title={name || undefined}>{name || t('layer.effectFallback')}</span>
-            {name && description && <HelpPopover label={t('layer.helpLabel', name)} disabled={!canInteract()}>{description}</HelpPopover>}
+            <FieldLabel
+              className="layer-section-shader-title"
+              title={name || undefined}
+              help={name && description ? {
+                label: t('layer.helpLabel', name),
+                content: description,
+                disabled: !canInteract(),
+              } : undefined}
+            >{name || t('layer.effectFallback')}</FieldLabel>
             <div className="layer-section-shader-actions">
               <Button variant="ghost" size="icon" type="button" aria-label={t('layer.openTemplateLibraryAria', number)} title={t('layer.openTemplateLibrary')}
                 disabled={pending || !canInteract()}

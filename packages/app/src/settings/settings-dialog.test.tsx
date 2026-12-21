@@ -678,3 +678,108 @@ test('英文界面下设置面板按英文取词', async () => {
     initLocale(null, ['zh-CN']);
   }
 });
+
+test('点击文案不操作控件，只在有帮助按钮时打开同一帮助', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onFingerDrawingChange = vi.fn();
+  const onHoldToEraseChange = vi.fn();
+  const onResolutionChange = vi.fn();
+  const onSpeedChange = vi.fn();
+  const onPositionChange = vi.fn();
+  const onExportDiagnostics = vi.fn();
+
+  try {
+    act(() => root.render(<OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={onResolutionChange}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={onPositionChange}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={onSpeedChange}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={onFingerDrawingChange}
+        holdToEraseEnabled onHoldToEraseEnabledChange={onHoldToEraseChange}
+        devicePixelRatio={2} onExportDiagnostics={onExportDiagnostics}
+        locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>));
+
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
+    const toggleCase = async (labelId: string, controlId: string, helpName: string, onChange: ReturnType<typeof vi.fn>) => {
+      const label = dialog.querySelector<HTMLElement>(`#${labelId}`)!;
+      const control = dialog.querySelector<HTMLInputElement>(`#${controlId}`)!;
+      const help = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${helpName}"]`)!;
+      await tap(label);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(control.checked).toBe(true);
+      await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
+      await tap(label);
+      await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('false'));
+    };
+    await toggleCase(
+      'finger-drawing-enabled-label',
+      'finger-drawing-enabled',
+      t('setting.helpLabel', settingLabel('fingerDrawing')),
+      onFingerDrawingChange,
+    );
+    await toggleCase(
+      'hold-to-erase-enabled-label',
+      'hold-to-erase-enabled',
+      t('setting.helpLabel', settingLabel('holdToErase')),
+      onHoldToEraseChange,
+    );
+
+    const sliderCases = [
+      {
+        id: 'render-resolution',
+        helpName: t('setting.helpLabel', t('setting.renderResolution.label')),
+        onChange: onResolutionChange,
+      },
+      {
+        id: 'speed-smoothing-strength',
+        helpName: t('setting.helpLabel', t('setting.speedSmoothing.label')),
+        onChange: onSpeedChange,
+      },
+      {
+        id: 'position-smoothing-strength',
+        helpName: t('setting.helpLabel', t('setting.positionSmoothing.label')),
+        onChange: onPositionChange,
+      },
+    ];
+    for (const item of sliderCases) {
+      const label = dialog.querySelector<HTMLElement>(`#${item.id}-label`)!;
+      const slider = dialog.querySelector<HTMLInputElement>(`#${item.id} input`)!;
+      const help = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${item.helpName}"]`)!;
+      const value = slider.value;
+      await tap(label);
+      expect(item.onChange).not.toHaveBeenCalled();
+      expect(slider.value).toBe(value);
+      expect(document.activeElement).not.toBe(slider);
+      await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('true'));
+      await tap(label);
+      await vi.waitFor(() => expect(help.getAttribute('aria-expanded')).toBe('false'));
+    }
+
+    const frameLabel = dialog.querySelector<HTMLElement>('#animation-frame-rate-label')!;
+    const frameSlider = dialog.querySelector<HTMLInputElement>('#animation-frame-rate input')!;
+    const frameValue = frameSlider.value;
+    expect(dialog.querySelector(`button[aria-label="${t('setting.helpLabel', t('setting.frameRate.label'))}"]`)).toBeNull();
+    await tap(frameLabel);
+    expect(frameSlider.value).toBe(frameValue);
+    expect(document.activeElement).not.toBe(frameSlider);
+    expect(dialog.querySelector('[data-slot="help-popover"][data-open]')).toBeNull();
+
+    const diagnosticsLabel = dialog.querySelector<HTMLElement>('#diagnostics-log-label')!;
+    const diagnosticsHelp = dialog.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('setting.helpLabel', t('setting.diagnosticsLog.label'))}"]`,
+    )!;
+    await tap(diagnosticsLabel);
+    expect(onExportDiagnostics).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(diagnosticsHelp.getAttribute('aria-expanded')).toBe('true'));
+    await tap(diagnosticsLabel);
+    await vi.waitFor(() => expect(diagnosticsHelp.getAttribute('aria-expanded')).toBe('false'));
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});

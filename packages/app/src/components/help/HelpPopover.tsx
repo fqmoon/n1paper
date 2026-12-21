@@ -2,7 +2,7 @@
 // Copyright (c) 2026 fqmoon (https://github.com/fqmoon)
 
 import { CircleHelp } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import { Button } from '../button/Button';
 import { PopoverContent, PopoverDescription, PopoverRoot, PopoverTrigger, type PopoverContentProps } from '../popover/Popover';
@@ -20,6 +20,10 @@ export interface HelpPopoverProps {
   container?: PopoverContentProps['container'];
   /** Disables the chip and closes help that is already showing. */
   disabled?: boolean;
+  /** Optional trigger reference so adjacent text can forward its click to the chip. */
+  triggerRef?: Ref<HTMLButtonElement>;
+  /** Keeps an outside press from closing help when it targets associated label text. */
+  ignoreOutsidePress?: (event: Event) => boolean;
 }
 
 /**
@@ -28,15 +32,17 @@ export interface HelpPopoverProps {
  * public behaviour; this component only owns the chip geometry, the fixed help
  * width and the disabled rule.
  */
-export function HelpPopover({ label, children, container, disabled = false }: HelpPopoverProps) {
+export function HelpPopover({ label, children, container, disabled = false, triggerRef, ignoreOutsidePress }: HelpPopoverProps) {
   return (
     <PopoverRoot
       key={String(disabled)}
       onOpenChange={(open, details) => {
         if (open && disabled) details.cancel();
+        if (!open && details.reason === 'outside-press' && ignoreOutsidePress?.(details.event)) details.cancel();
       }}
     >
       <PopoverTrigger
+        ref={triggerRef}
         render={<Button variant="ghost" size="icon" className={styles.trigger} />}
         aria-label={label}
         disabled={disabled}

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/button/Button';
 import { DialogBody, DialogClose, DialogContent, DialogHeader, DialogRoot, DialogTitle, type DialogFinalFocus } from '@/components/dialog/Dialog';
 import { Status } from '@/components/feedback/Feedback';
-import { HelpPopover } from '@/components/help/HelpPopover';
+import { FieldLabel } from '@/components/field-label/FieldLabel';
 import { SelectionGroup, SelectionGroupItem } from '@/components/selection-group/SelectionGroup';
 import { Slider } from '@/components/slider/Slider';
 import { Switch } from '@/components/switch/Switch';
@@ -184,11 +184,11 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
               onValueChange={(index) => onRenderResolutionChange(resolutionOptions[index].value)}
               formatValue={formatResolution}
               formatTick={(index) => resolutionOptions[index].value === 'auto' ? t('setting.renderResolution.auto') : resolutionOptions[index].value}
-              help={
-                <HelpPopover container={dialogRef} label={t('setting.helpLabel', renderResolutionName)}>
-                  {t('setting.renderResolution.help')}
-                </HelpPopover>
-              }
+              help={{
+                container: dialogRef,
+                label: t('setting.helpLabel', renderResolutionName),
+                content: t('setting.renderResolution.help'),
+              }}
             />
             <Slider
               id="animation-frame-rate"
@@ -206,26 +206,38 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
             <h2 id="settings-input-heading" className={styles.sectionTitle}>{t('settings.section.input')}</h2>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
-                <label className={styles.label} htmlFor="finger-drawing-enabled">{settingLabel('fingerDrawing')}</label>
-                <HelpPopover container={dialogRef} label={t('setting.helpLabel', settingLabel('fingerDrawing'))}>
-                  {t('setting.fingerDrawing.help')}
-                </HelpPopover>
+                <FieldLabel
+                  id="finger-drawing-enabled-label"
+                  className={styles.label}
+                  help={{
+                    container: dialogRef,
+                    label: t('setting.helpLabel', settingLabel('fingerDrawing')),
+                    content: t('setting.fingerDrawing.help'),
+                  }}
+                >{settingLabel('fingerDrawing')}</FieldLabel>
               </div>
               <Switch
                 id="finger-drawing-enabled"
+                aria-labelledby="finger-drawing-enabled-label"
                 checked={fingerDrawingEnabled}
                 onChange={(event) => onFingerDrawingEnabledChange(event.currentTarget.checked)}
               />
             </div>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
-                <label className={styles.label} htmlFor="hold-to-erase-enabled">{settingLabel('holdToErase')}</label>
-                <HelpPopover container={dialogRef} label={t('setting.helpLabel', settingLabel('holdToErase'))}>
-                  {t('setting.holdToErase.help')}
-                </HelpPopover>
+                <FieldLabel
+                  id="hold-to-erase-enabled-label"
+                  className={styles.label}
+                  help={{
+                    container: dialogRef,
+                    label: t('setting.helpLabel', settingLabel('holdToErase')),
+                    content: t('setting.holdToErase.help'),
+                  }}
+                >{settingLabel('holdToErase')}</FieldLabel>
               </div>
               <Switch
                 id="hold-to-erase-enabled"
+                aria-labelledby="hold-to-erase-enabled-label"
                 checked={holdToEraseEnabled}
                 onChange={(event) => onHoldToEraseEnabledChange(event.currentTarget.checked)}
               />
@@ -240,11 +252,11 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
               onValueChange={onSpeedSmoothingStrengthChange}
               formatValue={formatStrength}
               ariaValueText={speedSmoothingStrength === 0 ? t('setting.speedSmoothing.offValue') : String(speedSmoothingStrength)}
-              help={
-                <HelpPopover container={dialogRef} label={t('setting.helpLabel', speedSmoothingName)}>
-                  {t('setting.speedSmoothing.help', DEFAULT_SPEED_SMOOTHING_STRENGTH)}
-                </HelpPopover>
-              }
+              help={{
+                container: dialogRef,
+                label: t('setting.helpLabel', speedSmoothingName),
+                content: t('setting.speedSmoothing.help', DEFAULT_SPEED_SMOOTHING_STRENGTH),
+              }}
             />
             <Slider
               id="position-smoothing-strength"
@@ -256,21 +268,26 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
               onValueChange={onPositionSmoothingStrengthChange}
               formatValue={formatStrength}
               ariaValueText={positionSmoothingStrength === 0 ? t('setting.positionSmoothing.offValue') : String(positionSmoothingStrength)}
-              help={
-                <HelpPopover container={dialogRef} label={t('setting.helpLabel', positionSmoothingName)}>
-                  {t('setting.positionSmoothing.help', DEFAULT_POSITION_SMOOTHING_STRENGTH)}
-                </HelpPopover>
-              }
+              help={{
+                container: dialogRef,
+                label: t('setting.helpLabel', positionSmoothingName),
+                content: t('setting.positionSmoothing.help', DEFAULT_POSITION_SMOOTHING_STRENGTH),
+              }}
             />
           </section>
           <section className={styles.section} aria-labelledby="settings-diagnostics-heading">
             <h2 id="settings-diagnostics-heading" className={styles.sectionTitle}>{t('settings.section.diagnostics')}</h2>
             <div className={styles.toggleRow}>
               <div className={styles.toggleLabel}>
-                <span className={styles.label} id="diagnostics-log-label">{diagnosticsLogName}</span>
-                <HelpPopover container={dialogRef} label={t('setting.helpLabel', diagnosticsLogName)}>
-                  {t('setting.diagnosticsLog.help')}
-                </HelpPopover>
+                <FieldLabel
+                  id="diagnostics-log-label"
+                  className={styles.label}
+                  help={{
+                    container: dialogRef,
+                    label: t('setting.helpLabel', diagnosticsLogName),
+                    content: t('setting.diagnosticsLog.help'),
+                  }}
+                >{diagnosticsLogName}</FieldLabel>
               </div>
               <Button type="button" aria-describedby="diagnostics-log-label"
                 onClick={() => { onExportDiagnostics(); setExported(true); }}

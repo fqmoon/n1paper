@@ -47,9 +47,17 @@ function render(props: TestPanelProps) {
 function tail(name: string) {
   return name.replace(/^n1_param_/, '');
 }
+function labelFor(container: HTMLElement, text: string) {
+  return [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === text);
+}
 function inputFor<T extends HTMLElement = HTMLInputElement>(container: HTMLElement, name: string) {
-  const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name));
-  return label ? container.querySelector<T>(`#${CSS.escape(label.htmlFor)}`) : null;
+  const label = labelFor(container, tail(name));
+  if (!label) return null;
+  const labelled = container.querySelector<T>(`[aria-labelledby~="${CSS.escape(label.id)}"]`);
+  if (labelled) return labelled;
+  const text = label.textContent ?? '';
+  return container.querySelector<T>(`button[aria-label="${CSS.escape(text)}"], input[aria-label="${CSS.escape(text)}"]`)
+    ?? container.querySelector<T>(`button[aria-label="${CSS.escape(`编辑 ${text}`)}"]`);
 }
 function key(control: HTMLElement, keyName: string) {
   act(() => control.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true })));
@@ -144,9 +152,10 @@ test('renders numeric, switch, and color picker controls with unique label targe
   expect(pickerPopup.querySelector('input[aria-label="picker HEX"]')).not.toBeNull();
   expect(pickerPopup.querySelector('[role="slider"][aria-label="Alpha"]')).not.toBeNull();
 
-  const labelTargets = [...document.querySelectorAll<HTMLLabelElement>('label')].map((label) => label.htmlFor);
-  expect(new Set(labelTargets).size).toBe(labelTargets.length);
-  expect(labelTargets.every((target) => document.getElementById(target))).toBe(true);
+  expect(document.querySelectorAll('label')).toHaveLength(0);
+  const labelIds = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].map((label) => label.id);
+  expect(new Set(labelIds).size).toBe(labelIds.length);
+  expect(labelIds.every((id) => document.getElementById(id) !== null)).toBe(true);
 });
 
 test('uses a declared label for number and color names', () => {
@@ -184,7 +193,7 @@ test('selects parameter label and description for the resolved interface languag
   };
   const readPanel = () => {
     const container = render({ definitions: taggedDefinitions, values: taggedValues, onChange: vi.fn() });
-    const labels = [...container.querySelectorAll('label')].map((label) => label.textContent);
+    const labels = [...container.querySelectorAll('span[id$="-label"]')].map((label) => label.textContent);
     const description = container.querySelector('span[id$="-description"]')?.textContent ?? '';
     return { labels, description };
   };
@@ -224,12 +233,19 @@ test('description supplies help and accessible descriptions for numeric, switch,
   await expect.element(controls[2]).toHaveAccessibleDescription(`${descriptions[2]} 当前颜色 ${values.n1_param_color}`);
   expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
   const help = container.querySelector<HTMLButtonElement>('[aria-label="enabled说明"]')!;
-  act(() => help.click());
+  const switchLabel = labelFor(container, 'enabled')!;
+  act(() => switchLabel.click());
   await vi.waitFor(() => {
     const popup = document.querySelector<HTMLElement>('[data-slot="help-popover"][data-open]')!;
     expect(popup.textContent).toBe(descriptions[1]);
     expect(popup.querySelector('效果')).toBeNull();
   });
+  expect(onChange).not.toHaveBeenCalled();
+  act(() => switchLabel.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"]')).toBeNull());
+  act(() => help.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')).not.toBeNull());
+  expect(document.querySelector<HTMLElement>('[data-slot="help-popover"][data-open]')?.textContent).toBe(descriptions[1]);
   expect(onChange).not.toHaveBeenCalled();
   act(() => help.click());
   doubleClick(controls[0]);
@@ -250,6 +266,7 @@ test.each([{ disabled: true }, { parentOpen: false }])('closes help and blocks r
   const help = container.querySelector<HTMLButtonElement>('[aria-label="enabled说明"]')!;
   expect(help.disabled).toBe(true);
   act(() => help.click());
+  act(() => labelFor(container, 'enabled')!.click());
   expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
   expect(props.onChange).not.toHaveBeenCalled();
 });
@@ -259,7 +276,7 @@ test('absent, blank, and malformed descriptions omit help without hiding paramet
     definitions: [definitions[0], { ...definitions[4], description: '  ' }, { ...definitions[5], description: 42 }] as unknown as ShaderParamDefinition[],
     values, onChange: vi.fn(),
   });
-  expect(container.querySelectorAll('label')).toHaveLength(3);
+  expect(container.querySelectorAll('span[id$="-label"]')).toHaveLength(3);
   expect(container.querySelector('[aria-label$="说明"]')).toBeNull();
   expect(container.querySelector('[aria-describedby]')).toBeNull();
 });
@@ -269,7 +286,7 @@ test('keeps long names, help buttons, and values inside a narrow parameter panel
   const definition = { ...definitions[0], label: '这是一个很长的参数显示名称'.repeat(4), description: '这是说明。'.repeat(80) };
   const container = render({ definitions: [definition], values, onChange: vi.fn() });
   container.style.width = '240px';
-  const label = container.querySelector('label')!;
+  const label = container.querySelector<HTMLElement>('span[id$="-label"]')!;
   const help = container.querySelector<HTMLButtonElement>('[aria-label$="说明"]')!;
   const control = container.querySelector('[role="slider"]')!;
   const helpBounds = help.getBoundingClientRect();
@@ -299,7 +316,7 @@ test('clamps parameter names at three lines without horizontal overflow', () => 
     onChange: vi.fn(),
   });
   container.style.width = '218px';
-  const labels = [...container.querySelectorAll<HTMLElement>('label')];
+  const labels = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')];
   const shortLabel = labels.find((candidate) => candidate.textContent === '短')!;
   const longLabel = labels.find((candidate) => candidate.textContent === longDefinition.label)!;
   const singleLineHeight = shortLabel.getBoundingClientRect().height;
@@ -347,7 +364,7 @@ test('shows full long English parameter names at the layer parameter area width'
   // Width of the parameter area inside the 280px Layer Sidebar.
   container.style.width = '218px';
   for (const definition of englishDefinitions) {
-    const label = [...container.querySelectorAll<HTMLElement>('label')].find((candidate) => candidate.textContent === definition.label)!;
+    const label = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === definition.label)!;
     const row = label.parentElement!.parentElement!;
     const control = row.lastElementChild as HTMLElement;
     expect(label).not.toBeUndefined();
@@ -358,17 +375,17 @@ test('shows full long English parameter names at the layer parameter area width'
     expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(control.getBoundingClientRect().left + 1);
     expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right + 1);
   }
-  const numericLabel = [...container.querySelectorAll<HTMLElement>('label')].find((candidate) => candidate.textContent === 'Inactive Layer Opacity')!;
-  const colorLabel = [...container.querySelectorAll<HTMLElement>('label')].find((candidate) => candidate.textContent === 'Outline Color')!;
+  const numericLabel = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === 'Inactive Layer Opacity')!;
+  const colorLabel = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === 'Outline Color')!;
   expect(numericLabel.getBoundingClientRect().height).toBeGreaterThan(colorLabel.getBoundingClientRect().height);
 });
 
-test('switch uses a pill track and moving thumb, and supports label clicks and Space', async () => {
+test('switch uses a pill track and moving thumb, ignores label clicks, and supports Space', async () => {
   const onChange = vi.fn();
   const props = { definitions: [definitions[4]], values, onChange, getCurrentValue: (name: string) => values[name] ?? null };
   const container = render(props);
   const control = inputFor(container, 'n1_param_enabled')!;
-  const label = container.querySelector<HTMLLabelElement>('label')!;
+  const label = labelFor(container, 'enabled')!;
   expect(control.getAttribute('role')).toBe('switch');
   expect(control.checked).toBe(false);
   const offStyle = getComputedStyle(control);
@@ -382,6 +399,10 @@ test('switch uses a pill track and moving thumb, and supports label clicks and S
   expect(new DOMMatrix(offThumb.transform).m41).toBe(0);
 
   act(() => label.click());
+  expect(onChange).not.toHaveBeenCalled();
+  expect(control.checked).toBe(false);
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
+  act(() => control.click());
   expect(onChange).toHaveBeenLastCalledWith('n1_param_enabled', true);
   act(() => root!.render(<ShaderParamsPanel {...props} values={{ ...values, n1_param_enabled: true }} />));
   expect(control.checked).toBe(true);
@@ -409,10 +430,11 @@ test.each([{ disabled: true }, { parentOpen: false }])('switch cannot toggle whi
   const control = inputFor(container, 'n1_param_enabled')!;
   expect(control.disabled).toBe(true);
   act(() => {
-    container.querySelector<HTMLLabelElement>('label')!.click();
+    labelFor(container, 'enabled')!.click();
     control.click();
   });
   expect(control.checked).toBe(false);
+  expect(document.querySelector('[data-slot="help-popover"]')).toBeNull();
   expect(onChange).not.toHaveBeenCalled();
 });
 
@@ -690,12 +712,12 @@ test('shows the full tail after the n1_param_ prefix while keeping full names fo
   const inkColor = { name: 'n1_param_ink_color', line: 2, type: 'color', defaultValue: '#112233FF', control: 'color_picker' } as const;
   const container = render({ definitions: [inkWidth, inkColor], values: { [inkWidth.name]: 1.5, [inkColor.name]: '#112233FF' }, onChange });
 
-  const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === 'ink_width_px')!;
+  const label = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === 'ink_width_px')!;
   expect(label).not.toBeUndefined();
   expect(label.getAttribute('title')).toBe('ink_width_px');
   const control = inputFor<HTMLButtonElement>(container, inkWidth.name)!;
   expect(control).not.toBeNull();
-  expect(label.htmlFor).toBe(control.id);
+  expect(control.getAttribute('aria-label')).toBe('ink_width_px');
   expect(control.id).toContain(inkWidth.name);
   const editor = openEditor(container, inkWidth.name);
   inputValue(editor, '2.5');
@@ -704,10 +726,10 @@ test('shows the full tail after the n1_param_ prefix while keeping full names fo
 
   const entry = container.querySelector<HTMLButtonElement>('[aria-label="编辑 ink_color"]')!;
   expect(entry).not.toBeNull();
-  // The name moved out of the button and is linked to it by the row label.
-  const colorLabel = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === 'ink_color')!;
+  // The row label names the parameter without activating the colour trigger.
+  const colorLabel = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === 'ink_color')!;
   expect(colorLabel).not.toBeUndefined();
-  expect(colorLabel.htmlFor).toBe(entry.id);
+  expect(entry.getAttribute('aria-label')).toBe('编辑 ink_color');
   expect(colorLabel.getAttribute('title')).toBe('ink_color');
   const entryTitle = entry.getAttribute('title') ?? '';
   expect(entryTitle).toContain('ink_color');
@@ -719,6 +741,9 @@ test('shows the full tail after the n1_param_ prefix while keeping full names fo
   const hex = popup.querySelector<HTMLInputElement>('input[aria-label="ink_color HEX"]')!;
   expect(hex).not.toBeNull();
   expect(hex.id).toContain(inkColor.name);
+  const hexLabel = [...popup.querySelectorAll<HTMLElement>('span')].find((candidate) => candidate.textContent === 'HEX')!;
+  act(() => hexLabel.click());
+  expect(document.activeElement).not.toBe(hex);
   inputValue(hex, '#12345680');
   expect(onChange).toHaveBeenLastCalledWith(inkColor.name, '#12345680');
   closeColor(inkColor.name);
@@ -1006,7 +1031,7 @@ test.each([Math.fround(1e-40), Math.fround(-3.4e38)])('numeric label and value s
   const name = 'n1_param_a_very_long_slider_parameter_name_that_cannot_fit_on_one_line';
   const definition = { name, line: 1, type: 'f32', defaultValue: value, control: 'number', min: -Math.fround(3.4e38), max: Math.fround(3.4e38) } as const;
   const panel = renderNumerics([definition]);
-  const label = [...panel.container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(name))!;
+  const label = [...panel.container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === tail(name))!;
   const slider = inputFor<HTMLButtonElement>(panel.container, name)!;
   const row = slider.parentElement!;
   const labelRect = label.getBoundingClientRect();
@@ -1025,7 +1050,7 @@ test('wraps long parameter names at a narrow width and clamps them to three line
   const longName = 'n1_param_ink_width_px_that_is_far_too_long_to_fit_inside_even_a_full_width_row';
   const longDefinition = { name: longName, line: 1, type: 'f32', defaultValue: 1.25, control: 'number', min: 0, max: 5 } as const;
   const container = render({ definitions: [longDefinition], values: { [longName]: 1.25 }, onChange: vi.fn() });
-  const label = [...container.querySelectorAll<HTMLLabelElement>('label')].find((candidate) => candidate.textContent === tail(longName))!;
+  const label = [...container.querySelectorAll<HTMLElement>('span[id$="-label"]')].find((candidate) => candidate.textContent === tail(longName))!;
   await vi.waitFor(() => {
     expect(getComputedStyle(label).whiteSpace).toBe('normal');
     expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);

@@ -5,6 +5,7 @@ import { Slider as BaseSlider } from '@base-ui/react/slider';
 import clsx from 'clsx';
 import type { ReactNode, Ref } from 'react';
 
+import { FieldLabel, type FieldHelp } from '../field-label/FieldLabel';
 import styles from './Slider.module.css';
 
 export interface SliderProps {
@@ -18,7 +19,7 @@ export interface SliderProps {
   formatValue?(value: number): string;
   formatTick?(value: number): string;
   ariaValueText?: string;
-  help?: ReactNode;
+  help?: FieldHelp;
   /** Track geometry for composite controls that visually connect to another region. */
   trackRef?: Ref<HTMLDivElement>;
   /** Hide the label/help row visually while retaining the slider's accessible name. */
@@ -47,12 +48,12 @@ export function Slider({ id, label, value, min, max, step, onValueChange, format
       step={step}
       value={value}
       onValueChange={(next) => onValueChange(next)}
+      aria-labelledby={`${id}-label`}
       thumbAlignment="center"
     >
       <div className={styles.header}>
         <div className={clsx(styles.labelWithHelp, hideLabel && styles.visuallyHidden)}>
-          <BaseSlider.Label className={styles.label}>{label}</BaseSlider.Label>
-          {help}
+          <FieldLabel id={`${id}-label`} className={styles.label} help={help}>{label}</FieldLabel>
         </div>
         <BaseSlider.Value className={clsx(hideValue && styles.visuallyHidden)}>{() => valueText}</BaseSlider.Value>
       </div>
