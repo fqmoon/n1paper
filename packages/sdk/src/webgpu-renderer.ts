@@ -5,15 +5,15 @@ import { DEFAULT_WGSL_SOURCE, DEFAULT_SHADER_PARAMETERS } from './brush-material
 import { composeShaderModule, composeShaderSource, scanShaderParameters, ShaderCompilationError, shaderPipelineKey, SHADER_API_VERSION } from './shader-abi.js';
 
 import { encodeShaderStageUniform, SHADER_STAGE_UNIFORM_SIZE } from './shader-stage-uniform.js';
-import { QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
+import { detectCanvasPresentCapabilities, QuantizedCanvasPresent, selectCanvasPresent } from './canvas-present.js';
 import { DEFAULT_POINTER_STATE } from './pointer-state.js';
 import type { N1PointerState } from './pointer-state.js';
 import { WebGPUUnavailableError } from './webgpu-unavailable-error.js';
 
 /**
- * Color format of Layer output textures and the base texture. Non-WebKit canvases use
- * the same format so presentation stays one copy. WebKit presents through an 8-bit
- * canvas instead; see docs/adr/0009-float16-layer-textures.md.
+ * Color format of Layer output textures and the base texture. Compatible canvases use
+ * the same format so presentation stays one copy. WebKit and Gecko present through an
+ * 8-bit canvas instead; see docs/adr/0009-float16-layer-textures.md.
  */
 export const LAYER_TEXTURE_FORMAT: GPUTextureFormat = 'rgba16float';
 
@@ -282,7 +282,8 @@ export class WebGPURenderer {
             if (!context) throw new Error('Failed to get WebGPU canvas context');
             acquiredContext = context;
             this.context = context;
-            const present = selectCanvasPresent(LAYER_TEXTURE_FORMAT, gpu, navigator);
+            const capabilities = detectCanvasPresentCapabilities(navigator);
+            const present = selectCanvasPresent(LAYER_TEXTURE_FORMAT, gpu, capabilities);
             context.configure({
                 device: acquiredDevice,
                 format: present.format,

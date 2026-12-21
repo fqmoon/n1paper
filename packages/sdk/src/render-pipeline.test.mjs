@@ -17,6 +17,7 @@ import {
 } from './test-support/render-harness.mjs';
 import { N1Paper } from './n1paper.ts';
 import { RenderFrameReason } from './render-scheduler.ts';
+import { detectCanvasPresentCapabilities, selectCanvasPresent } from './canvas-present.ts';
 import { LAYER_TEXTURE_FORMAT } from './webgpu-renderer.ts';
 
 const staticParameters = scanShaderParameters('').parameters;
@@ -225,10 +226,11 @@ test('all-disabled clears an already presented GPU canvas to transparent pixels'
     const height = 2;
     renderer.resize(width, height);
     const format = LAYER_TEXTURE_FORMAT;
-    // The production canvas only requires COPY_DST. Enable readback for this test.
+    // Follow the renderer's canvas compatibility choice; only add COPY_SRC for readback.
+    const present = selectCanvasPresent(format, navigator.gpu, detectCanvasPresentCapabilities(navigator));
     renderer.context.configure({
-        device, format, alphaMode: 'premultiplied',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
+        device, format: present.format, alphaMode: 'premultiplied',
+        usage: present.usage | GPUTextureUsage.COPY_SRC,
     });
     const persistTex = createLayerTexture(device, width, height, format);
     const stageIndex = device.createBuffer({ size: SHADER_STAGE_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

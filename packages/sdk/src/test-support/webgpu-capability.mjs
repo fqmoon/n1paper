@@ -3,6 +3,7 @@
 
 import { expect } from 'vitest';
 import { createHarness, renderLayers, rgbaAt } from './render-harness.mjs';
+import { detectCanvasPresentCapabilities, selectCanvasPresent } from '../canvas-present.ts';
 import { LAYER_TEXTURE_FORMAT } from '../webgpu-renderer.ts';
 
 // WebGPU 能力探查以 browser session 为粒度，分两层：
@@ -67,6 +68,15 @@ export async function probeWebGpuCapability() {
     const device = await adapter.requestDevice();
     report.limits = describeLimits(device.limits);
 
+    const capabilities = detectCanvasPresentCapabilities(navigator);
+    const present = selectCanvasPresent(LAYER_TEXTURE_FORMAT, navigator.gpu, capabilities);
+    report.canvasPresent = {
+        capabilities,
+        quantize: present.quantize,
+        format: present.format,
+        usage: present.usage,
+    };
+
     const canvas = document.createElement('canvas');
     canvas.width = 1;
     canvas.height = 1;
@@ -74,9 +84,9 @@ export async function probeWebGpuCapability() {
     expect(context, '必须能取得 WebGPU canvas context').toBeTruthy();
     context.configure({
         device,
-        // The project configures its canvas as half float, so the capability probe must too.
-        format: LAYER_TEXTURE_FORMAT,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+        // The probe must configure the same canvas format the renderer selects.
+        format: present.format,
+        usage: present.usage,
         alphaMode: 'premultiplied',
     });
 
