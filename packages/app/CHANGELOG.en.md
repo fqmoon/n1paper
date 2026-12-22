@@ -15,6 +15,15 @@ A few things that do not change between versions:
 
 Versions are listed newest first.
 
+## 0.52.2 (2026-12-22)
+
+### Improved
+- Layer sidebar interaction: in the expanded layer sidebar, clicking the body of a layer row (number and effect name) now activates that layer, with a separate collapse arrow at the start of the row that only expands or collapses the section; the activation strip on the left is reduced to a centered static indicator that can no longer be clicked, focused or reached from the keyboard. For layers whose Shader ignores strokes, the row body is now a disabled title button and the whole title, effect name included, is dimmed.
+
+### Fixed
+- iOS not saving when leaving the page: refreshing or navigating away now also triggers pagehide, ending the stroke in progress and requesting an immediate save; on iOS, refreshing immediately after a stroke can still lose it, and closing a tab is not covered.
+- Release notes English link: in the English interface, "See all release notes" now points to the English release notes instead of always pointing to the Chinese file.
+
 ## 0.52.1 (2026-12-22)
 
 ### Improved
