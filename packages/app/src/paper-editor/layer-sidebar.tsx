@@ -281,27 +281,23 @@ export function LayerSection({
         >
           <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
         </CollapseToggle>
-        {acceptStrokes
-          ? <ListItemRowButton
-            className="layer-section-activate"
-            type="button"
-            aria-label={t('layer.activate', displayLabel)}
-            aria-pressed={active}
-            title={active ? t('layer.current', layerLabel) : t('layer.activate', layerLabel)}
-            disabled={pending}
-            onClick={onActivate}
-          >
-            <ListItemRowLabel className="layer-section-label">
-              <span className="layer-section-name-id">{layerLabel}</span>
-              {name && <span className="layer-section-name">{` · ${name}`}</span>}
-            </ListItemRowLabel>
-          </ListItemRowButton>
-          : <div className="layer-section-activate-static">
-            <ListItemRowLabel className="layer-section-label">
-              <span className="layer-section-name-id">{layerLabel}</span>
-              {name && <span className="layer-section-name">{` · ${name}`}</span>}
-            </ListItemRowLabel>
-          </div>}
+        <ListItemRowButton
+          className="layer-section-activate"
+          type="button"
+          aria-label={acceptStrokes ? t('layer.activate', displayLabel) : displayLabel}
+          aria-description={acceptStrokes ? undefined : t('layer.activateUnavailable')}
+          aria-pressed={shownActive}
+          title={acceptStrokes
+            ? shownActive ? t('layer.current', layerLabel) : t('layer.activate', layerLabel)
+            : t('layer.activateUnavailable')}
+          disabled={pending || !acceptStrokes}
+          onClick={acceptStrokes ? onActivate : undefined}
+        >
+          <ListItemRowLabel className="layer-section-label">
+            <span className="layer-section-name-id">{layerLabel}</span>
+            {name && <span className="layer-section-name">{` · ${name}`}</span>}
+          </ListItemRowLabel>
+        </ListItemRowButton>
       </ListItemRow>
       <CollapsePanel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
         <div className="layer-section-body">

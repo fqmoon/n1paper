@@ -169,6 +169,7 @@ export const english: Messages = {
   'layer.editShaderAria': (number) => `Edit Shader for layer ${number}`,
   'layer.editShader': 'Open Shader Editor',
   'layer.activate': (label) => `Activate ${label}`,
+  'layer.activateUnavailable': 'This layer does not use its own strokes and cannot be activated',
   'layer.current': (label) => `${label} (current layer)`,
   'layer.clearConfirmTitle': (number) => `Clear layer ${number}?`,
   'layer.deleteConfirmTitle': (number) => `Delete layer ${number}?`,

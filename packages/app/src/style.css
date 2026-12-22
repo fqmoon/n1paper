@@ -350,8 +350,8 @@ button,
   background: var(--control-bg);
 }
 
-/* A Layer whose Shader ignores strokes keeps the rail column, so cards stay
-   aligned without showing an activation entry point. */
+/* A Layer whose Shader ignores strokes keeps the rail column and its disabled
+   title button, so cards stay aligned without showing an activation indicator. */
 .layer-section-rail-placeholder { min-width: 0; }
 
 .layer-section-card {
@@ -383,14 +383,6 @@ button,
 }
 
 .layer-section-header > .layer-section-activate { padding-inline: 6px; }
-.layer-section-activate-static {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-  padding-inline: 6px;
-}
 
 .layer-section-toggle svg {
   transition: transform var(--motion-fast) ease-out;

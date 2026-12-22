@@ -221,6 +221,7 @@ export const messages = {
   'layer.editShaderAria': (number: number) => `编辑图层 ${number} Shader`,
   'layer.editShader': '打开 Shader 编辑器',
   'layer.activate': (label: string) => `激活${label}`,
+  'layer.activateUnavailable': '该图层不使用本层笔画，无法激活',
   'layer.current': (label: string) => `${label}（当前图层）`,
   'layer.clearConfirmTitle': (number: number) => `清空图层 ${number}？`,
   'layer.deleteConfirmTitle': (number: number) => `删除图层 ${number}？`,

@@ -1692,7 +1692,7 @@ test('Rail 只列出使用本层笔画的图层，序号仍来自完整集合', 
   expect(dock.rail()!.querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
 });
 
-test('Sidebar 保留全部图层，不使用本层笔画的层没有激活入口与选中反馈', () => {
+test('Sidebar 保留全部图层，不使用本层笔画的层使用禁用的同款标题按钮', async () => {
   const dock = createDock(createPaper(3));
   const [, , third] = dock.paper.layers.items as FakeLayer[];
   third.setAcceptsStrokes(false);
@@ -1705,9 +1705,34 @@ test('Sidebar 保留全部图层，不使用本层笔画的层没有激活入口
   expect(hidden.querySelector('.layer-section-rail-placeholder')).not.toBeNull();
   expect(hidden.dataset.active).toBe('false');
   expect(dock.section(1).querySelector('.layer-section-rail')).not.toBeNull();
-  expect(dock.section(1).querySelector('.layer-section-activate')).not.toBeNull();
-  expect(hidden.querySelector('.layer-section-activate')).toBeNull();
-  expect(hidden.querySelector('.layer-section-activate-static')).not.toBeNull();
+  const acceptingActivate = dock.section(1).querySelector<HTMLButtonElement>('.layer-section-activate')!;
+  const hiddenActivate = hidden.querySelector<HTMLButtonElement>('.layer-section-activate')!;
+  expect(acceptingActivate.disabled).toBe(false);
+  expect(acceptingActivate.getAttribute('aria-label')).toBe('激活图层 0');
+  expect(hiddenActivate.disabled).toBe(true);
+  expect(hiddenActivate.getAttribute('aria-pressed')).toBe('false');
+  expect(hiddenActivate.getAttribute('aria-label')).toBe('图层 2');
+  expect(hiddenActivate.getAttribute('aria-description')).toBe('该图层不使用本层笔画，无法激活');
+  expect(hiddenActivate.title).toBe('该图层不使用本层笔画，无法激活');
+  expect(hidden.querySelector('.layer-section-activate-static')).toBeNull();
+  // Both branches share the same typography; the disabled row dims as a whole.
+  const acceptingStyle = getComputedStyle(acceptingActivate.querySelector('.layer-section-label')!);
+  const hiddenStyle = getComputedStyle(hiddenActivate.querySelector('.layer-section-label')!);
+  expect(hiddenStyle.fontSize).toBe(acceptingStyle.fontSize);
+  expect(hiddenStyle.fontWeight).toBe(acceptingStyle.fontWeight);
+  expect(hiddenStyle.fontFamily).toBe(acceptingStyle.fontFamily);
+  expect(hiddenStyle.lineHeight).toBe(acceptingStyle.lineHeight);
+  expect(getComputedStyle(acceptingActivate).opacity).toBe('1');
+  expect(getComputedStyle(hiddenActivate).opacity).toBe('0.5');
+  expect(hiddenActivate.getBoundingClientRect().height).toBe(acceptingActivate.getBoundingClientRect().height);
+  const activate = vi.spyOn(dock.paper.layers, 'activate');
+  act(() => hiddenActivate.click());
+  expect(activate).not.toHaveBeenCalled();
+  expect(dock.paper.layers.active).toBe(third);
+  // The disabled title button stays out of the Tab order.
+  act(() => hidden.querySelector<HTMLButtonElement>('.layer-section-toggle')!.focus());
+  await userEvent.keyboard('{Tab}');
+  expect(document.activeElement).toBe(hidden.querySelector('.layer-section-eye'));
   const cardLeft = (position: number) => dock.section(position).querySelector('.layer-section-card')!.getBoundingClientRect().left;
   expect(cardLeft(3)).toBe(cardLeft(1));
   expect(cardLeft(3)).toBe(cardLeft(2));
@@ -1719,17 +1744,23 @@ test('Sidebar 保留全部图层，不使用本层笔画的层没有激活入口
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('删除当前图层？');
 });
 
-test('Shader 元数据单独变化立即更新 Sidebar 的激活入口，不切换激活层', () => {
+test('Shader 元数据单独变化立即更新 Sidebar 的激活入口状态，不切换激活层', () => {
   const dock = createDock(createPaper(2));
   const [, second] = dock.paper.layers.items as FakeLayer[];
   dock.open();
-  const entry = () => dock.section(2).querySelector('.layer-section-activate');
+  const entry = () => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-activate')!;
   expect(entry()).not.toBeNull();
+  expect(entry().disabled).toBe(false);
+  expect(entry().getAttribute('aria-label')).toBe('激活图层 1');
   act(() => second.setAcceptsStrokes(false));
-  expect(entry()).toBeNull();
+  expect(entry().disabled).toBe(true);
+  expect(entry().getAttribute('aria-label')).toBe('图层 1');
+  expect(entry().title).toBe('该图层不使用本层笔画，无法激活');
+  expect(dock.section(2).querySelector('.layer-section-activate-static')).toBeNull();
   expect(dock.section(2).querySelector('.layer-section-rail-placeholder')).not.toBeNull();
   act(() => second.setAcceptsStrokes(true));
-  expect(entry()).not.toBeNull();
+  expect(entry().disabled).toBe(false);
+  expect(entry().getAttribute('aria-label')).toBe('激活图层 1');
   expect(dock.paper.layers.active).toBe(dock.paper.layers.items[0]);
 });
 
