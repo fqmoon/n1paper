@@ -898,13 +898,16 @@ test('keeps the effect row identical to the original when the Shader declares ne
     .toEqual(['打开图层 0 模板库', '编辑图层 0 Shader']);
 });
 
-test('names the activation rail and action controls by Layer number only when a Shader name is declared', () => {
+test('names the layer title activation and action controls according to the visible title', () => {
   const name = '超长名称的墨水晕染效果';
   const { root } = mount(metadataPaper({ acceptStrokes: true, name: name }));
   act(() => trigger(root).click());
   const sectionElement = section()!;
+  // The activation control carries the visible title, including the effect name.
+  expect(sectionElement.querySelector<HTMLElement>('.layer-section-activate')?.getAttribute('aria-label'))
+    .toBe(`激活图层 0 · ${name}`);
   const labels = [
-    '激活图层 0', '上移图层 0', '下移图层 0', '复制图层 0',
+    '上移图层 0', '下移图层 0', '复制图层 0',
     '清空图层 0', '删除图层 0', '编辑图层 0 Shader', '打开图层 0 模板库',
   ];
   for (const label of labels) {
@@ -912,7 +915,7 @@ test('names the activation rail and action controls by Layer number only when a 
     expect(control, label).not.toBeNull();
     expect(control!.getAttribute('aria-label')).not.toContain(name);
   }
-  // Only the visible title and the Section group name carry the effect name.
+  // The visible title, the activation and collapse controls, and the Section group name carry the effect name.
   expect(sectionElement.getAttribute('aria-label')).toBe(`图层 0 · ${name}`);
 });
 

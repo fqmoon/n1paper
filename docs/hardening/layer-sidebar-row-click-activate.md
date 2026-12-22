@@ -1,28 +1,25 @@
 [//]: # (SPDX-License-Identifier: MIT)
 [//]: # (Copyright (c) 2026 fqmoon (https://github.com/fqmoon))
 
-# Layer 侧栏行点击应激活而非折叠
+# Layer 侧栏行点击激活与独立折叠箭头
 
-## 状态与当前问题
+## 状态与结果
 
-已知交互偏差，先记录、暂不处理。展开的 Layer 侧栏里，点击 Layer 行（名称、ID 所在的整条 header）执行的是折叠/展开，激活 Layer 只能靠行左侧那条很窄的轨道；而收起的 Layer rail 里，点击条目本身就是激活。同一个“点 Layer”动作在收起态激活、在展开态折叠，与 Layer rail 和一般列表心智不一致，也容易误触折叠。
+已实现并关闭。展开的 Layer 侧栏里，点击行主体激活该 Layer；折叠箭头独立放在 Header 左侧，只切换展开/折叠；左侧激活轨道收窄为居中的静态指示条，不再承担点击或键盘操作。收起的 Layer 快速选择条行为不变。
 
-## 现状与锚
+## 原问题
 
-- 行 header 整体就是折叠开关：[layer-sidebar.tsx](../../packages/app/src/paper-editor/layer-sidebar.tsx) 里 `ListItemRow` 的内容只有一个 `CollapseToggle`（`layer-section-toggle`），chevron 与名称标签都在同一个按钮内，因此点击名称也会折叠。
-- 激活只挂在左侧轨道上：[layer-activation-rail.tsx](../../packages/app/src/paper-editor/layer-activation-rail.tsx) 提供独立的 `toggleCollapsed` 之外的第二入口；仅 `acceptStrokes` 为真的 Layer 渲染该轨道，否则是占位空块。
-- 收起的 rail 是整体点击激活：[layer-rail.tsx](../../packages/app/src/toolbar/layer-rail.tsx) 用单选组表达激活态。
-- 侧栏折叠另有顶部“全部展开/全部折叠”与行 header 的 chevron 两处入口，行为本身有效，问题只在主点击目标语义。
+展开的 Layer 侧栏里，点击 Layer 行（名称、编号所在的整条 header）原本执行折叠/展开，激活 Layer 只能靠行左侧那条很窄的轨道；而收起的 Layer rail 里，点击条目本身就是激活。同一个“点 Layer”动作在收起态激活、在展开态折叠，与 Layer rail 和一般列表心智不一致，也容易误触折叠。
 
-## 预期形态
+## 当前实现
 
-- 点击 Layer 行主体激活该 Layer，与收起态 rail 一致。
-- 只有准确点击 collapsible 箭头（chevron）时折叠/展开；箭头应是独立的按钮与可访问名称，不包含整行标签。
-- 左侧激活轨道可保留为状态指示/窄拖拽区域，但不再是激活 Layer 的唯一入口；不改变现有“全部展开/全部折叠”的行为。
-- 键盘与可访问性同步：激活入口与折叠入口各自有明确的可访问角色与名称，避免当前折叠按钮名字里包含整行文案导致的混淆。
+- 行 Header 依次为独立的折叠箭头按钮、主体激活按钮和 Eye。主体区域承载图层编号与效果名，点击即激活；仅接受自身笔画的 Layer 渲染该按钮，不接受笔画的 Layer 保留静态标签，不新增激活入口。
+- 折叠箭头使用自己的按钮与可访问名，只负责展开/折叠；Eye 继续只切换启用状态，二者均不触发激活。
+- 左侧激活轨道保留为静态指示条：12px 窄列内居中，左右留白相等；不可点击、不可聚焦、无 Hover/按下反馈，也不再向卡片内扩展粗指针热区。非激活轨道与激活轨道使用不同的指示条宽度和颜色。
+- 交互锁定、pending 禁用、折叠时面板内焦点回收、自动滚动定位以及顶部“全部展开/全部折叠”保持原有行为。
 
-## 后续处理与验收方向
+## 验收依据
 
-- 拆开行 header 的点击语义：主体负责激活，箭头单独负责折叠/展开；保留禁用、pending 与不可接受笔画图层（无激活轨道）的现有约束。
-- 检查 [layer-dock.test.tsx](../../packages/app/src/paper-editor/layer-dock.test.tsx)、[layer-rail.test.tsx](../../packages/app/src/toolbar/layer-rail.test.tsx)、[layer-sidebar-parameters.test.tsx](../../packages/app/src/paper-editor/layer-sidebar-parameters.test.tsx) 中依赖整行折叠的用例与选择器，按新语义更新。
-- 验收：展开态点击 Layer 名称即激活；点 chevron 只折叠/展开且不改变激活层；收起的 Layer rail 行为不变。
+- [layer-dock.test.tsx](../../packages/app/src/paper-editor/layer-dock.test.tsx) 覆盖行主体激活、折叠箭头与 Eye 相互独立、键盘顺序与可访问名、真实触摸点击与纵向滚动取消、静态轨道几何居中与不参与命中、pending 与非接受笔画 Layer 约束。
+- [layer-sidebar-parameters.test.tsx](../../packages/app/src/paper-editor/layer-sidebar-parameters.test.tsx) 验证承载可见标题的激活入口按可见文本命名（含效果名），其余操作按钮按图层编号命名，并验证折叠按钮的可访问名与参数目标绑定。
+- 术语定义与公共组件说明已同步移除“可点击的 20px 轨道与粗指针热区”旧契约。

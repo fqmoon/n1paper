@@ -324,9 +324,30 @@ button,
   --layer-section-radius: var(--radius-control);
   --layer-section-border: 1px;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-columns: 12px minmax(0, 1fr);
   flex: none;
   min-width: 0;
+}
+
+/* The rail is a static indicator: it keeps equal spacing either side of the
+   strip and never takes pointer or keyboard input. */
+.layer-section-rail {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-block: 4px;
+  pointer-events: none;
+}
+.layer-section-indicator {
+  width: 3px;
+  border-radius: var(--radius-small);
+  background: var(--surface-border);
+}
+.layer-section[data-active='true'] .layer-section-indicator {
+  width: 5px;
+  background: var(--control-bg);
 }
 
 /* A Layer whose Shader ignores strokes keeps the rail column, so cards stay
@@ -361,7 +382,15 @@ button,
   border-bottom-right-radius: 0;
 }
 
-.layer-section-header .layer-section-toggle { padding-inline: 4px; }
+.layer-section-header > .layer-section-activate { padding-inline: 6px; }
+.layer-section-activate-static {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 6px;
+}
 
 .layer-section-toggle svg {
   transition: transform var(--motion-fast) ease-out;

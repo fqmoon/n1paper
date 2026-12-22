@@ -14,7 +14,6 @@ import { FieldLabel } from '@/components/field-label/FieldLabel';
 import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import { ShaderParamsPanel } from '@/shared/shader-parameters/shader-params-panel';
 
-import { LayerActivationRail } from './layer-activation-rail';
 import type { LayerBrushMaterial, LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 import type { LayerActions } from '../toolbar/use-layer-actions';
 
@@ -251,7 +250,9 @@ export function LayerSection({
     onToggleCollapsed();
   }} className="layer-section" data-layer-id={layer.id} data-active={String(shownActive)} data-disabled={String(!enabled)} role="group" aria-label={displayLabel}>
     {acceptStrokes
-      ? <LayerActivationRail label={layerLabel} active={active} disabled={pending} onActivate={onActivate} />
+      ? <span className="layer-section-rail" aria-hidden="true">
+        <span className="layer-section-indicator" />
+      </span>
       : <div className="layer-section-rail-placeholder" aria-hidden="true" />}
     <div className="layer-section-card">
       <ListItemRow
@@ -272,18 +273,35 @@ export function LayerSection({
       >
         <CollapseToggle
           ref={toggleRef}
-          render={<ListItemRowButton />}
+          render={<Button variant="disclosure" size="icon" />}
           className="layer-section-toggle"
           type="button"
           aria-label={t('layer.toggleCollapsedAria', displayLabel, collapsed)}
           title={t('layer.toggleCollapsed', collapsed)}
         >
           <ChevronRight size={18} strokeWidth={2.25} aria-hidden="true" />
-          <ListItemRowLabel className="layer-section-label">
-            <span className="layer-section-name-id">{layerLabel}</span>
-            {name && <span className="layer-section-name">{` · ${name}`}</span>}
-          </ListItemRowLabel>
         </CollapseToggle>
+        {acceptStrokes
+          ? <ListItemRowButton
+            className="layer-section-activate"
+            type="button"
+            aria-label={t('layer.activate', displayLabel)}
+            aria-pressed={active}
+            title={active ? t('layer.current', layerLabel) : t('layer.activate', layerLabel)}
+            disabled={pending}
+            onClick={onActivate}
+          >
+            <ListItemRowLabel className="layer-section-label">
+              <span className="layer-section-name-id">{layerLabel}</span>
+              {name && <span className="layer-section-name">{` · ${name}`}</span>}
+            </ListItemRowLabel>
+          </ListItemRowButton>
+          : <div className="layer-section-activate-static">
+            <ListItemRowLabel className="layer-section-label">
+              <span className="layer-section-name-id">{layerLabel}</span>
+              {name && <span className="layer-section-name">{` · ${name}`}</span>}
+            </ListItemRowLabel>
+          </div>}
       </ListItemRow>
       <CollapsePanel ref={panelRef} id={`layer-section-body-${layer.id}`} className="layer-section-panel" inert={collapsed} aria-hidden={collapsed || undefined}>
         <div className="layer-section-body">

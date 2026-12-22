@@ -14,7 +14,7 @@ import { OverlayStackProvider } from '../components/overlay/OverlayStack';
 import type { LayerStripLayer, LayerStripPaper } from '../toolbar/contracts';
 
 import { initLocale, t } from '@/i18n/i18n';
-import { feedbackColors, hasMouseHover, settleFeedback, startTouch, endTouch } from '@/test-support/input-feedback.helpers';
+import { settleFeedback } from '@/test-support/input-feedback.helpers';
 import { WorkspaceLayout } from '@/sidebar/workspace-layout';
 import { LayerDock } from './layer-dock';
 
@@ -587,7 +587,7 @@ test('切换激活层不改变其他 Layer 的展开状态', async () => {
   dock.open();
   act(() => dock.section(3).querySelector<HTMLButtonElement>('[aria-label="折叠图层 2"]')!.click());
 
-  act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!.click());
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-activate')!.click());
 
   expect(dock.paper.layers.active).toBe(dock.paper.layers.items[1]);
   expect(dock.section(2).getAttribute('data-active')).toBe('true');
@@ -597,7 +597,7 @@ test('切换激活层不改变其他 Layer 的展开状态', async () => {
   expect(dock.section(1).querySelector('.layer-section-body')).not.toBeNull();
 });
 
-test.each([320, 360, 1280])('%ipx 下轨道覆盖 Section 全高，指示条靠右且卡片和控件不溢出', async (width) => {
+test.each([320, 360, 1280])('%ipx 下静态指示轨道占 12px 且指示条居中，卡片和控件不溢出', async (width) => {
   await page.viewport(width, 896);
   const dock = createDock(createPaper(2));
   dock.open();
@@ -611,33 +611,37 @@ test.each([320, 360, 1280])('%ipx 下轨道覆盖 Section 全高，指示条靠�
 
   const expectRailGeometry = (section: HTMLElement) => {
     const bounds = section.getBoundingClientRect();
-    const rail = section.querySelector<HTMLButtonElement>('.layer-section-rail')!;
+    const rail = section.querySelector<HTMLElement>('.layer-section-rail')!;
     const track = rail.getBoundingClientRect();
     const card = section.querySelector<HTMLElement>('.layer-section-card')!;
     const indicator = rail.querySelector<HTMLElement>('.layer-section-indicator')!;
     const line = indicator.getBoundingClientRect();
-    expect(rail.getAttribute('data-slot')).toBe('button');
-    expect(track.width).toBe(20);
+    expect(rail.tagName).toBe('SPAN');
+    expect(rail.getAttribute('aria-hidden')).toBe('true');
+    expect(rail.hasAttribute('tabindex')).toBe(false);
+    expect(rail.querySelector('button')).toBeNull();
+    expect(rail.getAttribute('data-slot')).toBeNull();
+    expect(track.width).toBe(12);
     expect(track.left).toBe(content.getBoundingClientRect().left);
     expect(track.top).toBe(bounds.top);
     expect(track.bottom).toBe(bounds.bottom);
     expect(card.getBoundingClientRect().left).toBe(track.right);
-    expect(track.right - line.right).toBe(4);
-    expect(line.width).toBe(rail.getAttribute('aria-pressed') === 'true' ? 5 : 3);
+    expect(line.left - track.left).toBeCloseTo(track.right - line.right, 1);
+    expect(line.width).toBe(section.dataset.active === 'true' ? 5 : 3);
     expect(line.height).toBeGreaterThan(0);
-    expect(indicator.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(rail).pointerEvents).toBe('none');
     expect(getComputedStyle(indicator).pointerEvents).toBe('none');
     expect(section.querySelector('.layer-section-current')).toBeNull();
-    // Sample the hit box at both edges, through the empty area and over the line.
+    // The static gutter never receives hit testing at any height or coarse-pointer extension.
     section.scrollIntoView({ block: 'nearest' });
     const visibleTrack = rail.getBoundingClientRect();
-    const hitOffsets = matchMedia('(any-pointer: coarse)').matches ? [1, 10, 19, 21, 31] : [1, 10, 15, 19];
-    for (const x of hitOffsets) {
+    for (const x of [1, visibleTrack.width / 2, visibleTrack.width - 1]) {
       for (const y of [1, visibleTrack.height / 2, visibleTrack.height - 1]) {
-        expect(document.elementFromPoint(visibleTrack.left + x, visibleTrack.top + y)).toBe(rail);
+        const hit = document.elementFromPoint(visibleTrack.left + x, visibleTrack.top + y);
+        expect(hit === rail || rail.contains(hit)).toBe(false);
       }
     }
-    for (const element of [section, card, ...card.querySelectorAll<HTMLElement>('.layer-section-header, .layer-section-body, .layer-section-shader-header, [role="slider"]')]) {
+    for (const element of [section, card, ...card.querySelectorAll<HTMLElement>('.layer-section-header, .layer-section-activate, .layer-section-body, .layer-section-shader-header, [role="slider"]')]) {
       expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
       expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(content.getBoundingClientRect().right);
     }
@@ -653,72 +657,64 @@ test.each([320, 360, 1280])('%ipx 下轨道覆盖 Section 全高，指示条靠�
   expect(content.scrollWidth).toBe(content.clientWidth);
 });
 
-test('轨道的 Hover 和按下只改变细条颜色，空白点击区域保持透明', async () => {
+test('激活轨道为静态指示：不可点击或聚焦，激活与非激活指示条颜色不同', () => {
   const dock = createDock(createPaper(2));
   dock.open();
-  const rail = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!;
+  const rail = dock.section(2).querySelector<HTMLElement>('.layer-section-rail')!;
   const indicator = rail.querySelector<HTMLElement>('.layer-section-indicator')!;
-  rail.scrollIntoView({ block: 'nearest' });
-  await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
-  await settleFeedback(indicator);
   const activeIndicator = dock.section(1).querySelector<HTMLElement>('.layer-section-indicator')!;
+  const activate = vi.spyOn(dock.paper.layers, 'activate');
   expect(getComputedStyle(activeIndicator).backgroundColor).toBe('rgb(111, 127, 199)');
   expect(getComputedStyle(indicator).backgroundColor).toBe('rgba(34, 40, 51, 0.12)');
-  const idle = feedbackColors(indicator);
-  const bounds = indicator.getBoundingClientRect().toJSON();
-  await userEvent.hover(rail);
-  await settleFeedback(indicator);
-  expect(getComputedStyle(rail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-  if (hasMouseHover()) expect(feedbackColors(indicator)).not.toEqual(idle);
-  else expect(feedbackColors(indicator)).toEqual(idle);
-  const hovered = feedbackColors(indicator);
-  await startTouch(rail);
-  try {
-    expect(feedbackColors(indicator)).not.toEqual(hovered);
-    expect(getComputedStyle(rail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-    expect(indicator.getBoundingClientRect().toJSON()).toEqual(bounds);
-    expect(dock.paper.layers.active.id).toBe('layer-1');
-  } finally { await endTouch(true); }
-  await settleFeedback(indicator);
-  if (!hasMouseHover()) expect(feedbackColors(indicator)).toEqual(idle);
+  const before = indicator.getBoundingClientRect().toJSON();
+  rail.focus();
+  expect(document.activeElement).not.toBe(rail);
+  pointerDown(rail);
+  act(() => rail.click());
+  expect(activate).not.toHaveBeenCalled();
   expect(dock.paper.layers.active.id).toBe('layer-1');
+  expect(dock.expansion()).toEqual(['true', 'true']);
+  expect(indicator.getBoundingClientRect().toJSON()).toEqual(before);
+  expect(getComputedStyle(indicator).backgroundColor).toBe('rgba(34, 40, 51, 0.12)');
 });
 
-test('轨道空白处和边缘均可点击；标题文字、Chevron 和标题空白处只折叠', async () => {
+test('点击行主体激活 Layer；独立 Chevron 只折叠，Eye 保持独立', async () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(2), { beforeMutation });
   dock.open();
   const target = dock.paper.layers.items[1];
   const activate = vi.spyOn(dock.paper.layers, 'activate');
-  const rail = page.getByRole('button', { name: '激活图层 1', exact: true });
   const second = dock.section(2);
-  for (const position of [{ x: 1, y: 1 }, { x: 10, y: 80 }, { x: 19, y: 120 }]) {
+  const activationElement = second.querySelector<HTMLButtonElement>('.layer-section-activate')!;
+  const activationBounds = activationElement.getBoundingClientRect();
+  const labelBounds = activationElement.querySelector('.layer-section-label')!.getBoundingClientRect();
+  const labelX = labelBounds.left - activationBounds.left + 2;
+  for (const x of [2, labelX, activationBounds.width / 2, activationBounds.width - 3]) {
     act(() => dock.paper.layers.activate(dock.paper.layers.items[0]));
     activate.mockClear();
     beforeMutation.mockClear();
-    await rail.click({ position });
+    await act(async () => { await page.elementLocator(activationElement).click({ position: { x, y: activationBounds.height / 2 } }); });
     expect(activate).toHaveBeenCalledExactlyOnceWith(target);
     expect(beforeMutation).toHaveBeenCalledOnce();
     expect(dock.expansion()).toEqual(['true', 'true']);
     expect(target.enabled).toBe(true);
     activate.mockClear();
     beforeMutation.mockClear();
-    await rail.click({ position });
+    await act(async () => { await page.elementLocator(activationElement).click({ position: { x, y: activationBounds.height / 2 } }); });
     expect(activate).not.toHaveBeenCalled();
     expect(beforeMutation).not.toHaveBeenCalled();
   }
 
+  const toggle = second.querySelector<HTMLButtonElement>('.layer-section-toggle')!;
+  expect(toggle.querySelector('.layer-section-label')).toBeNull();
+  expect(second.querySelector('.layer-section-activate .layer-section-label')).not.toBeNull();
   act(() => dock.paper.layers.activate(dock.paper.layers.items[0]));
   activate.mockClear();
   beforeMutation.mockClear();
-  const toggle = second.querySelector<HTMLButtonElement>('.layer-section-toggle')!;
-  const chevron = toggle.querySelector('svg')!.getBoundingClientRect();
-  const label = toggle.querySelector('.layer-section-label')!.getBoundingClientRect();
-  const bounds = toggle.getBoundingClientRect();
-  for (const x of [chevron.left - bounds.left + chevron.width / 2, label.left - bounds.left + 3, bounds.width - 2]) {
+  const toggleBounds = toggle.getBoundingClientRect();
+  for (const x of [2, toggleBounds.width / 2, toggleBounds.width - 3]) {
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
-    await page.getByRole('button', { name: `${expanded ? '折叠' : '展开'}图层 1`, exact: true })
-      .click({ position: { x, y: bounds.height / 2 } });
+    await act(async () => { await page.elementLocator(toggle).click({ position: { x, y: toggleBounds.height / 2 } }); });
     await settleLayerPanels(dock);
     expect(toggle.getAttribute('aria-expanded')).toBe(String(!expanded));
     expect(dock.paper.layers.active.id).toBe('layer-1');
@@ -726,37 +722,48 @@ test('轨道空白处和边缘均可点击；标题文字、Chevron 和标题空
   }
   expect(activate).not.toHaveBeenCalled();
   expect(beforeMutation).not.toHaveBeenCalled();
+
+  const expansionBeforeEye = dock.expansion();
+  act(() => second.querySelector<HTMLButtonElement>('.layer-section-eye')!.click());
+  expect(target.enabled).toBe(false);
+  expect(dock.paper.layers.active.id).toBe('layer-1');
+  expect(dock.expansion()).toEqual(expansionBeforeEye);
 });
 
-test('轨道支持 Tab、Enter 和 Space，标题及 Eye 具有独立的键盘操作和焦点', async () => {
+test('折叠箭头、激活主体和 Eye 具有独立的键盘操作和焦点顺序', async () => {
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(2), { beforeMutation });
   dock.open();
   dock.globalAction('全部折叠');
   await settleLayerPanels(dock);
-  const rail = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!;
   const toggle = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-toggle')!;
+  const activation = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-activate')!;
   const eye = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-eye')!;
+  const activate = vi.spyOn(dock.paper.layers, 'activate');
   dock.section(1).querySelector<HTMLButtonElement>('.layer-section-eye')!.focus();
   await userEvent.keyboard('{Tab}');
-  expect(document.activeElement).toBe(rail);
-  expect(rail.matches(':focus-visible')).toBe(true);
-  expect(getComputedStyle(rail).outlineStyle).toBe('solid');
+  expect(document.activeElement).toBe(toggle);
+  expect(toggle.matches(':focus-visible')).toBe(true);
+  expect(getComputedStyle(toggle).outlineStyle).toBe('solid');
+  await userEvent.keyboard(' ');
+  await settleLayerPanels(dock);
+  expect(dock.expansion()).toEqual(['false', 'true']);
+  expect(activate).not.toHaveBeenCalled();
+  expect(beforeMutation).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Enter}');
+  await settleLayerPanels(dock);
+  expect(dock.expansion()).toEqual(['false', 'false']);
+  expect(document.activeElement).toBe(toggle);
+
+  await userEvent.keyboard('{Tab}');
+  expect(document.activeElement).toBe(activation);
   await userEvent.keyboard('{Enter}');
   expect(dock.paper.layers.active.id).toBe('layer-2');
-  expect(rail.getAttribute('aria-pressed')).toBe('true');
+  expect(activation.getAttribute('aria-pressed')).toBe('true');
   expect(beforeMutation).toHaveBeenCalledOnce();
   await userEvent.keyboard(' ');
   expect(beforeMutation).toHaveBeenCalledOnce();
-  expect(dock.expansion()).toEqual(['false', 'false']);
-  await userEvent.keyboard('{Tab}');
-  expect(document.activeElement).toBe(toggle);
-  await userEvent.keyboard(' ');
-  expect(dock.expansion()).toEqual(['false', 'true']);
-  await settleLayerPanels(dock);
-  await userEvent.keyboard('{Enter}');
-  await settleLayerPanels(dock);
-  expect(dock.expansion()).toEqual(['false', 'false']);
+
   await userEvent.keyboard('{Tab}');
   expect(document.activeElement).toBe(eye);
   await userEvent.keyboard(' ');
@@ -766,7 +773,7 @@ test('轨道支持 Tab、Enter 和 Space，标题及 Eye 具有独立的键盘�
   expect(beforeMutation).toHaveBeenCalledTimes(2);
 });
 
-test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且取消点击', async () => {
+test('真实触摸点击行主体激活图层，从行主体纵向滑动只滚动且取消点击', async () => {
   await page.viewport(360, 800);
   // Dispatch native touch input without changing the shared browser's device
   // emulation: disabling CDP touch emulation can leave hover/pointer media stale.
@@ -776,10 +783,10 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   dock.open();
   const activate = vi.spyOn(dock.paper.layers, 'activate');
   const content = dock.sidebar()!.querySelector<HTMLElement>('.layer-sidebar-content')!;
-  const rail = dock.section(2).querySelector<HTMLElement>('.layer-section-rail')!;
-  rail.scrollIntoView({ block: 'start' });
-  const bounds = rail.getBoundingClientRect();
-  const point = { x: bounds.left + 2, y: Math.max(bounds.top, content.getBoundingClientRect().top) + 20 };
+  const target = dock.section(2).querySelector<HTMLElement>('.layer-section-activate')!;
+  target.scrollIntoView({ block: 'center' });
+  const bounds = target.getBoundingClientRect();
+  const point = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
   await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   expect(activate).not.toHaveBeenCalled();
   await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -787,27 +794,23 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   expect(activate).toHaveBeenCalledExactlyOnceWith(dock.paper.layers.items[1]);
   expect(dock.expansion()).toEqual(Array(12).fill('true'));
 
-  // Start the scroll on a different, inactive rail. A completed gesture must
-  // produce pointercancel and scrolling, without selecting any crossed Layer.
-  const inactive = dock.section(3).querySelector<HTMLElement>('.layer-section-rail')!;
-  inactive.scrollIntoView({ block: 'start' });
-  const track = inactive.getBoundingClientRect();
-  const x = track.left + (matchMedia('(any-pointer: coarse)').matches ? 31 : 10);
-  const y = Math.max(track.top, content.getBoundingClientRect().top) + 150;
+  // Start the scroll on a different, inactive activation area. A completed
+  // gesture must produce pointercancel and scrolling, without selecting any
+  // crossed Layer.
+  const inactive = dock.section(10).querySelector<HTMLElement>('.layer-section-activate')!;
+  inactive.scrollIntoView({ block: 'center' });
+  const rect = inactive.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
   const initialScroll = content.scrollTop;
   const cancel = vi.fn();
   inactive.addEventListener('pointercancel', cancel);
   activate.mockClear();
-  const indicator = inactive.querySelector<HTMLElement>('.layer-section-indicator')!;
-  await settleFeedback(indicator);
-  const idleFeedback = feedbackColors(indicator);
   await act(async () => {
     await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   });
   try {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    expect(feedbackColors(indicator)).not.toEqual(idleFeedback);
-    expect(getComputedStyle(inactive).backgroundColor).toBe('rgba(0, 0, 0, 0)');
     for (const delta of [30, 60, 100, 140]) {
       await act(async () => {
         await cdp().send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - delta }] });
@@ -820,8 +823,6 @@ test('真实触摸点击轨道激活图层，从轨道纵向滑动只滚动且�
   }
   await vi.waitFor(() => expect(content.scrollTop).toBeGreaterThan(initialScroll));
   expect(cancel).toHaveBeenCalledOnce();
-  await settleFeedback(indicator);
-  expect(feedbackColors(indicator)).toEqual(idleFeedback);
   expect(activate).not.toHaveBeenCalled();
   expect(dock.paper.layers.active.id).toBe('layer-2');
   expect(dock.expansion()).toEqual(Array(12).fill('true'));
@@ -841,12 +842,12 @@ test('新增、复制、重排序、删除和同 ID 替换后，轨道始终指�
   const expectTargets = () => {
     for (const [index, layer] of dock.paper.layers.items.entries()) {
       const section = dock.section(index + 1);
-      const rail = section.querySelector<HTMLButtonElement>('.layer-section-rail')!;
+      const activateButton = section.querySelector<HTMLButtonElement>('.layer-section-activate')!;
       expect(section.dataset.layerId).toBe(layer.id);
-      expect(rail.getAttribute('aria-label')).toBe(`激活图层 ${index}`);
-      act(() => rail.click());
+      expect(activateButton.getAttribute('aria-label')).toBe(`激活图层 ${index}`);
+      act(() => activateButton.click());
       expect(dock.paper.layers.active).toBe(layer);
-      expect(dock.sections().filter((entry) => entry.querySelector('.layer-section-rail[aria-pressed="true"]'))).toEqual([section]);
+      expect(dock.sections().filter((entry) => entry.querySelector('.layer-section-activate[aria-pressed="true"]'))).toEqual([section]);
     }
   };
   expectTargets();
@@ -854,18 +855,18 @@ test('新增、复制、重排序、删除和同 ID 替换后，轨道始终指�
   expectTargets();
 });
 
-test('交互锁定后轨道不激活，标题仍可独立折叠', () => {
+test('交互锁定后激活入口不可用，折叠箭头仍可独立工作', () => {
   let ready = true;
   const beforeMutation = vi.fn();
   const dock = createDock(createPaper(2), { beforeMutation, canInteract: () => ready });
   dock.open();
   const activate = vi.spyOn(dock.paper.layers, 'activate');
-  const rail = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!;
+  const activation = dock.section(2).querySelector<HTMLButtonElement>('.layer-section-activate')!;
   ready = false;
-  act(() => rail.click());
+  act(() => activation.click());
   act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
   expect(dock.expansion()).toEqual(['true', 'false']);
-  expect(rail.disabled).toBe(true);
+  expect(activation.disabled).toBe(true);
   expect(activate).not.toHaveBeenCalled();
   expect(beforeMutation).not.toHaveBeenCalled();
 });
@@ -1039,6 +1040,7 @@ test('轨道、标题和 Eye 相互独立，折叠后卡片仅保留 Header', as
   expectHeaderCorners(true);
   expect([...header.querySelectorAll('button')].map((button) => button.className)).toEqual([
     expect.stringContaining('layer-section-toggle'),
+    expect.stringContaining('layer-section-activate'),
     expect.stringContaining('layer-section-eye'),
   ]);
   expect(header.querySelector('.lucide-chevron-right')).not.toBeNull();
@@ -1054,7 +1056,7 @@ test('轨道、标题和 Eye 相互独立，折叠后卡片仅保留 Header', as
   expect(dock.expansion()).toEqual(['true', 'true', 'false']);
   expect(dock.section(3).querySelector('.lucide-eye-off')).not.toBeNull();
   expect(dock.section(3).querySelector('.layer-section-actions')).toBeNull();
-  act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-rail')!.click());
+  act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-activate')!.click());
   expect(dock.paper.layers.active).toBe(third);
   expect(dock.expansion()).toEqual(['true', 'true', 'false']);
   act(() => dock.section(3).querySelector<HTMLButtonElement>('.layer-section-toggle')!.click());
@@ -1406,9 +1408,9 @@ test('复制非激活层等待完成并阻止重复与冲突操作，成功后�
   expect(otherCopy.title).toBe('复制图层');
   expect(otherCopy.querySelector('.lucide-copy')).not.toBeNull();
   expect(dock.sidebar()!.querySelectorAll('.lucide-loader-circle')).toHaveLength(1);
-  expect([...dock.sidebar()!.querySelectorAll<HTMLButtonElement>('.layer-section-actions button, .layer-section-eye, .layer-section-rail')].every((button) => button.disabled)).toBe(true);
+  expect([...dock.sidebar()!.querySelectorAll<HTMLButtonElement>('.layer-section-actions button, .layer-section-eye, .layer-section-activate')].every((button) => button.disabled)).toBe(true);
   expect(dock.sidebar()!.querySelector<HTMLButtonElement>('[aria-label="添加图层"]')!.disabled).toBe(true);
-  act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-rail')!.click());
+  act(() => dock.section(2).querySelector<HTMLButtonElement>('.layer-section-activate')!.click());
   expect(dock.paper.layers.active.id).toBe('layer-1');
   await act(async () => finish());
   expect(dock.paper.layers.active.id).toBe('layer-4');
@@ -1605,7 +1607,8 @@ test.each([320, 360].flatMap((width) => ['清空', '删除'].map((action) => ({ 
       expect(getComputedStyle(button).visibility).toBe('visible');
       expect(Number(getComputedStyle(button).opacity)).toBeGreaterThan(0);
       if (row === shaderHeader) expect(['打开图层 0 模板库', '编辑图层 0 Shader']).toContain(button.getAttribute('aria-label'));
-      else expect(button.textContent).toBe(row === header && button.classList.contains('layer-section-toggle') ? '图层 0' : '');
+      else if (button.classList.contains('layer-section-activate')) expect(button.textContent).toBe('图层 0');
+      else expect(button.textContent).toBe('');
       expect(button.title).not.toBe('');
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
       expect(hit === button || button.contains(hit)).toBe(true);
@@ -1702,6 +1705,9 @@ test('Sidebar 保留全部图层，不使用本层笔画的层没有激活入口
   expect(hidden.querySelector('.layer-section-rail-placeholder')).not.toBeNull();
   expect(hidden.dataset.active).toBe('false');
   expect(dock.section(1).querySelector('.layer-section-rail')).not.toBeNull();
+  expect(dock.section(1).querySelector('.layer-section-activate')).not.toBeNull();
+  expect(hidden.querySelector('.layer-section-activate')).toBeNull();
+  expect(hidden.querySelector('.layer-section-activate-static')).not.toBeNull();
   const cardLeft = (position: number) => dock.section(position).querySelector('.layer-section-card')!.getBoundingClientRect().left;
   expect(cardLeft(3)).toBe(cardLeft(1));
   expect(cardLeft(3)).toBe(cardLeft(2));
@@ -1717,7 +1723,7 @@ test('Shader 元数据单独变化立即更新 Sidebar 的激活入口，不切�
   const dock = createDock(createPaper(2));
   const [, second] = dock.paper.layers.items as FakeLayer[];
   dock.open();
-  const entry = () => dock.section(2).querySelector('.layer-section-rail');
+  const entry = () => dock.section(2).querySelector('.layer-section-activate');
   expect(entry()).not.toBeNull();
   act(() => second.setAcceptsStrokes(false));
   expect(entry()).toBeNull();
