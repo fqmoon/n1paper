@@ -42,14 +42,20 @@ export function installAutosavePageLifecycle(
       autosave.requestImmediateSave();
     }
   };
+  const handlePageHide = () => {
+    endActiveStroke();
+    autosave.requestImmediateSave();
+  };
 
   const unsubscribeAutosave = autosave.subscribeUnsavedChanges(syncBeforeUnload);
   const unsubscribeShaderDraft = shaderDraft?.subscribeUnsavedChanges(syncBeforeUnload);
   documentTarget.addEventListener('visibilitychange', handleVisibilityChange);
+  windowTarget.addEventListener('pagehide', handlePageHide);
   return () => {
     unsubscribeAutosave();
     unsubscribeShaderDraft?.();
     documentTarget.removeEventListener('visibilitychange', handleVisibilityChange);
+    windowTarget.removeEventListener('pagehide', handlePageHide);
     if (beforeUnloadRegistered) windowTarget.removeEventListener('beforeunload', handleBeforeUnload);
   };
 }

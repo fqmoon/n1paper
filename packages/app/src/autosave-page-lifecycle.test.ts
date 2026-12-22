@@ -91,3 +91,37 @@ test('beforeunload prevents navigation for a dirty Shader draft without autosave
   expect(scheduler.requestImmediateSave).not.toHaveBeenCalled();
   expect(event.defaultPrevented).toBe(true);
 });
+
+test('pagehide ends input and immediately requests a save without preventing navigation', () => {
+  const scheduler = new SchedulerStub();
+  const endActiveStroke = vi.fn();
+  cleanup = installAutosavePageLifecycle(scheduler, endActiveStroke);
+  const event = new Event('pagehide', { cancelable: true });
+
+  window.dispatchEvent(event);
+
+  expect(endActiveStroke).toHaveBeenCalledOnce();
+  expect(scheduler.requestImmediateSave).toHaveBeenCalledOnce();
+  expect(event.defaultPrevented).toBe(false);
+});
+
+test('pagehide does not prevent navigation when clean', () => {
+  const scheduler = new SchedulerStub();
+  cleanup = installAutosavePageLifecycle(scheduler);
+  const event = new Event('pagehide', { cancelable: true });
+
+  window.dispatchEvent(event);
+
+  expect(event.defaultPrevented).toBe(false);
+});
+
+test('cleanup removes the pagehide listener', () => {
+  const scheduler = new SchedulerStub();
+  cleanup = installAutosavePageLifecycle(scheduler);
+  cleanup();
+  cleanup = undefined;
+
+  window.dispatchEvent(new Event('pagehide'));
+
+  expect(scheduler.requestImmediateSave).not.toHaveBeenCalled();
+});
