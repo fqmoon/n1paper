@@ -12,7 +12,8 @@ import { APP_VERSION } from '@/app-version';
 import { initLocale } from '@/i18n/i18n';
 
 import type { Release } from './changelog';
-import { CHANGELOG_URL, ReleaseNotesPanel, type ReleaseNotesPanelProps } from './release-notes-panel';
+import { changelogUrlFor } from './app-changelog';
+import { ReleaseNotesPanel, type ReleaseNotesPanelProps } from './release-notes-panel';
 import { RELEASE_NOTES_VERSION_STORAGE_KEY } from './previous-version';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -105,7 +106,7 @@ test('shows the newest release, names the previous version and offers the full h
     expect(panel.body()!.querySelectorAll('li')).toHaveLength(3);
 
     const link = dialog.querySelector<HTMLAnchorElement>('a')!;
-    expect(link.href).toBe(CHANGELOG_URL);
+    expect(link.href).toBe(changelogUrlFor('zh-CN'));
     expect(link.textContent).toBe('查看全部更新记录');
     // The words say where it goes; the mark says the press leaves the app.
     expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
@@ -269,7 +270,11 @@ test('英文界面下外壳与更新记录正文都随读者语言显示', () =>
       expect(dialog.querySelector('button[aria-label="Close Release Notes"]')).not.toBeNull();
       expect(dialog.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Release Notes content');
       expect(dialog.textContent).toContain('Previously 0.50.1');
-      expect(dialog.querySelector<HTMLAnchorElement>('a')?.textContent).toBe('See all release notes');
+      const link = dialog.querySelector<HTMLAnchorElement>('a')!;
+      expect(link.textContent).toBe('See all release notes');
+      expect(link.href).toBe(changelogUrlFor('en'));
+      expect(link.href).toContain('CHANGELOG.en.md');
+      expect(link.href).not.toContain('CHANGELOG.md');
       // The body is the English copy of the changelog, headings and items alike.
       expect(Array.from(dialog.querySelectorAll('h3')).map((heading) => heading.textContent)).toEqual(['Added', 'Fixed']);
       expect(dialog.querySelector('[role="region"]')?.textContent).toContain('Release notes are here.');

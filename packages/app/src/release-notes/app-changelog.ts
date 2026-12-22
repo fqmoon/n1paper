@@ -28,6 +28,15 @@ export function latestReleaseFor(locale: AppLocale): Release | null {
 }
 
 /**
+ * The full history, on GitHub, in the reader's language. This is a module
+ * function rather than a constant for the same reason as `latestReleaseFor`:
+ * the language is resolved after module evaluation.
+ */
+export function changelogUrlFor(locale: AppLocale): string {
+  return `https://github.com/fqmoon/n1paper/blob/master/packages/app/${locale === 'en' ? 'CHANGELOG.en.md' : 'CHANGELOG.md'}`;
+}
+
+/**
  * The requested language's copy, else English, else nothing — the same fallback
  * the language rules use, so an unreadable copy still leaves complete notes
  * rather than an empty panel.

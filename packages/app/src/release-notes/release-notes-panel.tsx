@@ -6,14 +6,12 @@ import { useEffect } from 'react';
 
 import { DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogRoot, DialogTitle, type DialogFinalFocus } from '@/components/dialog/Dialog';
 import { ExternalLinkMark } from '@/components/external-link/ExternalLinkMark';
-import { t } from '@/i18n/i18n';
+import { currentLocale, t } from '@/i18n/i18n';
 
+import { changelogUrlFor } from './app-changelog';
 import type { Release } from './changelog';
 import { markVersionSeen } from './previous-version';
 import styles from './release-notes-panel.module.css';
-
-/** The whole history, which this panel deliberately does not try to hold. */
-export const CHANGELOG_URL = 'https://github.com/fqmoon/n1paper/blob/master/packages/app/CHANGELOG.md';
 
 export interface ReleaseNotesPanelProps {
   open: boolean;
@@ -68,7 +66,7 @@ export function ReleaseNotesPanel({ finalFocus, open, release, previousVersion, 
         </DialogBody>
         <DialogFooter className={styles.footer}>
           {previousVersion !== null && <span className={styles.previous}>{t('releaseNotes.previousVersion', previousVersion)}</span>}
-          <a className={styles.link} href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+          <a className={styles.link} href={changelogUrlFor(currentLocale())} target="_blank" rel="noreferrer">
             {t('releaseNotes.allChanges')}
             <ExternalLinkMark />
           </a>
