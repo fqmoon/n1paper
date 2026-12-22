@@ -15,6 +15,14 @@ A few things that do not change between versions:
 
 Versions are listed newest first.
 
+## 0.52.1 (2026-12-22)
+
+### Improved
+- Switches and sliders in Settings: clicking the text beside them only opens or closes the help popover; it no longer toggles the switch, moves the slider, or focuses the control.
+
+### Fixed
+- Firefox on desktop and Android failed during startup before; it now opens into the editor normally.
+
 ## 0.52.0 (2026-12-14)
 
 ### Added
