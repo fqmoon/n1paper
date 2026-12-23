@@ -5,7 +5,7 @@
 
 ## 状态
 
-调研完成，未开工。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径；未开工，不含代码改动。
+阶段 0a（图标资产）已完成，阶段 0b（独立窗口安全区）已备份到分支 `backup/pwa-stage0b`、当前未落地；阶段 1–4 未开工。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
 
 ## 背景
 
@@ -21,7 +21,7 @@
 - 部署为 GitHub Pages 项目页 `https://fqmoon.github.io/n1paper/`，Vite `base` 为 `/n1paper/`。纯静态，无后端、无账号、无遥测、无第三方运行时资源（字体、wasm、文档均随构建产物发布）。
 - 用户数据在本机 IndexedDB（库名 `n1paper`，schema 版本 3），导入导出为 `.n1paper` / `.n1workspace` 文件，所以“数据离线”已经成立。
 - 真正依赖网络的是载入应用壳：HTML、JS、CSS、wasm、图标等；关掉页面再开必须联网。
-- 已有图标：`favicon.ico`（16/32）、`apple-touch-icon.png`（180×180）、`og-image.png`（1200×630）；缺 192、512 与 maskable 图标，没有 manifest、theme-color、service worker。
+- 已有图标：`favicon.ico`（16/32）、`apple-touch-icon.png`（180×180）、`og-image.png`（1200×630）；阶段 0a 已补 `icon-192.png`、`icon-512.png` 与 `maskable-512.png`。仍没有 manifest、theme-color、service worker。
 - 构建校验脚本：`packages/app/scripts/verify-dist.mjs` 与 `packages/app/scripts/verify-subpath.mjs`，检查产物引用与子路径可达性；新增 PWA 文件需纳入同类检查。
 
 ## 目标拆解
@@ -158,6 +158,7 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 - 路线选方案 C，可安装与离线壳一起落地（2026-12-23）。
 - 更新不做用户确认、不做热更新，只在下一次冷启动生效（2026-12-23）。
 - iOS 主屏与 Safari 存储隔离的迁移说明延后为可选项（2026-12-23）。
+- 图标资产（192/512/maskable 与 12% 留白）的决定见 [ADR 0027](../adr/0027-site-icons.md)（2026-12-23）。
 
 ## 验证方向
 

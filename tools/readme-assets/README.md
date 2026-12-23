@@ -77,7 +77,7 @@ node tools/readme-assets/make-site-icons.mjs          # 默认取动画第 0 帧
 node tools/readme-assets/make-site-icons.mjs --frame 42
 ```
 
-一次写三个文件，都在 `packages/app/public/`：`og-image.png`（1200×630）、`favicon.ico`（16+32）、`apple-touch-icon.png`（180×180）。**不需要 GPU，也不需要 webp 工具**：Chromium 自己解码动画 WebP，脚本把那一帧画进 canvas 再按目标尺寸截图。
+一次写七个文件，都在 `packages/app/public/`：`og-image.png`（1200×630）、`favicon.ico`（16+32，透明底）、`apple-touch-icon.png`（180×180，纸色底）、`icon-192.png`、`icon-512.png`（纸色底，manifest 用的普通图标）、`maskable-512.png`（纸色底，与普通图标同样 12% 留白，保持同一构图与观感）。**不需要 GPU，也不需要 webp 工具**：Chromium 自己解码动画 WebP，脚本把那一帧画进 canvas 再按目标尺寸截图。生成的背景与取舍见 [ADR 0027](../../docs/adr/0027-site-icons.md)。
 
 ### 为什么是静帧
 
@@ -89,7 +89,8 @@ node tools/readme-assets/make-site-icons.mjs --frame 42
 
 | 项 | 取值 |
 | --- | --- |
-| 底色 | `favicon.ico` 透明（标签栏深浅两色都得成立）；`og-image.png` 与 `apple-touch-icon.png` 铺 `#f7f8fa` 纸色——iOS 会把透明底填成黑色，抓取器也把透明当白或黑 |
+| 底色 | `favicon.ico` 透明（标签栏深浅两色都得成立）；其余 PNG 都铺 `#f7f8fa` 纸色——iOS 会把透明底填成黑色，抓取器也把透明当白或黑，maskable 还会被系统裁形，更不能透明 |
+| maskable 留白 | 与普通图标同为 12%：已实测墨迹最远点为半边的 43.4%，略超 40% 安全圆，常规圆形/圆角遮罩不会裁切，只有更激进的非圆遮罩可能削到笔尖；为了主屏上的观感接受这点风险 |
 | 帧 | 第 0 帧（彩虹从左上进入）。换时间点用 `--frame` |
 | 16px | 糊。这是几何决定的：原图笔画在 16px 里只有 1–1.5px 宽，换矢量也一样 |
 | `og:image` 的 URL | 写死在 `packages/app/index.html` 里，是绝对地址；站点换域名时要一起改 |

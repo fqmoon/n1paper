@@ -8,6 +8,13 @@
 //                                           on transparency
 //   packages/app/public/apple-touch-icon.png 180x180, on paper (iOS fills
 //                                           transparency with black)
+//   packages/app/public/icon-192.png       192x192, on paper
+//   packages/app/public/icon-512.png       512x512, on paper
+//   packages/app/public/maskable-512.png   512x512, on paper, same 12% margin as
+//                                           the plain icons (the ink reaches 43%
+//                                           of the half side; common circle and
+//                                           rounded masks keep it, aggressive ones
+//                                           may clip a stroke tip)
 //
 //   node tools/readme-assets/make-site-icons.mjs [--frame 0]
 //
@@ -145,6 +152,24 @@ await writeFile(path.join(publicDir, 'favicon.ico'), packIco([
 const touch = await renderInk(page, { width: 180, height: 180, fit: 180, inset: 0.12 });
 await writeFile(path.join(publicDir, 'apple-touch-icon.png'), touch);
 
+// The app icons: the same paper-backed square as the touch icon, at the sizes
+// the manifest asks for.
+for (const size of [192, 512]) {
+    const icon = await renderInk(page, { width: size, height: size, fit: size, inset: 0.12 });
+    await writeFile(path.join(publicDir, `icon-${size}.png`), icon);
+}
+
+// The maskable icon: the system clips this one to its own shape. It keeps the
+// same 12% margin as the plain icons so the mark has the same presence on a
+// home screen; the measured ink reaches 43.4% of the side's half, a little past
+// the 40% guaranteed safe circle, so only aggressive non-circular masks can
+// clip a stroke tip.
+const maskable = await renderInk(page, { width: 512, height: 512, fit: 512, inset: 0.12 });
+await writeFile(path.join(publicDir, 'maskable-512.png'), maskable);
+
 await browser.close();
 
-console.log(`frame ${frameIndex}: og-image.png 1200x630, favicon.ico 16+32, apple-touch-icon.png 180x180`);
+console.log(
+    `frame ${frameIndex}: og-image.png 1200x630, favicon.ico 16+32, ` +
+        'apple-touch-icon.png 180x180, icon-192.png, icon-512.png, maskable-512.png',
+);
