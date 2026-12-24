@@ -7,6 +7,7 @@ import { Children, useEffect, useState } from 'react';
 
 import styles from './DropdownMenu.module.css';
 import { useOverlayStackLayer } from '@/components/overlay/OverlayStack';
+import { mergeCollisionPadding, useSafeAreaCollisionPadding } from '@/components/overlay/safe-area-collision';
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -16,7 +17,7 @@ function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
-type DropdownMenuContentProps = MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>;
+type DropdownMenuContentProps = MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>;
 
 function DropdownMenuContent(props: DropdownMenuContentProps) {
   return (
@@ -31,10 +32,12 @@ function DropdownMenuPositionedContent({
   alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
+  collisionPadding,
   className,
   ...props
 }: DropdownMenuContentProps) {
   const layer = useOverlayStackLayer(true);
+  const safeAreaPadding = useSafeAreaCollisionPadding();
   return (
     <MenuPrimitive.Positioner
       className={styles.positioner}
@@ -43,6 +46,7 @@ function DropdownMenuPositionedContent({
       alignOffset={alignOffset}
       side={side}
       sideOffset={sideOffset}
+      collisionPadding={mergeCollisionPadding(collisionPadding, safeAreaPadding)}
     >
       <MenuPrimitive.Popup data-slot="dropdown-menu-content" className={clsx(styles.popup, className)} {...props} />
     </MenuPrimitive.Positioner>

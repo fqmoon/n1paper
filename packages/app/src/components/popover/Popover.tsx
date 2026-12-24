@@ -8,6 +8,7 @@ import type { ComponentProps, ReactNode } from 'react';
 
 import { Button } from '../button/Button';
 import { useOverlayStackLayer } from '../overlay/OverlayStack';
+import { mergeCollisionPadding, useSafeAreaCollisionPadding } from '../overlay/safe-area-collision';
 import styles from './Popover.module.css';
 
 /**
@@ -92,6 +93,7 @@ function PopoverContent({
   className,
   ...props
 }: PopoverContentProps) {
+  const safeAreaPadding = useSafeAreaCollisionPadding();
   return (
     <PopoverPrimitive.Portal container={container} className={portalClassName}>
       <PopoverPositioner
@@ -102,7 +104,7 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={mergeCollisionPadding(collisionPadding, safeAreaPadding)}
         collisionBoundary={collisionBoundary}
         collisionAvoidance={collisionAvoidance}
         sticky={sticky}

@@ -19,15 +19,15 @@
   --inline-padding: 16px;
   --context-width: 64px;
   position: absolute;
-  bottom: 24px;
-  left: 50%;
+  bottom: calc(24px + var(--safe-area-bottom));
+  left: calc(50% + (var(--canvas-safe-left, var(--safe-area-left)) - var(--canvas-safe-right, var(--safe-area-right))) / 2);
   z-index: 100;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--toolbar-gap);
   width: max-content;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 32px - var(--canvas-safe-left, var(--safe-area-left)) - var(--canvas-safe-right, var(--safe-area-right)));
   height: 52px;
   box-sizing: border-box;
   padding: 0 var(--inline-padding);
@@ -117,11 +117,11 @@
   align-items: center;
   gap: 6px;
   width: max-content;
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 164px);
+  max-width: calc(100% - 32px - var(--safe-area-left) - var(--safe-area-right));
+  max-height: calc(100% - 164px - var(--safe-area-top) - var(--safe-area-bottom));
   min-height: 0;
   box-sizing: border-box;
-  padding: var(--layer-rail-padding-block) var(--layer-rail-padding-inline);
+  padding: var(--layer-rail-padding-block) calc(var(--layer-rail-padding-inline) + var(--safe-area-right)) var(--layer-rail-padding-block) var(--layer-rail-padding-inline);
   border: var(--layer-rail-border) solid var(--surface-border);
   /* Floating panel pinned to the right Canvas edge: the edge-facing corners stay square. */
   border-radius: var(--radius-panel) 0 0 var(--radius-panel);

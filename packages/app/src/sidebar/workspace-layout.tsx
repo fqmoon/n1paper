@@ -39,7 +39,12 @@ export function WorkspaceLayout({ root, children, storage = localStorage(), init
     // probes never participate in grid sizing and cannot feed back into width.
     const probes = (['paper', 'layer', 'canvas'] as const).map((id) => {
       const probe = document.createElement('div');
-      probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;height:0;width:var(--${id === 'paper' ? 'sidebar-width' : id === 'layer' ? 'layer-sidebar-width' : 'canvas-min-width'});${id === 'canvas' ? '' : 'border-left:1px solid transparent;'}`;
+      const width = id === 'paper'
+        ? 'calc(var(--sidebar-width) + var(--safe-area-left, 0px))'
+        : id === 'layer'
+          ? 'calc(var(--layer-sidebar-width) + var(--safe-area-right, 0px))'
+          : 'var(--canvas-min-width)';
+      probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;height:0;width:${width};${id === 'canvas' ? '' : 'border-left:1px solid transparent;'}`;
       root.append(probe);
       return probe;
     });

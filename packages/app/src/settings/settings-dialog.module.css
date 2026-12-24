@@ -13,7 +13,7 @@
      showing, the same basis the App shell uses (100dvh). Static vh is the
      larger viewport, so the panel would be taller than what the user can see
      and both ends would sit behind the browser toolbars. */
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem - var(--safe-area-top) - var(--safe-area-bottom));
   flex-direction: column;
   overflow: hidden;
 }

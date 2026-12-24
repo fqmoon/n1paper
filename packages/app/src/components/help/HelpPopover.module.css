@@ -20,6 +20,6 @@
 
 /* Fixed help width; long unbroken words wrap instead of widening the popup. */
 .popup {
-  width: min(17rem, calc(100vw - 2rem));
+  width: min(17rem, calc(100vw - 2rem - var(--safe-area-left) - var(--safe-area-right)));
   overflow-wrap: anywhere;
 }

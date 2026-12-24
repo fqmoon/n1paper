@@ -42,10 +42,16 @@
 
 .centered {
   position: fixed;
-  top: 50%;
-  left: 50%;
+  top: calc(50% + (var(--safe-area-top) - var(--safe-area-bottom)) / 2);
+  left: calc(50% + (var(--safe-area-left) - var(--safe-area-right)) / 2);
   transform: translate(-50%, -50%);
   transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
+}
+
+/* Every centered dialog stays inside the safe viewport horizontally, even when
+   its own width ignores the insets. */
+.centered.centered {
+  max-width: calc(100vw - 2rem - var(--safe-area-left) - var(--safe-area-right));
 }
 
 .centered[data-starting-style],

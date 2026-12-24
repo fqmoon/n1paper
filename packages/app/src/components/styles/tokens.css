@@ -37,6 +37,10 @@
   --shadow-popover: 0 12px 32px rgb(24 31 45 / 16%);
   --shadow-dialog: 0 24px 80px rgb(0 0 0 / 22%);
   --overlay-backdrop: rgb(0 0 0 / 24%);
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
   --warning-bg: rgb(255 241 207 / 96%);
   --warning-fg: #704400;
   --warning-border: rgb(180 112 0 / 42%);

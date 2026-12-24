@@ -8,8 +8,8 @@
 
 .popup {
   display: flex;
-  width: min(calc(100vw - 2rem), 28rem);
-  max-height: min(85dvh, 36rem);
+  width: min(calc(100vw - 2rem - var(--safe-area-left) - var(--safe-area-right)), 28rem);
+  max-height: min(calc(85dvh - var(--safe-area-top) - var(--safe-area-bottom)), 36rem);
   flex-direction: column;
   overflow: hidden;
 }

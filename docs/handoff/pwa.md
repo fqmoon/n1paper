@@ -5,14 +5,14 @@
 
 ## 状态
 
-阶段 0a（图标资产）已完成，阶段 0b（独立窗口安全区）已备份到分支 `backup/pwa-stage0b`、当前未落地；阶段 1–4 未开工。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
+阶段 0a（图标资产）与 0b（独立窗口安全区）已完成；阶段 1–4 未开工。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
 
 ## 背景
 
 仓库中此前只在两处提及 PWA：
 
 - `WHY.md` 中英文版的“后面再说”路线图各有 `PWA` 一项。
-- `docs/hardening/app-ui-foundation-maintenance.md` 的“浮层高度上限与安全区尚未统一”一节写明：`viewport-fit=cover` 与 `env(safe-area-inset-*)` 等 PWA 落地时一并补，不要只给某一个弹窗加。
+- `docs/hardening/app-ui-foundation-maintenance.md` 的“浮层高度上限与焦点环尚未统一”一节写明：`viewport-fit=cover` 与 `env(safe-area-inset-*)` 等 PWA 落地时一并补，不要只给某一个弹窗加。
 
 除此之外没有相关 ADR、设计文档或代码。全仓（除 `node_modules`）没有 manifest、service worker、可安装性相关内容。
 
@@ -43,7 +43,7 @@
 - **iOS 差异**：
   - 主屏安装的 Web 应用与 Safari 标签页在 iOS 上存储相互隔离，首次安装看到空工作区，需要导出/导入迁移；对应的用户说明延后为可选的 5a。
   - 独立模式没有浏览器刷新/返回按钮，且现有 `docs/hardening/app-ios-unload-unsaved-loss.md` 记录的“立刻刷新/关标签丢最后一笔”仍存在。
-  - 当前 `index.html` viewport 未带 `viewport-fit=cover`，没有 `env(safe-area-inset-*)` 处理；独立全屏模式需一并补。
+  - 阶段 0b 已补 `viewport-fit=cover` 与安全区处理，独立全屏模式按 [ADR 0028](../adr/0028-safe-area-insets.md) 执行。
 - **WebGPU 不受影响**：安装形态不改变渲染引擎与 WebGPU 可用性，不解决也不恶化浏览器/设备兼容。
 - **无后端**：推送通知、后台同步、账号同步都无落点；PWA 只做安装与离线壳。
 - **测试环境**：service worker 必须在开发与浏览器测试中关闭，避免干扰现有 Vitest browser 测试与 HMR。

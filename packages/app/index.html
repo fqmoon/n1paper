@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>-1paper</title>
 
     <!-- The canvas is empty to a crawler: these tags are the whole preview. -->
@@ -44,7 +44,7 @@
         justify-content: center;
         gap: 16px;
         box-sizing: border-box;
-        padding: 24px;
+        padding: calc(24px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
         background: #f7f8fa;
         color: #222833;
         font-family: Arial, sans-serif;
@@ -111,8 +111,8 @@
          selectable here: in the App the same line is decoration. */
       .boot-version {
         position: absolute;
-        right: 16px;
-        bottom: 12px;
+        right: calc(16px + env(safe-area-inset-right, 0px));
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
         color: rgb(64 73 88 / 78%);
         font-size: 12px;
         line-height: 1;

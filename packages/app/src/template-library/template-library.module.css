@@ -9,10 +9,10 @@
      showing, the same basis the App shell uses (100dvh). Static vh would size
      this shell by the larger viewport and let the bottom edge slip behind a
      bottom toolbar. */
-  inset: 8dvh auto auto 50%;
+  inset: calc(8dvh + var(--safe-area-top)) auto auto calc(50% + (var(--safe-area-left) - var(--safe-area-right)) / 2);
   display: flex;
-  width: min(calc(100vw - 2rem), 48rem);
-  max-height: 84dvh;
+  width: min(calc(100vw - 2rem - var(--safe-area-left) - var(--safe-area-right)), 48rem);
+  max-height: calc(84dvh - var(--safe-area-top) - var(--safe-area-bottom));
   flex-direction: column;
   overflow: hidden;
   transform: translateX(-50%);

@@ -676,8 +676,8 @@ test('sizes the library shell by the visible viewport so a bottom browser toolba
   // declaration itself is the guard: static vh sized the shell by the larger
   // viewport, which let the shell's bottom edge fall behind a bottom toolbar.
   const shell = /\.libraryModal\s*\{([^}]*)\}/.exec(libraryCssSource)?.[1] ?? '';
-  expect(shell).toContain('inset: 8dvh auto auto 50%');
-  expect(shell).toContain('max-height: 84dvh');
+  expect(shell).toContain('inset: calc(8dvh + var(--safe-area-top)) auto auto calc(50% + (var(--safe-area-left) - var(--safe-area-right)) / 2)');
+  expect(shell).toContain('max-height: calc(84dvh - var(--safe-area-top) - var(--safe-area-bottom))');
   expect(shell).not.toMatch(/\d+vh/);
 });
 

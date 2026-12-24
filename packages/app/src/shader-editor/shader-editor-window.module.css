@@ -10,7 +10,7 @@
   position: fixed;
   /* Same visible-viewport basis as the App shell (100dvh): static vh follows the
      larger viewport and drops the footer behind a mobile browser toolbar. */
-  inset: 5dvh 4vw;
+  inset: calc(5dvh + var(--safe-area-top)) calc(4vw + var(--safe-area-right)) calc(5dvh + var(--safe-area-bottom)) calc(4vw + var(--safe-area-left));
   display: flex;
   flex-direction: column;
   border: 0 solid transparent;
@@ -86,5 +86,15 @@
   /* The control stays on the title row at every width: the header spacer keeps
      the same width, so the narrow row only needs a width that still leaves the
      title and the close button their space, including the longer Chinese name. */
-  .modal { inset: 0; border-radius: 0; --view-controls-width: min(18rem, calc(100vw - 13rem)); }
+  .modal { inset: 0; border-radius: 0; --view-controls-width: min(18rem, calc(100vw - 13rem - var(--safe-area-left) - var(--safe-area-right))); }
+  /* Full-screen editor: the surface still reaches the physical edges; only the
+     header, body, footer and view controls keep clear of the safe area. */
+  .editorSurface {
+    box-sizing: border-box;
+    padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
+  }
+  .viewControls {
+    top: calc(0.4rem + 1px + var(--safe-area-top));
+    right: calc(0.9rem + 1px + 2rem + 0.5rem + var(--safe-area-right));
+  }
 }

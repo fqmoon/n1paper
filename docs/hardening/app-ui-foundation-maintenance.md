@@ -21,11 +21,10 @@
 
 后续可通过明确的优先级或外观接口表达覆盖关系，保持 Editor 的半透明表面及透明 backdrop，不因统一壳体改变其观察画布和关闭拦截语义。
 
-## 浮层高度上限与安全区尚未统一
+## 浮层高度上限与焦点环尚未统一
 
 - 公共 [AlertDialog](../../packages/app/src/components/dialog/AlertDialog.module.css)没有高度上限。确认类文案目前都很短，触发不到；一旦出现长文案，极矮视口下会重演设置弹窗那次上下被截断。需要时把 `dvh` 上限加在确认弹窗自己的壳体上，并把关闭入口固定。
 - [版本说明面板](../../packages/app/src/release-notes/release-notes-panel.module.css)的正文焦点环用 `outline-offset: 2px`，而它的弹窗同样 `overflow: hidden`，环会被裁掉。设置弹窗用的是向内 2px，可作参照。
-- [index.html](../../packages/app/index.html) 的 viewport 仍未带 `viewport-fit=cover`，因此整套浮层不吃 `env(safe-area-inset-*)`。等 PWA 落地时与上面两处一并补安全区内边距，不要只给某一个弹窗加。
 
 ## 隐藏态占位有两套实现
 
