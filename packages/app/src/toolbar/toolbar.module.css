@@ -19,7 +19,10 @@
   --inline-padding: 16px;
   --context-width: 64px;
   position: absolute;
-  bottom: calc(24px + var(--safe-area-bottom));
+  /* Keep the 24px floating margin on zero-inset screens; a bottom safe area
+     already reserves space for the home indicator, so use the larger value
+     instead of stacking both. */
+  bottom: max(24px, var(--safe-area-bottom));
   left: calc(50% + (var(--canvas-safe-left, var(--safe-area-left)) - var(--canvas-safe-right, var(--safe-area-right))) / 2);
   z-index: 100;
   display: flex;

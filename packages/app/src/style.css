@@ -490,6 +490,8 @@ button,
 .app-version {
   position: fixed;
   right: calc(16px + var(--safe-area-right));
+  /* Keep the 12px margin inside the bottom safe area; this matches the
+     static boot overlay's version marker. */
   bottom: calc(12px + var(--safe-area-bottom));
   z-index: 100;
   color: var(--text-secondary);

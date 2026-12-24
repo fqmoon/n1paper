@@ -140,7 +140,7 @@ test('edge-attached chrome stretches to physical edges while its content avoids 
     expect(topbar.top).toBeCloseTo(SAFE.top + 16, 0);
 
     const toolbarRect = document.querySelector<HTMLElement>('[data-testid="toolbar"]')!.getBoundingClientRect();
-    expect(toolbarRect.bottom).toBeCloseTo(700 - SAFE.bottom - 24, 0);
+    expect(toolbarRect.bottom).toBeCloseTo(700 - Math.max(24, SAFE.bottom), 0);
     expect(toolbarRect.left + toolbarRect.width / 2).toBeCloseTo((SAFE.left + (900 - SAFE.right)) / 2, 0);
     expect(toolbarRect.left).toBeGreaterThanOrEqual(SAFE.left);
     expect(toolbarRect.right).toBeLessThanOrEqual(900 - SAFE.right);
@@ -148,6 +148,7 @@ test('edge-attached chrome stretches to physical edges while its content avoids 
     const versionRect = document.querySelector<HTMLElement>('[data-testid="version"]')!.getBoundingClientRect();
     expect(versionRect.right).toBeCloseTo(900 - SAFE.right - 16, 0);
     expect(versionRect.bottom).toBeCloseTo(700 - SAFE.bottom - 12, 0);
+    expect(versionRect.bottom).toBeLessThanOrEqual(700 - SAFE.bottom + 0.5);
 
     const layerSidebarRect = document.querySelector<HTMLElement>('[data-testid="layer-sidebar"]')!.getBoundingClientRect();
     expect(layerSidebarRect.right).toBeCloseTo(900, 0);
@@ -390,6 +391,35 @@ test('full-screen feedback surfaces cover the viewport while their content stays
   }
 });
 
+test('landscape safe-area insets do not stack the toolbar margin or leave a bottom band', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(900, 700);
+  installSafeInsets({ top: 0, right: 59, bottom: 21, left: 59 });
+  try {
+    mount(() => <div className="app-shell" style={{ position: 'relative', width: '100vw', height: '100vh' }}>
+      <main className="main" style={{ position: 'relative', width: '100%', height: '100%' }}>
+        <div className="canvas-area" style={{ position: 'relative', width: '100%', height: '100%' }}>
+          <div className={toolbarStyles.toolbar} data-testid="toolbar">x</div>
+          <div className="app-version" data-testid="version">-1paper</div>
+        </div>
+      </main>
+    </div>);
+
+    const toolbar = document.querySelector<HTMLElement>('[data-testid="toolbar"]')!.getBoundingClientRect();
+    expect(toolbar.bottom).toBeCloseTo(700 - 24, 0);
+    const version = document.querySelector<HTMLElement>('[data-testid="version"]')!.getBoundingClientRect();
+    expect(version.bottom).toBeCloseTo(700 - 21 - 12, 0);
+    expect(version.bottom).toBeLessThanOrEqual(700 - 21 + 0.5);
+  } finally {
+    act(() => root?.unmount());
+    root = undefined;
+    host?.remove();
+    host = undefined;
+    restoreSafeInsets();
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
 test('zero safe-area insets keep the original desktop geometry', async () => {
   const originalViewport = { width: window.innerWidth, height: window.innerHeight };
   await page.viewport(900, 700);
@@ -581,7 +611,7 @@ test('docked sidebars reserve the surface width including safe insets and canvas
 
     const toolbar = document.querySelector<HTMLElement>('[data-testid="toolbar"]')!.getBoundingClientRect();
     expect(toolbar.left + toolbar.width / 2).toBeCloseTo(main.left + main.width / 2, 0);
-    expect(toolbar.bottom).toBeCloseTo(700 - SAFE.bottom - 24, 0);
+    expect(toolbar.bottom).toBeCloseTo(700 - Math.max(24, SAFE.bottom), 0);
     expect(toolbar.width).toBeLessThanOrEqual(main.width - 32 + 0.5);
 
     const region = document.querySelector<HTMLElement>('.canvas-area > .ui-notice-region')!.getBoundingClientRect();

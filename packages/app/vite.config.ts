@@ -5,9 +5,11 @@ import { execFileSync } from 'node:child_process';
 
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 
 import { readAppVersion, readSdkVersion, stampBootVersions } from './scripts/app-version.mjs';
 
+const BASE = '/n1paper/';
 const LOGO_GENERATOR = new URL('./scripts/generate-logo-strokes.mjs', import.meta.url);
 const LOGO_SOURCE = new URL('../../docs/logo/logo.svg', import.meta.url);
 
@@ -70,12 +72,32 @@ export default defineConfig(async () => {
   // The published site is a GitHub Pages project page, so every asset URL needs the
   // repository prefix. Dev uses the same base: the app then takes the same path
   // locally as it will in production, and a missing prefix shows up here first.
-  base: '/n1paper/',
+  base: BASE,
   define: {
     __N1PAPER_APP_VERSION__: JSON.stringify(versions.appVersion),
     __N1PAPER_SDK_VERSION__: JSON.stringify(versions.sdkVersion),
   },
-  plugins: [react(), logoStrokesWatch(), stampBootVersion(versions), {
+  plugins: [react(), logoStrokesWatch(), stampBootVersion(versions), VitePWA({
+    // Stage 1a generates the install metadata only. Workbox's service worker is
+    // not registered until stage 1b, so skip the registration script for now.
+    injectRegister: false,
+    manifest: {
+      name: '-1paper',
+      short_name: '-1paper',
+      description: 'A handwriting notebook where every layer is an editable WGSL shader. Runs in the browser on WebGPU.',
+      lang: 'en',
+      start_url: BASE,
+      scope: BASE,
+      display: 'standalone',
+      theme_color: '#f7f8fa',
+      background_color: '#f7f8fa',
+      icons: [
+        { src: `${BASE}icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: `${BASE}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: `${BASE}maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+  }), {
     name: 'markdown-charset',
     configureServer: configureMarkdownCharset,
     configurePreviewServer: configureMarkdownCharset,

@@ -5,7 +5,7 @@
 
 ## 状态
 
-阶段 0a（图标资产）与 0b（独立窗口安全区）已完成；阶段 1–4 未开工。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
+阶段 0a（图标资产）、0b（独立窗口安全区）与 1a（manifest 与安装元数据）已完成；1b–4 未开工。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
 
 ## 背景
 
@@ -21,7 +21,7 @@
 - 部署为 GitHub Pages 项目页 `https://fqmoon.github.io/n1paper/`，Vite `base` 为 `/n1paper/`。纯静态，无后端、无账号、无遥测、无第三方运行时资源（字体、wasm、文档均随构建产物发布）。
 - 用户数据在本机 IndexedDB（库名 `n1paper`，schema 版本 3），导入导出为 `.n1paper` / `.n1workspace` 文件，所以“数据离线”已经成立。
 - 真正依赖网络的是载入应用壳：HTML、JS、CSS、wasm、图标等；关掉页面再开必须联网。
-- 已有图标：`favicon.ico`（16/32）、`apple-touch-icon.png`（180×180）、`og-image.png`（1200×630）；阶段 0a 已补 `icon-192.png`、`icon-512.png` 与 `maskable-512.png`。仍没有 manifest、theme-color、service worker。
+- 已有图标：`favicon.ico`（16/32）、`apple-touch-icon.png`（180×180）、`og-image.png`（1200×630）；阶段 0a 已补 `icon-192.png`、`icon-512.png` 与 `maskable-512.png`。阶段 1a 已生成 `manifest.webmanifest`（`name`/`short_name` `-1paper`、`/n1paper/` 前缀、standalone、主题/背景 `#f7f8fa`、三张图标）并在 `index.html` 写入 `theme-color`；仍没有注册 service worker（构建会产出未注册的中间态 SW 工件）。
 - 构建校验脚本：`packages/app/scripts/verify-dist.mjs` 与 `packages/app/scripts/verify-subpath.mjs`，检查产物引用与子路径可达性；新增 PWA 文件需纳入同类检查。
 
 ## 目标拆解
@@ -124,7 +124,7 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 
 ### 阶段 1：可安装 + 离线冷启动（完成态：应用装得上，断网后关闭再打开仍能进入并绘制）
 
-- **1a manifest 与安装元数据**：生成 manifest，包含名称、`start_url`/`scope` 带 `/n1paper/`、standalone、主题色、图标引用等。验收：构建产物中存在合法 manifest，字段和图标路径全部指向 `/n1paper/`；此时不要求安装入口已可用。
+- **1a manifest 与安装元数据（已完成）**：生成 manifest，包含名称、`start_url`/`scope` 带 `/n1paper/`、standalone、主题色、图标引用等。验收：构建产物中存在合法 manifest，字段和图标路径全部指向 `/n1paper/`；此时不要求安装入口已可用。
 - **1b 离线壳**：生成并注册 service worker，预缓存全部产物（JS、CSS、wasm、字体、Shader 文档），导航回退到 `index.html`。验收：满足 Chromium 安装条件，联网加载一次后断网、关闭页面再打开仍能进入并绘制，wasm 不卡在启动阶段；原有启动失败兜底仍保留。
 - **1c 开发与测试隔离**：开发、HMR 和 Vitest browser 环境不注册 service worker。验收：开发热更新正常，现有浏览器测试不受干扰。
 
@@ -159,6 +159,8 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 - 更新不做用户确认、不做热更新，只在下一次冷启动生效（2026-12-23）。
 - iOS 主屏与 Safari 存储隔离的迁移说明延后为可选项（2026-12-23）。
 - 图标资产（192/512/maskable 与 12% 留白）的决定见 [ADR 0027](../adr/0027-site-icons.md)（2026-12-23）。
+- 阶段 1a 采用插件默认的 `manifest.webmanifest`；GitHub Pages 对 `.webmanifest` 返回 `application/manifest+json`（2026-12-24 实测）。iOS 安装元数据保持 `theme-color` 默认状态栏，不写 `apple-mobile-web-app-status-bar-style`；iOS 27.3.1 实测 `black-translucent` 会由系统绘制半透明模糊状态栏、底部出现额外空带，且顶部 HUD 等 shader 内容会被状态栏模糊遮挡，未采用（2026-12-24）。
+- 开发出口 `paper.fqmoon.cc` 的 Cloudflare Access 门禁会拦截 iOS 添加到主屏幕时的无 cookie 图标请求，主屏图标回退为标题首字母；这是 dev 预览环境限制，生产 GitHub Pages 公开访问正常，不为它修改 Access 或图标文件（2026-12-24）。
 
 ## 验证方向
 

@@ -30,6 +30,7 @@ const MIME = new Map([
     ['.svg', 'image/svg+xml'],
     ['.png', 'image/png'],
     ['.json', 'application/json'],
+    ['.webmanifest', 'application/manifest+json'],
 ]);
 
 /** Fails the run with one line, instead of an assertion stack nobody reads. */
@@ -85,6 +86,11 @@ async function main() {
         if (!url.startsWith(base)) fail(`${url} escapes the base ${base}`);
     }
 
+    const manifestTag = /<link\b[^>]*\brel=["']manifest["'][^>]*>/.exec(index)?.[0];
+    const manifestUrl = manifestTag ? /\bhref=["']([^"']+)["']/.exec(manifestTag)?.[1] : undefined;
+    if (!manifestUrl) fail('index.html references no Web App Manifest');
+    if (!manifestUrl.startsWith(base)) fail(`manifest link ${manifestUrl} escapes the base ${base}`);
+
     const files = await readdir(DIST, { recursive: true });
     const wasmFiles = files.filter((file) => file.endsWith('.wasm'));
     if (wasmFiles.length !== 1) fail(`expected one .wasm in dist, found ${wasmFiles.length}`);
@@ -95,6 +101,7 @@ async function main() {
     const checks = [
         ...urls.map((url) => ({ url, type: null })),
         { url: wasmUrl, type: 'application/wasm' },
+        { url: manifestUrl, type: 'application/manifest+json' },
     ];
 
     try {
