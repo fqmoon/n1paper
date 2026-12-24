@@ -78,9 +78,14 @@ export default defineConfig(async () => {
     __N1PAPER_SDK_VERSION__: JSON.stringify(versions.sdkVersion),
   },
   plugins: [react(), logoStrokesWatch(), stampBootVersion(versions), VitePWA({
-    // Stage 1a generates the install metadata only. Workbox's service worker is
-    // not registered until stage 1b, so skip the registration script for now.
+    // The App registers the generated worker itself, production builds only: the
+    // plugin's injected script would also run in dev and browser tests.
     injectRegister: false,
+    // A new version waits until every old page is gone and the App is opened
+    // again; it never takes over a running page or reloads it.
+    registerType: 'prompt',
+    // No service worker in dev, HMR or the Vitest browser session.
+    devOptions: { enabled: false },
     manifest: {
       name: '-1paper',
       short_name: '-1paper',
@@ -96,6 +101,16 @@ export default defineConfig(async () => {
         { src: `${BASE}icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: `${BASE}maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
+    },
+    workbox: {
+      // Everything the App shell needs offline, not only the JS and CSS: the
+      // runtime wasm, the fonts and the Shader API Markdown are fetch-time
+      // assets whose absence would only show up as a stuck start.
+      globPatterns: ['**/*.{html,js,css,wasm,md,woff2,woff,ttf,png,ico,svg}'],
+      navigateFallback: 'index.html',
+      cleanupOutdatedCaches: true,
+      skipWaiting: false,
+      clientsClaim: false,
     },
   }), {
     name: 'markdown-charset',

@@ -8,6 +8,7 @@ import { AppErrorBoundary, describeBootError } from './app-error-boundary';
 import { showBootError } from './boot';
 import { installAppDiagnostics } from './diagnostics/app-diagnostics';
 import { initLocale } from './i18n/i18n';
+import { registerServiceWorker } from './service-worker';
 import './style.css';
 
 // The interface language is resolved once, before anything renders: whatever
@@ -31,3 +32,7 @@ try {
 } catch (error) {
   showBootError(describeBootError(error));
 }
+
+// Production only, and deliberately off the render path: offline startup is an
+// enhancement, never a precondition for the interface to appear.
+registerServiceWorker();
