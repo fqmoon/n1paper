@@ -9,6 +9,7 @@ import { showBootError } from './boot';
 import { installAppDiagnostics } from './diagnostics/app-diagnostics';
 import { initLocale } from './i18n/i18n';
 import { registerServiceWorker } from './service-worker';
+import { requestPersistentStorage } from './storage/persistent-storage';
 import './style.css';
 
 // The interface language is resolved once, before anything renders: whatever
@@ -36,3 +37,7 @@ try {
 // Production only, and deliberately off the render path: offline startup is an
 // enhancement, never a precondition for the interface to appear.
 registerServiceWorker();
+
+// Also off the render path: asking the browser to keep the local database is a
+// hint, and a refusal or an unsupported browser must not affect startup.
+void requestPersistentStorage();
