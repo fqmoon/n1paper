@@ -5,7 +5,7 @@
 
 ## 状态
 
-阶段 0a（图标资产）、0b（独立窗口安全区）与 1a（manifest 与安装元数据）已完成；1b（离线壳）与 1c（开发与测试隔离）已实现，1b 的断网绘制验收与 1c 的 HMR/现有浏览器测试回归尚未确认，2–4 未开工。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
+阶段 0a（图标资产）、0b（独立窗口安全区）、1a（manifest 与安装元数据）与 1b（离线壳）已完成；1c（开发与测试隔离）已实现，其 HMR/现有浏览器测试回归尚未确认，2–4 未开工。1b 的断网冷启动已于 2026-12-25 在真机 iOS 上验证通过，但只能用无 Cloudflare Access 的临时隧道；dev 出口 `paper.fqmoon.cc` 的 Access 会干扰离线壳（见“已确认的决定”）。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
 
 ## 背景
 
@@ -125,7 +125,7 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 ### 阶段 1：可安装 + 离线冷启动（完成态：应用装得上，断网后关闭再打开仍能进入并绘制）
 
 - **1a manifest 与安装元数据（已完成）**：生成 manifest，包含名称、`start_url`/`scope` 带 `/n1paper/`、standalone、主题色、图标引用等。验收：构建产物中存在合法 manifest，字段和图标路径全部指向 `/n1paper/`；此时不要求安装入口已可用。
-- **1b 离线壳（实现完成，断网绘制验收待补）**：生成并注册 service worker，预缓存全部产物（JS、CSS、wasm、字体、Shader 文档），导航回退到 `index.html`。验收：满足 Chromium 安装条件，联网加载一次后断网、关闭页面再打开仍能进入并绘制，wasm 不卡在启动阶段；原有启动失败兜底仍保留。本机已验证断网导航与预缓存资源命中；本机 WebGPU 不可用，离线后的实际绘制需在可用 GPU 环境确认。
+- **1b 离线壳（已完成）**：生成并注册 service worker，预缓存全部产物（JS、CSS、wasm、字体、Shader 文档），导航回退到 `index.html`。验收：满足 Chromium 安装条件，联网加载一次后断网、关闭页面再打开仍能进入并绘制，wasm 不卡在启动阶段；原有启动失败兜底仍保留。本机已验证断网导航与预缓存资源命中；本机 WebGPU 不可用，离线后的实际绘制改在真机 iOS 确认。2026-12-25 真机 iOS 经无 Access 的临时隧道验证：联网打开待预缓存完成后断网，仍可离线启动并使用；在 `paper.fqmoon.cc` 的 Access 下则装不起离线壳。
 - **1c 开发与测试隔离（实现完成，回归待补）**：开发、HMR 和 Vitest browser 环境不注册 service worker。验收：开发热更新正常，现有浏览器测试不受干扰。本机已实测开发模式无 SW 注册；HMR 与现有浏览器测试回归待跑。
 
 ### 阶段 2：冷启动更新与缓存生命周期（完成态：升级只发生在冷启动，不打断当前页面）
@@ -161,6 +161,7 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 - 图标资产（192/512/maskable 与 12% 留白）的决定见 [ADR 0027](../adr/0027-site-icons.md)（2026-12-23）。
 - 阶段 1a 采用插件默认的 `manifest.webmanifest`；GitHub Pages 对 `.webmanifest` 返回 `application/manifest+json`（2026-12-24 实测）。iOS 安装元数据保持 `theme-color` 默认状态栏，不写 `apple-mobile-web-app-status-bar-style`；iOS 27.3.1 实测 `black-translucent` 会由系统绘制半透明模糊状态栏、底部出现额外空带，且顶部 HUD 等 shader 内容会被状态栏模糊遮挡，未采用（2026-12-24）。
 - 开发出口 `paper.fqmoon.cc` 的 Cloudflare Access 门禁会拦截 iOS 添加到主屏幕时的无 cookie 图标请求，主屏图标回退为标题首字母；这是 dev 预览环境限制，生产 GitHub Pages 公开访问正常，不为它修改 Access 或图标文件（2026-12-24）。
+- dev 出口 `paper.fqmoon.cc` 的 Cloudflare Access 还会干扰离线壳：同域名下 iOS Safari 连 service worker 都装不起来，Chrome 只有同一标签内离线刷新可用、关闭标签新开失败；同一份 dist 走无 Access 的临时隧道（cloudflared quick tunnel 指向本机 8080）真机断网可用，Tunnel 本身透明。**dev 的 PWA 真机验证统一走临时隧道**，不改 `paper.fqmoon.cc` 的 Access 配置；生产 GitHub Pages 无门禁不受影响（2026-12-25）。
 - 阶段 1b 采用应用源码自行注册：插件不注入注册脚本，生产构建用 `navigator.serviceWorker` 按 `/n1paper/` 作用域注册生成的 SW，不引入 `workbox-window`；开发与浏览器测试由生产判断和关闭的开发选项隔离。除 `sw.js` 与 Workbox 运行时外的 18 个构建产物（含 wasm、字体、两篇 Shader 文档、图标；`manifest.webmanifest` 由插件自动补入）全部进入预缓存，导航回退到 `index.html`，显式关闭 `skipWaiting` 与 `clientsClaim`、开启旧缓存清理（2026-12-24）。
 - 阶段 1b 验证边界：本地静态服务下 Chromium 实测 SW 作用域为 `/n1paper/`，18 项预缓存覆盖 dist 中除 `sw.js` 与 Workbox 运行时外的全部文件（dist 共 20 个文件，无重复项）；断网后新开页面导航由 SW 返回 200，离线取 wasm、Shader 文档、字体与 JS 均 200；开发模式无 SW 注册。本机 WebGPU 启动失败详情为 `Failed to get WebGPU adapter`，断网后的实际绘制未在本机验证（2026-12-24）。
 
