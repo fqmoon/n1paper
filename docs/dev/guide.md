@@ -123,6 +123,8 @@ npm run test --workspace=n1paper      # 浏览器测试 + node 测试
 
 浏览器测试的环境有讲究：部分 WSL2 + Mesa 环境拿不到项目需要的硬件 adapter，只能取到 fallback/SwiftShader，跑完了也不代表测到了目标能力。做法是让 Vitest 留在 WSL、把浏览器放在能取到 adapter 的主机上，经 Playwright browser server 连接。完整说明与判别方式见 [`docs/dev/browser-test-environment.md`](browser-test-environment.md)。
 
+PWA 离线壳另有一组由 Node 驱动真实浏览器的自动验证（根配置的 `app-pwa` 项目）：测试自行把 App 构建到临时目录，覆盖断网冷启动（应用完成启动）、旧页面开着时新版本停在等待态、关闭旧页面后的冷启动接管与旧缓存清理。它沿用同一套浏览器入口，需要能完成 App 启动（WebGPU 可用）的浏览器（Windows Chrome 或 `N1PAPER_PW_ENDPOINT`），断言的是 service worker 与缓存行为，不校验渲染像素。
+
 CI（`.github/workflows/ci.yml`）只跑构建、typecheck、node 测试、子路径校验和 changelog 校验，不跑浏览器测试——runner 没有 GPU。
 
 站点挂在 `/n1paper/` 这个 base 下，构建产物里任何 URL 跑出 base 只会在部署后失败，所以 CI 里的 `npm run verify:subpath` 会把 `dist` 挂在 base 下逐一拉取文档引用的 URL，并校验 `.wasm` 的 MIME。新增静态资源或改引用路径时要过这一关。

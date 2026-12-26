@@ -5,7 +5,7 @@
 
 ## 状态
 
-阶段 0a（图标资产）、0b（独立窗口安全区）、1a（manifest 与安装元数据）、1b（离线壳）、1c（开发与测试隔离）、阶段 2（冷启动更新与缓存生命周期）与阶段 3（持久化存储）均已完成并通过验收，阶段 4 未开工。1b 的断网冷启动已于 2026-12-25 在真机 iOS 上验证通过，但只能用无 Cloudflare Access 的临时隧道；dev 出口 `paper.fqmoon.cc` 的 Access 会干扰离线壳（见“已确认的决定”）。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
+阶段 0a（图标资产）、0b（独立窗口安全区）、1a（manifest 与安装元数据）、1b（离线壳）、1c（开发与测试隔离）、阶段 2（冷启动更新与缓存生命周期）、阶段 3（持久化存储）与阶段 4（工程封口）均已完成并通过验收，可选阶段 5 未开工。1b 的断网冷启动已于 2026-12-25 在真机 iOS 上验证通过，但只能用无 Cloudflare Access 的临时隧道；dev 出口 `paper.fqmoon.cc` 的 Access 会干扰离线壳（见“已确认的决定”）。安全区规则见 [ADR 0028](../adr/0028-safe-area-insets.md)。路线已确认：**方案 C（vite-plugin-pwa + Workbox，generateSW 模式）**，并顺带生成 manifest。更新策略已确认：不做用户确认与热更新，新版只在下次冷启动生效（见“阶段划分”）。本文件记录已核实的现状、候选方案、阶段划分与验收口径。
 
 ## 背景
 
@@ -140,9 +140,9 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 
 ### 阶段 4：工程封口（完成态：PWA 行为由产物校验和自动测试固定下来）
 
-- **4a 产物校验**：覆盖 manifest、service worker、图标、预缓存清单和基路径。验收：故意删图标、漏预缓存文件或改错基路径时校验必然失败。
-- **4b 离线与更新自动验证**：覆盖断网冷启动、v1 → v2 冷启动升级、旧缓存清理。验收：对应测试通过，破坏其中任一行为时测试会失败。
-- **4c 回归与文档**：App/SDK typecheck、现有测试、文档与 changelog。验收：全部通过且文档反映最终行为。
+- **4a 产物校验（已完成）**：覆盖 manifest、service worker、图标、预缓存清单和基路径。验收：故意删图标、漏预缓存文件或改错基路径时校验必然失败。2026-12-27 已实现：PWA 产物校验从 `verify-dist` 拆到 `pwa-artifacts.mjs`，除既有 manifest/图标/基路径检查外，新增 `sw.js` 存在且引用 Workbox 运行时、预缓存清单恰好覆盖除 `sw.js` 与 Workbox 运行时外的全部 dist 文件、导航回退到 `index.html`、不调用 `skipWaiting`/`clientsClaim` 且清理旧缓存；应用 JS 必须引用 `sw.js`；`verify-subpath` 额外按基路径验证 `sw.js` 与 manifest 图标的可达性和类型。破坏性用例由 `app-node` 测试固定（删图标、预缓存漏文件/多文件、改错基路径、错误更新策略、缺失或多余 Workbox 运行时等 12 项通过）。2026-12-27 完整 App 构建通过该校验（预缓存 18 项）。
+- **4b 离线与更新自动验证（已完成）**：覆盖断网冷启动、v1 → v2 冷启动升级、旧缓存清理。验收：对应测试通过，破坏其中任一行为时测试会失败。2026-12-27 已实现：新增根配置 `app-pwa` 项目（`packages/app/scripts/pwa-runtime.e2e.mjs`），由 Node 驱动现有浏览器入口、自行把 App 构建到临时目录并在 `/n1paper/` 下提供静态服务；断网冷启动覆盖安装完成后离线打开、应用完成启动、全部预缓存资源可离线取到 200；更新用例覆盖旧页面打开时新版本停在 waiting、旧页面不重载且旧资源仍可取，关闭旧页面后新版本接管、旧 hashed 资源移出预缓存且旧 Workbox 代际缓存被清理。验收：2 项浏览器运行时用例通过，并已随根 `npm test` 全量跑过。
+- **4c 回归与文档（已完成）**：App/SDK typecheck、现有测试、文档与 changelog。验收：全部通过且文档反映最终行为。2026-12-27 已完成：App 版本与 changelog 更新到 0.53.0（中文与英文镜像），README、使用指南补充安装/离线与存储状态说明，开发指南补充 `app-pwa` 验证入口；SDK、App、svg-stroke typecheck 通过；App 构建及 `verify:subpath`（11 个 URL）通过；node 项目 90 项通过；Windows 浏览器链路下根 `npm test` 144 个文件、2501 项全部通过。
 
 ### 阶段 5：可选后续
 
@@ -162,6 +162,7 @@ A 是能力目标，B/C 是离线壳实现路线，不在同一维度：
 - 阶段 1a 采用插件默认的 `manifest.webmanifest`；GitHub Pages 对 `.webmanifest` 返回 `application/manifest+json`（2026-12-24 实测）。iOS 安装元数据保持 `theme-color` 默认状态栏，不写 `apple-mobile-web-app-status-bar-style`；iOS 27.3.1 实测 `black-translucent` 会由系统绘制半透明模糊状态栏、底部出现额外空带，且顶部 HUD 等 shader 内容会被状态栏模糊遮挡，未采用（2026-12-24）。
 - 开发出口 `paper.fqmoon.cc` 的 Cloudflare Access 门禁会拦截 iOS 添加到主屏幕时的无 cookie 图标请求，主屏图标回退为标题首字母；这是 dev 预览环境限制，生产 GitHub Pages 公开访问正常，不为它修改 Access 或图标文件（2026-12-24）。
 - dev 出口 `paper.fqmoon.cc` 的 Cloudflare Access 还会干扰离线壳：同域名下 iOS Safari 连 service worker 都装不起来，Chrome 只有同一标签内离线刷新可用、关闭标签新开失败；同一份 dist 走无 Access 的临时隧道（cloudflared quick tunnel 指向本机 8080）真机断网可用，Tunnel 本身透明。**dev 的 PWA 真机验证统一走临时隧道**，不改 `paper.fqmoon.cc` 的 Access 配置；生产 GitHub Pages 无门禁不受影响（2026-12-25）。
+- 阶段 4b 离线与更新运行时验证作为根配置的 `app-pwa` 项目，由 Node 驱动浏览器并自行构建临时产物，不依赖 `dist`；沿用 Windows Chrome 或 `N1PAPER_PW_ENDPOINT`，不进入 CI（2026-12-27）。
 - 阶段 1b 采用应用源码自行注册：插件不注入注册脚本，生产构建用 `navigator.serviceWorker` 按 `/n1paper/` 作用域注册生成的 SW，不引入 `workbox-window`；开发与浏览器测试由生产判断和关闭的开发选项隔离。除 `sw.js` 与 Workbox 运行时外的 18 个构建产物（含 wasm、字体、两篇 Shader 文档、图标；`manifest.webmanifest` 由插件自动补入）全部进入预缓存，导航回退到 `index.html`，显式关闭 `skipWaiting` 与 `clientsClaim`、开启旧缓存清理（2026-12-24）。
 - 阶段 1b 验证边界：本地静态服务下 Chromium 实测 SW 作用域为 `/n1paper/`，18 项预缓存覆盖 dist 中除 `sw.js` 与 Workbox 运行时外的全部文件（dist 共 20 个文件，无重复项）；断网后新开页面导航由 SW 返回 200，离线取 wasm、Shader 文档、字体与 JS 均 200；开发模式无 SW 注册。本机 WebGPU 启动失败详情为 `Failed to get WebGPU adapter`，断网后的实际绘制未在本机验证（2026-12-24）。
 

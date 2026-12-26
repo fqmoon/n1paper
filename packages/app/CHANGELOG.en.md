@@ -15,6 +15,15 @@ A few things that do not change between versions:
 
 Versions are listed newest first.
 
+## 0.53.0 (2026-12-27)
+
+### Added
+- PWA support: -1paper can be installed as an app, opening in its own window after installing it or adding it to the home screen in a supported browser; after the first online load finishes caching the offline assets, you can reopen it and keep writing while offline.
+- Standalone-window and notch support: when installed as an app the interface keeps clear of screen safe areas, so the notch, Dynamic Island and bottom gesture bar no longer cover content.
+
+### Improved
+- Persistent storage: a Storage section in Settings shows whether the browser will keep this site's data and how much space is in use; when not granted you can choose Grant to ask the browser, and the adjacent help explains common reasons a request fails.
+
 ## 0.52.2 (2026-12-22)
 
 ### Improved

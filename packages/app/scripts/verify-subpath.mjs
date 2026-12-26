@@ -96,12 +96,24 @@ async function main() {
     if (wasmFiles.length !== 1) fail(`expected one .wasm in dist, found ${wasmFiles.length}`);
     const wasmUrl = `${base}${wasmFiles[0].split(sep).join('/')}`;
 
+    const manifestPath = join(DIST, manifestUrl.slice(base.length));
+    const pwaManifest = JSON.parse(await readFile(manifestPath, 'utf8').catch(() => {
+        fail(`manifest file ${manifestUrl} is missing from dist`);
+    }));
+    const iconUrls = Array.isArray(pwaManifest?.icons) ? pwaManifest.icons.map((icon) => icon?.src) : [];
+    if (iconUrls.length === 0) fail('manifest declares no icons');
+    for (const url of iconUrls) {
+        if (typeof url !== 'string' || !url.startsWith(base)) fail(`manifest icon ${JSON.stringify(url)} escapes the base ${base}`);
+    }
+
     const { server, port } = await startServer(base);
     const origin = `http://127.0.0.1:${port}`;
     const checks = [
         ...urls.map((url) => ({ url, type: null })),
         { url: wasmUrl, type: 'application/wasm' },
         { url: manifestUrl, type: 'application/manifest+json' },
+        { url: `${base}sw.js`, type: 'text/javascript' },
+        ...iconUrls.map((url) => ({ url, type: 'image/png' })),
     ];
 
     try {

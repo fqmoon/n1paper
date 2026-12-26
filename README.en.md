@@ -31,6 +31,8 @@ In this browser's IndexedDB, isolated per address. There is no account, no serve
 
 Open the app at a different address and you get empty storage, so either export, or do not leave a paper you care about only here. The paper format is also still moving (0.x) and stays backward compatible from release onward; until then, exporting is the safe answer.
 
+You can install the site as an app (or add it to the home screen): after the first online load finishes caching the offline assets, you can reopen it offline and keep writing, and a new version takes effect on the next launch. The Storage section in Settings shows whether the browser will keep local data; when it will not, you can ask for persistence there. Some browsers keep an installed app and ordinary tabs in separate storage, so export important papers first.
+
 ## Every layer is a shader
 
 The grid paper, the rainbow pen, the leaves that fly off the tip: all three are the same mechanism, a piece of WGSL attached to a layer. Rewrite the layer and you rewrite the tool.
@@ -75,6 +77,7 @@ Know the boundary before you promise yourself a fluid simulation: a shader reads
 | **Layers** | Any number of layers · reorder, duplicate, hide, delete · one shader per layer with a parameter panel the shader declares itself · pan and zoom either linked across layers or independent |
 | **Shaders** | WGSL editor with line-numbered diagnostics · parameter panels generated from the shader's own declaration · template library with animated previews · buffers that persist across frames |
 | **Papers** | Many papers per workspace · autosave to the browser · import and export `.n1paper` and `.n1workspace` |
+| **Offline** | Installable as an app · reopens offline after the first load · updates take effect on the next launch |
 
 Seven templates ship with the app: Ink Pen (水性笔), Grid Paper (网格纸), HUD, Falling Leaves (落叶特效), Rainbow (彩虹), Ghost Pen (重影笔), Outline Pen (描边笔).
 
