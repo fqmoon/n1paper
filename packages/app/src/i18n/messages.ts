@@ -53,6 +53,7 @@ export const messages = {
   'settings.body': '设置内容',
   'settings.section.rendering': '渲染',
   'settings.section.input': '输入',
+  'settings.section.storage': '存储',
   'settings.section.diagnostics': '诊断',
 
   /**
@@ -64,6 +65,8 @@ export const messages = {
   'setting.speedSmoothing.label': '粗细平滑强度',
   'setting.positionSmoothing.label': '位置平滑强度',
   'setting.diagnosticsLog.label': '诊断日志',
+  'setting.storagePersistence.label': '持久化存储',
+  'setting.storageUsage.label': '已用空间',
 
   /** Help copy. The smoothing notes quote the default, which no language translates. */
   'setting.renderResolution.help':
@@ -89,6 +92,17 @@ export const messages = {
   'setting.renderResolution.autoCurrent': (percent: string) => `自动（当前 ${percent}%）`,
   'setting.diagnosticsLog.export': '导出',
   'setting.diagnosticsLog.exported': '诊断日志已下载',
+  /** Read only facts about browser storage: never a promise of safety. */
+  'setting.storagePersistence.granted': '已授予：浏览器不会因存储压力或长期未访问而自动清理本地数据',
+  'setting.storagePersistence.denied': '未授予：磁盘紧张或长期不访问时，浏览器可能清理本地数据',
+  'setting.storagePersistence.unsupported': '此浏览器不支持申请持久化存储',
+  'setting.storagePersistence.pending': '读取中',
+  'setting.storagePersistence.grant': '授予',
+  'setting.storagePersistence.help':
+    '先把本站安装成应用（添加到主屏幕或安装到桌面），再点“授予”，更可能成功。浏览器通常只在本站作为应用安装后才会授予持久化存储：普通标签页里多半会拒绝，Firefox 则会弹窗询问。',
+  'setting.storagePersistence.grantedFeedback': '已授予持久化存储',
+  'setting.storagePersistence.deniedFeedback': '未授予，浏览器没有同意这次申请',
+  'setting.storageUsage.unavailable': '不可用',
 
   /**
    * The Layer sidebar. A Layer names itself by its number and its state, never by

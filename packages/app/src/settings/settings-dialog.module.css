@@ -48,3 +48,8 @@
 .toggleLabel { display: flex; align-items: center; gap: 0.35rem; }
 /* Matches the label typography of the public Slider rows in the same section. */
 .label { color: var(--text-secondary); font-size: 0.8rem; }
+
+/* Read-only readouts (storage state) stack label over value so long sentences
+   wrap inside the 360px dialog instead of squeezing the label. */
+.readoutRow { display: grid; gap: 0.2rem; }
+.value { color: var(--text-primary); font-size: 0.85rem; }

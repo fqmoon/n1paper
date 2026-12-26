@@ -113,6 +113,7 @@
 }
 
 .ui-status--error { border-color: var(--danger-border); color: var(--danger-fg); }
+.ui-status--warning { border-color: var(--warning-border); color: var(--warning-fg); }
 .ui-status--success { border-color: var(--success-border); color: var(--success-fg); }
 
 .ui-blocking-feedback {

@@ -43,6 +43,7 @@ export const english: Messages = {
   'settings.body': 'Settings content',
   'settings.section.rendering': 'Rendering',
   'settings.section.input': 'Input',
+  'settings.section.storage': 'Storage',
   'settings.section.diagnostics': 'Diagnostics',
 
   'setting.renderResolution.label': 'Render Resolution',
@@ -50,6 +51,8 @@ export const english: Messages = {
   'setting.speedSmoothing.label': 'Thickness Smoothing',
   'setting.positionSmoothing.label': 'Position Smoothing',
   'setting.diagnosticsLog.label': 'Diagnostics Log',
+  'setting.storagePersistence.label': 'Persistent Storage',
+  'setting.storageUsage.label': 'Space Used',
 
   'setting.renderResolution.help':
     'Higher values look finer and cost more. Auto picks a level that is sharp enough for this screen without using too much performance; lower it if the frame rate drops or the device gets hot.',
@@ -73,6 +76,16 @@ export const english: Messages = {
   'setting.renderResolution.autoCurrent': (percent) => `Auto (currently ${percent}%)`,
   'setting.diagnosticsLog.export': 'Export',
   'setting.diagnosticsLog.exported': 'Diagnostics log downloaded',
+  'setting.storagePersistence.granted': 'Granted: the browser will not clear local data because storage runs low or the site goes unused',
+  'setting.storagePersistence.denied': 'Not granted: the browser may clear local data when storage runs low or the site goes unused',
+  'setting.storagePersistence.unsupported': 'This browser does not support requesting persistent storage',
+  'setting.storagePersistence.pending': 'Checking',
+  'setting.storagePersistence.grant': 'Grant',
+  'setting.storagePersistence.help':
+    'Install this site as an app first (add it to the home screen or install it on the desktop), then choose Grant for a better chance. Browsers usually grant persistent storage only after a site is installed as an app: in an ordinary tab they mostly refuse, and Firefox asks with a prompt.',
+  'setting.storagePersistence.grantedFeedback': 'Persistent storage granted',
+  'setting.storagePersistence.deniedFeedback': 'Not granted: the browser declined this request',
+  'setting.storageUsage.unavailable': 'Unavailable',
 
   'common.cancel': 'Cancel',
   'common.confirm': 'Confirm',

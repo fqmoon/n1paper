@@ -14,7 +14,7 @@ import { DEFAULT_SPEED_SMOOTHING_STRENGTH } from '@/input/speed-smoothing';
 import type { RenderResolutionSetting } from './app-settings';
 import { feedbackColors, hasMouseHover, settleFeedback, tap } from '@/test-support/input-feedback.helpers';
 import { settingLabel } from './setting-labels';
-import { SettingsDialog } from './settings-dialog';
+import { SettingsDialog, type SettingsDialogProps } from './settings-dialog';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,9 +76,9 @@ test('fits controls and supports hover/click help inside a 360px dialog', async 
     expect(Math.abs(body.getBoundingClientRect().right - (bounds.right - 1))).toBeLessThanOrEqual(1);
     expect(body.getAttribute('tabindex')).toBe('0');
     const controls = dialog.querySelectorAll<HTMLElement>('button, [data-slot="slider-control"]');
-    // The close button, six help chips, four slider controls, the diagnostics export
-    // button and the two language options.
-    expect(controls).toHaveLength(14);
+    // The close button, seven help chips, four slider controls, the diagnostics
+    // export button, the storage grant button and the two language options.
+    expect(controls).toHaveLength(16);
     expect(dialog.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('#settings-input-heading')?.textContent).toBe(t('settings.section.input'));
@@ -502,6 +502,9 @@ test('exports the diagnostics archive from the dialog and confirms it', async ()
     expect(status.getBoundingClientRect().height).toBe(0);
     expect(status.getAttribute('aria-live')).toBe('polite');
 
+    // The touch helper taps viewport coordinates without scrolling: the storage
+    // section above pushes diagnostics out of the default viewport.
+    button!.scrollIntoView({ block: 'center' });
     await tap(button!);
     expect(onExportDiagnostics).toHaveBeenCalledTimes(1);
     expect(status.textContent).toBe(t('setting.diagnosticsLog.exported'));
@@ -773,11 +776,263 @@ test('点击文案不操作控件，只在有帮助按钮时打开同一帮助',
     const diagnosticsHelp = dialog.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('setting.helpLabel', t('setting.diagnosticsLog.label'))}"]`,
     )!;
+    diagnosticsLabel.scrollIntoView({ block: 'center' });
     await tap(diagnosticsLabel);
     expect(onExportDiagnostics).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(diagnosticsHelp.getAttribute('aria-expanded')).toBe('true'));
     await tap(diagnosticsLabel);
     await vi.waitFor(() => expect(diagnosticsHelp.getAttribute('aria-expanded')).toBe('false'));
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('存储分区按当前状态显示持久化与用量，未读到时不说成保证', async () => {
+  const originalViewport = { width: window.innerWidth, height: window.innerHeight };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const render = (storageStatus?: SettingsDialogProps['storageStatus']) => act(() => root.render(
+    <OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}}
+        storageStatus={storageStatus}
+        locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>,
+  ));
+
+  try {
+    await page.viewport(360, 800);
+    render(undefined);
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
+    const section = dialog.querySelector('#settings-storage-heading')!.parentElement!;
+    expect(dialog.querySelector('#settings-storage-heading')?.textContent).toBe(t('settings.section.storage'));
+    const persistence = () => section.querySelector('[data-slot="storage-persistence"]')!.textContent;
+    const usage = () => section.querySelector('[data-slot="storage-usage"]')!.textContent;
+    expect(persistence()).toBe(t('setting.storagePersistence.pending'));
+    expect(usage()).toBe(t('setting.storageUsage.unavailable'));
+
+    render({ persistence: 'granted', usage: 1536 });
+    expect(persistence()).toBe(t('setting.storagePersistence.granted'));
+    expect(usage()).toBe('1.5 KB');
+
+    render({ persistence: 'denied', usage: 2 * 1024 * 1024 });
+    expect(persistence()).toBe(t('setting.storagePersistence.denied'));
+    expect(usage()).toBe('2 MB');
+
+    render({ persistence: 'unsupported', usage: null });
+    expect(persistence()).toBe(t('setting.storagePersistence.unsupported'));
+    expect(usage()).toBe(t('setting.storageUsage.unavailable'));
+
+    const bounds = dialog.getBoundingClientRect();
+    expect(bounds.right).toBeLessThanOrEqual(360);
+    expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    await page.viewport(originalViewport.width, originalViewport.height);
+  }
+});
+
+test('存储分区紧随界面，授予按钮只在未授予且提供申请动作时可点', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const onGrantStorage = vi.fn(async () => 'granted' as const);
+  const render = (storageStatus: SettingsDialogProps['storageStatus'], grantStorage?: SettingsDialogProps['onGrantStorage']) => act(() => root.render(
+    <OverlayStackProvider>
+      <SettingsDialog
+        open value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}}
+        storageStatus={storageStatus} onGrantStorage={grantStorage}
+        locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>,
+  ));
+
+  try {
+    render({ persistence: 'denied', usage: 0 }, onGrantStorage);
+    const dialog = document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${t('settings.title')}"]`)!;
+    expect([...dialog.querySelectorAll('h2')].map((heading) => heading.id)
+      .filter((id) => id.startsWith('settings-'))).toEqual([
+      'settings-interface-heading',
+      'settings-storage-heading',
+      'settings-rendering-heading',
+      'settings-input-heading',
+      'settings-diagnostics-heading',
+    ]);
+    const grant = dialog.querySelector<HTMLButtonElement>('#storage-persistence-grant')!;
+    expect(grant.textContent).toBe(t('setting.storagePersistence.grant'));
+    expect(grant.disabled).toBe(false);
+
+    // Only the denied state may ask; every other state leaves the button disabled.
+    render({ persistence: 'granted', usage: 0 }, onGrantStorage);
+    expect(grant.disabled).toBe(true);
+    render({ persistence: 'unsupported', usage: null }, onGrantStorage);
+    expect(grant.disabled).toBe(true);
+    render(null, onGrantStorage);
+    expect(grant.disabled).toBe(true);
+
+    // Without a way to ask there is nothing the button could do.
+    render({ persistence: 'denied', usage: 0 });
+    expect(grant.disabled).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('授予点击按结果给出短暂提示，未授予提示使用警告色', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  let outcome: 'granted' | 'denied' | 'unsupported' = 'granted';
+  const onGrantStorage = vi.fn(async () => outcome);
+  const render = (open: boolean) => act(() => root.render(
+    <OverlayStackProvider>
+      <SettingsDialog
+        open={open} value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}}
+        storageStatus={{ persistence: 'denied', usage: 0 }} onGrantStorage={onGrantStorage}
+        locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>,
+  ));
+  const tokenColor = (status: HTMLElement, token: string) => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${token})`;
+    status.parentElement!.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  };
+
+  try {
+    render(true);
+    const grant = document.querySelector<HTMLButtonElement>('#storage-persistence-grant')!;
+    const section = document.querySelector('#settings-storage-heading')!.parentElement!;
+    const status = section.querySelector<HTMLElement>('.ui-status')!;
+    expect(status.classList.contains('ui-status--visible')).toBe(false);
+
+    await tap(grant);
+    expect(onGrantStorage).toHaveBeenCalledTimes(1);
+    expect(status.textContent).toBe(t('setting.storagePersistence.grantedFeedback'));
+    expect(status.classList.contains('ui-status--visible')).toBe(true);
+    expect(status.classList.contains('ui-status--success')).toBe(true);
+    expect(getComputedStyle(status).color).toBe(tokenColor(status, '--success-fg'));
+    await vi.waitFor(() => expect(status.classList.contains('ui-status--visible')).toBe(false), { timeout: 4000 });
+
+    outcome = 'denied';
+    await tap(grant);
+    expect(status.textContent).toBe(t('setting.storagePersistence.deniedFeedback'));
+    expect(status.classList.contains('ui-status--visible')).toBe(true);
+    expect(status.classList.contains('ui-status--warning')).toBe(true);
+    expect(getComputedStyle(status).color).toBe(tokenColor(status, '--warning-fg'));
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('申请中按钮禁用防连点，关闭再打开不显示旧结果，失败后恢复可点', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  let resolveGrant!: (value: 'granted') => void;
+  const onGrantStorage = vi.fn(() => new Promise<'granted'>((resolve) => { resolveGrant = resolve; }));
+  const render = (open: boolean, handler?: SettingsDialogProps['onGrantStorage']) => act(() => root.render(
+    <OverlayStackProvider>
+      <SettingsDialog
+        open={open} value="30" onValueChange={vi.fn()}
+        renderResolution="auto" onRenderResolutionChange={vi.fn()}
+        positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+        speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+        fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+        holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+        devicePixelRatio={2} onExportDiagnostics={() => {}}
+        storageStatus={{ persistence: 'denied', usage: 0 }} onGrantStorage={handler ?? onGrantStorage}
+        locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
+      />
+    </OverlayStackProvider>,
+  ));
+
+  try {
+    render(true);
+    const grant = () => document.querySelector<HTMLButtonElement>('#storage-persistence-grant')!;
+    const status = () => document.querySelector('#settings-storage-heading')!.parentElement!.querySelector<HTMLElement>('.ui-status')!;
+
+    await tap(grant());
+    expect(onGrantStorage).toHaveBeenCalledTimes(1);
+    expect(grant().disabled).toBe(true);
+    await tap(grant());
+    expect(onGrantStorage).toHaveBeenCalledTimes(1);
+
+    // Close while the request is still running, reopen: the abandoned result must not appear.
+    render(false);
+    await act(async () => { resolveGrant('granted'); });
+    render(true);
+    expect(grant().disabled).toBe(false);
+    expect(status().classList.contains('ui-status--visible')).toBe(false);
+    expect(status().textContent).not.toBe(t('setting.storagePersistence.grantedFeedback'));
+
+    // A rejecting request still reports an outcome and frees the button.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rejecting = vi.fn(async (): Promise<'denied'> => { throw new Error('blocked'); });
+    render(true, rejecting);
+    await tap(grant());
+    await vi.waitFor(() => expect(status().textContent).toBe(t('setting.storagePersistence.deniedFeedback')));
+    expect(status().classList.contains('ui-status--visible')).toBe(true);
+    expect(grant().disabled).toBe(false);
+    expect(warn).toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
+
+test('持久化存储标签旁的问号帮助说明做法与原因', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    act(() => root.render(
+      <OverlayStackProvider>
+        <SettingsDialog
+          open value="30" onValueChange={vi.fn()}
+          renderResolution="auto" onRenderResolutionChange={vi.fn()}
+          positionSmoothingStrength={20} onPositionSmoothingStrengthChange={vi.fn()}
+          speedSmoothingStrength={20} onSpeedSmoothingStrengthChange={vi.fn()}
+          fingerDrawingEnabled onFingerDrawingEnabledChange={vi.fn()}
+          holdToEraseEnabled onHoldToEraseEnabledChange={vi.fn()}
+          devicePixelRatio={2} onExportDiagnostics={() => {}}
+          storageStatus={{ persistence: 'denied', usage: 0 }}
+          locale="zh-CN" onLocaleChange={() => Promise.resolve()} onOpenChange={vi.fn()}
+        />
+      </OverlayStackProvider>,
+    ));
+    const label = document.querySelector<HTMLElement>('#storage-persistence-label')!;
+    expect(label.textContent).toBe(t('setting.storagePersistence.label'));
+    await tap(label);
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="help-popover"][data-open]')?.textContent)
+      .toBe(t('setting.storagePersistence.help')));
   } finally {
     act(() => root.unmount());
     container.remove();

@@ -15,6 +15,7 @@ import { Switch } from '@/components/switch/Switch';
 import { currentLocale, t } from '../i18n/i18n';
 import type { TextMessageKey } from '../i18n/messages';
 import { isAppLocale, type AppLocale } from '../i18n/locale';
+import type { PersistentStorageStatus, StorageStatus } from '../storage/persistent-storage';
 import { DEFAULT_SPEED_SMOOTHING_STRENGTH, MAX_SPEED_SMOOTHING_STRENGTH, SPEED_SMOOTHING_STEP } from '../input/speed-smoothing';
 import { DEFAULT_POSITION_SMOOTHING_STRENGTH, MAX_POSITION_SMOOTHING_STRENGTH, POSITION_SMOOTHING_STEP } from '../input/position-smoothing';
 import type { AnimationFrameRateSetting, RenderResolutionSetting } from './app-settings';
@@ -43,6 +44,10 @@ export interface SettingsDialogProps {
   onLocaleChange(locale: AppLocale): Promise<void>;
   /** Reads the always-on diagnostics buffers into a downloaded archive. */
   onExportDiagnostics(): void;
+  /** Live browser storage readout, refreshed by the host whenever the dialog opens. */
+  storageStatus?: StorageStatus | null;
+  /** Asks the browser for persistent storage; the host refreshes the readout and returns the outcome. */
+  onGrantStorage?: () => Promise<PersistentStorageStatus>;
   /**
    * Where focus goes when the dialog closes. Entries outside this dialog (the
    * Sidebar menu) name their own trigger; without it the primitive falls back to
@@ -68,12 +73,53 @@ const languageOptions: readonly { value: AppLocale; label: TextMessageKey }[] = 
   { value: 'en', label: 'settings.language.en' },
 ];
 
+/**
+ * Bytes in the largest unit that keeps the number readable. The unit symbols are
+ * not words, so both languages print the same suffix.
+ */
+function formatBytes(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const text = unit === 0
+    ? new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 0 }).format(value)
+    : new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(value);
+  return `${text} ${units[unit]}`;
+}
+
 /** How long the export confirmation stays visible, matching the App's status timing. */
 const STATUS_VISIBLE_MS = 2200;
 
-export function SettingsDialog({ finalFocus, open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, locale, onLocaleChange, onExportDiagnostics, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ finalFocus, open, value, onValueChange, renderResolution, onRenderResolutionChange, speedSmoothingStrength, onSpeedSmoothingStrengthChange, positionSmoothingStrength, onPositionSmoothingStrengthChange, fingerDrawingEnabled, onFingerDrawingEnabledChange, holdToEraseEnabled, onHoldToEraseEnabledChange, devicePixelRatio, locale, onLocaleChange, onExportDiagnostics, storageStatus = null, onGrantStorage, onOpenChange }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [exported, setExported] = useState(false);
+  // The grant button reports its outcome with the same transient line as the
+  // diagnostics export; the persistent readout above it stays the lasting state.
+  const [granting, setGranting] = useState(false);
+  const [grantResult, setGrantResult] = useState<PersistentStorageStatus | null>(null);
+  // Each open/close starts a new session: a request that finishes after the dialog
+  // was closed belongs to the abandoned one and must not surface in the next open.
+  const grantSessionRef = useRef(0);
+  const grantStorage = async () => {
+    if (!onGrantStorage || granting) return;
+    const session = grantSessionRef.current;
+    setGranting(true);
+    setGrantResult(null);
+    let result: PersistentStorageStatus;
+    try {
+      result = await onGrantStorage();
+    } catch (error) {
+      console.warn('Persistent storage grant failed', error);
+      result = 'denied';
+    }
+    if (grantSessionRef.current !== session) return;
+    setGrantResult(result);
+    setGranting(false);
+  };
   // Guards against a second pick while the first one is still saving: the page is
   // about to reload, and the group's value cannot move before it does.
   const switchingRef = useRef(false);
@@ -93,9 +139,18 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
     const timer = setTimeout(() => setExported(false), STATUS_VISIBLE_MS);
     return () => clearTimeout(timer);
   }, [exported]);
-  // Closing the dialog abandons the switch: nothing was saved, and the group must
-  // not keep showing the reason for a pick the reader has walked away from.
   useEffect(() => {
+    if (grantResult === null) return;
+    const timer = setTimeout(() => setGrantResult(null), STATUS_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [grantResult]);
+  // Closing the dialog abandons the switch: nothing was saved, and the group must
+  // not keep showing the reason for a pick the reader has walked away from. The
+  // grant session resets on both ends so a reopened dialog starts clean.
+  useEffect(() => {
+    grantSessionRef.current += 1;
+    setGrantResult(null);
+    setGranting(false);
     if (open) return;
     switchingRef.current = false;
     setLanguageFailed(false);
@@ -122,6 +177,14 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
   const speedSmoothingName = t('setting.speedSmoothing.label');
   const positionSmoothingName = t('setting.positionSmoothing.label');
   const diagnosticsLogName = t('setting.diagnosticsLog.label');
+  const storagePersistenceName = t('setting.storagePersistence.label');
+  const storageUsageName = t('setting.storageUsage.label');
+  const storagePersistenceText = storageStatus === null
+    ? t('setting.storagePersistence.pending')
+    : t(`setting.storagePersistence.${storageStatus.persistence}`);
+  const storageUsageText = storageStatus?.usage == null
+    ? t('setting.storageUsage.unavailable')
+    : formatBytes(storageStatus.usage);
   const formatResolution = () => renderResolution === 'auto'
     ? t('setting.renderResolution.autoCurrent', autoPercent)
     : `${renderResolution}%`;
@@ -171,6 +234,40 @@ export function SettingsDialog({ finalFocus, open, value, onValueChange, renderR
               </SelectionGroup>
             </div>
             <Status appearance="inline" tone="error" visible={languageFailed}>{t('settings.language.failed')}</Status>
+          </section>
+          <section className={styles.section} aria-labelledby="settings-storage-heading">
+            <h2 id="settings-storage-heading" className={styles.sectionTitle}>{t('settings.section.storage')}</h2>
+            <div className={styles.toggleRow}>
+              <div className={styles.toggleLabel}>
+                <FieldLabel
+                  id="storage-persistence-label"
+                  className={styles.label}
+                  help={{
+                    container: dialogRef,
+                    label: t('setting.helpLabel', storagePersistenceName),
+                    content: t('setting.storagePersistence.help'),
+                  }}
+                >{storagePersistenceName}</FieldLabel>
+              </div>
+              <Button id="storage-persistence-grant" type="button" aria-describedby="storage-persistence-label"
+                disabled={storageStatus?.persistence !== 'denied' || granting || !onGrantStorage}
+                onClick={() => { void grantStorage(); }}
+              >
+                {t('setting.storagePersistence.grant')}
+              </Button>
+            </div>
+            <span className={styles.value} data-slot="storage-persistence">{storagePersistenceText}</span>
+            <Status appearance="inline" tone={grantResult === 'granted' ? 'success' : 'warning'} visible={grantResult !== null}>
+              {grantResult === 'granted'
+                ? t('setting.storagePersistence.grantedFeedback')
+                : grantResult === 'unsupported'
+                  ? t('setting.storagePersistence.unsupported')
+                  : t('setting.storagePersistence.deniedFeedback')}
+            </Status>
+            <div className={styles.readoutRow}>
+              <span className={styles.label}>{storageUsageName}</span>
+              <span className={styles.value} data-slot="storage-usage">{storageUsageText}</span>
+            </div>
           </section>
           <section className={styles.section} aria-labelledby="settings-rendering-heading">
             <h2 id="settings-rendering-heading" className={styles.sectionTitle}>{t('settings.section.rendering')}</h2>
