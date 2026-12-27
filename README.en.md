@@ -31,7 +31,13 @@ In this browser's IndexedDB, isolated per address. There is no account, no serve
 
 Open the app at a different address and you get empty storage, so either export, or do not leave a paper you care about only here. The paper format is also still moving (0.x) and stays backward compatible from release onward; until then, exporting is the safe answer.
 
-You can install the site as an app (or add it to the home screen): after the first online load finishes caching the offline assets, you can reopen it offline and keep writing, and a new version takes effect on the next launch. The Storage section in Settings shows whether the browser will keep local data; when it will not, you can ask for persistence there. On iOS, an app added to the home screen and Safari tabs keep separate storage: a fresh install opens an empty workspace while the Safari papers stay where they were. Export the workspace from the workspace menu in Safari, import it in the home-screen app, and keep writing in one of the two.
+**Data retention**: a browser under storage pressure may clear this site's local data. Installed as an app it is more likely to be kept; the Storage section in Settings shows whether that retention is currently granted, and once granted the browser will not clear it automatically — still, export papers you care about. See [Installing as an app (PWA)](docs/install.md) (Chinese) for how to install it.
+
+On iOS, an app added to the home screen and Safari tabs keep separate storage: a fresh install opens an empty workspace while the Safari papers stay where they were. Export the workspace from the workspace menu in Safari, import it in the home-screen app, and keep writing in one of the two.
+
+## Offline use
+
+The site works fully offline: after the first online load finishes caching the assets, it opens and keeps writing offline, and a new version takes effect on the next launch. Installed as an app it also runs in its own window; see [Installing as an app (PWA)](docs/install.md) (Chinese).
 
 ## Every layer is a shader
 
@@ -77,7 +83,7 @@ Know the boundary before you promise yourself a fluid simulation: a shader reads
 | **Layers** | Any number of layers · reorder, duplicate, hide, delete · one shader per layer with a parameter panel the shader declares itself · pan and zoom either linked across layers or independent |
 | **Shaders** | WGSL editor with line-numbered diagnostics · parameter panels generated from the shader's own declaration · template library with animated previews · buffers that persist across frames |
 | **Papers** | Many papers per workspace · autosave to the browser · import and export `.n1paper` and `.n1workspace` |
-| **Offline** | Installable as an app · reopens offline after the first load · updates take effect on the next launch |
+| **PWA** | Installable as an app in its own window · reopens and keeps writing offline after the first load · updates take effect on the next launch · persistent storage can be requested |
 
 Seven templates ship with the app: Ink Pen (水性笔), Grid Paper (网格纸), HUD, Falling Leaves (落叶特效), Rainbow (彩虹), Ghost Pen (重影笔), Outline Pen (描边笔).
 
