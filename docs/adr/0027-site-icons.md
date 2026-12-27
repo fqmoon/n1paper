@@ -5,7 +5,7 @@
 
 ## 状态
 
-已采用，已实现阶段 0a 图标资产。manifest 引用、离线缓存与更新策略属于 PWA 的后续阶段，不在本 ADR。
+已采用，已实现于 App 0.53.0。manifest 引用、离线缓存与更新策略见 [ADR 0029](0029-pwa-offline-shell.md)，不在本 ADR。
 
 ## 背景
 

@@ -15,7 +15,6 @@ It was going to be ipaper — i for the imaginary unit, not Apple's i. Apple had
 
 ## Later
 
-- PWA
 - A template library
 - An annotation app
 
@@ -33,6 +32,5 @@ It was going to be ipaper — i for the imaginary unit, not Apple's i. Apple had
 
 ## 后面再说
 
-- PWA
 - 模板库
 - 批注应用
