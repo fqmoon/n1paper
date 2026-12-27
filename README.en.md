@@ -31,7 +31,7 @@ In this browser's IndexedDB, isolated per address. There is no account, no serve
 
 Open the app at a different address and you get empty storage, so either export, or do not leave a paper you care about only here. The paper format is also still moving (0.x) and stays backward compatible from release onward; until then, exporting is the safe answer.
 
-You can install the site as an app (or add it to the home screen): after the first online load finishes caching the offline assets, you can reopen it offline and keep writing, and a new version takes effect on the next launch. The Storage section in Settings shows whether the browser will keep local data; when it will not, you can ask for persistence there. Some browsers keep an installed app and ordinary tabs in separate storage, so export important papers first.
+You can install the site as an app (or add it to the home screen): after the first online load finishes caching the offline assets, you can reopen it offline and keep writing, and a new version takes effect on the next launch. The Storage section in Settings shows whether the browser will keep local data; when it will not, you can ask for persistence there. On iOS, an app added to the home screen and Safari tabs keep separate storage: a fresh install opens an empty workspace while the Safari papers stay where they were. Export the workspace from the workspace menu in Safari, import it in the home-screen app, and keep writing in one of the two.
 
 ## Every layer is a shader
 

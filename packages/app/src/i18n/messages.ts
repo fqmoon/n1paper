@@ -99,7 +99,7 @@ export const messages = {
   'setting.storagePersistence.pending': '读取中',
   'setting.storagePersistence.grant': '授予',
   'setting.storagePersistence.help':
-    '先把本站安装成应用（添加到主屏幕或安装到桌面），再点“授予”，更可能成功。浏览器通常只在本站作为应用安装后才会授予持久化存储：普通标签页里多半会拒绝，Firefox 则会弹窗询问。',
+    '先把本站安装成应用（添加到主屏幕或安装到桌面），再点“授予”，更可能成功。浏览器通常只在本站作为应用安装后才会授予持久化存储：普通标签页里多半会拒绝，Firefox 则会弹窗询问。注意安装后的应用与普通标签页可能是两份存储（iOS 上确实分开）：重要文稿先导出再装，先在 Safari 的工作区菜单里导出工作区，再在主屏应用里导入。',
   'setting.storagePersistence.grantedFeedback': '已授予持久化存储',
   'setting.storagePersistence.deniedFeedback': '未授予，浏览器没有同意这次申请',
   'setting.storageUsage.unavailable': '不可用',

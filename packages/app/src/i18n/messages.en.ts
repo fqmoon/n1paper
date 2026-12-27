@@ -82,7 +82,7 @@ export const english: Messages = {
   'setting.storagePersistence.pending': 'Checking',
   'setting.storagePersistence.grant': 'Grant',
   'setting.storagePersistence.help':
-    'Install this site as an app first (add it to the home screen or install it on the desktop), then choose Grant for a better chance. Browsers usually grant persistent storage only after a site is installed as an app: in an ordinary tab they mostly refuse, and Firefox asks with a prompt.',
+    'Install this site as an app first (add it to the home screen or install it on the desktop), then choose Grant for a better chance. Browsers usually grant persistent storage only after a site is installed as an app: in an ordinary tab they mostly refuse, and Firefox asks with a prompt. Note that the installed app and ordinary tabs may keep separate storage (they do on iOS): export important papers first, export the workspace in Safari and then import it in the home-screen app.',
   'setting.storagePersistence.grantedFeedback': 'Persistent storage granted',
   'setting.storagePersistence.deniedFeedback': 'Not granted: the browser declined this request',
   'setting.storageUsage.unavailable': 'Unavailable',
