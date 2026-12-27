@@ -15,8 +15,8 @@ It was going to be ipaper — i for the imaginary unit, not Apple's i. Apple had
 
 ## Later
 
-- A template library
-- An annotation app
+- An online template library, Shadertoy-style — one you can share
+- A screen annotation app
 
 # 为什么是 -1paper
 
@@ -32,5 +32,5 @@ It was going to be ipaper — i for the imaginary unit, not Apple's i. Apple had
 
 ## 后面再说
 
-- 模板库
-- 批注应用
+- 一个像 Shadertoy 那样能在线分享的模板库
+- 一个叠在屏幕上的批注应用
