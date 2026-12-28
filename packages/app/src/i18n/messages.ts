@@ -360,6 +360,7 @@ export const messages = {
   'template.builtinName.ghostPen': '重影笔',
   'template.builtinName.outlinePen': '描边笔',
   'template.builtinName.cornellBoxPathTracer': '康奈尔盒路径追踪',
+  'template.builtinName.breakout': '打砖块',
   'template.library.label': '模板库',
   'template.library.close': '关闭模板库',
   'template.group.user': '我的模板',

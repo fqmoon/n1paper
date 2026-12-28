@@ -22,6 +22,7 @@ import { Input } from '@/components/input/Input';
 import { shaderTextLanguageTag, t } from '@/i18n/i18n';
 import type { TextMessageKey } from '@/i18n/messages';
 import {
+  BREAKOUT_SHADER_TEMPLATE_UUID,
   FALLING_LEAVES_SHADER_TEMPLATE_UUID,
   GHOST_PEN_SHADER_TEMPLATE_UUID,
   GRID_PAPER_SHADER_TEMPLATE_UUID,
@@ -74,6 +75,7 @@ const BUILTIN_TEMPLATE_NAME_KEYS: Readonly<Record<string, TextMessageKey>> = {
   [GHOST_PEN_SHADER_TEMPLATE_UUID]: 'template.builtinName.ghostPen',
   [OUTLINE_PEN_SHADER_TEMPLATE_UUID]: 'template.builtinName.outlinePen',
   [PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID]: 'template.builtinName.cornellBoxPathTracer',
+  [BREAKOUT_SHADER_TEMPLATE_UUID]: 'template.builtinName.breakout',
 };
 
 function templateDisplayName(template: ShaderTemplate): string {

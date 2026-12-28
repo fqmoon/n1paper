@@ -271,6 +271,7 @@ export const english: Messages = {
   'template.builtinName.ghostPen': 'Ghost Pen',
   'template.builtinName.outlinePen': 'Outline Pen',
   'template.builtinName.cornellBoxPathTracer': 'Cornell Box Path Tracer',
+  'template.builtinName.breakout': 'Breakout',
   'template.library.label': 'Template Library',
   'template.library.close': 'Close Template Library',
   'template.group.user': 'My Templates',

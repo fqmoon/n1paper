@@ -10,7 +10,7 @@ import GHOST_PEN_SHADER_SOURCE from '../shaders/ghost-pen.wgsl?raw';
 import OUTLINE_PEN_SHADER_SOURCE from '../shaders/outline-pen.wgsl?raw';
 import FALLING_LEAVES_SHADER_SOURCE from '../shaders/falling-leaves.wgsl?raw';
 import RAINBOW_SHADER_SOURCE from '../shaders/rainbow.wgsl?raw';
-import { DEFAULT_SHADER_TEMPLATE_UUID, FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
+import { BREAKOUT_SHADER_TEMPLATE_UUID, DEFAULT_SHADER_TEMPLATE_UUID, FALLING_LEAVES_SHADER_TEMPLATE_UUID, GHOST_PEN_SHADER_TEMPLATE_UUID, GRID_PAPER_SHADER_TEMPLATE_UUID, HUD_SHADER_TEMPLATE_UUID, OUTLINE_PEN_SHADER_TEMPLATE_UUID, PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, RAINBOW_SHADER_TEMPLATE_UUID } from './shader-template';
 import { EXPERIMENTAL_SHADER_TEMPLATES, SYSTEM_SHADER_TEMPLATES } from './system-shader-templates';
 
 test('registers the stable catalogue as immutable system templates in library order', () => {
@@ -116,19 +116,20 @@ test('system template names match the names declared by their own sources', () =
     }
 });
 
-// The experimental template is App-shipped like the stable ones, but stays in
-// its own read-only catalogue so the library can present it collapsed.
-test('registers the Cornell box path tracer as an immutable experimental template', () => {
+// The experimental templates are App-shipped like the stable ones, but stay in
+// their own read-only catalogue so the library can present them collapsed.
+test('registers the experimental templates as an immutable catalogue', () => {
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map(({ uuid, name, shaderApiVersion }) => ({ uuid, name, shaderApiVersion })))
         .toEqual([
             { uuid: PERSIST_CORNELL_BOX_SHADER_TEMPLATE_UUID, name: 'Cornell Box Path Tracer', shaderApiVersion: SHADER_API_VERSION },
+            { uuid: BREAKOUT_SHADER_TEMPLATE_UUID, name: '打砖块', shaderApiVersion: SHADER_API_VERSION },
         ]);
     expect(Object.isFrozen(EXPERIMENTAL_SHADER_TEMPLATES)).toBe(true);
     expect(EXPERIMENTAL_SHADER_TEMPLATES.every(Object.isFrozen)).toBe(true);
 });
 
-// The experimental effect accumulates per-pixel samples across frames, so the
-// catalogue entry must carry the declarations its source makes. A drifted entry
+// Both experimental effects accumulate state in layer persistent buffers, so the
+// catalogue entries must carry the declarations their sources make. A drifted entry
 // would preview and apply differently from the shipped source.
 test('experimental templates carry their own declared animation and persistence', () => {
     expect(EXPERIMENTAL_SHADER_TEMPLATES.map((template) => {
@@ -149,6 +150,14 @@ test('experimental templates carry their own declared animation and persistence'
             continuous: true,
             pixel: { elementType: 'vec4f', elementSize: 16, length: 'canvas' },
             memory: { elementType: 'vec4f', elementSize: 16, length: 3 },
+        },
+        {
+            name: '打砖块',
+            description: '固定竖屏场地上的小号打砖块：触摸拖动移动球拍，抬手发出球；五行砖块、三条命，砖块清空或命数用完就重置一盘。',
+            acceptStrokes: true,
+            continuous: true,
+            pixel: null,
+            memory: { elementType: 'vec4u', elementSize: 16, length: 4 },
         },
     ]);
 });
