@@ -26,6 +26,12 @@ function runFrame(driver, handle, timestamp) {
   callback(timestamp);
 }
 
+/** Runs the pending callback at the given timestamp. */
+function step(driver, timestamp) {
+  const handle = Math.min(...driver.callbacks.keys());
+  runFrame(driver, handle, timestamp);
+}
+
 test('RenderScheduler 合并多个普通请求并在一帧后停止', () => {
   const render = vi.fn();
   const driver = createDriver(render);
@@ -195,6 +201,41 @@ test('RenderScheduler 15 FPS continuous source 跳过未到时间的 RAF', () =>
   expect(render).toHaveBeenNthCalledWith(2, 67, RenderFrameReason.Continuous);
 });
 
+test('RenderScheduler 30 FPS 在带抖动的时间戳下保持均匀间隔', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  // Two-callback deltas dip below 33.33 ms; the old elapsed-time threshold
+  // pushed those frames out to 50 ms and alternated 33 / 50.
+  const timestamps = [0, 16.6, 33.2, 49.9, 66.5, 83.2, 99.8, 116.5, 133.1, 149.8, 166.4];
+  for (const timestamp of timestamps) step(driver, timestamp);
+
+  const rendered = render.mock.calls.map(([timestamp]) => timestamp);
+  expect(rendered).toEqual([0, 33.2, 66.5, 99.8, 133.1, 166.4]);
+  for (let index = 1; index < rendered.length; index += 1) {
+    const gap = rendered[index] - rendered[index - 1];
+    expect(gap).toBeGreaterThan(32);
+    expect(gap).toBeLessThan(35);
+  }
+});
+
+test('RenderScheduler 长时间运行不出现累积漂移', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  for (let index = 0; index < 600; index += 1) step(driver, index * 16.6667);
+
+  const rendered = render.mock.calls.map(([timestamp]) => timestamp);
+  expect(rendered).toHaveLength(300);
+  for (let index = 1; index < rendered.length; index += 1) {
+    const gap = rendered[index] - rendered[index - 1];
+    expect(gap).toBeGreaterThan(33);
+    expect(gap).toBeLessThan(34);
+  }
+});
+
 test('RenderScheduler frameRate=0 在每个 RAF 都允许 continuous render', () => {
   const render = vi.fn();
   const driver = createDriver(render);
@@ -213,50 +254,175 @@ test('RenderScheduler 多个 source 按最高 continuous FPS 调度', () => {
   driver.scheduler.createContinuousSource({ frameRate: 15 });
   driver.scheduler.createContinuousSource({ frameRate: 60 });
 
-  runFrame(driver, 1, 0);
-  runFrame(driver, 2, 16);
-  runFrame(driver, 3, 17);
+  step(driver, 0);
+  step(driver, 16.6);
+  step(driver, 33.4);
 
-  expect(render).toHaveBeenCalledTimes(2);
-  expect(render).toHaveBeenNthCalledWith(2, 17, RenderFrameReason.Continuous);
+  expect(render).toHaveBeenCalledTimes(3);
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 16.6, 33.4]);
 });
 
-test('RenderScheduler 普通请求绕过 FPS gating 并重置 continuous 时钟', () => {
+test('RenderScheduler 普通请求绕过 FPS gating 但不改写下一次连续出帧时刻', () => {
   const render = vi.fn();
   const driver = createDriver(render);
-  driver.scheduler.createContinuousSource({ frameRate: 15 });
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
 
-  runFrame(driver, 1, 0);
-  runFrame(driver, 2, 32);
+  step(driver, 0);
+  step(driver, 16.6);
   expect(render).toHaveBeenCalledTimes(1);
 
+  // An ordinary request between two planned frames renders immediately and
+  // leaves the continuous schedule where it was.
   driver.scheduler.requestFrame();
-  runFrame(driver, 3, 48);
-  expect(render).toHaveBeenCalledTimes(2);
-  expect(render).toHaveBeenNthCalledWith(2, 48, RenderFrameReason.Ordinary);
+  step(driver, 25);
+  expect(render).toHaveBeenLastCalledWith(25, RenderFrameReason.Ordinary);
 
-  runFrame(driver, 4, 99);
-  expect(render).toHaveBeenCalledTimes(2);
-  runFrame(driver, 5, 115);
-  expect(render).toHaveBeenCalledTimes(3);
+  step(driver, 33.4);
+  expect(render).toHaveBeenLastCalledWith(33.4, RenderFrameReason.Continuous);
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 25, 33.4]);
 });
 
-test('RenderScheduler setFrameRate 在后续 RAF 立即采用新限制', () => {
+test('RenderScheduler 长停顿后丢拍不连续补帧且保持相位', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  step(driver, 0);
+  step(driver, 16.6);
+  step(driver, 33.3);
+  step(driver, 200);
+  step(driver, 216.6);
+  step(driver, 233.3);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 33.3, 200, 233.3]);
+});
+
+test('RenderScheduler 刷新率切换后节拍仍落在同一目标时间网格上', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  // 60 Hz callbacks.
+  for (let index = 0; index < 6; index += 1) step(driver, index * 16.6667);
+  // Display switches to 120 Hz mid-run: the grid does not move, only the
+  // callbacks sampling it get denser.
+  for (const timestamp of [100.0, 108.3333, 116.6667, 125.0, 133.3333, 141.6667, 150.0]) {
+    step(driver, timestamp);
+  }
+
+  const rendered = render.mock.calls.map(([timestamp]) => timestamp);
+  expect(rendered).toEqual([0, 33.3334, 66.6668, 100.0, 133.3333]);
+  for (let index = 1; index < rendered.length; index += 1) {
+    const gap = rendered[index] - rendered[index - 1];
+    expect(gap).toBeGreaterThan(33.3);
+    expect(gap).toBeLessThan(33.4);
+  }
+});
+
+test('RenderScheduler 持续源释放重建后首帧立即出帧并重新起算时间表', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  const first = driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  step(driver, 0);
+  step(driver, 16.6);
+  step(driver, 33.4);
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 33.4]);
+
+  // Page hidden: the Paper releases its continuous source. Page visible again:
+  // a new source starts with a fresh schedule.
+  first.release();
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+  step(driver, 500);
+  step(driver, 516.6);
+  step(driver, 533.4);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 33.4, 500, 533.4]);
+});
+
+test('RenderScheduler 正帧率下普通请求与到期帧同回调合并只推进一个周期', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  step(driver, 0);
+  driver.scheduler.requestFrame();
+  step(driver, 33.4);
+  step(driver, 49.9);
+  step(driver, 66.5);
+
+  expect(render.mock.calls).toEqual([
+    [0, RenderFrameReason.Continuous],
+    [33.4, RenderFrameReason.Ordinary | RenderFrameReason.Continuous],
+    [66.5, RenderFrameReason.Continuous],
+  ]);
+});
+
+test('RenderScheduler 显示档往返后退出时重新锚定时间表', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  const source = driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  step(driver, 0);
+  step(driver, 16.6);
+  source.setFrameRate(0);
+  step(driver, 33.4);
+  step(driver, 50.0);
+  source.setFrameRate(30);
+  step(driver, 66.7);
+  step(driver, 83.4);
+  step(driver, 100.1);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 33.4, 50.0, 66.7, 100.1]);
+});
+
+test('RenderScheduler 多持续源有效帧率变化后重锚时间表', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  const high = driver.scheduler.createContinuousSource({ frameRate: 60 });
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  step(driver, 0);
+  step(driver, 16.6);
+  high.release();
+  step(driver, 33.4);
+  step(driver, 50.0);
+  step(driver, 66.8);
+  driver.scheduler.createContinuousSource({ frameRate: 60 });
+  step(driver, 83.4);
+  step(driver, 100.0);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 16.6, 33.4, 66.8, 83.4, 100.0]);
+});
+
+test('RenderScheduler 极大帧率不会卡死推进', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 1e20 });
+
+  step(driver, 16.6);
+  step(driver, 33.4);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([16.6, 33.4]);
+});
+
+test('RenderScheduler setFrameRate 改变速率后下一次回调立即重新锚定', () => {
   const render = vi.fn();
   const driver = createDriver(render);
   const source = driver.scheduler.createContinuousSource({ frameRate: 15 });
 
-  runFrame(driver, 1, 0);
-  runFrame(driver, 2, 16);
-  expect(render).toHaveBeenCalledTimes(1);
+  step(driver, 0);
+  step(driver, 16);
+  step(driver, 33);
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0]);
 
-  source.setFrameRate(60);
-  runFrame(driver, 3, 32);
-  expect(render).toHaveBeenCalledTimes(2);
+  source.setFrameRate(30);
+  step(driver, 48);
+  step(driver, 64.7);
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 48]);
 
-  source.setFrameRate(15);
-  runFrame(driver, 4, 48);
-  expect(render).toHaveBeenCalledTimes(2);
+  step(driver, 81.3);
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 48, 81.3]);
 });
 
 test('RenderScheduler 拒绝无效的 continuous source frameRate', () => {

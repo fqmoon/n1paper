@@ -36,6 +36,16 @@ type SourceState = {
   frameRate: number;
 };
 
+type ContinuousSchedule = {
+  frameRate: number;
+  nextDueAt: number;
+};
+
+// Absorbs timestamp jitter between callbacks; it only lets a callback landing
+// just before the planned moment render that frame, and is capped at an eighth
+// of the period so it never widens the grid.
+const SCHEDULE_TOLERANCE_MAX_MS = 2;
+
 function normalizeFrameRate(frameRate: number | undefined): number {
   const value = frameRate ?? 0;
   if (!Number.isFinite(value) || value < 0) {
@@ -52,7 +62,7 @@ export class RenderScheduler {
   private readonly _continuousSources = new Set<SourceState>();
   private _rafHandle: number | null = null;
   private _ordinaryRequestPending = false;
-  private _lastRenderAt: number | null = null;
+  private _schedule: ContinuousSchedule | null = null;
   private _generation = 0;
   private _stopped = false;
 
@@ -101,6 +111,7 @@ export class RenderScheduler {
         if (!state.active) return;
         state.active = false;
         this._continuousSources.delete(state);
+        if (!this._hasContinuousSource()) this._schedule = null;
         this._cancelIdleFrame();
       },
     };
@@ -113,6 +124,7 @@ export class RenderScheduler {
     this._ordinaryRequestPending = false;
     for (const source of this._continuousSources) source.active = false;
     this._continuousSources.clear();
+    this._schedule = null;
     this._cancelPendingFrame();
   }
 
@@ -130,10 +142,14 @@ export class RenderScheduler {
     return frameRate;
   }
 
-  private _isContinuousFrameDue(timestamp: number): boolean {
-    const frameRate = this._continuousFrameRate();
-    if (frameRate === 0 || this._lastRenderAt === null) return true;
-    return timestamp - this._lastRenderAt >= 1000 / frameRate;
+  private _currentSchedule(frameRate: number, timestamp: number): ContinuousSchedule {
+    const schedule = this._schedule;
+    if (schedule && schedule.frameRate === frameRate) return schedule;
+    // Entering continuous mode, changing the rate or returning from display rate
+    // starts a fresh schedule; the anchoring callback renders immediately.
+    const anchored: ContinuousSchedule = { frameRate, nextDueAt: timestamp };
+    this._schedule = anchored;
+    return anchored;
   }
 
   private _scheduleFrame(): void {
@@ -148,9 +164,25 @@ export class RenderScheduler {
         // A source can have been released between scheduling and callback
         // delivery. Avoid rendering a stale continuous-only frame.
         const hasOrdinaryRequest = this._ordinaryRequestPending;
-        const hasDueContinuousFrame = this._hasContinuousSource() && this._isContinuousFrameDue(timestamp);
+        const hasContinuousSource = this._hasContinuousSource();
+        let schedule: ContinuousSchedule | null = null;
+        let tolerance = 0;
+        let hasDueContinuousFrame = false;
+        if (hasContinuousSource) {
+          const frameRate = this._continuousFrameRate();
+          if (frameRate === 0) {
+            this._schedule = null;
+            hasDueContinuousFrame = true;
+          } else {
+            schedule = this._currentSchedule(frameRate, timestamp);
+            tolerance = Math.min(SCHEDULE_TOLERANCE_MAX_MS, 1000 / frameRate / 8);
+            hasDueContinuousFrame = timestamp >= schedule.nextDueAt - tolerance;
+          }
+        } else {
+          this._schedule = null;
+        }
         if (!hasOrdinaryRequest && !hasDueContinuousFrame) {
-          if (!this._stopped && this._hasContinuousSource()) this._scheduleFrame();
+          if (!this._stopped && hasContinuousSource) this._scheduleFrame();
           return;
         }
 
@@ -161,7 +193,20 @@ export class RenderScheduler {
         this._ordinaryRequestPending = false;
         try {
           this._render(timestamp, reason);
-          this._lastRenderAt = timestamp;
+          if (hasDueContinuousFrame && schedule) {
+            const period = 1000 / schedule.frameRate;
+            const target = timestamp + tolerance;
+            // Slots at or inside this callback window were consumed by this
+            // frame; missed beats are dropped rather than rendered in a burst,
+            // and advancing by whole periods keeps the original phase.
+            const behind = target - schedule.nextDueAt;
+            const beats = behind > 0 ? Math.floor(behind / period) + 1 : 1;
+            const nextDueAt = schedule.nextDueAt + beats * period;
+            // A period too small to move the clock cannot hold a grid; fall
+            // back to rendering on every callback.
+            if (nextDueAt > schedule.nextDueAt) schedule.nextDueAt = nextDueAt;
+            else this._schedule = null;
+          }
         } finally {
           // requestFrame() called from render already owns the next RAF.
           if (!this._stopped && (this._hasContinuousSource() || this._ordinaryRequestPending)) {
