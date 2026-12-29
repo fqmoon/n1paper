@@ -425,6 +425,67 @@ test('RenderScheduler setFrameRate 改变速率后下一次回调立即重新锚
   expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 48, 81.3]);
 });
 
+test('RenderScheduler 任一持续源为显示档时整组按每个回调出帧', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+  driver.scheduler.createContinuousSource({ frameRate: 0 });
+
+  step(driver, 0);
+  step(driver, 16.6);
+  step(driver, 33.4);
+  step(driver, 49.9);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 16.6, 33.4, 49.9]);
+});
+
+test('RenderScheduler 回调时间戳回退时不补帧并保持原时间表', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+
+  step(driver, 0);
+  step(driver, 16.6);
+  step(driver, 33.4);
+  // The clock jumps backwards: no frame is due and the schedule is unchanged.
+  step(driver, 12.0);
+  step(driver, 66.6);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 33.4, 66.6]);
+});
+
+test('RenderScheduler 渲染回调内释放持续源后不写回过期时间表', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  const source = driver.scheduler.createContinuousSource({ frameRate: 30 });
+  render.mockImplementationOnce(() => source.release());
+
+  step(driver, 0);
+  expect(render).toHaveBeenCalledTimes(1);
+  expect(driver.scheduler.hasPendingFrame).toBe(false);
+
+  driver.scheduler.createContinuousSource({ frameRate: 30 });
+  step(driver, 500);
+  step(driver, 516.6);
+  step(driver, 533.4);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 500, 533.4]);
+});
+
+test('RenderScheduler 渲染回调内改变帧率时下一次回调按新速率重锚', () => {
+  const render = vi.fn();
+  const driver = createDriver(render);
+  const source = driver.scheduler.createContinuousSource({ frameRate: 15 });
+  render.mockImplementationOnce(() => source.setFrameRate(30));
+
+  step(driver, 0);
+  step(driver, 16.6);
+  step(driver, 33.4);
+  step(driver, 50.0);
+
+  expect(render.mock.calls.map(([timestamp]) => timestamp)).toEqual([0, 16.6, 50.0]);
+});
+
 test('RenderScheduler 拒绝无效的 continuous source frameRate', () => {
   const driver = createDriver(vi.fn());
 

@@ -16,7 +16,7 @@ Newest release first.
 ## 0.51.1 (2026-12-30)
 
 ### Fixed
-- Continuous animation now renders on a fixed target schedule at the configured FPS instead of judging from the last actual render, so long-running shaders no longer drift or alternate between 33 and 50 ms gaps at 30 FPS on 60 Hz displays. Values stay unchanged; only scheduling moved. A long stall drops missed beats instead of catching up, and immediate renders such as pointer or stroke updates no longer shift the continuous cadence.
+- Continuous animation no longer drops frames unevenly at low frame-rate settings, such as alternating 33 and 50 ms gaps at 30 FPS on 60 Hz displays.
 
 ## 0.51.0 (2026-12-16)
 
