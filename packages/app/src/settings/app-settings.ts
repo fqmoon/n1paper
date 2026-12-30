@@ -107,7 +107,7 @@ export interface AppSettingsStorage {
 }
 
 export const ANIMATION_FRAME_RATE_STORAGE_KEY = 'n1paper.app.animation-frame-rate';
-export const DEFAULT_ANIMATION_FRAME_RATE_SETTING: AnimationFrameRateSetting = '30';
+export const DEFAULT_ANIMATION_FRAME_RATE_SETTING: AnimationFrameRateSetting = 'display';
 export const RENDER_RESOLUTION_STORAGE_KEY = 'n1paper.app.render-resolution';
 export const DEFAULT_RENDER_RESOLUTION_SETTING: RenderResolutionSetting = 'auto';
 

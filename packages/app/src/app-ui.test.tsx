@@ -862,7 +862,7 @@ test('reports normal boot phases and closes after the initial Paper is ready', a
   // An existing Paper is imported over the runtime, so it needs no App description.
   expect(create.mock.calls[0][0]).not.toHaveProperty('layers');
   expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledOnce();
-  expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledWith(30);
+  expect(mocks.paper.animation.setFrameRate).toHaveBeenCalledWith(Infinity);
   await vi.waitFor(() => expect(document.querySelector('#boot-status-text')?.textContent).toBe(t('boot.status.openingPaper')));
   expect(appContainer.hasAttribute('inert')).toBe(true);
 
@@ -953,9 +953,9 @@ test('applies and persists every animation frame-rate preset immediately', async
   expect(slider.type).toBe('range');
   expect([slider.min, slider.max, slider.step]).toEqual(['0', '4', '1']);
   expect(Array.from(slider.closest('[data-slot="slider"]')!.querySelectorAll('[data-slot="slider-tick"]')).map((tick) => tick.textContent)).toEqual([t('setting.frameRate.off'), '15', '30', '60', t('setting.frameRate.unlimited')]);
-  expect(slider.value).toBe('2');
-  expect(slider.getAttribute('aria-valuetext')).toBe('30 FPS');
-  expect(dialog.querySelector('#animation-frame-rate output')?.textContent).toBe('30 FPS');
+  expect(slider.value).toBe('4');
+  expect(slider.getAttribute('aria-valuetext')).toBe(t('setting.frameRate.unlimited'));
+  expect(dialog.querySelector('#animation-frame-rate output')?.textContent).toBe(t('setting.frameRate.unlimited'));
 
   const presets = [
     [0, 'off', 0, t('setting.frameRate.off')],

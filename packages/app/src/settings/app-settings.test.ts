@@ -46,7 +46,7 @@ function createStorage(value: string | null = null): AppSettingsStorage {
 }
 
 describe('animation frame-rate app setting', () => {
-  test('falls back to 30 when there is no saved value', () => {
+  test('falls back to display when there is no saved value', () => {
     expect(loadAnimationFrameRateSetting(createStorage())).toBe(DEFAULT_ANIMATION_FRAME_RATE_SETTING);
   });
 
@@ -56,11 +56,11 @@ describe('animation frame-rate app setting', () => {
     expect(storage.getItem).toHaveBeenCalledWith(ANIMATION_FRAME_RATE_STORAGE_KEY);
   });
 
-  test.each([null, '', '0', '120', 'Infinity', '{}'])('falls back to 30 for invalid value %s', (value) => {
+  test.each([null, '', '0', '120', 'Infinity', '{}'])('falls back to display for invalid value %s', (value) => {
     expect(loadAnimationFrameRateSetting(createStorage(value))).toBe(DEFAULT_ANIMATION_FRAME_RATE_SETTING);
   });
 
-  test('falls back to 30 when storage is unavailable or getItem fails', () => {
+  test('falls back to display when storage is unavailable or getItem fails', () => {
     expect(loadAnimationFrameRateSetting(null)).toBe(DEFAULT_ANIMATION_FRAME_RATE_SETTING);
     expect(loadAnimationFrameRateSetting({
       getItem: () => { throw new Error('storage unavailable'); },
