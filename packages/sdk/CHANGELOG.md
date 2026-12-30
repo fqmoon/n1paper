@@ -16,6 +16,7 @@ Newest release first.
 ## 0.51.1 (2026-12-30)
 
 ### Fixed
+- Firefox now starts and renders. Gecko rejects a half-float canvas configuration, so Gecko presents through the platform's 8-bit canvas format instead, the same path WebKit already uses.
 - Continuous animation no longer drops frames unevenly at low frame-rate settings, such as alternating 33 and 50 ms gaps at 30 FPS on 60 Hz displays.
 
 ## 0.51.0 (2026-12-16)
