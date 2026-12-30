@@ -162,6 +162,7 @@ App 对 SDK 的依赖写成本地路径 `file:../sdk`（`svg-stroke` 同理）�
 | Shader 的 ABI、命名与入口限制 | `shader-configurable-parameter-naming.md`、`0004-fullscreen-layer-shader.md`、`0008-shader-name.md`、`0026-shader-metadata-localization.md` |
 | 输入与交互 | `0001-pointerup-stroke-end.md`、`0023-pointer-and-tool-input.md`、`0005-canvas-mouse-history-shortcuts.md`、`0013-space-and-ctrl-pan.md`、`0020-hold-to-erase.md`、`0021-finger-drawing.md`、`eraser-gpu-optimization.md` |
 | 文稿种类、文件格式、浏览器存储 | `0019-new-paper-kinds.md`、`paper-file-format.md`、`browser-paper-database.md`、`paper-frame-capture.md` |
+| 渲染调度与动画 | `0030-frame-cadence.md` |
 | 布局与视觉 | `app-responsive-layout.md`、`sidebar-responsive-state.md`、`0006-app-corner-radius.md` |
 | 模板库与内置模板 | `0007-template-preview-card-size.md`、`0011-template-library-card-size.md`、`0012-template-library-view-state.md`、`0015-falling-leaves-shape-and-color.md`、`0017-template-preview-content.md` |
 | Logo 与内置素材 | `0016-svg-stroke-sampler.md`、`0018-logo-ink-reference.md` |
