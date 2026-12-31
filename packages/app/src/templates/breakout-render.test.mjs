@@ -41,6 +41,25 @@ function logicalToPixel(x, y) {
     return { x: originX + x * scale, y: originY + y * scale };
 }
 
+function nextFrame(paper, action) {
+    return new Promise((resolve, reject) => {
+        const cleanup = () => {
+            clearTimeout(timer);
+            paper.removeEventListener('frame', frame);
+            paper.removeEventListener('rendererror', error);
+        };
+        const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error('Breakout frame timed out'));
+        }, 5000);
+        const frame = () => { cleanup(); resolve(); };
+        const error = (event) => { cleanup(); reject(event.error); };
+        paper.addEventListener('frame', frame);
+        paper.addEventListener('rendererror', error);
+        try { action(); } catch (caught) { cleanup(); reject(caught); }
+    });
+}
+
 function captureFrame(paper, action, label) {
     return new Promise((resolve, reject) => {
         const cleanup = () => {
@@ -93,11 +112,11 @@ function isWarmBrick(pixel) {
     return pixel.r > 170 && pixel.g < 140;
 }
 
-// 逻辑坐标附近的亮度峰值，用来容忍一个像素内的取整与抗锯齿。
-function brightestNear(image, logicalX, logicalY) {
+// 逻辑坐标附近的亮度峰值，用来容忍取整、抗锯齿与子步落点误差。
+function brightestNear(image, logicalX, logicalY, radiusPx = 2) {
     let best = 0;
-    for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -radiusPx; dy <= radiusPx; dy++) {
+        for (let dx = -radiusPx; dx <= radiusPx; dx++) {
             const pixel = pixelAt(image, logicalX + dx / fieldScale(), logicalY + dy / fieldScale());
             best = Math.max(best, pixel.r + pixel.g + pixel.b);
         }
@@ -142,42 +161,91 @@ test('初始画面是球停在球拍上的完整场地', async () => {
     }
 });
 
-test('拖动移动球拍，抬手发球后球离开球拍', async () => {
+test('拖动时球拍追随接触点，抬手发球后球离开球拍', async () => {
     const { canvas, paper } = await createPaper();
     const material = paper.layers.active.getBrushMaterial();
     try {
         expect(material.getShaderCompilationDiagnostics()).toEqual([]);
         await captureFrame(paper, () => paper.resize(SIZE, SIZE), 'initial');
 
-        // 落笔在最右侧：球拍瞬移并夹进场内。
+        // 落笔在最右侧：球拍开始追随接触点，但一帧内不瞬移。
         const pointer = logicalToPixel(295, 300);
-        await captureFrame(paper, () => {
+        let time = 20_000;
+        await nextFrame(paper, () => {
             paper.setPointerState({ x: pointer.x, y: pointer.y, device: 3, action: 2, toolType: 1, toolSize: 0.002 });
-            paper.animation.setTime(20_000);
-        }, 'drag');
-        const dragged = await captureFrame(paper, () => paper.animation.setTime(20_000), 'dragged');
+            paper.animation.setTime(time);
+        });
+        const first = await captureFrame(paper, () => paper.animation.setTime(time), 'first');
+        // 20ms 只够把速度加到 120、走到 152.4，离夹边后的 274 还远。
+        expect(isDark(pixelAt(first, PADDLE_MAX_X, PADDLE_Y)), '球拍不应瞬移到接触点').toBe(true);
+        expect(isBright(pixelAt(first, 152, PADDLE_Y)), '球拍已开始向接触点移动').toBe(true);
+        expect(isDark(pixelAt(first, 181, PADDLE_Y)), '球拍只走了一小段').toBe(true);
+
+        // 持续按住 800ms：球拍追到最右并被夹在场内，球一直贴在球拍上。
+        for (let step = 0; step < 40; step++) {
+            time += 20_000;
+            await nextFrame(paper, () => paper.animation.setTime(time));
+        }
+        const dragged = await captureFrame(paper, () => paper.animation.setTime(time), 'dragged');
         expect(isBright(pixelAt(dragged, PADDLE_MAX_X, PADDLE_Y)), '球拍应夹在场内最右').toBe(true);
         expect(isBright(pixelAt(dragged, PADDLE_MAX_X, BALL_REST_Y)), '球在球拍上').toBe(true);
         expect(isDark(pixelAt(dragged, 150, PADDLE_Y)), '球拍离开原位').toBe(true);
 
         // 抬手：球沿固定斜角发出，几帧后离开球拍。
-        await captureFrame(paper, () => {
+        time += 20_000;
+        await nextFrame(paper, () => {
             paper.clearPointerState();
-            paper.animation.setTime(40_000);
-        }, 'launch');
-        let time = 40_000;
-        let moved;
+            paper.animation.setTime(time);
+        });
         for (let step = 0; step < 6; step++) {
             time += 50_000;
-            moved = await captureFrame(paper, () => paper.animation.setTime(time), 'travel');
+            await nextFrame(paper, () => paper.animation.setTime(time));
         }
         // 渲染永远比模拟晚一帧，同一时刻再取一帧才是这一步的最终画面。
-        moved = await captureFrame(paper, () => paper.animation.setTime(time), 'settled');
+        const moved = await captureFrame(paper, () => paper.animation.setTime(time), 'settled');
         // 6 * 50ms + 20ms，共 0.32s：球已飞到场地中段，球拍留在原地。
         const speed = 260 * Math.SQRT1_2;
         expect(brightestNear(moved, PADDLE_MAX_X - 0.32 * speed, BALL_REST_Y - 0.32 * speed)).toBeGreaterThan(450);
         expect(isDark(pixelAt(moved, PADDLE_MAX_X, BALL_REST_Y)), '球已离开球拍').toBe(true);
         expect(isBright(pixelAt(moved, PADDLE_MAX_X, PADDLE_Y)), '球拍停在原处').toBe(true);
+    } finally {
+        paper.destroy();
+        canvas.remove();
+    }
+});
+
+test('球撞上砖块后消去该砖且不丢命', async () => {
+    const { canvas, paper } = await createPaper();
+    const material = paper.layers.active.getBrushMaterial();
+    try {
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        const initial = await captureFrame(paper, () => paper.resize(SIZE, SIZE), 'initial');
+        // 第四行第二列的砖块（蓝色）。
+        expect(pixelAt(initial, 98.25, 123).b, '目标砖块初始在场').toBeGreaterThan(150);
+
+        // 在球拍中央落笔再抬起，球朝左上 45° 发出；途中先碰左墙、再碰这块砖。
+        const pointer = logicalToPixel(150, 300);
+        let time = 20_000;
+        await nextFrame(paper, () => {
+            paper.setPointerState({ x: pointer.x, y: pointer.y, device: 3, action: 2, toolType: 1, toolSize: 0.002 });
+            paper.animation.setTime(time);
+        });
+        time += 20_000;
+        await nextFrame(paper, () => {
+            paper.clearPointerState();
+            paper.animation.setTime(time);
+        });
+        // 到撞砖约 1.24s，多推进 0.08s 让球在砖块下方继续飞行。
+        for (let step = 0; step < 66; step++) {
+            time += 20_000;
+            await nextFrame(paper, () => paper.animation.setTime(time));
+        }
+        const cleared = await captureFrame(paper, () => paper.animation.setTime(time), 'cleared');
+        expect(pixelAt(cleared, 98.25, 123).b, '目标砖块应被消去').toBeLessThan(100);
+        expect(isBright(pixelAt(cleared, 21, 22)), '第一条命还在').toBe(true);
+        expect(isBright(pixelAt(cleared, 49, 22)), '第三条命还在（没丢命）').toBe(true);
+        // 反弹后沿右下 45° 飞行约 0.08s，落到砖块下方。
+        expect(brightestNear(cleared, 103, 150, 4), '球在砖块下方继续飞行').toBeGreaterThan(450);
     } finally {
         paper.destroy();
         canvas.remove();

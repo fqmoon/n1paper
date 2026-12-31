@@ -8,6 +8,7 @@
 // 未激活图层时模拟冻结，只把状态原样写回；动画暂停或帧率 0 时没有重绘，游戏随之冻结。
 // 图层照常接受笔画，落笔才能拿到接触点；每拖动一次会留下一条不渲染的真实笔画。
 // 球初始停在球拍上不动，一次接触结束（抬手）即发球，所以上一帧的输入动作要存进状态。
+// 球拍不瞬移贴着接触点，而是按最大速度与加速度追随目标位置，按帧时长推进。
 // 丢一命后球回到球拍上、球拍不回中；三条命用完或砖块清空都整盘重置。
 /* @n1paper meta
 title name="Breakout" name[zh-Hans]="打砖块" description="A small breakout on a fixed portrait field: touch and drag to move the paddle, lift your finger to launch the ball; five rows of bricks and three lives, and the board resets when the bricks or the lives run out." description[zh-Hans]="固定竖屏场地上的小号打砖块：触摸拖动移动球拍，抬手发出球；五行砖块、三条命，砖块清空或命数用完就重置一盘。"
@@ -40,9 +41,11 @@ const PADDLE_Y: f32 = 372.0;
 const PADDLE_HALF_W: f32 = 26.0;
 const PADDLE_HALF_H: f32 = 4.0;
 const PADDLE_TOP: f32 = PADDLE_Y - PADDLE_HALF_H;
-const PADDLE_BOTTOM: f32 = PADDLE_Y + PADDLE_HALF_H;
 // 命中偏移线性映射到 ±60 度。
 const PADDLE_ANGLE_LIMIT: f32 = 1.0471976;
+// 追随目标位置的速度与加速度上限，逻辑单位每秒、每秒平方；只影响手感。
+const PADDLE_MAX_SPEED: f32 = 900.0;
+const PADDLE_ACCEL: f32 = 6000.0;
 
 const BALL_RADIUS: f32 = 5.0;
 const BALL_SPEED: f32 = 260.0;
@@ -53,13 +56,14 @@ const STATE_PROTOCOL: u32 = 1u;
 const FLAG_ATTACHED: u32 = 1u;
 const FLAG_LAUNCH_RIGHT: u32 = 2u;
 
-// 内存表：0 协议/时刻/命数/标志，1 球拍位置/上一帧动作，2 球位置与速度，3 砖块位图。
+// 内存表：0 协议/时刻/命数/标志，1 球拍位置/上一帧动作/球拍速度，2 球位置与速度，3 砖块位图。
 struct GameState {
     protocol: u32,
     lastTimeLow: u32,
     lives: u32,
     flags: u32,
     paddleX: f32,
+    paddleVx: f32,
     prevAction: u32,
     ballX: f32,
     ballY: f32,
@@ -81,6 +85,7 @@ fn read_state() -> GameState {
     state.flags = a.w;
     state.paddleX = bitcast<f32>(b.x);
     state.prevAction = b.y;
+    state.paddleVx = bitcast<f32>(b.z);
     state.ballX = bitcast<f32>(c.x);
     state.ballY = bitcast<f32>(c.y);
     state.ballVx = bitcast<f32>(c.z);
@@ -92,7 +97,12 @@ fn read_state() -> GameState {
 
 fn write_state(state: GameState) {
     n1_persist_memory_write(0u, vec4u(state.protocol, state.lastTimeLow, state.lives, state.flags));
-    n1_persist_memory_write(1u, vec4u(bitcast<u32>(state.paddleX), state.prevAction, 0u, 0u));
+    n1_persist_memory_write(1u, vec4u(
+        bitcast<u32>(state.paddleX),
+        state.prevAction,
+        bitcast<u32>(state.paddleVx),
+        0u,
+    ));
     n1_persist_memory_write(2u, vec4u(
         bitcast<u32>(state.ballX),
         bitcast<u32>(state.ballY),
@@ -114,6 +124,7 @@ fn fresh_state(lastTimeLow: u32, prevAction: u32) -> GameState {
     // 停在球拍上，第一次发球朝左。
     state.flags = FLAG_ATTACHED;
     state.paddleX = FIELD_W * 0.5;
+    state.paddleVx = 0.0;
     state.prevAction = prevAction;
     state.ballX = state.paddleX;
     state.ballY = rest_y();
@@ -152,12 +163,91 @@ fn clear_brick(state: ptr<function, GameState>, index: u32) {
     }
 }
 
+// 圆与轴对齐矩形的接触：法线指向球心一侧，推出点把球放到刚好相切的位置。
+struct Contact {
+    hit: bool,
+    normal: vec2f,
+    depth: f32,
+    pushed: vec2f,
+};
+
+fn circle_box_contact(point: vec2f, center: vec2f, half: vec2f, radius: f32) -> Contact {
+    var contact: Contact;
+    contact.hit = false;
+    contact.normal = vec2f(0.0, 0.0);
+    contact.depth = 0.0;
+    contact.pushed = point;
+
+    let nearest = clamp(point, center - half, center + half);
+    let delta = point - nearest;
+    let distance2 = dot(delta, delta);
+    if (distance2 >= radius * radius) { return contact; }
+
+    contact.hit = true;
+    if (distance2 > 1e-6) {
+        let distance = sqrt(distance2);
+        contact.normal = delta / distance;
+        contact.depth = radius - distance;
+        contact.pushed = nearest + contact.normal * radius;
+    } else {
+        // 球心已经落进矩形内部：按最浅的一条边往外推。
+        let dx = point.x - center.x;
+        let dy = point.y - center.y;
+        if (half.x - abs(dx) < half.y - abs(dy)) {
+            contact.normal = vec2f(select(-1.0, 1.0, dx > 0.0), 0.0);
+            contact.depth = radius + half.x - abs(dx);
+            contact.pushed = vec2f(center.x + contact.normal.x * (half.x + radius), point.y);
+        } else {
+            contact.normal = vec2f(0.0, select(-1.0, 1.0, dy > 0.0));
+            contact.depth = radius + half.y - abs(dy);
+            contact.pushed = vec2f(point.x, center.y + contact.normal.y * (half.y + radius));
+        }
+    }
+    return contact;
+}
+
+fn reflect_speed(velocity: vec2f, normal: vec2f) -> vec2f {
+    let incoming = velocity - 2.0 * dot(velocity, normal) * normal;
+    return incoming / max(length(incoming), 1e-4) * BALL_SPEED;
+}
+
+// 球拍按速度与加速度追随接触点，按帧时长推进；抬手即停。
+fn update_paddle(state: ptr<function, GameState>, dt: f32, contact: bool, targetX: f32) {
+    if (dt <= 0.0) { return; }
+    if (!contact) {
+        (*state).paddleVx = 0.0;
+        return;
+    }
+    let minX = PADDLE_HALF_W;
+    let maxX = FIELD_W - PADDLE_HALF_W;
+    let goalX = clamp(targetX, minX, maxX);
+    let dx = goalX - (*state).paddleX;
+    var desired = 0.0;
+    if (dx != 0.0) {
+        // 按制动距离减速，避免在目标附近来回抖动。
+        let speed = min(PADDLE_MAX_SPEED, sqrt(2.0 * PADDLE_ACCEL * abs(dx)));
+        desired = select(-speed, speed, dx > 0.0);
+    }
+    let maxDelta = PADDLE_ACCEL * dt;
+    var velocity = (*state).paddleVx + clamp(desired - (*state).paddleVx, -maxDelta, maxDelta);
+    var x = (*state).paddleX + velocity * dt;
+    if (dx == 0.0 || (dx > 0.0 && x >= goalX) || (dx < 0.0 && x <= goalX)) {
+        x = goalX;
+        velocity = 0.0;
+    }
+    if (x < minX) { x = minX; velocity = max(velocity, 0.0); }
+    if (x > maxX) { x = maxX; velocity = min(velocity, 0.0); }
+    (*state).paddleX = x;
+    (*state).paddleVx = velocity;
+}
+
 // 一帧只由 (0,0) 像素推进；子步内依次处理墙、球拍、砖块与出界。
 fn advance_ball(state: ptr<function, GameState>, dt: f32) {
     let speed = max(length(vec2f((*state).ballVx, (*state).ballVy)), 1.0);
     let steps = clamp(u32(ceil(speed * dt / (BALL_RADIUS * 0.5))), 1u, 64u);
     let h = dt / f32(steps);
     let half = brick_half();
+    let paddleHalf = vec2f(PADDLE_HALF_W, PADDLE_HALF_H);
     for (var step = 0u; step < steps; step++) {
         var x = (*state).ballX + (*state).ballVx * h;
         var y = (*state).ballY + (*state).ballVy * h;
@@ -168,48 +258,53 @@ fn advance_ball(state: ptr<function, GameState>, dt: f32) {
         if (x + BALL_RADIUS > FIELD_W) { x = FIELD_W - BALL_RADIUS; vx = -abs(vx); }
         if (y - BALL_RADIUS < 0.0) { y = BALL_RADIUS; vy = abs(vy); }
 
-        if (vy > 0.0 && y + BALL_RADIUS >= PADDLE_TOP && y - BALL_RADIUS <= PADDLE_BOTTOM
-            && abs(x - (*state).paddleX) <= PADDLE_HALF_W + BALL_RADIUS) {
-            y = PADDLE_TOP - BALL_RADIUS;
-            let offset = clamp((x - (*state).paddleX) / (PADDLE_HALF_W + BALL_RADIUS), -1.0, 1.0);
-            let angle = offset * PADDLE_ANGLE_LIMIT;
-            vx = BALL_SPEED * sin(angle);
-            vy = -BALL_SPEED * cos(angle);
-        }
-
-        for (var index = 0u; index < BRICK_COUNT; index++) {
-            if (!brick_active(*state, index)) { continue; }
-            let center = brick_center(index);
-            let point = vec2f(x, y);
-            let nearest = clamp(point, center - half, center + half);
-            let delta = point - nearest;
-            let distance2 = dot(delta, delta);
-            if (distance2 >= BALL_RADIUS * BALL_RADIUS) { continue; }
-            var normal = vec2f(0.0, 1.0);
-            if (distance2 > 1e-6) {
-                normal = delta / sqrt(distance2);
-            } else {
-                let dx = x - center.x;
-                let dy = y - center.y;
-                if (half.x - abs(dx) < half.y - abs(dy)) {
-                    normal = vec2f(select(-1.0, 1.0, dx > 0.0), 0.0);
+        let paddleCenter = vec2f((*state).paddleX, PADDLE_Y);
+        let paddleHit = circle_box_contact(vec2f(x, y), paddleCenter, paddleHalf, BALL_RADIUS);
+        if (paddleHit.hit) {
+            let incoming = vec2f(vx, vy);
+            if (dot(incoming, paddleHit.normal) < 0.0) {
+                if (paddleHit.normal.y < -0.5) {
+                    // 顶面：按命中偏移映射出射角。
+                    let offset = clamp((x - (*state).paddleX) / PADDLE_HALF_W, -1.0, 1.0);
+                    let angle = offset * PADDLE_ANGLE_LIMIT;
+                    vx = BALL_SPEED * sin(angle);
+                    vy = -BALL_SPEED * cos(angle);
                 } else {
-                    normal = vec2f(0.0, select(-1.0, 1.0, dy > 0.0));
+                    let scaled = reflect_speed(incoming, paddleHit.normal);
+                    vx = scaled.x;
+                    vy = scaled.y;
                 }
             }
-            let incoming = vec2f(vx, vy);
-            let reflected = incoming - 2.0 * dot(incoming, normal) * normal;
-            let scaled = reflected / max(length(reflected), 1e-4) * BALL_SPEED;
-            vx = scaled.x;
-            vy = scaled.y;
-            var pushed = nearest + normal * BALL_RADIUS;
-            if (distance2 <= 1e-6) {
-                pushed = point + normal * min(half.x - abs(x - center.x), half.y - abs(y - center.y) + BALL_RADIUS);
-            }
-            x = pushed.x;
-            y = pushed.y;
+            x = paddleHit.pushed.x;
+            y = paddleHit.pushed.y;
+        }
+
+        // 一个子步可能同时贴到相邻几块砖：都消去，只按最深的一处反射一次。
+        var hitBrick = false;
+        var hitDepth = 0.0;
+        var hitNormal = vec2f(0.0, 1.0);
+        var hitPush = vec2f(x, y);
+        for (var index = 0u; index < BRICK_COUNT; index++) {
+            if (!brick_active(*state, index)) { continue; }
+            let contact = circle_box_contact(vec2f(x, y), brick_center(index), half, BALL_RADIUS);
+            if (!contact.hit) { continue; }
             clear_brick(state, index);
-            break;
+            if (!hitBrick || contact.depth > hitDepth) {
+                hitBrick = true;
+                hitDepth = contact.depth;
+                hitNormal = contact.normal;
+                hitPush = contact.pushed;
+            }
+        }
+        if (hitBrick) {
+            let incoming = vec2f(vx, vy);
+            if (dot(incoming, hitNormal) < 0.0) {
+                let scaled = reflect_speed(incoming, hitNormal);
+                vx = scaled.x;
+                vy = scaled.y;
+            }
+            x = hitPush.x;
+            y = hitPush.y;
         }
 
         if (y - BALL_RADIUS > FIELD_H) {
@@ -258,9 +353,7 @@ fn update_state(pointer: N1Pointer, nowLow: u32, layerActive: bool, logicalPoint
     state.lastTimeLow = nowLow;
 
     let action = pointer.action;
-    if (action == N1_ACTION_CONTACT) {
-        state.paddleX = clamp(logicalPointer.x, PADDLE_HALF_W, FIELD_W - PADDLE_HALF_W);
-    }
+    update_paddle(&state, dt, action == N1_ACTION_CONTACT, logicalPointer.x);
 
     let attached = (state.flags & FLAG_ATTACHED) != 0u;
     if (attached) {
