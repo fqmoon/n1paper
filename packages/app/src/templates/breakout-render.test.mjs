@@ -251,3 +251,68 @@ test('球撞上砖块后消去该砖且不丢命', async () => {
         canvas.remove();
     }
 });
+
+test('15 fps 帧间隔下球速仍与真实时间一致', async () => {
+    const { canvas, paper } = await createPaper();
+    const material = paper.layers.active.getBrushMaterial();
+    try {
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        await captureFrame(paper, () => paper.resize(SIZE, SIZE), 'initial');
+
+        // 球拍中央落笔再抬起，球朝左上 45° 发出；之后按 15 fps（约 67ms）出帧。
+        const pointer = logicalToPixel(150, 300);
+        let time = 67_000;
+        await nextFrame(paper, () => {
+            paper.setPointerState({ x: pointer.x, y: pointer.y, device: 3, action: 2, toolType: 1, toolSize: 0.002 });
+            paper.animation.setTime(time);
+        });
+        time += 67_000;
+        await nextFrame(paper, () => {
+            paper.clearPointerState();
+            paper.animation.setTime(time);
+        });
+        // 抬手那一帧已推进 67ms，再走 3 帧共 0.268s。
+        for (let step = 0; step < 3; step++) {
+            time += 67_000;
+            await nextFrame(paper, () => paper.animation.setTime(time));
+        }
+        const moved = await captureFrame(paper, () => paper.animation.setTime(time), 'settled');
+        const speed = 260 * Math.SQRT1_2;
+        expect(brightestNear(moved, 150 - 0.268 * speed, BALL_REST_Y - 0.268 * speed)).toBeGreaterThan(450);
+        expect(isDark(pixelAt(moved, 150, BALL_REST_Y)), '球已离开球拍').toBe(true);
+    } finally {
+        paper.destroy();
+        canvas.remove();
+    }
+});
+
+test('超过上限的长停顿整帧丢弃，球不瞬移', async () => {
+    const { canvas, paper } = await createPaper();
+    const material = paper.layers.active.getBrushMaterial();
+    try {
+        expect(material.getShaderCompilationDiagnostics()).toEqual([]);
+        await captureFrame(paper, () => paper.resize(SIZE, SIZE), 'initial');
+
+        const pointer = logicalToPixel(150, 300);
+        let time = 20_000;
+        await nextFrame(paper, () => {
+            paper.setPointerState({ x: pointer.x, y: pointer.y, device: 3, action: 2, toolType: 1, toolSize: 0.002 });
+            paper.animation.setTime(time);
+        });
+        time += 20_000;
+        await nextFrame(paper, () => {
+            paper.clearPointerState();
+            paper.animation.setTime(time);
+        });
+        // 抬手那一帧推进 20ms 后，下一帧直接间隔 250ms（超过上限），应整帧丢弃。
+        time += 250_000;
+        await nextFrame(paper, () => paper.animation.setTime(time));
+        const paused = await captureFrame(paper, () => paper.animation.setTime(time), 'paused');
+        const speed = 260 * Math.SQRT1_2;
+        expect(brightestNear(paused, 150 - 0.02 * speed, BALL_REST_Y - 0.02 * speed), '球停在停顿前的位置').toBeGreaterThan(450);
+        expect(isDark(pixelAt(paused, 150 - 0.27 * speed, BALL_REST_Y - 0.27 * speed)), '长停顿没有补推进').toBe(true);
+    } finally {
+        paper.destroy();
+        canvas.remove();
+    }
+});

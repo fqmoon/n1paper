@@ -51,7 +51,9 @@ const BALL_RADIUS: f32 = 5.0;
 const BALL_SPEED: f32 = 260.0;
 const LAUNCH_COS: f32 = 0.70710678;
 
-const FRAME_LIMIT_US: u32 = 50000u;
+// 超过这个间隔按停顿处理：整帧丢弃且锚点照常前移，避免切后台回来球瞬移。
+// 上限要容得下最低可播档 15 fps 的一帧（约 67 毫秒），否则每帧都被判成停顿。
+const FRAME_LIMIT_US: u32 = 200000u;
 const STATE_PROTOCOL: u32 = 1u;
 const FLAG_ATTACHED: u32 = 1u;
 const FLAG_LAUNCH_RIGHT: u32 = 2u;
